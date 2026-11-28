@@ -1368,10 +1368,15 @@ def _fingerprint_of(
 
 
 def _repeat_reading(
-    of: str, fingerprint: dict[str, Any], cfg: dict[str, Any], label_as: str
+    of: str, fingerprint: dict[str, Any], cfg: dict[str, Any], label_as: str, build: dict[str, Any]
 ) -> dict[str, Any]:
     """Where a `--purpose repeat --of <run>` run will be read (model.runs.repeat_reading)."""
-    mine = {"dataset_id": cfg["dataset_id"], "system_id": cfg["system_id"], "fingerprint": fingerprint}
+    mine = {
+        "dataset_id": cfg["dataset_id"],
+        "system_id": cfg["system_id"],
+        "fingerprint": fingerprint,
+        "build": build,
+    }
     return _model_runs.repeat_reading(of, mine, label_as)
 
 
@@ -1414,10 +1419,11 @@ def _repeat_line(
     label_as: str,
     rnd: dict[str, Any] | None,
     subset: tuple[int, int] | None,
+    build: dict[str, Any],
 ) -> tuple[tuple[str, str], bool]:
     """(the two lines `_says_repeat` tells, whether the run joins RUN's arm) for a `--purpose repeat --of RUN` run, as a
     run and its dry run both say it."""
-    reading = _repeat_reading(args.of, fingerprint, cfg, label_as)
+    reading = _repeat_reading(args.of, fingerprint, cfg, label_as, build)
     if reading["joins"] and rnd is not None:
         _refuse_repeat_of_retired(rnd, cfg["system_id"], reading["label"], args.of)
     return _says_repeat(args.of, reading, subset), reading["joins"]
@@ -1785,7 +1791,7 @@ def _run(args: argparse.Namespace) -> int:
             fp = _fingerprint_of(
                 cfg, ds, ref_id, ref_tier, adapter_id, adapter_path, model_fingerprint, resolved, plan
             )
-            says, _joins = _repeat_line(args, fp, cfg, label_as, rnd, subset)
+            says, _joins = _repeat_line(args, fp, cfg, label_as, rnd, subset, build)
         return _dry_run(
             ds,
             cfg,
@@ -1872,7 +1878,7 @@ def _run(args: argparse.Namespace) -> int:
     print(f"  fingerprint {fingerprint['hash'][:12]}")
     repeat_says, repeat_joins = None, False
     if args.purpose == "repeat" and args.of and not args.scratch:
-        repeat_says, repeat_joins = _repeat_line(args, fingerprint, cfg, label_as, rnd, subset)
+        repeat_says, repeat_joins = _repeat_line(args, fingerprint, cfg, label_as, rnd, subset, build)
         print(repeat_says[0])
     prompt_versions = {} if args.scratch else _prompt_versions(adapter_path, adapter_id, cfg, fingerprint)
     # A DIRTY TREE IS NOT A VERSION. The fingerprint records it, but a field nobody reads

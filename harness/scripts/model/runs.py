@@ -181,6 +181,16 @@ def _means_counted(score_dir: Path, scores: dict[str, Any]) -> dict[str, Any]:
 #: What `same_measurement` names when two runs' harness code differs: said, never a reason to read them apart.
 HARNESS = "harness build"
 
+#: What a run's `build.source` says when the build was declared (EVAL_BUILD_REF, import-run --build-ref), not read from
+#: the project's git HEAD, which moves with every commit of the project.
+DECLARED_BUILD_SOURCES = ("EVAL_BUILD_REF", "import-run --build-ref")
+
+
+def declared_build(rec: dict[str, Any]) -> str | None:
+    """The build ref a run's record declares, None when its build is the project's git HEAD or not recorded."""
+    build = rec.get("build") or {}
+    return str(build["ref"]) if build.get("source") in DECLARED_BUILD_SOURCES and build.get("ref") else None
+
 
 def same_measurement(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, list[str]]:
     """Whether run `b` taken again is `a`: (the same measurement, what differs). `a` and `b` are two runs' own records
@@ -190,7 +200,8 @@ def same_measurement(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, list[s
     `instrument.adapter.sha256`: the scorer). The harness's own code (`instrument.harness.code_sha256`) may differ: a
     repeat made on a later build of the harness joins, and the difference is named (HARNESS), last. What blocks it
     is named: "system", "dataset", "data", "deployment", "settings", "adapter", "fingerprint version", and a part
-    or a fingerprint one side never recorded ("settings (not recorded)", "fingerprint (not recorded)")."""
+    or a fingerprint one side never recorded ("settings (not recorded)", "fingerprint (not recorded)"). A build both
+    runs declared (`declared_build`) and that differs is named "declared build", after the adapter."""
     why = [k for k, w in (("system", "system_id"), ("dataset", "dataset_id")) if a.get(w) != b.get(w)]
     fa, fb = a.get("fingerprint") or {}, b.get("fingerprint") or {}
     if not fa or not fb:
@@ -210,6 +221,9 @@ def same_measurement(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, list[s
         why.append("adapter (not recorded)")
     elif ax != ay:
         why.append("adapter")
+    bx, by = declared_build(a), declared_build(b)
+    if bx and by and bx != by:
+        why.append("declared build")
     hx, hy = ((f.get("instrument") or {}).get("harness", {}).get("code_sha256") for f in (fa, fb))
     ok = not why
     if hx and hy and hx != hy:
@@ -242,8 +256,8 @@ DIFFERENCES_SHOWN = 6
 def differences(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     """What `same_measurement` found differing between runs `a` (then) and `b` (now), named by the field and its value in
     each: "settings.params.n 30 then, 20 now", "adapter code hash (comments and docstrings left out) 663c89dd… then, e92731fc… now". Only the parts the
-    fingerprint hashes (data, deployment, settings) and the adapter's own sha256 are looked into, as `same_measurement`
-    reads them; the harness build, the system and the dataset are named there, not here. Empty when either run has no
+    fingerprint hashes (data, deployment, settings), the adapter's own sha256 and a declared build ref are looked into, as
+    `same_measurement` reads them; the harness build, the system and the dataset are named there, not here. Empty when either run has no
     fingerprint."""
     fa, fb = a.get("fingerprint") or {}, b.get("fingerprint") or {}
     if not fa or not fb:
@@ -255,6 +269,9 @@ def differences(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     ax, ay = ((f.get("instrument") or {}).get("adapter", {}).get("sha256") for f in (fa, fb))
     if ax != ay:
         found.append(("adapter code hash (comments and docstrings left out)", ax, ay))
+    bx, by = declared_build(a), declared_build(b)
+    if bx and by and bx != by:
+        found.append(("build.ref", bx, by))
     out = [f"{path} {_shown(x)} then, {_shown(y)} now" for path, x, y in found]
     if len(out) > DIFFERENCES_SHOWN:
         out = [*out[:DIFFERENCES_SHOWN], f"and {len(out) - DIFFERENCES_SHOWN} more"]

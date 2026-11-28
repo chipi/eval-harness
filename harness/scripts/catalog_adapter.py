@@ -341,9 +341,12 @@ def direction_on(A, metric: str, dataset: str | None = None) -> str:
     return "neutral" if A.is_neutral(metric, dataset) else "higher"
 
 
-def _flat_conditions(fp: dict) -> dict[str, str]:
-    """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions)."""
+def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
+    """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions), and a build the run
+    declared (`run`, its record) as `build.ref`: the project's git HEAD is not a condition, it moves with every commit."""
     out: dict[str, str] = {}
+    if run and (ref := model_runs.declared_build(run)):
+        out["build.ref"] = ref
     runner = fp.get("runner") or {}
     for k, v in runner.items():
         if v is not None and k != "libraries":
@@ -1114,8 +1117,8 @@ class HarnessAdapter:
         field the arm's repeats disagree on reads "varies: a | b"."""
         seen: dict[str, list[str]] = {}
         for d in self._dirs(arm):
-            fp = self._record(d).get("fingerprint") or {}
-            flat = _flat_conditions(fp)
+            rec = self._record(d)
+            flat = _flat_conditions(rec.get("fingerprint") or {}, rec)
             for k, v in flat.items():
                 if v not in seen.setdefault(k, []):
                     seen[k].append(v)

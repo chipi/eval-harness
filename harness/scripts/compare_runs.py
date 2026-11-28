@@ -69,6 +69,21 @@ def _what_moved(part: str, fa: dict, fb: dict) -> str:
     return "instrument differs: " + ", ".join(_name(p) for p in paths)
 
 
+def _commit_moved(fa: dict, fb: dict) -> tuple[str, str, str] | None:
+    """(the project's commit then, now, the harness version) when the instrument differs only in the project's own
+    `commit` and `dirty`, under one installed harness (same version and code); else None. In an installed project
+    those two are the project's HEAD, which moves with every commit of the project: not a change of the instrument."""
+    ha = (fa.get("instrument") or {}).get("harness") or {}
+    hb = (fb.get("instrument") or {}).get("harness") or {}
+    only = {"instrument.harness.commit", "instrument.harness.dirty"}
+    paths = set(_paths_in("instrument", fa, fb))
+    if not (paths and paths <= only and ha.get("installed") and hb.get("installed")):
+        return None
+    if any(ha.get(k) != hb.get(k) for k in ("version", "code_sha256")):
+        return None
+    return str(ha.get("commit")), str(hb.get("commit")), str(ha.get("version"))
+
+
 def _report_fingerprint_delta(a: dict, b: dict) -> None:
     """Say WHICH PART changed between the two runs, not just that something did.
 
@@ -108,6 +123,9 @@ def _report_fingerprint_delta(a: dict, b: dict) -> None:
     from evaluation_harness._fingerprint import PARTS, moved_parts  # noqa: PLC0415
 
     moved = moved_parts(fa, fb)
+    commit = _commit_moved(fa, fb)
+    if commit:
+        moved = [p for p in moved if p != "instrument"]
     ra, rb = fa.get("runner") or {}, fb.get("runner") or {}
     _jsonout.value(
         "fingerprint",
@@ -118,6 +136,7 @@ def _report_fingerprint_delta(a: dict, b: dict) -> None:
             "detail": [_what_moved(p, fa, fb) for p in PARTS if p in moved],
             "confounds": [p for p in PARTS if p in moved and p in ("instrument", "data")],
             "runner_differs": ra != rb,
+            **({"project_commit_moved": True} if commit else {}),
         },
     )
     if not moved:
@@ -142,6 +161,14 @@ def _report_fingerprint_delta(a: dict, b: dict) -> None:
                 "\n  The deployment and the settings both moved: two things were varied, so a delta"
                 "\n  cannot be put on either alone."
             )
+    if commit:
+        then, now, version = commit
+        what = (
+            f"the project's commit moved ({then} vs {now})"
+            if then != now
+            else f"the project's tree changed at {now}"
+        )
+        print(f"\n  {what}; the harness is the same (version {version})")
     if ra != rb:
         diff = [k for k in sorted(set(ra) | set(rb)) if k != "libraries" and ra.get(k) != rb.get(k)]
         libs = sorted(

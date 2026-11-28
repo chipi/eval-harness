@@ -36,7 +36,7 @@ share, robotics' case first, on what the harness already records.
 | E | Descriptive per-item metrics added to a frozen run, and items filtered by them | G5 |
 | F | Items that flipped between two arms, with k-of-n over repeats | V3 |
 | G | What a run was served by: the served model and provider, and the build | G6, M |
-| H | A moved project commit is not an instrument change; scorer versions a project declares equivalent | C, robotics' practice |
+| H | A moved project commit is not an instrument change; a scorer is its code, not its label | C, robotics' practice |
 
 ## A. Selection-only datasets (G3, V4)
 
@@ -196,15 +196,17 @@ nothing compares them.
   {<provider>: n}}` into the run's record from its rows' `_meta`. The Conditions show it beside the declared upstream;
   `same_measurement` names a repeat whose served set differs from its arm's ("served by another model or provider") and
   keeps it out of the arm's pooled numbers, as it does a changed deployment (fleet's case).
-- **The build.** `build.ref` joins the Conditions, and `same_measurement` names a repeat whose `build.ref` differs from
-  its arm's (robotics' `rules_v1` at two lab commits; import-run already records it).
+- **The build, when it was declared.** A build declared by `import-run --build-ref` or `EVAL_BUILD_REF`
+  (`build.source`, `_common.py:541-555`) joins the Conditions, and `same_measurement` names a repeat whose declared
+  `build.ref` differs from its arm's (robotics' `rules_v1` at two lab commits). A build that is only the project's git
+  HEAD is left out of both, for the reason H gives for `harness.commit`: it moves with every commit of the project.
 - RUNBOOK says how a serving setting that can move a score (vLLM's memory utilization, max sequences, max length) goes
   into the deployment's `server_settings` (`deployment.schema.json:51`), which the fingerprint already hashes (M).
 
 **Moves a result:** yes, for a repeat whose served set or build differs from its arm's: it leaves the pooled numbers.
 UPGRADING names it.
 
-## H. A moved project commit; scorer equivalence (C, robotics' practice)
+## H. A moved project commit; a scorer is its code (C, robotics' practice)
 
 **Today.** In an installed project `instrument.harness.commit` is the project's own HEAD
 (`_fingerprint.py:270-291`), and `run-compare` counts any instrument difference a confound (`compare_runs.py:69, 119,
@@ -217,20 +219,26 @@ changed; the remedy printed today is to import both again with one scorer (`mode
 
 - **`run-compare`:** with the harness installed and `version` and `code_sha256` equal, a moved `commit` is "the
   project's commit moved", not an instrument difference, and no confound. No hash changes. (Built first: small.)
-- **Scorer equivalence, if robotics cannot import again at one commit** (asked; its answer decides whether this is
-  built): `data/instruments/scorer-equivalence.yaml`, `[{scorer: <id>, sha256: [<a>, <b>, ...], why, by}]`, kept apart
-  from `data/scorers/` (judge-scorer records, whose `supersedes` says the opposite). The recorded sha is shown as it is,
-  with "equivalent by declaration (why)"; `same_measurement` and the promotion hold read the listed shas as one scorer,
-  so repeats across them pool. `validate` checks each sha is one some run records.
+- **A scorer is its code, not its label.** robotics' answer (2026-11-28): its four scorer ids
+  (`batch_scores@54defc130582`, `@e97edbeaaaa0`, `@26097d2b4fe6`, `@afa5fab29fd3`) name one script whose bytes are the
+  same at all four commits; the ids carried the repo's HEAD, and no `--scorer-file` was passed, so the runs record no
+  scorer sha and are told apart by id alone. When two runs both record a scorer sha (`--scorer-file`, or a harness
+  adapter's code hash) and the shas are equal, a different `scorer.id` is not a different scorer: the Conditions show
+  both ids under one scorer, and `same_measurement`, the "scored by different scorers" warning and the promotion hold
+  read them as one. Without a sha on either side, the id still decides, as today. The `import-run` docs and the
+  warning's remedy say to pass `--scorer-file` and to name the scorer by the commit that last changed it.
+- **No equivalence file.** A declaration was designed for runs whose scorer could not be re-run; robotics' could, and
+  needs none. Its runs already imported without a sha (closed rounds r1 and r2) keep their note; re-importing them under
+  closed rounds is the operator's call, not the harness's.
 
-**Moves a result:** no for `run-compare` (display); yes where a declaration pools repeats or lets a held promotion
-through (UPGRADING).
+**Moves a result:** no for `run-compare` (display); yes where runs with one scorer sha and two ids now pool as repeats
+or no longer hold a promotion (UPGRADING).
 
 ## Order and tests
 
 H's `run-compare` line and G's `build.ref` in the Conditions first (small display fixes robotics hit), then A, B1-B3,
-C, D, E, F, G, B4 last (the only part that touches a round's freezing; C and the fixture do not wait for it), and H's
-equivalence if robotics' answer calls for it. Each part: a failing test first for each "today" defect it fixes (B's
+C, D, E, F, G with H's scorer identity (both read `same_measurement`), B4 last (the only part that touches a round's
+freezing; C and the fixture do not wait for it). Each part: a failing test first for each "today" defect it fixes (B's
 round promoting a run the goal page shows out; C's refusal with no promotion), its tests in both stores, the
 reader-agreement test extended to its fields, the docs that describe it (RUNBOOK, CONCEPTS, the tutorials that touch
 it, the Workbench's help), and the robotics case as a fixture shape: a rules baseline, three learned arms in a chain, a
@@ -262,8 +270,8 @@ is built last; D drops a model's `parent` (a re-deployment is a child system) an
 fingerprint delta; E uses the existing `--where` grammar; F extends `comparison-crosstab` instead of a new
 `comparison-items --flips`, and drops a threshold for non-0/1 metrics nobody asked for; G drops `import-run
 --deployment` (robotics answered G6 "no"; `--build-ref` is already required) and the import columns for a served
-model (eval's case, withdrawn); H shows the recorded scorer sha with the declaration beside it, and waits on whether
-robotics can import again at one commit.
+model (eval's case, withdrawn). H's equivalence file was then dropped on robotics' answer: its scorers were one script
+under four labels, so a scorer is read by its code hash, and no declaration is needed.
 
 ## Not in this RFC
 
