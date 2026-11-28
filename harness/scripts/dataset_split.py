@@ -117,6 +117,10 @@ def body(**inputs: Any) -> int:
                     "Make a new version of the parent instead.",
                     "would-overwrite",
                 )
+    from evaluation_harness.model.datasets import selection_only  # noqa: PLC0415
+
+    # Items already chosen on stay for choosing: neither side of a selection dataset becomes evidence (RFC-042 A).
+    chosen_on = {"use": "selection"} if selection_only(args.dataset_id) else {}
     written = []
     open_items = [dict(it) for it in items if assign[it["item_id"]] == "validation"]
     for part in ("validation", "test"):
@@ -141,6 +145,7 @@ def body(**inputs: Any) -> int:
             parent.get("source_dir", ""),
             _lineage(args.dataset_id, out_id, mine),
             {"split": {**rule, "part": part}}
+            | chosen_on
             | (
                 {
                     "sealed": {

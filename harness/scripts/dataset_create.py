@@ -25,6 +25,10 @@ Items can carry fields a project declares (ADR-0003), and can live at a URL:
                                                unchanged: fields are not its identity, so no run
                                                measured on it is invalidated; with --fields-from-item
                                                instead of --fields, read again from the items' frozen bytes
+
+    --use selection                            a dataset for choosing (a checkpoint, a prompt), never for
+                                               evidence: its runs leave the cross-dataset views and cannot be
+                                               promoted (RFC-042 A); the validation side of a split is one already
 """
 
 from __future__ import annotations
@@ -577,6 +581,16 @@ def body(**inputs: Any) -> int:
     if why:
         die(why, "bad-argument")
     licence = _licences.canonical(args.licence) if args.licence else None
+    if args.use and (args.update_fields or args.lineage_only):
+        die(
+            "--use marks a dataset as it is made; to change one that exists: evh dataset-describe --use",
+            "bad-argument",
+        )
+    # A version made from a selection-only dataset (--from) is one too, unless it is said to be evidence.
+    choosing = args.use == "selection" or (
+        args.use is None and args.from_ and _datasets.selection_only(args.from_)
+    )
+    marked = {"use": "selection"} if choosing else {}
 
     out = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
     previous = {}
@@ -705,7 +719,7 @@ def body(**inputs: Any) -> int:
             or f"{len(items)} item(s) from source {args.source_name}",
             _relative_source_dir(SOURCES / args.dataset_id),
             lineage,
-            {"card": said["card"]} if said.get("card") else None,
+            ({"card": said["card"]} if said.get("card") else {}) | marked or None,
             licence=lic,
             source=said["source"],
         )
@@ -745,6 +759,7 @@ def body(**inputs: Any) -> int:
             if _store.is_dir(args.source_dir)
             else "",
             lineage,
+            marked or None,
             licence=licence,
         )
         print(f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s))")
@@ -817,6 +832,7 @@ def body(**inputs: Any) -> int:
             args.source_dir, args.dataset_id, [p.relative_to(args.source_dir).as_posix() for p in files]
         ),
         lineage,
+        marked or None,
         licence=licence,
     )
     print(f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s))")

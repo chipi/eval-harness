@@ -56,6 +56,8 @@ KINDS = {
     "baseline_run": "the run a goal promoted as its baseline on a dataset (key: dataset, goal)",
     "baseline_arm": "the arm that run is read in (key: dataset, goal)",
     "public": "whether the dataset's text is shown on a public server (key: dataset)",
+    "selection_only": "whether the dataset is for selection, never evidence: its runs left out of the cross-dataset views (key: dataset)",
+    "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
 }
 #: the reader whose answer the dump keeps for a kind, first to last (the others are only compared)
 PREFERRED = (
@@ -319,6 +321,8 @@ def from_leaderboard(r: dict[str, Any], dataset: str) -> list[Fact]:
                 out.append(("value", (arm, k), v))
         if "cost_usd" in row:
             out.append(("cost_state", (arm,), cost_state(row["cost_usd"])))
+    if "values" in r:  # a leaderboard says what it is of: a dataset for selection, headed so, or not
+        out.append(("selection_only", (dataset,), bool((r["values"] or {}).get("selection_only"))))
     return [*out, ("ranked", (dataset,), sorted(arms))] if tables else out
 
 
@@ -370,6 +374,11 @@ def from_goal_leaderboard(r: dict[str, Any]) -> list[Fact]:
                 cost = (a.get("axes") or {}).get("cost")
                 if cost is not None:
                     out.append(("cost_state", (arm,), cost_state(cost.get("mean"))))
+    # a selection-only dataset: shown (marked) or left out (named); a goal's leaderboard says how many it left out
+    out += [("selection_only", (d["dataset"],), bool(d.get("selection"))) for d in r.get("datasets") or []]
+    left = r.get("left_out_selection") or []
+    out += [("selection_only", (ds,), True) for ds in left]
+    out.append(("left_out", (goal,), len(left)))
     return out
 
 

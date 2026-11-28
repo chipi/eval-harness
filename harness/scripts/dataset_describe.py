@@ -1,6 +1,8 @@
-"""Change what describes a dataset, never its items: its licence, description or card (PLAN_0.8.0 E2, E3, E4).
+"""Change what describes a dataset, never its items: its licence, description, use or card (PLAN_0.8.0 E2, E3, E4;
+RFC-042 A).
 
     evh dataset-describe --dataset-id D --licence CC-BY-SA-4.0
+    evh dataset-describe --dataset-id D --use selection       # for choosing, never evidence (evidence: take it off)
     evh dataset-describe --dataset-id D --description "200 news articles, four topics, stratified"
     evh dataset-describe --dataset-id D --licence none        # take the licence off
     evh dataset-describe --card-template > card.yaml          # the card's questions, to fill
@@ -42,15 +44,15 @@ def _read_card(path: Path) -> dict:
 
 
 def body(**inputs: Any) -> int:
-    """Set or clear a dataset's licence, or set its description."""
+    """Set or clear a dataset's licence or use, or set its description or card."""
     args = legacy.namespace(inputs, "dataset-describe")
     if args.card_template:
         print(_card.template(), end="")
         return 0
     if not args.dataset_id:
         die("name the dataset: --dataset-id", "bad-argument")
-    if args.licence is None and args.description is None and args.card is None:
-        die("nothing to change: name --licence, --description or --card", "bad-argument")
+    if args.licence is None and args.description is None and args.card is None and args.use is None:
+        die("nothing to change: name --licence, --description, --use or --card", "bad-argument")
     card = _read_card(args.card) if args.card is not None else None
     f = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
     if not _store.is_file(f):
@@ -72,6 +74,17 @@ def body(**inputs: Any) -> int:
     if args.description is not None and doc.get("description") != args.description:
         said.append("description changed")
         doc["description"] = args.description
+    note = None
+    if args.use is not None:
+        was = doc.get("use") or "evidence"
+        if was != args.use:
+            said.append(f"use {was} -> {args.use}")
+            if args.use == "evidence":
+                doc.pop("use")
+            else:
+                doc["use"] = args.use
+        if args.use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
+            note = f"{args.dataset_id} stays selection only: it is the validation side of a split"
     if card is not None and doc.get("card") != card:
         said.append(f"card: {len(card)} of {len(_card.QUESTIONS)} questions answered")
         doc["card"] = card
@@ -79,9 +92,11 @@ def body(**inputs: Any) -> int:
             doc.pop("card")
     if not said:
         print(f"{args.dataset_id}: already so, nothing written")
-        return 0
-    write_json(f, doc)
-    print(
-        f"data/datasets/{args.dataset_id}.json: {'; '.join(said)}; the items and version {doc.get('version')} unchanged"
-    )
+    else:
+        write_json(f, doc)
+        print(
+            f"data/datasets/{args.dataset_id}.json: {'; '.join(said)}; the items and version {doc.get('version')} unchanged"
+        )
+    if note:
+        print(note)
     return 0

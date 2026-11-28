@@ -70,6 +70,7 @@ from evaluation_harness._runs import (  # noqa: E402
     say_agreement,
     warn_on_ambiguous_runs,
 )
+from evaluation_harness.model import datasets as model_datasets  # noqa: E402
 from evaluation_harness.stats import LARGE_SAMPLE, clustered, fmt_p, min_attainable_p, p_method, sign_flip_p  # noqa: E402
 from evaluation_harness.stats import noninferior as stats_noninferior  # noqa: E402
 
@@ -328,6 +329,9 @@ def body(dataset: str, **given: Any) -> int:
 def _run(args: argparse.Namespace, ap: Any) -> int:
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
+    sel = model_datasets.selection_only(args.dataset_id) or model_datasets.selection_only(args.b_dataset)
+    if sel:
+        print(model_datasets.SELECTION_NOTE)
     warn_on_ambiguous_runs(args.label, args.dataset_id)
     runs = runs_on(args.dataset_id, label=args.label)
     if args.round:
@@ -659,6 +663,7 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
             "b": args.b,
             "metric": args.metric,
             "dataset_id": args.dataset_id,
+            **({"selection_only": True} if sel else {}),
             "n": len(items),
             # What the answer was computed on, so a promotion that freezes it (RFC-027 D3) can say: the items
             # compared, the runs pooled for each arm, how repeats were reduced.

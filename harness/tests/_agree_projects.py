@@ -27,18 +27,25 @@ STORE = "sqlite" if _runstore.sqlite() else "files"
 
 
 def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
-    """The tutorial's kit with three datasets: `tk_v1` (gold, a repeat set, two arms, a goal and its baseline),
+    """The tutorial's kit with four datasets: `tk_v1` (gold, a repeat set, two arms, a goal and its baseline),
     `tk_late_v1` (an arm run before the dataset had a reference and again after: two references) and `tk_hidden_v1`
-    (`text: hidden`)."""
+    (`text: hidden`) and `tk_sel_v1` (`use: selection`, which the goal names and its views leave out)."""
     env["EVAL_BUILD_REF"] = "test-agreement"
     b = _foreign.Build(proj, env)
     b.must("init", "--store", STORE, "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    for ds in ("tk_v1", "tk_late_v1", "tk_hidden_v1"):
-        b.must("dataset-create", "--dataset-id", ds, "--source-dir", "tickets")
+    for ds in ("tk_v1", "tk_late_v1", "tk_hidden_v1", "tk_sel_v1"):
+        b.must(
+            "dataset-create",
+            "--dataset-id",
+            ds,
+            "--source-dir",
+            "tickets",
+            *(("--use", "selection") if ds == "tk_sel_v1" else ()),
+        )
         b.must("dataset-materialize", "--dataset-id", ds)
     gold = ("--sheet", str(KIT / "gold"), "--set", "g", "--by", "ana")
-    for ds in ("tk_v1",):
+    for ds in ("tk_v1", "tk_sel_v1"):
         b.must("label-import", *gold, "--dataset-id", ds)
         b.must(
             "reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
@@ -66,6 +73,8 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     )  # fmt: skip
     b.must("run", "--system", "s1_v1", "--dataset", "tk_late_v1", "--run-id", "s1_v1_20261110T130000Z")
     b.must("run", "--system", "s2_v1", "--dataset", "tk_hidden_v1", "--run-id", "s2_v1_20261110T140000Z")
+    b.must("run", "--system", "s1_v1", "--dataset", "tk_sel_v1", "--run-id", "s1_v1_20261110T150000Z")
+    b.must("run", "--system", "s2_v1", "--dataset", "tk_sel_v1", "--run-id", "s2_v1_20261110T160000Z")
     # a run re-scored in place: its score's created_at is the re-score's time, its id keeps when it was measured
     rid = "s2_v1_20261110T140000Z"
     for score in _runstore.listdir(proj, f"runs/{rid}/scores"):
@@ -82,7 +91,7 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
         "--set", "statement=A one-line summary of a support ticket for the person triaging it.",
         "--set", "decision=Which system writes the summary.", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
-        "--set", "datasets.0.role=test",
+        "--set", "datasets.0.role=test", "--set", "datasets.1.dataset_id=tk_sel_v1", "--set", "datasets.1.role=dev",
     )  # fmt: skip
     b.must(
         "run-promote", "--run", "s2_v1_20261110T110000Z", "--goal", "tickets_summary",
@@ -110,7 +119,7 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
             text = json.dumps(m, indent=2) + "\n"
         _runstore.write_text(proj, f"runs/{base}/scores/{dst}/{name}", text)
     _runstore.copy_rows(proj, f"runs/{base}/scores/{src}", f"runs/{base}/scores/{dst}")
-    return {"datasets": ["tk_v1", "tk_late_v1", "tk_hidden_v1"]}
+    return {"datasets": ["tk_v1", "tk_late_v1", "tk_hidden_v1", "tk_sel_v1"]}
 
 
 def bakeoff(proj: Path, env: dict[str, str]) -> dict[str, Any]:

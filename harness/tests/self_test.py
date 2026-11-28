@@ -941,6 +941,10 @@ def test_example_scorer_suites_pass() -> None:
         ),
         ("test_importers.py", "tsv, github (events with their comments), langfuse: offline stand-ins"),
         ("test_split.py", "dataset-split: the share, stable across versions, groups kept whole, by time"),
+        (
+            "test_selection_only.py",
+            "selection-only datasets (RFC-042 A): use: selection and a split's validation side; goal views, the glance, the catalog and goal-leaderboard leave them out, named views head them, promotion refuses them",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",

@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from evaluation_harness import _runs
 from evaluation_harness.axes import strategy_of
 from evaluation_harness.catalog_adapter import item_fields
+from evaluation_harness.model import datasets as _datasets_model
 from evaluation_harness.model import runs as _runs_model
 
 # -- what every goal view reads ------------------------------------------------------------------------------------
@@ -526,15 +527,18 @@ def _group_decision(
         clusters=clusters,
         cluster_by=cluster_by,
     ) | {"goal": goal, "dataset": ds}
-    if not decides_on(g, ds):
-        # The goal never decides here (a pilot slice, a generalization check): the leader stands, the
+    data = getattr(A, "data_dir", None)
+    if not decides_on(g, ds, data):
+        # The goal never decides here (a pilot slice, a generalization check, a selection set): the leader stands, the
         # recommendation does not.
         role = next((d.get("role") for d in g.get("datasets") or [] if d.get("dataset_id") == ds), "") or ""
         dec["recommended"] = None
         dec["shown_only"] = True
         dec["why"] = [
             *[w for w in dec["why"] if not w.startswith(("Recommended:", "Still undecided"))],
-            f"The goal does not decide on {ds}"
+            f"{ds} is for selection only: shown, not recommended."
+            if _datasets_model.selection_only(ds, data)
+            else f"The goal does not decide on {ds}"
             + (f" ({role})" if role else "")
             + ": shown, not recommended.",
         ]
@@ -588,9 +592,24 @@ def gold_beside(tiers: dict, groups: list, key: str) -> str | None:
     return next((x["key"] for x in groups if ref_tier(tiers, x["key"]) == "gold"), None)
 
 
-def decides_on(g: dict, ds: str) -> bool:
-    """Whether the goal decides on this dataset (`decides: false` on a goal dataset: never)."""
+def decides_on(g: dict, ds: str, data=None) -> bool:
+    """Whether the goal decides on this dataset (`decides: false` on a goal dataset: never; nor on a selection-only
+    one, whatever the goal says: `data` is the data directory its record is read from, the project's by default)."""
+    if _datasets_model.selection_only(ds, data):
+        return False
     return next((d.get("decides", True) for d in g.get("datasets") or [] if d.get("dataset_id") == ds), True)
+
+
+def selection_left_out(A, by_ds: dict, datasets) -> list[str]:
+    """Those of `datasets` that are selection-only and have runs, sorted: what a cross-dataset view leaves out (RFC-042 A)."""
+    data = getattr(A, "data_dir", None)
+    return sorted(
+        {
+            ds
+            for ds in datasets
+            if (by_ds.get(ds) or {}).get("arms") and _datasets_model.selection_only(ds, data)
+        }
+    )
 
 
 def shown_axes(dec: dict) -> list:
@@ -689,8 +708,8 @@ def glance(A, by_ds: dict) -> list[dict]:
         for ans in goal_answers(g, by_ds, A):
             ds = ans["dataset"]
             lower = lower_on(A, g, measure, ds)
-            if not decides_on(g, ds):
-                continue  # a pilot slice or a generalization check: on the goal page, not the glance
+            if not decides_on(g, ds, getattr(A, "data_dir", None)):
+                continue  # a pilot slice, a generalization check or a selection set: on the goal page, not the glance
             v = by_ds.get(ds) or {}
             bl, base = baseline_read(v, g["goal_id"])
             # The gold group decides; without one, the first group scored against a reference,
@@ -775,7 +794,12 @@ def dataset_groups(A, by_ds: dict, ds: str, goal: dict | None = None) -> list[di
 
 
 def leaderboard(
-    A, goal_id: str, by_ds: dict | None = None, arms: list[str] | None = None, top: int | None = None
+    A,
+    goal_id: str,
+    by_ds: dict | None = None,
+    arms: list[str] | None = None,
+    top: int | None = None,
+    include_selection: bool = False,
 ) -> dict:
     """Where each arm of the goal stands, as the goal page shows it: per dataset, per reference scored against, every arm's
     row (`_goal_view.group_values`: its mean and items, flags, the paired test against the group's leader, the contender
@@ -784,7 +808,10 @@ def leaderboard(
 
     `arms` (patterns: an arm or system id that contains one, or fits it as a glob) and `top` (the first N arms in the goal's
     own order) choose the rows shown: the decision above them was made over every arm, and the baseline, the leader and the
-    recommended arm are always shown."""
+    recommended arm are always shown.
+
+    A selection-only dataset (RFC-042 A) is left out and named in `left_out_selection`; `include_selection` shows it,
+    marked `selection`, with no recommendation."""
     from evaluation_harness import _exposure, _goal_view, _looks  # noqa: PLC0415
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
     from evaluation_harness.axes import STRATEGIES, tie_break_of  # noqa: PLC0415
@@ -805,8 +832,17 @@ def leaderboard(
     retired_in = retired_in_of(A, g)
     prim = (g.get("success_criteria") or {}).get("primary") or {}
     datasets = []
+    data = getattr(A, "data_dir", None)
+    left = (
+        []
+        if include_selection
+        else selection_left_out(A, by_ds, [d.get("dataset_id") for d in g.get("datasets") or []])
+    )
     for ans in decided(A, g, by_ds):
         ds = ans["dataset"]
+        if ds in left:
+            continue
+        selection = {"selection": True} if _datasets_model.selection_only(ds, data) else {}
         bl, base = baseline_read(by_ds.get(ds) or {}, goal_id)
         tiers = {r["id"]: r["tier"] for r in (by_ds.get(ds) or {}).get("refs", [])}
         groups = []
@@ -842,12 +878,14 @@ def leaderboard(
                     if any(r["arm"] == base for r in rows)
                     else None,
                 }
+                | selection
             )
         datasets.append(
             {
                 "dataset": ds,
                 "role": ans["role"],
-                "decides": decides_on(g, ds),
+                "decides": decides_on(g, ds, data),
+                **selection,
                 "notes": ans["notes"],
                 "looks": _looks.said(ds, getattr(A, "data_dir", None)),
                 "exposure": _exposure.line(ds, getattr(A, "data_dir", None)),
@@ -864,6 +902,8 @@ def leaderboard(
     rounds_of = getattr(A, "rounds", None)
     answer = []
     for d in g.get("datasets") or []:
+        if d.get("dataset_id") in left:
+            continue
         b, read = baseline_read(by_ds.get(d.get("dataset_id", "")) or {}, goal_id)
         answer.append(
             {
@@ -872,6 +912,7 @@ def leaderboard(
                 if b
                 else None,
             }
+            | ({"selection": True} if _datasets_model.selection_only(d.get("dataset_id"), data) else {})
         )
     per_ds = {
         str(d["dataset_id"]): "lower"
@@ -908,4 +949,12 @@ def leaderboard(
         "strategy_about": STRATEGIES[strategy_of(g)],
         "tie_break": list(tie_break_of(g)),
         "datasets": datasets,
+        **({"left_out_selection": left} if left else {}),
     }
+
+
+def glance_left_out(A, by_ds: dict) -> list[str]:
+    """The selection-only datasets some goal names and the glance leaves out."""
+    return selection_left_out(
+        A, by_ds, [d.get("dataset_id") for g in A.goals() for d in g.get("datasets") or []]
+    )

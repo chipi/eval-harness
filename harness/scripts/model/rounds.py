@@ -385,6 +385,7 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
         "notes": (
             [f"{len(rescored)} arm(s) read from their re-score by {', '.join(moved)}"] if moved else []
         ),
+        **({"selection_only": True} if model_datasets.selection_only(ds, data) else {}),
     }
     # ONE INSTRUMENT PER ROUND (the fleet's feedback 17): harness code taken mid-round measures some arms with
     # other code than the rest. Named, never refused: the change may not touch what was measured.
@@ -567,7 +568,7 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
     # and not behind the previous round's best. A mean that leads by chance is no reason to promote.
     scorers_differ = any("different scorers" in n for n in out["notes"])
     hold = _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
-    promote = not already and not hold
+    promote = not already and not hold and not out.get("selection_only")
     out["suggest"].append(
         (
             "close the round with what it showed"

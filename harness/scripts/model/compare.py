@@ -14,6 +14,7 @@ from pathlib import Path
 from evaluation_harness import _fields, _visibility, stats
 from evaluation_harness._common import SPEED_KEYS
 from evaluation_harness.catalog_adapter import Adapter, direction_on, item_fields
+from evaluation_harness.model.datasets import selection_only
 
 #: Every comparison ends in one of these, so a page can always say what it shows and why.
 STATES = ("compared", "average only", "no shared metric", "not scorable")
@@ -620,6 +621,7 @@ def compare(params: dict) -> dict:
         "rows": result["rows"],
         "family_size": result["family_size"],
         "dataset": dataset,
+        **({"selection_only": True} if selection_only(dataset, getattr(A, "data_dir", None)) else {}),
         "averages": averages,
         "repeats": repeats,
         "state": _state(result["rows"], averages, swapped),

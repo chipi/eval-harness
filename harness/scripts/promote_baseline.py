@@ -5,12 +5,13 @@ versions written once (RFC-027): promoting writes the next version beside the cu
 the comparison that justified it (the paired test against the version it replaces) frozen in.
 It is the number future work is judged against, so promoting one is a decision, not a copy.
 
-Two things are refused, because both produce a baseline nobody can act on:
+Three things are refused, because each produces a baseline nobody can act on:
 
   * a run whose build is unknown or dirty — you cannot later say WHICH code
     earned the number
   * a promotion with no reason — six months on, "why is this the baseline?"
     has no answer, and the number gets cargo-culted
+  * a run on a selection-only dataset (RFC-042 A): its runs choose, they never decide
 
     evh run-promote --run <run_id> --reason "beat prev by 4% on n=40"
     evh run-promote --run <run_id> --reason "..." --goal G      # another of the dataset's goals
@@ -31,6 +32,7 @@ from evaluation_harness._common import (
     load_goals,
     now,
 )
+from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.model import runs as model_runs
 
 
@@ -220,6 +222,14 @@ def body(
     m = run_record(args.run)
     if m is None:
         die(f"no scored run {args.run!r} (looked for {RUNS / args.run})", "not-found")
+    if model_datasets.selection_only(m["dataset_id"]):
+        die(
+            f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
+            "setting and is never a baseline.\n"
+            f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset-describe "
+            f"--dataset-id {m['dataset_id']} --use evidence (not for the validation side of a split).",
+            "not-allowed",
+        )
     from evaluation_harness import _faith  # noqa: PLC0415
 
     faith = _faith.allow_scoring(m, "promoting", args.unfaithful)

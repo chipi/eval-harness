@@ -328,6 +328,7 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         "left_usd": ev.get("left"),
         "cost_per_item": ev.get("cost_per_item") or {},
         "notes": ev["notes"],
+        **({"selection_only": True} if ev.get("selection_only") else {}),
         "suggest": [{"what": what, "command": cmd or None} for what, cmd in ev["suggest"]]
         if rnd["status"] == "open"
         else [],

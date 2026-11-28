@@ -479,10 +479,13 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
             h,
         ):
             put("dataset page", "baseline_arm", (ds, goal), by_file.get(href))
+        put("dataset page", "selection_only", (ds,), "selection only: not evidence" in h)
 
     for page in sorted((out / "g").glob("*.html")) if (out / "g").is_dir() else []:
         h = page.read_text(encoding="utf-8")
         goal = page.stem
+        left = re.search(r"left out: (\d+) dataset\(s\) for selection only", h)
+        put("goal page", "left_out", (goal,), int(left.group(1)) if left else 0)
         dsm = [(m.start(), m.group(1)) for m in re.finditer(r'href="\.\./d/([^"]+)\.html"', h)]
         for tid, at, heads, rows in tables(h):
             if not tid.startswith("ans"):
@@ -589,7 +592,7 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
     short = {
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
-        "baseline_arm": "b_arm", "public": "public",
+        "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -730,8 +733,33 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
         }
         check(
             "hand: tutorial: a hidden dataset's text is not public, another's is",
-            public == {"tk_v1": True, "tk_late_v1": True, "tk_hidden_v1": False},
+            public == {"tk_v1": True, "tk_late_v1": True, "tk_hidden_v1": False, "tk_sel_v1": True},
             public,
+        )
+        said = {
+            r: {k[1][0]: v for k, v in d.items() if k[0] == "selection_only"}
+            for r, d in facts.items()
+            if any(k[0] == "selection_only" for k in d)
+        }
+        check(
+            "hand: tutorial: tk_sel_v1 is selection-only and tk_v1 is not, as the CLI, API, MCP and catalog all say",
+            len(said) >= 4
+            and any(r.startswith("api") for r in said)
+            and any(r.startswith("mcp") for r in said)
+            and any(r.startswith("catalog") for r in said)
+            and all(s.get("tk_sel_v1") is True and s.get("tk_v1", False) is False for s in said.values()),
+            said,
+        )
+        out = {
+            r: v
+            for r, d in facts.items()
+            for k, v in d.items()
+            if k[0] == "left_out" and k[1] == ("tickets_summary",)
+        }
+        check(
+            "hand: tutorial: the goal's leaderboard and its page each left one selection dataset out",
+            len(out) >= 3 and set(out.values()) == {1},
+            out,
         )
     if project == "fleet":
         check(

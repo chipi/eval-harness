@@ -48,6 +48,10 @@ publish: `evh dataset-profile --dataset-id my_corpus_v1`, where it is materializ
 each item's link to its source when one is recorded). Commit it, and the dataset's catalog
 page shows "what's inside"; `evh dataset-items` prints it.
 
+A dataset can be marked for choosing, not for evidence: `use: selection` on its record (`evh dataset-describe --use
+selection`), or it is the validation side of a split. Its runs pick a checkpoint, a prompt or a setting; the views
+that compare datasets leave them out, a goal never recommends from them and no run on one is promoted.
+
 When data genuinely changes, that is a new version — `my_corpus_v2` — never an
 edit in place. The new version names the one it came from (`--from my_corpus_v1`) and records
 the items it adds, removes and changes, so "what changed between v1 and v2?" has an answer

@@ -191,13 +191,21 @@ def print_goal(r: dict) -> None:
                 f"  {a['dataset']}: baseline {b.get('arm') or b['run']} (promoted {(b['promoted_at'] or '')[:10]})"
             )
             print(textwrap.fill(b["reason"], width=92, initial_indent="    ", subsequent_indent="    "))
+        elif a.get("selection"):
+            print(f"  {a['dataset']}: selection only, no decision")
         else:
             print(f'  {a["dataset"]}: no decision yet (evh run-promote --run <run_id> --reason "...")')
     for d in r["datasets"]:
         print(
             f"\n{d['dataset']}"
             + (f" · {d['role']}" if d["role"] else "")
-            + ("" if d["decides"] else " (does not decide)")
+            + (
+                " (selection only: does not decide)"
+                if d.get("selection")
+                else ""
+                if d["decides"]
+                else " (does not decide)"
+            )
         )
         if d["notes"]:
             print(textwrap.fill(d["notes"], width=96, initial_indent="  ", subsequent_indent="  "))
@@ -278,6 +286,10 @@ def print_goal(r: dict) -> None:
                 print(
                     f"    leader against the baseline: {t['verdict']}, delta {t['delta']:+.4f}, p {fmt_p(t['p'])}{fam}"
                 )
+    if r.get("left_out_selection"):
+        from evaluation_harness.model.datasets import left_out_line  # noqa: PLC0415
+
+        print("\n" + left_out_line(len(r["left_out_selection"])))
     if r["rounds"]:
         print("\nrounds (evh round-evidence " + r["goal"] + " <round> for a round's evidence):")
         for x in r["rounds"]:
@@ -635,6 +647,10 @@ def print_overview(d: dict) -> None:
         )
     else:
         print("  no goals yet")
+    if d.get("left_out_selection"):
+        from evaluation_harness.model.datasets import CATALOG_HOW, left_out_line  # noqa: PLC0415
+
+        print("  " + left_out_line(len(d["left_out_selection"]), CATALOG_HOW))
     if d["first"]:
         print(f"\nactivity, {span}: measured runs per day")
         counts = d["activity"]

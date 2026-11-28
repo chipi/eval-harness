@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.ops.registry import Op
 from evaluation_harness.stats import fmt_p
 
@@ -186,7 +187,8 @@ def say_round(r: dict[str, Any]) -> str:
 
 def say_evidence(r: dict[str, Any]) -> str:
     """round-evidence's answer as text: the leader, each arm against it, the tests, the notes and what to decide."""
-    lines = [
+    lines = [model_datasets.SELECTION_NOTE] if r.get("selection_only") else []
+    lines += [
         f"{r['round']} on {r['metric']}: {len(r['arms'])} arm(s) in play"
         + (f", leader {r['leader'].rsplit('/', 1)[-1]}" if r.get("leader") else "")
     ]

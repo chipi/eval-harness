@@ -137,7 +137,7 @@ def status(goal_id: str, data: Path | None = None) -> dict[str, Any]:
             {
                 "dataset": ds,
                 "role": d.get("role"),
-                "decides": d.get("decides", True) is not False,
+                "decides": d.get("decides", True) is not False and not _datasets.selection_only(ds, data),
                 "made": _store.is_file(_datasets.record_file(ds, data)),
                 "materialized": _store.is_dir(_datasets.materialized_dir(ds, data)),
                 "references": sorted(r for r in on if r in refs or r in (f"gold/{ds}", f"silver/{ds}")),
