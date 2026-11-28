@@ -39,7 +39,8 @@
               "additionalProperties": false,
               "description": "The primary measure as an axis: it takes a limit and a margin only (its measure and direction are success_criteria.primary's).",
               "properties": {
-                "limit": {"oneOf": [{"type": "number"}, {"const": "baseline"}], "description": "An arm past it is out, with the reason. `baseline` (RFC-022): out when the paired test finds it worse than the group's baseline arm."},
+                "limit": {"oneOf": [{"type": "number"}, {"const": "baseline"}], "description": "An arm past it is out, with the reason. `baseline` (RFC-022): out when the paired test finds it worse than the baseline arm: the goal's promoted baseline, or inside a round the round's own (RFC-042)."},
+                "compare": {"const": "mean", "description": "With `limit: baseline`: out when the arm's mean is worse than the baseline's on the paired items, no test (equal is within); absent: the paired test."},
                 "margin": {"type": "number", "minimum": 0, "description": "How much worse than the leader an arm may be, in the measure's units, and still be a contender: it must be shown no worse by more than this (a one-sided non-inferiority test). Default: the strategy's share of the leader's mean, balanced 5%, frugal 10% (of the group's range when the leader is 0)."},
                 "reference": {"enum": ["leader", "baseline"], "description": "What a contender is tested against (ADR-0026): the quality leader (the default), or `baseline`, the group's promoted baseline: 'no worse than what runs now', for a goal about replacing it. The leader is chosen from the same data, which makes every arm look a little worse than it is; a baseline is not. With no baseline promoted the leader is used, and the decision says so."},
                 "note": {"type": "string"}
@@ -53,7 +54,8 @@
               "measure": {"type": "string", "minLength": 1, "description": "The per-item metric, as runs record it. Built-ins default to cost_usd and latency_ms; a project axis defaults to its own name."},
               "direction": {"enum": ["higher", "lower"], "description": "Which way is better; a project axis defaults to the adapter's METRIC_DIRECTIONS, else higher."},
               "stat": {"enum": ["mean", "p50", "p95"], "description": "What a limit and the tie-break read: speed defaults to p95, everything else to mean."},
-              "limit": {"oneOf": [{"type": "number"}, {"const": "baseline"}], "description": "An arm past it is out, with the reason (lower: above it; higher: below it). `baseline` (RFC-022): out when the paired test finds it worse than the group's baseline arm, on this measure."},
+              "limit": {"oneOf": [{"type": "number"}, {"const": "baseline"}], "description": "An arm past it is out, with the reason (lower: above it; higher: below it). `baseline` (RFC-022): out when the paired test finds it worse than the baseline arm on this measure: the goal's promoted baseline, or inside a round the round's own (RFC-042). A promotion of an arm out on a limit is refused (`--override-guard`)."},
+              "compare": {"const": "mean", "description": "With `limit: baseline`: out when the arm's mean is worse than the baseline's on the paired items, no test (equal is within), as a study's limit reads it; absent: the paired test. `evh validate` flags it on an axis whose limit is not `baseline`."},
               "role": {"enum": ["show", "ignore"], "description": "ignore: the goal does not weigh it (an overnight batch: speed)."},
               "unit": {"type": "string"},
               "note": {"type": "string", "description": "What a reader needs to know about the axis, in words."}

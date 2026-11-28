@@ -945,6 +945,10 @@ def test_example_scorer_suites_pass() -> None:
             "test_selection_only.py",
             "selection-only datasets (RFC-042 A): use: selection and a split's validation side; goal views, the glance, the catalog and goal-leaderboard leave them out, named views head them, promotion refuses them",
         ),
+        (
+            "test_guard_decision.py",
+            "one decision (RFC-042 B): a goal's axis limits rule round-evidence, round-close --promote and run-promote as the goal page; --override-guard is recorded; limit baseline reads the round's baseline in a round",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",

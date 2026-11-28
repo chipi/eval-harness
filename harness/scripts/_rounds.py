@@ -324,6 +324,7 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         "reference": ev.get("reference"),
         "rows": ev["rows"],
         "against": ev["against"],
+        "out": ev.get("out") or {},
         "spent_usd": ev.get("spent"),
         "left_usd": ev.get("left"),
         "cost_per_item": ev.get("cost_per_item") or {},

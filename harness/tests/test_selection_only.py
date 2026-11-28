@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -181,6 +182,9 @@ try:
             ("arm_s0_v1", "arm_y_v1", "arm_x_v1") if ds == DEV else ("arm_x_v1", "arm_y_v1")
         ):
             rid = f"{system}_20261110T1{ki}{j}000Z"
+            if ds == DEV and j:
+                # A run's time is to the second: two made in one second tie, and the tie falls to the ids' order.
+                time.sleep(1.05)
             b.must("run", "--system", system, "--dataset", ds, "--goal", "g_sel", "--run-id", rid)
             RUN[(ds, system)] = rid
     b.must(

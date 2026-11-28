@@ -188,6 +188,38 @@ def _version() -> str:
     return __version__
 
 
+def guard_reasons(m: dict, goal_id: str, goal_doc: dict, round_id: str | None) -> list[str]:
+    """Why the goal's axis limits rule the run's arm out, [] when it is within every one: `axes.decide`'s `guards`, as the
+    goal's decision makes it. Inside a round it is the round's evidence (`limit: baseline` is the round's baseline);
+    outside, the goal page's group the arm is in (the promoted baseline)."""
+    from evaluation_harness import axes  # noqa: PLC0415
+
+    if not axes.limited(goal_doc):
+        return []
+    if round_id:
+        from evaluation_harness import _rounds  # noqa: PLC0415
+        from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
+
+        rnd = _rounds.find(goal_id, round_id)
+        held = next((a for a in model_rounds.arms(rnd or {}) if m["run_id"] in (a.get("runs") or [])), None)
+        if rnd is None or held is None:
+            return []
+        return (model_rounds.evidence(goal_id, rnd).get("out") or {}).get(model_rounds.arm_id(rnd, held), [])
+    from evaluation_harness.catalog_adapter import load_catalog_adapter  # noqa: PLC0415
+    from evaluation_harness.model import goal_views  # noqa: PLC0415
+
+    d = RUNS / m["run_id"]
+    mine = model_runs.first_score(d) or next(iter(model_runs.scores_of(d)), None)
+    if mine is None:
+        return []
+    arm, ds = model_runs.arm_of(mine, m), m["dataset_id"]
+    A = load_catalog_adapter(None)
+    for grp in goal_views.dataset_groups(A, goal_views.by_dataset(A, {ds}), ds, goal_doc):
+        if any(r["arm"] == arm for r in grp["rows"]):
+            return grp["dec"]["guards"].get(arm, [])
+    return []
+
+
 def body(
     run: str,
     reason: str | None = None,
@@ -199,6 +231,7 @@ def body(
     override_no_evidence: bool = False,
     allow_unknown_build: bool = False,
     unfaithful: bool = False,
+    override_guard: bool = False,
 ) -> int:
     """Promote a run to baseline status: print what was written, answer the exit code. A refusal is `die`."""
     args = argparse.Namespace(
@@ -212,6 +245,7 @@ def body(
         override_no_evidence=override_no_evidence,
         allow_unknown_build=allow_unknown_build,
         unfaithful=unfaithful,
+        override_guard=override_guard,
     )
     if not (args.reason or "").strip():
         die('a reason is required: --reason "..."', "bad-argument")
@@ -307,6 +341,22 @@ def body(
         held = next((a for a in model_rounds.arms(rnd or {}) if m["run_id"] in (a.get("runs") or [])), None)
         in_round = {"round": args.round, **({"arm": held["system"]} if held else {})}
 
+    # The goal's axis limits, as the goal's decision reads them (RFC-042 B1): an arm out on one is not promoted unless
+    # the person says so, and the baseline then records what was overridden beside the promotion's own reason.
+    out_on = guard_reasons(m, str(goal_id), goal_doc, args.round) if goal_doc is not None else []
+    if out_on and not args.override_guard:
+        die(
+            f"REFUSED — {m['system_id']} is out on goal {goal_id}'s limits"
+            + (f" in round {args.round}" if args.round else "")
+            + f": {'; '.join(out_on)}.\n"
+            "  The goal's decision rules it out; --override-guard promotes it anyway, and the baseline records that.",
+            "not-allowed",
+        )
+    if out_on:
+        print(
+            f"  --override-guard: {m['system_id']} is out on the goal's limits ({'; '.join(out_on)}); recorded"
+        )
+
     def make(cur: dict | None, n: int) -> dict:
         ev = evidence(m, cur, goal_doc, args.round, look_ctx.get("look"))
         doc = {
@@ -327,6 +377,7 @@ def body(
             **{k: v for k, v in carried(m).items() if k != "goal"},
             **({"repeats": repeats} if repeats else {}),
             **({"faithfulness": faith} if faith is not None else {}),
+            **({"guard_override": {"out": out_on}} if out_on else {}),
         }
         return doc
 

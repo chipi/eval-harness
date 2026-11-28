@@ -1067,6 +1067,13 @@ def noninferior(
     return {**base, "verdict": "non-inferior" if bp <= level / 2 else "not shown", "p": bp}
 
 
+def fell_by(delta: float, lower_is_better: bool) -> float:
+    """How far an arm fell short of its baseline on a measure, from their mean difference (arm - baseline): positive
+    when worse (above, for a measure where lower is better; below, for one where higher is), 0 when equal. A study's
+    limit and an axis's `compare: mean` both read a plain comparison this way."""
+    return delta if lower_is_better else -delta
+
+
 def compare(
     arms: dict,
     baseline: str,

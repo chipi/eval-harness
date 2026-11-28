@@ -319,6 +319,7 @@ def close_body(
     promote: str | None = None,
     confirm_extra_look: bool = False,
     override_no_evidence: bool = False,
+    override_guard: bool = False,
 ) -> int:
     """evh round-close: record the round's conclusion, and promote the run it chose."""
     rnd = _round(goal, round)
@@ -344,6 +345,7 @@ def close_body(
                 round=round,
                 confirm_extra_look=confirm_extra_look,
                 override_no_evidence=override_no_evidence,
+                override_guard=override_guard,
             )
         except SystemExit as exc:  # the promotion's own refusal, said as it said it
             print(exc.code, file=sys.stderr)

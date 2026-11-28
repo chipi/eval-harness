@@ -129,7 +129,7 @@ from evaluation_harness._runs import (
     goal_declarations,
     recorded_direction,
 )
-from evaluation_harness.axes import axes_of
+from evaluation_harness.axes import BASELINE_LIMIT, axes_of
 from evaluation_harness.model import runs as _mr
 
 try:
@@ -1384,6 +1384,13 @@ def v14_goals() -> None:
             if name not in weighed:
                 bad.append(
                     f"goals/{gid}.yaml: tie_break names {name!r}, not an axis it weighs ({', '.join(sorted(weighed))})"
+                )
+        # `compare: mean` is how a limit that is the baseline reads it: beside a number or no limit it would do nothing.
+        for name, ax in ((g.get("success_criteria") or {}).get("axes") or {}).items():
+            if isinstance(ax, dict) and ax.get("compare") and ax.get("limit") != BASELINE_LIMIT:
+                bad.append(
+                    f"goals/{gid}.yaml: axis {name!r} has `compare: {ax['compare']}` and its limit is not "
+                    f"`{BASELINE_LIMIT}`: it compares with the baseline's mean, so it needs `limit: {BASELINE_LIMIT}`"
                 )
 
     def named(where: str, doc: dict) -> None:

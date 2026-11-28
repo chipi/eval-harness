@@ -798,6 +798,7 @@ try:
             "promote",
             "confirm_extra_look",
             "override_no_evidence",
+            "override_guard",
             "by",
             "for",
             "max_cost_usd",

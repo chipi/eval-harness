@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _ids, _rounds
+from evaluation_harness import _common, _ids, _rounds, axes
 from evaluation_harness._common import load_goals, read_json
 from evaluation_harness.model import compare as model_compare
 from evaluation_harness.model import datasets as model_datasets
@@ -287,6 +287,26 @@ def _against_family(A, label: str, other: str, leader: str, arms: list[str], met
     return goal_views.corrected(row, len([a for a in arms if a != other]))
 
 
+def _limits(A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[str]) -> dict:
+    """The goal's decision over the round's arms where it limits any axis (axes.decide, as `_group_decision` makes it for
+    the goal page), `limit: baseline` read against the round's baseline arm `barm` (kept in the group when no arm of the
+    round, so it can be read): {"guards": {arm: [reason]}, "limit_notes": [which baseline each limit read]}."""
+    if not axes.limited(g) or not arms:
+        return {"guards": {}, "limit_notes": []}
+    group = [*arms, *([barm] if barm and barm in known and barm not in arms else [])]
+    clusters, cluster_by = goal_views.goal_clusters(A, g, ds)
+    dec = axes.decide(
+        g,
+        {a: {"label": a.rsplit("/", 1)[-1], "flags": [], "scores": A.scores(a)} for a in group},
+        lambda m: "lower" if goal_views.lower_on(A, g, m, ds) else None,
+        baseline=barm,
+        clusters=clusters,
+        cluster_by=cluster_by,
+        baseline_kind="round",
+    )
+    return {"guards": dec["guards"], "limit_notes": dec["limit_notes"]}
+
+
 def _promote_hold(
     against: list[dict], prev_id: str | None, tied: Sequence[str] = (), scorers_differ: bool = False
 ) -> str:
@@ -443,14 +463,6 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
                 + ", ".join(f"{e['system']} (model {e['model']})" for e in rnd["unpriced_allowed"])
                 + ": started with --allow-unpriced, no price declared, so what it costs is not counted against it"
             )
-    leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
-    out["leader"] = leader
-    if not leader:
-        out["notes"].append(
-            _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
-            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
-        )
-        return out
     # The arm the round started from: the goal's promoted baseline, never suggested for retirement.
     base_run = rnd.get("baseline")
     barm = (
@@ -473,6 +485,23 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
         held = find_arm(rnd, barm.rsplit("/", 1)[-1])
         barm = arm_id(rnd, held) if held is not None else barm
     out["baseline_arm"] = barm
+    # The goal's limits on every axis, decided as the goal page decides (axes.decide), but reading `limit: baseline`
+    # against the round's own baseline (RFC-042 B1, B2): what a promotion out of this round is held to.
+    guards = _limits(A, g, ds, arms, barm, known)
+    out["out"] = {a: why for a, why in guards["guards"].items() if a in arms}
+    out["notes"] += [
+        f"{a.rsplit('/', 1)[-1]} is out on the goal's limits: {'; '.join(why)}"
+        for a, why in out["out"].items()
+    ]
+    out["notes"] += guards["limit_notes"]
+    leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
+    out["leader"] = leader
+    if not leader:
+        out["notes"].append(
+            _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
+            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
+        )
+        return out
     level: list[str] = []  # the arms the leader is not separated from, after Holm
     if len(arms) > 1:
         from evaluation_harness import stats  # noqa: PLC0415
@@ -567,7 +596,11 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
     # And only a leader the evidence puts ahead: significantly better than the baseline it started from,
     # and not behind the previous round's best. A mean that leads by chance is no reason to promote.
     scorers_differ = any("different scorers" in n for n in out["notes"])
-    hold = _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
+    hold = (
+        f"out on the goal's limits ({'; '.join(out['out'][leader])})"
+        if leader in out["out"]
+        else _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
+    )
     promote = not already and not hold and not out.get("selection_only")
     out["suggest"].append(
         (
