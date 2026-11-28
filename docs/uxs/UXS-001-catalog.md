@@ -440,8 +440,11 @@ The page explains the goal, then answers, then shows how it got there and the ev
    what it restores), and the baseline's deploy sheet folded. Without a baseline: "No
    decision yet. When the tests separate an arm worth keeping, promote its run with the reason they
    give: `evh run-promote --run <run_id> --reason "…"`". Under the answer boxes, **the goal over
-   time**: a chart of the baseline's versions and the promoted runs of closed rounds (`evh chart trend
-   --goal <id>`), with its numbers folded under it; none until there is something to draw.
+   time**: where the goal has rounds, its progression (`evh chart progression --goal <id>`, RFC-042 C): the rounds
+   in order, each arm's measure with its interval, the round's baseline as a dashed line, the leader's mark from
+   `round-evidence`, each guard its own panel, a round on a selection-only dataset headed "selection only: not
+   evidence"; otherwise a chart of the baseline's versions (`evh chart trend --goal <id>`); each with its numbers
+   folded under it, and none until there is something to draw.
 4. `03 how we got here: rounds`, only when the goal has rounds
    ([PRD-005](../prd/PRD-005-goals-and-rounds.md)):
    - a note: rounds are optional; decisions are made with `evh round-open`, `round-retire` and

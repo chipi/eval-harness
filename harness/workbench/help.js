@@ -167,6 +167,13 @@ window.HELP = {
     why: "Rounds keep the history: what was tried, what it showed, why the current choice is the current choice.",
     more: "Rounds",
   },
+  "goal.progression": {
+    title: "The rounds, drawn",
+    hint: "Each round side by side: every arm's score with its interval, and the baseline the round started from.",
+    what: "A point is an arm's mean in a round, a carried arm repeats its point, a retired arm is hollow in the round that retired it. The dashed line is the round's baseline. A triangle appears only where the round's evidence compares its leader with that baseline and finds a difference: it is the same verdict as `evh round-evidence`, never a new test. A round on another dataset stands apart, named, and one on a dataset for selection is headed as not evidence. Each limit the goal sets is a panel below, with the arms that break it crossed.",
+    why: "A round that promoted nothing is still a result, and the lines show whether the rounds moved the score at all.",
+    more: "Rounds",
+  },
   "eval.carry": {
     title: "Carry in",
     hint: "Carried arms are not run again; on another dataset each is read through its runs there.",

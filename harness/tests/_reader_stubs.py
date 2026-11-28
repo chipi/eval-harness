@@ -47,10 +47,28 @@ def round_limits_primary_only() -> None:
     rounds._limits = primary_only
 
 
+def progression_marks_every_arm() -> None:
+    """The progression chart marks every arm in play significantly better than its round's baseline, as if it ran a test of
+    its own: `round-evidence` marks the leader alone, and with the verdict its paired test gave."""
+    from evaluation_harness import charts  # noqa: PLC0415
+
+    drawn = charts.progression
+
+    def marked(*args: Any, **kw: Any) -> dict:
+        out = drawn(*args, **kw)
+        for r in out["rows"]:
+            if r["kind"] == "arm" and r["panel"] == "quality":
+                r["mark"] = "significant: better"
+        return out
+
+    charts.progression = marked
+
+
 STUBS: dict[str, Callable[[], None]] = {
     "catalog-direction-by-name": catalog_direction_by_name,
     "runs-keep-other-references": runs_keep_other_references,
     "round-limits-primary-only": round_limits_primary_only,
+    "progression-marks-every-arm": progression_marks_every_arm,
 }
 
 

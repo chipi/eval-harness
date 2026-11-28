@@ -538,9 +538,9 @@ class HarnessAdapter:
         exposure filter this one carries (scores_once, _exposure.aware) are set on it afresh, never copied, since a copy
         reads this adapter's runs. Only an arm whose runs here include some not in `keep` is restricted, and every
         other arm is read through this adapter, its cache included; with nothing to restrict this adapter is returned
-        (a catalog build read every round arm's scores twice when the view re-read them all)."""
-        from evaluation_harness import _exposure  # noqa: PLC0415
-
+        (a catalog build read every round arm's scores twice when the view re-read them all). The same `keep` gets the
+        same view back: a round's evidence and its progression chart each ask for it, and each fresh view read its
+        narrowed arms again (one arm ten times in a build)."""
         narrowed = {
             arm: set(runs)
             for arm, runs in keep.items()
@@ -548,6 +548,17 @@ class HarnessAdapter:
         }
         if not narrowed:
             return self
+        key = frozenset((arm, frozenset(runs)) for arm, runs in keep.items())
+        with self.__dict__.setdefault("_memo_lock", threading.RLock()):
+            views = self.__dict__.setdefault("_memo_only_runs", {})
+            if key not in views:
+                views[key] = self._only_view(narrowed)
+            return views[key]
+
+    def _only_view(self, narrowed: dict[str, set[str]]) -> HarnessAdapter:
+        """A new adapter reading each arm of `narrowed` through only those runs, every other arm through this one."""
+        from evaluation_harness import _exposure  # noqa: PLC0415
+
         own = ("_view_token", "_only", "scores", "_scores_unfiltered")
         view = type(self).__new__(type(self))
         view.__dict__.update(

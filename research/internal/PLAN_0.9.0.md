@@ -112,6 +112,27 @@ Defects in shipped behaviour went to PLAN_0.8.3 (B1-B7). What feeds the items he
   per run on import-run.
 - G4: lineage only in `hypothesis.against` and its statement, no view.
 
+Round r3 on 0.8.2 (2026-11-28, robotics-evals c1dfb5a, r3 open on both goals):
+
+- R1, a defect: a hypothesis cannot pass validate before the system's first run. `evh system-new m2c --set
+  hypothesis.measure=success` then `make validate` fails V20 ("'success' is not one of this arm's metrics (failed,
+  overlap_f1, resumed)"). `_hypothesis.known_metrics` (`_hypothesis.py:73`) already takes the metrics of `cfg["goal"]`,
+  but `system.schema.json` has no `goal` and `evh system-set m2c --set goal=...` answers "not a field of this setting":
+  the reader reads a field no writer can set. Fix: one of the two (a system names its goal in the schema and the
+  writers, or V20 reads the goals that name the system's rounds); a failing test first.
+- R2: `evh chart intervals --goal r5_avoidance_v2` leaves out an arm out on a limit (m2c, collisions 0.025 > 0). Asks
+  for it drawn and marked "out on collisions". RFC-042 C's progression draws such an arm crossed in its guard panel;
+  `intervals` drops it. Decide whether `intervals` draws it too.
+- R3: every r3 `comparison-show` prints the different-scorers NOTE: r3's imports carry `--scorer-file`, the R5/R5b runs
+  (rules_v1, m2b_b) do not. Expected under RFC-042 H (no hash on one side: not shown the same). Open: a way to attach
+  the scorer's file to a run imported without one, or the NOTE says which side has no hash.
+- Robotics' answers (2026-11-28): R1, it imports the first run before setting `hypothesis.measure` until the fix. R2,
+  `intervals` draws the ruled-out arm marked out, as progression does, so the two views agree. R3, attaching the
+  scorer's file helps more (the 10 R5/R5b runs used a byte-identical script; attached, they read as one scorer with r3
+  and r4); the NOTE naming the side with no hash is the fallback. **Open for the owner:** attaching a file to an
+  imported run changes a frozen run's record; whether that is an amendment the run keeps (who, when, the hash) or a
+  re-import.
+
 **Eval withdrew its G1, G4 and G6 answers (2026-11-27).** Its "every arm has one run" came from its own importers
 putting the dataset and the reference into the system id (216 of 365 ids end in `__vs_<reference>`, 284 hold a dataset
 name), against INTEGRATION's rule that a dataset is the run's, not the system's. A draft re-mint maps the 365 runs to

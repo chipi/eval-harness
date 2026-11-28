@@ -157,6 +157,8 @@
     const ds = st.datasets.map((d) => `<tr><td class="mono"><a href="#prepare/${enc(d.dataset)}">${esc(d.dataset)}</a></td><td>${esc(d.role || "")}${d.decides ? "" : " · does not decide"}</td>
       <td>${d.made ? (d.materialized ? "made, fetched" : "made, not fetched") : "not made"}</td><td>${d.references.length ? d.references.map(esc).join(", ") : "—"}</td>
       <td class="num">${d.runs} run(s) · ${d.arms} arm(s)</td><td>${d.baseline ? `v${d.baseline.version}` : "—"}</td></tr>`).join("");
+    // A round with no arm has nothing to draw: the goal keeps its trend, as the catalog's goal page does.
+    const armed = st.rounds.some((r) => r.arms + r.retired > 0);
     const rounds = st.rounds.map((r) => `<li><b>${esc(r.round)}</b> ${esc(r.status)}: ${esc(r.question || "")}</li>`).join("");
     // The primary button is the next step of the journey, as the rail reads it (a dataset named, fetched with a reference
     // set, two systems with runs), not always the first step.
@@ -170,10 +172,10 @@
       <p class="lead">Decides on ${esc(m.measure || "")} (${esc(m.direction || "")} is better).</p>
       <div class="answer"><div class="kicker">next step</div><p>${esc(st.next.what)}</p><p class="source"><code>${esc(st.next.command)}</code></p></div>
       <div class="tablewrap" style="margin-top:18px"><table><thead><tr><th>dataset</th><th>role</th><th>items</th><th>reference</th><th class="num">runs</th><th>baseline</th></tr></thead><tbody>${ds}</tbody></table></div>
-      ${rounds ? `<h2 style="margin-top:22px">Rounds</h2><ul>${rounds}</ul>` : ""}
+      ${rounds ? `<h2 style="margin-top:22px">Rounds ${qh("goal.progression")}</h2><ul>${rounds}</ul>` : ""}
       ${st.running.length ? `<h2 style="margin-top:22px">Running now</h2><ul>${st.running.map((j) => `<li>${esc(j.operation)} · ${esc(j.state)}</li>`).join("")}</ul>` : ""}
-      ${chartBox("trend", { goal: id }, true, { cmd: false, minPoints: 2 })}
-      ${WB.cmd(`evh goal-status ${id}\nevh chart trend --goal ${id}`)}
+      ${armed ? chartBox("progression", { goal: id }, true, { cmd: false }) : chartBox("trend", { goal: id }, true, { cmd: false, minPoints: 2 })}
+      ${WB.cmd(`evh goal-status ${id}\nevh chart ${armed ? "progression" : "trend"} --goal ${id}`)}
       <div class="actions">${actions}<a class="btn" href="#review/${encodeURIComponent(id)}">Review the outputs</a><a class="btn" href="#production/${encodeURIComponent(id)}">Production</a><a class="btn" href="#heldout/${encodeURIComponent(id)}">The held-out test</a><a class="btn" href="#study/${encodeURIComponent(id)}">Studies</a><a class="btn" href="#goal-edit/${encodeURIComponent(id)}">Edit the goal</a><a class="btn" href="#home">Back to your goals</a></div></div>`;
   }
 

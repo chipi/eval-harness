@@ -231,6 +231,11 @@ against every other arm in play, as `pair-test --round` picks its pair. The cata
 first, with the open round's suggestions ([tutorial 5](5-catalog-and-inspector.md)); `evh goal-list
 --goal tickets_summary` lists them too, one line each, and marks the arms they retired.
 
+`evh chart progression --goal tickets_summary` draws the rounds side by side: each arm's mean with its interval, a
+carried arm repeating its point, the baseline each round started from as a dashed line, and a round closed with
+nothing promoted as a point like the others. A point carries a mark only where `round-evidence` gives one (the
+round's leader against its baseline); `--json` prints the table the drawing holds.
+
 ## 6. A new version of the dataset
 
 A seventh ticket arrives. `tickets_v1` is frozen, so the dataset that includes it is

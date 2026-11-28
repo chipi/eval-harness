@@ -40,6 +40,7 @@ KINDS = (
     "agreement",
     "items",
     "trend",
+    "progression",
 )
 
 #: The items a heat map shows: the ones where the arms disagree most (a table holds the rest).
@@ -992,6 +993,237 @@ def trend(goal: str | None = None, model: str | None = None, dataset: str | None
     )
 
 
+# ── a goal's rounds in order (RFC-042 C) ────────────────────────────────────
+#: What round-evidence calls the test the marks are read from: the leader against the baseline the round started from.
+_VS_BASELINE = "the baseline it started from"
+
+
+def _fmt(v: float | None) -> str:
+    return "none" if v is None else cc._num(v)
+
+
+def _interval(A, g: dict, ds: str, values: dict[str, float]) -> tuple[float | None, float | None]:
+    """The 95% interval of an arm's mean on the items it was scored on (as the goal clusters them), None where the items
+    are too few to give one (stats.cluster_ci)."""
+    from evaluation_harness import stats  # noqa: PLC0415
+    from evaluation_harness.model import goal_views  # noqa: PLC0415
+
+    clusters, _by = goal_views.goal_clusters(A, g, ds)
+    ci = stats.cluster_ci(*stats.clustered(values, clusters or {}))
+    return (ci[0], ci[1]) if ci else (None, None)
+
+
+def progression(
+    goal: str, dataset: str | None = None, measure: str | None = None, arms: str | None = None
+) -> dict:
+    """The goal's rounds in order, each arm's measure with its interval, the round's baseline beside it, and each guard
+    (an axis with a limit) as a panel of its own. A point is marked as `round-evidence` marks it (the leader's verdict
+    against the baseline the round started from) and as no other arm is: the evidence runs no other test against the
+    baseline, and none is run here."""
+    from evaluation_harness import _rounds  # noqa: PLC0415
+    from evaluation_harness.model import datasets as model_datasets  # noqa: PLC0415
+    from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
+
+    A, data = _adapter(), _data()
+    g = _goal(A, goal)
+    prim = (g.get("success_criteria") or {}).get("primary") or {}
+    metric = measure or prim.get("measure") or ""
+    if not metric:
+        raise Problem(f"goal {goal} has no primary measure: name one with --measure", "bad-argument")
+    want = {a.strip() for a in (arms or "").split(",") if a.strip()}
+    every = _rounds.load_rounds(goal, data)
+    shown = [r for r in every if not dataset or r.get("dataset_id") == dataset]
+    if not shown:
+        raise Problem(
+            f"goal {goal}: no round" + (f" on {dataset}" if dataset else "") + f" (it has {len(every)})",
+            "not-enough",
+        )
+    rows: list[dict[str, Any]] = []
+    rounds_out: list[dict[str, Any]] = []
+    quality: dict[str, list[dict]] = {}
+    seen_scores: list[float] = []
+    baseline: list[dict] = []
+    guards: dict[str, dict] = {}
+
+    def row(panel: str, meas: str, rnd: dict, arm: str, kind: str, value, **more) -> dict:
+        r = {
+            "panel": panel,
+            "measure": meas,
+            "round": rnd["round_id"],
+            "dataset": rnd["dataset_id"],
+            "arm": arm,
+            "kind": kind,
+            "value": value,
+            "low": None,
+            "high": None,
+            "mark": None,
+            "out": None,
+            "carried": False,
+            "retired": False,
+            "selection_only": model_datasets.selection_only(rnd["dataset_id"], data),
+        } | more
+        rows.append(r)
+        return r
+
+    for rnd in shown:
+        ds = rnd["dataset_id"]
+        sel = model_datasets.selection_only(ds, data)
+        rounds_out.append(
+            {"round": rnd["round_id"], "dataset": ds, "status": rnd.get("status"), "selection_only": sel}
+        )
+        ev = model_rounds.evidence(goal, rnd, A, data)
+        view = model_rounds.round_view(A, rnd)
+        vs = next((x for x in ev["against"] if x["label"] == _VS_BASELINE), None)
+        marked = ev.get("leader") if vs and metric == (ev.get("metric") or "") else None
+        for a in model_rounds.arms(rnd):
+            if want and a["system"] not in want:
+                continue
+            aid = model_rounds.arm_id(rnd, a)
+            vals = _values(view, aid, metric)
+            seen_scores += vals.values()
+            mean = _mean(vals.values())
+            lo, hi = _interval(view, g, ds, vals) if vals else (None, None)
+            mark = vs["verdict"] if vs and aid == marked and not a.get("retired") else None
+            carried = (a.get("entered") or {}).get("how") == "carried"
+            r = row(
+                "quality", metric, rnd, aid, "arm", mean,
+                low=lo, high=hi, mark=mark, carried=carried, retired=bool(a.get("retired")),
+            )  # fmt: skip
+            quality.setdefault(a["system"], []).append(
+                {
+                    "round": rnd["round_id"], "y": mean, "lo": lo, "hi": hi, "mark": mark, "arm": aid,
+                    "retired": r["retired"], "out": None,
+                    "tip": f"{aid} in {rnd['round_id']}: {_fmt(mean)}"
+                    + (f", 95% interval {_fmt(lo)} to {_fmt(hi)}" if lo is not None else "")
+                    + (f", {mark} than the round's baseline" if mark else "")
+                    + (", carried from an earlier round" if carried else "")
+                    + (", retired" if r["retired"] else ""),
+                }
+            )  # fmt: skip
+        barm = ev.get("baseline_arm")
+        if barm:
+            bvals = _values(view, barm, metric)
+            bmean = _mean(bvals.values())
+            blo, bhi = _interval(view, g, ds, bvals) if bvals else (None, None)
+            row("quality", metric, rnd, barm, "baseline", bmean, low=blo, high=bhi)
+            baseline.append(
+                {"round": rnd["round_id"], "y": bmean, "tip": f"the baseline of {rnd['round_id']}: {barm}"}
+            )
+        for pn in ev.get("panels") or []:
+            panel = guards.setdefault(
+                pn["axis"],
+                {
+                    "measure": pn["measure"],
+                    "direction": pn["direction"],
+                    "series": {},
+                    "baseline": [],
+                    "limit": [],
+                },
+            )
+            for aid, value in pn["values"].items():
+                system = aid.rsplit("/", 1)[-1]
+                if aid == barm and aid not in pn["out"]:
+                    row(pn["axis"], pn["measure"], rnd, aid, "baseline", value)
+                    panel["baseline"].append(
+                        {
+                            "round": rnd["round_id"],
+                            "y": value,
+                            "tip": f"the baseline of {rnd['round_id']}: {aid}",
+                        }
+                    )
+                    continue
+                if want and system not in want:
+                    continue
+                why = pn["out"].get(aid) or []
+                row(pn["axis"], pn["measure"], rnd, aid, "arm", value, out="; ".join(why) or None)
+                panel["series"].setdefault(system, []).append(
+                    {
+                        "round": rnd["round_id"], "y": value, "lo": None, "hi": None, "mark": None, "arm": aid,
+                        "retired": False, "out": "; ".join(why) or None,
+                        "tip": f"{aid} in {rnd['round_id']}: {pn['measure']} {_fmt(value)}" + (f", out: {'; '.join(why)}" if why else ""),
+                    }
+                )  # fmt: skip
+            if pn["limit"] is not None:
+                row(pn["axis"], pn["measure"], rnd, "", "limit", pn["limit"])
+                panel["limit"].append({"round": rnd["round_id"], "y": pn["limit"]})
+    if not any(r["value"] is not None for r in rows if r["panel"] == "quality" and r["kind"] == "arm"):
+        raise Problem(
+            f"goal {goal}: nothing to draw: no arm of its {len(shown)} round(s) records {metric} (run the arms, or "
+            "score them, on the round's dataset)",
+            "not-enough",
+        )
+    selection = [x["round"] for x in rounds_out if x["selection_only"]]
+    every_selection = len(selection) == len(rounds_out)
+    note = f"{model_datasets.SELECTION_NOTE}: {', '.join(selection)}" if selection else ""
+    sets = list(dict.fromkeys(x["dataset"] for x in rounds_out))
+    from evaluation_harness.catalog_adapter import direction_on  # noqa: PLC0415
+
+    way = direction_on(A, metric, sets[0] if len(sets) == 1 else None)
+    better = "no better direction" if way == "neutral" else f"{way} is better"
+    # No range is declared for a measure: a score every item of which lies in 0..1 is drawn between them (an interval
+    # is cut at the bound, the table keeps it as computed).
+    bounds = (0.0, 1.0) if seen_scores and all(0.0 <= v <= 1.0 for v in seen_scores) else None
+    caption = (
+        (f"{model_datasets.SELECTION_NOTE}: {', '.join(selection)} " + ("is" if len(selection) == 1 else "are") + " on a dataset that chooses and never decides. " if selection else "")
+        + f"{goal}'s rounds in order, each arm's {metric} ({better}) with its 95% interval, "
+        "one line per system; an arm carried into a later round repeats its point, a retired arm is a hollow dot in the round "
+        "that retired it. The dashed line is the round's baseline. "
+        + (
+            "▲ ▼: the round's leader is significantly better or worse than the baseline the round started from, as "
+            "`evh round-evidence` says (read from it, no other arm is tested against the baseline). "
+            if metric == prim.get("measure")
+            else f"No marks: round-evidence tests {prim.get('measure')}, not {metric}. "
+        )
+        + ("Every item's score lies between 0 and 1: the axis and the intervals are cut there (the table keeps each interval as computed). " if bounds else "")
+        + (f"A round on another dataset ({', '.join(sets)}) stands apart: a dotted rule, never a joined line. " if len(sets) > 1 else "")
+        + ("Below, each guard: its limit dotted, an arm that breaks it crossed, as the round's evidence rules it." if guards else "")
+    ).strip()  # fmt: skip
+    panels = [
+        {
+            "panel": "quality", "kind": "primary", "series": quality, "baseline": baseline, "limit": [], "bounds": bounds,
+            "title": f"{metric} ({better})",
+        }
+    ] + [
+        {
+            "panel": name, "kind": "guard", "series": p["series"], "baseline": p["baseline"], "limit": p["limit"],
+            "title": f"{name}: {p['measure']} ({p['direction']} is better), limit dotted",
+        }
+        for name, p in guards.items()
+    ]  # fmt: skip
+    svg = cc.progression(
+        [{"id": x["round"], "dataset": x["dataset"], "selection": x["selection_only"]} for x in rounds_out],
+        panels,
+        f"{goal}: its rounds",
+        cc._e(caption),
+        note,
+    )
+    cols = [
+        "panel",
+        "measure",
+        "round",
+        "dataset",
+        "arm",
+        "kind",
+        "value",
+        "low",
+        "high",
+        "mark",
+        "out",
+        "carried",
+        "retired",
+        "selection_only",
+    ]
+    flags = "".join(
+        f" --{k} {v}" for k, v in (("dataset", dataset), ("measure", measure), ("arms", arms)) if v
+    )
+    return _out(
+        "progression", f"{goal}: its rounds", caption, cols, rows, svg,
+        command=f"evh chart progression --goal {goal}{flags}",
+        rounds=rounds_out,
+        **({"selection_only": True} if every_selection else {}),
+    )  # fmt: skip
+
+
 def _faith_trend(model: str) -> dict:
     from evaluation_harness import _coderec  # noqa: PLC0415
     from evaluation_harness.model import faithfulness as model_faithfulness  # noqa: PLC0415
@@ -1058,6 +1290,8 @@ def chart(
     scorer: str | None = None,
     model: str | None = None,
     metric: str | None = None,
+    measure: str | None = None,
+    arms: str | None = None,
 ) -> dict:
     """One chart of `kind` from the inputs it takes; a Problem names an input it lacks."""
 
@@ -1082,4 +1316,6 @@ def chart(
         return items(need("goal", goal), dataset)
     if kind == "trend":
         return trend(goal=goal, model=model, dataset=dataset)
+    if kind == "progression":
+        return progression(need("goal", goal), dataset, measure or metric, arms)
     raise Problem(f"no chart {kind!r}: one of {', '.join(KINDS)}", "bad-argument")

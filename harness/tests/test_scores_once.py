@@ -129,9 +129,10 @@ check(
 READS.clear()
 with tempfile.TemporaryDirectory() as out:
     cb.build(Counting(), Path(out) / "catalog")
-twice = {a: n for a, n in READS.items() if n != 1 + EXTRA[a]}
+# rounds that restrict an arm to the same runs share one view (only_runs), so an arm may be read fewer times than that
+twice = {a: n for a, n in READS.items() if not 1 <= n <= 1 + EXTRA[a]}
 check(
-    f"catalog build: every arm's scores read once, and once more for each round that reads it narrower ({len(READS)} arms read, {sum(EXTRA.values())} narrower round views)",
+    f"catalog build: every arm's scores read once, and at most once more for each round that reads it narrower ({len(READS)} arms read, {sum(EXTRA.values())} narrower round views)",
     READS and not twice,
     dict(list(twice.items())[:5]),
 )

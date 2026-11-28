@@ -231,6 +231,16 @@ concluded. `evh round-evidence` suggests the next decision from the evidence, as
 makes one. A closed round refuses new runs, so its evidence cannot grow after its conclusion. A later run
 of one of its arms' systems is named "since then" and not read into the round.
 
+A goal's rounds are read together as a progression (`evh chart progression --goal G`, RFC-042 C): the rounds in order,
+each arm's measure with its interval and one line per system, a carried arm repeating its point, a retired arm drawn
+in the round that retired it, the round's baseline as a dashed line. A round closed with nothing promoted is a
+point like any other (`evh chart trend` draws promotions only). The mark on a point, significantly better or worse than the
+baseline the round started from, is `round-evidence`'s verdict for the round's leader and nothing the chart works out:
+no other arm is tested against the baseline, so no other arm is marked. A round on another dataset breaks the lines
+(a gap, the dataset's name), and one on a selection-only dataset is headed "selection only: not evidence". Each axis with
+a limit is a panel below, its limit a line, the arms `round-evidence` rules out crossed. The goal page and the
+Workbench's goal screen draw it in place of the trend when the goal has rounds.
+
 A round also records the scorer it is judged by. Scoring may change between rounds (a rule the
 evaluation got wrong, found by looking): the change is a step of its own, re-scoring the round's arms
 at $0 or adopted by the next round, recorded with why

@@ -59,6 +59,7 @@ KINDS = {
     "selection_only": "whether the dataset is for selection, never evidence: its runs left out of the cross-dataset views (key: dataset)",
     "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
     "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm)",
+    "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
 }
 #: the reader whose answer the dump keeps for a kind, first to last (the others are only compared)
 PREFERRED = (
@@ -85,6 +86,7 @@ ARGV: dict[str, Callable[..., list[str]]] = {
     "goal-leaderboard": lambda goal: ["goal-leaderboard", goal],
     "round-list": lambda goal: ["round-list", goal],
     "round-evidence": lambda goal, round: ["round-evidence", goal, round],
+    "chart": lambda kind, goal: ["chart", kind, "--goal", goal],
     "dataset-items": lambda dataset: ["dataset-items", dataset],
     "migrate": lambda: ["migrate", "--check"],
 }
@@ -387,9 +389,32 @@ def from_goal_leaderboard(r: dict[str, Any]) -> list[Fact]:
 
 
 def from_round_evidence(r: dict[str, Any], dataset: str) -> list[Fact]:
-    """Facts from `evh round-evidence`: each arm of the round and why it is out on the goal's limits (none when within)."""
+    """Facts from `evh round-evidence`: each arm of the round, why it is out on the goal's limits (none when within), and
+    the verdict its leader has against the baseline the round started from (the only arm tested against it)."""
     out = r.get("out") or {}
-    return [("out", (r["goal"], dataset, arm), sorted(out.get(arm) or [])) for arm in r.get("arms") or []]
+    vs = next((x for x in r.get("against") or [] if x.get("label") == "the baseline it started from"), None)
+    arms = r.get("arms") or []
+    return [("out", (r["goal"], dataset, arm), sorted(out.get(arm) or [])) for arm in arms] + [
+        ("mark", (r["goal"], r["round"], arm), vs["verdict"] if vs and arm == r.get("leader") else "none")
+        for arm in arms
+    ]
+
+
+def from_progression(r: dict[str, Any], goal: str) -> list[Fact]:
+    """Facts from `evh chart progression`: the mark of each arm in play in each round, and why it is out on a guard
+    panel's axis (the reasons of every panel together)."""
+    out: list[Fact] = []
+    why: dict[tuple[str, str, str], set[str]] = {}
+    for x in r.get("rows") or []:
+        if x["kind"] != "arm" or x.get("retired"):
+            continue
+        if x["panel"] == "quality":
+            out.append(("mark", (goal, x["round"], x["arm"]), x.get("mark") or "none"))
+        else:
+            got = why.setdefault((x["dataset"], x["round"], x["arm"]), set())
+            got.update(w for w in str(x.get("out") or "").split("; ") if w)
+    out += [("out", (goal, ds, arm), sorted(w)) for (ds, _rnd, arm), w in why.items()]
+    return out
 
 
 def from_dataset_items(r: dict[str, Any], dataset: str) -> list[Fact]:
@@ -515,7 +540,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
     try:
         goals = (
             [g["goal"] for g in read("goal-list").get("goals") or []]
-            if want("goal-leaderboard", "baselines", "round-evidence")
+            if want("goal-leaderboard", "baselines", "round-evidence", "chart-progression")
             else []
         )
     except Unavailable as exc:
@@ -527,7 +552,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         [{"goal": g} for g in goals],
     )
     round_on: dict[tuple[str, str], str] = {}
-    for g in goals if want("round-evidence") else []:
+    for g in goals if want("round-evidence", "chart-progression") else []:
         try:
             round_on.update(
                 {(g, x["round_id"]): x["dataset_id"] for x in read("round-list", goal=g).get("rounds") or []}
@@ -539,6 +564,12 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         "round-evidence",
         lambda r, p: from_round_evidence(r, round_on[(p["goal"], p["round"])]),
         [{"goal": g, "round": rnd} for g, rnd in round_on],
+    )
+    many(
+        "chart-progression",
+        "chart",
+        lambda r, p: from_progression(r, p["goal"]),
+        [{"kind": "progression", "goal": g} for g in sorted({g for g, _rnd in round_on})],
     )
     many(
         "dataset-items",

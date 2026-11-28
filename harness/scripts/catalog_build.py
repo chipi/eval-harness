@@ -3054,16 +3054,21 @@ def _studies_block(A: Adapter, g: dict) -> str:
 
 
 def _trend_chart(A: Adapter, goal_id: str) -> str:
-    """The goal over time (RFC-034): its baseline's versions and its closed rounds' promoted runs; nothing before
-    there are any."""
-    from evaluation_harness import charts  # noqa: PLC0415
+    """The goal over time: its rounds drawn in order where it has any (RFC-042 C: every round a point, the unpromoted
+    ones too), else its baseline's versions (RFC-034); nothing before there are any."""
+    from evaluation_harness import _rounds, charts  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
+    kinds = ["trend"]
+    if _rounds.load_rounds(goal_id, getattr(A, "data_dir", None)):
+        kinds.insert(0, "progression")
     with charts.using(A):
-        try:
-            return chart_html(charts.chart("trend", goal=goal_id), f"chart-trend-{slug(goal_id)}")
-        except Problem:
-            return ""
+        for kind in kinds:
+            try:
+                return chart_html(charts.chart(kind, goal=goal_id), f"chart-{kind}-{slug(goal_id)}")
+            except Problem:
+                continue
+    return ""
 
 
 def _study_charts(A: Adapter, goal_id: str, study: str) -> str:
@@ -3377,9 +3382,10 @@ def chart_html(c: dict, tid: str) -> str:
             return f"{v:.4g}"
         return e(v if isinstance(v, str) else json.dumps(v))
 
+    command = c.get("command") or f"evh chart {c['kind']}"
     return (
         c["svg"]
-        + f'<details class="small"><summary>its numbers <small class="muted">(evh chart {e(c["kind"])})</small></summary>'
+        + f'<details class="small"><summary>its numbers <small class="muted">({e(command)})</small></summary>'
         + table(tid, [e(x) for x in cols], [[cell(r.get(x)) for x in cols] for r in c["rows"]])
         + "</details>"
     )

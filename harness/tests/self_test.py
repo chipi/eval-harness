@@ -949,6 +949,10 @@ def test_example_scorer_suites_pass() -> None:
             "test_guard_decision.py",
             "one decision (RFC-042 B): a goal's axis limits rule round-evidence, round-close --promote and run-promote as the goal page; --override-guard is recorded; limit baseline reads the round's baseline in a round",
         ),
+        (
+            "test_progression.py",
+            "the progression chart (RFC-042 C): every round a point, unpromoted ones too; marks equal round-evidence; guard panels equal its out; another dataset breaks the series; the goal page and the Workbench show it where the goal has rounds",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",

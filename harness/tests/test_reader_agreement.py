@@ -514,6 +514,28 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                 if "flags" in heads:
                     said = text(cells[heads.index("flags")])
                     put("goal page", "out", (goal, ds, arm), [] if said == "—" else sorted(said.split("; ")))
+        # the progression chart's numbers, folded under its drawing: each arm in play's mark, and its guard reasons
+        why_out: dict[tuple[str, str, str], set[str]] = {}
+        for tid, _at, heads, rows in tables(h):
+            if not tid.startswith("chart-progression-"):
+                continue
+            col = {name: i for i, name in enumerate(heads)}
+            for _a, cells in rows:
+                shown = {name: text(cells[i]) for name, i in col.items()}
+                if shown["kind"] != "arm" or shown["retired"] == "true":
+                    continue
+                if shown["panel"] == "quality":
+                    put(
+                        "goal page",
+                        "mark",
+                        (goal, shown["round"], shown["arm"]),
+                        "none" if shown["mark"] == "—" else shown["mark"],
+                    )
+                else:
+                    got_out = why_out.setdefault((shown["dataset"], shown["round"], shown["arm"]), set())
+                    got_out.update(w for w in ("" if shown["out"] == "—" else shown["out"]).split("; ") if w)
+        for (ds, _rnd, arm), reasons in why_out.items():
+            put("goal page", "out", (goal, ds, arm), sorted(reasons))
     return got, why
 
 
@@ -598,7 +620,7 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
     short = {
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
-        "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out",
+        "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out", "mark": "mark",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -1035,6 +1057,7 @@ def main() -> int:
                 {"leaderboard", "runs-list"},
             ),
             ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
+            ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
         ]
         for stub, name, surface, facts_hit, only in bites:
             p = projects[name]

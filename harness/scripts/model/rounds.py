@@ -290,9 +290,10 @@ def _against_family(A, label: str, other: str, leader: str, arms: list[str], met
 def _limits(A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[str]) -> dict:
     """The goal's decision over the round's arms where it limits any axis (axes.decide, as `_group_decision` makes it for
     the goal page), `limit: baseline` read against the round's baseline arm `barm` (kept in the group when no arm of the
-    round, so it can be read): {"guards": {arm: [reason]}, "limit_notes": [which baseline each limit read]}."""
+    round, so it can be read): {"guards": {arm: [reason]}, "limit_notes": [which baseline each limit read], "panels": the
+    axes with a limit as the progression chart draws them (`_panels`)}."""
     if not axes.limited(g) or not arms:
-        return {"guards": {}, "limit_notes": []}
+        return {"guards": {}, "limit_notes": [], "panels": []}
     group = [*arms, *([barm] if barm and barm in known and barm not in arms else [])]
     clusters, cluster_by = goal_views.goal_clusters(A, g, ds)
     dec = axes.decide(
@@ -304,7 +305,38 @@ def _limits(A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[s
         cluster_by=cluster_by,
         baseline_kind="round",
     )
-    return {"guards": dec["guards"], "limit_notes": dec["limit_notes"]}
+    return {
+        "guards": dec["guards"],
+        "limit_notes": dec["limit_notes"],
+        "panels": _panels(dec, arms, barm),
+    }
+
+
+def _panels(dec: dict, arms: list[str], barm: str | None) -> list[dict]:
+    """Each axis with a limit, as `axes.decide` read it: [{"axis", "measure", "direction", "limit" (the number, or the
+    baseline's value for `limit: baseline`; None when no baseline was read), "values": {arm: value}, "out": {arm:
+    [reasons on this axis]}}] over the round's arms and its baseline. The progression chart draws these and no other."""
+    panels = []
+    for ax in dec["axes"]:
+        if ax.get("limit") is None or ax["role"] == "ignore":
+            continue
+        cells = {a: dec["rows"][a][ax["name"]] for a in [*arms, *([barm] if barm in dec["rows"] else [])]}
+        limit = ax["limit"]
+        if limit == axes.BASELINE_LIMIT:
+            limit = cells[barm]["value"] if barm in cells else None
+        panels.append(
+            {
+                "axis": ax["name"],
+                "measure": ax["measure"],
+                "direction": ax["direction"],
+                "limit": None if limit is None else float(limit),
+                "values": {a: c["value"] for a, c in cells.items()},
+                "out": {
+                    a: [w for w in dec["guards"].get(a, []) if w.startswith(f"{ax['name']} ")] for a in arms
+                },
+            }
+        )
+    return panels
 
 
 def _promote_hold(
@@ -488,6 +520,7 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
     # The goal's limits on every axis, decided as the goal page decides (axes.decide), but reading `limit: baseline`
     # against the round's own baseline (RFC-042 B1, B2): what a promotion out of this round is held to.
     guards = _limits(A, g, ds, arms, barm, known)
+    out["panels"] = guards["panels"]
     out["out"] = {a: why for a, why in guards["guards"].items() if a in arms}
     out["notes"] += [
         f"{a.rsplit('/', 1)[-1]} is out on the goal's limits: {'; '.join(why)}"
