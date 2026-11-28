@@ -14,6 +14,8 @@ are built in the store EVAL_STORE names, and each reader is asked for the facts 
   - for every arm: its run ids, their number, its latest run, the reference it is read against, its cost state (unknown,
     zero or an amount);
   - for every goal on a dataset: the baseline (the run and the arm); for a dataset: whether its text is shown publicly;
+  - for every arm of a goal: why it is out on the goal's limits (an axis limit, `limit: baseline` by the mean or by the paired
+    test), none when it is within: the goal's leaderboard and page, and a round's evidence, which read `axes.decide`;
   - for every arm `arm-list` lists: that `arm-show` shows it. A refusal is a disagreement, not "unavailable": an arm
     a reader lists and refuses is no arm (the 0.8.0 dump named arms by their label, `rescored 3d3a6afd, repeats`, where
     the id is its slug, `rescored-3d3a6afd-repeats`).
@@ -25,7 +27,8 @@ says where it has no attribute: a metric's `better`, an arm's `scored against`, 
 inspector's /api/compare. A fact is compared among the readers that give it; a matrix says which reader gives which.
 
 Then it must bite: a reader made to work a fact out itself (`_reader_stubs.py`: the catalog's direction from the name
-table; the runs of an arm with the other references' runs averaged in) is run in its place, and the check must fail,
+table; the runs of an arm with the other references' runs averaged in; a round's evidence that knows no axis limit) is run
+in its place, and the check must fail,
 naming that reader and that fact.
 
 `KNOWN` lists a disagreement found here and not yet fixed, with where it is (an entry that no longer reproduces fails: remove it).
@@ -508,6 +511,9 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                 if measure:
                     put("goal page", "value", (arm, measure), dv(cells[1]))
                     put("goal page", "n_items", (arm, measure), dv(cells[2]))
+                if "flags" in heads:
+                    said = text(cells[heads.index("flags")])
+                    put("goal page", "out", (goal, ds, arm), [] if said == "—" else sorted(said.split("; ")))
     return got, why
 
 
@@ -592,7 +598,7 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
     short = {
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
-        "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left",
+        "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -761,6 +767,40 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
             len(out) >= 3 and set(out.values()) == {1},
             out,
         )
+    if project in ("tutorial", "fleet"):
+
+        def outs(goal: str, ds: str, arm: str) -> dict[str, list[str]]:
+            return {r: d[("out", (goal, ds, arm))] for r, d in facts.items() if ("out", (goal, ds, arm)) in d}
+
+        if project == "tutorial":
+            below, within = (
+                outs("tickets_summary", "tk_v1", "runs/tk_v1/s1_v1"),
+                outs("tickets_summary", "tk_v1", "rescored-3d3a6afd/tk_v1/s2_v1"),
+            )
+            check(
+                "hand: tutorial: s1 is out on the floor and on the baseline's mean, not on its paired test; the baseline is within; "
+                "the CLI, API, MCP and goal page all say so",
+                len(below) == 4
+                and len(within) == 4
+                and all(
+                    len(v) == 2 and v[0].startswith("f1_mean below") and v[1].startswith("floor ")
+                    for v in below.values()
+                )
+                and all(v == [] for v in within.values()),
+                (below, within),
+            )
+        else:
+            y, x = (
+                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1"),
+                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_x_v1"),
+            )
+            check(
+                "hand: fleet: arm_y is out on the floor and arm_x within it, as the goal's leaderboard, its page and the round's evidence say",
+                {r.split(":", 1)[1] for r in y} >= {"goal-leaderboard", "goal page", "round-evidence"}
+                and all(v == ["floor 0.201 < limit 0.22"] for v in y.values())
+                and all(v == [] for v in x.values()),
+                (y, x),
+            )
     if project == "fleet":
         check(
             "hand: fleet: the repeat that joined makes arm_x three runs",
@@ -985,11 +1025,18 @@ def main() -> int:
         # ── it bites ────────────────────────────────────────────────────────────────────────────────────────────
         print("\nbites (a reader made to work a fact out itself; the check must fail and name it):")
         bites = [
-            # (stub, project, the reader's surface, the facts that must differ)
-            ("catalog-direction-by-name", "bakeoff", "catalog", {"direction"}),
-            ("runs-keep-other-references", "tutorial", "cli", {"n_runs", "runs", "latest", "value"}),
+            # (stub, project, the reader's surface, the facts that must differ, the CLI readers to run in its place)
+            ("catalog-direction-by-name", "bakeoff", "catalog", {"direction"}, set()),
+            (
+                "runs-keep-other-references",
+                "tutorial",
+                "cli",
+                {"n_runs", "runs", "latest", "value"},
+                {"leaderboard", "runs-list"},
+            ),
+            ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
         ]
-        for stub, name, surface, facts_hit in bites:
+        for stub, name, surface, facts_hit, only in bites:
             p = projects[name]
             facts = dict(per_project[name])
             t = time.time()
@@ -997,7 +1044,7 @@ def main() -> int:
                 got = catalog_reader(p, stub)[0]
             else:
                 evh = f"{sys.executable} {PROC} evh --stub {stub} --"
-                got = prefixed("cli", cli_reader(p, evh, only={"leaderboard", "runs-list"}))[0]
+                got = prefixed("cli", cli_reader(p, evh, only=only))[0]
             facts.update(got)
             hit = [
                 d

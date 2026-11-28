@@ -9,6 +9,7 @@ a stub applied checks nothing about that fact.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 
 def catalog_direction_by_name() -> None:
@@ -32,9 +33,24 @@ def runs_keep_other_references() -> None:
     runs.runs_of_arm = lambda found: (list(found), [])  # type: ignore[assignment]
 
 
+def round_limits_primary_only() -> None:
+    """A round's evidence knows the goal's primary measure and no axis limit, so it says no arm is out (what
+    `model.rounds` did before RFC-042 B: the goal page said an arm was out and the round promoted it)."""
+    from evaluation_harness.model import rounds  # noqa: PLC0415
+
+    limits = rounds._limits
+
+    def primary_only(A: Any, g: dict, *args: Any, **kw: Any) -> dict:
+        criteria = {k: v for k, v in (g.get("success_criteria") or {}).items() if k != "axes"}
+        return limits(A, {**g, "success_criteria": criteria}, *args, **kw)
+
+    rounds._limits = primary_only
+
+
 STUBS: dict[str, Callable[[], None]] = {
     "catalog-direction-by-name": catalog_direction_by_name,
     "runs-keep-other-references": runs_keep_other_references,
+    "round-limits-primary-only": round_limits_primary_only,
 }
 
 

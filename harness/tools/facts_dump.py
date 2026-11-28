@@ -58,6 +58,7 @@ KINDS = {
     "public": "whether the dataset's text is shown on a public server (key: dataset)",
     "selection_only": "whether the dataset is for selection, never evidence: its runs left out of the cross-dataset views (key: dataset)",
     "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
+    "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm)",
 }
 #: the reader whose answer the dump keeps for a kind, first to last (the others are only compared)
 PREFERRED = (
@@ -82,6 +83,8 @@ ARGV: dict[str, Callable[..., list[str]]] = {
     "baselines": lambda: ["baselines"],
     "goal-list": lambda: ["goal-list"],
     "goal-leaderboard": lambda goal: ["goal-leaderboard", goal],
+    "round-list": lambda goal: ["round-list", goal],
+    "round-evidence": lambda goal, round: ["round-evidence", goal, round],
     "dataset-items": lambda dataset: ["dataset-items", dataset],
     "migrate": lambda: ["migrate", "--check"],
 }
@@ -369,6 +372,7 @@ def from_goal_leaderboard(r: dict[str, Any]) -> list[Fact]:
             for a in g.get("arms") or []:
                 arm = a["arm"]
                 out.append(("reference", (arm,), scored_by(g.get("scored_against"))))
+                out.append(("out", (goal, ds, arm), sorted(a.get("flags") or [])))
                 if measure and isinstance(a.get("mean"), (int, float)):
                     out += [("value", (arm, measure), a["mean"]), ("n_items", (arm, measure), a.get("n"))]
                 cost = (a.get("axes") or {}).get("cost")
@@ -380,6 +384,12 @@ def from_goal_leaderboard(r: dict[str, Any]) -> list[Fact]:
     out += [("selection_only", (ds,), True) for ds in left]
     out.append(("left_out", (goal,), len(left)))
     return out
+
+
+def from_round_evidence(r: dict[str, Any], dataset: str) -> list[Fact]:
+    """Facts from `evh round-evidence`: each arm of the round and why it is out on the goal's limits (none when within)."""
+    out = r.get("out") or {}
+    return [("out", (r["goal"], dataset, arm), sorted(out.get(arm) or [])) for arm in r.get("arms") or []]
 
 
 def from_dataset_items(r: dict[str, Any], dataset: str) -> list[Fact]:
@@ -505,7 +515,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
     try:
         goals = (
             [g["goal"] for g in read("goal-list").get("goals") or []]
-            if want("goal-leaderboard", "baselines")
+            if want("goal-leaderboard", "baselines", "round-evidence")
             else []
         )
     except Unavailable as exc:
@@ -515,6 +525,20 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         "goal-leaderboard",
         lambda r, _p: from_goal_leaderboard(r),
         [{"goal": g} for g in goals],
+    )
+    round_on: dict[tuple[str, str], str] = {}
+    for g in goals if want("round-evidence") else []:
+        try:
+            round_on.update(
+                {(g, x["round_id"]): x["dataset_id"] for x in read("round-list", goal=g).get("rounds") or []}
+            )
+        except (Unavailable, KeyError, TypeError, AttributeError) as exc:
+            c.fail("round-evidence", f"round-list {g}: {exc}")
+    many(
+        "round-evidence",
+        "round-evidence",
+        lambda r, p: from_round_evidence(r, round_on[(p["goal"], p["round"])]),
+        [{"goal": g, "round": rnd} for g, rnd in round_on],
     )
     many(
         "dataset-items",

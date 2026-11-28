@@ -167,13 +167,21 @@ An adapter that measures the cost itself names its source in the result's `meta[
 
 ## A baseline is a decision
 
-`evh run-promote` refuses three things:
+`evh run-promote` refuses four things:
 
 - a run from a **dirty tree** — its `build.ref` does not describe what ran
 - a run whose **build is unknown** — a different and worse problem, so it takes
   its own flag
 - a **reason under three words** — because *"why is this the baseline?"* must have an
   answer in six months
+- an arm the goal's **limits rule out** — an axis limit is a guard, and the goal page already
+  says the arm is out, so a promotion does not say otherwise. `--override-guard` promotes it
+  anyway, and the baseline records what was overridden beside the reason
+
+A limit is a number (`speed: {limit: 500}`) or the baseline (`limit: baseline`: no worse than
+it, by the paired test, or with `compare: mean` by the plain means). Inside a round, the
+baseline a limit reads is the round's own, so `round-evidence` and `round-close --promote`
+judge an arm by the same rule as the goal page, against the baseline the round started from.
 
 A baseline is a goal's line on a dataset: `data/baselines/<goal>/<dataset>/<n>.json`, or
 `data/baselines/_dataset/<dataset>/<n>.json` for a dataset's own, a run with no goal. A version is written once and

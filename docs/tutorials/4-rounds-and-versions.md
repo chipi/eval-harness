@@ -93,7 +93,9 @@ round r1 of tickets_summary closed
 
 `--promote <run_id>` on `round-close` would also promote that run to the goal's baseline, with
 the conclusion as its reason; `lead2` already is the baseline, so `evh round-evidence` suggests closing
-without it.
+without it. If the goal limits an axis and the run breaks the limit, `round-evidence` says it is out
+and `round-close --promote` refuses it; `--override-guard` promotes it anyway and records that you did.
+A `limit: baseline` is read against the round's baseline here.
 A closed round refuses new runs.
 
 ## 4. Round 2: change one thing

@@ -149,12 +149,18 @@ success_criteria:
   primary: {measure: overlap_f1, direction: higher}
   axes:
     speed: {limit: 500}                 # ms, on the p95: a slower arm is out
+    words: {measure: output_words, direction: lower, limit: baseline, compare: mean}  # out when its mean is above the baseline's
     quality: {margin: 0.05}             # a contender if shown no worse than the leader by more than 0.05
   strategy: balanced                    # or quality_first, or frugal
   tie_break: [cost, speed]
   guardrails:
     - {name: no PII, rule: a summary never quotes an email address}
 ```
+
+A limit is a guard: an arm out on one is not promoted, by `run-promote` or `round-close --promote`,
+unless you add `--override-guard` (the baseline then records what you overrode). `limit: baseline`
+reads the goal's promoted baseline here and the round's own baseline inside a round. By default an
+arm is out when the paired test finds it worse than the baseline; `compare: mean`, as above, drops the test and compares the plain means.
 
 `evh goal-leaderboard tickets_summary` prints the same columns and the recommendation with its
 reasons; the home page's glance, and `evh overview-show`, show each goal's recommended arm with its

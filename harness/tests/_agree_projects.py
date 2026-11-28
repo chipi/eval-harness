@@ -119,7 +119,32 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
             text = json.dumps(m, indent=2) + "\n"
         _runstore.write_text(proj, f"runs/{base}/scores/{dst}/{name}", text)
     _runstore.copy_rows(proj, f"runs/{base}/scores/{src}", f"runs/{base}/scores/{dst}")
+    # limits, set once the baseline is promoted (a promotion is refused for an arm a limit rules out): a floor on the
+    # score that s1's 0.201 breaks and the baseline's 0.243 keeps; the baseline as a limit, by the mean (s1 is below it)
+    # and by the paired test (p 0.09: not separated)
+    axes = "success_criteria.axes"
+    b.must(
+        "goal-set", "tickets_summary", "--by", "ana",
+        "--set", f"{axes}.floor.measure=overlap_f1", "--set", f"{axes}.floor.direction=higher",
+        "--set", f"{axes}.floor.limit=0.22",
+        "--set", f"{axes}.f1_mean.measure=overlap_f1", "--set", f"{axes}.f1_mean.direction=higher",
+        "--set", f"{axes}.f1_mean.limit=baseline", "--set", f"{axes}.f1_mean.compare=mean",
+        "--set", f"{axes}.f1_test.measure=overlap_f1", "--set", f"{axes}.f1_test.direction=higher",
+        "--set", f"{axes}.f1_test.limit=baseline",
+    )  # fmt: skip
     return {"datasets": ["tk_v1", "tk_late_v1", "tk_hidden_v1", "tk_sel_v1"]}
+
+
+def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
+    """The fleet-shaped project with a score floor on goal `triage_a`: the open round r1 has arm_x (0.243, above it) and
+    arm_y (0.201, below it), and the goal's page the same arms and the repeats of arm_y and arm_z (0.231, above)."""
+    out = _foreign.fleet(proj, env)
+    axes = "success_criteria.axes.floor"
+    _foreign.Build(proj, env).must(
+        "goal-set", "triage_a", "--by", "ana", "--set", f"{axes}.measure=overlap_f1",
+        "--set", f"{axes}.direction=higher", "--set", f"{axes}.limit=0.22",
+    )  # fmt: skip
+    return out
 
 
 def bakeoff(proj: Path, env: dict[str, str]) -> dict[str, Any]:
@@ -182,7 +207,7 @@ def rescored(proj: Path, env: dict[str, str]) -> dict[str, Any]:
 BUILDERS = {
     "tutorial": tutorial,
     "imported": _foreign.imported,
-    "fleet": _foreign.fleet,
+    "fleet": fleet,
     "bakeoff": bakeoff,
     "rescored": rescored,
 }

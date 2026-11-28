@@ -198,7 +198,7 @@ window.HELP = {
   "eval.close": {
     title: "Close the round",
     hint: "What the round showed and what it decided, and the run that becomes the baseline if one does.",
-    what: "The conclusion is kept with the round, and shown wherever its goal is.",
+    what: "The conclusion is kept with the round, and shown wherever its goal is. A leader the goal's limits rule out is not promoted from here; promoting it anyway is a decision made on the command line (evh round-close --promote RUN --override-guard), recorded with why.",
     more: "Rounds",
   },
   "eval.baseline": {
