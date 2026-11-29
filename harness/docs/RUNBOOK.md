@@ -876,7 +876,9 @@ the arms page and in `evh arm-list` that the goals read its re-score. A round re
 answers in a sentence it is many times the bill (a frontier arm at `max_tokens: 1500` was estimated at $0.76 and billed
 $0.05; the 0.8.0 newcomer's was 15 times its spend). It does not bound the calls: an adapter that makes several calls per
 item, or a conversation that grows (each probe turn re-sends it), costs more. Where the system's earlier runs (the latest
-five) recorded output tokens, `TYPICAL` shows the same estimate at their mean tokens out per item; a system with none
+five) recorded output tokens, `TYPICAL` leads, the same estimate at their mean tokens out per item, and the `ESTIMATE`
+under it says it is that many times the typical and why ("High because the bound assumes every call writes `max_tokens`
+N"); a system with none
 takes the earlier plain runs of other systems on the same provider and model, and the line says which runs it is from
 ("from 4 runs of other systems on m via p"); no recorded number changes. Beside them, `MEASURED` shows what the last `evh arm-smoke` of this
 system recorded in its model record (the cost per item, projected over the items and repeats, and when it was
@@ -2325,7 +2327,11 @@ evh model-list                                       # what is onboarded, vetted
    `served: {models: {<response_model>: <calls>}, providers: {<provider>: <calls>}}`. A run whose rows name neither
    (an import, an adapter that reports none, the bundled `echo`) records no `served`: the key is absent, which says
    "unknown", never "none". The Conditions of an arm (`evh arm-show`, the arm page, `evh comparison-show`) show it as
-   `served.models` and `served.providers` beside the declared `deployment.upstream`. A repeat (`--purpose repeat --of RUN`)
+   `served.models` and `served.providers` beside the declared `deployment.upstream`. A comparison reads the model and
+   what served it (`deployment.model`, `served.models`, `served.providers`) as what the arms vary: it lists them apart
+   ("What the arms vary") and does not count
+   them as a condition that differs, nor warn on a latency measure that they do; a different machine, server or
+   upstream still does. A repeat (`--purpose repeat --of RUN`)
    whose models or providers differ from those of the run it repeats, both runs recording them, is not the same
    measurement: it is read under `repeats`, out of the arm's numbers, and `evh run` says "served by another model or
    provider" in its last line (before the first call it cannot know). The names are compared, not the counts: a repeat
@@ -2428,7 +2434,7 @@ script or a test may match them; one that matches another string is matching som
 | `lower on asr_v1; higher on dev_v1` | `evh metric-list`, `metric-show` and the metric pages, for "which way is better" | the measure's datasets disagree: "mixed", with each dataset's answer |
 | `neutral: a description` | the same, and the heading of `evh leaderboard` (`ranked by: output_words (neutral: a description)`) | a descriptive measure: it says what the output was, not whether it was good |
 | `changed` | `evh run-compare`, in the verdict column | a descriptive measure moved; the other verdicts are `better`, `worse`, `identical` and `NOISE (<= x)` |
-| `NOTE: <measure>: no goal or adapter says which way is better; read as higher-is-better (declare it)` | `evh leaderboard`, `run-compare` and `goal-leaderboard`; `evh validate` prints it as `note: V14 runs: ...` | the direction is the default (nothing declares it) |
+| `NOTE: <measure>: no goal or adapter says which way is better; read as higher-is-better (declare it)` | `evh leaderboard`, `run-compare` and `goal-leaderboard`; `evh validate` prints it as `note: V14 runs: ...` | the direction is the default (nothing declares it); a reader that knows its runs adds a second line, "this covers <datasets>": a goal's direction applies only to the datasets it lists, so it does not reach the runs on another |
 | `note: V8 N system id(s) contain the dataset id of one of their own runs: a, b, c, and N more` | `evh validate` | a system made per dataset: what a system is run for is the run's (`--dataset`), so one system serves every dataset; a note, the exit code is unchanged |
 | `internal error` | a public server (`catalog-serve --public`, the public MCP server), for a crash: `{"error": "internal error"}`, or `internal error: the command failed; it is reported to the server's maintainers` | a traceback is never shown to a public caller; the log and the error tracker have it |
 | `—` | `evh cost-report`'s ratio column, and `evh rank-stability`'s rho and winner rate (`null` in `--json`) | nothing to divide by or to correlate: 0 billed against 0 recorded is no ratio, not 0 |

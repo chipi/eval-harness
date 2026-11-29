@@ -1141,8 +1141,10 @@ class HarnessAdapter:
     def conditions(self, arm: str) -> dict[str, str]:
         """What the arm's runs were measured under, flattened from their fingerprints: the
         machine, library versions, the harness, the scorer (adapter), the items and the
-        reference's bytes. Not the arm's own params or model: those are what an arm varies. A
-        field the arm's repeats disagree on reads "varies: a | b"."""
+        reference's bytes, and the model and what served it (`deployment.model`, `served.models`,
+        `served.providers`), which a comparison does not count as a difference (`compare.ARM_VARIES`: they
+        are what an arm varies). Not the arm's own params. A field the arm's repeats disagree on reads
+        "varies: a | b"."""
         seen: dict[str, list[str]] = {}
         for d in self._dirs(arm):
             rec = self._record(d)

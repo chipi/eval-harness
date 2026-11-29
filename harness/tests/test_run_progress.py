@@ -368,6 +368,14 @@ try:
         and "a conversation that grows" in r.stdout,
         r.stdout[:1200],
     )
+    check(
+        "dry run: with no earlier run to lead with, the ESTIMATE says why it is high: the bound is every call writing "
+        "max_tokens 100",
+        "TYPICAL" not in r.stdout
+        and "the bound assumes every call writes max_tokens 100" in r.stdout
+        and "times the typical" not in r.stdout,
+        r.stdout[:1400],
+    )
     system("typ", **dry_priced)
     for n, out_tok in ((1, 10), (2, 30)):
         _runfix.put_run(
@@ -390,6 +398,14 @@ try:
         and "TYPICAL" in r.stderr
         and "mean of 20 tokens out" in r.stderr,
         (typ, r.stderr[:1200]),
+    )
+    check(
+        "dry run: where a typical figure exists it leads, the at-most bound follows and says it is that many times the "
+        "typical, and why",
+        r.stderr.index("TYPICAL") < r.stderr.index("ESTIMATE")
+        and "the bound assumes every call writes max_tokens 100" in r.stderr
+        and "times the typical" in r.stderr,
+        r.stderr[:1400],
     )
     check(
         "dry run: the TYPICAL line says which runs it is from (this system's)",

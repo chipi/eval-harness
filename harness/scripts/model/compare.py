@@ -742,22 +742,30 @@ def _scorer_split(arms: list, got: dict) -> tuple[bool, list[str]]:
     return differs, [a for a in arms if some and not ident[a]["sha256"]]
 
 
+#: What an arm varies: the model it calls and what served the call. The Conditions list them, but they are what a
+#: comparison compares, so they are neither a condition that differs nor a reason to warn about a machine or a server.
+ARM_VARIES = frozenset({"deployment.model", "served.models", "served.providers"})
+
+
 def _conditions(arms: list, metric: str) -> dict | None:
     """What the compared arms were measured under, where it differs (A.conditions, from each
     run's fingerprint). A different scorer or different reference bytes makes the scores
-    different measurements; a different machine makes latency one. None when the adapter
-    cannot say."""
+    different measurements; a different machine, server or upstream makes latency one. What an
+    arm varies (`ARM_VARIES`: its model and what served it) is returned apart, as `varies`, and is
+    neither counted in `fields` or `differ` nor warned on. None when the adapter cannot say."""
     fn = getattr(A, "conditions", None)
     if not callable(fn) or not arms:
         return None
     got = {a: fn(a) or {} for a in arms}
     keys = sorted({k for c in got.values() for k in c})
-    differ = [
+    unlike = [
         {"name": k, "values": {a: got[a].get(k) for a in arms}}
         for k in keys
         if len({got[a].get(k) for a in arms}) > 1
         or any(str(got[a].get(k, "")).startswith("varies:") for a in arms)
     ]
+    differ = [d for d in unlike if d["name"] not in ARM_VARIES]
+    varies = [d for d in unlike if d["name"] in ARM_VARIES]
     names = {d["name"] for d in differ}
     warnings = []
     scorers_differ, no_sha = _scorer_split(arms, got)
@@ -804,4 +812,9 @@ def _conditions(arms: list, metric: str) -> dict | None:
                 f"{metric} measured from different runners: a model called over the network includes each "
                 "runner's network time, and one run in process includes its machine."
             )
-    return {"fields": len(keys), "differ": differ, "warnings": warnings}
+    return {
+        "fields": sum(k not in ARM_VARIES for k in keys),
+        "differ": differ,
+        "varies": varies,
+        "warnings": warnings,
+    }

@@ -1138,17 +1138,8 @@ def _dry_run(
         print("  what it actually cost.")
     else:
         est = (est_in / 1e6 * float(pin) + est_out / 1e6 * float(pout)) * repeat * per_item * share
-        print(
-            f"\n  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {int(params.get('max_tokens', 600))}"
-            f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
-        )
-        print(
-            "              It bounds the length of a reply, not the number of calls: a conversation that grows, or an"
-            " adapter that calls more than that, costs more;"
-        )
-        print(
-            "              a model that answers in a sentence usually costs less (an arm-smoke measures it)."
-        )
+        cap_tokens = int(params.get("max_tokens", 600))
+        print()
         if earlier:
             typical = (
                 (est_in / 1e6 * float(pin) * per_item + earlier["mean"] * len(items) / 1e6 * float(pout))
@@ -1160,6 +1151,21 @@ def _dry_run(
                 f"{earlier['items']} item(s) from {earlier['runs']} run{'s' if earlier['runs'] != 1 else ''} "
                 f"of {earlier['from']}"
             )
+        print(
+            f"  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {cap_tokens}"
+            f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
+        )
+        times = f" ({est / typical:.1f} times the typical figure above)" if typical else ""
+        print(
+            f"              High because the bound assumes every call writes max_tokens {cap_tokens}{times}."
+        )
+        print(
+            "              It bounds the length of a reply, not the number of calls: a conversation that grows, or an"
+            " adapter that calls more than that, costs more;"
+        )
+        print(
+            "              a model that answers in a sentence usually costs less (an arm-smoke measures it)."
+        )
     measured = _smoke_cost(cfg)
     projected = None
     if measured:

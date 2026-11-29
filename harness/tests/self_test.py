@@ -1266,6 +1266,14 @@ def test_example_scorer_suites_pass() -> None:
             "a measure nobody declares is read as higher-is-better, and the readers say so",
         ),
         (
+            "test_direction_assumed_scope.py",
+            "the higher-is-better note names the datasets it covers, so a goal's direction on another dataset is not contradicted by it",
+        ),
+        (
+            "test_compare_arm_varies.py",
+            "a comparison does not count an arm's model or its served set as a condition that differs, nor warn on them; a different server or upstream still warns",
+        ),
+        (
             "test_one_source.py",
             "no reader works out which way is better, which runs make an arm, an unknown cost, the public gate, the day or a goal's baseline itself: each is asked of its owner, and each check bites on a probe",
         ),

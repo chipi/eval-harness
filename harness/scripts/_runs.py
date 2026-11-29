@@ -331,23 +331,39 @@ def goal_datasets(goal: dict) -> list[str]:
 ASSUMED = "the default (nothing declares it)"
 
 
-def assumed_note(metric: str, source: str) -> str | None:
-    """The one line that says a direction is the bare default (`direction_source` named `ASSUMED`), None for any other
-    source: declare the measure in a goal (`direction:`) or the adapter (`METRIC_DIRECTIONS`) to settle it."""
+def assumed_note(metric: str, source: str, covers: Iterable[str] = ()) -> str | None:
+    """The line that says a direction is the bare default (`direction_source` named `ASSUMED`), None for any other
+    source: declare the measure in a goal (`direction:`) or the adapter (`METRIC_DIRECTIONS`) to settle it. `covers`
+    names the datasets the line is about: a goal that declares the measure speaks only for the datasets it lists, so
+    the line must not read as a contradiction of it."""
     if source != ASSUMED:
         return None
-    return f"{metric}: no goal or adapter says which way is better; read as higher-is-better (declare it)"
+    line = f"{metric}: no goal or adapter says which way is better; read as higher-is-better (declare it)"
+    if on := sorted(set(covers)):
+        line += (
+            f"\n        this covers {', '.join(on)}; a goal's direction applies only to the datasets it lists"
+        )
+    return line
 
 
-#: The measures `note_assumed` has already said in this process: a reader that ranks several groups says it once.
-_NOTED: set[str] = set()
+#: The (measure, datasets) pairs `note_assumed` has already said in this process: a reader that ranks several groups
+#: says each once.
+_NOTED: set[tuple[str, tuple[str, ...]]] = set()
 
 
 def note_assumed(metric: str, **ask: Any) -> None:
     """Print `assumed_note` for `metric` as a reader's NOTE line when `direction(metric, **ask)` is the bare default.
-    `ask` is what the reader asked `direction` with, so the line is true of the direction it used."""
-    if metric not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1])):
-        _NOTED.add(metric)
+    `ask` is what the reader asked `direction` with, so the line is true of the direction it used, and it names the
+    dataset, or the datasets of the runs, it asked about."""
+    ds = ask.get("dataset")
+    covers = (
+        [str(ds)]
+        if ds
+        else sorted({str(m["dataset_id"]) for _d, m in ask.get("runs") or () if m.get("dataset_id")})
+    )
+    key = (metric, tuple(covers))
+    if key not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
+        _NOTED.add(key)
         print(f"  NOTE: {line}")
 
 

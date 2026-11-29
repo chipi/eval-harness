@@ -973,6 +973,16 @@ def print_comparison(
                     for f in c["differ"]
                 ],
             )
+    if c and c.get("varies"):
+        order = list(d.get("series") or d.get("labels") or [d["baseline"], *(r["arm"] for r in d["rows"])])
+        print("\nWhat the arms vary (their model and what served it; not counted as conditions that differ):")
+        _table(
+            ["field", *[label.get(a, a) for a in order]],
+            [
+                [f["name"], *[_condition_value(f["values"].get(a, "—"), f["name"]) for a in order]]
+                for f in c["varies"]
+            ],
+        )
     if analysis:
         _analysis(d, label, xmetric)
     br = d.get("breakdown")
