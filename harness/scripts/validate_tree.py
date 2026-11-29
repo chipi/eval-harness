@@ -1391,6 +1391,10 @@ def v14_goals() -> None:
                 bad.append(
                     f"goals/{gid}.yaml: tie_break names {name!r}, not an axis it weighs ({', '.join(sorted(weighed))})"
                 )
+        # An axis that reads another dataset names one that exists and is not the goal's primary (RFC-042 B4).
+        from evaluation_harness.model import goals as _goals_model  # noqa: PLC0415
+
+        bad += [f"goals/{gid}.yaml: {p['message']}" for p in _goals_model.guard_datasets(g)]
         # `compare: mean` is how a limit that is the baseline reads it: beside a number or no limit it would do nothing.
         for name, ax in ((g.get("success_criteria") or {}).get("axes") or {}).items():
             if isinstance(ax, dict) and ax.get("compare") and ax.get("limit") != BASELINE_LIMIT:

@@ -17,6 +17,7 @@ from evaluation_harness import _runs
 from evaluation_harness.axes import strategy_of
 from evaluation_harness.catalog_adapter import item_fields
 from evaluation_harness.model import datasets as _datasets_model
+from evaluation_harness.model import guards
 from evaluation_harness.model import runs as _runs_model
 
 # -- what every goal view reads ------------------------------------------------------------------------------------
@@ -526,6 +527,7 @@ def _group_decision(
         baseline=baseline,
         clusters=clusters,
         cluster_by=cluster_by,
+        guard_reads=guards.Reads(A),
     ) | {"goal": goal, "dataset": ds}
     data = getattr(A, "data_dir", None)
     if not decides_on(g, ds, data):

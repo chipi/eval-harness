@@ -1095,6 +1095,7 @@ def progression(
             "carried": False,
             "retired": False,
             "selection_only": model_datasets.selection_only(rnd["dataset_id"], data),
+            "status": rnd.get("status"),
         } | more
         rows.append(r)
         return r
@@ -1148,6 +1149,7 @@ def progression(
                 pn["axis"],
                 {
                     "measure": pn["measure"],
+                    "dataset": pn.get("dataset"),
                     "direction": pn["direction"],
                     "series": {},
                     "baseline": [],
@@ -1220,7 +1222,7 @@ def progression(
     ] + [
         {
             "panel": name, "kind": "guard", "series": p["series"], "baseline": p["baseline"], "limit": p["limit"],
-            "title": f"{name}: {p['measure']} ({p['direction']} is better), limit dotted",
+            "title": f"{name}{' on ' + p['dataset'] if p['dataset'] else ''}: {p['measure']} ({p['direction']} is better), limit dotted",
         }
         for name, p in guards.items()
     ]  # fmt: skip
@@ -1246,6 +1248,7 @@ def progression(
         "carried",
         "retired",
         "selection_only",
+        "status",
     ]
     flags = "".join(
         f" --{k} {v}" for k, v in (("dataset", dataset), ("measure", measure), ("arms", arms)) if v

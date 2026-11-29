@@ -75,6 +75,20 @@
         }
       }
     },
+    "guards": {
+      "type": "array",
+      "description": "The runs each guard on another dataset read (RFC-042 B4), recorded when the round closed: a closed round reads these, never the live arm, so a run made on the guard dataset afterwards changes nothing it shows. An axis with no run behind it is listed with none.",
+      "items": {
+        "type": "object",
+        "required": ["axis", "dataset", "runs"],
+        "additionalProperties": false,
+        "properties": {
+          "axis": {"type": "string", "description": "The goal's axis."},
+          "dataset": {"type": "string", "description": "The dataset the axis reads."},
+          "runs": {"type": "array", "items": {"type": "string"}, "description": "The run ids it read: the round's arms' and its baseline's runs on that dataset."}
+        }
+      }
+    },
     "status": {"enum": ["open", "closed"]},
     "opened_at": {"type": "string"},
     "closed_at": {"type": "string"},

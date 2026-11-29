@@ -21,9 +21,36 @@ def _reference_there(ref: str) -> bool:
         return False
 
 
+def guard_datasets(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """What is wrong with the datasets the goal's axes name (RFC-042 B4): each must exist, and none may be the goal's
+    primary dataset (the one its primary measure is read on): a guard on another dataset reads another one. The one rule
+    goal-new, goal-set and validate V14 share."""
+    listed = [d for d in record.get("datasets") or [] if isinstance(d, dict) and d.get("dataset_id")]
+    primary = {d["dataset_id"] for d in listed if d.get("role") == "primary"} or {
+        d["dataset_id"] for d in listed[:1]
+    }
+    out = []
+    for name, ax in ((record.get("success_criteria") or {}).get("axes") or {}).items():
+        ds = ax.get("dataset") if isinstance(ax, dict) else None
+        if not ds:
+            continue
+        path = ["success_criteria", "axes", name, "dataset"]
+        if not _store.is_file(_datasets.record_file(ds)):
+            out.append({"path": path, "message": f"no dataset {ds!r} in this project"})
+        elif ds in primary:
+            out.append(
+                {
+                    "path": path,
+                    "message": f"axis {name!r} names {ds!r}, the goal's primary dataset: a guard on another dataset "
+                    "reads another one (leave `dataset` out to read the primary dataset's own arm)",
+                }
+            )
+    return out
+
+
 def _links(record: dict[str, Any]) -> list[dict[str, Any]]:
     """Every dataset and reference the goal names exists."""
-    out = []
+    out = guard_datasets(record)
     for i, d in enumerate(record.get("datasets") or []):
         ds = d.get("dataset_id") if isinstance(d, dict) else None
         if ds and not _store.is_file(_datasets.record_file(ds)):

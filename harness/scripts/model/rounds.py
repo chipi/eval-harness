@@ -20,6 +20,7 @@ from evaluation_harness.model import compare as model_compare
 from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.model import goal_views
 from evaluation_harness.model import goals as model_goals
+from evaluation_harness.model import guards as model_guards
 from evaluation_harness.model import runs as model_runs
 from evaluation_harness.model.entity import Entity, Problem
 from evaluation_harness.stats import fmt_p
@@ -287,11 +288,14 @@ def _against_family(A, label: str, other: str, leader: str, arms: list[str], met
     return goal_views.corrected(row, len([a for a in arms if a != other]))
 
 
-def _limits(A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[str]) -> dict:
+def _limits(
+    A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[str], reads: Any = None
+) -> dict:
     """The goal's decision over the round's arms where it limits any axis (axes.decide, as `_group_decision` makes it for
     the goal page), `limit: baseline` read against the round's baseline arm `barm` (kept in the group when no arm of the
-    round, so it can be read): {"guards": {arm: [reason]}, "limit_notes": [which baseline each limit read], "panels": the
-    axes with a limit as the progression chart draws them (`_panels`)}."""
+    round, so it can be read), a guard on another dataset read by `reads` (model/guards): {"guards": {arm: [reason]},
+    "limit_notes": [which baseline each limit read], "panels": the axes with a limit as the progression chart draws them
+    (`_panels`)}."""
     if not axes.limited(g) or not arms:
         return {"guards": {}, "limit_notes": [], "panels": []}
     group = [*arms, *([barm] if barm and barm in known and barm not in arms else [])]
@@ -304,6 +308,7 @@ def _limits(A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[s
         clusters=clusters,
         cluster_by=cluster_by,
         baseline_kind="round",
+        guard_reads=reads,
     )
     return {
         "guards": dec["guards"],
@@ -328,6 +333,7 @@ def _panels(dec: dict, arms: list[str], barm: str | None) -> list[dict]:
             {
                 "axis": ax["name"],
                 "measure": ax["measure"],
+                "dataset": ax.get("dataset"),
                 "direction": ax["direction"],
                 "limit": None if limit is None else float(limit),
                 "values": {a: c["value"] for a, c in cells.items()},
@@ -337,6 +343,18 @@ def _panels(dec: dict, arms: list[str], barm: str | None) -> list[dict]:
             }
         )
     return panels
+
+
+def _guard_note(rnd: dict, read: dict) -> str:
+    """Which runs a guard on another dataset reads, said once for each: the live arm while the round is open, the runs the
+    round recorded when it closed after."""
+    where = f"guard {read['axis']} on {read['dataset']}"
+    if rnd.get("status") == "closed":
+        return f"{where} reads the {len(read['runs'])} run(s) {rnd['round_id']} recorded when it closed, not the live arm"
+    return (
+        f"{where} reads the live arm: {rnd['round_id']} is open, so a run made there moves it; the runs it read are "
+        "recorded when the round closes"
+    )
 
 
 def _promote_hold(
@@ -396,9 +414,18 @@ def evidence(goal: str, rnd: dict, A: Any = None, data: Path | None = None) -> d
     # The comparisons read the round's own runs (round_view); the adapter the caller set is set back afterwards, so a
     # page built after this reads every run again.
     before = model_compare.A
-    model_compare.set_adapter(round_view(A, rnd))
+    view = round_view(A, rnd)
+    # A guard on another dataset reads the whole adapter: the live arm of an open round, the runs a closed one recorded.
+    reads = (
+        model_guards.Reads(
+            A, rnd.get("guards") or [] if rnd.get("status") == "closed" else None, rnd["round_id"], own=view
+        )
+        if model_guards.dataset_axes(g)
+        else None
+    )
+    model_compare.set_adapter(view)
     try:
-        out = _evidence(goal, rnd, model_compare.A, data, g, metric, lower)
+        out = _evidence(goal, rnd, model_compare.A, data, g, metric, lower, reads)
     finally:
         model_compare.set_adapter(before if before is not None else A)
     out["notes"] += since_then(A, rnd)
@@ -421,7 +448,9 @@ def since_then(A: Any, rnd: dict[str, Any]) -> list[str]:
     return notes
 
 
-def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool) -> dict:
+def _evidence(
+    goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool, reads: Any = None
+) -> dict:
     ds = rnd["dataset_id"]
     stored = arm_ids(rnd)
     rescored = [a for a in stored if a.startswith("rescored-")]
@@ -519,7 +548,7 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
     out["baseline_arm"] = barm
     # The goal's limits on every axis, decided as the goal page decides (axes.decide), but reading `limit: baseline`
     # against the round's own baseline (RFC-042 B1, B2): what a promotion out of this round is held to.
-    guards = _limits(A, g, ds, arms, barm, known)
+    guards = _limits(A, g, ds, arms, barm, known, reads)
     out["panels"] = guards["panels"]
     out["out"] = {a: why for a, why in guards["guards"].items() if a in arms}
     out["notes"] += [
@@ -527,6 +556,9 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
         for a, why in out["out"].items()
     ]
     out["notes"] += guards["limit_notes"]
+    if reads is not None and (read := reads.record()):
+        out["guards"] = read
+        out["notes"] += [_guard_note(rnd, x) for x in read]
     leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
     out["leader"] = leader
     if not leader:
@@ -635,11 +667,19 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
         else _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
     )
     promote = not already and not hold and not out.get("selection_only")
+    guarded = [a["name"] for a in axes.axes_of(g) if a["limit"] is not None and a["role"] != "ignore"]
+    beats = any(r["label"] == "the baseline it started from" for r in out["against"])
     out["suggest"].append(
         (
             "close the round with what it showed"
             + (f" ({leader.rsplit('/', 1)[-1]} is already the baseline)" if already else "")
-            + (f", promoting nothing: {leader.rsplit('/', 1)[-1]} is {hold}" if hold and not already else ""),
+            + (f", promoting nothing: {leader.rsplit('/', 1)[-1]} is {hold}" if hold and not already else "")
+            + (
+                f": {leader.rsplit('/', 1)[-1]} {'beats the baseline on the primary and ' if beats else ''}"
+                f"passes every guard ({', '.join(guarded)})"
+                if promote and guarded
+                else ""
+            ),
             f'evh round-close --goal {goal} --round {rnd["round_id"]} --conclusion "..."'
             + (f" --promote {lead_run}" if promote else ""),
         )

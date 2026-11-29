@@ -23,6 +23,7 @@ from typing import Any
 from evaluation_harness import _common, _rounds, _store
 from evaluation_harness._actor import actor, require_named
 from evaluation_harness._common import die, load_goals, now
+from evaluation_harness.model import guards as model_guards
 from evaluation_harness.model import rounds as model_rounds
 from evaluation_harness.model import runs as model_runs
 from evaluation_harness.model.rounds import (  # noqa: F401  (rounds' evidence lives in the model)
@@ -334,6 +335,9 @@ def close_body(
     if len(conclusion.split()) < 3:
         die("--conclusion must be a sentence: what did the round show?", "bad-argument")
     who = require_named("round-close")
+    # What a guard on another dataset reads, kept for good: the promotion below is held to it, and a closed round reads it
+    # and never the live arm (RFC-042 B4).
+    read = model_rounds.evidence(goal, rnd).get("guards") if model_guards.dataset_axes(_goal(goal)) else None
     if promote:
         from evaluation_harness import promote_baseline  # noqa: PLC0415
 
@@ -354,6 +358,8 @@ def close_body(
             die("the round stays open: promotion was refused (above)", "not-allowed")
     rnd["status"] = "closed"
     rnd["closed_at"] = now()
+    if read:
+        rnd["guards"] = read
     rnd["conclusion"] = {"text": conclusion, "promoted_run": promote, "actor": who}
     _rounds.save(rnd)
     print(f"round {round} of {goal} closed" + (f"; {promote} promoted" if promote else ""))

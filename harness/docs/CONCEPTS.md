@@ -197,7 +197,9 @@ wherever a descriptive metric is, and marked **added**. `--where metric.NAME:VAL
 A limit is a number (`speed: {limit: 500}`) or the baseline (`limit: baseline`: no worse than
 it, by the paired test, or with `compare: mean` by the plain means). Inside a round, the
 baseline a limit reads is the round's own, so `round-evidence` and `round-close --promote`
-judge an arm by the same rule as the goal page, against the baseline the round started from.
+judge an arm by the same rule as the goal page, against the baseline the round started from. An axis may read
+another dataset (`dataset: <id>`, a guard on the validation side's twin): the arm's own run there, under the label the arm
+is read under. An arm with none is "not measured on the guard": out, refused by a promotion unless `--override-guard`.
 
 A baseline is a goal's line on a dataset: `data/baselines/<goal>/<dataset>/<n>.json`, or
 `data/baselines/_dataset/<dataset>/<n>.json` for a dataset's own, a run with no goal. A version is written once and
@@ -255,6 +257,13 @@ concluded. `evh round-evidence` suggests the next decision from the evidence, as
 makes one. A closed round refuses new runs, so its evidence cannot grow after its conclusion. A later run
 of one of its arms' systems is named "since then" and not read into the round.
 
+A round is frozen on its guards too (RFC-042 B4). A goal's axis may name another dataset (`dataset: <id>`): the guard
+reads the same system's arm there, so a controller chosen on its validation set is held to what it does on the
+set that guards it. An arm with no run on that dataset is "not measured on the guard", which is out and is not promoted. An
+open round reads that arm as it is now, and says so; when the round closes it records the runs each guard read
+(`guards: [{axis, dataset, runs}]`) and reads only those from then on, so a run made on the guard dataset after it
+closed changes nothing the round shows, as a later run of its own arms changes nothing either.
+
 A goal's rounds are read together as a progression (`evh chart progression --goal G`, RFC-042 C): the rounds in order,
 each arm's measure with its interval and one line per system, a carried arm repeating its point, a retired arm drawn
 in the round that retired it, the round's baseline as a dashed line. A round closed with nothing promoted is a
@@ -262,7 +271,7 @@ point like any other (`evh chart trend` draws promotions only). The mark on a po
 baseline the round started from, is `round-evidence`'s verdict for the round's leader and nothing the chart works out:
 no other arm is tested against the baseline, so no other arm is marked. A round on another dataset breaks the lines
 (a gap, the dataset's name), and one on a selection-only dataset is headed "selection only: not evidence". Each axis with
-a limit is a panel below, its limit a line, the arms `round-evidence` rules out crossed. The goal page and the
+a limit is a panel below (headed with the guard dataset's name when the axis reads another one), its limit a line, the arms `round-evidence` rules out crossed. The goal page and the
 Workbench's goal screen draw it in place of the trend when the goal has rounds.
 
 A round also records the scorer it is judged by. Scoring may change between rounds (a rule the

@@ -2785,7 +2785,13 @@ try:
             check(
                 "rail_b's round has no scored arm: the chart says there is nothing to draw, and the screen leaves it out quietly",
                 "nothing to draw" in nothing and page.locator("[data-chart=progression] svg").count() == 0,
-                nothing[:300],
+                (
+                    nothing[:300],
+                    page.evaluate(
+                        "() => [location.hash, ...[...document.querySelectorAll('[data-chart]')].map("
+                        "(e) => e.dataset.chart + ': ' + e.outerHTML.slice(0, 300))]"
+                    ),
+                ),
             )
             # a goal whose one round has two scored arms: one drawing, one series (legend entry) and one point per system
             evh(

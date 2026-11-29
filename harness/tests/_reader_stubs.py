@@ -113,6 +113,19 @@ def compare_scorer_by_id() -> None:
     compare._scorer_split = by_id
 
 
+def round_guards_live() -> None:
+    """A closed round reads its guard on another dataset from the live arm, not the runs it recorded when it closed (what a
+    reader that asked the adapter for the arm did): a run made there after the round closed moves what the round says."""
+    from evaluation_harness.model import guards  # noqa: PLC0415
+
+    real = guards.Reads.__init__
+
+    def live(self: Any, adapter: Any, recorded: Any = None, round_id: str = "", own: Any = None) -> None:
+        real(self, adapter, None, round_id, own)
+
+    guards.Reads.__init__ = live  # type: ignore[method-assign]
+
+
 STUBS: dict[str, Callable[[], None]] = {
     "catalog-direction-by-name": catalog_direction_by_name,
     "runs-keep-other-references": runs_keep_other_references,
@@ -122,6 +135,7 @@ STUBS: dict[str, Callable[[], None]] = {
     "added-metrics-unmarked": added_metrics_unmarked,
     "conditions-without-served": conditions_without_served,
     "compare-scorer-by-id": compare_scorer_by_id,
+    "round-guards-live": round_guards_live,
 }
 
 

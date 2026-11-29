@@ -120,6 +120,7 @@ def save(doc: dict[str, Any]) -> Path:
         "harness",
         "scorer",
         "scoring",
+        "guards",
     ]
     # `actor` (RFC-027) and `study` (RFC-029) were left out of this list, so a round opened by round-open lost its actor
     # on save (found building RFC-029, 2026-11-11).
@@ -311,6 +312,7 @@ def view(rnd: dict[str, Any]) -> dict[str, Any]:
             "scoring": rnd.get("scoring") or [],
             "conclusion": (rnd.get("conclusion") or {}).get("text"),
         }
+        | ({"guards": rnd["guards"]} if rnd.get("guards") else {})
     )
 
 
@@ -318,6 +320,7 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
     """`model.rounds.evidence`'s answer as JSON: the round's arms read, its leader, the tests, the spend and what to
     decide next (a closed round takes no more decisions: none are given)."""
     return {
+        "status": rnd["status"],
         "metric": ev["metric"],
         "arms": ev["arms"],
         "leader": ev.get("leader"),
@@ -329,6 +332,7 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         "left_usd": ev.get("left"),
         "cost_per_item": ev.get("cost_per_item") or {},
         "notes": ev["notes"],
+        **({"guards": ev["guards"]} if ev.get("guards") else {}),
         **({"selection_only": True} if ev.get("selection_only") else {}),
         "suggest": [{"what": what, "command": cmd or None} for what, cmd in ev["suggest"]]
         if rnd["status"] == "open"

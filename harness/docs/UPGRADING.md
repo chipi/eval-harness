@@ -25,6 +25,17 @@ notes.)
   scorers" (the warning is gone from `comparison-show` and `round-evidence`). A pair with a hash on one side only still
   warns, and the warning names the run with none and says to pass `--scorer-file`. Runs of one scorer id with no hash on
   either side are read as before. Nothing is recorded differently: a promotion held before is unheld on the next read.
+- **A round promotes only an arm that passes its guards, and records the runs a guard on another dataset read.** An
+  axis of a goal may name `dataset: <id>` (`goal-set`, V14 refuses one that does not exist or is the goal's primary
+  dataset): the guard reads the same system's arm on that dataset, and an arm with no run there is "not measured on the
+  guard": out on the goal page, in `round-evidence` and the progression chart, refused by `round-close --promote` and
+  `run-promote` (`not-allowed`) unless `--override-guard`. `round-close` now writes `guards: [{axis, dataset, runs}]` into
+  the round it closes, when the goal has such an axis, and a closed round reads those runs and never the live arm. Nothing
+  changes for a goal with no such axis. A round closed before the goal named a guard on another dataset has recorded none:
+  its arms read as not measured there, so name the guard before the round, or expect the round to say so. `round-evidence`
+  gains `status` and, with such an axis, `guards`; `chart progression` rows gain `status`; `tools/facts_dump.py` keys a
+  closed round's `out` fact with its round (it reads the runs it recorded, the goal page the live arm), so a dump taken
+  before shows those facts as new.
 
 ## From 0.8.2 to 0.8.3
 

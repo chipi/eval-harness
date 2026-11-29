@@ -541,7 +541,7 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                     said = text(cells[heads.index("flags")])
                     put("goal page", "out", (goal, ds, arm), [] if said == "—" else sorted(said.split("; ")))
         # the progression chart's numbers, folded under its drawing: each arm in play's mark, and its guard reasons
-        why_out: dict[tuple[str, str, str], set[str]] = {}
+        why_out: dict[tuple[str, str, str, str], set[str]] = {}
         for tid, _at, heads, rows in tables(h):
             if not tid.startswith("chart-progression-"):
                 continue
@@ -558,10 +558,12 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                         "none" if shown["mark"] == "—" else shown["mark"],
                     )
                 else:
-                    got_out = why_out.setdefault((shown["dataset"], shown["round"], shown["arm"]), set())
+                    got_out = why_out.setdefault(
+                        (shown["dataset"], shown["round"], shown["arm"], shown["status"]), set()
+                    )
                     got_out.update(w for w in ("" if shown["out"] == "—" else shown["out"]).split("; ") if w)
-        for (ds, _rnd, arm), reasons in why_out.items():
-            put("goal page", "out", (goal, ds, arm), sorted(reasons))
+        for (ds, rnd, arm, status), reasons in why_out.items():
+            put("goal page", "out", FD.out_key(goal, ds, arm, rnd, status), sorted(reasons))
     return got, why
 
 
@@ -894,6 +896,37 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
                 (y, x),
             )
     if project == "fleet":
+        guard = "queue_guard_v1"
+        shut = {
+            r: d[k]
+            for r, d in facts.items()
+            for k in [("out", ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1", "r1"))]
+            if k in d
+        }
+        check(
+            "hand: fleet: r1 closed before arm_y ran on the guard dataset: its evidence and its progression chart, in the CLI, "
+            "API and MCP, say arm_y was not measured on the guard, beside the floor",
+            len(shut) >= 4
+            and all(
+                len(v) == 2
+                and v[0].startswith(f"detail not measured on the guard {guard}")
+                and v[1] == "floor 0.201 < limit 0.22"
+                for v in shut.values()
+            ),
+            shut,
+        )
+        check(
+            "hand: fleet: the goal's page and r2 read arm_y's run on the guard dataset: within it, out on the floor only",
+            all(
+                not any("detail" in w for w in v)
+                for r, d in facts.items()
+                for k, v in d.items()
+                if k[0] == "out"
+                and k[1][:3] == ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1")
+                and len(k[1]) == 3
+            ),
+            None,
+        )
         check(
             "hand: fleet: the repeat that joined makes arm_x three runs",
             say("n_runs", "runs/queue_triage_v1/arm_x_v1") == 3,
@@ -1164,6 +1197,8 @@ def main() -> int:
                 {"leaderboard", "runs-list"},
             ),
             ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
+            ("round-guards-live", "fleet", "cli", {"out"}, {"round-evidence"}),
+            ("round-guards-live", "fleet", "cli", {"out"}, {"chart-progression"}),
             ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
             ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
             ("added-metrics-unmarked", "tutorial", "catalog", {"added"}, set()),

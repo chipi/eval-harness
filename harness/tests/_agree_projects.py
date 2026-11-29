@@ -149,16 +149,81 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     return {"datasets": ["tk_v1", "tk_late_v1", "tk_hidden_v1", "tk_sel_v1"]}
 
 
+FLEET_GUARD = "queue_guard_v1"
+
+
 def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
-    """The fleet-shaped project with a score floor on goal `triage_a`: the open round r1 has arm_x (0.243, above it) and
-    arm_y (0.201, below it), and the goal's page the same arms and the repeats of arm_y and arm_z (0.231, above)."""
+    """The fleet-shaped project with a score floor on goal `triage_a`: round r2 (open) has arm_x (0.243, above it) and arm_y
+    (0.201, below it), and the goal's page the same arms and the repeats of arm_y and arm_z (0.231, above). And a guard on
+    another dataset (RFC-042 B4): `detail`, the words written, no more than the baseline's, read on `queue_guard_v1`, where
+    arm_x ran before the first round, r1, closed and arm_y only after: r1 recorded arm_y as not measured on the guard
+    (a closed round reads the runs it recorded), r2 and the goal's page read arm_y's later run (within)."""
     out = _foreign.fleet(proj, env)
+    b = _foreign.Build(proj, env)
     axes = "success_criteria.axes.floor"
-    _foreign.Build(proj, env).must(
+    b.must(
         "goal-set", "triage_a", "--by", "ana", "--set", f"{axes}.measure=overlap_f1",
         "--set", f"{axes}.direction=higher", "--set", f"{axes}.limit=0.22",
     )  # fmt: skip
-    return out
+    b.must("dataset-create", "--dataset-id", FLEET_GUARD, "--source-dir", "tickets")
+    b.must("dataset-materialize", "--dataset-id", FLEET_GUARD)
+    b.must(
+        "label-import",
+        "--sheet",
+        str(_foreign.KIT / "gold"),
+        "--dataset-id",
+        FLEET_GUARD,
+        "--set",
+        "g",
+        "--by",
+        "ana",
+    )
+    b.must(
+        "reference-promote", "--dataset-id", FLEET_GUARD, "--labels", "g", "--tier", "gold",
+        "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
+    )  # fmt: skip
+    guard = "success_criteria.axes.detail"
+    b.must(
+        "goal-set", "triage_a", "--by", "ana", "--set", f"datasets.1.dataset_id={FLEET_GUARD}",
+        "--set", "datasets.1.role=guard", "--set", f"{guard}.measure=output_words", "--set", f"{guard}.direction=lower",
+        "--set", f"{guard}.limit=baseline", "--set", f"{guard}.compare=mean", "--set", f"{guard}.dataset={FLEET_GUARD}",
+    )  # fmt: skip
+    b.must(
+        "run",
+        "--system",
+        "arm_x_v1",
+        "--dataset",
+        FLEET_GUARD,
+        "--goal",
+        "triage_a",
+        "--run-id",
+        "arm_x_v1_20261111T100000Z",
+    )
+    b.must(
+        "round-close",
+        "--goal",
+        "triage_a",
+        "--round",
+        "r1",
+        "--conclusion",
+        "Two sentences or one: nothing promoted",
+    )
+    b.must(
+        "run",
+        "--system",
+        "arm_y_v1",
+        "--dataset",
+        FLEET_GUARD,
+        "--goal",
+        "triage_a",
+        "--run-id",
+        "arm_y_v1_20261111T110000Z",
+    )
+    b.must(
+        "round-open", "--goal", "triage_a", "--dataset", _foreign.FLEET_DS, "--from", "r1", "--hypothesis",
+        "two sentences or one, again", "--keep", "arm_x_v1,arm_y_v1",
+    )  # fmt: skip
+    return {**out, "round": "r2", "closed_round": "r1", "guard_dataset": FLEET_GUARD}
 
 
 def bakeoff(proj: Path, env: dict[str, str]) -> dict[str, Any]:

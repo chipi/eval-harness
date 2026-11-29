@@ -58,7 +58,7 @@ KINDS = {
     "public": "whether the dataset's text is shown on a public server (key: dataset)",
     "selection_only": "whether the dataset is for selection, never evidence: its runs left out of the cross-dataset views (key: dataset)",
     "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
-    "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm)",
+    "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm; a closed round reads the runs it recorded, not the live arm, so its own: goal, dataset, arm, round)",
     "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
     "added": "whether a metric of an arm was added to its run after it was measured (`evh metrics-add`): `added`, else `scored` (key: arm, metric)",
     "served": "what served an arm's runs, as its conditions say: the models and providers its calls named, `none` when no run records either (RFC-042 G; key: arm)",
@@ -478,13 +478,22 @@ def from_goal_leaderboard(r: dict[str, Any]) -> list[Fact]:
     return out
 
 
+def out_key(goal: str, dataset: str, arm: str, round_id: str, status: Any) -> tuple[str, ...]:
+    """The key of an `out` fact a round gives: the goal page's own for an open round (it reads the live arms, as the goal
+    does), its own for a closed one, which reads the runs it recorded and so may differ from the live arm."""
+    return (goal, dataset, arm, round_id) if status == "closed" else (goal, dataset, arm)
+
+
 def from_round_evidence(r: dict[str, Any], dataset: str) -> list[Fact]:
     """Facts from `evh round-evidence`: each arm of the round, why it is out on the goal's limits (none when within), and
     the verdict its leader has against the baseline the round started from (the only arm tested against it)."""
     out = r.get("out") or {}
     vs = next((x for x in r.get("against") or [] if x.get("label") == "the baseline it started from"), None)
     arms = r.get("arms") or []
-    return [("out", (r["goal"], dataset, arm), sorted(out.get(arm) or [])) for arm in arms] + [
+    return [
+        ("out", out_key(r["goal"], dataset, arm, r["round"], r.get("status")), sorted(out.get(arm) or []))
+        for arm in arms
+    ] + [
         ("mark", (r["goal"], r["round"], arm), vs["verdict"] if vs and arm == r.get("leader") else "none")
         for arm in arms
     ]
@@ -494,16 +503,18 @@ def from_progression(r: dict[str, Any], goal: str) -> list[Fact]:
     """Facts from `evh chart progression`: the mark of each arm in play in each round, and why it is out on a guard
     panel's axis (the reasons of every panel together)."""
     out: list[Fact] = []
-    why: dict[tuple[str, str, str], set[str]] = {}
+    why: dict[tuple[str, str, str, str], set[str]] = {}
     for x in r.get("rows") or []:
         if x["kind"] != "arm" or x.get("retired"):
             continue
         if x["panel"] == "quality":
             out.append(("mark", (goal, x["round"], x["arm"]), x.get("mark") or "none"))
         else:
-            got = why.setdefault((x["dataset"], x["round"], x["arm"]), set())
+            got = why.setdefault((x["dataset"], x["round"], x["arm"], x.get("status")), set())
             got.update(w for w in str(x.get("out") or "").split("; ") if w)
-    out += [("out", (goal, ds, arm), sorted(w)) for (ds, _rnd, arm), w in why.items()]
+    out += [
+        ("out", out_key(goal, ds, arm, rnd, status), sorted(w)) for (ds, rnd, arm, status), w in why.items()
+    ]
     return out
 
 

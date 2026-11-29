@@ -177,6 +177,10 @@ def say_round(r: dict[str, Any]) -> str:
             f"  scoring {str(sc.get('at', ''))[:10]}: {sc.get('why', '')} "
             f"({sc.get('scorer', '')}, {sc.get('runs', 0)} run(s) re-scored into {', '.join(sc.get('written') or []) or '—'})"
         )
+    for gd in x.get("guards") or []:
+        lines.append(
+            f"  guard {gd['axis']} on {gd['dataset']}: read {len(gd['runs'])} run(s), recorded when it closed"
+        )
     for a in x["arms"]:
         how = a["entered"]["how"] + (f" from {a['entered']['from']}" if a["entered"].get("from") else "")
         gone = f"; retired: {a['retired']['reason']}" if a.get("retired") else ""
