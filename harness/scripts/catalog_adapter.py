@@ -343,7 +343,8 @@ def direction_on(A, metric: str, dataset: str | None = None) -> str:
 
 def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
     """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions), and a build the run
-    declared (`run`, its record) as `build.ref`: the project's git HEAD is not a condition, it moves with every commit."""
+    declared (`run`, its record) as `build.ref`: the project's git HEAD is not a condition, it moves with every commit. What
+    served the run's calls (`run["served"]`) is shown beside the declared upstream, as `served.models` and `served.providers`."""
     out: dict[str, str] = {}
     if run and (ref := model_runs.declared_build(run)):
         out["build.ref"] = ref
@@ -372,6 +373,9 @@ def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
     hosted = dep.get("hosted") or {}
     if hosted.get("provider_id"):
         out["deployment.upstream"] = str(hosted["provider_id"])
+    for part in ("models", "providers"):
+        if names := ((run or {}).get("served") or {}).get(part):
+            out[f"served.{part}"] = ", ".join(sorted(names))
     inst = fp.get("instrument") or {}
     harness = inst.get("harness") or {}
     for k in ("version", "code_sha256"):

@@ -723,6 +723,25 @@ def _shape(per_arm: dict) -> dict:
     return out
 
 
+def _scorer_split(arms: list, got: dict) -> tuple[bool, list[str]]:
+    """(whether the arms were scored by more than one scorer, the arms that record no scorer sha when another does).
+    `runs.same_scorer` decides, the one function every reader of "one scorer" calls: a sha on both sides, not the id, tells
+    two scorers apart (RFC-042 H). An arm whose own runs disagree (a "varies:" sha, or ids with no sha to stand behind
+    them) is no one scorer."""
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    ident = {a: {"id": got[a].get("scorer.id"), "sha256": got[a].get("scorer.sha256")} for a in arms}
+    own = any(
+        str(i["sha256"] or "").startswith("varies:")
+        or (not i["sha256"] and str(i["id"] or "").startswith("varies:"))
+        for i in ident.values()
+    )
+    first = ident[arms[0]]
+    differs = own or any(not model_runs.same_scorer(first, ident[a]) for a in arms[1:])
+    some = any(i["sha256"] for i in ident.values())
+    return differs, [a for a in arms if some and not ident[a]["sha256"]]
+
+
 def _conditions(arms: list, metric: str) -> dict | None:
     """What the compared arms were measured under, where it differs (A.conditions, from each
     run's fingerprint). A different scorer or different reference bytes makes the scores
@@ -741,7 +760,8 @@ def _conditions(arms: list, metric: str) -> dict | None:
     ]
     names = {d["name"] for d in differ}
     warnings = []
-    if names & {"scorer.id", "scorer.sha256"}:
+    scorers_differ, no_sha = _scorer_split(arms, got)
+    if scorers_differ:
         imported = [a for a in arms if "imported:" in str(got[a].get("scorer.id", ""))]
         # `evh rescore` needs the harness's adapter, which an imported run does not have: it is imported again instead.
         if len(imported) == len(arms):
@@ -753,6 +773,17 @@ def _conditions(arms: list, metric: str) -> dict | None:
             )
         else:
             how = "Re-score them with one adapter (evh rescore) before reading the test."
+        if no_sha:
+            shown = ", ".join(a.rsplit("/", 1)[-1] for a in no_sha)
+            how = (
+                f"{shown} {'records' if len(no_sha) == 1 else 'record'} no scorer file, so only its id could tell its "
+                f"scorer from the others'. {how}"
+            )
+        if imported:
+            how += (
+                " Pass --scorer-file (the scorer's code) when importing, and name the scorer by the commit that last "
+                "changed it: runs of one script then read as one scorer, whatever their ids."
+            )
         warnings.append(
             f"Scored by different scorers (adapter code): these numbers are different measurements. {how}"
         )

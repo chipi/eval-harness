@@ -218,12 +218,57 @@ def rescored(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     return {"datasets": [RESCORED_DS], "runs": [f"{base}_r1", f"{base}_r2"]}
 
 
+SCORER_X = "def score(output, reference):\n    return {'score': float(output == reference)}\n"
+SCORER_Y = "def score(output, reference):\n    return {'score': 0.5 * float(output == reference)}\n"
+#: (dataset, [(system, scorer id, scorer file or None)], one scorer?): robotics' shape (RFC-042 H), one script at several commits
+SCORER_SETS = (
+    ("tk_one_v1", [("s_a", "batch_scores@c1c1c1c1", "x"), ("s_b", "batch_scores@c2c2c2c2", "x")], True),
+    ("tk_two_v1", [("s_c", "batch_scores@c3c3c3c3", "x"), ("s_d", "batch_scores@c4c4c4c4", "y")], False),
+    ("tk_none_v1", [("s_e", "wer_scorer", None), ("s_f", "wer_scorer", None)], True),
+    ("tk_mix_v1", [("s_g", "batch_scores@c5c5c5c5", "x"), ("s_h", "batch_scores@c5c5c5c5", None)], False),
+)
+
+
+def scorers(proj: Path, env: dict[str, str]) -> dict[str, Any]:
+    """Arms imported under the scorers of RFC-042 H and one run served by a model (RFC-042 G): one script under two ids
+    (one scorer), under one id with another script, with no file and one id, with a file on one side only; `s_a`'s run
+    records what served it."""
+    env["EVAL_BUILD_REF"] = "test-agreement-scorers"
+    b = _foreign.Build(proj, env)
+    b.init()
+    (proj / "scorer_x.py").write_text(SCORER_X, encoding="utf-8")
+    (proj / "scorer_y.py").write_text(SCORER_Y, encoding="utf-8")
+    scores = proj / "scores"
+    scores.mkdir()
+    items = [f"i{k}" for k in range(1, 7)]
+    for ds, arms, _one in SCORER_SETS:
+        b.source(ds, {i: f"Invented item {i} of {ds}." for i in items})
+        for n, (system, scorer_id, file) in enumerate(arms):
+            f = scores / f"{system}.jsonl"
+            f.write_text(
+                "".join(json.dumps({"item_id": i, "score": round(0.2 + 0.1 * (k % 3) + 0.05 * n, 3)}) + "\n" for k, i in enumerate(items)),
+                encoding="utf-8",
+            )  # fmt: skip
+            b.must(
+                "import-run", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "score",
+                "--build-ref", "fixture-1", "--source", "elsewhere", "--scorer-id", scorer_id,
+                "--run-id", f"{system}_20261110T100000Z",
+                *(["--scorer-file", proj / f"scorer_{file}.py"] if file else []),
+            )  # fmt: skip
+    rid = "s_a_20261110T100000Z"
+    rec = _runstore.read_json(proj, f"runs/{rid}/run.json")
+    rec["served"] = {"models": {"m-a": len(items)}, "providers": {"p-1": len(items)}}
+    _runstore.write_text(proj, f"runs/{rid}/run.json", json.dumps(rec, indent=2) + "\n")
+    return {"datasets": [ds for ds, _a, _o in SCORER_SETS]}
+
+
 BUILDERS = {
     "tutorial": tutorial,
     "imported": _foreign.imported,
     "fleet": fleet,
     "bakeoff": bakeoff,
     "rescored": rescored,
+    "scorers": scorers,
 }
 
 

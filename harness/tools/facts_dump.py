@@ -61,6 +61,9 @@ KINDS = {
     "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm)",
     "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
     "added": "whether a metric of an arm was added to its run after it was measured (`evh metrics-add`): `added`, else `scored` (key: arm, metric)",
+    "served": "what served an arm's runs, as its conditions say: the models and providers its calls named, `none` when no run records either (RFC-042 G; key: arm)",
+    "scorer": "the scorer an arm was scored by, as a comparison reads it (RFC-042 H): `sha <12 characters>` when its runs record the scorer's code, else `id <the id>`; two arms are one scorer exactly when these are equal (key: arm)",
+    "one_scorer": "whether the arms a comparison is asked of (up to four of a dataset, in id order) were scored by one scorer: `one`, or `different` when it warns of different scorers (key: dataset, the arms joined by a comma)",
     "parent": "the system a system was made from, none when it has no parent (key: system)",
     "changed": "the parts that moved between a system's latest run and its parent's on a dataset, as run-compare names them; `not shown` when a side has no run there or the runs cannot be compared (key: dataset, system)",
 }
@@ -76,11 +79,14 @@ PREFERRED = (
     "baselines",
     "dataset-items",
 )
+#: how many of a dataset's arms (in id order) a comparison is asked of: the inspector's own pick (tests/test_reader_agreement.py)
+COMPARED = 4
 #: the commands, with the words their arguments take (CLI: positional or flag)
 ARGV: dict[str, Callable[..., list[str]]] = {
     "runs-list": lambda label="": ["runs-list", "--label", label],
     "arm-list": lambda: ["arm-list"],
     "arm-show": lambda label, dataset, system: ["arm-show", label, dataset, system],
+    "comparison-show": lambda runs: ["comparison-show", "--runs", runs],
     "metric-list": lambda: ["metric-list"],
     "metric-show": lambda metric: ["metric-show", metric],
     "leaderboard": lambda dataset: ["leaderboard", dataset],
@@ -177,6 +183,21 @@ def scored_by(v: Any) -> str | None:
     return None if str(v or "").startswith("judge ") else ref(v)
 
 
+def served_text(cond: dict[str, Any]) -> str:
+    """What served an arm's runs, from its conditions (`served.models`, `served.providers`); `none` when they name neither."""
+    parts = [f"{p}: {cond[f'served.{p}']}" for p in ("models", "providers") if cond.get(f"served.{p}")]
+    return "; ".join(parts) or "none"
+
+
+def scorer_text(cond: dict[str, Any]) -> str | None:
+    """The scorer of an arm, from its conditions: its code's sha when its runs record one (a scorer is its code, not its
+    label), else its id; None for an arm whose conditions say neither."""
+    sha, ident = str(cond.get("scorer.sha256") or ""), str(cond.get("scorer.id") or "")
+    if sha:
+        return "sha varies" if sha.startswith("varies:") else f"sha {sha[:12]}"
+    return f"id {ident}" if ident else None
+
+
 def arm_id(label: str, dataset: str, system: str) -> str:
     """The arm's id: `<label as a slug>/dataset/system`, `runs` for a plain arm's empty label: a label that holds a `/` or a
     space (`judged/<scorer>`, `rescored 3d3a6afd`) is `judged-<scorer>`, `rescored-3d3a6afd` in the id `evh arm-list` gives
@@ -268,10 +289,25 @@ def from_arm_show(r: dict[str, Any]) -> list[Fact]:
         if "added" in m:  # an evh before RFC-042 E says nothing of one
             out.append(("added", (arm, name), "added" if m["added"] else "scored"))
     out.append(("cost_state", (arm,), cost_state((metrics.get("cost_usd") or {}).get("mean"))))
+    if isinstance(r.get("conditions"), dict):
+        out += [
+            ("served", (arm,), served_text(r["conditions"])),
+            ("scorer", (arm,), scorer_text(r["conditions"])),
+        ]
     if "parent" in r:  # an evh before RFC-042 D says nothing of one
         system = arm.rsplit("/", 1)[-1]
         out += parent_facts(system, ds, r["parent"])
     return out
+
+
+def from_comparison_show(r: dict[str, Any], dataset: str, runs: str) -> list[Fact]:
+    """Facts from `evh comparison-show --runs ...`: whether the arms were scored by one scorer (it warns of different ones
+    when they were not). Nothing where this evh gives no conditions."""
+    cond = r.get("conditions")
+    if not isinstance(cond, dict):
+        return []
+    different = any("different scorers" in w for w in cond.get("warnings") or [])
+    return [("one_scorer", (dataset, runs), "different" if different else "one")]
 
 
 def parent_facts(system: str, dataset: str, step: dict[str, Any] | None) -> list[Fact]:
@@ -575,6 +611,20 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         "arm-show",
         lambda r, _p: from_arm_show(r),
         [dict(zip(("label", "dataset", "system"), split_arm(a, dset))) for a in arms],
+    )
+
+    by_ds: dict[str, list[str]] = {}
+    for a in arms:
+        by_ds.setdefault(split_arm(a, dset)[1], []).append(a)
+    many(
+        "comparison-show",
+        "comparison-show",
+        lambda r, p: from_comparison_show(r, split_arm(p["runs"].split(",")[0], dset)[1], p["runs"]),
+        [
+            {"runs": ",".join(sorted(set(v))[:COMPARED])}
+            for _ds, v in sorted(by_ds.items())
+            if len(set(v)) > 1
+        ],
     )
 
     ask("metric-list", "metric-list", from_metric_list)  # its names are what metric-show is asked for

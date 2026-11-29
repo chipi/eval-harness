@@ -189,11 +189,22 @@ def _group(goal: str, dataset: str | None) -> dict[str, Any]:
     return {**grp, "arms": [{**a, "label": named[a["arm"]]} for a in grp["arms"]], "scorer": scorer}
 
 
+def _out_on(a: dict) -> dict[str, str]:
+    """{axis: why} for each axis whose limit rules an arm of the goal's group out: the axes the decision (axes.decide)
+    found it not within, each with the reason it gave (the arm's flags)."""
+    return {
+        name: next((f for f in a.get("flags") or [] if f.startswith(f"{name} ")), "over its limit")
+        for name, cell in (a.get("axes") or {}).items()
+        if cell.get("within") is False
+    }
+
+
 def intervals(goal: str, dataset: str | None = None) -> dict:
     """Each arm's difference from the leader with its interval; the margin when the goal decides by non-inferiority."""
     grp = _group(goal, dataset)
     flip = -1.0 if grp["direction"] == "lower" else 1.0
-    rows, draw, left_out = [], [], []
+    rows, draw, left_out, ruled_out = [], [], [], []
+    lead_mean = next((x.get("mean") for x in grp["arms"] if x["leader"]), None)
     margin, against, base_row = None, "leader", None
     for a in grp["arms"]:
         vs = a.get("vs_leader") or {}
@@ -209,6 +220,23 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
                 "p": None,
                 "verdict": "the leader",
             }
+        elif (
+            vs.get("delta") is None
+            and (lim := _out_on(a))
+            and a.get("mean") is not None
+            and lead_mean is not None
+        ):
+            # An arm a limit rules out is outside the family the decision tests, so it has no interval against the leader;
+            # it is drawn at its mean's difference, marked as `chart progression` marks it, not dropped (robotics, R2).
+            row = {
+                "arm": a["label"],
+                "difference": (a["mean"] - lead_mean) * flip,
+                "low": None,
+                "high": None,
+                "p": None,
+                "verdict": "out on " + ", ".join(lim),
+            }
+            ruled_out.append(f"{a['label']}: {'; '.join(lim.values())}")
         elif vs.get("delta") is None:
             # A retired arm is outside the family the decision tests (it is shown, never recommended: ADR-0006), so it
             # has no interval against the leader: said, not dropped.
@@ -274,6 +302,12 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
         "not separated. A filled dot: a significant difference; the leader is the hollow dot at 0."
         + _through(grp["scorer"])
         + margin_said
+        + (
+            f" Out on a limit, drawn at its mean's difference with no interval (the decision does not test it): "
+            f"{'; '.join(ruled_out)}."
+            if ruled_out
+            else ""
+        )
         + (f" Left out: {', '.join(left_out)}: not tested against the leader." if left_out else "")
     )
     svg = cc.forest(

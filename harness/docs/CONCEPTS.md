@@ -297,6 +297,20 @@ recorded beside the hash and outside it. `evh run-compare` names the part that m
 
 ---
 
+## What makes two runs one measurement
+
+A repeat joins the arm of the run it repeats, and two arms are compared as scored alike, only when nothing that can move
+the number moved (`model.runs.same_measurement`, the one function every reader asks): the same system and dataset;
+equal data, deployment (its `server_settings` included) and settings; the same scorer; a build both runs declared that
+is the same; and, when both record what served their calls, the same models and providers. The harness's own build may
+differ, and is named. A scorer is its code, not its label: with a hash on both runs (`import-run --scorer-file`, or an
+adapter's code hash) the hashes decide and the ids do not, so one script under four ids is one scorer; without a hash on
+either, the id. Where a part differs the repeat is read under `repeats` with the reason, and `evh run` says it
+([RUNBOOK](RUNBOOK.md#scores-made-elsewhere-a-scorer-is-its-code-not-its-label),
+[RFC-042 G and H](../../docs/rfc/RFC-042-what-a-learned-controller-needs.md)).
+
+---
+
 ## Production is evaluated; the governed datasets decide
 
 Gold and silver are what you govern: the datasets and references a decision rests on. What a system did

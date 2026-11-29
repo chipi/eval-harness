@@ -196,6 +196,48 @@ def declared_build(rec: dict[str, Any]) -> str | None:
     return str(build["ref"]) if build.get("source") in DECLARED_BUILD_SOURCES and build.get("ref") else None
 
 
+#: What `same_measurement` names when two runs were served by other models or providers.
+SERVED = "served by another model or provider"
+
+
+def served_of(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, int]] | None:
+    """What served a run's calls, from its rows' `_meta` (the bundled hosted adapter records `response_model` and
+    `provider` per call): {"models": {name: calls}, "providers": {name: calls}}, a part left out when no row names one,
+    None when no row names either (an import, an adapter that reports neither: unknown, never an empty set)."""
+    found: dict[str, dict[str, int]] = {"models": {}, "providers": {}}
+    for row in rows:
+        meta = row.get("_meta") or {}
+        for part, key in (("models", "response_model"), ("providers", "provider")):
+            if name := meta.get(key):
+                found[part][str(name)] = found[part].get(str(name), 0) + 1
+    return {k: v for k, v in found.items() if v} or None
+
+
+def served_differs(a: dict[str, Any], b: dict[str, Any]) -> list[tuple[str, list[str], list[str]]]:
+    """[(part, a's names, b's names)] for each part of the served set (models, providers) both runs record and whose
+    names differ; counts do not count (a repeat that lost an item is served by the same). A run that records none, or
+    none of a part, is not told apart by it."""
+    found = []
+    for part in ("models", "providers"):
+        x, y = ((r.get("served") or {}).get(part) for r in (a, b))
+        if x and y and set(x) != set(y):
+            found.append((part, sorted(x), sorted(y)))
+    return found
+
+
+def same_scorer(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Whether two runs were scored by one scorer, each given as its `{"id", "sha256"}` (the adapter's identity in its
+    fingerprint). A scorer is its code, not its label (RFC-042 H): with a sha on both sides the shas decide, whatever the
+    ids (one script at four commits has four ids); with none on either, the id; with one on one side only, never the same,
+    since the code behind the other is unknown. Every reader of "scored by one scorer" calls this."""
+    sx, sy = a.get("sha256"), b.get("sha256")
+    if sx and sy:
+        return sx == sy
+    if sx or sy:
+        return False
+    return a.get("id") == b.get("id")
+
+
 def same_measurement(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, list[str]]:
     """Whether run `b` taken again is `a`: (the same measurement, what differs). `a` and `b` are two runs' own records
     (run.json, never a score's: a re-score or a judging keeps no fingerprint hash, its parts were not measured
@@ -205,7 +247,9 @@ def same_measurement(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, list[s
     repeat made on a later build of the harness joins, and the difference is named (HARNESS), last. What blocks it
     is named: "system", "dataset", "data", "deployment", "settings", "adapter", "fingerprint version", and a part
     or a fingerprint one side never recorded ("settings (not recorded)", "fingerprint (not recorded)"). A build both
-    runs declared (`declared_build`) and that differs is named "declared build", after the adapter."""
+    runs declared (`declared_build`) and that differs is named "declared build", after the adapter; a served set (`served_of`)
+    both runs record, whose models or providers differ, is named "served by another model or provider", after that. The
+    adapter is compared by its sha (`same_scorer`): one script under two ids is one scorer."""
     why = [k for k, w in (("system", "system_id"), ("dataset", "dataset_id")) if a.get(w) != b.get(w)]
     fa, fb = a.get("fingerprint") or {}, b.get("fingerprint") or {}
     if not fa or not fb:
@@ -220,14 +264,16 @@ def same_measurement(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, list[s
             why.append(f"{part} (not recorded)")
         elif x != y:
             why.append(part)
-    ax, ay = ((f.get("instrument") or {}).get("adapter", {}).get("sha256") for f in (fa, fb))
-    if not ax or not ay:
+    sa, sb = ((f.get("instrument") or {}).get("adapter") or {} for f in (fa, fb))
+    if not sa.get("sha256") or not sb.get("sha256"):
         why.append("adapter (not recorded)")
-    elif ax != ay:
+    elif not same_scorer(sa, sb):
         why.append("adapter")
     bx, by = declared_build(a), declared_build(b)
     if bx and by and bx != by:
         why.append("declared build")
+    if served_differs(a, b):
+        why.append(SERVED)
     hx, hy = ((f.get("instrument") or {}).get("harness", {}).get("code_sha256") for f in (fa, fb))
     ok = not why
     if hx and hy and hx != hy:
@@ -260,7 +306,7 @@ DIFFERENCES_SHOWN = 6
 def differences(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     """What `same_measurement` found differing between runs `a` (then) and `b` (now), named by the field and its value in
     each: "settings.params.n 30 then, 20 now", "adapter code hash (comments and docstrings left out) 663c89dd… then, e92731fc… now". Only the parts the
-    fingerprint hashes (data, deployment, settings), the adapter's own sha256 and a declared build ref are looked into, as
+    fingerprint hashes (data, deployment, settings), the adapter's own sha256, a declared build ref and the served set are looked into, as
     `same_measurement` reads them; the harness build, the system and the dataset are named there, not here. Empty when either run has no
     fingerprint."""
     fa, fb = a.get("fingerprint") or {}, b.get("fingerprint") or {}
@@ -276,6 +322,7 @@ def differences(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     bx, by = declared_build(a), declared_build(b)
     if bx and by and bx != by:
         found.append(("build.ref", bx, by))
+    found.extend((f"{SERVED}, {part}", ", ".join(x), ", ".join(y)) for part, x, y in served_differs(a, b))
     out = [f"{path} {_shown(x)} then, {_shown(y)} now" for path, x, y in found]
     if len(out) > DIFFERENCES_SHOWN:
         out = [*out[:DIFFERENCES_SHOWN], f"and {len(out) - DIFFERENCES_SHOWN} more"]
@@ -326,7 +373,7 @@ def repeat_reading(
     fingerprint; `label_as`: the label its score will carry. {"joins": whether it is read in the arm of the run it
     repeats, "why": what keeps it from it (named as `same_measurement` names them), "notes": what differs and does not
     keep it (the harness build), "differs": what differs from the run, named with its value then and now
-    (`differences`), "arm": the arm it is read in, "label": its label}."""
+    (`differences`), "served_after": the run it repeats records what served it, which the repeat's own is compared with only once it has run, "arm": the arm it is read in, "label": its label}."""
     rj = {**mine, "purpose": "repeat", "of": of_id, "run_id": ""}
     target, why, notes = _resolve(root(scratch), rj)
     then = run(root(scratch) / of_id)
@@ -337,6 +384,7 @@ def repeat_reading(
         "why": why,
         "notes": notes,
         "differs": differences(then, rj) if then is not None and target is None else [],
+        "served_after": bool((then or {}).get("served")),
         "arm": f"{arm_prefix(lbl)}/{mine.get('dataset_id')}/{mine.get('system_id')}",
         "label": lbl,
     }

@@ -70,7 +70,7 @@ CLI = HARNESS / "scripts" / "cli.py"
 STORE = os.environ.get("EVAL_STORE", "").strip() or "files"
 LIMITS = ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVAL_BUILD_REF", "EVAL_GOALS_DIR", "EVH_PUBLIC")
 KINDS = list(FD.KINDS)
-BUILDERS = ("tutorial", "imported", "fleet", "bakeoff", "rescored")
+BUILDERS = ("tutorial", "imported", "fleet", "bakeoff", "rescored", "scorers")
 PROJECTS: list[Path] = []
 SPENT: dict[str, dict[str, float]] = {}
 FactMap = dict[tuple, Any]
@@ -266,6 +266,9 @@ def api_inspector(p: Project, cli_facts: FactMap) -> tuple[dict[str, FactMap], d
                     continue
                 m = body.get("metric") or metric
                 base = body.get("baseline")
+                if isinstance(body.get("conditions"), dict):
+                    said = any("different scorers" in w for w in body["conditions"].get("warnings") or [])
+                    d[("one_scorer", (ds, ",".join(pick)))] = "different" if said else "one"
                 for r in body.get("rows") or []:
                     d[("value", (r["arm"], m))] = r["mean"]
                     d[("n_items", (r["arm"], m))] = r["n"]
@@ -406,6 +409,9 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
             put("arm page", "latest_day", (arm,), text(facts["last run"])[:10])
         if "cost per item" in facts:
             put("arm page", "cost_state", (arm,), cost_cell(facts["cost per item"]))
+        cond = {k: text(v) for k, v in facts.items() if k.startswith(("served.", "scorer."))}
+        put("arm page", "served", (arm,), FD.served_text(cond))
+        put("arm page", "scorer", (arm,), FD.scorer_text(cond))
         system = arm.rsplit("/", 1)[-1]
         lineage_says = text(facts.get("lineage", ""))
         parent = re.match(r"parent (\S+?); changed: (.*?) \(", lineage_says)
@@ -641,7 +647,7 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
         "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out", "mark": "mark",
-        "parent": "parent", "changed": "changed", "added": "added",
+        "parent": "parent", "changed": "changed", "added": "added", "served": "served", "scorer": "scorer", "one_scorer": "1scorer",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -931,6 +937,43 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
             if kind == "reference" and "/meeting_clips_v1/" in key[0] and v == "none"
         )
         check("hand: imported: 64 arms on the big dataset, none with a reference", bare == 64, bare)
+    if project == "scorers":
+        import _agree_projects as AP  # noqa: PLC0415
+
+        def readers_say(kind: str, *key: str) -> dict[str, Any]:
+            return {r: d[(kind, key)] for r, d in facts.items() if (kind, key) in d}
+
+        for ds, arms, one in AP.SCORER_SETS:
+            ids = [f"runs/{ds}/{system}" for system, _i, _f in arms]
+            scorers = {a: readers_say("scorer", a) for a in ids}
+            by_reader = {r: {scorers[a].get(r) for a in ids} for r in scorers[ids[0]]}
+            compared = readers_say("one_scorer", ds, ",".join(sorted(ids)))
+            check(
+                f"hand: scorers: {ds}: every reader of an arm's conditions says its scorer, and the arms are "
+                f"{'one scorer' if one else 'two'} (a sha tells scorers apart, the id only where there is no sha)",
+                len(scorers[ids[0]]) >= 4
+                and all(len(scorers[a]) == len(scorers[ids[0]]) for a in ids)
+                and all(len(v) == (1 if one else 2) for v in by_reader.values()),
+                scorers,
+            )
+            check(
+                f"hand: scorers: {ds}: the comparison (the CLI, the API, the MCP reads and the inspector's /api/compare) says "
+                f"{'one' if one else 'different'} scorers, as the arms' own scorers do",
+                len(compared) >= 4
+                and set(compared.values()) == {"one" if one else "different"}
+                and any(r.startswith("inspector") for r in compared),
+                compared,
+            )
+        served = {a: readers_say("served", a) for a in ("runs/tk_one_v1/s_a", "runs/tk_one_v1/s_b")}
+        check(
+            "hand: scorers: s_a's run records what served it and s_b's records nothing: the CLI, API, MCP reads and the arm "
+            "page say so, and `none` for s_b",
+            len(served["runs/tk_one_v1/s_a"]) >= 4
+            and set(served["runs/tk_one_v1/s_a"].values()) == {"models: m-a; providers: p-1"}
+            and set(served["runs/tk_one_v1/s_b"].values()) == {"none"}
+            and any(r.startswith("catalog") for r in served["runs/tk_one_v1/s_a"]),
+            served,
+        )
 
 
 def dumper_checks(p: Project) -> None:
@@ -1125,6 +1168,9 @@ def main() -> int:
             ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
             ("added-metrics-unmarked", "tutorial", "catalog", {"added"}, set()),
             ("added-metrics-unmarked", "tutorial", "cli", {"added"}, {"arm-show"}),
+            ("conditions-without-served", "scorers", "catalog", {"served"}, set()),
+            ("conditions-without-served", "scorers", "cli", {"served"}, {"arm-show"}),
+            ("compare-scorer-by-id", "scorers", "cli", {"one_scorer"}, {"comparison-show"}),
         ]
         for stub, name, surface, facts_hit, only in bites:
             p = projects[name]

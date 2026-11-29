@@ -1368,14 +1368,21 @@ def _fingerprint_of(
 
 
 def _repeat_reading(
-    of: str, fingerprint: dict[str, Any], cfg: dict[str, Any], label_as: str, build: dict[str, Any]
+    of: str,
+    fingerprint: dict[str, Any],
+    cfg: dict[str, Any],
+    label_as: str,
+    build: dict[str, Any],
+    served: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Where a `--purpose repeat --of <run>` run will be read (model.runs.repeat_reading)."""
+    """Where a `--purpose repeat --of <run>` run will be read (model.runs.repeat_reading). `served`: what served its
+    calls, known once it has run (before its first call the reading cannot tell a repeat served by another model)."""
     mine = {
         "dataset_id": cfg["dataset_id"],
         "system_id": cfg["system_id"],
         "fingerprint": fingerprint,
         "build": build,
+        **({"served": served} if served else {}),
     }
     return _model_runs.repeat_reading(of, mine, label_as)
 
@@ -1389,6 +1396,8 @@ def _says_repeat(of: str, reading: dict[str, Any], subset: tuple[int, int] | Non
     build = f" (the {_model_runs.HARNESS} differs)" if reading["notes"] else ""
     if reading["joins"]:
         same_items = f"; made on the same items as {of}" if subset else ""
+        if reading.get("served_after"):
+            same_items += f"; its served set is compared with {of}'s once it has run"
         return (
             (
                 f"  repeat of {of}: the same measurement (data, deployment, settings, adapter), so this run joins its "
@@ -2072,6 +2081,7 @@ def _run(args: argparse.Namespace) -> int:
             deployment_id=cfg.get("deployment") or None,
             format=cfg.get("format") or None,
             expect_identical_to=cfg.get("expect_identical_to") or None,
+            served=_model_runs.served_of(result["predictions"]),
             **hypothesis,
             reference_tier=result["reference_tier"] or None,
             reference_coverage=coverage
@@ -2090,6 +2100,11 @@ def _run(args: argparse.Namespace) -> int:
             repeat_index=(i + 1) if args.repeat > 1 else None,
             faithfulness=faith,
         )
+        if repeat_says is not None and metrics.get("served"):
+            # Who served the calls is known only now: a repeat served by another model or provider than the run it
+            # repeats is not that run's measurement, whatever the settings said before its first call.
+            reading = _repeat_reading(args.of, fingerprint, cfg, label_as, build, metrics["served"])
+            repeat_says, repeat_joins = _says_repeat(args.of, reading, subset), reading["joins"]
         # The pass (run.json: what ran, on what, how) and the score it made (scores/<scorer>@<reference>/), its rows
         # beside it (RFC-032 step 4). The settings every row holds (RFC-033) are the run's, in run.json, and not in the
         # rows: worked out here, in memory, so the rows are written once.

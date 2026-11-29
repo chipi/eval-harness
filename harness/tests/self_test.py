@@ -965,6 +965,14 @@ def test_example_scorer_suites_pass() -> None:
             "test_crosstab_flips.py",
             "items that flipped between two arms (RFC-042 F): comparison-crosstab --runs P,C --crosstab M crosses each side's majority over its repeats (reduce_repeats), leaves a failed call's rows out and counts them, says each side's repeats and k of n, takes --where metric. and field filters; the two-metric form unchanged; the comparison names the crosstab for a 0/1 metric",
         ),
+        (
+            "test_served_set.py",
+            "what a run was served by (RFC-042 G): `served` {models, providers} from its rows' _meta, absent when no row names one; the Conditions show it; a repeat served by another model is named ('served by another model or provider'), stays under `repeats` and out of the arm's numbers",
+        ),
+        (
+            "test_scorer_identity.py",
+            "a scorer is its code (RFC-042 H): imports of one --scorer-file under four ids are one scorer for comparison-show, the round's promotion hold and same_measurement; another script, no file on both sides (the id) and a file on one side (named, with the remedy) read as before",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",
@@ -1259,7 +1267,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_reader_agreement.py",
-            "every reader says the same of a fact (CLI, API, MCP, catalog export, inspector) on the tutorial and three look-alikes of the beta projects; a reader that works one out itself is caught",
+            "every reader says the same of a fact (CLI, API, MCP, catalog export, inspector) on the tutorial, three look-alikes of the beta projects and arms imported under one scorer and several (served set, scorer, one scorer); a reader that works one out itself is caught",
         ),
         (
             "test_reader_agreement_shapes.py",

@@ -89,6 +89,30 @@ def added_metrics_unmarked() -> None:
     catalog_adapter.HarnessAdapter.added_metrics = lambda self, arm: {}  # type: ignore[method-assign]
 
 
+def conditions_without_served() -> None:
+    """The conditions of an arm leave out what served its runs (an adapter that says only the declared upstream, as the
+    conditions did before RFC-042 G): no arm has a served set."""
+    from evaluation_harness import catalog_adapter  # noqa: PLC0415
+
+    real = catalog_adapter._flat_conditions
+
+    def without(fp: dict, run: dict | None = None) -> dict[str, str]:
+        return {k: v for k, v in real(fp, run).items() if not k.startswith("served.")}
+
+    catalog_adapter._flat_conditions = without
+
+
+def compare_scorer_by_id() -> None:
+    """A comparison tells scorers apart by their ids and not their code (what `model.compare` did before RFC-042 H): one
+    script under two ids is two scorers, and a warning of different scorers."""
+    from evaluation_harness.model import compare  # noqa: PLC0415
+
+    def by_id(arms: list, got: dict) -> tuple[bool, list[str]]:
+        return len({got[a].get("scorer.id") for a in arms}) > 1, []
+
+    compare._scorer_split = by_id
+
+
 STUBS: dict[str, Callable[[], None]] = {
     "catalog-direction-by-name": catalog_direction_by_name,
     "runs-keep-other-references": runs_keep_other_references,
@@ -96,6 +120,8 @@ STUBS: dict[str, Callable[[], None]] = {
     "progression-marks-every-arm": progression_marks_every_arm,
     "lineage-changed-typed": lineage_changed_typed,
     "added-metrics-unmarked": added_metrics_unmarked,
+    "conditions-without-served": conditions_without_served,
+    "compare-scorer-by-id": compare_scorer_by_id,
 }
 
 

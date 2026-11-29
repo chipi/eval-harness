@@ -5,6 +5,27 @@ change the pin, then check what it says can move. **If you copied `harness/` int
 repository** before October 2026, read the rest of this page first: your copy has
 correctness bugs, not just missing features.
 
+## Coming in 0.9.0: what moves a result
+
+Not yet released: the release step renames this heading "From 0.8.3 to 0.9.0" and adds the pin line (`docs/RELEASING.md`).
+Nothing to migrate. The two changes below can move a result: a run read in one place before is read in another, and no
+run is re-scored or rewritten. (This section lists the changes of 0.9.0 that move a result; the others are in the release
+notes.)
+
+- **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run` now writes what served a
+  run, `served: {models, providers}`, into its record, from its rows' `_meta` (the bundled hosted adapter records each
+  call's `response_model` and `provider`). A repeat (`--purpose repeat --of RUN`) whose models or providers differ from those
+  of the run it repeats, when both record them, is read under `repeats` and named "served by another model or provider";
+  it was averaged into the arm before. Runs made before 0.9.0, imports, and runs whose adapter reports neither record no
+  `served` and are compared as before. The case is a repeat made while an alias or a gateway route had moved to another
+  model: `evh run` names it in its last line, and `evh leaderboard` counts only the arm's own runs in its `n_runs`.
+- **Runs of one scorer file under two ids are one scorer.** When two runs both record a scorer hash (`import-run
+  --scorer-file`, or a harness adapter's code hash) and the hashes are equal, a different `--scorer-id` is no different
+  scorer: such runs pool as repeats, and a round whose arms differ only by id is no longer held for "measured by different
+  scorers" (the warning is gone from `comparison-show` and `round-evidence`). A pair with a hash on one side only still
+  warns, and the warning names the run with none and says to pass `--scorer-file`. Runs of one scorer id with no hash on
+  either side are read as before. Nothing is recorded differently: a promotion held before is unheld on the next read.
+
 ## From 0.8.2 to 0.8.3
 
 Change the pin to `@v0.8.3` and reinstall; `evh --version` prints `0.8.3` when the upgrade took. Nothing to migrate and

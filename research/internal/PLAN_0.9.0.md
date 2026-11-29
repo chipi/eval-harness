@@ -130,9 +130,10 @@ Round r3 on 0.8.2 (2026-11-28, robotics-evals c1dfb5a, r3 open on both goals):
 - Robotics' answers (2026-11-28): R1, it imports the first run before setting `hypothesis.measure` until the fix. R2,
   `intervals` draws the ruled-out arm marked out, as progression does, so the two views agree. R3, attaching the
   scorer's file helps more (the 10 R5/R5b runs used a byte-identical script; attached, they read as one scorer with r3
-  and r4); the NOTE naming the side with no hash is the fallback. **Open for the owner:** attaching a file to an
-  imported run changes a frozen run's record; whether that is an amendment the run keeps (who, when, the hash) or a
-  re-import.
+  and r4); the NOTE naming the side with no hash is the fallback. **Owner, 2026-11-29: no attaching in 0.9.0.** The
+  NOTE names the side with no hash (RFC-042 H); a project that wants its old runs read as one scorer re-imports them
+  with `--scorer-file` (robotics' choice). Attaching a scorer to a recorded run would change what decides (pooling, a
+  promotion hold, what closed rounds show) on a claim the harness cannot check: an ADR first, if ever.
 
 **Eval withdrew its G1, G4 and G6 answers (2026-11-27).** Its "every arm has one run" came from its own importers
 putting the dataset and the reference into the system id (216 of 365 ids end in `__vs_<reference>`, 284 hold a dataset

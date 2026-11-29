@@ -68,7 +68,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | re-measure with a judge (optional) | `evh judge-score --dataset-id … --scorer … [--dry-run]` |
 | read the judged runs | `evh leaderboard … --label judged/<scorer>` |
 | is silver good enough | `evh silver-calibrate --dataset-id …` |
-| scores made elsewhere | `evh import-run --dataset-id … --system-id … --scores … --scorer-file …` |
+| scores made elsewhere | `evh import-run --dataset-id … --system-id … --scores … --scorer-file …` ([a scorer is its code](#scores-made-elsewhere-a-scorer-is-its-code-not-its-label)) |
 | a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh metrics-add --run <run_id> --scores FILE --why "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-metrics-add)) |
 | billed cost | `evh cost-report` |
 
@@ -758,7 +758,9 @@ read under a label of its own so it never shares a row with the measurement it c
 
 - **a repeat** of a measured run (`evh run --purpose repeat --of <run_id>`; `--of` is required) is a run of its own. It
   is read in the arm of the run it repeats when it is the same measurement taken again (the same system and dataset,
-  and equal data, deployment, settings and adapter parts in the two fingerprints; the harness build may differ), and
+  and equal data, deployment, settings and adapter parts in the two fingerprints; the harness build may differ; a
+  build both runs declared, `EVAL_BUILD_REF` or `--build-ref`, is the same; and, when both record what served their
+  calls, so are the models and providers, [§16](#16-set-up-a-model-before-you-test-it)), and
   the arm then averages them per item. A repeat that differs in one of those, whose original is gone, or whose original
   is itself read under `repeats` is read under `repeats`, with the reason. A repeat of a repeat follows `--of` to the
   first run. `--repeat N` instead writes N runs `<id>_r1` .. `_rN`, each recording its `repeat_index` (the id makes no
@@ -1060,6 +1062,21 @@ mean over its repeats. A metric none of the arms records is refused (`not-found`
 is `bad-argument`. Every `--where` given is held at once.
 
 ---
+
+### Scores made elsewhere: a scorer is its code, not its label
+
+`evh import-run` records the scorer under the `--scorer-id` you name; pass `--scorer-file` as well (repeatable) and it also
+records the hash of that code, by what the code does, docstrings and comments not counted. When two runs both record a
+scorer hash and the hashes are equal they were scored by one scorer, whatever their ids: `comparison-show`, the round's
+promotion hold ("measured by different scorers") and a repeat's `same_measurement` read them as one, and the Conditions
+still list each run's own id. Another script is another scorer. Name the scorer by the commit that last changed it
+(`--scorer-id batch_scores@54defc1`, the commit of the script, not of the project: the project's HEAD moves with every
+commit and was the label that told one script at four commits apart). There is no file of declared equivalences.
+
+Without `--scorer-file` on either run the id still decides, as before. With it on one only, the comparison warns of different
+scorers and names the run with no file; pass `--scorer-file` when importing it. A run already imported without one keeps its
+note: it is frozen, and importing it again is your call. 0.9.0 reads two runs of one script and two ids as one scorer, so they now pool as repeats
+and no longer hold a promotion ([UPGRADING](UPGRADING.md)).
 
 ## 7. Compare, with the noise floor you measured
 
@@ -2277,6 +2294,11 @@ evh model-list                                       # what is onboarded, vetted
      generous limit on a fast model only makes its failures slow.
    - *The server's own settings*: context length, quantization, KV cache — the same everywhere the arm
      runs. They are the deployment's: its `server_settings` in the record, not the record's `settings`.
+     A serving setting that can move a score goes there too: vLLM's `gpu_memory_utilization`, `max_num_seqs` and
+     `max_model_len`, say (`evh deployment-set <model> <deployment> --set server_settings.max_model_len=32768`). The
+     fingerprint hashes `server_settings`, so a run served with another value is another deployment: `run-compare` names
+     it, and a repeat made so is not averaged into the arm. A setting the record leaves out is one the fingerprint cannot see
+     (RFC-042 G).
 4. **Write them down**, each where it holds. In the model record: each deployment's build, the settings
    that hold whatever the task (reasoning; an ML model's device and precision) with one line of why
    (`settings_why`), and each change in `history`. In the arm: the task's own (its reply cap, its call
@@ -2297,6 +2319,17 @@ evh model-list                                       # what is onboarded, vetted
 5. **Know what a repeat measures.** A self-hosted model at temperature 0 gives the same output on the same
    machine every time: a second pass there adds nothing. The spread comes from other machines and other
    builds; a hosted model's repeats do vary.
+6. **Know what served each run.** A gateway or an alias can answer a call with another model or provider than it did
+   yesterday (an alias moved, a route failed over). The bundled hosted adapter records each call's `response_model` and
+   `provider`, and at the end of a run `evh run` writes what served it into the run's record:
+   `served: {models: {<response_model>: <calls>}, providers: {<provider>: <calls>}}`. A run whose rows name neither
+   (an import, an adapter that reports none, the bundled `echo`) records no `served`: the key is absent, which says
+   "unknown", never "none". The Conditions of an arm (`evh arm-show`, the arm page, `evh comparison-show`) show it as
+   `served.models` and `served.providers` beside the declared `deployment.upstream`. A repeat (`--purpose repeat --of RUN`)
+   whose models or providers differ from those of the run it repeats, both runs recording them, is not the same
+   measurement: it is read under `repeats`, out of the arm's numbers, and `evh run` says "served by another model or
+   provider" in its last line (before the first call it cannot know). The names are compared, not the counts: a repeat
+   that lost an item is served by the same.
 
 ## The data's format, and migrating it
 
