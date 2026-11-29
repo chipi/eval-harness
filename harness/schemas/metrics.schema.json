@@ -89,6 +89,7 @@
     "call_once": {"const": true, "description": "The adapter declared CALL_ONCE (RFC-038): each item was called once, never retried, and a resume did not call a failed or in-doubt item again unless a person named it. Absent: items were retried as usual."},
     "recalled": {"type": "array", "items": {"type": "string"}, "description": "A call-once run resumed with --recall-failed: the items it called again, which the run it resumed had called once already (their effect may have happened twice)."},
     "imported": {"type": "object", "description": "import-run: the source file and its coverage of the dataset."},
+    "added_metrics": {"type": "object", "description": "Read when a record is read, never written to metrics.json (RFC-042 E): the metrics `evh metrics-add` added to the run (runs/<run>/metrics-added.json), each {by, at, why, sha256}. Their means are in `scores` and their kind, descriptive, in `metric_kinds`.", "additionalProperties": {"type": "object"}},
     "rescore_dropped_metrics": {"type": "array", "items": {"type": "string"}, "description": "rescore: metrics the source recorded and the current scorer no longer emits."},
     "source_created_at": {"type": "string", "description": "A derived run: when the run it was derived from was measured."},
     "derived": {

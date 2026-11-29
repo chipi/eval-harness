@@ -4202,12 +4202,18 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
         f'<dl class="kv">{dl}</dl><p class="btns">{"".join(btns)}</p>',
     )
     n = 1
+    added: dict = getattr(A, "added_metrics", lambda _arm: {})(a["arm"])
     rows = [
         [
             metric_link(m, "../"),
             f'<span data-v="{mean}">{metric_value(A, m, mean)}</span>',
             f'<span data-v="{k}">{k}</span>',
-            better_word(direction_on(A, m, ds)),
+            better_word(direction_on(A, m, ds))
+            + (
+                ' <span class="muted small" title="put on the run after it was measured (evh metrics-add); descriptive, it decides nothing">· added</span>'
+                if m in added
+                else ""
+            ),
         ]
         for m, (mean, k) in sorted(a["means"].items(), key=lambda kv: (kv[0] != a["metric"], kv[0]))
     ]

@@ -957,6 +957,14 @@ def test_example_scorer_suites_pass() -> None:
             "test_system_lineage.py",
             "a system's parent (RFC-042 D): parent.system and parent.change refused when the parent is gone, itself or a cycle; V31; changed is run-compare's parts, more than one change flagged; against from the parent; pair-test --a takes the parent as --b; evh lineage steps equal pair-test; system-show and the arm page say it",
         ),
+        (
+            "test_metrics_add.py",
+            "descriptive metrics added to a frozen run (RFC-042 E): evh metrics-add on imported runs writes metrics-added.json with the file's sha256, who and when, and the run's record, fingerprint, scores and rows are byte-equal; neutral through _runs.direction; marked added by arm-show and comparison-show; refused with its kind (a name already scored, an item the run lacks, a hidden dataset, a non-number); --where metric.NAME: in comparison-items, sheet-show and comparison-show; V32",
+        ),
+        (
+            "test_crosstab_flips.py",
+            "items that flipped between two arms (RFC-042 F): comparison-crosstab --runs P,C --crosstab M crosses each side's majority over its repeats (reduce_repeats), leaves a failed call's rows out and counts them, says each side's repeats and k of n, takes --where metric. and field filters; the two-metric form unchanged; the comparison names the crosstab for a 0/1 metric",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",

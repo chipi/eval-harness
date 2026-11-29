@@ -29,7 +29,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Literal, overload
 
-from evaluation_harness import _common, _outputs
+from evaluation_harness import _common, _metrics_added, _outputs
 from evaluation_harness._common import is_descriptive, lower_is_better
 from evaluation_harness._number import counted, is_scored
 from evaluation_harness.axes import BUILTIN, axes_of
@@ -101,10 +101,12 @@ def item_rows(run_dir: Path, strict: bool = True, meta: bool = True) -> Iterator
     (naming the run and line) unless `strict` is False, when it is skipped: a statistical
     test must not quietly drop an item, a page that shows a run may. `meta=False`: the caller reads the item and the
     numbers, and not a row's `_meta` or `_extra`, which the sqlite store then does not decode (and may leave out of the
-    row). The rows are the store's own, shared: a caller that changes one copies it first."""
+    row). The rows are the store's own, shared: a caller that changes one copies it first. A run's first score reads its
+    run's added metrics (`_metrics_added`, RFC-042 E) in each row: such a row is a copy."""
+    added = _metrics_added.of_score(run_dir)
     for row in _outputs.rows(run_dir, errors="strict" if strict else "replace", meta=meta) or ():
         if "item_id" in row:
-            yield row
+            yield _metrics_added.merge_row(row, added) if added is not None else row
 
 
 _ABSENT = object()

@@ -125,9 +125,11 @@ def _one_dataset(by_run: dict, baseline: str):
 
 
 def _metric_rows(counts: Counter, per_arm: dict, baseline: str, dataset: str | None = None) -> list:
+    added = _added(per_arm)
     return [
         {
             "name": k,
+            "added": k in added,
             "arms": n,
             "lower_is_better": direction_on(A, k, dataset or None) == "lower",
             "neutral": direction_on(A, k, dataset or None) == "neutral",
@@ -388,9 +390,64 @@ def _field_list(decl: dict) -> list:
     ]
 
 
-def _filter(series: dict, decl: dict, values: dict, wheres: list):
-    """series restricted to the items whose fields pass every `name:value` filter; or an error."""
+def _added(arms) -> set[str]:
+    """The metrics added to any of these arms' runs (`evh metrics-add`, RFC-042 E): marked "added" wherever they are listed."""
+    fn = getattr(A, "added_metrics", None)
+    return {k for a in arms for k in (fn(a) if callable(fn) else ())}
+
+
+def _metric_fields(per_arm: dict, arms) -> list:
+    """The added metrics as filters the comparison offers beside the item's fields: `metric.NAME`, a number."""
+    return [
+        {
+            "name": f"{_fields.METRIC_FILTER}{k}",
+            "label": f"{k} (added)",
+            "type": "number",
+            "values": None,
+            "unit": "",
+            "groupable": False,
+            "metric": True,
+        }
+        for k in sorted(_added(arms))
+        if any(k in per_arm.get(a, {}) for a in arms)
+    ]
+
+
+def _flips(metric: str, baseline: str, series: dict, per_arm: dict) -> dict | None:
+    """The crosstab that lists the items that flipped between the baseline and each other arm on `metric` (RFC-042 F), for a
+    0/1 metric every arm compared records: the commands, as the terminal takes them (`evh comparison-crosstab`)."""
+    others = [a for a in series if a != baseline]
+
+    def zero_one(a: str) -> bool:
+        sc = per_arm.get(a, {}).get(metric) or {}
+        held = sc.get("repeats") or {i: [v] for i, v in (sc.get("values") or {}).items()}
+        return bool(held) and all(v in (0, 1) for vs in held.values() for v in vs)
+
+    if not others or " vs " in metric or not all(zero_one(a) for a in (baseline, *others)):
+        return None
+    cmds = [f"evh comparison-crosstab --runs {baseline},{a} --crosstab {metric}" for a in others]
+    return {"command": cmds[0], "commands": cmds}
+
+
+def _filter(series: dict, decl: dict, values: dict, wheres: list, per_arm: dict | None = None):
+    """series restricted to the items whose fields pass every `name:value` filter; or an error. `metric.NAME:value` keeps the
+    items where any arm in `series` has that value of its per-item metric (`per_arm`: {arm: {metric: {values}}})."""
     for w in wheres:
+        if (m := _fields.metric_filter(w)) is not None:
+            name, want = m
+            sides = [per_arm[a][name]["values"] for a in series if per_arm and name in per_arm.get(a, {})]
+            if not sides:
+                have = sorted({k for a in series for k in (per_arm or {}).get(a, {}) if " vs " not in k})
+                return (
+                    None,
+                    f"no arm compared records the per-item metric {name!r} (they record: {', '.join(have) or 'none'})",
+                )
+            try:
+                keep = {i for s in sides for i, v in s.items() if _fields.metric_matches(v, want)}
+            except ValueError as exc:
+                return None, f"filter {w}: {exc}"
+            series = {a: {i: x for i, x in s.items() if i in keep} for a, s in series.items()}
+            continue
         name, _, want = w.partition(":")
         if name not in decl:
             return None, f"no field {name!r} to filter by" + (" here" if _visibility.public() else "")
@@ -536,7 +593,7 @@ def compare(params: dict) -> dict:
         series.pop(a)
     decl, fvalues = _fields_of(dataset)
     wheres = [w for w in params.get("where", []) if w]
-    series, error = _filter(series, decl, fvalues, wheres)
+    series, error = _filter(series, decl, fvalues, wheres, per_arm)
     if error:
         return {"error": error}
     disagree = params.get("disagree", [""])[0] == "1"
@@ -640,9 +697,10 @@ def compare(params: dict) -> dict:
             *_warnings(ctx),
         ],
         "cluster": cluster or None,
-        "fields": _field_list(decl),
+        "fields": [*_field_list(decl), *_metric_fields(per_arm, series)],
         "where": wheres,
         "disagree": disagree,
+        "flips": _flips(metric, baseline, series, per_arm),
         "by": by,
         "breakdown": breakdown,
         "conditions": _conditions(list(series), metric),

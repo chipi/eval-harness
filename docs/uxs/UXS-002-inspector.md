@@ -96,7 +96,11 @@ A project's own builder without `pick.js` keeps the plain picker: each chosen ar
   (the harness's own adapter cannot; a project's may).
 - **filter items by** a field, then a value input fitted to its type (a list for a choice, yes/no
   for a boolean, `min..max` or one value for numbers and durations, an exact value otherwise) and
-  **Filter**; each filter becomes a chip with ×. Shown when the dataset declares fields.
+  **Filter**; each filter becomes a chip with ×. Shown when the dataset declares fields, or an arm compared has a metric
+  added to its run (`evh metrics-add`, RFC-042 E): the filter then offers "NAME (added)", a number (`min..max`, `min..`, `..max`, or
+  one value). It keeps the items where **any arm compared** has that value of the metric (a field has one value for every arm, a metric
+  one for each), an arm's value being its mean over its repeats; the chip reads `NAME (added) = value`. The metric list marks each
+  added metric "(added)".
 - **break down by** a `choice` or `boolean` field, or none.
 - **scored against**: the reference (its tier pill) or a label set (its source chip and
   name) the scores are read against; arms scored against different ones
@@ -312,6 +316,7 @@ browser, the same model.
 | the sheet | `evh sheet-show D --runs A,B [--metric M\|SCORER/M] [--wrong-against SET] [--new-vs V] [--disagree] [--split] [--unlabelled] [--judge-disagrees] [--where field:value] [--by field] [--scores-only]` |
 | the sheet's download | `evh sheet-export --dataset-id D --runs A,B --csv FILE`; `--fill label [--choices a,b]` adds the columns to fill; `--fill pick\|scores [--seed N] [--rubric FILE] [--scale LO..HI]` writes blind columns and a key; `--fill tags --modes <failure-mode list>` adds a `failure_modes` column beside each arm's output and a key; all read back by `evh sheet-import` |
 | selecting rows: the pick and sheet commands | `evh pick --dataset-id D --item …`; `evh label-sheet --dataset-id D --item …` |
+| the items that flipped between two arms on a 0/1 metric (the comparison page shows this command under "only where they disagree") | `evh comparison-crosstab --runs PARENT,CHILD --crosstab M [--where F:V\|metric.NAME:VALUE] [--max-ids N]`: P's value of the metric down, C's across, each the majority of its arm's repeats (more than half; 0/1 scores) over the calls that went through; the items off the diagonal with each side's k of n (`2 of 3 → 1 of 3`); the rows of a failed call left out and counted (`6 left out: a failed call`), and each side's repeats said |
 | two per-item scores against each other (terminal only) | `evh comparison-crosstab --runs A --crosstab M1,M2 [--group FIELD [--group-match REGEX]] [--where F:V] [--max-ids N]`: per group of a field of the run's prediction rows (a dotted path, `_meta.gates`; a part of a packed string with `--group-match`, its first `(…)`), the items counted by `M1` (down) and `M2` (across) with totals, and the ids of each cell off the diagonal; a missing value is `none`; `--json` carries every id |
 | each item's outputs and reference together (terminal only) | `evh comparison-items --runs A,B [--disagree] [--where F:V] [--baseline A] [--max-chars N]`: per item each run's decision, whole output, scores and recorded `_meta`, the references and labels; text cuts an output at `--max-chars` (300) and leaves a JSON output's `_` keys out, `--json` is whole |
 | the analysis charts | `--analysis`: the spread per arm and the difference from the baseline, per item, as numbers; `--x <metric>` adds each arm's mean on a second metric (the scatter) |

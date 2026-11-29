@@ -165,6 +165,22 @@ An adapter that measures the cost itself names its source in the result's `meta[
 
 ---
 
+## A descriptive metric says what happened, never whether it was good
+
+Some numbers describe the run: how long an output was, how many items hit a wall, how many repeats failed. A metric declared
+`descriptive` (an adapter's `METRIC_KINDS`, `import-run --metric-kind NAME=descriptive`) has no better or worse: every reader gives it the
+direction `neutral`, the leaderboard ranks on it only when asked and says so, and no goal, round or promotion decides on it. What a
+project wants to look at but not to decide on, a scorer's failure kinds as 0/1 columns for one, belongs here.
+
+A run is frozen, and a descriptive number it never had can still be put on it: `evh metrics-add` adds per-item numbers to a finished run in
+a file of the run's own (`runs/<run>/metrics-added.json`), with who added them, when and why. It is not a re-score (that is another
+measurement of the outputs, replaces the arm in goals and rounds, and needs the harness's adapter) and not a second import (a second run of
+one arm). The run's results, fingerprint and rows do not change; the number is joined to the run's first score when it is read, shown
+wherever a descriptive metric is, and marked **added**. `--where metric.NAME:VALUE` then lists the items it hit, and
+`comparison-crosstab --runs PARENT,CHILD --crosstab NAME` the items that flipped between two arms ([RUNBOOK §6](RUNBOOK.md#a-number-a-run-never-had-evh-metrics-add)).
+
+---
+
 ## A baseline is a decision
 
 `evh run-promote` refuses four things:

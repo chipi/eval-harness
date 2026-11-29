@@ -247,7 +247,7 @@
     }
     const arrow = d.higher_is_better ? '↑ higher is better' : '↓ lower is better';
     const mshow = n => /_unvalidated$/.test(n) ? n.replace(/_unvalidated$/, '') + ' (unvalidated judge)' : n;
-    const mopts = d.metrics.map(m => `<option value="${esc(m.name)}" ${m.name === d.metric ? 'selected' : ''}>${esc(mshow(m.name))}${m.format ? ' (' + esc(m.format) + ')' : ''}${m.archived ? ' (archived reference)' : ''} ${m.lower_is_better ? '↓' : '↑'} · ${m.arms} arm(s)</option>`).join('');
+    const mopts = d.metrics.map(m => `<option value="${esc(m.name)}" ${m.name === d.metric ? 'selected' : ''}>${esc(mshow(m.name))}${m.format ? ' (' + esc(m.format) + ')' : ''}${m.archived ? ' (archived reference)' : ''}${m.added ? ' (added)' : ''} ${m.lower_is_better ? '↓' : '↑'} ·${m.arms} arm(s)</option>`).join('');
     const bopts = Object.keys(d.series).map(a => `<option value="${esc(a)}" ${a === d.baseline ? 'selected' : ''}>${esc(label[a] || a)}</option>`).join('');
     const resc = P.get('rescore') !== '0';
     const controls = `<div class="controls">
@@ -255,6 +255,7 @@
       <label>baseline <select id="baseline">${bopts}</select></label>
       ${d.can_rescore ? `<label class="tick"><input type="checkbox" id="rescore" ${resc ? 'checked' : ''}> re-score what is not on record</label>` : ''}
       <label class="tick"><input type="checkbox" id="disagree" ${P.get('disagree') ? 'checked' : ''}> only where they disagree</label></div>`
+      + (d.flips ? `<p class="small muted flips">the items that flipped on ${esc(d.metric)}, with each side's k of n over its repeats: <code>${esc(d.flips.command)}</code></p>` : '')
       + scoredAgainst(d) + fieldControls(d);
 
     const rows = [...d.rows].sort((a, b) => (a.p ?? 9) - (b.p ?? 9));

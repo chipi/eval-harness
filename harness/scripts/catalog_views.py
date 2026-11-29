@@ -22,7 +22,7 @@ import re
 import statistics
 import textwrap
 
-from evaluation_harness import _common, _jsonout, _outputs, _runs, _sheet, _visibility
+from evaluation_harness import _common, _fields, _jsonout, _outputs, _runs, _sheet, _visibility, stats
 from evaluation_harness import catalog_arms as ca
 from evaluation_harness import catalog_build as cb
 from evaluation_harness import catalog_models as cm
@@ -849,8 +849,15 @@ def print_arm(d: dict) -> None:
     print("\nmetrics:")
     _table(
         ["metric", "mean", f"{d['item_word']}s", "better"],
-        [[m["metric"], m["shown"], m["n"], m["better"]] for m in d["metrics"]],
+        [
+            [m["metric"], m["shown"], m["n"], m["better"] + (" · added" if m.get("added") else "")]
+            for m in d["metrics"]
+        ],
     )
+    if any(m.get("added") for m in d["metrics"]):
+        print(
+            "  added: put on the run after it was measured (evh metrics-add); descriptive, it decides nothing"
+        )
     if d["run_list"]:
         print("\nruns:")
         _table(
@@ -905,9 +912,17 @@ def print_comparison(
     (the comparison's data); `label` names each arm, `what` says the baseline is a round's leader."""
     vals = list((d.get("series") or {}).get(d["baseline"], {}).values())
     base_mean = statistics.fmean(vals) if vals else d.get("baseline_mean")
-    better = "higher" if d.get("higher_is_better") else "lower"
+    better = ("higher" if d.get("higher_is_better") else "lower") + " is better"
+    mine: dict = next((m for m in d.get("metrics") or [] if m["name"] == d["metric"]), {})
+    if d.get("neutral") or mine.get("added"):
+        better = "; ".join(
+            [
+                *([_runs.better_word("neutral")] if d.get("neutral") else [better]),
+                *(["added to the run"] if mine.get("added") else []),
+            ]
+        )
     print(
-        f"{d['metric']} ({better} is better) · baseline {label.get(d['baseline'], d['baseline'])}{what}: mean {_fmt(base_mean)} · Holm across {d['family_size']}\n"
+        f"{d['metric']} ({better}) · baseline {label.get(d['baseline'], d['baseline'])}{what}: mean {_fmt(base_mean)} · Holm across {d['family_size']}\n"
     )
     _table(
         ["run vs baseline", "verdict", "n", "mean", "Δ", "95% CI of Δ", "wins–losses", "p", "Holm threshold"],
@@ -1184,13 +1199,17 @@ def _order(vals) -> list:
 
 def _crosstab(A, args) -> None:
     """evh comparison-crosstab --runs R --crosstab A,B [--group FIELD [--group-match REGEX]] [--where F:V]: per group, the items
-    counted by their value of score A (down) and score B (across); the items off the diagonal are named."""
+    counted by their value of score A (down) and score B (across); the items off the diagonal are named. With one metric and
+    two arms (`--runs P,C --crosstab M`): the items that flipped between them (`_flips`)."""
     from evaluation_harness._runs import item_rows  # noqa: PLC0415
 
     names = [m.strip() for m in args.crosstab.split(",") if m.strip()]
+    if len(names) == 1:
+        return _flips(A, args, names[0])
     if len(names) != 2:
         die(
-            "--crosstab A,B: two per-item scores, comma-separated (e.g. model_false_dismiss,false_dismiss)",
+            "--crosstab A,B: two per-item scores of one arm, comma-separated (e.g. model_false_dismiss,false_dismiss); "
+            "or one metric (--crosstab M) over two arms (--runs P,C) for the items that flipped",
             "bad-argument",
         )
     ma, mb = names
@@ -1222,13 +1241,7 @@ def _crosstab(A, args) -> None:
                     f"a recorded field belongs in --group. Scores on record: {', '.join(scores)}",
                     "bad-argument",
                 )
-        keep = None
-        if args.where:
-            decl, values = cs._fields_of(ds)
-            kept, err = cs._filter({"_": {r["item_id"]: 1 for r in rows}}, decl, values, args.where)
-            if err:
-                die(err, "bad-argument")
-            keep = set(kept["_"])
+        keep = _kept_by_where(args.where, ds, [r["item_id"] for r in rows], [_row_values(rows)])
         groups: dict[str, list] = {}
         for r in rows:
             if keep is not None and r["item_id"] not in keep:
@@ -1297,6 +1310,259 @@ def _crosstab(A, args) -> None:
             }
         }
     )
+
+
+def _row_values(rows):
+    """`name -> {item: number}` of a list of prediction rows: what a `--where metric.NAME` filter reads of one arm."""
+
+    def of(name: str) -> dict:
+        if name.startswith("_"):
+            return {}
+        return {
+            r["item_id"]: float(r[name])
+            for r in rows
+            if isinstance(r.get(name), (int, float)) and not isinstance(r.get(name), bool)
+        }
+
+    return of
+
+
+def _kept_by_where(where, dataset: str, items, sides) -> set | None:
+    """The items a crosstab keeps under `--where` (None: no filter). An item field (FIELD:VALUE, LO..HI) is read as every
+    view reads it; `metric.NAME:VALUE` (LO..HI, LO.., ..HI) keeps the items where ANY side has that value of its per-item
+    metric (`sides`: a function of a metric's name for each arm read), refused when none has the metric (RFC-042 E)."""
+    if not where:
+        return None
+    keep = set(items)
+    fields = [w for w in where if _fields.metric_filter(w) is None]
+    if fields:
+        decl, values = cs._fields_of(dataset)
+        kept, err = cs._filter({"_": dict.fromkeys(items, 1)}, decl, values, fields)
+        if err:
+            die(err, "bad-argument")
+        keep &= set(kept["_"])
+    for w in where:
+        if (m := _fields.metric_filter(w)) is None:
+            continue
+        name, want = m
+        held = [s(name) for s in sides]
+        if not any(held):
+            die(f"--where {w}: no arm read here records a per-item metric {name!r}", "not-found")
+        try:
+            keep &= {i for h in held for i, v in h.items() if _fields.metric_matches(v, want)}
+        except ValueError as exc:
+            die(f"--where {w}: {exc}", "bad-argument")
+    return keep
+
+
+def _scan(A, arm: str) -> dict:
+    """An arm's runs read for the items that flipped: {arm, dataset, runs, rows (the rows of a call that went through, a
+    row of every run), failed ({item: rows of a failed call left out}), items (in the order they were read)}. The arm's
+    runs are what its page reads (its repeats, joined ones included); a failed call's row (`failed` 1) is no outcome of the
+    item and counts in no value."""
+    from evaluation_harness._runs import item_rows  # noqa: PLC0415
+
+    ds, last = _run_of(A, arm)
+    dirs_of = getattr(A, "score_dirs", None)
+    dirs = dirs_of(arm) if callable(dirs_of) else [last]
+    rows: list = []
+    failed: dict[str, int] = {}
+    items: dict[str, None] = {}
+    for d in dirs:
+        for r in item_rows(d, strict=False):
+            items.setdefault(r["item_id"], None)
+            if r.get("failed") == 1.0:
+                failed[r["item_id"]] = failed.get(r["item_id"], 0) + 1
+            else:
+                rows.append(r)
+    if not rows and not failed:
+        die(f"{arm}: no predictions.jsonl rows to cross", "not-enough")
+    return {
+        "arm": arm,
+        "dataset": ds,
+        "runs": len(dirs),
+        "rows": rows,
+        "failed": failed,
+        "items": list(items),
+    }
+
+
+def _held(scan: dict, metric: str) -> dict[str, list[float]]:
+    """{item: its values of `metric`, one a repeat}, over the rows of the calls that went through. A field that is not a
+    score (a `_` field, text or a record: `_meta` holds the arm's output) is refused, as the two-metric form refuses it."""
+    rows = scan["rows"]
+    have = sorted({k for r in rows for k, v in r.items() if not k.startswith("_") and _is_score(v)})
+    if metric.startswith("_") or not all(_is_score(r.get(metric)) for r in rows):
+        die(
+            f"--crosstab {metric}: not a per-item score (numbers or true/false); Scores on record: {', '.join(have)}",
+            "bad-argument",
+        )
+    if not any(metric in r for r in rows):
+        every = sorted({k for r in rows for k in r if k != "item_id"})
+        die(f"{scan['arm']}: no per-item {metric!r} on record (recorded: {', '.join(every)})", "not-enough")
+    out: dict[str, list[float]] = {}
+    for r in rows:
+        if r.get(metric) is not None:
+            out.setdefault(r["item_id"], []).append(float(r[metric]))
+    return out
+
+
+def _k_of_n(vs: list[float] | None) -> str:
+    """One side of an item as its repeats say it: `2 of 3` for 0/1 repeats, the value itself for a number."""
+    if not vs:
+        return "no value"
+    if all(v in (0.0, 1.0) for v in vs):
+        return f"{int(sum(vs))} of {len(vs)}"
+    return _label(vs[0] if len(vs) == 1 else statistics.fmean(vs))
+
+
+def _flips(A, args, metric: str) -> None:
+    """evh comparison-crosstab --runs P,C --crosstab M: the items that flipped between two arms on one metric (RFC-042 F). Each
+    side's value of an item is its repeats' majority (`stats.reduce_repeats`, the reduction a goal's `primary.reduce`
+    names), over the calls that went through: the rows of a failed call are left out and counted. The table crosses P's
+    value (down) with C's (across); an item with no value on a side is `none`, and the items off the diagonal are named
+    with their k of n on each side."""
+    if args.group or args.group_match:
+        die("--group does not apply to the items that flipped between two arms", "bad-argument")
+    tokens = [t.strip() for t in args.runs.split(",") if t.strip()]
+    if len(tokens) != 2:
+        die(
+            f"--crosstab A,B: two per-item scores of one arm, comma-separated; --crosstab {metric} alone is one metric "
+            f"over two arms (--runs P,C: P down, C across) and --runs names {len(tokens)}",
+            "bad-argument",
+        )
+    arms = _arm_ids(A, tokens, args.label)
+    if arms[0] == arms[1]:
+        die(f"--runs names {arms[0]} twice: the items that flipped are between two arms", "bad-argument")
+    scans = [_scan(A, arm) for arm in arms]
+    if scans[0]["dataset"] != scans[1]["dataset"]:
+        die(
+            f"{arms[0]} is on {scans[0]['dataset']} and {arms[1]} on {scans[1]['dataset']}: items are crossed within one dataset",
+            "mismatch",
+        )
+    held = [_held(s, metric) for s in scans]
+    items = list(dict.fromkeys([*scans[0]["items"], *scans[1]["items"]]))
+    keep = _kept_by_where(
+        args.where,
+        scans[0]["dataset"],
+        items,
+        [
+            (lambda name, s=s: {i: statistics.fmean(vs) for i, vs in _held_numbers(s, name).items()})
+            for s in scans
+        ],
+    )
+    items = [i for i in items if keep is None or i in keep]
+    labels = [A.describe(a)["label"] for a in arms]
+    if labels[0] == labels[1]:
+        labels = list(arms)
+    values: list[dict[str, float]] = [{}, {}]
+    for k, h in enumerate(held):
+        for i in items:
+            vs = h.get(i)
+            if not vs:
+                continue
+            try:
+                values[k][i] = vs[0] if len(vs) == 1 else stats.reduce_repeats(vs, "majority")
+            except ValueError:
+                die(
+                    f"--crosstab {metric}: {arms[k]} has {len(vs)} repeats of {i} and they are not 0/1 scores: an item "
+                    "flips when its majority does, and the majority is for 0/1 scores",
+                    "bad-argument",
+                )
+    shown_items = set(items)
+    left = [sum(n for i, n in s["failed"].items() if i in shown_items) for s in scans]
+    sides = [
+        {"arm": a, "label": lbl, "repeats": s["runs"], "left_out": n}
+        for a, lbl, s, n in zip(arms, labels, scans, left)
+    ]
+    print(f"{metric}: {labels[0]} (down) against {labels[1]} (across), the items that flipped")
+    print(
+        "  "
+        + "; ".join(f"{x['label']}: {x['repeats']} repeat{'' if x['repeats'] == 1 else 's'}" for x in sides)
+        + "; an item's value is the majority of its repeats (more than half), over the calls that went through"
+    )
+    if sum(left):
+        print(
+            f"  {sum(left)} left out: a failed call ("
+            + ", ".join(f"{x['label']} {x['left_out']}" for x in sides if x["left_out"])
+            + ")"
+        )
+    pairs = [(i, _label(values[0].get(i)), _label(values[1].get(i))) for i in items]
+    ra, cb_ = _order(a for _, a, _b in pairs), _order(b for _, _a, b in pairs)
+    n: dict[tuple[str, str], list[str]] = {(a, b): [] for a in ra for b in cb_}
+    for i, a, b in pairs:
+        n[(a, b)].append(i)
+    print(f"\nall items · {len(pairs)} {A.item_word}(s)")
+    _table(
+        [f"{labels[0]} \\ {labels[1]}", *cb_, "total"],
+        [[a, *[len(n[(a, b)]) for b in cb_], sum(len(n[(a, b)]) for b in cb_)] for a in ra]
+        + [["total", *[sum(len(n[(a, b)]) for a in ra) for b in cb_], len(pairs)]],
+    )
+    detail = {i: (_k_of_n(held[0].get(i)), _k_of_n(held[1].get(i))) for i in items}
+    for a, b in [(a, b) for a in ra for b in cb_ if a != b and n[(a, b)]]:
+        ids = n[(a, b)]
+        shown = ids if args.max_ids < 0 else ids[: args.max_ids]
+        more = len(ids) - len(shown)
+        print(
+            f"  {labels[0]}={a}, {labels[1]}={b}: {len(ids)}  "
+            + ", ".join(f"{i} ({detail[i][0]} → {detail[i][1]})" for i in shown)
+            + (f" … and {more} more" if more > 0 else "")
+        )
+    flipped = [i for i, a, b in pairs if a != b and "none" not in (a, b)]
+    if not flipped:
+        print("  no item flipped")
+    _jsonout.values(
+        {
+            "crosstab": {
+                "a": metric,
+                "b": metric,
+                "group": None,
+                "group_match": None,
+                "flips": {
+                    "reduce": "majority",
+                    "sides": sides,
+                    "left_out": sum(left),
+                    "left_out_why": "a failed call",
+                    "flipped": flipped,
+                },
+                "groups": [
+                    {
+                        "arm": f"{arms[0]} × {arms[1]}",
+                        "group": None,
+                        "items": len(pairs),
+                        "rows": ra,
+                        "columns": cb_,
+                        "counts": [[len(n[(a, b)]) for b in cb_] for a in ra],
+                        "cells": [
+                            {
+                                "a": a,
+                                "b": b,
+                                "n": len(n[(a, b)]),
+                                "diagonal": a == b,
+                                "item_ids": n[(a, b)],
+                                "k_of_n": {i: {"a": detail[i][0], "b": detail[i][1]} for i in n[(a, b)]},
+                            }
+                            for a in ra
+                            for b in cb_
+                            if n[(a, b)]
+                        ],
+                    }
+                ],
+            }
+        }
+    )
+
+
+def _held_numbers(scan: dict, name: str) -> dict[str, list[float]]:
+    """`_held`'s values for a filter's metric, never refusing: a name that is no score on this side is no values."""
+    if name.startswith("_"):
+        return {}
+    out: dict[str, list[float]] = {}
+    for r in scan["rows"]:
+        v = r.get(name)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out.setdefault(r["item_id"], []).append(float(v))
+    return out
 
 
 def _items_out(A, args) -> None:

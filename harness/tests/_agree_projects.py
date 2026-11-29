@@ -78,6 +78,17 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     b.must(  # a parent never changes a run: s2 was made from s1, and tk_hidden_v1 and tk_late_v1 have a run of only one
         "system-set", "s2_v1", "--set", "parent.system=s1_v1", "--set", "parent.change=two sentences instead of one",
     )  # fmt: skip
+    # a number the run never had, added to it afterwards (RFC-042 E): s1's later run on tk_late_v1, which its arm reads
+    with _runstore._InProject(proj) as data:
+        items = [r["item_id"] for r in _runstore.run_rows(data / "runs" / "s1_v1_20261110T130000Z")]
+    (proj / "reviewed.jsonl").write_text(
+        "".join(json.dumps({"item_id": i, "reviewed": n % 2}) + "\n" for n, i in enumerate(items)),
+        encoding="utf-8",
+    )
+    b.must(
+        "metrics-add", "--run", "s1_v1_20261110T130000Z", "--scores", proj / "reviewed.jsonl",
+        "--why", "which items a person looked at, from the review log", "--by", "ana",
+    )  # fmt: skip
     # a run re-scored in place: its score's created_at is the re-score's time, its id keeps when it was measured
     rid = "s2_v1_20261110T140000Z"
     for score in _runstore.listdir(proj, f"runs/{rid}/scores"):

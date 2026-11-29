@@ -153,6 +153,7 @@ def arm(A, by_ds: dict, arm_id: str) -> dict[str, Any]:
                     "status": r.get("status", ""),
                 }
             )
+    added: dict = getattr(A, "added_metrics", lambda _arm: {})(a["arm"])
     return {
         "arm": a["arm"],
         "label": a["label"],
@@ -179,6 +180,7 @@ def arm(A, by_ds: dict, arm_id: str) -> dict[str, Any]:
                 "shown": cb.metric_value(A, m, mean),
                 "n": k,
                 "better": direction_on(A, m, ds),
+                "added": m in added,
             }
             for m, (mean, k) in sorted(a["means"].items(), key=lambda kv: (kv[0] != a["metric"], kv[0]))
         ],

@@ -348,3 +348,25 @@ def matches(field: dict[str, Any], value: Any, want: str) -> bool:
     if t == "boolean":
         return value == parse(field, want)
     return str(value) == want
+
+
+#: `--where metric.NAME:VALUE` filters by a per-item metric of the arms shown, not by a field of the item (RFC-042 E).
+METRIC_FILTER = "metric."
+#: A metric is a number: the grammar of a number field (`lo..hi`, either end empty, or one value).
+_NUMBER = {"type": "number"}
+
+
+def metric_filter(where: str) -> tuple[str, str] | None:
+    """(NAME, WANT) of a `metric.NAME:WANT` filter, None for any other (an item field's)."""
+    name, _, want = where.partition(":")
+    return (
+        (name[len(METRIC_FILTER) :], want)
+        if name.startswith(METRIC_FILTER) and name != METRIC_FILTER
+        else None
+    )
+
+
+def metric_matches(value: Any, want: str) -> bool:
+    """Whether an arm's value of a per-item metric passes a filter's WANT: as a number field's value does (`matches`), an
+    item the arm has no value for never. ValueError, naming why, for a WANT that is not a number or a range of them."""
+    return matches(_NUMBER, value, want)

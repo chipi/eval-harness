@@ -130,6 +130,13 @@ OPS = (
            "run_id": {"type": "string", "description": "default: <system-id>_<timestamp>"},
            "goal": {"type": "string", "description": "the goal this run answers (data/goals/<goal_id>.yaml); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create)"},
        }),
+    Op("metrics-add", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
+       "POST", "/runs/{run}/metrics", "evaluation_harness.metrics_add:body", "",
+       locks=(), locks_fn="evaluation_harness.ops.locks:run_dataset_locks", required=("run", "scores", "why",), inputs={
+           "run": {"type": "string", "description": "the finished run the metrics are added to"},
+           "scores": {"type": "string", "format": "path", "description": "JSONL, as import-run reads it: item_id + a numeric column per metric (a key starting with _ is skipped); items of this run only", "x-file": "upload"},
+           "why": {"type": "string", "description": "why these metrics are added and where they came from (recorded with who added them)"},
+       }),
     Op("capture", "work", "keep a production system's records as a capture (data/captures/)",
        "POST", "/captures/{capture}", "evaluation_harness.capture:body", "",
        locks=(("captures", True),), required=("importer", "query", "capture",), inputs={

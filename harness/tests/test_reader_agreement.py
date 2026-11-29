@@ -427,6 +427,12 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                     put("arm metrics", "value", (arm, name), dv(cells[1]))
                     put("arm metrics", "n_items", (arm, name), dv(cells[2]))
                     put("arm metrics", "direction", (ds, name), FD.word(text(cells[3])))
+                    put(
+                        "arm metrics",
+                        "added",
+                        (arm, name),
+                        "added" if "· added" in text(cells[3]) else "scored",
+                    )
                     if name == "cost_usd":
                         put("arm metrics", "cost_state", (arm,), cost_cell(cells[1]))
             if tid == "armruns":
@@ -635,7 +641,7 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
         "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out", "mark": "mark",
-        "parent": "parent", "changed": "changed",
+        "parent": "parent", "changed": "changed", "added": "added",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -827,6 +833,25 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
             and len(gap) >= 2
             and all(v == "not shown" for v in gap.values()),
             (moved, gap),
+        )
+        late = "runs/tk_late_v1/s1_v1"
+        added = said_of("added", late, "reviewed")
+        scored = said_of("added", late, "overlap_f1")
+        mean = said_of("value", late, "reviewed")
+        kind = said_of("direction", "tk_late_v1", "reviewed")
+        check(
+            "hand: tutorial: `reviewed` was added to s1's later run on tk_late_v1: the CLI, API, MCP and the arm page say it is added, "
+            "give one mean (half the items) and call it neutral; overlap_f1, which the run scored itself, is scored in each",
+            len(added) >= 4
+            and set(added.values()) == {"added"}
+            and any(r.startswith("catalog") for r in added)
+            and len(scored) == len(added)
+            and set(scored.values()) == {"scored"}
+            and len(mean) >= len(added)
+            and len(set(mean.values())) == 1
+            and 0.4 <= next(iter(mean.values())) <= 0.6
+            and set(kind.values()) == {"neutral"},
+            (added, scored, mean, kind),
         )
     if project in ("tutorial", "fleet"):
 
@@ -1098,6 +1123,8 @@ def main() -> int:
             ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
             ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
             ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
+            ("added-metrics-unmarked", "tutorial", "catalog", {"added"}, set()),
+            ("added-metrics-unmarked", "tutorial", "cli", {"added"}, {"arm-show"}),
         ]
         for stub, name, surface, facts_hit, only in bites:
             p = projects[name]

@@ -82,6 +82,9 @@ Each check exists because its absence let a real defect through somewhere:
 
   V31 lineage        a system whose `parent` names a system that does not exist, is the system itself, or
                      closes a chain of parents on itself (RFC-042 D)
+  V32 added metrics  a run's metrics-added.json that cannot be read, holds an item the run does not have, a metric
+                     the run scores itself or a value that is not a number, or is on a dataset whose text is hidden
+                     (RFC-042 E)
 
 Exit 6 on any failure, so it can gate (RUNBOOK's exit codes).
 
@@ -1823,6 +1826,43 @@ def v20_hypotheses() -> None:
     check(f"V20 hypotheses — {found} system(s) with one, every one sound", not bad, f"{len(bad)} problem(s)")
 
 
+def v32_added_metrics() -> None:
+    """V32: a run's `metrics-added.json` (RFC-042 E, `evh metrics-add`) can be read, holds only items the run has and metrics
+    its own score does not, every value a number, and its run is not on a dataset whose text is hidden (which `metrics-add`
+    refuses: a release copies the run's files whole)."""
+    from evaluation_harness import _metrics_added, _outputs, _visibility  # noqa: PLC0415
+
+    bad: list[str] = []
+    found = 0
+    for rid in _mr.run_ids():
+        d = _mr.run_dir(rid)
+        if not _store.is_file(_metrics_added.file_of(d)):
+            continue
+        found += 1
+        sd = _mr.first_score(d)
+        if sd is None:
+            bad.append(f"{data_rel(d)}: {_metrics_added.FILE} on a run with no score")
+            continue
+        raw = _outputs.rows(sd, errors="replace", meta=False) or []
+        items = {r["item_id"] for r in raw if "item_id" in r}
+        own = set((_mr._json(sd / _mr.METRICS) or {}).get("scores") or ()) | {
+            k for r in raw for k in r if k != "item_id" and not k.startswith("_")
+        }
+        bad += [f"{data_rel(d)}: {p}" for p in _metrics_added.problems(d, items, own)]
+        if _visibility.hidden((_mr.run(d) or {}).get("dataset_id")):
+            bad.append(f"{data_rel(d)}: {_metrics_added.FILE} on a dataset whose text is hidden")
+    if not found:
+        print("  --   V32 added metrics (no run has any)")
+        return
+    for x in bad[:10]:
+        print(f"       {x}")
+    check(
+        f"V32 added metrics — {found} run(s) with a {_metrics_added.FILE}, each readable, its items the run's, no metric the run scores itself",
+        not bad,
+        f"{len(bad)} problem(s)",
+    )
+
+
 def v31_lineage() -> None:
     """V31: every system's `parent` (RFC-042 D) is another system of the project, and no chain of parents closes on itself. A
     cycle is named once, with its chain. The same reading refuses these at `system-new` and `system-set`; a file written by
@@ -2574,6 +2614,7 @@ def body() -> int:
         v29_repeats_and_the_arms_that_read_them,
         v30_recorded_links,
         v31_lineage,
+        v32_added_metrics,
         note_uncommitted_runs,
         note_round_scorers,
     ):

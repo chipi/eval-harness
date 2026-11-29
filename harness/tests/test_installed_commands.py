@@ -293,6 +293,11 @@ def main() -> int:
                 ],
                 "ok",
             ),
+            (
+                "metrics-add",
+                ["--run", "no_such_run", "--scores", "imported.jsonl", "--why", "a check"],
+                "no run",
+            ),
             # The capture lane (RFC-019), on the same scores file read as records.
             (
                 "importer-check",

@@ -60,6 +60,7 @@ KINDS = {
     "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
     "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm)",
     "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
+    "added": "whether a metric of an arm was added to its run after it was measured (`evh metrics-add`): `added`, else `scored` (key: arm, metric)",
     "parent": "the system a system was made from, none when it has no parent (key: system)",
     "changed": "the parts that moved between a system's latest run and its parent's on a dataset, as run-compare names them; `not shown` when a side has no run there or the runs cannot be compared (key: dataset, system)",
 }
@@ -264,6 +265,8 @@ def from_arm_show(r: dict[str, Any]) -> list[Fact]:
     for name, m in metrics.items():
         out += [("value", (arm, name), m.get("mean")), ("n_items", (arm, name), m.get("n"))]
         out.append(("direction", (ds, name), word(m.get("better"))))
+        if "added" in m:  # an evh before RFC-042 E says nothing of one
+            out.append(("added", (arm, name), "added" if m["added"] else "scored"))
     out.append(("cost_state", (arm,), cost_state((metrics.get("cost_usd") or {}).get("mean"))))
     if "parent" in r:  # an evh before RFC-042 D says nothing of one
         system = arm.rsplit("/", 1)[-1]

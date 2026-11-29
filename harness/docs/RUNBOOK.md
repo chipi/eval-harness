@@ -69,6 +69,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | read the judged runs | `evh leaderboard … --label judged/<scorer>` |
 | is silver good enough | `evh silver-calibrate --dataset-id …` |
 | scores made elsewhere | `evh import-run --dataset-id … --system-id … --scores … --scorer-file …` |
+| a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh metrics-add --run <run_id> --scores FILE --why "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-metrics-add)) |
 | billed cost | `evh cost-report` |
 
 ### Statistics beyond the pair
@@ -89,6 +90,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | where arms decided differently | `evh comparison-show --runs A,B --disagree` |
 | the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet-export --dataset-id … --runs A,B --csv FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) |
 | how two per-item scores relate, by a recorded field (a gate that saved a false dismissal, one that cost a false alarm) | `evh comparison-crosstab --runs A --crosstab M1,M2 [--group _meta.gates [--group-match REGEX]] [--where F:V]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
+| the items that flipped between two arms on a 0/1 metric, each side's k of n over its repeats | `evh comparison-crosstab --runs PARENT,CHILD --crosstab M [--where metric.M:1]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | why items flipped: each run's whole output beside the reference, many items at once | `evh comparison-items --runs A,B [--disagree] [--where F:V] [--max-chars N] --json` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | a sheet filled elsewhere, read back | `evh sheet-import --sheet sheet.csv --dataset-id … --by WHO [--set S \| --scorer S] [--key K \| --export-job JOB]` (`--export-job`: the key the sheet-export job kept, never served) |
 
@@ -1007,6 +1009,56 @@ Exit codes: `0` complete, `4` stopped early by the cost cap with usable partial
 results, `7` nothing was measured at all, `75` a server could not be reached (run the same
 command again; it resumes). The full table: [Exit codes](#exit-codes).
 
+### A number a run never had: `evh metrics-add`
+
+A run is frozen, and the two ways onto it do not add a number: `rescore` needs the harness's adapter (an imported run has none) and
+replaces the arm in goals and rounds, and a second `import-run` of the system is a second run of one arm (V8). `evh metrics-add` puts
+per-item numbers on a run that is there, as **descriptive** metrics (RFC-042 E):
+
+```bash
+evh metrics-add --run robotics_m2_20261102T100000Z --scores collision.jsonl \
+    --why "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
+```
+
+`--scores` is the JSONL `import-run --scores` reads (`{"item_id": "w01", "collision": 0}`; a key starting with `_` is skipped, and a file
+may hold some of the run's items: the command says how many). The values go to `runs/<run>/metrics-added.json`, a file of the run's own,
+with the scores file's sha256, who added them (`--by`, else `EVH_ACTOR`) and when, and why. Nothing the run measured moves: its
+`run.json` (its fingerprint), its score and its rows are byte for byte what they were, and a goal, a round or a promotion never decides on
+an added metric (a descriptive metric says what happened, not whether it was good: `evh metric-list` and every reader give it the
+direction `neutral`). The readers join the file to the run's first score (the measurement the pass made) when they read it, so an added
+metric shows wherever a descriptive one does (the arm page, the metric list, the leaderboard's columns, `comparison-show --metric`, the
+inspector) and is marked **added** where it is listed per arm or per comparison: the arm page and `arm-show`, the comparison's metric list
+(`comparison-show`, the inspector's metric selector). A re-score of the run is another measurement and keeps its own metrics. `evh validate`
+reads the file (V32).
+
+It refuses, writing nothing, with the kind of the [Refusals](#refusals) table:
+
+| refused | kind |
+|---|---|
+| a name the run already scores, or has added (a metric is never overwritten) | `would-overwrite` |
+| an item the run does not have | `not-found` |
+| a run that is not there, or has no score | `not-found` |
+| a run on a dataset whose text is hidden (`text: hidden`: a release copies a run's files whole) | `not-public` |
+| a value that is not a finite number (a boolean too), an item twice | `invalid-file` |
+| no `--why`, a file that adds no metric, a name with a colon, slash or space (`--where metric.NAME:VALUE` could not write it) | `bad-argument` |
+
+**A scorer's failure kinds as descriptive 0/1 metrics.** A scorer that tells why an item failed (a collision, a timeout, a stand-still, a
+wrong format) writes one 0/1 column a kind, and `--metric-kind collision=descriptive` at import says each is descriptive:
+
+```bash
+evh import-run … --scores walls.jsonl --metric-kind collision=descriptive --metric-kind stand_still=descriptive
+```
+
+For a run already imported, give the columns to `metrics-add` instead. Either way the kinds sit beside the primary measure, the count
+of items each one hit is its mean, and `--where metric.collision:1` lists the items it hit (below).
+
+**Items filtered by a per-item metric**: `--where metric.NAME:VALUE` (also `LO..HI`, `LO..` and `..HI`, as a number field takes them) in
+`comparison-items`, `comparison-crosstab`, `sheet-show`, `comparison-show` and the inspector's filter chips (the added metrics of the arms
+compared are offered there, as "NAME (added)"). The item fields are one value an item for every arm; a metric is one value for each arm,
+so an item **stays when any arm shown has that value** (`metric.collision:1` keeps the items either arm collided on). An arm's value is its
+mean over its repeats. A metric none of the arms records is refused (`not-found`), naming what they record, and a value that is no number
+is `bad-argument`. Every `--where` given is held at once.
+
 ---
 
 ## 7. Compare, with the noise floor you measured
@@ -1206,7 +1258,7 @@ lists whole (`tests/test_write_order.py` checks the three that matter by stoppin
 evh validate
 ```
 
-Thirty-one checks (V1–V31): schema conformance (datasets, runs, baselines, systems, judge
+Thirty-two checks (V1–V32): schema conformance (datasets, runs, baselines, systems, judge
 scorers, judging sets, verdicts, dataset profiles), every run's `dataset_id` resolves, every run
 identifies its build, materialized copies still match their hashes, no two
 systems reporting byte-identical scores and per-item results (two arms with different outputs
@@ -1219,7 +1271,7 @@ every run that must name one, every item field declared, typed and matching its 
 reference made by promotion (a manifest saying where it came from) with texts matching its checksums, every capture's
 records matching the hashes it recorded, every model record and the systems naming it consistent, and every label set
 matching its hashes and its dataset, every `hypothesis:` in a system sound (V20), and every failure-mode list well formed with every tag set naming its modes and its dataset's items (V21), and every dataset's version the one its lineage gives, its licence
-on the list, its source block in form and its card's keys Croissant RAI's (V22); V24 checks every prompt version against its bytes, V25 reports a look number two questions took, V26 checks every faithfulness record and the systems naming it, and V27 examines every study and V28 names a row that is not a JSON object with an `item_id`. V29 fails a run's `of` (a repeat's, a re-timing's, a pair's) that names a run of another system or dataset, and notes, without failing, an `of` whose run is gone (the repeat is read under `repeats`) and a round that recorded a repeat under `repeats` where it now joins its arm (the round reads what it recorded), and V30 fails a harness-scored run whose reference or label set is gone, named with the file that holds the link (as V6 names a baseline's run and V14 a round's run); a goal `datasets:` entry that names no dataset is a note (a plain id fails from 0.9), and an imported run's reference outside `data/` is a note, and V31 fails a system whose `parent` is no system of the project, is the system itself, or closes a chain of parents on itself. V4
+on the list, its source block in form and its card's keys Croissant RAI's (V22); V24 checks every prompt version against its bytes, V25 reports a look number two questions took, V26 checks every faithfulness record and the systems naming it, and V27 examines every study and V28 names a row that is not a JSON object with an `item_id`. V29 fails a run's `of` (a repeat's, a re-timing's, a pair's) that names a run of another system or dataset, and notes, without failing, an `of` whose run is gone (the repeat is read under `repeats`) and a round that recorded a repeat under `repeats` where it now joins its arm (the round reads what it recorded), and V30 fails a harness-scored run whose reference or label set is gone, named with the file that holds the link (as V6 names a baseline's run and V14 a round's run); a goal `datasets:` entry that names no dataset is a note (a plain id fails from 0.9), and an imported run's reference outside `data/` is a note, and V31 fails a system whose `parent` is no system of the project, is the system itself, or closes a chain of parents on itself, and V32 fails a run's `metrics-added.json` that cannot be read, holds an item the run does not have or a metric the run scores itself, or is on a dataset whose text is hidden. V4
 checks only datasets materialized on this machine, and names each one it could not check (a CI
 job without the sources checks none: materialize first where the copy matters). Every run's outputs are readable: a derived run finds its source's (V23).
 
@@ -1828,6 +1880,20 @@ For `downgraded (no corroboration)` the cell `model_false_dismiss=1, false_dismi
 gate saved a false dismissal); the same group under `model_false_alarm,false_alarm` holds 8 in
 `model_false_alarm=0, false_alarm=1` (a right dismissal turned into a false alarm). The 12 and the 8 are
 different items, so a gate's net effect is read from both.
+
+**The items that flipped between two arms** (RFC-042 F): one metric, two arms, `evh comparison-crosstab --runs PARENT,CHILD
+--crosstab M [--where F:V | metric.NAME:VALUE] [--max-ids N] [--json]`. The table crosses the parent's value of `M` (down) with the
+child's (across), and names the items off the diagonal with each side's **k of n** (`w03 (2 of 3 → 1 of 3)`). A side's value of an item
+is the **majority of its repeats** (more than half of the arm's runs that scored it: `stats.reduce_repeats`, the reduction a goal's
+`primary.reduce: majority` names; a tie is not a majority, it reads 0), so an item flips when its majority does, and 2 of 3 then 1 of 3
+is a flip where 1 of 3 then 1 of 3 is not. The repeats are the arm's runs, those that join the run they repeat included; with one run an
+item's value is that run's, any number. Over repeats the metric must be 0/1 (`bad-argument` otherwise). The rows of a failed call
+(the row's `failed` is 1: the call to the system failed, as `evh run` writes it; an imported run carries the same column) are left out of every value and counted: `6 left out: a failed call (m2_v1 5, m2b_v1 1)`;
+an item whose every call on a side failed has no value there and sits under `none`. The output says how many repeats each side has, and
+`--json` carries them (`crosstab.flips.sides`), with the rows left out and each cell's k of n. `--where metric.NAME` reads each side's mean
+over its repeats, failed calls left out, and keeps an item either side has the value on. The inspector's comparison page, on a 0/1 metric,
+shows this command under "only where they disagree" (`flips` in `comparison-show --json`). `--group` is not taken here, and a metric of
+`_` or text is refused as in the two-metric form.
 
 **Each item's outputs and reference together** (terminal only): `evh comparison-items --runs A,B
 [--disagree] [--where F:V] [--baseline A] [--max-chars N] [--json]`. `evh sheet-show D --runs A,B` carries each run's

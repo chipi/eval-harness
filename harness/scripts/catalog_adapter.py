@@ -619,6 +619,19 @@ class HarnessAdapter:
     def _dirs(self, arm: str) -> list[Path]:
         return self._index().get(arm, [])
 
+    def score_dirs(self, arm: str) -> list[Path]:
+        """The score directories of an arm's runs (its repeats, joined ones included), the rows each run holds."""
+        return list(self._dirs(arm))
+
+    def added_metrics(self, arm: str) -> dict[str, dict]:
+        """{metric: {by, at, why, sha256}} of the metrics added to the arm's runs (`evh metrics-add`, RFC-042 E), the arm's
+        latest run's word first."""
+        out: dict[str, dict] = {}
+        for d in sorted(self._dirs(arm), key=lambda d: model_runs.latest_key(self._record(d)), reverse=True):
+            for k, v in (self._record(d).get("added_metrics") or {}).items():
+                out.setdefault(k, v)
+        return out
+
     @_memo
     def _metrics(self, arm: str) -> dict:
         # Once per arm, for as long as the index it is read from: an inspector answer read every arm's

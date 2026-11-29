@@ -65,7 +65,8 @@ from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.ops import legacy
 
 
-def _rows(path: Path) -> list:
+def read_scores(path: Path) -> list:
+    """The rows of a --scores file: a JSON object with an item_id on each line (`metrics-add` reads the same file)."""
     rows = []
     for n, raw in enumerate(jsonl_lines(_store.read_text(path, encoding="utf-8")), 1):
         if not raw.strip():
@@ -137,7 +138,7 @@ def body(**inputs: Any) -> int:
     dataset = read_json(ds_file)
     known = {it["item_id"] for it in dataset["items"]}
 
-    rows = _rows(args.scores)
+    rows = read_scores(args.scores)
     seen: set[str] = set()
     metrics: set[str] = set()
     for row in rows:

@@ -555,11 +555,30 @@ def build(
 
 
 def by_where(model: dict[str, Any], where: list[str]) -> list[dict[str, Any]]:
-    """The rows whose fields match every `--where FIELD:VALUE` (FIELD:LO..HI); refused for a field the dataset lacks."""
+    """The rows whose fields match every `--where FIELD:VALUE` (FIELD:LO..HI); refused for a field the dataset lacks.
+    `metric.NAME:VALUE` (or LO..HI, LO.., ..HI) keeps the items where ANY arm shown has that value of its per-item metric: a
+    field has one value for every arm, a metric one for each, and "either side" is the reading that keeps what any arm did
+    (a collision on either); refused, naming what they record, for a metric no arm shown records (RFC-042 E)."""
     from evaluation_harness import _fields  # noqa: PLC0415
 
     found: list[dict[str, Any]] = model["rows"]
     for w in where:
+        if (m := _fields.metric_filter(w)) is not None:
+            name, want = m
+            sides = [s[name] for s in model["_series"].values() if name in s]
+            if not sides:
+                have = sorted({k for s in model["_series"].values() for k in s if "/" not in k})
+                die(
+                    f"--where {w}: no arm shown records the per-item metric {name!r} (they record: {', '.join(have) or 'none'})",
+                    "not-found",
+                )
+            try:
+                found = [
+                    r for r in found if any(_fields.metric_matches(s.get(r["item"]), want) for s in sides)
+                ]
+            except ValueError as exc:
+                die(f"--where {w}: {exc}", "bad-argument")
+            continue
         name, _, want = w.partition(":")
         if name not in model["decl"]:
             die(f"--where {w}: no field {name!r} on {model['dataset_id']}", "not-found")

@@ -448,6 +448,11 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ): "whether a run records the metric: a key present, not which way it goes",
     (
         "F1/declared-directions-read",
+        "metrics_add.py",
+        "_own_names",
+    ): "the names a score already records, to refuse adding one again: the keys, not which way they go",
+    (
+        "F1/declared-directions-read",
         "migrations/m0004_runs.py",
         "",
     ): "the score record's keys, which the migration moves",

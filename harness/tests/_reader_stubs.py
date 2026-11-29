@@ -81,12 +81,21 @@ def lineage_changed_typed() -> None:
     systems.lineage = typed
 
 
+def added_metrics_unmarked() -> None:
+    """A reader that shows the metrics `evh metrics-add` put on a run as the run's own, with no mark (the arm page and
+    `arm-show` before RFC-042 E marked them "added"): the adapter says no arm has one."""
+    from evaluation_harness import catalog_adapter  # noqa: PLC0415
+
+    catalog_adapter.HarnessAdapter.added_metrics = lambda self, arm: {}  # type: ignore[method-assign]
+
+
 STUBS: dict[str, Callable[[], None]] = {
     "catalog-direction-by-name": catalog_direction_by_name,
     "runs-keep-other-references": runs_keep_other_references,
     "round-limits-primary-only": round_limits_primary_only,
     "progression-marks-every-arm": progression_marks_every_arm,
     "lineage-changed-typed": lineage_changed_typed,
+    "added-metrics-unmarked": added_metrics_unmarked,
 }
 
 
