@@ -326,7 +326,7 @@ reads `os.environ` itself does not.
 [tutorial 2](../../docs/tutorials/2-hosted-llm.md#1-choose-a-provider).** `evh env-check`
 reports which are set. Judges use the same providers: each judge's `provider:` in the scorer
 decides where its calls go. A judge with its own `key_file` uses that file's key, otherwise it shares the arms'
-credentials (`<VAR>`; `EVAL_JUDGE_<VAR>` is deprecated, removed in 0.9.0), so you can run judges on separate budgets or the same one
+credentials (`<VAR>`; `EVAL_JUDGE_<VAR>` is no longer read, removed in 0.9.0), so you can run judges on separate budgets or the same one
 ([RUNBOOK §12](RUNBOOK.md#12-re-measure-with-a-validated-judge)).
 
 ---

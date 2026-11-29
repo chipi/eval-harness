@@ -16,10 +16,9 @@ from), `key_file` (a file to read it from, below), `temperature` (default 0) and
 `reasoning`, `reasoning_effort` and `provider_routing` in the request body.
 
 KEYS BY ROLE. A judge is a system with its own `key_file` (below): that is how judging runs on its own key, budget
-and spend log. Without one it reads every variable as `EVAL_JUDGE_<NAME>` first and falls back to `<NAME>`, so judging
-can also share the arms' with no setting at all. `EVAL_JUDGE_<NAME>` is deprecated (0.8.3): still read, with one
-warning per process, and removed in 0.9.0. A credential is where a call is billed, not what was measured:
-`api_key_env` and `key_file` are left out of every identity hash (`identity_params`).
+and spend log. Without one it reads `<NAME>`, sharing the arms', with no setting at all. `EVAL_JUDGE_<NAME>` is not
+read (removed in 0.9.0): a judge with no `key_file` is refused while one is set, never moved to the arms' key. A credential is where a call is billed,
+not what was measured: `api_key_env` and `key_file` are left out of every identity hash (`identity_params`).
 
 KEY FILE. A system or a judge may name `key_file`, a dotenv-format file (a path from the project root, or absolute; `~`
 expanded) its credentials come from. For a call by that system the provider's key is read from that file and from
@@ -220,19 +219,25 @@ def warn_key_file_uncovered(params: dict[str, Any], who: str) -> None:
         )
 
 
-#: The first EVAL_JUDGE_ variable a process read: the deprecation is said once per process (a command, a server), not
-#: at each of the many lookups a run makes.
-_JUDGE_ENV_SAID: set[str] = set()
+def removed_judge_vars(params: dict[str, Any], role: str) -> list[str]:
+    """The EVAL_JUDGE_<NAME> variables that are set for a judge that would have read them (no `key_file`): removed in
+    0.9.0, and never a reason to fall back to the arms' key silently, which would change whose key and bill a judge
+    runs on. [] for an arm, a judge with a `key_file`, or an unknown provider."""
+    provider = params.get("provider")
+    if role != "judge" or params.get("key_file") is not None or provider not in SPECS:
+        return []
+    spec = SPECS[provider]
+    names = [str(params.get("api_key_env") or spec.key_env)]
+    if spec.base_env and not params.get("base_url"):
+        names.append(spec.base_env)
+    return [JUDGE_PREFIX + n for n in names if os.environ.get(JUDGE_PREFIX + n)]
 
 
-def _say_judge_env_deprecated(var: str) -> None:
-    if _JUDGE_ENV_SAID:
-        return
-    _JUDGE_ENV_SAID.add(var)
-    print(
-        f"WARNING: {var} is deprecated and is removed in 0.9.0: give a judge its own key with `key_file: PATH` in its "
-        "params (or in the system it names, `system: <id>`); `evh env-check` shows where each judge key comes from.",
-        file=_sys.stderr,
+def removed_judge_var_said(var: str) -> str:
+    """What a judge refused for a set EVAL_JUDGE_<NAME> is told (env-check says the same)."""
+    return (
+        f"{var} is set and is no longer read (removed in 0.9.0): give the judge `key_file: PATH` in its params (or in "
+        f"the system it names, `system: <id>`), or unset {var} to use the arms' {var.removeprefix(JUDGE_PREFIX)}"
     )
 
 
@@ -240,32 +245,24 @@ def _lookup(
     name: str, role: str, key_file: KeyFile | None = None, *, is_key: bool = False
 ) -> tuple[str, str | None, str]:
     """(the variable read, its value, where it came from). A system's key file first (its explicit choice), then the
-    shell, then the project's .env (which `_common.load_dotenv` loads under the shell's); a judge reads
-    EVAL_JUDGE_<name> before <name> within each. A key (`is_key`) is read from the key file alone when there is one:
-    the shell's and .env's are not a fallback for it."""
+    shell, then the project's .env (which `_common.load_dotenv` loads under the shell's). A key (`is_key`) is read from
+    the key file alone when there is one: the shell's and .env's are not a fallback for it."""
     from evaluation_harness._common import env_origin  # noqa: PLC0415
 
-    names = [JUDGE_PREFIX + name, name] if role == "judge" else [name]
     if key_file:
-        for n in names:
-            if key_file[1].get(n):
-                return n, key_file[1][n], f"key_file {key_file[0]}"
+        if key_file[1].get(name):
+            return name, key_file[1][name], f"key_file {key_file[0]}"
         if is_key:
             return name, None, f"not in key_file {key_file[0]}"
-    for n in names:
-        if os.environ.get(n):
-            if n.startswith(JUDGE_PREFIX):
-                _say_judge_env_deprecated(n)
-                return n, os.environ[n], f"{env_origin(n)}; {JUDGE_PREFIX} is deprecated"
-            return n, os.environ[n], env_origin(n)
+    if os.environ.get(name):
+        return name, os.environ[name], env_origin(name)
     return name, None, "not set"
 
 
 def env(
     name: str, role: str, key_file: KeyFile | None = None, *, is_key: bool = False
 ) -> tuple[str, str | None]:
-    """(the variable read, its value). A judge reads EVAL_JUDGE_<name> first; a `key_file` outranks the environment,
-    and for a key (`is_key`) replaces it."""
+    """(the variable read, its value). A `key_file` outranks the environment, and for a key (`is_key`) replaces it."""
     var, value, _origin = _lookup(name, role, key_file, is_key=is_key)
     return var, value
 
@@ -307,11 +304,6 @@ def not_in_key_file(params: dict[str, Any], var: str, origin: str) -> str:
     ):
         return ""
     return f"({kf[0]}: {var} is not in the file)"
-
-
-def _either(name: str, role: str) -> str:
-    """How a missing variable is named to this role: a judge may set either."""
-    return f"{JUDGE_PREFIX}{name} or {name}" if role == "judge" else name
 
 
 #: Ollama's port: a server there takes any key, on this machine or another one on the network.
@@ -369,17 +361,19 @@ def problems(params: dict[str, Any], role: str) -> list[str]:
     spec, r = SPECS[provider], route(params, role)
     if why := key_file_problem(params):
         return [*out, f"provider {provider}: {why}"]  # a key the file would have held is not "not set"
+    if gone := removed_judge_vars(params, role):
+        return [*out, *(f"provider {provider}: {removed_judge_var_said(v)}" for v in gone)]
     if not r.key:
         named = str(params.get("api_key_env") or spec.key_env)
         kf = key_file_of(params)
         out.append(
             f"provider {provider}: {_not_in_file(kf[0], named)}"
             if kf
-            else f"provider {provider}: {_either(named, role)} is not set"
+            else f"provider {provider}: {named} is not set"
         )
     if spec.base_required and not (r.base_url or "").startswith("http"):
         out.append(
-            f"provider {provider}: {_either(spec.base_env or 'base_url', role)} is not set to the "
+            f"provider {provider}: {spec.base_env or 'base_url'} is not set to the "
             "proxy's address (e.g. http://127.0.0.1:4001)"
         )
     if spec.shape == "anthropic":
@@ -567,9 +561,9 @@ def complete(prompt: str, params: dict[str, Any], *, role: str, max_tokens: int)
     if found:
         from evaluation_harness._common import die  # noqa: PLC0415
 
+        tail = "" if removed_judge_vars(params, role) else " Set it in the project's .env or the environment;"
         die(
-            "; ".join(found) + ". Set it in the project's .env or the environment; `evh env-check` "
-            "shows what each role reads.",
+            "; ".join(found) + f".{tail} `evh env-check` shows what each role reads.",
             "not-configured",
         )
     params = {**params, "max_tokens": params.get("max_tokens", max_tokens)}
@@ -583,13 +577,19 @@ def complete(prompt: str, params: dict[str, Any], *, role: str, max_tokens: int)
         done = _SHAPES[SPECS[params["provider"]].shape](prompt, params, r)
     except Exception as exc:
         if getattr(exc, "status_code", None) in (401, 403):
-            _refused_key(r, exc)
+            _refused_key(r, exc, str(params.get("model") or ""))
         raise
     _spend.net(done.cost_usd)
     return done
 
 
-def _refused_key(r: Route, exc: Exception) -> NoReturn:
+#: A 403 whose words are about the model, not the key: a gateway key that may use other models (the 0.9.0 scenario's
+#: LiteLLM said "key not allowed to access model"). The key is valid; calling it wrong sends the person to the wrong place.
+_MODEL_REFUSED = re.compile(r"model", re.IGNORECASE)
+_NOT_ALLOWED = re.compile(r"not allowed|not permitted|no access|cannot access|permission", re.IGNORECASE)
+
+
+def _refused_key(r: Route, exc: Exception, model: str = "") -> NoReturn:
     """A 401 or a 403 is the key, not the item: every call would fail the same way, so the run stops here (a failed
     item was recorded, the run went on and exited 0), naming the variable that held the key. The server's own words are kept,
     without the key: a server may echo it back, and what is printed or recorded must never hold it."""
@@ -598,6 +598,13 @@ def _refused_key(r: Route, exc: Exception) -> NoReturn:
     said = str(exc)
     if r.key:
         said = said.replace(r.key, "(the key)")
+    if getattr(exc, "status_code", None) == 403 and _MODEL_REFUSED.search(said) and _NOT_ALLOWED.search(said):
+        die(
+            f"provider {r.provider} refused the call with a 403: the key in {r.key_var} may not use model "
+            f"{model or '(none named)'}. Set the system's model: to one the key may use, or have this one added to the "
+            f"key. The server said: {said[:300]}",
+            "not-configured",
+        )
     die(
         f"provider {r.provider} refused the key with a {getattr(exc, 'status_code', '')}: {r.key_var} is set, and not accepted "
         f"(wrong, revoked, not permitted, or for another account). The server said: {said[:300]}",

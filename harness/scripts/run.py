@@ -305,12 +305,27 @@ def _unreachable(res: Any) -> str | None:
     return None
 
 
+def _first_sentence(text: str, most: int = 160) -> str:
+    """The reason's first sentence for the STOPPED line, cut at a word with "…" past `most` characters: the full message
+    follows it, and a cut inside a word ("for another acc") read as a broken message (the 0.9.0 scenario)."""
+    text = " ".join(text.split())
+    end = text.find(". ")
+    first = text[: end + 1] if end >= 0 else text
+    if len(first) > most:
+        first = first[: first.rfind(" ", 0, most)].rstrip(",;:(") + "…"
+    return first if first.endswith((".", "!", "?", "…")) else first + "."
+
+
 def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException) -> None:
     """What a run that stopped mid-pass left, and the two ways on: resume it, or delete it.
     A crash used to end in the adapter's traceback alone, the run directory stayed with no
     metrics.json, and the next `validate` failed V7 with nothing having said why."""
     done = _outputs.count(run_dir)
-    what = "interrupted" if isinstance(exc, KeyboardInterrupt) else f"{type(exc).__name__}: {str(exc)[:160]}"
+    what = (
+        "interrupted"
+        if isinstance(exc, KeyboardInterrupt)
+        else f"{type(exc).__name__}: {_first_sentence(str(exc))}"
+    )
     print(
         f"\nSTOPPED: run {run_dir.name} stopped after {done} of {n_items} item(s) ({what}).\n"
         f"  Its outputs so far are in {run_dir}.\n"

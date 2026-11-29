@@ -292,8 +292,9 @@ try:
     check("env-check: a judge's own key_file, inline or through the system it names, is reported as a system's is",
           "judge-kf-v1/inline_j" in section and "key_file keys/a.env" in section
           and "judge-kf-v1/system_j" in section and "not in key_file keys/lacks.env" in section, section[-800:])  # fmt: skip
-    check("env-check: the deprecated EVAL_JUDGE_ variable is named as such, and its value not said",
-          "deprecated" in out and KEY_B not in out, out[-1500:])  # fmt: skip
+    check("env-check: a set EVAL_JUDGE_ variable is said to be no longer read, with the way on, and its value not said",
+          "EVAL_JUDGE_OPENAI_API_KEY" in out and "no longer read" in out and "key_file: PATH" in out
+          and "deprecated" not in out and KEY_B not in out, out[-1500:])  # fmt: skip
 
     # ── a LiteLLM system: the file also names its base URL ───────────────────
     (proj / "keys" / "proxy.env").write_text(
