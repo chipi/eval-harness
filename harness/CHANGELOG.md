@@ -26,6 +26,7 @@ What a lab training a learned controller needs out of the box ([RFC-042](https:/
 - **New, what served a run:** `served: {models, providers}` in its record; a declared build (`--build-ref`, `EVAL_BUILD_REF`) is compared too.
 - **Changed, comparisons:** a moved project commit is no instrument difference in `run-compare`; the arm's model is no condition that differs; V20 knows any goal's measure before a first run.
 - **Fixed, a provider's 403** that says the key may not use the model names it and says to set the system's `model:`; the STOPPED line quotes the error's first sentence, cut at a word.
+- **Fixed, `evh catalog-serve` read the arms and charts from a second copy of itself** that a change never refreshed: after an inspector read, the Workbench's and the API's arms and charts stayed as the data was then, until a restart.
 - **Changed, the dry run** leads with the typical cost when a run gives one, and says why the bound is high.
 
 Every change, by area: [docs/releases/0.9.0.md](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md)

@@ -2778,15 +2778,16 @@ try:
                 and page.locator("[data-chart=trend]").count() == 0,
                 (cmds, page.locator("main details.cmd pre").text_content()),
             )
-            nothing = page.evaluate(
+            drawn = page.evaluate(
                 "() => fetch('/api/v1/charts/progression?goal=rail_b&optional=1', {credentials: 'same-origin'})"
                 ".then((r) => r.text())"
             )
             check(
-                "rail_b's round has no scored arm: the chart says there is nothing to draw, and the screen leaves it out quietly",
-                "nothing to draw" in nothing and page.locator("[data-chart=progression] svg").count() == 0,
+                "rail_b's round has two arms scored on rv1's reference: the chart is drawn, by the page and by the same question asked again",
+                json.loads(drawn).get("result") is not None
+                and page.locator("[data-chart=progression] svg").count() == 1,
                 (
-                    nothing[:300],
+                    drawn[:300],
                     page.evaluate(
                         "() => [location.hash, ...[...document.querySelectorAll('[data-chart]')].map("
                         "(e) => e.dataset.chart + ': ' + e.outerHTML.slice(0, 300))]"

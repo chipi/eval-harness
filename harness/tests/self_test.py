@@ -1410,6 +1410,10 @@ def test_example_scorer_suites_pass() -> None:
             "the catalog never goes stale: each page rendered when asked for, a write on the next read, no rebuild job",
         ),
         (
+            "test_serve_one_adapter.py",
+            "a real catalog-serve reads one adapter: a change by another process, after an inspector read, is in the arms and the charts",
+        ),
+        (
             "test_catalog_warm.py",
             "the slowest pages rendered ahead after a change: a reader waits for at most the one render under way",
         ),
