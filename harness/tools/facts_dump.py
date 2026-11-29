@@ -744,12 +744,20 @@ def cli_collect(evh: str, project: str | None, jobs: int) -> Collected:
 # ── agreement ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def same(kind: str, a: Any, b: Any) -> bool:
     """Whether two readers' answers to one fact are the same: numbers within the formatting of a printed value, a
-    direction `not-lower` (a reader that only says whether lower) for any word but lower."""
+    direction `not-lower` (a reader that only says whether lower) for any word but lower, out reasons whatever re-score
+    suffix a page leaves off its arms' labels."""
     if kind in ("value",) and isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return math.isclose(a, b, rel_tol=1e-4, abs_tol=1e-6)
     if kind == "direction" and "not-lower" in (a, b):
         return "lower" not in (a, b) and not (a == b == "lower")
+    if kind == "out" and isinstance(a, list) and isinstance(b, list):
+        # A page names the re-score most of a group's arms are read through once, and its arms without it, in the
+        # reasons too (catalog_build.shown_labels); the arm the reason names is the same one.
+        return sorted(_RESCORED.sub("", w) for w in a) == sorted(_RESCORED.sub("", w) for w in b)
     return bool(a == b)
+
+
+_RESCORED = re.compile(r" · rescored [0-9a-f]{8}")
 
 
 def disagreements(by_reader: dict[str, dict[tuple[str, tuple[str, ...]], Any]]) -> list[dict[str, Any]]:

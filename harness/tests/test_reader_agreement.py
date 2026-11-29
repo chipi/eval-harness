@@ -1094,6 +1094,20 @@ def runs_list_states_no_value() -> None:
         any(f[0] == "runs" for f in got) and not any(f[0] == "value" for f in got),
         [f for f in got if f[0] == "value"],
     )
+    # The goal page names the re-score most of a group's arms are read through once, and its arms without it (in the
+    # out reasons too): the triage goal's baseline "x · rescored 5f2c057c" reads "x" there, the same arm.
+    full = [
+        "false_alarm worse than the baseline b_v1 · rescored 5f2c057c (paired test against the promoted baseline, p 0.03)"
+    ]
+    page = ["false_alarm worse than the baseline b_v1 (paired test against the promoted baseline, p 0.03)"]
+    check(
+        "facts_dump: an out reason that names its baseline without the shared re-score is the same",
+        FD.same("out", full, page),
+    )
+    check(
+        "facts_dump: an out reason with another p is not the same",
+        not FD.same("out", full, [page[0].replace("0.03", "0.04")]),
+    )
 
 
 def thin(facts: dict[str, FactMap]) -> int:
