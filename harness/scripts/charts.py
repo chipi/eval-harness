@@ -236,7 +236,7 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
                 "p": None,
                 "verdict": "out on " + ", ".join(lim),
             }
-            ruled_out.append(f"{a['label']}: {'; '.join(lim.values())}")
+            ruled_out.append(f"{a['label']}: {_unscored('; '.join(lim.values()), grp['scorer'])}")
         elif vs.get("delta") is None:
             # A retired arm is outside the family the decision tests (it is shown, never recommended: ADR-0006), so it
             # has no interval against the leader: said, not dropped.
@@ -1064,7 +1064,8 @@ def progression(
     metric = measure or prim.get("measure") or ""
     if not metric:
         raise Problem(f"goal {goal} has no primary measure: name one with --measure", "bad-argument")
-    want = {a.strip() for a in (arms or "").split(",") if a.strip()}
+    # `--arms all` is every system, drawn or not; no value is the default drawing (see `left_out` below).
+    want = {a.strip() for a in (arms or "").split(",") if a.strip()} - {"all"}
     every = _rounds.load_rounds(goal, data)
     shown = [r for r in every if not dataset or r.get("dataset_id") == dataset]
     if not shown:
@@ -1078,6 +1079,7 @@ def progression(
     seen_scores: list[float] = []
     baseline: list[dict] = []
     guards: dict[str, dict] = {}
+    decisive: set[str] = set()  # each round's leader and baseline: the systems the decisions are about
 
     def row(panel: str, meas: str, rnd: dict, arm: str, kind: str, value, **more) -> dict:
         r = {
@@ -1110,6 +1112,7 @@ def progression(
         view = model_rounds.round_view(A, rnd)
         vs = next((x for x in ev["against"] if x["label"] == _VS_BASELINE), None)
         marked = ev.get("leader") if vs and metric == (ev.get("metric") or "") else None
+        decisive |= {x.rsplit("/", 1)[-1] for x in (ev.get("leader"), ev.get("baseline_arm")) if x}
         for a in model_rounds.arms(rnd):
             if want and a["system"] not in want:
                 continue
@@ -1214,6 +1217,24 @@ def progression(
         + (f"A round on another dataset ({', '.join(sets)}) stands apart: a dotted rule, never a joined line. " if len(sets) > 1 else "")
         + ("Below, each guard: its limit dotted, an arm that breaks it crossed, as the round's evidence rules it." if guards else "")
     ).strip()  # fmt: skip
+    flags = "".join(
+        f" --{k} {v}" for k, v in (("dataset", dataset), ("measure", measure), ("arms", arms)) if v
+    )
+    drawn = list(dict.fromkeys([s for x in [quality, *(p["series"] for p in guards.values())] for s in x]))
+    cut = 0
+    if not arms and len(drawn) > cc.SLOTS and decisive & set(drawn):
+        # More systems than the palette has colours is a drawing of nothing: the decisions' own are drawn, the rest named.
+        keep = decisive & set(drawn)
+        cut = len(drawn) - len(keep)
+        quality = {k: v for k, v in quality.items() if k in keep}
+        for p in guards.values():
+            p["series"] = {k: v for k, v in p["series"].items() if k in keep}
+        caption += (
+            f" {cut} other system{'s' if cut != 1 else ''} left out of the drawing (each round's leader and baseline "
+            f"are drawn; the table holds every row); all of them: evh chart progression --goal {goal}"
+            + "".join(f" --{k} {v}" for k, v in (("dataset", dataset), ("measure", measure)) if v)
+            + " --arms all."
+        )
     panels = [
         {
             "panel": "quality", "kind": "primary", "series": quality, "baseline": baseline, "limit": [], "bounds": bounds,
@@ -1250,9 +1271,6 @@ def progression(
         "selection_only",
         "status",
     ]
-    flags = "".join(
-        f" --{k} {v}" for k, v in (("dataset", dataset), ("measure", measure), ("arms", arms)) if v
-    )
     return _out(
         "progression", f"{goal}: its rounds", caption, cols, rows, svg,
         command=f"evh chart progression --goal {goal}{flags}",

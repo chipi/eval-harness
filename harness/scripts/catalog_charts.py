@@ -1086,19 +1086,40 @@ def progression(rounds: list[dict], panels: list[dict], label: str, caption: str
     index = {r["id"]: i for i, r in enumerate(rounds)}
     many_sets = len({r["dataset"] for r in rounds}) > 1
     left, right = 72, 96
-    w = max(NARROW, left + right + 20 + 84 * n)
-    span = w - left - right - 40
+    base_w = max(NARROW, left + right + 20 + 84 * n)
+    room = max(6, int((base_w - left - right - 40) / max(n - 1, 1) / LABEL_W) - 1)
+    labels = [
+        [
+            r["id"],
+            *(wrap_id(r["dataset"], room, 2) if many_sets else []),
+            *(["selection only"] if r["selection"] else []),
+        ]
+        for r in rounds
+    ]
 
-    def x_of(i: int) -> float:
-        return left + 20 + (span / 2 if n == 1 else span * i / (n - 1))
+    def half(i: int) -> float:
+        return max(len(t) for t in labels[i]) * LABEL_W / 2
 
+    # The first and last round's label is centred on its round: the first must clear the y axis (whose tick labels sit
+    # left of it) and the last the drawing's edge, so a long dataset name moves the round in, and the drawing grows by it.
     names = [s for p in panels for s in p["series"]]
     order = list(dict.fromkeys(names))
     # Each system sits a few pixels beside the others in its round, in one order in every round, so arms with the same
-    # value stay apart.
-    shift = {name: (k - (len(order) - 1) / 2) * 9 for k, name in enumerate(order)}
+    # value stay apart: 9 apart, the step shrinking so that all of a round stay within 60% of the round's spacing.
+    slot = (base_w - left - right - 40) / max(n - 1, 1)
+    step = min(9.0, 0.6 * slot / max(len(order) - 1, 1))
+    shift = {name: (k - (len(order) - 1) / 2) * step for k, name in enumerate(order)}
+    reach = step * (len(order) - 1) / 2 + 14  # the outermost point, and the cross or triangle beside it
+    pad_l = max(20, half(0) + 2, reach if n > 1 else 0)
+    pad_r = max(20, half(n - 1) + 4 - right, reach if n > 1 else 0)
+    w = base_w + (pad_l - 20) + (pad_r - 20)
+    span = w - left - right - pad_l - pad_r
+
+    def x_of(i: int) -> float:
+        return left + pad_l + (span / 2 if n == 1 else span * i / (n - 1))
+
     body: list[str] = []
-    top = 20 if note else 4
+    top = 20 if note else 8  # the first title's baseline sits at top + 8: room above it for the text's height
     if note:
         body.append(f'<text x="{left}" y="14" class="tick t-ink">{_e(note)}</text>')
     y = top
@@ -1209,17 +1230,12 @@ def progression(rounds: list[dict], panels: list[dict], label: str, caption: str
                     )
         y += h + 22
     for i, r in enumerate(rounds):
-        room = max(6, int(span / max(n - 1, 1) / LABEL_W) - 1)
-        lines = [
-            r["id"],
-            *(wrap_id(r["dataset"], room, 2) if many_sets else []),
-            *(["selection only"] if r["selection"] else []),
-        ]
         body.append(
             f'<text x="{x_of(i):.1f}" y="{y - 4}" text-anchor="middle" class="tick"><title>{_e(r["id"])} on {_e(r["dataset"])}'
             f"{' (selection only)' if r['selection'] else ''}</title>"
             + "".join(
-                f'<tspan x="{x_of(i):.1f}" y="{y - 4 + 13 * k}">{_e(t)}</tspan>' for k, t in enumerate(lines)
+                f'<tspan x="{x_of(i):.1f}" y="{y - 4 + 13 * k}">{_e(t)}</tspan>'
+                for k, t in enumerate(labels[i])
             )
             + "</text>"
         )

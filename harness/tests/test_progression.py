@@ -407,6 +407,200 @@ try:
             [svg.count("▲"), svg.count("▼")],
         )
 
+    @part
+    def drawing_text_has_room():
+        from evaluation_harness import catalog_charts as cc  # noqa: PLC0415
+
+        def pt(rnd, y):
+            return {"round": rnd, "y": y, "lo": y - 0.1, "hi": y + 0.1, "mark": None, "arm": f"runs/d/a_{rnd}",
+                    "retired": False, "out": None}  # fmt: skip
+
+        long = "orrery_triage_v1_labelled_with_a_long_name"
+        rounds = [
+            {"id": "r1", "dataset": long, "selection": False},
+            {"id": "r2", "dataset": "other_set", "selection": False},
+            {"id": "r3", "dataset": long, "selection": False},
+        ]
+        svg = cc.progression(
+            rounds,
+            [{"panel": "quality", "kind": "primary", "title": "f1 (higher is better)", "baseline": [], "limit": [],
+              "series": {"a": [pt(r["id"], 0.3 + 0.1 * i) for i, r in enumerate(rounds)]}}],
+            "x",
+        )  # fmt: skip
+        axis = min(float(m) for m in re.findall(r'<line x1="([\d.]+)" x2="\1"', svg))
+        width = float(re.search(r'viewBox="0 0 ([\d.]+)', svg).group(1))
+        cut = []
+        label = (
+            r'<text x="[\d.]+" y="[\d.]+" text-anchor="(\w+)" class="tick"><title>[^<]*</title>'
+            r"((?:<tspan[^>]*>[^<]*</tspan>)+)</text>"
+        )
+        for m in re.finditer(label, svg):
+            for tx, t in re.findall(r'<tspan x="([\d.]+)"[^>]*>([^<]*)</tspan>', m.group(2)):
+                half, x = len(t) * cc.LABEL_W / 2, float(tx)
+                left = {"middle": x - half, "start": x, "end": x - 2 * half}[m.group(1)]
+                if left < axis or left + 2 * half > width:
+                    cut.append((t, round(left), round(left + 2 * half), axis, width))
+        check(
+            "a round's label (a long dataset name under the first) stays between the y axis, whose ticks sit left of it, "
+            "and the drawing's edge",
+            not cut and "orrery_" in svg,
+            cut[:3],
+        )
+        one = cc.progression(
+            [{**r, "dataset": "d"} for r in rounds],
+            [{"panel": "quality", "kind": "primary", "title": "f1 (higher is better)", "baseline": [], "limit": [],
+              "series": {"a": [pt(r["id"], 0.3 + 0.1 * i) for i, r in enumerate(rounds)]}}],
+            "x",
+        )  # fmt: skip
+        first = min(float(y) for y in re.findall(r'<text x="[\d.]+" y="([\d.]+)"', one))
+        check(
+            "the first text of a drawing with no note has room above it for its height (its baseline is no higher than 14)",
+            first >= 14,
+            first,
+        )
+
+    @part
+    def limit_reasons_name_no_scorer():
+        from evaluation_harness import charts  # noqa: PLC0415
+
+        scorer = "5f2c057c"
+        reason = f"false_alarm worse than the baseline base_v1 · rescored {scorer} (paired test, p 0.01)"
+
+        def arm(name, **more):
+            return {"arm": name, "label": name, "leader": False, "mean": 0.5, "vs_leader": {},
+                    "flags": [], "axes": {}, **more}  # fmt: skip
+
+        grp = {
+            "dataset": "d", "measure": "m", "scored_against": "gold", "direction": "higher", "scorer": scorer,
+            "arms": [
+                arm("lead_v1", leader=True, mean=0.9),
+                arm("out_v1", flags=[reason], axes={"false_alarm": {"within": False}}),
+                arm("ok_v1", vs_leader={"delta": -0.1, "ci": [-0.2, 0.0], "p": 0.2, "verdict": "not significant"}),
+            ],
+        }  # fmt: skip
+        was = charts._group
+        charts._group = lambda goal, dataset: grp
+        try:
+            c = charts.intervals("g")
+        finally:
+            charts._group = was
+        check(
+            "chart intervals: an arm out on a limit is said as the page says arms, the scorer named once and never "
+            "after the baseline",
+            "false_alarm worse than the baseline base_v1" in c["caption"]
+            and f"rescored {scorer}" not in c["caption"]
+            and f"by scorer {scorer}" in c["caption"],
+            c["caption"][-300:],
+        )
+
+    @part
+    def points_stay_inside_their_slot():
+        from evaluation_harness import catalog_charts as cc  # noqa: PLC0415
+
+        rounds = [{"id": f"r{i}", "dataset": "d", "selection": False} for i in (1, 2, 3)]
+        names = [f"s{k}" for k in range(30)]
+        series = {
+            s: [{"round": r["id"], "y": 0.4 + 0.01 * k, "lo": None, "hi": None, "mark": None, "arm": f"runs/d/{s}",
+                 "retired": False, "out": "over" if k == 29 else None} for r in rounds]
+            for k, s in enumerate(names)
+        }  # fmt: skip
+        svg = cc.progression(
+            rounds, [{"panel": "quality", "kind": "primary", "title": "m", "baseline": [], "limit": [], "series": series}], "x"
+        )  # fmt: skip
+        axis = min(float(m) for m in re.findall(r'<line x1="([\d.]+)" x2="\1"', svg))
+        edge = float(
+            re.search(
+                r'<line x1="[\d.]+" x2="([\d.]+)" y1="[\d.]+" y2="[\d.]+" stroke="var\(--muted\)"/>', svg
+            ).group(1)
+        )
+        by_round: dict[str, list[float]] = {}
+        for rid, cx in re.findall(r'data-round="(r\d)"[^>]* cx="([\d.]+)"', svg):
+            by_round.setdefault(rid, []).append(float(cx))
+        centre = {k: (max(v) + min(v)) / 2 for k, v in by_round.items()}
+        spacing = centre["r2"] - centre["r1"]
+        spread = max(max(v) - min(v) for v in by_round.values())
+        allx = [x for v in by_round.values() for x in v]
+        check(
+            "30 systems in 3 rounds: each round's points spread at most 60% of the round spacing, all inside the plot",
+            len(allx) == 90 and spread <= 0.6 * spacing + 1 and min(allx) > axis and max(allx) < edge,
+            {"spread": spread, "spacing": spacing, "x": (min(allx), max(allx)), "plot": (axis, edge)},
+        )
+
+    @part
+    def many_systems_draw_the_decisive_ones():
+        many = "g_many"
+        fillers = [f"fill_{k:02d}_v1" for k in range(10)]
+        b.put(f"goals/{many}.yaml", goal_text(many, ((EV, "primary"),)))
+        for name in fillers:
+            b.put(
+                f"systems/{name}.yaml",
+                f"system_id: {name}\nparams:\n  provider: echo\n  sentences: {len(name) % 4}\n",
+            )
+        for name in (*fillers, "arm_s0_v1", "arm_y_v1"):
+            b.must(
+                "run",
+                "--system",
+                name,
+                "--dataset",
+                EV,
+                "--goal",
+                many,
+                "--run-id",
+                f"{name}_many_20261130T100000Z",
+            )
+        b.must(
+            "run-promote", "--run", "arm_s0_v1_many_20261130T100000Z", "--goal", many, "--reason", "The rules are the baseline of this fixture.",
+            "--allow-dirty", "--by", "ana",
+        )  # fmt: skip
+        b.must(
+            "round-open", "--goal", many, "--dataset", EV, "--hypothesis", "many systems",
+            "--keep", ",".join((*fillers, "arm_s0_v1", "arm_y_v1")),
+        )  # fmt: skip
+        b.must("round-close", "--goal", many, "--round", "r1", "--conclusion", "Closed with nothing promoted")
+        ev = result(evh("round-evidence", many, "r1", "--json"))
+
+        def drawn(c):
+            return {
+                m.rsplit("/", 1)[-1] for m in re.findall(r'data-point="1"[^>]*data-arm="([^"]*)"', c["svg"])
+            }
+
+        c = result(evh("chart", "progression", "--goal", many, "--json"))
+        base = {r["arm"].rsplit("/", 1)[-1] for r in c["rows"] if r["kind"] == "baseline"}
+        decisive = {ev["leader"].rsplit("/", 1)[-1]} | base
+        every = result(evh("chart", "progression", "--goal", many, "--arms", "all", "--json"))
+        check(
+            "more systems than the palette has colours: the drawing holds each round's leader and baseline only",
+            drawn(c) == decisive and len(decisive) <= 2,
+            {"drawn": sorted(drawn(c)), "decisive": sorted(decisive)},
+        )
+        check(
+            "the caption counts the systems left out and names the command that draws them all",
+            f"{12 - len(decisive)} other systems left out" in c["caption"]
+            and f"evh chart progression --goal {many} --arms all" in c["caption"],
+            c["caption"][-260:],
+        )
+        arm_systems = {r["arm"].rsplit("/", 1)[-1] for r in c["rows"] if r["kind"] == "arm"}
+        check(
+            "the table keeps every system's row, drawn or not",
+            len(arm_systems) == 12 and c["rows"] == every["rows"],
+            len(arm_systems),
+        )
+        check(
+            "--arms all draws all of them, and says nothing is left out",
+            len(drawn(every)) == 12 and "left out of the drawing" not in every["caption"],
+            len(drawn(every)),
+        )
+        picked = result(
+            evh("chart", "progression", "--goal", many, "--arms", f"{fillers[0]},{fillers[1]}", "--json")
+        )
+        check(
+            "--arms names the systems to draw: all of them, and no cut",
+            drawn(picked) == set(fillers[:2]) and "left out of the drawing" not in picked["caption"],
+            sorted(drawn(picked)),
+        )
+        text = evh("chart", "progression", "--goal", many).stdout
+        check("the CLI's text keeps every row", all(f in text for f in fillers), text[:200])
+
     # -- the goal page -------------------------------------------------------------------------------------------------
     @part
     def goal_page():
