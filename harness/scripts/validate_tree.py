@@ -80,6 +80,9 @@ Each check exists because its absence let a real defect through somewhere:
                      no dataset (a plain id, or prose, a pattern or a range) is a note, FAIL from 0.9 for a plain id;
                      an imported run's reference that is not under data/ is a note
 
+  V31 lineage        a system whose `parent` names a system that does not exist, is the system itself, or
+                     closes a chain of parents on itself (RFC-042 D)
+
 Exit 6 on any failure, so it can gate (RUNBOOK's exit codes).
 
     evh validate
@@ -1820,6 +1823,37 @@ def v20_hypotheses() -> None:
     check(f"V20 hypotheses — {found} system(s) with one, every one sound", not bad, f"{len(bad)} problem(s)")
 
 
+def v31_lineage() -> None:
+    """V31: every system's `parent` (RFC-042 D) is another system of the project, and no chain of parents closes on itself. A
+    cycle is named once, with its chain. The same reading refuses these at `system-new` and `system-set`; a file written by
+    hand reaches here."""
+    from evaluation_harness import _hypothesis, _lineage  # noqa: PLC0415
+
+    files = _hypothesis.system_ids()
+    block = _lineage.parents()
+    if not block:
+        print("  --   V31 lineage (no system names a parent)")
+        return
+    bad, cycles = [], set()
+    for sid, b in sorted(block.items()):
+        for p in _lineage.problems(
+            sid, {"parent": b}, set(files), {k: v for k, v in block.items() if k != sid}
+        ):
+            if "a cycle" in p:
+                key = frozenset(p.split(", ", 1)[1].split(" -> "))
+                if key in cycles:
+                    continue
+                cycles.add(key)
+            bad.append(f"{files[sid].name}: {p}")
+    for x in bad[:10]:
+        print(f"       {x}")
+    check(
+        f"V31 lineage — {len(block)} system(s) with a parent, every parent a system, no cycle",
+        not bad,
+        f"{len(bad)} problem(s)",
+    )
+
+
 def v21_failure_modes() -> None:
     """V21: the failure-mode lists are well formed, and every tag set names its dataset's items and its list's modes
     (PLAN_0.8.0 D1). A tag set is never edited, so a mode removed from its list later shows here."""
@@ -2539,6 +2573,7 @@ def body() -> int:
         v28_rows_in_format_7,
         v29_repeats_and_the_arms_that_read_them,
         v30_recorded_links,
+        v31_lineage,
         note_uncommitted_runs,
         note_round_scorers,
     ):

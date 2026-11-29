@@ -15,10 +15,17 @@ _UNSET = {"type": "array", "items": {"type": "string"}, "description": "fields t
 _S = "evaluation_harness.ops.systems"
 
 OPS = (
-    Op("system-list", "read", "every system: its adapter, the model it runs and where its file is", "GET", "/systems",
+    Op("system-list", "read", "every system: its adapter, the model it runs, its parent and where its file is", "GET", "/systems",
        f"{_S}:list_systems", f"{_S}:say_list"),
-    Op("system-show", "read", "one system: its settings and the model it runs", "GET", "/systems/{system}",
-       f"{_S}:show_system", f"{_S}:say_system"),
+    Op("system-show", "read", "one system: its settings and the model it runs, and its parent with what changed from it", "GET",
+       "/systems/{system}", f"{_S}:show_system", f"{_S}:say_system", inputs={
+           "dataset": {"type": "string", "description": "read what changed from the parent between the latest runs on this dataset (default: every dataset both ran on)"},
+       }),
+    Op("lineage", "read", "the systems made from one another on a dataset: each step's paired difference from its parent (pair-test, one pair each), what changed, and the statement (RFC-042 D)",
+       "GET", "/lineage", f"{_S}:lineage", f"{_S}:say_lineage", required=("dataset",), inputs={
+           "dataset": {"type": "string", "description": "the dataset the steps are tested on"},
+           "measure": {"type": "string", "description": "the measure each step tests (default: the one that decides on the dataset, as pair-test reads it)"},
+       }),
     Op("system-new", "edit", "make a system (data/systems/<id>.yaml), checked against its schema", "POST",
        "/systems/{system}", f"{_S}:new_system", f"{_S}:say_saved", inputs={"set": _SET}, required=("set",)),
     Op("system-set", "edit", "change a system's settings, checked; its comments kept", "PATCH", "/systems/{system}",
@@ -37,6 +44,7 @@ def list_systems() -> dict[str, Any]:
                 "adapter": s.get("adapter"),
                 "model": s.get("model_record") or (s.get("params") or {}).get("model"),
                 "deployment": s.get("deployment"),
+                "parent": (s.get("parent") or {}).get("system"),
                 "file": where(str(s.get("system_id"))),
             }
             for s in SYSTEM.all()
@@ -44,17 +52,25 @@ def list_systems() -> dict[str, Any]:
     }
 
 
-def show_system(system: str) -> dict[str, Any]:
-    """The system's record and where its file is."""
-    from evaluation_harness import _visibility  # noqa: PLC0415
+def show_system(system: str, dataset: str | None = None) -> dict[str, Any]:
+    """The system's record, where its file is, and its parent with what changed from it (RFC-042 D)."""
+    from evaluation_harness import _lineage, _visibility  # noqa: PLC0415
     from evaluation_harness.model.systems import SYSTEM, where  # noqa: PLC0415
 
     rec = SYSTEM.get(system)
+    lineage = _lineage.of(system, rec, dataset)
     if isinstance(
         rec.get("params"), dict
     ):  # a prompt among the params is shown only where prompts are published
         rec = {**rec, "params": _visibility.without_prompts(rec["params"])}
-    return {"system": system, "record": rec, "file": where(system)}
+    return {"system": system, "record": rec, "file": where(system), "lineage": lineage}
+
+
+def lineage(dataset: str, measure: str | None = None) -> dict[str, Any]:
+    """The systems that have a parent or are one, in reading order, each step tested against its parent on the dataset."""
+    from evaluation_harness import _lineage  # noqa: PLC0415
+
+    return _lineage.steps(dataset, measure)
 
 
 def new_system(system: str, set: dict[str, Any], by: str) -> dict[str, Any]:
@@ -101,4 +117,44 @@ def say_system(r: dict[str, Any]) -> str:
             lines.append(f"  {k:<13} {rec[k]}")
     for k, v in sorted((rec.get("params") or {}).items()):
         lines.append(f"  params.{k} = {v}")
+    lin = r.get("lineage")
+    if lin:
+        from evaluation_harness import _lineage  # noqa: PLC0415
+
+        if not lin["datasets"]:
+            lines.append("  " + _lineage.say_step(lin["parent"], lin["change"], None))
+        for d in lin["datasets"]:
+            lines.append(f"  {d['dataset']}: " + _lineage.say_step(lin["parent"], lin["change"], d))
     return "\n".join(lines)
+
+
+def say_lineage(r: dict[str, Any]) -> str:
+    """lineage's answer as text: the tree, a system a line and its step under it."""
+    from evaluation_harness import _lineage  # noqa: PLC0415
+    from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
+
+    if not r["rows"]:
+        return 'no system has a parent yet: evh system-set <id> --set parent.system=<id> --set parent.change="<one sentence>"'
+    out = [f"lineage on {r['dataset']}, {r['measure']}"]
+    if r.get("selection_only"):
+        out.insert(0, SELECTION_NOTE)
+    for x in r["rows"]:
+        pad = "  " * x["depth"]
+        if x["parent"] is None:
+            out.append(f"{pad}{x['system']}")
+            continue
+        d = x["changed"]
+        if d["changed"] is None:
+            moved = f"changed: not shown, {d['reason']}"
+        else:
+            moved = "changed: " + (", ".join(d["names"]) or "no part of the fingerprint moved")
+            moved += f"; {_lineage.MORE_THAN_ONE}" if d["more_than_one"] else ""
+        out.append(f"{pad}{x['system']}: {x['change']}  ({moved})")
+        t = x["test"]
+        if t is None:
+            out.append(f"{pad}  not tested: {x['why']}")
+        else:
+            out.append(
+                f"{pad}  against {x['parent']}: {t['delta']:+.4f}, p {t['p']:.4g}, {t['verdict']}, {t['n']} items"
+            )
+    return "\n".join(out)

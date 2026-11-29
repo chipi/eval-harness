@@ -207,6 +207,14 @@ result agrees with the stated direction. A hypothesis does not change what was m
 not in the fingerprint. It is a record, not a proof: it shows the prediction was committed before
 the run, not what its author had already read when they wrote it.
 
+A system made from another names it: `parent: {system, change}`, the change in one sentence. The prediction may
+then leave out `against`, the parent being what it is compared with, and `pair-test --a` needs no `--b`. What changed
+is never typed, because a typed "only the prompt" is the claim a result then rests on: it is the parts the two systems'
+latest runs on the dataset differ in, as `run-compare` names them (the deployment, the settings by key, the data, the
+instrument), and a step that moved more than one is flagged "more than one change". `evh lineage` tests each step
+against its parent, one pair at a time, and prints what each change bought. A re-deployment of the same model is a child
+whose change says so; a model has no parent of its own.
+
 ---
 
 ## A goal says what the evaluation is for

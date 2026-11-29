@@ -1,7 +1,7 @@
 """A hypothesis written into an arm's system before its run (ADR-0025).
 
     hypothesis:
-      against: baseline_v1          # the system_id it is compared with
+      against: baseline_v1          # the system_id it is compared with; left out, the system's `parent`
       measure: false_alarm          # one of the arm's metrics
       direction: better             # better | worse | no-worse
       statement: "the shorter prompt lowers false alarms"
@@ -30,8 +30,15 @@ YES, NO, UNDETERMINED = "yes", "no", "not determinable"
 
 
 def of(cfg: dict) -> dict | None:
-    """The system's hypothesis block as written, or None when it has none."""
-    return cfg.get("hypothesis") if isinstance(cfg, dict) else None
+    """The system's hypothesis block, or None when it has none. A block that leaves out `against` is against the
+    system's `parent` (RFC-042 D): every reader of `against` reads it here, so none works the default out itself."""
+    if not isinstance(cfg, dict):
+        return None
+    h = cfg.get("hypothesis")
+    parent = cfg.get("parent")
+    if isinstance(h, dict) and not h.get("against") and isinstance(parent, dict) and parent.get("system"):
+        return {"against": parent["system"], **h}
+    return h
 
 
 def system_ids() -> dict[str, Path]:
@@ -46,8 +53,8 @@ def system_ids() -> dict[str, Path]:
 
 
 def known_metrics(cfg: dict, config_path: Path | None) -> set[str]:
-    """The metrics this arm has: what its adapter declares, what its goal decides on, and what runs of
-    the system recorded. Empty when nothing says (the adapter declares none and the arm never ran)."""
+    """The metrics this arm has: what its adapter declares, what its goal decides on (with no goal, a system's own file:
+    what any goal names), and what runs of the system recorded. Empty when nothing says."""
     from evaluation_harness import _adapter, _common, _runs  # noqa: PLC0415
 
     spec = cfg.get("adapter")
@@ -70,14 +77,18 @@ def known_metrics(cfg: dict, config_path: Path | None) -> set[str]:
     primary = _adapter.primary_metric(path, params)
     if primary:
         names.add(primary)
-    goal = (_common.load_goals().get(cfg.get("goal") or "") or {}).get("success_criteria") or {}
-    if (goal.get("primary") or {}).get("measure"):
-        names.add(goal["primary"]["measure"])
-    names |= {
-        str(a["measure"])
-        for a in (goal.get("axes") or {}).values()
-        if isinstance(a, dict) and a.get("measure")
-    }
+    goals = _common.load_goals()
+    # A run's arm names its goal; a system's own file has none (ADR-0002), so a hypothesis written before the first
+    # run may name a measure of any goal (robotics r3, PLAN_0.9.0 R1).
+    for g in [goals.get(cfg["goal"])] if cfg.get("goal") else list(goals.values()):
+        crit = (g or {}).get("success_criteria") or {}
+        if (crit.get("primary") or {}).get("measure"):
+            names.add(crit["primary"]["measure"])
+        names |= {
+            str(a["measure"])
+            for a in (crit.get("axes") or {}).values()
+            if isinstance(a, dict) and a.get("measure")
+        }
     for _d, m in _runs.runs_on(system_id=cfg.get("system_id")):
         names |= set(m.get("scores") or {})
     names.discard(None)
@@ -100,7 +111,10 @@ def problems(cfg: dict, config_path: Path | None = None, ids: dict | None = None
     for k in REQUIRED:
         v = h.get(k)
         if not isinstance(v, str) or not v.strip():
-            out.append(f"hypothesis.{k}: required, a non-empty string")
+            out.append(
+                f"hypothesis.{k}: required, a non-empty string"
+                + (" (or give the system a parent)" if k == "against" else "")
+            )
     if out:
         return out
     if h["direction"] not in DIRECTIONS:
@@ -171,7 +185,7 @@ def named_before(config_path: Path, hyp: dict, build: dict, before: str) -> dict
     for line in (log or "").splitlines():
         sha, when = line.split("\t")
         doc = yaml.safe_load(_git(Path(top), "show", f"{sha}:{rel}") or "") or {}
-        if isinstance(doc, dict) and doc.get("hypothesis") == hyp:
+        if isinstance(doc, dict) and of(doc) == hyp:
             last = (sha, when)
         else:
             break

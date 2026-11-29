@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from evaluation_harness import _visibility
+from evaluation_harness import _lineage, _visibility
 from evaluation_harness import catalog_arms as ca
 from evaluation_harness import catalog_build as cb
 from evaluation_harness.axes import axis_title, builtin_axes, cell_of, cell_text
@@ -165,6 +165,7 @@ def arm(A, by_ds: dict, arm_id: str) -> dict[str, Any]:
         "last": a["last"],
         "wrote": bool(a.get("wrote")),
         "superseded_by": a.get("superseded_by") or None,
+        "parent": _lineage.for_arm(a["arm"].rsplit("/", 1)[-1], ds),
         "item_word": A.item_word,
         "cost_speed": (
             [{"axis": axis_title(ax), "text": cell_text(ax, c)} for ax, c in cells]

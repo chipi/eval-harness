@@ -816,7 +816,8 @@
         <label class="name" for="cl-id-${esc(src)}">new id</label><input type="text" id="cl-id-${esc(src)}" value="${esc(src)}_2" autocapitalize="off" spellcheck="false">
         <select id="cl-what-${esc(src)}" aria-label="what changes"><option value="prompt">the prompt</option><option value="temperature">the temperature</option><option value="max_tokens">the most tokens</option><option value="model">the model it sends</option></select>
         <input type="text" id="cl-val-${esc(src)}" placeholder="its new value" aria-label="the new value" style="min-width:14rem">
-        <button class="btn primary" type="button" id="cl-go-${esc(src)}" data-send>Make the clone</button>${mark}</div><div id="cl-out-${esc(src)}" data-out></div>`;
+        <button class="btn primary" type="button" id="cl-go-${esc(src)}" data-send>Make the clone</button>${mark}</div>
+        <p class="hint">${qh("systems.parent")} The clone is recorded as made from ${esc(src)}: what changed is read from the two systems' runs, and the lineage of a chain of clones shows what each bought.</p><div id="cl-out-${esc(src)}" data-out></div>`;
       holds(`clone-${src}`, () => `Make system ${v(`cl-id-${src}`) || "…"}`);
       document.getElementById(`cl-go-${src}`).addEventListener("click", async (ev) => {
         const out = document.getElementById(`cl-out-${src}`), by = byOf("sm-by") || (who() ? `person:${who()}` : null);
@@ -836,7 +837,8 @@
             rest.prompts = { [pr.name]: { version: ver.id } };
             forget(`prompt:${pr.name}`);
           } else params[what] = ["temperature", "max_tokens"].includes(what) ? Number(raw) : raw;
-          await send("POST", `/systems/${enc(v(`cl-id-${src}`))}`, { set: { ...rest, params }, by });
+          const change = what === "prompt" ? "the prompt, changed" : `the ${what.replace("_", " ")} set to ${raw}`;
+          await send("POST", `/systems/${enc(v(`cl-id-${src}`))}`, { set: { ...rest, params, parent: { system: src, change } }, by });
           sent(`clone-${src}`); forget("systems"); WB.render(true);
         } catch (e) { out.innerHTML = refusal(e); ev.target.disabled = false; }
       });

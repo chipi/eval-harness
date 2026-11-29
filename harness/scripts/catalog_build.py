@@ -4157,6 +4157,10 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
                 f"the goals read its re-score, {arm_link(a['superseded_by'], a['superseded_by'], '../')}",
             )
         )
+    from evaluation_harness import _lineage  # noqa: PLC0415
+
+    if lin := _lineage.for_arm(a["arm"].rsplit("/", 1)[-1], ds):
+        facts.append(("lineage", e(lin["text"])))
     dl = "".join(f"<dt>{e(k)}</dt><dd>{x}</dd>" for k, x in facts if x)
     # The baseline of the arm's own goal (RFC-027), else the dataset's own.
     base = next(

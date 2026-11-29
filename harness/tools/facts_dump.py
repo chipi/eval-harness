@@ -60,6 +60,8 @@ KINDS = {
     "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
     "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm)",
     "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
+    "parent": "the system a system was made from, none when it has no parent (key: system)",
+    "changed": "the parts that moved between a system's latest run and its parent's on a dataset, as run-compare names them; `not shown` when a side has no run there or the runs cannot be compared (key: dataset, system)",
 }
 #: the reader whose answer the dump keeps for a kind, first to last (the others are only compared)
 PREFERRED = (
@@ -87,6 +89,9 @@ ARGV: dict[str, Callable[..., list[str]]] = {
     "round-list": lambda goal: ["round-list", goal],
     "round-evidence": lambda goal, round: ["round-evidence", goal, round],
     "chart": lambda kind, goal: ["chart", kind, "--goal", goal],
+    "system-list": lambda: ["system-list"],
+    "system-show": lambda system: ["system-show", system],
+    "lineage": lambda dataset: ["lineage", "--dataset", dataset],
     "dataset-items": lambda dataset: ["dataset-items", dataset],
     "migrate": lambda: ["migrate", "--check"],
 }
@@ -260,6 +265,52 @@ def from_arm_show(r: dict[str, Any]) -> list[Fact]:
         out += [("value", (arm, name), m.get("mean")), ("n_items", (arm, name), m.get("n"))]
         out.append(("direction", (ds, name), word(m.get("better"))))
     out.append(("cost_state", (arm,), cost_state((metrics.get("cost_usd") or {}).get("mean"))))
+    if "parent" in r:  # an evh before RFC-042 D says nothing of one
+        system = arm.rsplit("/", 1)[-1]
+        out += parent_facts(system, ds, r["parent"])
+    return out
+
+
+def parent_facts(system: str, dataset: str, step: dict[str, Any] | None) -> list[Fact]:
+    """The `parent` fact of a system and, where it has one, what changed from it on `dataset`: the parts, or `not shown`
+    where the answer names none (a side has no run there, or the runs cannot be compared)."""
+    if not step:
+        return [("parent", (system,), "none")]
+    changed = step.get("changed")
+    return [
+        ("parent", (system,), step["system"] if "system" in step else step["parent"]),
+        ("changed", (dataset, system), changed if isinstance(changed, list) else "not shown"),
+    ]
+
+
+def from_system_list(r: dict[str, Any]) -> list[Fact]:
+    """Facts from `evh system-list`: each system's parent (none for a system with none)."""
+    return [("parent", (s["system"],), s.get("parent") or "none") for s in r.get("systems") or []]
+
+
+def from_system_show(r: dict[str, Any]) -> list[Fact]:
+    """Facts from `evh system-show`: the system's parent, and what changed from it on each dataset both ran on."""
+    lin = r.get("lineage")
+    if not lin:
+        return [("parent", (r["system"],), "none")]
+    return [("parent", (r["system"],), lin["parent"])] + [
+        (
+            "changed",
+            (d["dataset"], r["system"]),
+            d["changed"] if isinstance(d.get("changed"), list) else "not shown",
+        )
+        for d in lin.get("datasets") or []
+    ]
+
+
+def from_lineage(r: dict[str, Any]) -> list[Fact]:
+    """Facts from `evh lineage`: each step's parent and what changed from it on the dataset."""
+    out: list[Fact] = []
+    for x in r.get("rows") or []:
+        if x.get("parent"):
+            out += parent_facts(
+                x["system"], r["dataset"], {"system": x["parent"], **(x.get("changed") or {})}
+            )
     return out
 
 
@@ -571,6 +622,19 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         lambda r, p: from_progression(r, p["goal"]),
         [{"kind": "progression", "goal": g} for g in sorted({g for g, _rnd in round_on})],
     )
+    if want("system-list", "system-show"):
+        ask("system-list", "system-list", from_system_list)
+    many(
+        "system-show",
+        "system-show",
+        lambda r, _p: from_system_show(r),
+        [
+            {"system": k[1][0]}
+            for k, v in sorted(c.facts.get("system-list", {}).items())
+            if k[0] == "parent" and v != "none"
+        ],
+    )
+    many("lineage", "lineage", lambda r, _p: from_lineage(r), [{"dataset": d} for d in datasets])
     many(
         "dataset-items",
         "dataset-items",

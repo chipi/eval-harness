@@ -970,12 +970,13 @@ try:
                 (proj / "data" / "systems" / "fake-1b_here_t05.yaml").read_text(encoding="utf-8")
             )
             check(
-                "Clone it, change one thing: a new system, the temperature changed and everything else as the original's",
+                "Clone it, change one thing: a new system made from the original (its parent), the temperature changed and everything else as the original's",
                 clone["params"].get("temperature") == 0.5
                 and {k: v for k, v in clone["params"].items() if k != "temperature"}
                 == {k: v for k, v in sysrec["params"].items() if k != "temperature"}
                 and clone.get("model_record") == "fake-1b"
-                and clone.get("deployment") == "here",
+                and clone.get("deployment") == "here"
+                and clone.get("parent") == {"system": "fake-1b_here", "change": "the temperature set to 0.5"},
                 clone,
             )
             page.click("[data-clone='fake-1b_here']")

@@ -218,6 +218,31 @@ try:
         shutil.rmtree(f)
     (own / "tickets_oldguard_v1.yaml").unlink()
 
+    # ── robotics r3 (PLAN_0.9.0 R1): a hypothesis committed before the system's first run. A system has no goal
+    # (ADR-0002), so V20 on a system's own file knows a measure any goal names, not only the adapter's. ──
+    goal_pre = (data / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8")
+    goal_pre = goal_pre.replace("goal_id: tickets_summary", "goal_id: tickets_safety").replace(
+        "  min_items: 6\n", "  min_items: 6\n  axes:\n    safety: {measure: collisions, direction: lower}\n"
+    )
+    (data / "goals" / "tickets_safety.yaml").write_text(goal_pre, encoding="utf-8")
+    write_system("tickets_pre_v1", 2, {**HYP, "measure": "collisions"})
+    write_system("tickets_typo_v1", 2, {**HYP, "measure": "bumps"})
+    v = evh("validate")
+    v20 = [ln.strip() for ln in v.stdout.splitlines() if "hypothesis." in ln]
+    check(
+        "validate V20: a never-run system's hypothesis on a measure a goal names (not the adapter) passes",
+        not any(ln.startswith("tickets_pre_v1.yaml:") for ln in v20),
+        v20 or v.stdout[-600:],
+    )
+    check(
+        "validate V20: ... and one on a measure no goal, adapter or run names still fails",
+        any(ln.startswith("tickets_typo_v1.yaml: hypothesis.measure: 'bumps'") for ln in v20),
+        v20 or v.stdout[-600:],
+    )
+    for name in ("tickets_pre_v1", "tickets_typo_v1"):
+        (cfgs / f"{name}.yaml").unlink()
+    (data / "goals" / "tickets_safety.yaml").unlink()
+
     # ── outside git: not determinable ─────────────────────────────────────────────────────────────────
     write_system("tickets_nogit_v1", 2, HYP)
     r = evh(
@@ -480,6 +505,44 @@ try:
             out(rr)[-300:],
         )
     (data / "systems" / "tickets_bad_v1.yaml").unlink()
+
+    # ── RFC-042 D: `against` left out is the system's parent ───────────────────────────────────────────
+    write_system("tickets_kid_v1", 2, {k: v for k, v in HYP.items() if k != "against"})
+    v = evh("validate")
+    line = next((ln for ln in v.stdout.splitlines() if "V20" in ln), "")
+    check(
+        "validate V20: no `against` and no parent is refused, and says a parent would do",
+        "FAIL" in line
+        and "hypothesis.against: required, a non-empty string (or give the system a parent)" in v.stdout,
+        (line, v.stdout[-500:]),
+    )
+    kid = data / "systems" / "tickets_kid_v1.yaml"
+    kid.write_text(
+        kid.read_text(encoding="utf-8")
+        + "parent:\n  system: tickets_lead1_v1\n  change: two sentences instead of one\n",
+        encoding="utf-8",
+    )
+    v = evh("validate")
+    line = next((ln for ln in v.stdout.splitlines() if "V20" in ln), "")
+    check(
+        "validate V20: the same hypothesis passes once the system has a parent",
+        "ok" in line and "FAIL V20" not in v.stdout and "FAIL V31" not in v.stdout,
+        (line, v.stdout[-500:]),
+    )
+    commit("kid with its parent and a hypothesis that leaves out against")
+    sha = git("log", "-1", "--format=%H", "--", "data/systems/tickets_kid_v1.yaml")
+    r = evh("run", "--system", "tickets_kid_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    m = metrics_of("tickets_kid_v1")
+    adv = m.get("hypothesis_in_advance") or {}
+    check(
+        "run: the hypothesis is recorded against the parent, and committed before the run it is named in advance",
+        r.returncode == 0
+        and (m.get("hypothesis") or {}).get("against") == "tickets_lead1_v1"
+        and adv.get("named") is True
+        and adv.get("commit") == sha,
+        (m.get("hypothesis"), adv, out(r)[-300:]),
+    )
+    kid.unlink()
 
     # ── pair-test --round: the selection is corrected for; --family below 1 is refused ──────────────────
     r = evh(

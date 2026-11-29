@@ -406,6 +406,20 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
             put("arm page", "latest_day", (arm,), text(facts["last run"])[:10])
         if "cost per item" in facts:
             put("arm page", "cost_state", (arm,), cost_cell(facts["cost per item"]))
+        system = arm.rsplit("/", 1)[-1]
+        lineage_says = text(facts.get("lineage", ""))
+        parent = re.match(r"parent (\S+?); changed: (.*?) \(", lineage_says)
+        put("arm page", "parent", (system,), parent.group(1) if parent else "none")
+        if parent:
+            names = parent.group(2)
+            put(
+                "arm page",
+                "changed",
+                (ds, system),
+                "not shown"
+                if names.startswith("not shown")
+                else re.findall(r"(?:^|, )(instrument|data|deployment|settings)(?=:|,|$)", names),
+            )
         for tid, _at, _heads, rows in tables(h):
             if tid == "armmetrics":
                 for _a, cells in rows:
@@ -621,6 +635,7 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
         "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out", "mark": "mark",
+        "parent": "parent", "changed": "changed",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -788,6 +803,30 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
             "hand: tutorial: the goal's leaderboard and its page each left one selection dataset out",
             len(out) >= 3 and set(out.values()) == {1},
             out,
+        )
+    if project == "tutorial":
+
+        def said_of(kind: str, *key: str) -> dict[str, Any]:
+            return {r: d[(kind, key)] for r, d in facts.items() if (kind, key) in d}
+
+        who = said_of("parent", "s2_v1")
+        moved = said_of("changed", "tk_v1", "s2_v1")
+        gap = said_of("changed", "tk_hidden_v1", "s2_v1")
+        check(
+            "hand: tutorial: s2 was made from s1, and s1 has none: every reader of a parent says so, the CLI, API, MCP and the arm page",
+            len(who) >= 6
+            and set(who.values()) == {"s1_v1"}
+            and {*said_of("parent", "s1_v1").values()} == {"none"}
+            and any(r.startswith("catalog") for r in who),
+            who,
+        )
+        check(
+            "hand: tutorial: what changed from s1 to s2 on tk_v1 is its settings (run-compare's), and on tk_hidden_v1, where s1 never ran, none is shown",
+            len(moved) >= 6
+            and all(v == ["settings"] for v in moved.values())
+            and len(gap) >= 2
+            and all(v == "not shown" for v in gap.values()),
+            (moved, gap),
         )
     if project in ("tutorial", "fleet"):
 
@@ -1058,6 +1097,7 @@ def main() -> int:
             ),
             ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
             ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
+            ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
         ]
         for stub, name, surface, facts_hit, only in bites:
             p = projects[name]

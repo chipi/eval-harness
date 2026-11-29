@@ -190,9 +190,10 @@ def _hypothesis_of(args: argparse.Namespace, runs: list) -> dict | None:
         return found
     path = _hypothesis.system_ids().get(args.a) if a_runs else None
     cfg = yaml.safe_load(_store.read_text(path, encoding="utf-8")) if path else None
-    if same((cfg or {}).get("hypothesis")):
+    held = _hypothesis.of(cfg or {})
+    if same(held):
         return {
-            **(cfg or {})["hypothesis"],
+            **(held or {}),
             "named": False,
             "commit": None,
             "why": "the system's hypothesis is not on the run: added after it",
@@ -350,11 +351,19 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
         warn_on_ambiguous_runs(args.label, args.b_dataset)
         runs_b = runs_on(args.b_dataset, label=args.label)
     values = _round_values(args.dataset_id, args) if args.round else None
-    chose, candidates = False, None
+    chose, candidates, from_parent = False, None, False
     if args.round:
         chose, candidates = _round_defaults(args, runs, values)
         if args.family is None and chose:
             args.family = max(candidates, 1)
+    elif args.a and not args.b:
+        from evaluation_harness import _lineage  # noqa: PLC0415
+
+        parent = _lineage.parents().get(args.a) or ap.error(
+            "a and b are required (or round, which defaults them, or a system with a parent)"
+        )
+        args.b, from_parent = parent["system"], True
+        print(f"  --b not given: {args.a}'s parent, {args.b} ({parent['change']})")
     elif not (args.a and args.b):
         ap.error("a and b are required (or round, which defaults them)")
     if args.family is None:
@@ -695,6 +704,7 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
             "threshold": thresh,
             "verdict": verdict,
             "selection": "leader" if chose else "named",
+            **({"b_from_parent": True} if from_parent else {}),
             "noninferior": ni,
             "look": look,
             "candidates": candidates if chose else None,

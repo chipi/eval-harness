@@ -513,6 +513,7 @@ def main() -> int:
             ("system-list", [], "ok:tickets_lead1_v1"),
             ("system-show", ["tickets_lead1_v1"], "ok:tickets_lead1_v1"),
             ("system-show", ["no_such_v1"], "no system 'no_such_v1'"),
+            ("lineage", ["--dataset", "no_such_dataset"], "no dataset 'no_such_dataset'"),
             ("system-new", ["tickets_lead1_v1"], "system 'tickets_lead1_v1' exists"),
             ("system-set", ["no_such_v1", "--set", "params.a=1"], "no system 'no_such_v1'"),
             ("goal-show", ["no_such_goal"], "no goal 'no_such_goal'"),

@@ -32,7 +32,8 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | rank, with the test | `evh leaderboard …` |
 | two runs | `evh run-compare --baseline … --candidate … --noise …` |
 | a pre-named pair | `evh pair-test … --a … --b …` (or `--round rN`: A its leader, B the baseline it started from; a leader chosen from the table is corrected for the comparisons it could have been, every arm in play but B). A `hypothesis:` committed in A's system before the run is what makes the pair "named in advance" (§4) |
-| a winner claim | `evh family-test … --a … --against …` |
+| a winner claim | `evh lineage --dataset D [--measure M]` | what each change bought: the systems made from one another (`parent:`), each step the paired difference from its parent on D (`pair-test`, one pair), its verdict, the parts that changed (`run-compare`'s) and the statement; a tree where a system has siblings |
+| `evh family-test … --a … --against …` |
 | what it is for | `data/goals/<goal_id>.yaml` (every field: [§4c](#4c-the-goal-file-field-by-field)); a run names it with `evh run --goal <goal_id>` |
 | baseline | `evh run-promote --run … --reason "…"` · `evh baselines` · `evh baseline-rollback --goal G --dataset D --to N --reason "…"` |
 | browse and inspect | `evh catalog` · `evh catalog-serve` · `evh dataset-profile` · `evh dataset-items` |
@@ -387,7 +388,7 @@ prediction into it, beside the change, and commit it before `evh run`:
 
 ```yaml
 hypothesis:
-  against: my_system_v1          # the system it is compared with (must exist)
+  against: my_system_v1          # the system it is compared with (must exist); left out, the system's parent
   measure: false_alarm           # one of the arm's metrics
   direction: better              # better | worse | no-worse (not significantly worse)
   statement: "the shorter prompt lowers false alarms"
@@ -406,6 +407,30 @@ It is not part of the fingerprint: a hypothesis does not change what was measure
 stated direction (`yes`, `no`, `not shown`); a hypothesis found in A's system that its run does not carry
 reads `no` (added after the run). `evh goal-leaderboard G` shows it in a `hypothesis` column beside the arm.
 [ADR-0025](../../docs/adr/ADR-0025-a-hypothesis-lives-in-the-arm-config.md).
+
+**A parent, and what changed from it (optional).** A system made from another says so, with the change in one
+sentence, and the harness works out the rest:
+
+```yaml
+parent:
+  system: my_system_v1
+  change: "the same model, re-deployed on another host"
+```
+
+`evh system-new m2b --set parent.system=m2 --set parent.change="..."` (or `evh system-set`) writes it and refuses a
+parent that is no system, the system itself, or one that would close a chain on itself; `evh validate` (V31) fails the
+same in a file written by hand. What changed is never typed: it is the parts `evh run-compare` names between the
+system's latest run and its parent's on one dataset (the deployment, the settings by key, the data, the instrument), so
+a step that says it changes the prompt and moved the deployment shows both, and a step that moved more than one part is
+flagged `more than one change`. `evh system-show S [--dataset D]` and the system's arm page say `parent X; changed:
+settings: sentences (the statement)`; with no `--dataset`, one line for each dataset both ran on, and `not shown` (with
+the run that is missing) where one did not. A `hypothesis:` may leave out `against` when the system has a parent: the
+parent is then the system it is compared with, on the run's record and in `pair-test` alike. `evh pair-test D --a S`
+with no `--b` tests S against its parent and says so (`--b not given: S's parent, X`); without a parent it still asks
+for `--b`. `evh lineage --dataset D [--measure M]` prints the chain, a tree where a system has siblings: each step is
+`pair-test` of the system against its parent on D (one pair, uncorrected), with its verdict, what changed and the
+statement. `--json` gives the rows; the same is `GET /api/v1/lineage?dataset=D` and the MCP tool `lineage`. A parent is
+not part of the fingerprint and no run records it: it is read from the system as it is now. RFC-042 D.
 
 **A regression guard (optional).** A system that must give exactly what another gives (the same code at a newer
 commit, a refactor, a dependency bump) says so:
@@ -1011,7 +1036,7 @@ into a *finding* is a separate verb: these are the tools behind the numbers in `
 |---|---|
 | `evh leaderboard …` | how do all the arms rank, on every metric at once (the columns that fit the terminal, the ranking metric first, and a line naming the rest; `--wide` or `--json` for all) |
 | `evh family-test … --a … --against …` | does arm A differ significantly from a **pre-declared family**, Holm step-down. This is what every significance claim in the reports rests on |
-| `evh pair-test … --a … --b …` | are these two arms different — paired, per item. Uncorrected, so only legitimate for a pair named in advance: the arm's `hypothesis:` records that it was (§4). With `--round` and no `--a`, A is the round's leader, chosen from the table, so the test is Bonferroni-corrected for the comparisons it could have been, every arm in play but B (`--family N` overrides; below 1 is refused) |
+| `evh pair-test … --a … --b …` | are these two arms different — paired, per item. Uncorrected, so only legitimate for a pair named in advance: the arm's `hypothesis:` records that it was (§4). Without `--b`, a system that has a `parent:` is tested against it, and the output says so. With `--round` and no `--a`, A is the round's leader, chosen from the table, so the test is Bonferroni-corrected for the comparisons it could have been, every arm in play but B (`--family N` overrides; below 1 is refused) |
 | `evh pair-test D1 --a … --b … --b-dataset D2` | **two versions of one dataset**: A's runs on D1 against B's on D2, paired by item id (the same arm on both is "what did the change do to it"). Refused, on stderr and non-zero, unless the items it uses are in both datasets by id (at least 3), the reference each arm was scored against has the same text for each of them (compared item by item by checksum; the first differing ids are named), and both arms are scored on one metric in one direction. The output says it is a cross-version comparison and names both datasets: the difference is the effect of the dataset change plus the arms' run-to-run noise, and the test cannot tell the two apart; repeats are averaged per item as in any pair-test. It names the runs of each side and the label they were read from (`--label` for another set, e.g. the re-scored runs; JSON `run_ids_a`, `run_ids_b`). A metric one side's runs do not store per item is refused as a missing metric, with what they do store (a measure computed at re-score is only in the re-scored runs). Not with `--round`; `run-compare` still refuses across datasets |
 | `evh pair-test … --a … --b … --margin M` | **is A no worse than B by more than M** (in the metric's units): the contender test goals use ([ADR-0026](../../docs/adr/ADR-0026-contenders-by-non-inferiority.md)), for one pair and uncorrected: Tango for 0/1 scores, the bootstrap-t from 100 items or equal clusters (250 effective when they differ), "too few" below; with `--cluster` by clusters. JSON `noninferior` (verdict, method, p, level, units) |
 | `evh pair-test … --reduce majority` | how an arm's repeats make one score per item: `mean` (the default), `majority` or `at_least_K` for 0/1 scores (`at_least_1`: did any of the repeats get it right). With `--round`, the goal's `primary.reduce` is the default; `family-test` takes it too |
@@ -1181,7 +1206,7 @@ lists whole (`tests/test_write_order.py` checks the three that matter by stoppin
 evh validate
 ```
 
-Thirty checks (V1–V30): schema conformance (datasets, runs, baselines, systems, judge
+Thirty-one checks (V1–V31): schema conformance (datasets, runs, baselines, systems, judge
 scorers, judging sets, verdicts, dataset profiles), every run's `dataset_id` resolves, every run
 identifies its build, materialized copies still match their hashes, no two
 systems reporting byte-identical scores and per-item results (two arms with different outputs
@@ -1194,7 +1219,7 @@ every run that must name one, every item field declared, typed and matching its 
 reference made by promotion (a manifest saying where it came from) with texts matching its checksums, every capture's
 records matching the hashes it recorded, every model record and the systems naming it consistent, and every label set
 matching its hashes and its dataset, every `hypothesis:` in a system sound (V20), and every failure-mode list well formed with every tag set naming its modes and its dataset's items (V21), and every dataset's version the one its lineage gives, its licence
-on the list, its source block in form and its card's keys Croissant RAI's (V22); V24 checks every prompt version against its bytes, V25 reports a look number two questions took, V26 checks every faithfulness record and the systems naming it, and V27 examines every study and V28 names a row that is not a JSON object with an `item_id`. V29 fails a run's `of` (a repeat's, a re-timing's, a pair's) that names a run of another system or dataset, and notes, without failing, an `of` whose run is gone (the repeat is read under `repeats`) and a round that recorded a repeat under `repeats` where it now joins its arm (the round reads what it recorded), and V30 fails a harness-scored run whose reference or label set is gone, named with the file that holds the link (as V6 names a baseline's run and V14 a round's run); a goal `datasets:` entry that names no dataset is a note (a plain id fails from 0.9), and an imported run's reference outside `data/` is a note. V4
+on the list, its source block in form and its card's keys Croissant RAI's (V22); V24 checks every prompt version against its bytes, V25 reports a look number two questions took, V26 checks every faithfulness record and the systems naming it, and V27 examines every study and V28 names a row that is not a JSON object with an `item_id`. V29 fails a run's `of` (a repeat's, a re-timing's, a pair's) that names a run of another system or dataset, and notes, without failing, an `of` whose run is gone (the repeat is read under `repeats`) and a round that recorded a repeat under `repeats` where it now joins its arm (the round reads what it recorded), and V30 fails a harness-scored run whose reference or label set is gone, named with the file that holds the link (as V6 names a baseline's run and V14 a round's run); a goal `datasets:` entry that names no dataset is a note (a plain id fails from 0.9), and an imported run's reference outside `data/` is a note, and V31 fails a system whose `parent` is no system of the project, is the system itself, or closes a chain of parents on itself. V4
 checks only datasets materialized on this machine, and names each one it could not check (a CI
 job without the sources checks none: materialize first where the copy matters). Every run's outputs are readable: a derived run finds its source's (V23).
 
@@ -1679,7 +1704,7 @@ each client is in [the integration guide](INTEGRATION.md#for-an-agent-evh-mcp).
 with the text of items and outputs still served (the integration guide's "Read-only, with the text" paragraph).
 
 - **The tools** are the read operations of the registry (`evaluation_harness/ops`), each named as the operation, the
-  command and the API's resource are: 75 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
+  command and the API's resource are: 76 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
   `dataset-show`, `arm-list`, `comparison-show`, `comparison-items`, `sheet-show`, `leaderboard`, `pair-test`,
   `family-test`, `rank-stability`, `run-compare`, `runs-list`, `validate`, `data-ls`, `search`, ... as `evh mcp --help`
   and the client's tool list show); the agent sampler's `study-ask` and `study-tell` are not offered by a public server

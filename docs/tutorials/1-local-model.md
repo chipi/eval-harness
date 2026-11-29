@@ -215,5 +215,18 @@ under `repeats`, all three and their mean, which is what the catalog, the inspec
 read; `run-promote` prints the two side by side. The leading sentence of a news
 brief is a strong baseline: test a model against it on your items before paying for the model.
 
+A system made from another can say so, so that a comparison with it needs no second name:
+
+<!-- guide-check: skip -->
+```bash
+evh system-set briefs_flan_t5_small_v1 --set parent.system=briefs_lead1_v1 --set parent.change="a model instead of the first sentence"
+evh pair-test briefs_v1 --a briefs_flan_t5_small_v1
+evh lineage --dataset briefs_v1
+```
+
+`pair-test` with no `--b` tests the system against its parent and says so; `system-show` and the arm page say what
+changed from it (the parts `run-compare` names between their latest runs, never typed), and `lineage` prints each
+step's paired difference from its parent, so a chain of changes shows what each bought.
+
 Next: [tutorial 2](2-hosted-llm.md) adds a hosted LLM to the same comparison, and
 [tutorial 5](5-catalog-and-inspector.md) browses it.

@@ -840,6 +840,8 @@ def print_arm(d: dict) -> None:
         )
     if d["superseded_by"]:
         print(f"  re-scored       the goals read its re-score, {d['superseded_by']}")
+    if d.get("parent"):
+        print(f"  lineage         {d['parent']['text']}")
     if d["cost_speed"]:
         print("\ncost and speed, per " + d["item_word"] + ":")
         for c in d["cost_speed"]:

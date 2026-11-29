@@ -75,6 +75,9 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     b.must("run", "--system", "s2_v1", "--dataset", "tk_hidden_v1", "--run-id", "s2_v1_20261110T140000Z")
     b.must("run", "--system", "s1_v1", "--dataset", "tk_sel_v1", "--run-id", "s1_v1_20261110T150000Z")
     b.must("run", "--system", "s2_v1", "--dataset", "tk_sel_v1", "--run-id", "s2_v1_20261110T160000Z")
+    b.must(  # a parent never changes a run: s2 was made from s1, and tk_hidden_v1 and tk_late_v1 have a run of only one
+        "system-set", "s2_v1", "--set", "parent.system=s1_v1", "--set", "parent.change=two sentences instead of one",
+    )  # fmt: skip
     # a run re-scored in place: its score's created_at is the re-score's time, its id keeps when it was measured
     rid = "s2_v1_20261110T140000Z"
     for score in _runstore.listdir(proj, f"runs/{rid}/scores"):

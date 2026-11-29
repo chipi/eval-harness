@@ -64,11 +64,29 @@ def progression_marks_every_arm() -> None:
     charts.progression = marked
 
 
+def lineage_changed_typed() -> None:
+    """`evh lineage` says every step changed the settings and the data, as an author would type it, and not the parts
+    `run-compare` names between the two systems' latest runs (what a step's `changed` was before RFC-042 D read them)."""
+    from evaluation_harness.ops import systems  # noqa: PLC0415
+
+    real = systems.lineage
+
+    def typed(*args: Any, **kw: Any) -> dict:
+        out = real(*args, **kw)
+        for r in out["rows"]:
+            if r["changed"] and r["changed"]["changed"] is not None:
+                r["changed"] = {**r["changed"], "changed": ["settings", "data"]}
+        return out
+
+    systems.lineage = typed
+
+
 STUBS: dict[str, Callable[[], None]] = {
     "catalog-direction-by-name": catalog_direction_by_name,
     "runs-keep-other-references": runs_keep_other_references,
     "round-limits-primary-only": round_limits_primary_only,
     "progression-marks-every-arm": progression_marks_every_arm,
+    "lineage-changed-typed": lineage_changed_typed,
 }
 
 

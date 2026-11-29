@@ -178,12 +178,33 @@
       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]*$",
       "description": "A regression guard (fleet feedback 28): the system whose runs this arm must reproduce item for item, output for output (the same code at another commit). validate V5 then reads the pair as expected, not as an inert knob, and fails it when they differ. Outside the fingerprint."
     },
+    "parent": {
+      "type": "object",
+      "description": "The system this one was made from, and the change in one sentence (RFC-042 D, optional). What differs between their latest runs on a dataset is worked out from the runs' fingerprints, never typed: `evh system-show` and the arm page say it, `evh lineage` tests each step. A hypothesis that leaves out `against` is against this parent. validate V31 checks the parent exists and the chain has no cycle. Not part of the fingerprint.",
+      "additionalProperties": false,
+      "required": [
+        "system",
+        "change"
+      ],
+      "properties": {
+        "system": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]*$",
+          "description": "The parent's system_id."
+        },
+        "change": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What this system changes from its parent, in one sentence: the statement a lineage step is labelled by."
+        }
+      }
+    },
     "hypothesis": {
       "type": "object",
-      "description": "What this system is expected to do, written before its run (ADR-0025, optional). A run records it and whether it was committed before the run; pair-test says so. Not part of the fingerprint. Its keys (against, measure, direction better|worse|no-worse, statement, optional items) are checked by validate V20 and by evh run, which say what is wrong in words.",
+      "description": "What this system is expected to do, written before its run (ADR-0025, optional). A run records it and whether it was committed before the run; pair-test says so. Not part of the fingerprint. Its keys (against, measure, direction better|worse|no-worse, statement, optional items) are checked by validate V20 and by evh run, which say what is wrong in words. `against` may be left out when the system names a `parent`: the parent is then what it is compared with.",
       "properties": {
         "against": {
-          "description": "The system it is compared with."
+          "description": "The system it is compared with (default: the system's parent)."
         },
         "measure": {
           "description": "The metric the prediction is about."

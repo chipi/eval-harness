@@ -153,6 +153,13 @@ window.HELP = {
     wrong: "A prompt that differs between systems makes their scores say nothing about the models.",
     more: "Systems",
   },
+  "systems.parent": {
+    title: "Made from",
+    hint: "The system this one was made from, and what it changes, in one sentence.",
+    what: "A system made from another says so: a clone is made from the system you cloned. What changed is not typed: it is what the two systems' latest runs differ in (the deployment, the settings, the data), read the way a run comparison reads it, and a change that moved more than one of them says so. A prediction may then leave out what it is compared with: it is its parent. Running evh lineage --dataset D tests each step against its parent and says what each change bought.",
+    wrong: "A change described as one thing that moved two cannot be put on either.",
+    more: "A parent, and what changed from it (RFC-042 D)",
+  },
   "models.smoke": {
     title: "Check each on three items",
     hint: "Runs each arm on the dataset's first three items, the way the full run would, and shows the replies.",

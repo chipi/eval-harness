@@ -953,6 +953,10 @@ def test_example_scorer_suites_pass() -> None:
             "test_progression.py",
             "the progression chart (RFC-042 C): every round a point, unpromoted ones too; marks equal round-evidence; guard panels equal its out; another dataset breaks the series; the goal page and the Workbench show it where the goal has rounds",
         ),
+        (
+            "test_system_lineage.py",
+            "a system's parent (RFC-042 D): parent.system and parent.change refused when the parent is gone, itself or a cycle; V31; changed is run-compare's parts, more than one change flagged; against from the parent; pair-test --a takes the parent as --b; evh lineage steps equal pair-test; system-show and the arm page say it",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",
