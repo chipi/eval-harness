@@ -89,15 +89,24 @@
     if (quiet) LIVE.quiet.add(key);
     else LIVE.wanted[key] = location.hash;
     if (!LIVE.pending[key]) {
-      LIVE.pending[key] = fetch(`/api/v1${path}`, { credentials: "same-origin" })
+      // `forget` drops a read on its way: what it carries was made from the data before the change that forgot it, and
+      // keeping it drew the old value for good (a saved cap read back as it was).
+      const mine = {};
+      mine.read = LIVE.pending[key] = fetch(`/api/v1${path}`, { credentials: "same-origin" })
         .then(async (r) => {
           const body = await r.json().catch(() => ({}));
+          if (LIVE.pending[key] !== mine.read) return;
           // An optional read with nothing to show (the server answers 200 and why, `empty`) reads as one that refused.
           LIVE.cache[key] = r.ok && body.empty != null ? { error: body.empty, empty: true } : r.ok ? (raw ? body : body.result) : { error: body.error || `${r.status}`, kind: body.kind };
         })
-        .catch((e) => { LIVE.cache[key] = { error: String(e) }; })
+        .catch((e) => { if (LIVE.pending[key] === mine.read) LIVE.cache[key] = { error: String(e) }; })
         .finally(() => {
           const asked = LIVE.wanted[key];
+          // Forgotten while on its way: the screen that waits for it asks again (its own read is the one that counts).
+          if (LIVE.pending[key] !== mine.read) {
+            if (!LIVE.pending[key] && !(key in LIVE.cache) && location.hash === asked) WB.render(false, true);
+            return;
+          }
           delete LIVE.pending[key];
           delete LIVE.wanted[key];
           const fill = LIVE.into[key];
@@ -205,7 +214,7 @@
   }
   const refusal = (e) => `<p class="note" role="alert"><b>Not saved.</b> ${esc(e.message)}</p>${(e.problems || []).length
     ? `<ul class="problems">${e.problems.map((p) => `<li><code>${esc((p.path || []).join("."))}</code> ${esc(p.message)}</li>`).join("")}</ul>` : ""}`;
-  const forget = (prefix) => Object.keys(LIVE.cache).filter((k) => k.startsWith(prefix)).forEach((k) => delete LIVE.cache[k]);
+  const forget = (prefix) => [...Object.keys(LIVE.cache), ...Object.keys(LIVE.pending)].filter((k) => k.startsWith(prefix)).forEach((k) => { delete LIVE.cache[k]; delete LIVE.pending[k]; });
 
   // ── unsent changes (UXS-005, "For every live screen"; owner 2026-11-17) ──────────────────────
   // What a person types is sent only by the form's own button. Until then the form is marked, its button (enabled only
