@@ -80,7 +80,9 @@ runs:
             # apt, not `dpkg -i`: it orders the set and installs it whole or not at all. dpkg took the files one at a
             # time, so a cached libasound2-data 1.2 refused to go over the image's libasound2t64 1.1, libasound2t64 1.2
             # was then unpacked without it, and the fallback below met a broken system (2026-11-30, job 141532806666).
-            sudo apt-get install -y --no-download --allow-downgrades "$DEB_DIR"/*.deb || ok=false
+            # Without --no-install-recommends apt asked for packages the cache never held (fonts-ipafont-mincho,
+            # fonts-tlwg-loma: recommended, not needed) and, with --no-download, refused the whole set.
+            sudo apt-get install -y --no-download --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb || ok=false
           fi
           # A no-op when the cached browser is complete; downloads what is missing otherwise.
           pw install chromium || ok=false
