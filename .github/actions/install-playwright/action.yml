@@ -80,20 +80,7 @@ runs:
             # apt, not `dpkg -i`: it orders the set and installs it whole or not at all. dpkg took the files one at a
             # time, so a cached libasound2-data 1.2 refused to go over the image's libasound2t64 1.1, libasound2t64 1.2
             # was then unpacked without it, and the fallback below met a broken system (2026-11-30, job 141532806666).
-            # Without --no-install-recommends apt asked for packages the cache never held (fonts-ipafont-mincho,
-            # fonts-tlwg-loma: recommended, not needed) and, with --no-download, refused the whole set.
-            if ! sudo apt-get install -y --no-download --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb; then
-              ok=false
-              # What the cached set lacks: the packages a simulated install would take from the mirror, named so the
-              # capture in fresh() can be made to keep them.
-              # By name it lacked nothing (4fb33fb27): print each cached file's version and architecture beside what a
-              # simulated install takes, its version and where from, to see which one apt fetches instead.
-              for d in "$DEB_DIR"/*.deb; do
-                echo "cached: $(dpkg-deb -f "$d" Package Version Architecture | tr '\n' ' ')"
-              done
-              apt-get install -s --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb 2>&1 | grep -E '^(Inst|Conf) ' || true
-              echo "::warning::playwright: apt refused the cached set; the lines above say what it would take instead"
-            fi
+            sudo apt-get install -y --no-download --allow-downgrades "$DEB_DIR"/*.deb || ok=false
           fi
           # A no-op when the cached browser is complete; downloads what is missing otherwise.
           pw install chromium || ok=false
