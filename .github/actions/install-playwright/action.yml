@@ -86,10 +86,13 @@ runs:
               ok=false
               # What the cached set lacks: the packages a simulated install would take from the mirror, named so the
               # capture in fresh() can be made to keep them.
-              cached=$(for d in "$DEB_DIR"/*.deb; do dpkg-deb -f "$d" Package; done | sort -u)
-              wanted=$(apt-get install -s --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb 2>/dev/null \
-                | awk '/^Inst /{print $2}' | sort -u)
-              echo "::warning::playwright: the cached set lacks: $(comm -13 <(echo "$cached") <(echo "$wanted") | tr '\n' ' ')"
+              # By name it lacked nothing (4fb33fb27): print each cached file's version and architecture beside what a
+              # simulated install takes, its version and where from, to see which one apt fetches instead.
+              for d in "$DEB_DIR"/*.deb; do
+                echo "cached: $(dpkg-deb -f "$d" Package Version Architecture | tr '\n' ' ')"
+              done
+              apt-get install -s --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb 2>&1 | grep -E '^(Inst|Conf) ' || true
+              echo "::warning::playwright: apt refused the cached set; the lines above say what it would take instead"
             fi
           fi
           # A no-op when the cached browser is complete; downloads what is missing otherwise.
