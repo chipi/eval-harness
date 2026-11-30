@@ -369,7 +369,10 @@ def sheet(params: dict) -> dict:
         "counts": _sheet.counts(found),
         "sets": [c["key"] for c in model["label_cols"]],
         "datasets": sorted(p.stem for p in _store.glob(DATASETS, "*.json") if p.stem != ds),
-        "fields": _field_list(model["decl"]),
+        "fields": [
+            *_field_list(model["decl"]),
+            *(_compare._metric_field(k) for k in sorted(_compare._added(tokens)) if k in model["metrics"]),
+        ],
         "wrong": params.get("wrong", [""])[0],
         "new": params.get("new", [""])[0],
     }

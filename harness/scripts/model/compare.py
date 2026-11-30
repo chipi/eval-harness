@@ -415,21 +415,22 @@ def _added(arms) -> set[str]:
     return {k for a in arms for k in (fn(a) if callable(fn) else ())}
 
 
+def _metric_field(name: str) -> dict:
+    """One added metric as the filter the inspector offers beside the item's fields: `metric.NAME`, a number."""
+    return {
+        "name": f"{_fields.METRIC_FILTER}{name}",
+        "label": f"{name} (added)",
+        "type": "number",
+        "values": None,
+        "unit": "",
+        "groupable": False,
+        "metric": True,
+    }
+
+
 def _metric_fields(per_arm: dict, arms) -> list:
-    """The added metrics as filters the comparison offers beside the item's fields: `metric.NAME`, a number."""
-    return [
-        {
-            "name": f"{_fields.METRIC_FILTER}{k}",
-            "label": f"{k} (added)",
-            "type": "number",
-            "values": None,
-            "unit": "",
-            "groupable": False,
-            "metric": True,
-        }
-        for k in sorted(_added(arms))
-        if any(k in per_arm.get(a, {}) for a in arms)
-    ]
+    """The added metrics of the arms shown, as filters the comparison offers beside the item's fields."""
+    return [_metric_field(k) for k in sorted(_added(arms)) if any(k in per_arm.get(a, {}) for a in arms)]
 
 
 def _flips(metric: str, baseline: str, series: dict, per_arm: dict) -> dict | None:
