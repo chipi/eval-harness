@@ -147,6 +147,7 @@
       "description": "Promoted before 0.8.0: its evidence was not recorded."
     },
     "faithfulness": {"type": "object", "description": "A replay's faithfulness when it was promoted (RFC-030): the record, whether it agreed with production, and who promoted it anyway with --unfaithful."},
+    "guard_override": {"type": "object", "description": "An arm the goal's axis limits ruled out, promoted with --override-guard (RFC-042): `out` holds the reasons the goal's decision gave. The promotion's own `reason` says why.", "properties": {"out": {"type": "array", "items": {"type": "string"}}}},
     "evidence": {
       "type": [
         "object",

@@ -29,7 +29,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Literal, overload
 
-from evaluation_harness import _common, _outputs
+from evaluation_harness import _common, _metrics_added, _outputs
 from evaluation_harness._common import is_descriptive, lower_is_better
 from evaluation_harness._number import counted, is_scored
 from evaluation_harness.axes import BUILTIN, axes_of
@@ -101,10 +101,12 @@ def item_rows(run_dir: Path, strict: bool = True, meta: bool = True) -> Iterator
     (naming the run and line) unless `strict` is False, when it is skipped: a statistical
     test must not quietly drop an item, a page that shows a run may. `meta=False`: the caller reads the item and the
     numbers, and not a row's `_meta` or `_extra`, which the sqlite store then does not decode (and may leave out of the
-    row). The rows are the store's own, shared: a caller that changes one copies it first."""
+    row). The rows are the store's own, shared: a caller that changes one copies it first. A run's first score reads its
+    run's added metrics (`_metrics_added`, RFC-042 E) in each row: such a row is a copy."""
+    added = _metrics_added.of_score(run_dir)
     for row in _outputs.rows(run_dir, errors="strict" if strict else "replace", meta=meta) or ():
         if "item_id" in row:
-            yield row
+            yield _metrics_added.merge_row(row, added) if added is not None else row
 
 
 _ABSENT = object()
@@ -329,23 +331,39 @@ def goal_datasets(goal: dict) -> list[str]:
 ASSUMED = "the default (nothing declares it)"
 
 
-def assumed_note(metric: str, source: str) -> str | None:
-    """The one line that says a direction is the bare default (`direction_source` named `ASSUMED`), None for any other
-    source: declare the measure in a goal (`direction:`) or the adapter (`METRIC_DIRECTIONS`) to settle it."""
+def assumed_note(metric: str, source: str, covers: Iterable[str] = ()) -> str | None:
+    """The line that says a direction is the bare default (`direction_source` named `ASSUMED`), None for any other
+    source: declare the measure in a goal (`direction:`) or the adapter (`METRIC_DIRECTIONS`) to settle it. `covers`
+    names the datasets the line is about: a goal that declares the measure speaks only for the datasets it lists, so
+    the line must not read as a contradiction of it."""
     if source != ASSUMED:
         return None
-    return f"{metric}: no goal or adapter says which way is better; read as higher-is-better (declare it)"
+    line = f"{metric}: no goal or adapter says which way is better; read as higher-is-better (declare it)"
+    if on := sorted(set(covers)):
+        line += (
+            f"\n        this covers {', '.join(on)}; a goal's direction applies only to the datasets it lists"
+        )
+    return line
 
 
-#: The measures `note_assumed` has already said in this process: a reader that ranks several groups says it once.
-_NOTED: set[str] = set()
+#: The (measure, datasets) pairs `note_assumed` has already said in this process: a reader that ranks several groups
+#: says each once.
+_NOTED: set[tuple[str, tuple[str, ...]]] = set()
 
 
 def note_assumed(metric: str, **ask: Any) -> None:
     """Print `assumed_note` for `metric` as a reader's NOTE line when `direction(metric, **ask)` is the bare default.
-    `ask` is what the reader asked `direction` with, so the line is true of the direction it used."""
-    if metric not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1])):
-        _NOTED.add(metric)
+    `ask` is what the reader asked `direction` with, so the line is true of the direction it used, and it names the
+    dataset, or the datasets of the runs, it asked about."""
+    ds = ask.get("dataset")
+    covers = (
+        [str(ds)]
+        if ds
+        else sorted({str(m["dataset_id"]) for _d, m in ask.get("runs") or () if m.get("dataset_id")})
+    )
+    key = (metric, tuple(covers))
+    if key not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
+        _NOTED.add(key)
         print(f"  NOTE: {line}")
 
 

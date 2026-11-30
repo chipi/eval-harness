@@ -20,8 +20,14 @@ def _found() -> dict[str, Path]:
 
 
 def _links(record: dict[str, Any]) -> list[dict[str, Any]]:
-    """The model and the deployment a system names exist."""
-    out = []
+    """The model and the deployment a system names exist, and so does its parent, which is not itself or a descendant."""
+    from evaluation_harness import _lineage  # noqa: PLC0415
+
+    sid = str(record.get("system_id"))
+    out = [
+        {"path": ["parent"], "message": m.removeprefix("parent: ").removeprefix("parent.system: ")}
+        for m in _lineage.problems(sid, record, set(_found()) | {sid}, _lineage.parents(skip=sid))
+    ]
     mid, dep = record.get("model_record"), record.get("deployment")
     if mid and not _store.is_file(_common.DATA / "models" / f"{mid}.yaml"):
         out.append({"path": ["model_record"], "message": f"no model {mid!r} in this project"})

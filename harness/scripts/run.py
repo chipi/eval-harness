@@ -305,12 +305,27 @@ def _unreachable(res: Any) -> str | None:
     return None
 
 
+def _first_sentence(text: str, most: int = 160) -> str:
+    """The reason's first sentence for the STOPPED line, cut at a word with "…" past `most` characters: the full message
+    follows it, and a cut inside a word ("for another acc") read as a broken message (the 0.9.0 scenario)."""
+    text = " ".join(text.split())
+    end = text.find(". ")
+    first = text[: end + 1] if end >= 0 else text
+    if len(first) > most:
+        first = first[: first.rfind(" ", 0, most)].rstrip(",;:(") + "…"
+    return first if first.endswith((".", "!", "?", "…")) else first + "."
+
+
 def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException) -> None:
     """What a run that stopped mid-pass left, and the two ways on: resume it, or delete it.
     A crash used to end in the adapter's traceback alone, the run directory stayed with no
     metrics.json, and the next `validate` failed V7 with nothing having said why."""
     done = _outputs.count(run_dir)
-    what = "interrupted" if isinstance(exc, KeyboardInterrupt) else f"{type(exc).__name__}: {str(exc)[:160]}"
+    what = (
+        "interrupted"
+        if isinstance(exc, KeyboardInterrupt)
+        else f"{type(exc).__name__}: {_first_sentence(str(exc))}"
+    )
     print(
         f"\nSTOPPED: run {run_dir.name} stopped after {done} of {n_items} item(s) ({what}).\n"
         f"  Its outputs so far are in {run_dir}.\n"
@@ -1138,17 +1153,8 @@ def _dry_run(
         print("  what it actually cost.")
     else:
         est = (est_in / 1e6 * float(pin) + est_out / 1e6 * float(pout)) * repeat * per_item * share
-        print(
-            f"\n  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {int(params.get('max_tokens', 600))}"
-            f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
-        )
-        print(
-            "              It bounds the length of a reply, not the number of calls: a conversation that grows, or an"
-            " adapter that calls more than that, costs more;"
-        )
-        print(
-            "              a model that answers in a sentence usually costs less (an arm-smoke measures it)."
-        )
+        cap_tokens = int(params.get("max_tokens", 600))
+        print()
         if earlier:
             typical = (
                 (est_in / 1e6 * float(pin) * per_item + earlier["mean"] * len(items) / 1e6 * float(pout))
@@ -1160,6 +1166,21 @@ def _dry_run(
                 f"{earlier['items']} item(s) from {earlier['runs']} run{'s' if earlier['runs'] != 1 else ''} "
                 f"of {earlier['from']}"
             )
+        print(
+            f"  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {cap_tokens}"
+            f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
+        )
+        times = f" ({est / typical:.1f} times the typical figure above)" if typical else ""
+        print(
+            f"              High because the bound assumes every call writes max_tokens {cap_tokens}{times}."
+        )
+        print(
+            "              It bounds the length of a reply, not the number of calls: a conversation that grows, or an"
+            " adapter that calls more than that, costs more;"
+        )
+        print(
+            "              a model that answers in a sentence usually costs less (an arm-smoke measures it)."
+        )
     measured = _smoke_cost(cfg)
     projected = None
     if measured:
@@ -1368,10 +1389,22 @@ def _fingerprint_of(
 
 
 def _repeat_reading(
-    of: str, fingerprint: dict[str, Any], cfg: dict[str, Any], label_as: str
+    of: str,
+    fingerprint: dict[str, Any],
+    cfg: dict[str, Any],
+    label_as: str,
+    build: dict[str, Any],
+    served: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Where a `--purpose repeat --of <run>` run will be read (model.runs.repeat_reading)."""
-    mine = {"dataset_id": cfg["dataset_id"], "system_id": cfg["system_id"], "fingerprint": fingerprint}
+    """Where a `--purpose repeat --of <run>` run will be read (model.runs.repeat_reading). `served`: what served its
+    calls, known once it has run (before its first call the reading cannot tell a repeat served by another model)."""
+    mine = {
+        "dataset_id": cfg["dataset_id"],
+        "system_id": cfg["system_id"],
+        "fingerprint": fingerprint,
+        "build": build,
+        **({"served": served} if served else {}),
+    }
     return _model_runs.repeat_reading(of, mine, label_as)
 
 
@@ -1384,6 +1417,8 @@ def _says_repeat(of: str, reading: dict[str, Any], subset: tuple[int, int] | Non
     build = f" (the {_model_runs.HARNESS} differs)" if reading["notes"] else ""
     if reading["joins"]:
         same_items = f"; made on the same items as {of}" if subset else ""
+        if reading.get("served_after"):
+            same_items += f"; its served set is compared with {of}'s once it has run"
         return (
             (
                 f"  repeat of {of}: the same measurement (data, deployment, settings, adapter), so this run joins its "
@@ -1414,10 +1449,11 @@ def _repeat_line(
     label_as: str,
     rnd: dict[str, Any] | None,
     subset: tuple[int, int] | None,
+    build: dict[str, Any],
 ) -> tuple[tuple[str, str], bool]:
     """(the two lines `_says_repeat` tells, whether the run joins RUN's arm) for a `--purpose repeat --of RUN` run, as a
     run and its dry run both say it."""
-    reading = _repeat_reading(args.of, fingerprint, cfg, label_as)
+    reading = _repeat_reading(args.of, fingerprint, cfg, label_as, build)
     if reading["joins"] and rnd is not None:
         _refuse_repeat_of_retired(rnd, cfg["system_id"], reading["label"], args.of)
     return _says_repeat(args.of, reading, subset), reading["joins"]
@@ -1785,7 +1821,7 @@ def _run(args: argparse.Namespace) -> int:
             fp = _fingerprint_of(
                 cfg, ds, ref_id, ref_tier, adapter_id, adapter_path, model_fingerprint, resolved, plan
             )
-            says, _joins = _repeat_line(args, fp, cfg, label_as, rnd, subset)
+            says, _joins = _repeat_line(args, fp, cfg, label_as, rnd, subset, build)
         return _dry_run(
             ds,
             cfg,
@@ -1872,7 +1908,7 @@ def _run(args: argparse.Namespace) -> int:
     print(f"  fingerprint {fingerprint['hash'][:12]}")
     repeat_says, repeat_joins = None, False
     if args.purpose == "repeat" and args.of and not args.scratch:
-        repeat_says, repeat_joins = _repeat_line(args, fingerprint, cfg, label_as, rnd, subset)
+        repeat_says, repeat_joins = _repeat_line(args, fingerprint, cfg, label_as, rnd, subset, build)
         print(repeat_says[0])
     prompt_versions = {} if args.scratch else _prompt_versions(adapter_path, adapter_id, cfg, fingerprint)
     # A DIRTY TREE IS NOT A VERSION. The fingerprint records it, but a field nobody reads
@@ -2066,6 +2102,7 @@ def _run(args: argparse.Namespace) -> int:
             deployment_id=cfg.get("deployment") or None,
             format=cfg.get("format") or None,
             expect_identical_to=cfg.get("expect_identical_to") or None,
+            served=_model_runs.served_of(result["predictions"]),
             **hypothesis,
             reference_tier=result["reference_tier"] or None,
             reference_coverage=coverage
@@ -2084,6 +2121,11 @@ def _run(args: argparse.Namespace) -> int:
             repeat_index=(i + 1) if args.repeat > 1 else None,
             faithfulness=faith,
         )
+        if repeat_says is not None and metrics.get("served"):
+            # Who served the calls is known only now: a repeat served by another model or provider than the run it
+            # repeats is not that run's measurement, whatever the settings said before its first call.
+            reading = _repeat_reading(args.of, fingerprint, cfg, label_as, build, metrics["served"])
+            repeat_says, repeat_joins = _says_repeat(args.of, reading, subset), reading["joins"]
         # The pass (run.json: what ran, on what, how) and the score it made (scores/<scorer>@<reference>/), its rows
         # beside it (RFC-032 step 4). The settings every row holds (RFC-033) are the run's, in run.json, and not in the
         # rows: worked out here, in memory, so the rows are written once.

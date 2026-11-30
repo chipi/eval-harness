@@ -157,6 +157,8 @@
     const ds = st.datasets.map((d) => `<tr><td class="mono"><a href="#prepare/${enc(d.dataset)}">${esc(d.dataset)}</a></td><td>${esc(d.role || "")}${d.decides ? "" : " · does not decide"}</td>
       <td>${d.made ? (d.materialized ? "made, fetched" : "made, not fetched") : "not made"}</td><td>${d.references.length ? d.references.map(esc).join(", ") : "—"}</td>
       <td class="num">${d.runs} run(s) · ${d.arms} arm(s)</td><td>${d.baseline ? `v${d.baseline.version}` : "—"}</td></tr>`).join("");
+    // A round with no arm has nothing to draw: the goal keeps its trend, as the catalog's goal page does.
+    const armed = st.rounds.some((r) => r.arms + r.retired > 0);
     const rounds = st.rounds.map((r) => `<li><b>${esc(r.round)}</b> ${esc(r.status)}: ${esc(r.question || "")}</li>`).join("");
     // The primary button is the next step of the journey, as the rail reads it (a dataset named, fetched with a reference
     // set, two systems with runs), not always the first step.
@@ -170,10 +172,10 @@
       <p class="lead">Decides on ${esc(m.measure || "")} (${esc(m.direction || "")} is better).</p>
       <div class="answer"><div class="kicker">next step</div><p>${esc(st.next.what)}</p><p class="source"><code>${esc(st.next.command)}</code></p></div>
       <div class="tablewrap" style="margin-top:18px"><table><thead><tr><th>dataset</th><th>role</th><th>items</th><th>reference</th><th class="num">runs</th><th>baseline</th></tr></thead><tbody>${ds}</tbody></table></div>
-      ${rounds ? `<h2 style="margin-top:22px">Rounds</h2><ul>${rounds}</ul>` : ""}
+      ${rounds ? `<h2 style="margin-top:22px">Rounds ${qh("goal.progression")}</h2><ul>${rounds}</ul>` : ""}
       ${st.running.length ? `<h2 style="margin-top:22px">Running now</h2><ul>${st.running.map((j) => `<li>${esc(j.operation)} · ${esc(j.state)}</li>`).join("")}</ul>` : ""}
-      ${chartBox("trend", { goal: id }, true, { cmd: false, minPoints: 2 })}
-      ${WB.cmd(`evh goal-status ${id}\nevh chart trend --goal ${id}`)}
+      ${armed ? chartBox("progression", { goal: id }, true, { cmd: false }) : chartBox("trend", { goal: id }, true, { cmd: false, minPoints: 2 })}
+      ${WB.cmd(`evh goal-status ${id}\nevh chart ${armed ? "progression" : "trend"} --goal ${id}`)}
       <div class="actions">${actions}<a class="btn" href="#review/${encodeURIComponent(id)}">Review the outputs</a><a class="btn" href="#production/${encodeURIComponent(id)}">Production</a><a class="btn" href="#heldout/${encodeURIComponent(id)}">The held-out test</a><a class="btn" href="#study/${encodeURIComponent(id)}">Studies</a><a class="btn" href="#goal-edit/${encodeURIComponent(id)}">Edit the goal</a><a class="btn" href="#home">Back to your goals</a></div></div>`;
   }
 
@@ -814,7 +816,8 @@
         <label class="name" for="cl-id-${esc(src)}">new id</label><input type="text" id="cl-id-${esc(src)}" value="${esc(src)}_2" autocapitalize="off" spellcheck="false">
         <select id="cl-what-${esc(src)}" aria-label="what changes"><option value="prompt">the prompt</option><option value="temperature">the temperature</option><option value="max_tokens">the most tokens</option><option value="model">the model it sends</option></select>
         <input type="text" id="cl-val-${esc(src)}" placeholder="its new value" aria-label="the new value" style="min-width:14rem">
-        <button class="btn primary" type="button" id="cl-go-${esc(src)}" data-send>Make the clone</button>${mark}</div><div id="cl-out-${esc(src)}" data-out></div>`;
+        <button class="btn primary" type="button" id="cl-go-${esc(src)}" data-send>Make the clone</button>${mark}</div>
+        <p class="hint">${qh("systems.parent")} The clone is recorded as made from ${esc(src)}: what changed is read from the two systems' runs, and the lineage of a chain of clones shows what each bought.</p><div id="cl-out-${esc(src)}" data-out></div>`;
       holds(`clone-${src}`, () => `Make system ${v(`cl-id-${src}`) || "…"}`);
       document.getElementById(`cl-go-${src}`).addEventListener("click", async (ev) => {
         const out = document.getElementById(`cl-out-${src}`), by = byOf("sm-by") || (who() ? `person:${who()}` : null);
@@ -834,7 +837,8 @@
             rest.prompts = { [pr.name]: { version: ver.id } };
             forget(`prompt:${pr.name}`);
           } else params[what] = ["temperature", "max_tokens"].includes(what) ? Number(raw) : raw;
-          await send("POST", `/systems/${enc(v(`cl-id-${src}`))}`, { set: { ...rest, params }, by });
+          const change = what === "prompt" ? "the prompt, changed" : `the ${what.replace("_", " ")} set to ${raw}`;
+          await send("POST", `/systems/${enc(v(`cl-id-${src}`))}`, { set: { ...rest, params, parent: { system: src, change } }, by });
           sent(`clone-${src}`); forget("systems"); WB.render(true);
         } catch (e) { out.innerHTML = refusal(e); ev.target.disabled = false; }
       });

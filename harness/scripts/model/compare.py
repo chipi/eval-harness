@@ -14,6 +14,7 @@ from pathlib import Path
 from evaluation_harness import _fields, _visibility, stats
 from evaluation_harness._common import SPEED_KEYS
 from evaluation_harness.catalog_adapter import Adapter, direction_on, item_fields
+from evaluation_harness.model.datasets import selection_only
 
 #: Every comparison ends in one of these, so a page can always say what it shows and why.
 STATES = ("compared", "average only", "no shared metric", "not scorable")
@@ -124,9 +125,11 @@ def _one_dataset(by_run: dict, baseline: str):
 
 
 def _metric_rows(counts: Counter, per_arm: dict, baseline: str, dataset: str | None = None) -> list:
+    added = _added(per_arm)
     return [
         {
             "name": k,
+            "added": k in added,
             "arms": n,
             "lower_is_better": direction_on(A, k, dataset or None) == "lower",
             "neutral": direction_on(A, k, dataset or None) == "neutral",
@@ -387,9 +390,64 @@ def _field_list(decl: dict) -> list:
     ]
 
 
-def _filter(series: dict, decl: dict, values: dict, wheres: list):
-    """series restricted to the items whose fields pass every `name:value` filter; or an error."""
+def _added(arms) -> set[str]:
+    """The metrics added to any of these arms' runs (`evh metrics-add`, RFC-042 E): marked "added" wherever they are listed."""
+    fn = getattr(A, "added_metrics", None)
+    return {k for a in arms for k in (fn(a) if callable(fn) else ())}
+
+
+def _metric_fields(per_arm: dict, arms) -> list:
+    """The added metrics as filters the comparison offers beside the item's fields: `metric.NAME`, a number."""
+    return [
+        {
+            "name": f"{_fields.METRIC_FILTER}{k}",
+            "label": f"{k} (added)",
+            "type": "number",
+            "values": None,
+            "unit": "",
+            "groupable": False,
+            "metric": True,
+        }
+        for k in sorted(_added(arms))
+        if any(k in per_arm.get(a, {}) for a in arms)
+    ]
+
+
+def _flips(metric: str, baseline: str, series: dict, per_arm: dict) -> dict | None:
+    """The crosstab that lists the items that flipped between the baseline and each other arm on `metric` (RFC-042 F), for a
+    0/1 metric every arm compared records: the commands, as the terminal takes them (`evh comparison-crosstab`)."""
+    others = [a for a in series if a != baseline]
+
+    def zero_one(a: str) -> bool:
+        sc = per_arm.get(a, {}).get(metric) or {}
+        held = sc.get("repeats") or {i: [v] for i, v in (sc.get("values") or {}).items()}
+        return bool(held) and all(v in (0, 1) for vs in held.values() for v in vs)
+
+    if not others or " vs " in metric or not all(zero_one(a) for a in (baseline, *others)):
+        return None
+    cmds = [f"evh comparison-crosstab --runs {baseline},{a} --crosstab {metric}" for a in others]
+    return {"command": cmds[0], "commands": cmds}
+
+
+def _filter(series: dict, decl: dict, values: dict, wheres: list, per_arm: dict | None = None):
+    """series restricted to the items whose fields pass every `name:value` filter; or an error. `metric.NAME:value` keeps the
+    items where any arm in `series` has that value of its per-item metric (`per_arm`: {arm: {metric: {values}}})."""
     for w in wheres:
+        if (m := _fields.metric_filter(w)) is not None:
+            name, want = m
+            sides = [per_arm[a][name]["values"] for a in series if per_arm and name in per_arm.get(a, {})]
+            if not sides:
+                have = sorted({k for a in series for k in (per_arm or {}).get(a, {}) if " vs " not in k})
+                return (
+                    None,
+                    f"no arm compared records the per-item metric {name!r} (they record: {', '.join(have) or 'none'})",
+                )
+            try:
+                keep = {i for s in sides for i, v in s.items() if _fields.metric_matches(v, want)}
+            except ValueError as exc:
+                return None, f"filter {w}: {exc}"
+            series = {a: {i: x for i, x in s.items() if i in keep} for a, s in series.items()}
+            continue
         name, _, want = w.partition(":")
         if name not in decl:
             return None, f"no field {name!r} to filter by" + (" here" if _visibility.public() else "")
@@ -535,7 +593,7 @@ def compare(params: dict) -> dict:
         series.pop(a)
     decl, fvalues = _fields_of(dataset)
     wheres = [w for w in params.get("where", []) if w]
-    series, error = _filter(series, decl, fvalues, wheres)
+    series, error = _filter(series, decl, fvalues, wheres, per_arm)
     if error:
         return {"error": error}
     disagree = params.get("disagree", [""])[0] == "1"
@@ -620,6 +678,7 @@ def compare(params: dict) -> dict:
         "rows": result["rows"],
         "family_size": result["family_size"],
         "dataset": dataset,
+        **({"selection_only": True} if selection_only(dataset, getattr(A, "data_dir", None)) else {}),
         "averages": averages,
         "repeats": repeats,
         "state": _state(result["rows"], averages, swapped),
@@ -638,9 +697,10 @@ def compare(params: dict) -> dict:
             *_warnings(ctx),
         ],
         "cluster": cluster or None,
-        "fields": _field_list(decl),
+        "fields": [*_field_list(decl), *_metric_fields(per_arm, series)],
         "where": wheres,
         "disagree": disagree,
+        "flips": _flips(metric, baseline, series, per_arm),
         "by": by,
         "breakdown": breakdown,
         "conditions": _conditions(list(series), metric),
@@ -663,25 +723,53 @@ def _shape(per_arm: dict) -> dict:
     return out
 
 
+def _scorer_split(arms: list, got: dict) -> tuple[bool, list[str]]:
+    """(whether the arms were scored by more than one scorer, the arms that record no scorer sha when another does).
+    `runs.same_scorer` decides, the one function every reader of "one scorer" calls: a sha on both sides, not the id, tells
+    two scorers apart (RFC-042 H). An arm whose own runs disagree (a "varies:" sha, or ids with no sha to stand behind
+    them) is no one scorer."""
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    ident = {a: {"id": got[a].get("scorer.id"), "sha256": got[a].get("scorer.sha256")} for a in arms}
+    own = any(
+        str(i["sha256"] or "").startswith("varies:")
+        or (not i["sha256"] and str(i["id"] or "").startswith("varies:"))
+        for i in ident.values()
+    )
+    first = ident[arms[0]]
+    differs = own or any(not model_runs.same_scorer(first, ident[a]) for a in arms[1:])
+    some = any(i["sha256"] for i in ident.values())
+    return differs, [a for a in arms if some and not ident[a]["sha256"]]
+
+
+#: What an arm varies: the model it calls and what served the call. The Conditions list them, but they are what a
+#: comparison compares, so they are neither a condition that differs nor a reason to warn about a machine or a server.
+ARM_VARIES = frozenset({"deployment.model", "served.models", "served.providers"})
+
+
 def _conditions(arms: list, metric: str) -> dict | None:
     """What the compared arms were measured under, where it differs (A.conditions, from each
     run's fingerprint). A different scorer or different reference bytes makes the scores
-    different measurements; a different machine makes latency one. None when the adapter
-    cannot say."""
+    different measurements; a different machine, server or upstream makes latency one. What an
+    arm varies (`ARM_VARIES`: its model and what served it) is returned apart, as `varies`, and is
+    neither counted in `fields` or `differ` nor warned on. None when the adapter cannot say."""
     fn = getattr(A, "conditions", None)
     if not callable(fn) or not arms:
         return None
     got = {a: fn(a) or {} for a in arms}
     keys = sorted({k for c in got.values() for k in c})
-    differ = [
+    unlike = [
         {"name": k, "values": {a: got[a].get(k) for a in arms}}
         for k in keys
         if len({got[a].get(k) for a in arms}) > 1
         or any(str(got[a].get(k, "")).startswith("varies:") for a in arms)
     ]
+    differ = [d for d in unlike if d["name"] not in ARM_VARIES]
+    varies = [d for d in unlike if d["name"] in ARM_VARIES]
     names = {d["name"] for d in differ}
     warnings = []
-    if names & {"scorer.id", "scorer.sha256"}:
+    scorers_differ, no_sha = _scorer_split(arms, got)
+    if scorers_differ:
         imported = [a for a in arms if "imported:" in str(got[a].get("scorer.id", ""))]
         # `evh rescore` needs the harness's adapter, which an imported run does not have: it is imported again instead.
         if len(imported) == len(arms):
@@ -693,6 +781,17 @@ def _conditions(arms: list, metric: str) -> dict | None:
             )
         else:
             how = "Re-score them with one adapter (evh rescore) before reading the test."
+        if no_sha:
+            shown = ", ".join(a.rsplit("/", 1)[-1] for a in no_sha)
+            how = (
+                f"{shown} {'records' if len(no_sha) == 1 else 'record'} no scorer file, so only its id could tell its "
+                f"scorer from the others'. {how}"
+            )
+        if imported:
+            how += (
+                " Pass --scorer-file (the scorer's code) when importing, and name the scorer by the commit that last "
+                "changed it: runs of one script then read as one scorer, whatever their ids."
+            )
         warnings.append(
             f"Scored by different scorers (adapter code): these numbers are different measurements. {how}"
         )
@@ -713,4 +812,9 @@ def _conditions(arms: list, metric: str) -> dict | None:
                 f"{metric} measured from different runners: a model called over the network includes each "
                 "runner's network time, and one run in process includes its machine."
             )
-    return {"fields": len(keys), "differ": differ, "warnings": warnings}
+    return {
+        "fields": sum(k not in ARM_VARIES for k in keys),
+        "differ": differ,
+        "varies": varies,
+        "warnings": warnings,
+    }

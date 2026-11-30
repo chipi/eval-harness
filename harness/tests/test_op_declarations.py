@@ -231,7 +231,7 @@ check(
 check(
     "a route's body is the inputs its parts do not fill; the job schema has them all",
     set(close.schema()["properties"])
-    == {"conclusion", "promote", "confirm_extra_look", "override_no_evidence"}
+    == {"conclusion", "promote", "confirm_extra_look", "override_no_evidence", "override_guard"}
     and set(close.job_schema()["properties"]) == set(close.inputs)
     and set(close.schema()["required"]) == {"conclusion"},
     (close.schema()["properties"].keys(), close.schema()["required"]),
@@ -252,7 +252,7 @@ check(
     )
     .schema()["properties"]
     .keys()
-    == {"conclusion", "promote", "confirm_extra_look", "override_no_evidence", "round_id"},
+    == {"conclusion", "promote", "confirm_extra_look", "override_no_evidence", "override_guard", "round_id"},
 )
 
 # ── the command line ───────────────────────────────────────────────────────────────────────────────────────────────

@@ -397,6 +397,31 @@ try:
             )
             leaked = [str(p) for p in proj.rglob("*") if p.is_file() and key.encode() in p.read_bytes()]
             check(f"{prov}: nor in anything the run wrote into the project", not leaked, leaked[:3])
+            stopped = next((ln for ln in said.splitlines() if ln.startswith("STOPPED:")), "")
+            check(
+                f"{prov}: a {code}'s STOPPED line gives its reason whole, never cut inside a word",
+                stopped.endswith((".).", "…).")),
+                stopped,
+            )
+
+        # the 0.9.0 scenario's 403 (PLAN_0.9.0 P5): a gateway's key that may not use this model; the key is valid
+        if prov != "anthropic":
+            denied = (
+                403,
+                {
+                    "error": {
+                        "message": "key not allowed to access model. This key can only access models=['eval-a']"
+                    }
+                },
+                {},
+            )
+            res, _reqs, _row = run(prov, ok, [denied] * 5, **PRICES, **extra)
+            said = (res.stdout or "") + (res.stderr or "")
+            check(
+                f"{prov}: a 403 about the model says the key may not use that model, not that the key is wrong",
+                "may not use model model-under-test" in said and "not accepted" not in said,
+                said[-600:],
+            )
 
     # the provider's own address variable, instead of the system's base_url (openrouter has none: only base_url)
     for prov, var, tail in (

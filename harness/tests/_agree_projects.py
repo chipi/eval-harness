@@ -27,18 +27,25 @@ STORE = "sqlite" if _runstore.sqlite() else "files"
 
 
 def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
-    """The tutorial's kit with three datasets: `tk_v1` (gold, a repeat set, two arms, a goal and its baseline),
+    """The tutorial's kit with four datasets: `tk_v1` (gold, a repeat set, two arms, a goal and its baseline),
     `tk_late_v1` (an arm run before the dataset had a reference and again after: two references) and `tk_hidden_v1`
-    (`text: hidden`)."""
+    (`text: hidden`) and `tk_sel_v1` (`use: selection`, which the goal names and its views leave out)."""
     env["EVAL_BUILD_REF"] = "test-agreement"
     b = _foreign.Build(proj, env)
     b.must("init", "--store", STORE, "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    for ds in ("tk_v1", "tk_late_v1", "tk_hidden_v1"):
-        b.must("dataset-create", "--dataset-id", ds, "--source-dir", "tickets")
+    for ds in ("tk_v1", "tk_late_v1", "tk_hidden_v1", "tk_sel_v1"):
+        b.must(
+            "dataset-create",
+            "--dataset-id",
+            ds,
+            "--source-dir",
+            "tickets",
+            *(("--use", "selection") if ds == "tk_sel_v1" else ()),
+        )
         b.must("dataset-materialize", "--dataset-id", ds)
     gold = ("--sheet", str(KIT / "gold"), "--set", "g", "--by", "ana")
-    for ds in ("tk_v1",):
+    for ds in ("tk_v1", "tk_sel_v1"):
         b.must("label-import", *gold, "--dataset-id", ds)
         b.must(
             "reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
@@ -66,6 +73,22 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     )  # fmt: skip
     b.must("run", "--system", "s1_v1", "--dataset", "tk_late_v1", "--run-id", "s1_v1_20261110T130000Z")
     b.must("run", "--system", "s2_v1", "--dataset", "tk_hidden_v1", "--run-id", "s2_v1_20261110T140000Z")
+    b.must("run", "--system", "s1_v1", "--dataset", "tk_sel_v1", "--run-id", "s1_v1_20261110T150000Z")
+    b.must("run", "--system", "s2_v1", "--dataset", "tk_sel_v1", "--run-id", "s2_v1_20261110T160000Z")
+    b.must(  # a parent never changes a run: s2 was made from s1, and tk_hidden_v1 and tk_late_v1 have a run of only one
+        "system-set", "s2_v1", "--set", "parent.system=s1_v1", "--set", "parent.change=two sentences instead of one",
+    )  # fmt: skip
+    # a number the run never had, added to it afterwards (RFC-042 E): s1's later run on tk_late_v1, which its arm reads
+    with _runstore._InProject(proj) as data:
+        items = [r["item_id"] for r in _runstore.run_rows(data / "runs" / "s1_v1_20261110T130000Z")]
+    (proj / "reviewed.jsonl").write_text(
+        "".join(json.dumps({"item_id": i, "reviewed": n % 2}) + "\n" for n, i in enumerate(items)),
+        encoding="utf-8",
+    )
+    b.must(
+        "metrics-add", "--run", "s1_v1_20261110T130000Z", "--scores", proj / "reviewed.jsonl",
+        "--why", "which items a person looked at, from the review log", "--by", "ana",
+    )  # fmt: skip
     # a run re-scored in place: its score's created_at is the re-score's time, its id keeps when it was measured
     rid = "s2_v1_20261110T140000Z"
     for score in _runstore.listdir(proj, f"runs/{rid}/scores"):
@@ -82,7 +105,7 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
         "--set", "statement=A one-line summary of a support ticket for the person triaging it.",
         "--set", "decision=Which system writes the summary.", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
-        "--set", "datasets.0.role=test",
+        "--set", "datasets.0.role=test", "--set", "datasets.1.dataset_id=tk_sel_v1", "--set", "datasets.1.role=dev",
     )  # fmt: skip
     b.must(
         "run-promote", "--run", "s2_v1_20261110T110000Z", "--goal", "tickets_summary",
@@ -110,7 +133,97 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
             text = json.dumps(m, indent=2) + "\n"
         _runstore.write_text(proj, f"runs/{base}/scores/{dst}/{name}", text)
     _runstore.copy_rows(proj, f"runs/{base}/scores/{src}", f"runs/{base}/scores/{dst}")
-    return {"datasets": ["tk_v1", "tk_late_v1", "tk_hidden_v1"]}
+    # limits, set once the baseline is promoted (a promotion is refused for an arm a limit rules out): a floor on the
+    # score that s1's 0.201 breaks and the baseline's 0.243 keeps; the baseline as a limit, by the mean (s1 is below it)
+    # and by the paired test (p 0.09: not separated)
+    axes = "success_criteria.axes"
+    b.must(
+        "goal-set", "tickets_summary", "--by", "ana",
+        "--set", f"{axes}.floor.measure=overlap_f1", "--set", f"{axes}.floor.direction=higher",
+        "--set", f"{axes}.floor.limit=0.22",
+        "--set", f"{axes}.f1_mean.measure=overlap_f1", "--set", f"{axes}.f1_mean.direction=higher",
+        "--set", f"{axes}.f1_mean.limit=baseline", "--set", f"{axes}.f1_mean.compare=mean",
+        "--set", f"{axes}.f1_test.measure=overlap_f1", "--set", f"{axes}.f1_test.direction=higher",
+        "--set", f"{axes}.f1_test.limit=baseline",
+    )  # fmt: skip
+    return {"datasets": ["tk_v1", "tk_late_v1", "tk_hidden_v1", "tk_sel_v1"]}
+
+
+FLEET_GUARD = "queue_guard_v1"
+
+
+def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
+    """The fleet-shaped project with a score floor on goal `triage_a`: round r2 (open) has arm_x (0.243, above it) and arm_y
+    (0.201, below it), and the goal's page the same arms and the repeats of arm_y and arm_z (0.231, above). And a guard on
+    another dataset (RFC-042 B4): `detail`, the words written, no more than the baseline's, read on `queue_guard_v1`, where
+    arm_x ran before the first round, r1, closed and arm_y only after: r1 recorded arm_y as not measured on the guard
+    (a closed round reads the runs it recorded), r2 and the goal's page read arm_y's later run (within)."""
+    out = _foreign.fleet(proj, env)
+    b = _foreign.Build(proj, env)
+    axes = "success_criteria.axes.floor"
+    b.must(
+        "goal-set", "triage_a", "--by", "ana", "--set", f"{axes}.measure=overlap_f1",
+        "--set", f"{axes}.direction=higher", "--set", f"{axes}.limit=0.22",
+    )  # fmt: skip
+    b.must("dataset-create", "--dataset-id", FLEET_GUARD, "--source-dir", "tickets")
+    b.must("dataset-materialize", "--dataset-id", FLEET_GUARD)
+    b.must(
+        "label-import",
+        "--sheet",
+        str(_foreign.KIT / "gold"),
+        "--dataset-id",
+        FLEET_GUARD,
+        "--set",
+        "g",
+        "--by",
+        "ana",
+    )
+    b.must(
+        "reference-promote", "--dataset-id", FLEET_GUARD, "--labels", "g", "--tier", "gold",
+        "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
+    )  # fmt: skip
+    guard = "success_criteria.axes.detail"
+    b.must(
+        "goal-set", "triage_a", "--by", "ana", "--set", f"datasets.1.dataset_id={FLEET_GUARD}",
+        "--set", "datasets.1.role=guard", "--set", f"{guard}.measure=output_words", "--set", f"{guard}.direction=lower",
+        "--set", f"{guard}.limit=baseline", "--set", f"{guard}.compare=mean", "--set", f"{guard}.dataset={FLEET_GUARD}",
+    )  # fmt: skip
+    b.must(
+        "run",
+        "--system",
+        "arm_x_v1",
+        "--dataset",
+        FLEET_GUARD,
+        "--goal",
+        "triage_a",
+        "--run-id",
+        "arm_x_v1_20261111T100000Z",
+    )
+    b.must(
+        "round-close",
+        "--goal",
+        "triage_a",
+        "--round",
+        "r1",
+        "--conclusion",
+        "Two sentences or one: nothing promoted",
+    )
+    b.must(
+        "run",
+        "--system",
+        "arm_y_v1",
+        "--dataset",
+        FLEET_GUARD,
+        "--goal",
+        "triage_a",
+        "--run-id",
+        "arm_y_v1_20261111T110000Z",
+    )
+    b.must(
+        "round-open", "--goal", "triage_a", "--dataset", _foreign.FLEET_DS, "--from", "r1", "--hypothesis",
+        "two sentences or one, again", "--keep", "arm_x_v1,arm_y_v1",
+    )  # fmt: skip
+    return {**out, "round": "r2", "closed_round": "r1", "guard_dataset": FLEET_GUARD}
 
 
 def bakeoff(proj: Path, env: dict[str, str]) -> dict[str, Any]:
@@ -170,12 +283,57 @@ def rescored(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     return {"datasets": [RESCORED_DS], "runs": [f"{base}_r1", f"{base}_r2"]}
 
 
+SCORER_X = "def score(output, reference):\n    return {'score': float(output == reference)}\n"
+SCORER_Y = "def score(output, reference):\n    return {'score': 0.5 * float(output == reference)}\n"
+#: (dataset, [(system, scorer id, scorer file or None)], one scorer?): robotics' shape (RFC-042 H), one script at several commits
+SCORER_SETS = (
+    ("tk_one_v1", [("s_a", "batch_scores@c1c1c1c1", "x"), ("s_b", "batch_scores@c2c2c2c2", "x")], True),
+    ("tk_two_v1", [("s_c", "batch_scores@c3c3c3c3", "x"), ("s_d", "batch_scores@c4c4c4c4", "y")], False),
+    ("tk_none_v1", [("s_e", "wer_scorer", None), ("s_f", "wer_scorer", None)], True),
+    ("tk_mix_v1", [("s_g", "batch_scores@c5c5c5c5", "x"), ("s_h", "batch_scores@c5c5c5c5", None)], False),
+)
+
+
+def scorers(proj: Path, env: dict[str, str]) -> dict[str, Any]:
+    """Arms imported under the scorers of RFC-042 H and one run served by a model (RFC-042 G): one script under two ids
+    (one scorer), under one id with another script, with no file and one id, with a file on one side only; `s_a`'s run
+    records what served it."""
+    env["EVAL_BUILD_REF"] = "test-agreement-scorers"
+    b = _foreign.Build(proj, env)
+    b.init()
+    (proj / "scorer_x.py").write_text(SCORER_X, encoding="utf-8")
+    (proj / "scorer_y.py").write_text(SCORER_Y, encoding="utf-8")
+    scores = proj / "scores"
+    scores.mkdir()
+    items = [f"i{k}" for k in range(1, 7)]
+    for ds, arms, _one in SCORER_SETS:
+        b.source(ds, {i: f"Invented item {i} of {ds}." for i in items})
+        for n, (system, scorer_id, file) in enumerate(arms):
+            f = scores / f"{system}.jsonl"
+            f.write_text(
+                "".join(json.dumps({"item_id": i, "score": round(0.2 + 0.1 * (k % 3) + 0.05 * n, 3)}) + "\n" for k, i in enumerate(items)),
+                encoding="utf-8",
+            )  # fmt: skip
+            b.must(
+                "import-run", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "score",
+                "--build-ref", "fixture-1", "--source", "elsewhere", "--scorer-id", scorer_id,
+                "--run-id", f"{system}_20261110T100000Z",
+                *(["--scorer-file", proj / f"scorer_{file}.py"] if file else []),
+            )  # fmt: skip
+    rid = "s_a_20261110T100000Z"
+    rec = _runstore.read_json(proj, f"runs/{rid}/run.json")
+    rec["served"] = {"models": {"m-a": len(items)}, "providers": {"p-1": len(items)}}
+    _runstore.write_text(proj, f"runs/{rid}/run.json", json.dumps(rec, indent=2) + "\n")
+    return {"datasets": [ds for ds, _a, _o in SCORER_SETS]}
+
+
 BUILDERS = {
     "tutorial": tutorial,
     "imported": _foreign.imported,
-    "fleet": _foreign.fleet,
+    "fleet": fleet,
     "bakeoff": bakeoff,
     "rescored": rescored,
+    "scorers": scorers,
 }
 
 

@@ -10,6 +10,27 @@ The version lives in `scripts/_version.py`; a release is the git tag `v<version>
 release workflow refuses a tag that disagrees with that file or has no section here. A change
 that can move a result is never a patch release without saying so under **Changed**.
 
+## 0.9.0 — 2026-11-29
+
+What a lab training a learned controller needs out of the box ([RFC-042](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-042-what-a-learned-controller-needs.md)): a progression chart, guards that hold in rounds and on another dataset, a system's parent, selection-only datasets, metrics added to a recorded run, items that flipped, and what served a run. **Some results move:** a repeat served by another model or provider leaves its arm's pooled numbers; runs of one scorer file under two ids are one scorer; a round promotes only an arm within the goal's guards; runs on a selection-only dataset leave the cross-dataset views. No format or fingerprint changed and nothing is re-scored. Three changes can stop a run that worked on 0.8.3: an `EVAL_JUDGE_<NAME>` variable, a promotion over a guard, a promotion on a selection-only dataset ([UPGRADING](https://github.com/chipi/eval-harness/blob/main/harness/docs/UPGRADING.md)).
+
+- **Removed, `EVAL_JUDGE_<NAME>`:** a judge with no `key_file` whose variable is set is refused before any call (`not-configured`), naming the variable; give it `key_file: PATH`, or unset the variable to use the arms' `<NAME>`.
+- **Changed, results that move:** a repeat served by another model or provider is read under `repeats`; runs with equal scorer hashes pool whatever their `--scorer-id` (the "different scorers" warning is gone for them, and names the run with no hash otherwise); a goal's limits rule an arm out in a round as on the goal page, and `limit: baseline` reads the round's baseline.
+- **Changed, a promotion is refused** (`not-allowed`) for an arm out on a goal's limit (`--override-guard`, recorded) and for a run on a selection-only dataset; a refused `round-close --promote` leaves the round open.
+- **New, `use: selection` on a dataset** (`dataset-create --use`, `dataset-describe --use`; the validation side of a split counts): cross-dataset views leave its runs out and say so (`--include-selection`); a view that names it heads it "selection only: not evidence".
+- **New, a guard on another dataset:** an axis may name `dataset: ID`; an arm with no run there is out; `round-close` records the runs each guard read.
+- **New, `compare: mean`** on a `limit: baseline` axis: the arm's mean against the baseline's, no test.
+- **New, `evh chart progression`:** each arm's measure across a goal's rounds, with the baseline, a verdict mark and a panel per guard; on the goal page and the Workbench. `chart intervals` draws an arm out on a limit, marked.
+- **New, `parent: {system, change}`** on a system, and `evh lineage`: each step's paired difference and what changed; `pair-test --a` defaults `--b` to the parent.
+- **New, `evh metrics-add`:** per-item descriptive metrics on a recorded run, results unchanged; `--where metric.NAME:V|LO..HI`; `comparison-crosstab` reads flips over repeats.
+- **New, what served a run:** `served: {models, providers}` in its record; a declared build (`--build-ref`, `EVAL_BUILD_REF`) is compared too.
+- **Changed, comparisons:** a moved project commit is no instrument difference in `run-compare`; the arm's model is no condition that differs; V20 knows any goal's measure before a first run.
+- **Fixed, a provider's 403** that says the key may not use the model names it and says to set the system's `model:`; the STOPPED line quotes the error's first sentence, cut at a word.
+- **Fixed, `evh catalog-serve` read the arms and charts from a second copy of itself** that a change never refreshed: after an inspector read, the Workbench's and the API's arms and charts stayed as the data was then, until a restart.
+- **Changed, the dry run** leads with the typical cost when a run gives one, and says why the bound is high.
+
+Every change, by area: [docs/releases/0.9.0.md](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md)
+
 ## 0.8.3 — 2026-11-27
 
 Keys by system, judges included; ids ASCII again; and what robotics-evals hit moving onto models and rounds. **No result moves:** no format, fingerprint or scorer changed, nothing is re-scored. Four changes can stop a run that worked on 0.8.2: a non-ASCII id, a provider's 403, a `key_file` without its key, and fewer calls on a persistent 429 or 5xx ([UPGRADING](https://github.com/chipi/eval-harness/blob/main/harness/docs/UPGRADING.md)).

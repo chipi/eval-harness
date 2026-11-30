@@ -39,7 +39,7 @@ only for a local server, `catalog_serve.py:1688-1692`), so no request to it can 
 
 | Kind | Operations | Served to a viewer |
 | ---- | ---------- | ------------------ |
-| `read` without `public_dropped` | 62 | yes, as listed below |
+| `read` without `public_dropped` | 63 | yes, as listed below |
 | `read` with `public_dropped` | 11 | no (refused 404, as the MCP server leaves them out) |
 | `edit` | 14 (`goal-new`, `goal-set`, `system-new`, `system-set`, `model-new`, `model-set`, `scorer-new`, `scorer-set`, `fieldset-new`, `fieldset-set`, `failure-modes-new`, `failure-modes-set`, `deployment-new`, `deployment-set`) | no: they write |
 | `decision`, answered in the server's process | 1 (`deployment-accept`) | no: it writes |
@@ -88,6 +88,7 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 | `comparison-show`, `comparison-crosstab` (`-group`, `-group_match`) | yes | the paired numbers; the grouping inputs, which could read a hidden field, are not taken |
 | `chart` (`-svg`) | yes | a chart's data; the rendered SVG is not taken |
 | `pair-test`, `family-test` (`-permutations`), `rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
+| `lineage` | yes | the systems made from one another, each step a `pair-test` against its parent (RFC-042 D); the statements are the project's own text about a change |
 | `prompt-list`, `prompt-show`, `prompt-diff` | yes, with a question to the owner (below) | a prompt is the project's, not a dataset's, so `text: hidden` does not cover it |
 | `comparison-item` | no | an item's text and each arm's output |
 | `comparison-items` | no | the recorded texts: outputs, references and labels |
@@ -98,7 +99,7 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 | `exposure`, `sealed-counts` | no | a held-out side's reads and counts are the project's own safety watch |
 | `validate` | no | a public copy is not a whole project: it fails by design |
 
-That is 62 served and 11 refused, the same split the public MCP server makes (`mcp_server.read_ops(public=True)`), so
+That is 63 served and 11 refused, the same split the public MCP server makes (`mcp_server.read_ops(public=True)`), so
 this RFC adds no operation that is not already offered to the public in a tool.
 
 ## Text under the public rules
@@ -116,7 +117,7 @@ already published by `--publish outputs`); gold references as manifests, except 
 dataset is `text: hidden`. For this site a viewer therefore reads nothing that is not already public. For a project that
 commits text, the public rules above still apply to every read.
 
-**Not verified.** That each of the 62 reads applies `text_shown`. The registry has the 11 drops, the `public_hidden`
+**Not verified.** That each of the 63 reads applies `text_shown`. The registry has the 11 drops, the `public_hidden`
 inputs and four code paths that ask `public_env()` (`model/dataset_views.py`, `model/compare.py`, `ops/datasets.py`,
 `catalog_views.py`); I did not read the other reads' bodies. The first step of the build is a test that closes this: a
 fixture with a `text: hidden` dataset whose every text carries a marker word, every served read called as a viewer, and

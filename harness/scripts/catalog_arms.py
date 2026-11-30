@@ -15,6 +15,7 @@ import html
 
 from evaluation_harness.axes import fmt_ms, with_coverage
 from evaluation_harness.model import goal_views as gv
+from evaluation_harness.model.datasets import CATALOG_HOW, left_out_line
 
 #: Providers that bill per call over the network. An arm is hosted when it runs through one of
 #: these or its system prices tokens; every other provider runs on the machine that ran the arm.
@@ -333,6 +334,8 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
 
     w = cb.window(A, by_ds)
     rows = rows if rows is not None else arm_rows(A, by_ds)
+    left = gv.selection_left_out(A, by_ds, {r["dataset"] for r in rows})
+    rows = [r for r in rows if r["dataset"] not in left]
     period_rows, trs = period_arms(A, by_ds, rows), []
     # The page opens grouped by dataset, three rows a group (owner, 2026-11-12): within a dataset the arms a goal
     # decided on come first (recommended, leader, baseline, contender), then the best on the deciding measure.
@@ -536,7 +539,8 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
         "Arms and systems",
         f"{len(rows)} arms from {n_cfg} systems on {len(by_ds)} datasets. An arm is one system on one dataset "
         "scored one way: measured, rescored against another reference, judged, or run again (the how column "
-        "says which; group by system to see them together). Pick arms on one dataset to open them in the inspector.",
+        "says which; group by system to see them together). Pick arms on one dataset to open them in the inspector."
+        + (f" {e(left_out_line(len(left), CATALOG_HOW))}." if left else ""),
         cp.bar(w["first"], w["until"]),
     )
     body += cb.block(

@@ -1721,8 +1721,8 @@ def effective_cap(sc: dict[str, Any]) -> float | None:
 
 def judge_access(sc: dict[str, Any]) -> list[tuple[str, str, list[str]]]:
     """(judge id, where its calls go and which key pays, what is missing) for every judge,
-    resolved without a call: its `key_file` alone when it names one, else EVAL_JUDGE_<NAME> (deprecated) first, then the
-    arms' <NAME>; it says which."""
+    resolved without a call: its `key_file` alone when it names one, else the
+    arms' <NAME>; it says which, and refuses a judge for a set EVAL_JUDGE_<NAME> (removed in 0.9.0)."""
     out: list[tuple[str, str, list[str]]] = []
     for j in sc["judges"]:
         p = j["params"]

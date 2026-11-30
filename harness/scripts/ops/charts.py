@@ -11,16 +11,18 @@ from evaluation_harness.ops.registry import Op
 _C = "evaluation_harness.ops.charts"
 
 OPS = (
-    Op("chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items or trend; what it draws as a table, its caption, and the drawing as SVG",
+    Op("chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items, trend or progression; what it draws as a table, its caption, and the drawing as SVG",
        "GET", "/charts/{kind}", f"{_C}:chart", f"{_C}:say_chart",
        inputs={
-           "goal": {"type": "string", "description": "the goal (gain-cost, intervals, study-progress, latency, items, trend)"},
+           "goal": {"type": "string", "description": "the goal (gain-cost, intervals, study-progress, latency, items, trend, progression)"},
            "round": {"type": "string", "description": "a round of the goal (gain-cost)"},
            "study": {"type": "string", "description": "a study of the goal (gain-cost, study-progress)"},
-           "dataset": {"type": "string", "description": "the dataset (rank-stability, agreement; for a goal's charts, one of its datasets)"},
+           "dataset": {"type": "string", "description": "the dataset (rank-stability, agreement; for a goal's charts, one of its datasets: progression draws that dataset's rounds only)"},
            "scorer": {"type": "string", "description": "a judge scorer (agreement: its judges' controls)"},
            "model": {"type": "string", "description": "a code record (trend: its faithfulness per deployed period)"},
            "metric": {"type": "string", "description": "the measure (rank-stability; default: the runs' primary)"},
+           "measure": {"type": "string", "description": "the measure a progression draws (default: the goal's primary; its marks are read for the primary only)"},
+           "arms": {"type": "string", "description": "progression: only these systems, comma-separated (each round's baseline is always drawn)"},
            "svg": {"type": "string", "x-file": "no", "x-metavar": "FILE", "description": "write the drawing to FILE (the command line only)"},
        }, tool_hidden=("svg",), public_hidden=("svg",)),
 )  # fmt: skip
@@ -35,13 +37,24 @@ def chart(
     scorer: str | None = None,
     model: str | None = None,
     metric: str | None = None,
+    measure: str | None = None,
+    arms: str | None = None,
     svg: str | None = None,
 ) -> dict[str, Any]:
     """The chart, and its drawing written to `svg` when named."""
     from evaluation_harness import charts  # noqa: PLC0415
 
     out = charts.chart(
-        kind, goal=goal, round=round, study=study, dataset=dataset, scorer=scorer, model=model, metric=metric
+        kind,
+        goal=goal,
+        round=round,
+        study=study,
+        dataset=dataset,
+        scorer=scorer,
+        model=model,
+        metric=metric,
+        measure=measure,
+        arms=arms,
     )
     if svg:
         from pathlib import Path  # noqa: PLC0415
@@ -86,6 +99,10 @@ def say_chart(r: dict[str, Any]) -> str:
     w = [max(len(row[i]) for row in rows) for i in range(len(cols))]
     table = ["  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(row)).rstrip() for row in rows]
     out = [r["title"], *table, "", r["caption"]]
+    if r.get("selection_only"):
+        from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
+
+        out.insert(0, SELECTION_NOTE)
     if r.get("written"):
         out.append(f"the drawing: {r['written']}")
     return "\n".join(out)

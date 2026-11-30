@@ -8,7 +8,7 @@ V2 is V1's items plus the chosen picks: --picks takes every pick waiting for V1;
 DATASET:ITEM when two datasets hold that id), whatever its target. Each picked item is copied from its dataset as it
 was picked (its sha256 is checked), and V2 records where every added item came from (`extended_from`: V1, and per
 item its dataset, capture and note), with the lineage dataset-create --from records. The picks used leave the
-waiting list. V2 keeps V1's field set and tags (a picked item keeps its fields only when its dataset has the same
+waiting list. V2 keeps V1's field set, tags and selection-only mark (a picked item keeps its fields only when its dataset has the same
 field set), and its text is hidden when V1's or any picked item's is. Nothing is promoted: an item's labels follow
 it by its sha256; promote the ones you choose (evh reference-promote).
 """
@@ -121,6 +121,7 @@ def body(**inputs: Any) -> int:
             "extended_from": {"dataset": args.dataset, "picks": added},
             **({"tags": v1["tags"]} if v1.get("tags") else {}),
             **({"text": "hidden"} if hidden else {}),
+            **({"use": "selection"} if _datasets.selection_only(args.dataset) else {}),
         },
         licence=v1.get("licence"),
         source=v1.get("source") or {},

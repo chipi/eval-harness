@@ -66,6 +66,7 @@ OPS = (
            "override_no_evidence": {"type": "boolean", "description": "on a test set whose items could never show the comparison: promote anyway, labelled inconclusive"},
            "allow_unknown_build": {"type": "boolean", "description": "promote a run whose build could not be identified: a DIFFERENT and worse problem than a dirty tree, so it takes its own flag"},
            "unfaithful": {"type": "boolean", "description": "promote a replay (RFC-030) whose faithfulness record does not agree with production, as a person (an agent is refused); the baseline says so"},
+           "override_guard": {"type": "boolean", "description": "promote an arm the goal's axis limits rule out (`limit: baseline` is the promoted baseline, or with --round the round's): the person's call; the baseline records what was overridden beside the reason"},
        }),
     Op("baseline-rollback", "decision", "roll a baseline back to an earlier version, as a new version with its own evidence",
        "POST", "/baselines/rollback", "evaluation_harness.baseline_rollback:body", "",
@@ -86,6 +87,7 @@ OPS = (
            "promote": {"type": "string", "x-metavar": "RUN_ID", "description": "promote this run to the goal's baseline on the round's dataset, the conclusion as its reason"},
            "confirm_extra_look": {"type": "boolean", "description": "--promote on a test set past its limit of looks (RFC-029): the person's consent (passed to run-promote)"},
            "override_no_evidence": {"type": "boolean", "description": "--promote on a test set whose items cannot show it: promote anyway, inconclusive (passed to run-promote)"},
+           "override_guard": {"type": "boolean", "description": "--promote an arm the goal's axis limits rule out in this round (`limit: baseline` is the round's baseline): promote anyway, recorded (passed to run-promote)"},
        }),
 )  # fmt: skip
 
@@ -175,6 +177,10 @@ def say_round(r: dict[str, Any]) -> str:
             f"  scoring {str(sc.get('at', ''))[:10]}: {sc.get('why', '')} "
             f"({sc.get('scorer', '')}, {sc.get('runs', 0)} run(s) re-scored into {', '.join(sc.get('written') or []) or '—'})"
         )
+    for gd in x.get("guards") or []:
+        lines.append(
+            f"  guard {gd['axis']} on {gd['dataset']}: read {len(gd['runs'])} run(s), recorded when it closed"
+        )
     for a in x["arms"]:
         how = a["entered"]["how"] + (f" from {a['entered']['from']}" if a["entered"].get("from") else "")
         gone = f"; retired: {a['retired']['reason']}" if a.get("retired") else ""
@@ -186,7 +192,12 @@ def say_round(r: dict[str, Any]) -> str:
 
 def say_evidence(r: dict[str, Any]) -> str:
     """round-evidence's answer as text: the leader, each arm against it, the tests, the notes and what to decide."""
-    lines = [
+    # Imported here, not at the top: `cli` loads every ops module, and _common read before cli sets argv[0] never
+    # loads the project's .env (tests/test_installed_commands.py).
+    from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
+
+    lines = [SELECTION_NOTE] if r.get("selection_only") else []
+    lines += [
         f"{r['round']} on {r['metric']}: {len(r['arms'])} arm(s) in play"
         + (f", leader {r['leader'].rsplit('/', 1)[-1]}" if r.get("leader") else "")
     ]

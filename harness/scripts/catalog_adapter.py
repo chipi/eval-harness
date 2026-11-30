@@ -341,9 +341,13 @@ def direction_on(A, metric: str, dataset: str | None = None) -> str:
     return "neutral" if A.is_neutral(metric, dataset) else "higher"
 
 
-def _flat_conditions(fp: dict) -> dict[str, str]:
-    """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions)."""
+def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
+    """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions), and a build the run
+    declared (`run`, its record) as `build.ref`: the project's git HEAD is not a condition, it moves with every commit. What
+    served the run's calls (`run["served"]`) is shown beside the declared upstream, as `served.models` and `served.providers`."""
     out: dict[str, str] = {}
+    if run and (ref := model_runs.declared_build(run)):
+        out["build.ref"] = ref
     runner = fp.get("runner") or {}
     for k, v in runner.items():
         if v is not None and k != "libraries":
@@ -369,6 +373,9 @@ def _flat_conditions(fp: dict) -> dict[str, str]:
     hosted = dep.get("hosted") or {}
     if hosted.get("provider_id"):
         out["deployment.upstream"] = str(hosted["provider_id"])
+    for part in ("models", "providers"):
+        if names := ((run or {}).get("served") or {}).get(part):
+            out[f"served.{part}"] = ", ".join(sorted(names))
     inst = fp.get("instrument") or {}
     harness = inst.get("harness") or {}
     for k in ("version", "code_sha256"):
@@ -535,9 +542,9 @@ class HarnessAdapter:
         exposure filter this one carries (scores_once, _exposure.aware) are set on it afresh, never copied, since a copy
         reads this adapter's runs. Only an arm whose runs here include some not in `keep` is restricted, and every
         other arm is read through this adapter, its cache included; with nothing to restrict this adapter is returned
-        (a catalog build read every round arm's scores twice when the view re-read them all)."""
-        from evaluation_harness import _exposure  # noqa: PLC0415
-
+        (a catalog build read every round arm's scores twice when the view re-read them all). The same `keep` gets the
+        same view back: a round's evidence and its progression chart each ask for it, and each fresh view read its
+        narrowed arms again (one arm ten times in a build)."""
         narrowed = {
             arm: set(runs)
             for arm, runs in keep.items()
@@ -545,6 +552,17 @@ class HarnessAdapter:
         }
         if not narrowed:
             return self
+        key = frozenset((arm, frozenset(runs)) for arm, runs in keep.items())
+        with self.__dict__.setdefault("_memo_lock", threading.RLock()):
+            views = self.__dict__.setdefault("_memo_only_runs", {})
+            if key not in views:
+                views[key] = self._only_view(narrowed)
+            return views[key]
+
+    def _only_view(self, narrowed: dict[str, set[str]]) -> HarnessAdapter:
+        """A new adapter reading each arm of `narrowed` through only those runs, every other arm through this one."""
+        from evaluation_harness import _exposure  # noqa: PLC0415
+
         own = ("_view_token", "_only", "scores", "_scores_unfiltered")
         view = type(self).__new__(type(self))
         view.__dict__.update(
@@ -604,6 +622,19 @@ class HarnessAdapter:
 
     def _dirs(self, arm: str) -> list[Path]:
         return self._index().get(arm, [])
+
+    def score_dirs(self, arm: str) -> list[Path]:
+        """The score directories of an arm's runs (its repeats, joined ones included), the rows each run holds."""
+        return list(self._dirs(arm))
+
+    def added_metrics(self, arm: str) -> dict[str, dict]:
+        """{metric: {by, at, why, sha256}} of the metrics added to the arm's runs (`evh metrics-add`, RFC-042 E), the arm's
+        latest run's word first."""
+        out: dict[str, dict] = {}
+        for d in sorted(self._dirs(arm), key=lambda d: model_runs.latest_key(self._record(d)), reverse=True):
+            for k, v in (self._record(d).get("added_metrics") or {}).items():
+                out.setdefault(k, v)
+        return out
 
     @_memo
     def _metrics(self, arm: str) -> dict:
@@ -1110,12 +1141,14 @@ class HarnessAdapter:
     def conditions(self, arm: str) -> dict[str, str]:
         """What the arm's runs were measured under, flattened from their fingerprints: the
         machine, library versions, the harness, the scorer (adapter), the items and the
-        reference's bytes. Not the arm's own params or model: those are what an arm varies. A
-        field the arm's repeats disagree on reads "varies: a | b"."""
+        reference's bytes, and the model and what served it (`deployment.model`, `served.models`,
+        `served.providers`), which a comparison does not count as a difference (`compare.ARM_VARIES`: they
+        are what an arm varies). Not the arm's own params. A field the arm's repeats disagree on reads
+        "varies: a | b"."""
         seen: dict[str, list[str]] = {}
         for d in self._dirs(arm):
-            fp = self._record(d).get("fingerprint") or {}
-            flat = _flat_conditions(fp)
+            rec = self._record(d)
+            flat = _flat_conditions(rec.get("fingerprint") or {}, rec)
             for k, v in flat.items():
                 if v not in seen.setdefault(k, []):
                     seen[k].append(v)

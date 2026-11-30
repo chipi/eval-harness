@@ -523,8 +523,14 @@ nothing, or the inspector's Conditions header.
   `code_sha256` were equal).
 - As designed: `comparison-show`'s Conditions leave out what an arm varies (its prompt, its params), so a round that
   changed only the prompt shows no condition differing on it; `run-compare` names the prompt under "settings differ".
-- Not exercised: retiring an arm from the Workbench's "Close" screen (the run closed r4 with none retired); a 403; the
-  retries on a persistent 429 or 5xx (both covered offline by `tests/test_providers_wire.py`).
+- Exercised for 0.9.0 (2026-11-29, branch 090, $0): a real 403 from the homelab LiteLLM gateway (a system naming a
+  model the key may not use) stops the run with no traceback, says what it kept and how to resume or delete it; it now
+  says the key may not use that model, where it had said the key was not accepted, and the STOPPED line no longer cuts
+  its reason inside a word. Retiring an arm from the Workbench's eval screen and closing the round there: the round file
+  keeps the reason and the actor (`person:…`, `from: api`), `round-show` says the same, no console errors, nothing
+  scrolls sideways at 390 px, `validate` passes.
+- Not exercised, by choice: the retries on a persistent 429 or 5xx. A real one means flooding the shared gateway or
+  changing its configuration; both are covered offline by `tests/test_providers_wire.py` (the real SDKs against a fake).
 
 Found by the 0.8.1 run; 0.8.2 changed them (check each still holds):
 

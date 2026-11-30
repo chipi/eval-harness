@@ -5,6 +5,61 @@ change the pin, then check what it says can move. **If you copied `harness/` int
 repository** before October 2026, read the rest of this page first: your copy has
 correctness bugs, not just missing features.
 
+## From 0.8.3 to 0.9.0
+
+Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Nothing to migrate, and no
+run is re-scored or rewritten. The first three items can stop a run that worked before; the second and third, and the three
+after them, can move a result (a run read in one place before is read in another, or a round's verdict reads another
+baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
+
+- **`EVAL_JUDGE_<NAME>` is removed** (deprecated in 0.8.3). A judge with no `key_file` whose `EVAL_JUDGE_<NAME>` is set is refused
+  before any call (`ERROR (not-configured)`), naming the variable; `judge-score --dry-run` and `evh env-check` show it as
+  MISSING in the same words. To keep the judge on its own key, give it `key_file: PATH` in its params, or in the system it names
+  (`system: <id>`); the judge fingerprint is the same wherever the key is kept. To use the arms' key (`<NAME>`), unset
+  `EVAL_JUDGE_<NAME>`. A judge that has a `key_file` ignores a set variable and is not stopped. The address variable,
+  `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`.
+- **A promotion over a guard is refused.** `evh run-promote` and `evh round-close --promote` refuse (`not-allowed`) an arm that
+  the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
+  a round the limit `baseline` is the round's baseline (`round-open --baseline`, or the promoted one when it opened). A refused
+  `round-close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
+  the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm.
+- **A promotion on a selection-only dataset is refused.** A dataset is selection-only when its record says `use: selection` or it
+  is the validation side of a split (`split.part: validation`). `run-promote`, `round-close --promote` and `baseline-promote`
+  refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
+  on such a dataset also leave `goal-leaderboard`, the goal page, the home glance and the arms page, with one line saying so;
+  `--include-selection` restores the view, and a view that names the dataset shows it headed "selection only: not evidence".
+  To take the mark off a dataset that is not a split's validation side: `evh dataset-describe --dataset-id ID --use evidence`.
+- **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run` now writes what served a
+  run, `served: {models, providers}`, into its record, from its rows' `_meta` (the bundled hosted adapter records each
+  call's `response_model` and `provider`). A repeat (`--purpose repeat --of RUN`) whose models or providers differ from those
+  of the run it repeats, when both record them, is read under `repeats` and named "served by another model or provider";
+  it was averaged into the arm before. Runs made before 0.9.0, imports, and runs whose adapter reports neither record no
+  `served` and are compared as before. The case is a repeat made while an alias or a gateway route had moved to another
+  model: `evh run` names it in its last line, and `evh leaderboard` counts only the arm's own runs in its `n_runs`. The same
+  holds for a repeat whose declared build (`import-run --build-ref`, `EVAL_BUILD_REF`; a git HEAD alone is not compared) differs
+  from the run it repeats.
+- **Runs of one scorer file under two ids are one scorer.** When two runs both record a scorer hash (`import-run
+  --scorer-file`, or a harness adapter's code hash) and the hashes are equal, a different `--scorer-id` is no different
+  scorer: such runs pool as repeats, and a round whose arms differ only by id is no longer held for "measured by different
+  scorers" (the warning is gone from `comparison-show` and `round-evidence`). A pair with a hash on one side only still
+  warns, and the warning names the run with none and says to pass `--scorer-file`. Runs of one scorer id with no hash on
+  either side are read as before. Nothing is recorded differently: a promotion held before is unheld on the next read.
+- **A round promotes only an arm that passes its guards, and records the runs a guard on another dataset read.** An
+  axis of a goal may name `dataset: <id>` (`goal-set`, V14 refuses one that does not exist or is the goal's primary
+  dataset): the guard reads the same system's arm on that dataset, and an arm with no run there is "not measured on the
+  guard": out on the goal page, in `round-evidence` and the progression chart, refused by `round-close --promote` and
+  `run-promote` (`not-allowed`) unless `--override-guard`. `round-close` now writes `guards: [{axis, dataset, runs}]` into
+  the round it closes, when the goal has such an axis, and a closed round reads those runs and never the live arm. Nothing
+  changes for a goal with no such axis. A round closed before the goal named a guard on another dataset has recorded none:
+  its arms read as not measured there, so name the guard before the round, or expect the round to say so. `round-evidence`
+  gains `status` and, with such an axis, `guards`; `chart progression` rows gain `status`; `tools/facts_dump.py` keys a
+  closed round's `out` fact with its round (it reads the runs it recorded, the goal page the live arm), so a dump taken
+  before shows those facts as new.
+- **No action needed:** V31 (a system's `parent`), V32 (added metrics) and V14's checks of `dataset` and `compare` read fields new
+  in 0.9.0, so a project that uses none sees none; V20 on a system's own file now knows any goal's measure, so a hypothesis
+  committed before the first run passes; a provider's 403 that says the key may not use the model names the model and says to
+  set the system's `model:` to one the key may use (it is still a stop, as in 0.8.3).
+
 ## From 0.8.2 to 0.8.3
 
 Change the pin to `@v0.8.3` and reinstall; `evh --version` prints `0.8.3` when the upgrade took. Nothing to migrate and

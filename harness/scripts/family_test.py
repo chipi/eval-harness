@@ -68,6 +68,7 @@ from evaluation_harness._runs import (  # noqa: E402 -- one implementation of "s
     runs_on,
     warn_on_ambiguous_runs,
 )
+from evaluation_harness.model import datasets as model_datasets  # noqa: E402
 from evaluation_harness.model import runs as model_runs  # noqa: E402
 from evaluation_harness.stats import (  # noqa: E402 -- one implementation of the paired test
     EXACT_UP_TO,
@@ -278,6 +279,9 @@ def _round_defaults(args, runs: list) -> Any:
 def _run(args) -> int:
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
+    sel = model_datasets.selection_only(args.dataset_id)
+    if sel:
+        print(model_datasets.SELECTION_NOTE)
     warn_on_ambiguous_runs(args.label, args.dataset_id)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
     runs = runs_on(args.dataset_id, label=args.label)
@@ -466,6 +470,7 @@ def _run(args) -> int:
             "a": args.a,
             "against": args.against,
             "dataset_id": args.dataset_id,
+            **({"selection_only": True} if sel else {}),
             "metric": args.metric,
             "direction": "lower" if lower else "higher",
             "n": n_items,  # None when the opponents share different numbers of items

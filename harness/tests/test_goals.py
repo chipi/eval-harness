@@ -420,7 +420,7 @@ try:
         original.replace(
             "  min_items: 6\n",
             "  min_items: 6\n  strategy: frugal\n  tie_break: [speed, cost]\n"
-            "  axes: {speed: {limit: 60000}}\n"
+            "  axes: {speed: {limit: 60000}, cost: {limit: baseline, compare: mean}}\n"
             "  guardrails:\n    - {name: no PII, rule: summaries never quote an email address, source: privacy review}\n",
         ),
     )
@@ -466,6 +466,12 @@ try:
         ("  strategy: cheapest\n", "an unknown strategy"),
         ("  axes: {quality: {measure: x}}\n", "a quality axis given a measure (it is the primary)"),
         ("  axes: {cost: {margin: 0.1}}\n", "a margin on an axis other than quality"),
+        ("  axes: {cost: {compare: mean}}\n", "compare: mean on an axis with no limit"),
+        (
+            "  axes: {cost: {limit: 0.001, compare: mean}}\n",
+            "compare: mean beside a number limit (it compares with the baseline)",
+        ),
+        ("  axes: {cost: {limit: baseline, compare: median}}\n", "a compare that is not mean"),
     ):
         _runstore.write_text(proj, GOAL, original.replace("  min_items: 6\n", "  min_items: 6\n" + bad))
         r, line = validate()

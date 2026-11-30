@@ -941,6 +941,42 @@ def test_example_scorer_suites_pass() -> None:
         ),
         ("test_importers.py", "tsv, github (events with their comments), langfuse: offline stand-ins"),
         ("test_split.py", "dataset-split: the share, stable across versions, groups kept whole, by time"),
+        (
+            "test_selection_only.py",
+            "selection-only datasets (RFC-042 A): use: selection and a split's validation side; goal views, the glance, the catalog and goal-leaderboard leave them out, named views head them, promotion refuses them",
+        ),
+        (
+            "test_guard_decision.py",
+            "one decision (RFC-042 B): a goal's axis limits rule round-evidence, round-close --promote and run-promote as the goal page; --override-guard is recorded; limit baseline reads the round's baseline in a round",
+        ),
+        (
+            "test_guard_dataset.py",
+            "a guard on another dataset (RFC-042 B4): an axis names `dataset`, goal-set and V14 refuse a missing or the primary one; an arm with no run there is `not measured on the guard`, out on the goal page and in round-evidence, refused by round-close and run-promote unless --override-guard; round-evidence says the leader passes every guard or names the one it fails; an open round reads the live arm and says so; round-close records `guards`, and a run made on the guard dataset after it closed changes nothing the closed round's evidence, refusal and progression say (byte-equal); the progression panel is headed with the dataset",
+        ),
+        (
+            "test_progression.py",
+            "the progression chart (RFC-042 C): every round a point, unpromoted ones too; marks equal round-evidence; guard panels equal its out; another dataset breaks the series; the goal page and the Workbench show it where the goal has rounds",
+        ),
+        (
+            "test_system_lineage.py",
+            "a system's parent (RFC-042 D): parent.system and parent.change refused when the parent is gone, itself or a cycle; V31; changed is run-compare's parts, more than one change flagged; against from the parent; pair-test --a takes the parent as --b; evh lineage steps equal pair-test; system-show and the arm page say it",
+        ),
+        (
+            "test_metrics_add.py",
+            "descriptive metrics added to a frozen run (RFC-042 E): evh metrics-add on imported runs writes metrics-added.json with the file's sha256, who and when, and the run's record, fingerprint, scores and rows are byte-equal; neutral through _runs.direction; marked added by arm-show and comparison-show; refused with its kind (a name already scored, an item the run lacks, a hidden dataset, a non-number); --where metric.NAME: in comparison-items, sheet-show and comparison-show; V32",
+        ),
+        (
+            "test_crosstab_flips.py",
+            "items that flipped between two arms (RFC-042 F): comparison-crosstab --runs P,C --crosstab M crosses each side's majority over its repeats (reduce_repeats), leaves a failed call's rows out and counts them, says each side's repeats and k of n, takes --where metric. and field filters; the two-metric form unchanged; the comparison names the crosstab for a 0/1 metric",
+        ),
+        (
+            "test_served_set.py",
+            "what a run was served by (RFC-042 G): `served` {models, providers} from its rows' _meta, absent when no row names one; the Conditions show it; a repeat served by another model is named ('served by another model or provider'), stays under `repeats` and out of the arm's numbers",
+        ),
+        (
+            "test_scorer_identity.py",
+            "a scorer is its code (RFC-042 H): imports of one --scorer-file under four ids are one scorer for comparison-show, the round's promotion hold and same_measurement; another script, no file on both sides (the id) and a file on one side (named, with the remedy) read as before",
+        ),
         ("test_hidden_text.py", "text: hidden: none of a hidden dataset's text on any public surface"),
         (
             "test_public_leak.py",
@@ -1230,12 +1266,20 @@ def test_example_scorer_suites_pass() -> None:
             "a measure nobody declares is read as higher-is-better, and the readers say so",
         ),
         (
+            "test_direction_assumed_scope.py",
+            "the higher-is-better note names the datasets it covers, so a goal's direction on another dataset is not contradicted by it",
+        ),
+        (
+            "test_compare_arm_varies.py",
+            "a comparison does not count an arm's model or its served set as a condition that differs, nor warn on them; a different server or upstream still warns",
+        ),
+        (
             "test_one_source.py",
             "no reader works out which way is better, which runs make an arm, an unknown cost, the public gate, the day or a goal's baseline itself: each is asked of its owner, and each check bites on a probe",
         ),
         (
             "test_reader_agreement.py",
-            "every reader says the same of a fact (CLI, API, MCP, catalog export, inspector) on the tutorial and three look-alikes of the beta projects; a reader that works one out itself is caught",
+            "every reader says the same of a fact (CLI, API, MCP, catalog export, inspector) on the tutorial, three look-alikes of the beta projects and arms imported under one scorer and several (served set, scorer, one scorer); a reader that works one out itself is caught",
         ),
         (
             "test_reader_agreement_shapes.py",
@@ -1364,6 +1408,10 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_catalog_fresh.py",
             "the catalog never goes stale: each page rendered when asked for, a write on the next read, no rebuild job",
+        ),
+        (
+            "test_serve_one_adapter.py",
+            "a real catalog-serve reads one adapter: a change by another process, after an inspector read, is in the arms and the charts",
         ),
         (
             "test_catalog_warm.py",

@@ -82,6 +82,7 @@
     "fingerprint": {"type": "object", "description": "What the number depended on, and one hash over it (scripts/_fingerprint.py)."},
     "warmup_ms": {"type": ["number", "null"], "description": "The adapter's warm-up, kept out of the per-item latency."},
     "providers_seen": {"type": "object", "description": "Which upstream providers answered, and how often."},
+    "served": {"type": "object", "description": "What served the run's calls, from its rows' _meta (RFC-042 G): models {response_model: calls} and providers {provider: calls}, a part left out when no row names one; absent when none does (an import, an adapter that reports neither). A repeat served by other names is not the same measurement.", "properties": {"models": {"type": "object", "additionalProperties": {"type": "integer"}}, "providers": {"type": "object", "additionalProperties": {"type": "integer"}}}, "additionalProperties": false},
     "resume": {"type": "object", "description": "What a resumed run replayed from the pass it resumed."},
     "history_confound": {"type": "object", "required": ["items", "of"], "properties": {"items": {"type": "integer"}, "of": {"type": "integer"}}, "description": "A replay's items where the variant met a human reaction recorded after an action production took and it did not (RFC-031 P1): its score there partly reads a reaction to another decision. The ids are in confound.jsonl beside it, never for a held-out side."},
     "not_scorable": {"type": "array", "items": {"type": "string"}, "description": "Items left unscored because their label holds only under production's action and this run acted otherwise (RFC-031 L3): no observed outcome of its own."},
@@ -89,6 +90,7 @@
     "call_once": {"const": true, "description": "The adapter declared CALL_ONCE (RFC-038): each item was called once, never retried, and a resume did not call a failed or in-doubt item again unless a person named it. Absent: items were retried as usual."},
     "recalled": {"type": "array", "items": {"type": "string"}, "description": "A call-once run resumed with --recall-failed: the items it called again, which the run it resumed had called once already (their effect may have happened twice)."},
     "imported": {"type": "object", "description": "import-run: the source file and its coverage of the dataset."},
+    "added_metrics": {"type": "object", "description": "Read when a record is read, never written to metrics.json (RFC-042 E): the metrics `evh metrics-add` added to the run (runs/<run>/metrics-added.json), each {by, at, why, sha256}. Their means are in `scores` and their kind, descriptive, in `metric_kinds`.", "additionalProperties": {"type": "object"}},
     "rescore_dropped_metrics": {"type": "array", "items": {"type": "string"}, "description": "rescore: metrics the source recorded and the current scorer no longer emits."},
     "source_created_at": {"type": "string", "description": "A derived run: when the run it was derived from was measured."},
     "derived": {

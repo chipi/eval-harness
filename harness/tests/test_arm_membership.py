@@ -371,6 +371,91 @@ try:
         == (False, ["settings", R.HARNESS]),
     )
 
+    # -- a build that was declared (EVAL_BUILD_REF, import-run --build-ref) is part of the measurement; the project's git
+    # HEAD is not (RFC-042 G)
+    def built(ref, source="EVAL_BUILD_REF"):
+        return rec_of(build={"ref": ref, "dirty": None, "source": source})
+
+    check(
+        "same_measurement: a repeat of another declared build is not the same, and names the build; the same build is",
+        same(built("lab-a"), built("lab-b")) == (False, ["declared build"])
+        and same(built("lab-a", "import-run --build-ref"), built("lab-b", "import-run --build-ref"))
+        == (False, ["declared build"])
+        and same(built("lab-a"), built("lab-a")) == (True, [])
+        and same(
+            built("lab-a"), rec_of(fingerprint=fprint(settings_sha256="x"), build=built("lab-b")["build"])
+        )
+        == (False, ["settings", "declared build"]),
+        (same(built("lab-a"), built("lab-b")), same(built("lab-a"), built("lab-a"))),
+    )
+    check(
+        "same_measurement: builds that are the project's git HEAD, or not recorded, are not compared",
+        same(built("c1", "git"), built("c2", "git")) == (True, [])
+        and same(built("lab-a"), built("c2", "git")) == (True, [])
+        and same(built("lab-a"), rec_of()) == (True, [])
+        and same(rec_of(), rec_of()) == (True, []),
+    )
+    d_then = rec_of(build={"ref": "lab-a", "dirty": None, "source": "EVAL_BUILD_REF"})
+    d_now = rec_of(build={"ref": "lab-b", "dirty": None, "source": "EVAL_BUILD_REF"})
+    check(
+        "differences: a declared build that differs is named with its value then and now",
+        R.differences(d_then, d_now) == ["build.ref lab-a then, lab-b now"],
+        R.differences(d_then, d_now),
+    )
+
+    # a repeat made on another declared build stays under `repeats`, and the arm's numbers are the arm's own runs'
+    def evh_on(ref, *args):
+        _store.close()
+        return _cli.run(proj, {**env, "EVAL_BUILD_REF": ref}, *args)
+
+    system("decl_v1")
+    evh_on("lab-a", "run", "--system", "decl_v1", "--dataset", DS)
+    (g1,) = run_ids("decl_v1")
+    same_ref = evh_on(
+        "lab-a", "run", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
+    )
+    other_ref = evh_on(
+        "lab-b", "run", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
+    )
+    g_same = next((x for x in run_ids("decl_v1") if x != g1), "")
+    g_other = next((x for x in run_ids("decl_v1") if x not in (g1, g_same)), "")
+    arms = arms_of("decl_v1")
+    lines = [ln for ln in out(other_ref).splitlines() if ln.strip()]
+    check(
+        "a repeat of the same declared build joins the arm; one of another declared build stays under `repeats`, and "
+        "`evh run` names the build before its first call and in its last line",
+        same_ref.returncode == 0
+        and other_ref.returncode == 0
+        and arms
+        == {
+            "repeats/tickets_v1/decl_v1": [g_other],
+            "runs/tickets_v1/decl_v1": sorted([g1, g_same]),
+        }
+        and any("repeats" in ln and "build.ref lab-a then" in ln for ln in lines[:-1])
+        and "build.ref lab-a then, lab-b now" in lines[-1],
+        (arms, lines[-3:]),
+    )
+    lb = values(evh("leaderboard", DS, "--json"))
+    decl = [
+        (a["arm"], a["n_runs"])
+        for g in lb.get("groups") or []
+        for a in g["arms"]
+        if a["system_id"] == "decl_v1"
+    ]
+    check(
+        "leaderboard: the repeat of another declared build is not in the arm's n_runs",
+        ("runs/tickets_v1/decl_v1", 2) in decl
+        and all(n == 1 for arm, n in decl if arm.startswith("repeats/")),
+        decl,
+    )
+    A = HarnessAdapter(proj / "data")
+    cond = A.conditions("runs/tickets_v1/decl_v1")
+    check(
+        "the catalog's conditions: an arm whose runs share a declared build shows it as `build.ref`",
+        cond.get("build.ref") == "lab-a",
+        cond.get("build.ref"),
+    )
+
     # -- another harness build only: the repeat joins, and the run and the listing of the arm's runs say so
     system("build_v1")
     evh("run", "--system", "build_v1", "--dataset", DS)

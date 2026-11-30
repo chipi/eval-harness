@@ -1070,3 +1070,174 @@ def heatmap(
                 )
             body.append(f'<a href="{_e(cell["href"])}">{rect}</a>' if cell.get("href") else rect)
     return _evidence("".join(body), w, h, label, caption)
+
+
+def progression(rounds: list[dict], panels: list[dict], label: str, caption: str = "", note: str = "") -> str:
+    """A goal's rounds as columns, in order, and one panel per measure drawn over them (RFC-042 C): a point per arm with
+    its interval (a line) and its mark (▲ significantly better, ▼ significantly worse than the round's baseline), the
+    baseline as a dashed line, a limit as a dotted one, an arm out on a limit crossed. A series joins a round to the
+    next only where both are on one dataset: another dataset's rounds stand behind a dotted rule, named, never joined.
+    rounds: [{"id", "dataset", "selection"}]; panels: [{"panel" (its name), "title", "series": {system: [{"round", "y", "lo",
+    "hi", "mark", "retired", "out", "arm", "tip"}]}, "baseline": [{"round", "y", "tip"}], "limit": [{"round", "y"}],
+    "kind": "primary" | "guard"}]; `note` heads the drawing (the rounds that are selection only)."""
+    if not rounds or not any(s for p in panels for s in p["series"].values()):
+        return ""
+    n = len(rounds)
+    index = {r["id"]: i for i, r in enumerate(rounds)}
+    many_sets = len({r["dataset"] for r in rounds}) > 1
+    left, right = 72, 96
+    base_w = max(NARROW, left + right + 20 + 84 * n)
+    room = max(6, int((base_w - left - right - 40) / max(n - 1, 1) / LABEL_W) - 1)
+    labels = [
+        [
+            r["id"],
+            *(wrap_id(r["dataset"], room, 2) if many_sets else []),
+            *(["selection only"] if r["selection"] else []),
+        ]
+        for r in rounds
+    ]
+
+    def half(i: int) -> float:
+        return max(len(t) for t in labels[i]) * LABEL_W / 2
+
+    # The first and last round's label is centred on its round: the first must clear the y axis (whose tick labels sit
+    # left of it) and the last the drawing's edge, so a long dataset name moves the round in, and the drawing grows by it.
+    names = [s for p in panels for s in p["series"]]
+    order = list(dict.fromkeys(names))
+    # Each system sits a few pixels beside the others in its round, in one order in every round, so arms with the same
+    # value stay apart: 9 apart, the step shrinking so that all of a round stay within 60% of the round's spacing.
+    slot = (base_w - left - right - 40) / max(n - 1, 1)
+    step = min(9.0, 0.6 * slot / max(len(order) - 1, 1))
+    shift = {name: (k - (len(order) - 1) / 2) * step for k, name in enumerate(order)}
+    reach = step * (len(order) - 1) / 2 + 14  # the outermost point, and the cross or triangle beside it
+    pad_l = max(20, half(0) + 2, reach if n > 1 else 0)
+    pad_r = max(20, half(n - 1) + 4 - right, reach if n > 1 else 0)
+    w = base_w + (pad_l - 20) + (pad_r - 20)
+    span = w - left - right - pad_l - pad_r
+
+    def x_of(i: int) -> float:
+        return left + pad_l + (span / 2 if n == 1 else span * i / (n - 1))
+
+    body: list[str] = []
+    top = 20 if note else 8  # the first title's baseline sits at top + 8: room above it for the text's height
+    if note:
+        body.append(f'<text x="{left}" y="14" class="tick t-ink">{_e(note)}</text>')
+    y = top
+    # The dataset each run of rounds is on, named once above the first panel, a rule between two runs.
+    if many_sets:
+        start = 0
+        for i in range(1, n + 1):
+            if i == n or rounds[i]["dataset"] != rounds[start]["dataset"]:
+                mid = (x_of(start) + x_of(i - 1)) / 2
+                body.append(
+                    f'<text x="{mid:.1f}" y="{y + 10}" text-anchor="middle" class="tick t-muted">{_e(rounds[start]["dataset"])}</text>'
+                )
+                start = i
+        y += 18
+    for p in panels:
+        h = 170 if p.get("kind") == "primary" else 110
+        vals = [pt["y"] for s in p["series"].values() for pt in s if pt["y"] is not None]
+        vals += [
+            v for s in p["series"].values() for q in s for v in (q.get("lo"), q.get("hi")) if v is not None
+        ]
+        vals += [q["y"] for key in ("baseline", "limit") for q in p.get(key) or [] if q["y"] is not None]
+        if not vals:
+            continue
+        bounds = p.get("bounds")
+        lo_v, hi_v = _domain(vals, 0.12)
+        if bounds:
+            lo_v, hi_v = max(lo_v, bounds[0]), min(hi_v, bounds[1])
+
+        def clip(v: float, bounds=bounds) -> float:
+            return v if not bounds else min(max(v, bounds[0]), bounds[1])
+
+        p_top, p_bot = y + 14, y + h
+
+        def y_of(v: float, lo_v=lo_v, hi_v=hi_v, p_top=p_top, p_bot=p_bot) -> float:
+            return p_bot - (p_bot - p_top) * (v - lo_v) / (hi_v - lo_v)
+
+        body.append(f'<text x="{left}" y="{y + 8}" class="tick t-ink">{_e(p["title"])}</text>')
+        body.append(
+            f'<line x1="{left}" x2="{w - right}" y1="{p_bot}" y2="{p_bot}" stroke="var(--muted)"/>'
+            f'<line x1="{left}" x2="{left}" y1="{p_top}" y2="{p_bot}" stroke="var(--muted)"/>'
+            f'<text x="{left - 6}" y="{y_of(hi_v) + 4:.1f}" text-anchor="end" class="tick">{_e(_num(hi_v))}</text>'
+            f'<text x="{left - 6}" y="{y_of(lo_v) + 4:.1f}" text-anchor="end" class="tick">{_e(_num(lo_v))}</text>'
+        )
+        for i in range(1, n):
+            if rounds[i]["dataset"] != rounds[i - 1]["dataset"]:
+                gx = (x_of(i) + x_of(i - 1)) / 2
+                body.append(
+                    f'<line class="gap" data-gap="{_e(rounds[i - 1]["id"])}|{_e(rounds[i]["id"])}" x1="{gx:.1f}" x2="{gx:.1f}" '
+                    f'y1="{p_top}" y2="{p_bot}" stroke="var(--axis)" stroke-dasharray="2 4"/>'
+                )
+
+        def join(name: str, pts: list[dict], dash: str, stroke: str, panel=p["panel"], y_of=y_of) -> None:
+            by = {index[q["round"]]: q for q in pts if q["y"] is not None}
+            for i in sorted(by):
+                j = i + 1
+                if j in by and rounds[i]["dataset"] == rounds[j]["dataset"]:
+                    body.append(
+                        f'<line class="join" data-join="{_e(name)}:{_e(rounds[i]["id"])}-{_e(rounds[j]["id"])}" '
+                        f'data-panel="{_e(panel)}" x1="{x_of(i) + shift.get(name, 0):.1f}" x2="{x_of(j) + shift.get(name, 0):.1f}" y1="{y_of(by[i]["y"]):.1f}" '
+                        f'y2="{y_of(by[j]["y"]):.1f}" stroke="{stroke}" stroke-width="2"{dash}/>'
+                    )
+
+        if p.get("baseline"):
+            join("baseline", p["baseline"], ' stroke-dasharray="7 4"', "var(--ink-2)")
+            for q in p["baseline"]:
+                if q["y"] is not None:
+                    body.append(
+                        f'<rect x="{x_of(index[q["round"]]) - 4:.1f}" y="{y_of(q["y"]) - 4:.1f}" width="8" height="8" '
+                        f'fill="var(--surface)" stroke="var(--ink-2)"><title>{_e(q.get("tip") or "the baseline")}'
+                        "</title></rect>"
+                    )
+        if p.get("limit"):
+            join("limit", p["limit"], ' stroke-dasharray="1 4"', "var(--s8)")
+        for name, pts in p["series"].items():
+            c = colour(order.index(name))
+            join(name, pts, "", c)
+            for q in pts:
+                if q["y"] is None:
+                    continue
+                cx, cy = x_of(index[q["round"]]) + shift[name], y_of(q["y"])
+                if q.get("lo") is not None and q.get("hi") is not None:
+                    body.append(
+                        f'<line class="ci" x1="{cx:.1f}" x2="{cx:.1f}" y1="{y_of(clip(q["lo"])):.1f}" y2="{y_of(clip(q["hi"])):.1f}" '
+                        f'stroke="{c}" stroke-width="1.5"/>'
+                    )
+                fill = "var(--surface)" if q.get("retired") else c
+                body.append(
+                    f'<circle data-point="1" data-panel="{_e(p["panel"])}" data-round="{_e(q["round"])}" '
+                    f'data-arm="{_e(q["arm"])}" data-v="{q["y"]!r}"'
+                    + (f' data-mark="{_e(q["mark"])}"' if q.get("mark") else "")
+                    + (' data-retired="1"' if q.get("retired") else "")
+                    + (' data-out="1"' if q.get("out") else "")
+                    + f' cx="{cx:.1f}" cy="{cy:.1f}" r="4" fill="{fill}" stroke="{c}" stroke-width="2">'
+                    f"<title>{_e(q.get('tip') or q['arm'])}</title></circle>"
+                )
+                if str(q.get("mark") or "").startswith("significant"):
+                    up = "better" in q["mark"]
+                    body.append(
+                        f'<text x="{cx:.1f}" y="{cy - 9 if up else cy + 17:.1f}" text-anchor="middle" class="tick t-ink">'
+                        f"{'▲' if up else '▼'}<title>{_e(q['mark'])} than the round's baseline</title></text>"
+                    )
+                if q.get("out"):
+                    ox, oy = cx + 9, cy - 9
+                    body.append(
+                        f'<path d="M{ox - 4:.1f} {oy - 4:.1f} L{ox + 4:.1f} {oy + 4:.1f} M{ox - 4:.1f} {oy + 4:.1f} '
+                        f'L{ox + 4:.1f} {oy - 4:.1f}" stroke="var(--s8)" stroke-width="2" fill="none">'
+                        f"<title>{_e(q['out'])}</title></path>"
+                    )
+        y += h + 22
+    for i, r in enumerate(rounds):
+        body.append(
+            f'<text x="{x_of(i):.1f}" y="{y - 4}" text-anchor="middle" class="tick"><title>{_e(r["id"])} on {_e(r["dataset"])}'
+            f"{' (selection only)' if r['selection'] else ''}</title>"
+            + "".join(
+                f'<tspan x="{x_of(i):.1f}" y="{y - 4 + 13 * k}">{_e(t)}</tspan>'
+                for k, t in enumerate(labels[i])
+            )
+            + "</text>"
+        )
+    h_total = y + 13 * (2 + (1 if many_sets else 0)) + 6
+    return _evidence("".join(body), w, h_total, label, caption) + (legend(order) if len(order) > 1 else "")

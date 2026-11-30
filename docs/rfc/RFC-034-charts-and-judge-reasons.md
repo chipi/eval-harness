@@ -66,6 +66,7 @@ hollow mark, a line style or a word carries it too).
 | `latency` | per-item latency per arm, with p50 and p95 marked; cost per item beside it | the runs' rows | goal, round |
 | `agreement` | the confusion matrix of two label sets, or of a judge and people; the judge's position-bias agreement | `label-set` comparison; a judging summary's controls | dataset, scorer |
 | `items` | arms by items, coloured by score, items ordered by how much the arms disagree; each cell links to the item | the comparison's rows | round, goal |
+| `progression` | a goal's rounds in order: each arm's measure with its interval, the round's baseline, the leader's mark from `round-evidence`, a panel for each guard ([RFC-042](RFC-042-what-a-learned-controller-needs.md) C) | each round's evidence and frozen arms | goal (catalog, Workbench) |
 | `trend` | the goal's baseline across its versions and the promoted run of each closed round; production's agreement per deployed period | baselines' history, closed rounds, periods and faithfulness records | goal, production |
 
 `gain-cost` is the picture EvalBench draws for a skill's ablation ("free win", "worth paying for", "token tax"). A

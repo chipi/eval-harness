@@ -91,7 +91,7 @@ def _key_file_judges() -> list[tuple[str, dict[str, Any]]]:
 
 def _report_key_files(entries: list[tuple[str, dict[str, Any]]], role: str) -> None:
     """Per system or judge and key, where it comes from: its key_file (the only place its key is read from), else the
-    shell or .env (a judge: EVAL_JUDGE_<NAME>, deprecated, first). Never a value."""
+    shell or .env (EVAL_JUDGE_<NAME> is not read). Never a value."""
     what = "systems" if role == "arm" else "judges"
     print(
         f"\n{what} that name a `key_file` (its key is read from that file alone; the address from it, then the shell, .env)"
@@ -149,12 +149,13 @@ def main() -> int:
     )
 
     print(
-        "\nhosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else"
-        "\nEVAL_JUDGE_<NAME> (deprecated, removed in 0.9.0) first and the arms' <NAME> when that is not set"
+        "\nhosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>"
+        "\n(EVAL_JUDGE_<NAME> is no longer read: removed in 0.9.0)"
     )
     print(f"  {'provider':11} {'variable':20} {'arms':46} judges")
     ready: dict[str, list[str]] = {"arm": [], "judge": []}
     probed: set[str] = set()
+    gone: list[str] = []
     for name, spec in _providers.SPECS.items():
         for var in (spec.key_env, spec.base_env):
             if var is None:
@@ -168,11 +169,13 @@ def main() -> int:
                 else ("not set" if secret or spec.base_required else "not set (the default address)")
             )
             judge_s = (
-                f"own: {_state(own, secret)} ({env_origin(_providers.JUDGE_PREFIX + var)}, deprecated)"
+                f"{_providers.JUDGE_PREFIX}{var} set: no longer read ({env_origin(_providers.JUDGE_PREFIX + var)})"
                 if own
                 else ("the arms'" if arm else ("not set" if secret else arm_s))
             )
             print(f"  {name if secret else '':11} {var:20} {arm_s:46} {judge_s}")
+            if own:
+                gone.append(_providers.JUDGE_PREFIX + var)
         for role in ready:
             if not _providers.problems({"provider": name, "model": "-"}, role):
                 ready[role].append(name)
@@ -182,6 +185,8 @@ def main() -> int:
                 if url.startswith("http") and url not in probed and name in ready[role]:
                     probed.add(url)
                     print(f"  {'':11} {'reachable?':20} {url}  {_probe(url)}")
+    for var in gone:
+        print(f"  {_providers.removed_judge_var_said(var)}")
     for role, label in (("arm", "arms"), ("judge", "judges")):
         print(f"  {label} can call: {', '.join(ready[role]) or 'none'}")
     if named:

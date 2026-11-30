@@ -1560,7 +1560,7 @@ check(
     and r1.cost_usd is not None,
 )
 
-# A judge goes where its `provider:` says; its keys are EVAL_JUDGE_<NAME> first, then <NAME>.
+# A judge goes where its `provider:` says; its key is its key_file's, else the arms' <NAME> (EVAL_JUDGE_<NAME> refuses it).
 _keys = ("LITELLM_BASE_URL", "LITELLM_API_KEY", "OPENROUTER_API_KEY", "EVAL_JUDGE_LITELLM_API_KEY")
 _saved = {k: os.environ.pop(k, None) for k in _keys}
 try:
@@ -1568,9 +1568,9 @@ try:
     _sc_l = {"judges": [{"id": "lj", "params": _lj}]}
     _acc = js.judge_access(_sc_l)
     check(
-        "judge access: a litellm judge with nothing set names both variables a judge may set",
+        "judge access: a litellm judge with nothing set names the variable it reads",
         _acc[0][2]
-        and any("EVAL_JUDGE_LITELLM_API_KEY or LITELLM_API_KEY" in p_ for p_ in _acc[0][2])
+        and any("LITELLM_API_KEY is not set" in p_ and "EVAL_JUDGE_" not in p_ for p_ in _acc[0][2])
         and any("LITELLM_BASE_URL" in p_ for p_ in _acc[0][2]),
         str(_acc),
     )
@@ -1591,9 +1591,19 @@ try:
     os.environ["EVAL_JUDGE_LITELLM_API_KEY"] = "k-judging"
     _acc = js.judge_access(_sc_l)
     check(
-        "judge access: EVAL_JUDGE_LITELLM_API_KEY is used first, and said to be deprecated",
-        "key EVAL_JUDGE_LITELLM_API_KEY (shell; EVAL_JUDGE_ is deprecated)" in _acc[0][1],
+        "judge access: a set EVAL_JUDGE_LITELLM_API_KEY is not read, and the judge is refused for it (0.9.0)",
+        "key LITELLM_API_KEY (shell)" in _acc[0][1]
+        and len(_acc[0][2]) == 1
+        and "EVAL_JUDGE_LITELLM_API_KEY" in _acc[0][2][0]
+        and "removed in 0.9.0" in _acc[0][2][0]
+        and "key_file: PATH" in _acc[0][2][0],
         str(_acc),
+    )
+    _kf_judge = {"judges": [{"id": "lj", "params": {**_lj, "key_file": "/nonexistent/judge.env"}}]}
+    check(
+        "judge access: with a key_file the variable is not what refuses it",
+        not any("EVAL_JUDGE_" in p_ for p_ in js.judge_access(_kf_judge)[0][2]),
+        str(js.judge_access(_kf_judge)),
     )
     check(
         "judge access: a fake judge calls nothing",

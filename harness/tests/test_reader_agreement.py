@@ -14,6 +14,8 @@ are built in the store EVAL_STORE names, and each reader is asked for the facts 
   - for every arm: its run ids, their number, its latest run, the reference it is read against, its cost state (unknown,
     zero or an amount);
   - for every goal on a dataset: the baseline (the run and the arm); for a dataset: whether its text is shown publicly;
+  - for every arm of a goal: why it is out on the goal's limits (an axis limit, `limit: baseline` by the mean or by the paired
+    test), none when it is within: the goal's leaderboard and page, and a round's evidence, which read `axes.decide`;
   - for every arm `arm-list` lists: that `arm-show` shows it. A refusal is a disagreement, not "unavailable": an arm
     a reader lists and refuses is no arm (the 0.8.0 dump named arms by their label, `rescored 3d3a6afd, repeats`, where
     the id is its slug, `rescored-3d3a6afd-repeats`).
@@ -25,7 +27,8 @@ says where it has no attribute: a metric's `better`, an arm's `scored against`, 
 inspector's /api/compare. A fact is compared among the readers that give it; a matrix says which reader gives which.
 
 Then it must bite: a reader made to work a fact out itself (`_reader_stubs.py`: the catalog's direction from the name
-table; the runs of an arm with the other references' runs averaged in) is run in its place, and the check must fail,
+table; the runs of an arm with the other references' runs averaged in; a round's evidence that knows no axis limit) is run
+in its place, and the check must fail,
 naming that reader and that fact.
 
 `KNOWN` lists a disagreement found here and not yet fixed, with where it is (an entry that no longer reproduces fails: remove it).
@@ -67,7 +70,7 @@ CLI = HARNESS / "scripts" / "cli.py"
 STORE = os.environ.get("EVAL_STORE", "").strip() or "files"
 LIMITS = ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVAL_BUILD_REF", "EVAL_GOALS_DIR", "EVH_PUBLIC")
 KINDS = list(FD.KINDS)
-BUILDERS = ("tutorial", "imported", "fleet", "bakeoff", "rescored")
+BUILDERS = ("tutorial", "imported", "fleet", "bakeoff", "rescored", "scorers")
 PROJECTS: list[Path] = []
 SPENT: dict[str, dict[str, float]] = {}
 FactMap = dict[tuple, Any]
@@ -263,6 +266,9 @@ def api_inspector(p: Project, cli_facts: FactMap) -> tuple[dict[str, FactMap], d
                     continue
                 m = body.get("metric") or metric
                 base = body.get("baseline")
+                if isinstance(body.get("conditions"), dict):
+                    said = any("different scorers" in w for w in body["conditions"].get("warnings") or [])
+                    d[("one_scorer", (ds, ",".join(pick)))] = "different" if said else "one"
                 for r in body.get("rows") or []:
                     d[("value", (r["arm"], m))] = r["mean"]
                     d[("n_items", (r["arm"], m))] = r["n"]
@@ -403,6 +409,23 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
             put("arm page", "latest_day", (arm,), text(facts["last run"])[:10])
         if "cost per item" in facts:
             put("arm page", "cost_state", (arm,), cost_cell(facts["cost per item"]))
+        cond = {k: text(v) for k, v in facts.items() if k.startswith(("served.", "scorer."))}
+        put("arm page", "served", (arm,), FD.served_text(cond))
+        put("arm page", "scorer", (arm,), FD.scorer_text(cond))
+        system = arm.rsplit("/", 1)[-1]
+        lineage_says = text(facts.get("lineage", ""))
+        parent = re.match(r"parent (\S+?); changed: (.*?) \(", lineage_says)
+        put("arm page", "parent", (system,), parent.group(1) if parent else "none")
+        if parent:
+            names = parent.group(2)
+            put(
+                "arm page",
+                "changed",
+                (ds, system),
+                "not shown"
+                if names.startswith("not shown")
+                else re.findall(r"(?:^|, )(instrument|data|deployment|settings)(?=:|,|$)", names),
+            )
         for tid, _at, _heads, rows in tables(h):
             if tid == "armmetrics":
                 for _a, cells in rows:
@@ -410,6 +433,12 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                     put("arm metrics", "value", (arm, name), dv(cells[1]))
                     put("arm metrics", "n_items", (arm, name), dv(cells[2]))
                     put("arm metrics", "direction", (ds, name), FD.word(text(cells[3])))
+                    put(
+                        "arm metrics",
+                        "added",
+                        (arm, name),
+                        "added" if "· added" in text(cells[3]) else "scored",
+                    )
                     if name == "cost_usd":
                         put("arm metrics", "cost_state", (arm,), cost_cell(cells[1]))
             if tid == "armruns":
@@ -479,10 +508,13 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
             h,
         ):
             put("dataset page", "baseline_arm", (ds, goal), by_file.get(href))
+        put("dataset page", "selection_only", (ds,), "selection only: not evidence" in h)
 
     for page in sorted((out / "g").glob("*.html")) if (out / "g").is_dir() else []:
         h = page.read_text(encoding="utf-8")
         goal = page.stem
+        left = re.search(r"left out: (\d+) dataset\(s\) for selection only", h)
+        put("goal page", "left_out", (goal,), int(left.group(1)) if left else 0)
         dsm = [(m.start(), m.group(1)) for m in re.finditer(r'href="\.\./d/([^"]+)\.html"', h)]
         for tid, at, heads, rows in tables(h):
             if not tid.startswith("ans"):
@@ -505,6 +537,33 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                 if measure:
                     put("goal page", "value", (arm, measure), dv(cells[1]))
                     put("goal page", "n_items", (arm, measure), dv(cells[2]))
+                if "flags" in heads:
+                    said = text(cells[heads.index("flags")])
+                    put("goal page", "out", (goal, ds, arm), [] if said == "—" else sorted(said.split("; ")))
+        # the progression chart's numbers, folded under its drawing: each arm in play's mark, and its guard reasons
+        why_out: dict[tuple[str, str, str, str], set[str]] = {}
+        for tid, _at, heads, rows in tables(h):
+            if not tid.startswith("chart-progression-"):
+                continue
+            col = {name: i for i, name in enumerate(heads)}
+            for _a, cells in rows:
+                shown = {name: text(cells[i]) for name, i in col.items()}
+                if shown["kind"] != "arm" or shown["retired"] == "true":
+                    continue
+                if shown["panel"] == "quality":
+                    put(
+                        "goal page",
+                        "mark",
+                        (goal, shown["round"], shown["arm"]),
+                        "none" if shown["mark"] == "—" else shown["mark"],
+                    )
+                else:
+                    got_out = why_out.setdefault(
+                        (shown["dataset"], shown["round"], shown["arm"], shown["status"]), set()
+                    )
+                    got_out.update(w for w in ("" if shown["out"] == "—" else shown["out"]).split("; ") if w)
+        for (ds, rnd, arm, status), reasons in why_out.items():
+            put("goal page", "out", FD.out_key(goal, ds, arm, rnd, status), sorted(reasons))
     return got, why
 
 
@@ -589,7 +648,8 @@ def matrix(per_project: dict[str, dict[str, FactMap]]) -> list[str]:
     short = {
         "arms": "arms", "ranked": "ranked", "superseded_by": "superseded", "value": "value", "n_items": "items", "direction": "dir", "runs": "runs", "n_runs": "n_runs",
         "latest": "latest", "latest_day": "l_day", "reference": "ref", "cost_state": "cost", "baseline_run": "b_run",
-        "baseline_arm": "b_arm", "public": "public",
+        "baseline_arm": "b_arm", "public": "public", "selection_only": "select", "left_out": "left", "out": "out", "mark": "mark",
+        "parent": "parent", "changed": "changed", "added": "added", "served": "served", "scorer": "scorer", "one_scorer": "1scorer",
     }  # fmt: skip
     w = max(len(r) for r in readers)
     lines = [f"  {'reader':<{w}}  " + " ".join(f"{short[k]:>7}" for k in KINDS)]
@@ -730,10 +790,143 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
         }
         check(
             "hand: tutorial: a hidden dataset's text is not public, another's is",
-            public == {"tk_v1": True, "tk_late_v1": True, "tk_hidden_v1": False},
+            public == {"tk_v1": True, "tk_late_v1": True, "tk_hidden_v1": False, "tk_sel_v1": True},
             public,
         )
+        said = {
+            r: {k[1][0]: v for k, v in d.items() if k[0] == "selection_only"}
+            for r, d in facts.items()
+            if any(k[0] == "selection_only" for k in d)
+        }
+        check(
+            "hand: tutorial: tk_sel_v1 is selection-only and tk_v1 is not, as the CLI, API, MCP and catalog all say",
+            len(said) >= 4
+            and any(r.startswith("api") for r in said)
+            and any(r.startswith("mcp") for r in said)
+            and any(r.startswith("catalog") for r in said)
+            and all(s.get("tk_sel_v1") is True and s.get("tk_v1", False) is False for s in said.values()),
+            said,
+        )
+        out = {
+            r: v
+            for r, d in facts.items()
+            for k, v in d.items()
+            if k[0] == "left_out" and k[1] == ("tickets_summary",)
+        }
+        check(
+            "hand: tutorial: the goal's leaderboard and its page each left one selection dataset out",
+            len(out) >= 3 and set(out.values()) == {1},
+            out,
+        )
+    if project == "tutorial":
+
+        def said_of(kind: str, *key: str) -> dict[str, Any]:
+            return {r: d[(kind, key)] for r, d in facts.items() if (kind, key) in d}
+
+        who = said_of("parent", "s2_v1")
+        moved = said_of("changed", "tk_v1", "s2_v1")
+        gap = said_of("changed", "tk_hidden_v1", "s2_v1")
+        check(
+            "hand: tutorial: s2 was made from s1, and s1 has none: every reader of a parent says so, the CLI, API, MCP and the arm page",
+            len(who) >= 6
+            and set(who.values()) == {"s1_v1"}
+            and {*said_of("parent", "s1_v1").values()} == {"none"}
+            and any(r.startswith("catalog") for r in who),
+            who,
+        )
+        check(
+            "hand: tutorial: what changed from s1 to s2 on tk_v1 is its settings (run-compare's), and on tk_hidden_v1, where s1 never ran, none is shown",
+            len(moved) >= 6
+            and all(v == ["settings"] for v in moved.values())
+            and len(gap) >= 2
+            and all(v == "not shown" for v in gap.values()),
+            (moved, gap),
+        )
+        late = "runs/tk_late_v1/s1_v1"
+        added = said_of("added", late, "reviewed")
+        scored = said_of("added", late, "overlap_f1")
+        mean = said_of("value", late, "reviewed")
+        kind = said_of("direction", "tk_late_v1", "reviewed")
+        check(
+            "hand: tutorial: `reviewed` was added to s1's later run on tk_late_v1: the CLI, API, MCP and the arm page say it is added, "
+            "give one mean (half the items) and call it neutral; overlap_f1, which the run scored itself, is scored in each",
+            len(added) >= 4
+            and set(added.values()) == {"added"}
+            and any(r.startswith("catalog") for r in added)
+            and len(scored) == len(added)
+            and set(scored.values()) == {"scored"}
+            and len(mean) >= len(added)
+            and len(set(mean.values())) == 1
+            and 0.4 <= next(iter(mean.values())) <= 0.6
+            and set(kind.values()) == {"neutral"},
+            (added, scored, mean, kind),
+        )
+    if project in ("tutorial", "fleet"):
+
+        def outs(goal: str, ds: str, arm: str) -> dict[str, list[str]]:
+            return {r: d[("out", (goal, ds, arm))] for r, d in facts.items() if ("out", (goal, ds, arm)) in d}
+
+        if project == "tutorial":
+            below, within = (
+                outs("tickets_summary", "tk_v1", "runs/tk_v1/s1_v1"),
+                outs("tickets_summary", "tk_v1", "rescored-3d3a6afd/tk_v1/s2_v1"),
+            )
+            check(
+                "hand: tutorial: s1 is out on the floor and on the baseline's mean, not on its paired test; the baseline is within; "
+                "the CLI, API, MCP and goal page all say so",
+                len(below) == 4
+                and len(within) == 4
+                and all(
+                    len(v) == 2 and v[0].startswith("f1_mean below") and v[1].startswith("floor ")
+                    for v in below.values()
+                )
+                and all(v == [] for v in within.values()),
+                (below, within),
+            )
+        else:
+            y, x = (
+                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1"),
+                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_x_v1"),
+            )
+            check(
+                "hand: fleet: arm_y is out on the floor and arm_x within it, as the goal's leaderboard, its page and the round's evidence say",
+                {r.split(":", 1)[1] for r in y} >= {"goal-leaderboard", "goal page", "round-evidence"}
+                and all(v == ["floor 0.201 < limit 0.22"] for v in y.values())
+                and all(v == [] for v in x.values()),
+                (y, x),
+            )
     if project == "fleet":
+        guard = "queue_guard_v1"
+        shut = {
+            r: d[k]
+            for r, d in facts.items()
+            for k in [("out", ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1", "r1"))]
+            if k in d
+        }
+        check(
+            "hand: fleet: r1 closed before arm_y ran on the guard dataset: its evidence and its progression chart, in the CLI, "
+            "API and MCP, say arm_y was not measured on the guard, beside the floor",
+            len(shut) >= 4
+            and all(
+                len(v) == 2
+                and v[0].startswith(f"detail not measured on the guard {guard}")
+                and v[1] == "floor 0.201 < limit 0.22"
+                for v in shut.values()
+            ),
+            shut,
+        )
+        check(
+            "hand: fleet: the goal's page and r2 read arm_y's run on the guard dataset: within it, out on the floor only",
+            all(
+                not any("detail" in w for w in v)
+                for r, d in facts.items()
+                for k, v in d.items()
+                if k[0] == "out"
+                and k[1][:3] == ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1")
+                and len(k[1]) == 3
+            ),
+            None,
+        )
         check(
             "hand: fleet: the repeat that joined makes arm_x three runs",
             say("n_runs", "runs/queue_triage_v1/arm_x_v1") == 3,
@@ -777,6 +970,43 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
             if kind == "reference" and "/meeting_clips_v1/" in key[0] and v == "none"
         )
         check("hand: imported: 64 arms on the big dataset, none with a reference", bare == 64, bare)
+    if project == "scorers":
+        import _agree_projects as AP  # noqa: PLC0415
+
+        def readers_say(kind: str, *key: str) -> dict[str, Any]:
+            return {r: d[(kind, key)] for r, d in facts.items() if (kind, key) in d}
+
+        for ds, arms, one in AP.SCORER_SETS:
+            ids = [f"runs/{ds}/{system}" for system, _i, _f in arms]
+            scorers = {a: readers_say("scorer", a) for a in ids}
+            by_reader = {r: {scorers[a].get(r) for a in ids} for r in scorers[ids[0]]}
+            compared = readers_say("one_scorer", ds, ",".join(sorted(ids)))
+            check(
+                f"hand: scorers: {ds}: every reader of an arm's conditions says its scorer, and the arms are "
+                f"{'one scorer' if one else 'two'} (a sha tells scorers apart, the id only where there is no sha)",
+                len(scorers[ids[0]]) >= 4
+                and all(len(scorers[a]) == len(scorers[ids[0]]) for a in ids)
+                and all(len(v) == (1 if one else 2) for v in by_reader.values()),
+                scorers,
+            )
+            check(
+                f"hand: scorers: {ds}: the comparison (the CLI, the API, the MCP reads and the inspector's /api/compare) says "
+                f"{'one' if one else 'different'} scorers, as the arms' own scorers do",
+                len(compared) >= 4
+                and set(compared.values()) == {"one" if one else "different"}
+                and any(r.startswith("inspector") for r in compared),
+                compared,
+            )
+        served = {a: readers_say("served", a) for a in ("runs/tk_one_v1/s_a", "runs/tk_one_v1/s_b")}
+        check(
+            "hand: scorers: s_a's run records what served it and s_b's records nothing: the CLI, API, MCP reads and the arm "
+            "page say so, and `none` for s_b",
+            len(served["runs/tk_one_v1/s_a"]) >= 4
+            and set(served["runs/tk_one_v1/s_a"].values()) == {"models: m-a; providers: p-1"}
+            and set(served["runs/tk_one_v1/s_b"].values()) == {"none"}
+            and any(r.startswith("catalog") for r in served["runs/tk_one_v1/s_a"]),
+            served,
+        )
 
 
 def dumper_checks(p: Project) -> None:
@@ -863,6 +1093,20 @@ def runs_list_states_no_value() -> None:
         "facts_dump: runs-list states an arm's runs and no value of it (a mean of run means is no arm's mean)",
         any(f[0] == "runs" for f in got) and not any(f[0] == "value" for f in got),
         [f for f in got if f[0] == "value"],
+    )
+    # The goal page names the re-score most of a group's arms are read through once, and its arms without it (in the
+    # out reasons too): the triage goal's baseline "x · rescored 5f2c057c" reads "x" there, the same arm.
+    full = [
+        "false_alarm worse than the baseline b_v1 · rescored 5f2c057c (paired test against the promoted baseline, p 0.03)"
+    ]
+    page = ["false_alarm worse than the baseline b_v1 (paired test against the promoted baseline, p 0.03)"]
+    check(
+        "facts_dump: an out reason that names its baseline without the shared re-score is the same",
+        FD.same("out", full, page),
+    )
+    check(
+        "facts_dump: an out reason with another p is not the same",
+        not FD.same("out", full, [page[0].replace("0.03", "0.04")]),
     )
 
 
@@ -957,11 +1201,27 @@ def main() -> int:
         # ── it bites ────────────────────────────────────────────────────────────────────────────────────────────
         print("\nbites (a reader made to work a fact out itself; the check must fail and name it):")
         bites = [
-            # (stub, project, the reader's surface, the facts that must differ)
-            ("catalog-direction-by-name", "bakeoff", "catalog", {"direction"}),
-            ("runs-keep-other-references", "tutorial", "cli", {"n_runs", "runs", "latest", "value"}),
+            # (stub, project, the reader's surface, the facts that must differ, the CLI readers to run in its place)
+            ("catalog-direction-by-name", "bakeoff", "catalog", {"direction"}, set()),
+            (
+                "runs-keep-other-references",
+                "tutorial",
+                "cli",
+                {"n_runs", "runs", "latest", "value"},
+                {"leaderboard", "runs-list"},
+            ),
+            ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
+            ("round-guards-live", "fleet", "cli", {"out"}, {"round-evidence"}),
+            ("round-guards-live", "fleet", "cli", {"out"}, {"chart-progression"}),
+            ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
+            ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
+            ("added-metrics-unmarked", "tutorial", "catalog", {"added"}, set()),
+            ("added-metrics-unmarked", "tutorial", "cli", {"added"}, {"arm-show"}),
+            ("conditions-without-served", "scorers", "catalog", {"served"}, set()),
+            ("conditions-without-served", "scorers", "cli", {"served"}, {"arm-show"}),
+            ("compare-scorer-by-id", "scorers", "cli", {"one_scorer"}, {"comparison-show"}),
         ]
-        for stub, name, surface, facts_hit in bites:
+        for stub, name, surface, facts_hit, only in bites:
             p = projects[name]
             facts = dict(per_project[name])
             t = time.time()
@@ -969,7 +1229,7 @@ def main() -> int:
                 got = catalog_reader(p, stub)[0]
             else:
                 evh = f"{sys.executable} {PROC} evh --stub {stub} --"
-                got = prefixed("cli", cli_reader(p, evh, only={"leaderboard", "runs-list"}))[0]
+                got = prefixed("cli", cli_reader(p, evh, only=only))[0]
             facts.update(got)
             hit = [
                 d

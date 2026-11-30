@@ -51,6 +51,11 @@ from pathlib import Path as _Path
 
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
+if __name__ == "__main__":
+    # `evh catalog-serve` runs this file as `__main__`; the views and charts ask `evaluation_harness.catalog_serve` for
+    # the adapter the server serves. Left to import it, that is a second copy with its own `A`, which `refresh` never
+    # reaches: an inspector read set it, and every later read of the arms and charts was of the data as it was then.
+    _sys.modules["evaluation_harness.catalog_serve"] = _sys.modules[__name__]
 
 import argparse
 import errno

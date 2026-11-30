@@ -18,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from evaluation_harness import _fingerprint as fpmod  # noqa: E402
-from evaluation_harness import _models, compare_runs  # noqa: E402
+from evaluation_harness import _jsonout, _models, compare_runs  # noqa: E402
 from evaluation_harness import fingerprint_migrate as mig  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.catalog_adapter import _flat_conditions  # noqa: E402
@@ -713,6 +713,79 @@ check(
 )
 
 
+# RFC-042 H: in an installed project the harness's `commit` and `dirty` are the project's own; with the harness
+# itself (version, code_sha256) equal, a moved project commit is not an instrument difference
+def with_harness(fp, **over):
+    out = json.loads(json.dumps(fp))
+    out["instrument"]["harness"] = {**out["instrument"]["harness"], "installed": True, **over}
+    return out
+
+
+def report_json(a, b):
+    with _jsonout.capture() as c:
+        compare_runs._report_fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
+    return "\n".join(ln for blk in c.blocks for ln in blk.get("lines", [])), c.values["fingerprint"]
+
+
+inst_a = with_harness(on_dgx, commit="aaaaaaaaaaaa", dirty=False)
+inst_b = with_harness(on_dgx, commit="bbbbbbbbbbbb", dirty=True)
+out, fpj = report_json(inst_a, inst_b)
+check(
+    "run-compare: an installed harness with the same version and code and another project commit says so, in one line",
+    "the project's commit moved (aaaaaaaaaaaa vs bbbbbbbbbbbb); the harness is the same (version "
+    f"{inst_a['instrument']['harness']['version']})"
+    in out
+    and "instrument differs" not in out
+    and "NOT the arm" not in out,
+    out,
+)
+check(
+    "run-compare --json: that case lists no instrument in moved or confounds, and says the commit moved",
+    "instrument" not in fpj["moved"]
+    and "instrument" not in fpj["confounds"]
+    and fpj["match"] is True
+    and fpj.get("project_commit_moved") is True,
+    fpj,
+)
+out, fpj = report_json(inst_a, with_harness(on_dgx, commit="aaaaaaaaaaaa", dirty=False, code_sha256="f" * 64))
+check(
+    "run-compare: another harness code hash is an instrument difference as before",
+    "instrument differs: harness.code_sha256" in out
+    and "NOT the arm" in out
+    and "instrument" in fpj["confounds"]
+    and not fpj.get("project_commit_moved"),
+    (out, fpj),
+)
+out, fpj = report_json(inst_a, with_harness(on_dgx, commit="bbbbbbbbbbbb", dirty=False, version="0.0.1"))
+check(
+    "run-compare: another harness version with another commit is an instrument difference naming both",
+    "instrument differs:" in out
+    and "harness.version" in out
+    and "instrument" in fpj["confounds"]
+    and not fpj.get("project_commit_moved"),
+    out,
+)
+out, fpj = report_json(
+    with_harness(on_dgx, commit="aaaaaaaaaaaa", installed=False),
+    with_harness(on_dgx, commit="bbbbbbbbbbbb", installed=False),
+)
+check(
+    "run-compare: a harness that is not installed (the project is the harness) keeps its commit an instrument difference",
+    "instrument differs: harness.commit" in out
+    and "instrument" in fpj["confounds"]
+    and not fpj.get("project_commit_moved"),
+    out,
+)
+moved_adapter = with_harness(on_dgx, commit="bbbbbbbbbbbb")
+moved_adapter["instrument"]["adapter"] = {**moved_adapter["instrument"]["adapter"], "sha256": "e" * 64}
+out, fpj = report_json(inst_a, moved_adapter)
+check(
+    "run-compare: another adapter with another commit is reported as it was: an instrument difference, commit included",
+    "instrument differs: adapter.sha256, harness.commit" in out and "instrument" in fpj["confounds"],
+    out,
+)
+
+
 def put_in(project, rel, text):
     """A file of another project's data/ than this process's, in its store: project_root is kept per process, so it is
     forgotten around the write (the library checks above have already asked it)."""
@@ -819,6 +892,22 @@ check(
     any(k.startswith("library.") for k in c_in) and in_proc["runner"]["libraries"] is None,
 )
 check("conditions: the fingerprint version is a condition", c_in["fingerprint.version"] == "5")
+# RFC-042 G: a build that was declared joins the conditions; the project's git HEAD does not
+build_declared = _flat_conditions(
+    in_proc, {"build": {"ref": "lab-9f3c", "dirty": None, "source": "EVAL_BUILD_REF"}}
+)
+build_imported = _flat_conditions(
+    in_proc, {"build": {"ref": "lab-1a2b", "dirty": None, "source": "import-run --build-ref"}}
+)
+build_at_head = _flat_conditions(in_proc, {"build": {"ref": "a" * 40, "dirty": False, "source": "git"}})
+check(
+    "conditions: a build declared by EVAL_BUILD_REF or import-run --build-ref is `build.ref`; a git HEAD is left out",
+    build_declared.get("build.ref") == "lab-9f3c"
+    and build_imported.get("build.ref") == "lab-1a2b"
+    and "build.ref" not in build_at_head
+    and "build.ref" not in _flat_conditions(in_proc),
+    (build_declared.get("build.ref"), build_imported.get("build.ref"), build_at_head.get("build.ref")),
+)
 
 # ── end to end: evh run with a record and a deployment, and V18 ───────
 import shutil  # noqa: E402

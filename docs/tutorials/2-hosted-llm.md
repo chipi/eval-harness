@@ -39,8 +39,9 @@ writing `key_file` into a scorer that has judged scores: a scorer is hashed as w
 a new scorer. Where a key is kept is in no fingerprint: the judge's is the same with its key in a file or in the
 environment.
 
-`EVAL_JUDGE_<NAME>` (a judge's own variable, read before `<NAME>`) is the old way and is **deprecated**: still
-read, with one warning per run that names the `key_file` way, and removed in 0.9.0.
+`EVAL_JUDGE_<NAME>` (a judge's own variable, read before `<NAME>`) was the old way and is **removed** (0.9.0): it is
+no longer read, and a judge with no `key_file` is refused while one is set, naming the variable and the `key_file` way.
+Unset it, or give the judge a `key_file`.
 
 Every provider takes `model`, `temperature` (default 0), `max_tokens`, `base_url` (an address
 that overrides the environment's) and `api_key_env` (another variable to read the key from).
@@ -65,7 +66,7 @@ EVAL_MAX_COST_USD=1.00
 `EVAL_MAX_COST_USD` is a ceiling on what one run may spend. A run that reaches it stops, keeps
 everything it has, and prints the `--resume` command, so nothing is paid for twice. Then check
 what the harness sees: for each provider and variable, whether arms can call it, whether judges
-can (with the arms' key, or the deprecated `EVAL_JUDGE_*` one), and, for each system or judge
+can (with the arms' key), and, for each system or judge
 that names a `key_file`, where its key comes from:
 
 <!-- guide-check: skip -->
@@ -78,8 +79,8 @@ With only the `.env` above, its provider table reads:
 ```text
 .env: loaded 2 var(s)   (/path/to/your/project/.env)
 
-hosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else
-EVAL_JUDGE_<NAME> (deprecated, removed in 0.9.0) first and the arms' <NAME> when that is not set
+hosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>
+(EVAL_JUDGE_<NAME> is no longer read: removed in 0.9.0)
   provider    variable             arms                                           judges
   openai      OPENAI_API_KEY       not set                                        not set
               OPENAI_BASE_URL      not set (the default address)                  not set (the default address)

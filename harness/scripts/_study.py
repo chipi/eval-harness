@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _common, _ids, _store
+from evaluation_harness import _common, _ids, _store, stats
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Problem
 from evaluation_harness.model.studies import (
@@ -408,7 +408,7 @@ def trial(
             limits.append({**lim, "error": v["error"]})
             continue
         d = float(v.get("delta") or 0)
-        limits.append({**lim, "fell_by": d if lo else -d})
+        limits.append({**lim, "fell_by": stats.fell_by(d, lo)})
     outcome, reason = decide(s, vs_best, vs_base, limits)
     line |= {
         "outcome": outcome,

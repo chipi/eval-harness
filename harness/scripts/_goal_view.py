@@ -82,7 +82,7 @@ def hypothesis_of(A, arm: str) -> dict | None:
     else:
         fn = getattr(A, "arm_config", None)
         cfg = (fn(arm) if callable(fn) else None) or {}
-        h = cfg.get("hypothesis")
+        h = _hypothesis.of(cfg)
         found = (
             {**h, **{k: (cfg.get("hypothesis_in_advance") or {}).get(k) for k in ("named", "commit")}}
             if isinstance(h, dict)

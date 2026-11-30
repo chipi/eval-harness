@@ -150,6 +150,13 @@ try:
         "success_criteria: {primary: {measure: output_words, direction: lower}}\n"
         "datasets:\n  - {dataset_id: tk_val, role: validation}\n",
     )  # fmt: skip
+    _runstore.write_text(
+        proj, "goals/limited.yaml",
+        "goal_id: limited\ntitle: limited\nstatement: s\ndecision: d\n"
+        "success_criteria: {primary: {measure: overlap_f1, direction: higher}, "
+        "axes: {length: {measure: output_words, direction: lower, limit: 15}}}\n"
+        "datasets:\n  - {dataset_id: tk_val, role: validation}\n",
+    )  # fmt: skip
     # s1b_v1 writes what s1_v1 writes: in the round it is not separated from the baseline, so it must stay unnamed.
     for name, n in (("s1_v1", 1), ("s2_v1", 2), ("s3_v1", 3), ("s1b_v1", 1)):
         _runstore.write_text(
@@ -238,6 +245,20 @@ try:
         any(x["verdict"] == "the leader" and x["arm"].startswith("s1_v1") for x in short)
         and all(x["difference"] <= 0 for x in short),
         short,
+    )
+
+    # RFC-042 R2 (robotics): an arm out on a limit is drawn and marked, as `chart progression` crosses it, not dropped
+    lim = chart("intervals", "--goal", "limited", "--dataset", "tk_val")
+    lim_rows = {x["arm"].split(" ")[0]: x for x in lim.get("rows") or []}
+    out_s3 = lim_rows.get("s3_v1", {}).get("verdict", "")
+    check(
+        "intervals: an arm out on a goal's limit (s3, 18 words over 15) is a row marked 'out on length', with its "
+        "difference, and drawn marked; an arm within the limit is not marked",
+        "out on length" in out_s3
+        and lim_rows["s3_v1"].get("difference") is not None
+        and "out on" not in lim_rows.get("s2_v1", {}).get("verdict", "")
+        and "out on length" in lim.get("svg", ""),
+        {"error": lim.get("error"), "rows": lim.get("rows"), "caption": lim.get("caption", "")[-200:]},
     )
 
     def claim_ok(x: dict) -> bool:

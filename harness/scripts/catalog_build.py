@@ -60,7 +60,9 @@ from evaluation_harness.catalog_adapter import (  # noqa: E402
     load_catalog_adapter,
     scores_once,
 )
+from evaluation_harness.model import datasets as model_datasets  # noqa: E402
 from evaluation_harness.model import goal_views  # noqa: E402
+from evaluation_harness.model import runs as model_runs  # noqa: E402
 from evaluation_harness.model.datasets import record_file as dataset_record_file  # noqa: E402
 from evaluation_harness.model.datasets import source_dir  # noqa: E402
 from evaluation_harness.model.goal_views import (  # noqa: E402
@@ -1457,7 +1459,16 @@ def _glance(A: Adapter, by_ds: dict) -> str:
             ["goal", "dataset", "decides", "recommended", "baseline", "leader", "leader vs baseline"],
             rows,
         )
+        + _left_out_html(goal_views.glance_left_out(A, by_ds))
     )
+
+
+def _left_out_html(left: list[str]) -> str:
+    """The one line a catalog page carries when it leaves selection-only datasets out (RFC-042 A); a page has no
+    `--include-selection`, so it says where they are shown."""
+    from evaluation_harness.model.datasets import CATALOG_HOW, left_out_line  # noqa: PLC0415
+
+    return f'<p class="small muted">{e(left_out_line(len(left), CATALOG_HOW))}</p>' if left else ""
 
 
 def _coverage(A: Adapter, by_ds: dict) -> str:
@@ -1822,15 +1833,21 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
         ((g.get("success_criteria") or {}).get("primary") or {}).get("measure")
         for g in _goals_of(A).get(ds, [])
     ]
+    # A selection-only dataset is a curve, not a ranking (RFC-042 V4): its arms in the order they were first run, no test.
+    sel = model_datasets.selection_only(ds, getattr(A, "data_dir", None))
     arms = sorted(
         v["arms"],
         key=lambda a: (
-            scored_by_rank(a, tiers),
-            a.get("reference") or "",
-            a["metric"] not in deciding,
-            a["metric"],
-            (a["mean"] if a["mean"] is not None else -1e18) * (1 if a["lower"] else -1),
-            a["label"],
+            (min(map(model_runs.latest_key, a["run_list"]), default=("", "")), a["label"])
+            if sel
+            else (
+                scored_by_rank(a, tiers),
+                a.get("reference") or "",
+                a["metric"] not in deciding,
+                a["metric"],
+                (a["mean"] if a["mean"] is not None else -1e18) * (1 if a["lower"] else -1),
+                a["label"],
+            )
         ),
     )
     # The machine is named only when the arms ran on more than one: then latency and cost per
@@ -1844,7 +1861,13 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
             "cls": row_kind(a, tiers),
             "cells": [
                 arm_link(a["arm"], a["label"], "../")
-                + (' <span class="tag-base">baseline</span>' if a.get("baseline") else "")
+                + (
+                    ' <span class="tag-sel">selection</span>'
+                    if sel
+                    else ' <span class="tag-base">baseline</span>'
+                    if a.get("baseline")
+                    else ""
+                )
                 + (f"<br><small>{e(a['machine'])}</small>" if len(machines) > 1 and a.get("machine") else ""),
                 metric_link(a["metric"], "../"),
                 (
@@ -1873,7 +1896,7 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
     for (metric, (kind, by)), members in sorted(
         groups.items(), key=lambda kv: (kv[0][0] not in deciding, -len(kv[1]), kv[0])
     ):
-        if len(members) < 2:
+        if len(members) < 2 or sel:
             continue
         more = (
             f" (the first {INSPECT_MAX} of {len(members)}; add others in the inspector)"
@@ -1920,7 +1943,12 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
     body = hero(
         "dataset",
         e(ds or "(no dataset_id)"),
-        f"{v['items']} {e(A.item_word)}s · {len(arms)} arms. Headline: each arm's own "
+        (
+            f"{e(model_datasets.SELECTION_NOTE)}. "
+            if model_datasets.selection_only(ds, getattr(A, "data_dir", None))
+            else ""
+        )
+        + f"{v['items']} {e(A.item_word)}s · {len(arms)} arms. Headline: each arm's own "
         "primary metric, mean over its items; arms with different primary metrics are "
         "not ranked against each other."
         + (f" {e(read_line)}." if (read_line := _exposure.line(ds, getattr(A, "data_dir", None))) else ""),
@@ -3026,16 +3054,21 @@ def _studies_block(A: Adapter, g: dict) -> str:
 
 
 def _trend_chart(A: Adapter, goal_id: str) -> str:
-    """The goal over time (RFC-034): its baseline's versions and its closed rounds' promoted runs; nothing before
-    there are any."""
-    from evaluation_harness import charts  # noqa: PLC0415
+    """The goal over time: its rounds drawn in order where it has any (RFC-042 C: every round a point, the unpromoted
+    ones too), else its baseline's versions (RFC-034); nothing before there are any."""
+    from evaluation_harness import _rounds, charts  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
+    kinds = ["trend"]
+    if _rounds.load_rounds(goal_id, getattr(A, "data_dir", None)):
+        kinds.insert(0, "progression")
     with charts.using(A):
-        try:
-            return chart_html(charts.chart("trend", goal=goal_id), f"chart-trend-{slug(goal_id)}")
-        except Problem:
-            return ""
+        for kind in kinds:
+            try:
+                return chart_html(charts.chart(kind, goal=goal_id), f"chart-{kind}-{slug(goal_id)}")
+            except Problem:
+                continue
+    return ""
 
 
 def _study_charts(A: Adapter, goal_id: str, study: str) -> str:
@@ -3150,7 +3183,10 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
         False  # how to read the groups, said once on the page, not under each dataset (CNN: three times)
     )
     said: set = set()  # the strategy paragraphs the page's decisions have printed
+    left = goal_views.selection_left_out(A, by_ds, [d.get("dataset_id") for d in g.get("datasets") or []])
     for ans in decided(A, g, by_ds):
+        if ans["dataset"] in left:
+            continue
         ds, v = ans["dataset"], by_ds.get(ans["dataset"]) or {}
         tiers = {r["id"]: r["tier"] for r in v.get("refs", [])}
         lin = (v.get("parent") or {}).get("dataset_id")
@@ -3318,6 +3354,8 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
         inner += _evidence_charts(A, g["goal_id"], ds)
         body += block(f"{n:02d}", f"{ds}{' · ' + ans['role'] if ans['role'] else ''}", inner)
         n += 1
+    if left:
+        body += block(f"{n:02d}", "left out", _left_out_html(left))
     write(
         out,
         f"g/{slug(g['goal_id'])}.html",
@@ -3344,9 +3382,10 @@ def chart_html(c: dict, tid: str) -> str:
             return f"{v:.4g}"
         return e(v if isinstance(v, str) else json.dumps(v))
 
+    command = c.get("command") or f"evh chart {c['kind']}"
     return (
         c["svg"]
-        + f'<details class="small"><summary>its numbers <small class="muted">(evh chart {e(c["kind"])})</small></summary>'
+        + f'<details class="small"><summary>its numbers <small class="muted">({e(command)})</small></summary>'
         + table(tid, [e(x) for x in cols], [[cell(r.get(x)) for x in cols] for r in c["rows"]])
         + "</details>"
     )
@@ -4118,6 +4157,10 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
                 f"the goals read its re-score, {arm_link(a['superseded_by'], a['superseded_by'], '../')}",
             )
         )
+    from evaluation_harness import _lineage  # noqa: PLC0415
+
+    if lin := _lineage.for_arm(a["arm"].rsplit("/", 1)[-1], ds):
+        facts.append(("lineage", e(lin["text"])))
     dl = "".join(f"<dt>{e(k)}</dt><dd>{x}</dd>" for k, x in facts if x)
     # The baseline of the arm's own goal (RFC-027), else the dataset's own.
     base = next(
@@ -4159,12 +4202,18 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
         f'<dl class="kv">{dl}</dl><p class="btns">{"".join(btns)}</p>',
     )
     n = 1
+    added: dict = getattr(A, "added_metrics", lambda _arm: {})(a["arm"])
     rows = [
         [
             metric_link(m, "../"),
             f'<span data-v="{mean}">{metric_value(A, m, mean)}</span>',
             f'<span data-v="{k}">{k}</span>',
-            better_word(direction_on(A, m, ds)),
+            better_word(direction_on(A, m, ds))
+            + (
+                ' <span class="muted small" title="put on the run after it was measured (evh metrics-add); descriptive, it decides nothing">· added</span>'
+                if m in added
+                else ""
+            ),
         ]
         for m, (mean, k) in sorted(a["means"].items(), key=lambda kv: (kv[0] != a["metric"], kv[0]))
     ]

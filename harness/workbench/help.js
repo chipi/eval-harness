@@ -153,6 +153,13 @@ window.HELP = {
     wrong: "A prompt that differs between systems makes their scores say nothing about the models.",
     more: "Systems",
   },
+  "systems.parent": {
+    title: "Made from",
+    hint: "The system this one was made from, and what it changes, in one sentence.",
+    what: "A system made from another says so: a clone is made from the system you cloned. What changed is not typed: it is what the two systems' latest runs differ in (the deployment, the settings, the data), read the way a run comparison reads it, and a change that moved more than one of them says so. A prediction may then leave out what it is compared with: it is its parent. Running evh lineage --dataset D tests each step against its parent and says what each change bought.",
+    wrong: "A change described as one thing that moved two cannot be put on either.",
+    more: "A parent, and what changed from it (RFC-042 D)",
+  },
   "models.smoke": {
     title: "Check each on three items",
     hint: "Runs each arm on the dataset's first three items, the way the full run would, and shows the replies.",
@@ -165,6 +172,13 @@ window.HELP = {
     hint: "The goal measured on its dataset, in rounds.",
     what: "Each round asks one question, runs its arms, compares them by the goal's measure and rule, and ends in a decision that is kept with its reason.",
     why: "Rounds keep the history: what was tried, what it showed, why the current choice is the current choice.",
+    more: "Rounds",
+  },
+  "goal.progression": {
+    title: "The rounds, drawn",
+    hint: "Each round side by side: every arm's score with its interval, and the baseline the round started from.",
+    what: "A point is an arm's mean in a round, a carried arm repeats its point, a retired arm is hollow in the round that retired it. The dashed line is the round's baseline. A triangle appears only where the round's evidence compares its leader with that baseline and finds a difference: it is the same verdict as `evh round-evidence`, never a new test. A round on another dataset stands apart, named, and one on a dataset for selection is headed as not evidence. Each limit the goal sets is a panel below, with the arms that break it crossed.",
+    why: "A round that promoted nothing is still a result, and the lines show whether the rounds moved the score at all.",
     more: "Rounds",
   },
   "eval.carry": {
@@ -198,7 +212,7 @@ window.HELP = {
   "eval.close": {
     title: "Close the round",
     hint: "What the round showed and what it decided, and the run that becomes the baseline if one does.",
-    what: "The conclusion is kept with the round, and shown wherever its goal is.",
+    what: "The conclusion is kept with the round, and shown wherever its goal is. A leader the goal's limits rule out is not promoted from here; promoting it anyway is a decision made on the command line (evh round-close --promote RUN --override-guard), recorded with why.",
     more: "Rounds",
   },
   "eval.baseline": {

@@ -1,8 +1,31 @@
 # 0.9.0: the plan
 
-**Status:** 2026-11-27, a first draft. Nothing in it is built. The owner decides scope and order. Already named for
-0.9.0 elsewhere: the scenarios (RFC-035, RFC-036, RFC-037, all Draft) and whatever the MLflow and TensorBoard assessment
-(PLAN_0.8.3, A) leads to.
+**Status:** 2026-11-28. Branch `090`, from `origin/main` at `c6524b189` (0.8.3, released and deployed). **The owner's
+decision (2026-11-28): no 0.8.4; 0.9.0 next, building the scope robotics-evals' case pinned here** (G1-G6, V1-V4, and
+what it hit in practice), with what PLAN_0.8.4 had collected (sections P and B, housekeeping) folded in. Also named for
+0.9.0 earlier and not part of this pass unless the owner says: the scenarios (RFC-035, RFC-036, RFC-037, all Draft).
+
+## How this release is worked (carried over from 0.8.3)
+
+- Quality, consistency and completeness come before the timeline. Every finding is fixed, the nits included.
+- The docs describe what exists now, and every documented command works (`check_commands`, `check_shown_commands`,
+  `guide-check`).
+- A significant design gets an RFC (or an ADR for a decision) before it is built; each item below says which.
+- The work goes to subagents on a lower tier (Sonnet implementers and reviewers, Haiku for mechanical work, Fable for the
+  advisor). A subagent's "passes" is checked by running it again.
+- Each finding gets a failing test first, then the fix; each feature its tests in both stores.
+- The gates run on a committed tree, and nothing is committed while they run.
+- Real calls go through the homelab LiteLLM gateway: the release-check key (`~/.config/eval-harness/release-litellm.env`,
+  `eval-gpt-mini` and `eval-claude-haiku`, $1 cap) for the real-call check; the scenario uses the project key
+  (`~/.config/eval-harness/scenario-litellm.env`, key `eval-harness`, $100 cap: `eval-mistral-small`, `eval-llama-scout`,
+  `eval-opus-5`), copied into the scenario project's git-ignored `.env`.
+- The release follows `harness/docs/RELEASING.md`. Learned on 0.8.3:
+  - `make release-smoke ARGS=--release` refuses a working copy that holds fetched gold references (the release guard,
+    as designed), while `make verify`'s rescore test needs them. Run the smoke on a clean checkout of the candidate (a
+    detached worktree with the venv linked), not in the worktree that ran `reproduce.py`.
+  - After the deploy, `deploy-verify --project evals` needs one MCP tool call first (the skill says how).
+- 0.9.0 is a minor release: a change that can move a result is allowed, and each one is named in the CHANGELOG and
+  UPGRADING. Each item below says whether it can.
 
 ## G. What robotics-evals needs out of the box (2026-11-27)
 
@@ -89,6 +112,29 @@ Defects in shipped behaviour went to PLAN_0.8.3 (B1-B7). What feeds the items he
   per run on import-run.
 - G4: lineage only in `hypothesis.against` and its statement, no view.
 
+Round r3 on 0.8.2 (2026-11-28, robotics-evals c1dfb5a, r3 open on both goals):
+
+- R1, a defect: a hypothesis cannot pass validate before the system's first run. `evh system-new m2c --set
+  hypothesis.measure=success` then `make validate` fails V20 ("'success' is not one of this arm's metrics (failed,
+  overlap_f1, resumed)"). `_hypothesis.known_metrics` takes the metrics of `cfg["goal"]`, which `run --goal` sets on
+  the arm (`model/systems.py:80`); a system's own file has none, by ADR-0002 decision 3 ("a system has no goal"), so
+  validate on a never-run system knows only the adapter's metrics. (Recorded on 2026-11-28 as "a field no writer can
+  set": wrong, corrected 2026-11-29.) **Owner, 2026-11-29:** on a system's own file (no goal), V20 knows a measure any
+  goal names, primary or axis; an arm that names its goal keeps that goal's. Done on 090 (`test_hypothesis`).
+- R2: `evh chart intervals --goal r5_avoidance_v2` leaves out an arm out on a limit (m2c, collisions 0.025 > 0). Asks
+  for it drawn and marked "out on collisions". RFC-042 C's progression draws such an arm crossed in its guard panel;
+  `intervals` drops it. Decide whether `intervals` draws it too.
+- R3: every r3 `comparison-show` prints the different-scorers NOTE: r3's imports carry `--scorer-file`, the R5/R5b runs
+  (rules_v1, m2b_b) do not. Expected under RFC-042 H (no hash on one side: not shown the same). Open: a way to attach
+  the scorer's file to a run imported without one, or the NOTE says which side has no hash.
+- Robotics' answers (2026-11-28): R1, it imports the first run before setting `hypothesis.measure` until the fix. R2,
+  `intervals` draws the ruled-out arm marked out, as progression does, so the two views agree. R3, attaching the
+  scorer's file helps more (the 10 R5/R5b runs used a byte-identical script; attached, they read as one scorer with r3
+  and r4); the NOTE naming the side with no hash is the fallback. **Owner, 2026-11-29: no attaching in 0.9.0.** The
+  NOTE names the side with no hash (RFC-042 H); a project that wants its old runs read as one scorer re-imports them
+  with `--scorer-file` (robotics' choice). Attaching a scorer to a recorded run would change what decides (pooling, a
+  promotion hold, what closed rounds show) on a claim the harness cannot check: an ADR first, if ever.
+
 **Eval withdrew its G1, G4 and G6 answers (2026-11-27).** Its "every arm has one run" came from its own importers
 putting the dataset and the reference into the system id (216 of 365 ids end in `__vs_<reference>`, 284 hold a dataset
 name), against INTEGRATION's rule that a dataset is the run's, not the system's. A draft re-mint maps the 365 runs to
@@ -136,3 +182,41 @@ recorded for 0.9.0, not fixed in 0.8.3. To decide: whether, with the harness ins
 same `version` and `code_sha256` is shown as the project's change and left out of the confounds (display only, no hash
 changes), and what of the project a run depends on (its adapters, prompts) is already identified elsewhere in the
 fingerprint.
+
+## P. Left from 0.8.3 (from PLAN_0.8.4)
+
+| Item | What | Done when | Moves a result |
+| --- | --- | --- | --- |
+| P1 | **Done on 090 (f01acd674, RFC-042 step 1).** `run-compare` between two rounds' runs in an installed project reads `instrument differs: harness.commit` and "not a controlled comparison" when only the project's own commit moved (`commit` is the project's tree; `version` and `code_sha256` equal). **Open:** the owner put it in 0.9.0 (PLAN_0.9.0, C); it is display only, so it could be a patch | the owner's choice; if here: a moved project commit with the same `version` and `code_sha256` is named as the project's change and left out of the confounds, tested | no (display; no hash changes) |
+| P2 | `comparison-show`'s Conditions showed `deployment.model` in the 0.8.3 newcomer run, where `catalog_adapter.conditions` says the arm's model is left out (what an arm varies). **Checked 2026-11-29:** the docstring is 0.4.0's intent; `deployment.model` joined `_flat_conditions` in 0.6.0 (fingerprint v5) and nothing told the comparison. Effect: two arms that differ by model list it as a condition that differs, and on a latency metric get "may be the machine's or the server's, not the arm's". G's `served.models` does the same. Fix: the Conditions keep showing both; a comparison does not count the model or the served models as a condition that differs, nor warn on them | the code and its docstring agree, with a test | no (a note) |
+| P3 | The note "no goal or adapter says which way is better; read as higher-is-better" is printed for runs with no goal (a job on `briefs_v2`), on judged leaderboards and in `validate`, after the goal declared `direction: higher` | said once where it applies, or the runs it covers named | no |
+| P4 | The dry run's "at most" estimate for the frontier arm was 15x what it spent (`~$0.7574` at `max_tokens 1500` against $0.0489). It is the bound it says it is; a newcomer under a $1 cap hesitates | the estimate's line makes the bound's cause plain (the `max_tokens`), or the typical figure leads when one exists | no |
+| P5 | **Done 2026-11-29 ($0; SCENARIO "Still open"):** a real 403 and a Workbench retire exercised; the 403 now says the key may not use the model, the STOPPED line no longer cuts a word; a persistent 429/5xx left offline by choice (the shared gateway). The newcomer run did not exercise, for real: a 403 from a provider, the retries on a persistent 429 or 5xx, and retiring an arm from the Workbench's Close screen (covered offline: `tests/test_providers_wire.py`, the Workbench browser suites) | each exercised once, or the reason it is not written in SCENARIO | no |
+
+## B. The beta projects on 0.8.3 (from PLAN_0.8.4)
+
+| Item | What | Done when | Moves a result |
+| --- | --- | --- | --- |
+| B1 | robotics-evals, podcast-scraper-eval-data and fleet-eval-data move their pins to `v0.8.3`; homelab's evh-serve instances (`agentic-ai-homelab` `infra/evh-serve/instances/`) move with each project's pin | each reports `evh validate` and what moved; a break is an item here | no |
+| B2 | harness-bakeoff (evh 0.8.0) and agent-rules-eval (0.8.0.dev0), paused until next week, cross 0.8.1, 0.8.2 and 0.8.3 at once | each runs the check the others ran (non-ASCII ids, `validate`, a re-read of its results); what breaks is an item here | no |
+
+## Found while building 0.9.0
+
+| Item | What | Done when | Moves a result |
+| --- | --- | --- | --- |
+| F1 | `test_workbench_live_browser` (sqlite) failed once in ten runs on 2026-11-29, on C's check "rail_b's round has no scored arm": the API answered "nothing to draw" while `[data-chart=progression] svg` counted one. Six sqlite runs after (247/247 each) did not show it again; the cause is not known. The check now prints the hash and every chart box's HTML when it fails. **Found and fixed 2026-11-29** after CI hit it on PR #42 (browser job 141489576365, files store): `evh catalog-serve` ran `catalog_serve.py` as `__main__` while the views and charts read `evaluation_harness.catalog_serve.A`, a second copy that `refresh` never reached once an inspector read had set it; the check had encoded that stale answer (rail_b's round has two arms scored on rv1's gold). The file now registers itself under the package name; `test_serve_one_adapter.py` (red without the fix, 5/7) drives a real server through it. Also found: the browser test sets `EVAL_STORE=files` itself, so its "sqlite" runs are the files store | the cause found from that output and fixed, with the check kept | yes |
+| F2 | `test_workbench_live_browser` (files) timed out once on 2026-11-29 at line 1944, waiting for `#js-cap` to read 0.02 after saving the scorer; the rerun and the runs after passed. Not a chart check; not investigated | the cause found (capture the page when it recurs) and fixed | no |
+| F3 | `make browser-real-check` (CI, `reproduce.yml`) is not in `make verify`, and the 0.9.0 parts were committed without it: the progression chart failed 4 of its checks on this repository's catalog (text overlap, a title cut off, the scorer named per arm by `chart intervals`' new caption) and drew ~80 systems unreadably. Fixed on 2026-11-29 (only each round's leader and baseline are drawn past 8 systems; `--arms all`) | browser-real-check run before each commit from here, and on the whole branch before the release | no |
+
+## Housekeeping (from PLAN_0.8.4)
+
+**Done 2026-11-28, the owner's go:** removed the 083, 080 (with `build/clean-wt`), 080-rfc038 and mbpp-code worktrees,
+`baseline-tmp/baseline-diff-080`, the 083 branch (local and remote) and the remote `0811-fix`; the scenario folders of
+0.8.0, 0.8.1 and 0.8.3 (with the scratch copy of the gateway key). The scenario key is kept once, in
+`~/.config/eval-harness/scenario-litellm.env` (mode 600). Local branches 080-rfc038 and mbpp-code are kept.
+
+- **Open:** `worktrees/044` (branch 044, no remote, last commit 2026-10-28) holds uncommitted work: 13 modified files and
+  6 untracked under `site/art/` (sketches, masters, `make_sketches.py`, `experiments/`). Not removed; the owner decides.
+- `/work/evh-scenario-040` and `040b` (0.4.0's scenario runs) still hold copies of the gateway key in their `.env`; not in
+  the approved list.
+

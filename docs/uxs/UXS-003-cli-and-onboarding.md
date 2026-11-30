@@ -109,6 +109,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | a goal page: a round as recorded (hypothesis, changes, harness, scorer, each arm's entry and runs, retirements, conclusion) | `evh round-show <id> rN` | |
 | a goal page: a round's evidence (leader, tests, spend against the budget, suggestions each with its command; each suggestion's copy button copies that command) | `evh round-evidence <id> rN` | |
 | a goal page's trend chart and "The evidence, drawn" (gain-cost, intervals, latency, items, rank stability, agreement) | `evh chart <kind> --goal <id> [--round rN] [--svg FILE]` | |
+| a goal page's progression, in place of the trend where the goal has rounds | `evh chart progression --goal <id> [--dataset D] [--measure M] [--arms S1,S2]` | |
 | a goal page's studies | `evh study-list <id>`, `evh study-show <id> <study>` | |
 | a goal page: a round's **inspect** button | `evh comparison-show --round rN [--goal <id>]` | |
 | the arms page: every arm, grouped, filtered (local / hosted, price tier) | `evh arm-list [--where local\|hosted] [--tier T]` (grouped by dataset, three a group, with `evh dataset-arm-list D` for the rest) | |

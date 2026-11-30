@@ -80,6 +80,12 @@ Each check exists because its absence let a real defect through somewhere:
                      no dataset (a plain id, or prose, a pattern or a range) is a note, FAIL from 0.9 for a plain id;
                      an imported run's reference that is not under data/ is a note
 
+  V31 lineage        a system whose `parent` names a system that does not exist, is the system itself, or
+                     closes a chain of parents on itself (RFC-042 D)
+  V32 added metrics  a run's metrics-added.json that cannot be read, holds an item the run does not have, a metric
+                     the run scores itself or a value that is not a number, or is on a dataset whose text is hidden
+                     (RFC-042 E)
+
 Exit 6 on any failure, so it can gate (RUNBOOK's exit codes).
 
     evh validate
@@ -129,7 +135,7 @@ from evaluation_harness._runs import (
     goal_declarations,
     recorded_direction,
 )
-from evaluation_harness.axes import axes_of
+from evaluation_harness.axes import BASELINE_LIMIT, axes_of
 from evaluation_harness.model import runs as _mr
 
 try:
@@ -1385,6 +1391,17 @@ def v14_goals() -> None:
                 bad.append(
                     f"goals/{gid}.yaml: tie_break names {name!r}, not an axis it weighs ({', '.join(sorted(weighed))})"
                 )
+        # An axis that reads another dataset names one that exists and is not the goal's primary (RFC-042 B4).
+        from evaluation_harness.model import goals as _goals_model  # noqa: PLC0415
+
+        bad += [f"goals/{gid}.yaml: {p['message']}" for p in _goals_model.guard_datasets(g)]
+        # `compare: mean` is how a limit that is the baseline reads it: beside a number or no limit it would do nothing.
+        for name, ax in ((g.get("success_criteria") or {}).get("axes") or {}).items():
+            if isinstance(ax, dict) and ax.get("compare") and ax.get("limit") != BASELINE_LIMIT:
+                bad.append(
+                    f"goals/{gid}.yaml: axis {name!r} has `compare: {ax['compare']}` and its limit is not "
+                    f"`{BASELINE_LIMIT}`: it compares with the baseline's mean, so it needs `limit: {BASELINE_LIMIT}`"
+                )
 
     def named(where: str, doc: dict) -> None:
         gid, fmt = doc.get("goal"), doc.get("format")
@@ -1811,6 +1828,74 @@ def v20_hypotheses() -> None:
     for b in bad[:10]:
         print(f"       {b}")
     check(f"V20 hypotheses — {found} system(s) with one, every one sound", not bad, f"{len(bad)} problem(s)")
+
+
+def v32_added_metrics() -> None:
+    """V32: a run's `metrics-added.json` (RFC-042 E, `evh metrics-add`) can be read, holds only items the run has and metrics
+    its own score does not, every value a number, and its run is not on a dataset whose text is hidden (which `metrics-add`
+    refuses: a release copies the run's files whole)."""
+    from evaluation_harness import _metrics_added, _outputs, _visibility  # noqa: PLC0415
+
+    bad: list[str] = []
+    found = 0
+    for rid in _mr.run_ids():
+        d = _mr.run_dir(rid)
+        if not _store.is_file(_metrics_added.file_of(d)):
+            continue
+        found += 1
+        sd = _mr.first_score(d)
+        if sd is None:
+            bad.append(f"{data_rel(d)}: {_metrics_added.FILE} on a run with no score")
+            continue
+        raw = _outputs.rows(sd, errors="replace", meta=False) or []
+        items = {r["item_id"] for r in raw if "item_id" in r}
+        own = set((_mr._json(sd / _mr.METRICS) or {}).get("scores") or ()) | {
+            k for r in raw for k in r if k != "item_id" and not k.startswith("_")
+        }
+        bad += [f"{data_rel(d)}: {p}" for p in _metrics_added.problems(d, items, own)]
+        if _visibility.hidden((_mr.run(d) or {}).get("dataset_id")):
+            bad.append(f"{data_rel(d)}: {_metrics_added.FILE} on a dataset whose text is hidden")
+    if not found:
+        print("  --   V32 added metrics (no run has any)")
+        return
+    for x in bad[:10]:
+        print(f"       {x}")
+    check(
+        f"V32 added metrics — {found} run(s) with a {_metrics_added.FILE}, each readable, its items the run's, no metric the run scores itself",
+        not bad,
+        f"{len(bad)} problem(s)",
+    )
+
+
+def v31_lineage() -> None:
+    """V31: every system's `parent` (RFC-042 D) is another system of the project, and no chain of parents closes on itself. A
+    cycle is named once, with its chain. The same reading refuses these at `system-new` and `system-set`; a file written by
+    hand reaches here."""
+    from evaluation_harness import _hypothesis, _lineage  # noqa: PLC0415
+
+    files = _hypothesis.system_ids()
+    block = _lineage.parents()
+    if not block:
+        print("  --   V31 lineage (no system names a parent)")
+        return
+    bad, cycles = [], set()
+    for sid, b in sorted(block.items()):
+        for p in _lineage.problems(
+            sid, {"parent": b}, set(files), {k: v for k, v in block.items() if k != sid}
+        ):
+            if "a cycle" in p:
+                key = frozenset(p.split(", ", 1)[1].split(" -> "))
+                if key in cycles:
+                    continue
+                cycles.add(key)
+            bad.append(f"{files[sid].name}: {p}")
+    for x in bad[:10]:
+        print(f"       {x}")
+    check(
+        f"V31 lineage — {len(block)} system(s) with a parent, every parent a system, no cycle",
+        not bad,
+        f"{len(bad)} problem(s)",
+    )
 
 
 def v21_failure_modes() -> None:
@@ -2532,6 +2617,8 @@ def body() -> int:
         v28_rows_in_format_7,
         v29_repeats_and_the_arms_that_read_them,
         v30_recorded_links,
+        v31_lineage,
+        v32_added_metrics,
         note_uncommitted_runs,
         note_round_scorers,
     ):

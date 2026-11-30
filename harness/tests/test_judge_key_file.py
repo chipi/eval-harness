@@ -5,8 +5,8 @@
 
 A judge whose definition names `key_file` sends that file's key on its calls (a fake OpenAI-shaped server keeps the
 bearer), its fingerprint is the same wherever its key is kept, and a key file that lacks the key is refused with nothing
-falling through to the shell. `EVAL_JUDGE_<NAME>` still works, with one warning per process that names the `key_file`
-way and 0.9.0; `evh judge-score --dry-run` says where each judge's key comes from and never shows a value.
+falling through to the shell. `EVAL_JUDGE_<NAME>` is no longer read (0.9.0): a judge without a `key_file` is refused
+while one is set; `evh judge-score --dry-run` says where each judge's key comes from and never shows a value.
 """
 
 import contextlib
@@ -111,21 +111,34 @@ try:
             (SEEN, res.output),
         )
         SEEN.clear()
-        # the old way still reaches the same server with the shell's key: EVAL_JUDGE_<NAME> first
+        # 0.9.0: EVAL_JUDGE_<NAME> is not read; a judge without a key_file is refused while it is set
         os.environ.update(EVAL_JUDGE_LITELLM_API_KEY=KEY_ENV, LITELLM_BASE_URL=ADDRESS)
-        judging.call_judge("judge this", params)
+        said = ""
+        try:
+            judging.call_judge("judge this", params)
+        except SystemExit as exc:
+            said = str(exc)
         check(
-            "a judge with no key_file: EVAL_JUDGE_<NAME> is read first, as in 0.8.2",
-            SEEN == [KEY_ENV],
-            SEEN,
+            "a judge with no key_file and EVAL_JUDGE_<NAME> set: refused before any call, naming the variable and key_file",
+            not SEEN
+            and "EVAL_JUDGE_LITELLM_API_KEY" in said
+            and "removed in 0.9.0" in said
+            and "key_file: PATH" in said
+            and KEY_ENV not in said,
+            (SEEN, said),
         )
         SEEN.clear()
         judging.call_judge("judge this", {**params, "key_file": str(keyfile)})
         check(
-            "a judge with a key_file: EVAL_JUDGE_<NAME> is not used beside it",
+            "a judge with a key_file: EVAL_JUDGE_<NAME> is not used beside it, and does not stop it",
             SEEN == [KEY_FILE],
             SEEN,
         )
+        SEEN.clear()
+        os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
+        os.environ["LITELLM_API_KEY"] = KEY_SHELL
+        judging.call_judge("judge this", params)
+        check("a judge with neither: the arms' <NAME>, as today", SEEN == [KEY_SHELL], SEEN)
         SEEN.clear()
 
         # ── K4 for judges: a key file without the key is refused, nothing falls through ─────────────
@@ -223,34 +236,24 @@ try:
                     os.environ.pop(k, None)
                 os.environ.update(EVAL_JUDGE_LITELLM_API_KEY=KEY_ENV, LITELLM_BASE_URL=ADDRESS)
                 write_scorer(keyfile)
-                _providers._JUDGE_ENV_SAID.clear()  # the calls above already read EVAL_JUDGE_LITELLM_API_KEY
                 rc, out = dry()
-                gemma, qwen = judge_line(out, "gemma_l"), judge_line(out, "qwen_s")
-                check("the dry run: exit 0 and an estimate", rc == 0 and "DRY RUN" in out, out[-600:])
+                gemma = judge_line(out, "gemma_l")
+                missing = [ln for ln in out.splitlines() if "MISSING" in ln]
                 check(
                     "the dry run: a judge with a key_file says its key is the file's, by path",
                     f"key LITELLM_API_KEY (key_file {keyfile})" in gemma,
                     gemma,
                 )
                 check(
-                    "the dry run: a judge on EVAL_JUDGE_<NAME> says so and that it is deprecated",
-                    "key EVAL_JUDGE_LITELLM_API_KEY" in qwen and "deprecated" in qwen,
-                    qwen,
+                    "the dry run: a judge on EVAL_JUDGE_<NAME> without a key_file is MISSING, naming the variable and 0.9.0",
+                    len(missing) == 1
+                    and "EVAL_JUDGE_LITELLM_API_KEY" in missing[0]
+                    and "removed in 0.9.0" in missing[0]
+                    and "key_file: PATH" in missing[0]
+                    and "deprecated" not in out,
+                    (missing, out[-600:]),
                 )
-                warned = [ln for ln in out.splitlines() if "deprecated" in ln and "0.9.0" in ln]
-                check(
-                    "the deprecation warning is printed once, naming the key_file way and 0.9.0",
-                    len(warned) == 1
-                    and "key_file" in warned[0]
-                    and "EVAL_JUDGE_LITELLM_API_KEY" in warned[0],
-                    warned,
-                )
-                _rc, again = dry()
-                check(
-                    "...and not again in the same process",
-                    "0.9.0" not in again and "deprecated" in judge_line(again, "qwen_s"),
-                    again[:800],
-                )
+                check("the dry run: no value of the variable is printed", KEY_ENV not in out, out[-600:])
 
                 os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
                 os.environ["LITELLM_API_KEY"] = KEY_SHELL

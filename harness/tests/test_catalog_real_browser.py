@@ -82,6 +82,14 @@ def serve(cat: Path, log: Path) -> tuple:
     return p, f"http://127.0.0.1:{port}/{cat.resolve().relative_to(HARNESS).as_posix()}/"
 
 
+def ready(page) -> None:
+    """The page as a reader sees it: its main, and its scripts run. `main` alone can be there before catalog.js has
+    stacked the tables at phone width; a slow runner measured that page 283 px too wide (CI, 2026-11-29, through a
+    renamed arm's refresh to its new page)."""
+    page.wait_for_selector("main", timeout=30000)
+    page.wait_for_load_state("load")
+
+
 def visible_rows(page, tid: str) -> int:
     return page.evaluate(
         f"""[...document.querySelectorAll('table#{tid} tbody tr')].filter(r=>!r.classList.contains('grouphead')
@@ -385,7 +393,7 @@ def check_display(browser, base: str, cat: Path) -> None:
         bad_over, bad_cut, charts, bad_ids = [], [], 0, []
         for path in pages:
             page.goto(base + path)
-            page.wait_for_selector("main", timeout=30000)
+            ready(page)
             page.wait_for_timeout(150)
             texts = page.evaluate(CHART_TEXTS)
             charts += len({t[0] for t in texts})
@@ -410,7 +418,7 @@ def check_display(browser, base: str, cat: Path) -> None:
         check(f"{width} px: no chart text cut off by its drawing's edge", not bad_cut, str(bad_cut[:4]))
         for path in ("goals.html", "datasets.html", "labels.html", "metrics.html", "arms.html"):
             page.goto(base + path)
-            page.wait_for_selector("main", timeout=30000)
+            ready(page)
             bad_ids += [(path, x) for x in page.evaluate(ID_BREAKS)]
         check(
             f"{width} px: an id in a table breaks after _ / - . and never inside a word",
@@ -422,7 +430,7 @@ def check_display(browser, base: str, cat: Path) -> None:
     broken = []
     for path in ("arms.html", *pages):
         page.goto(base + path)
-        page.wait_for_selector("main", timeout=30000)
+        ready(page)
         broken += [
             (path, x)
             for x in page.evaluate(
@@ -439,7 +447,7 @@ def check_display(browser, base: str, cat: Path) -> None:
         str(broken[:4]),
     )
     page.goto(base + "captures.html")
-    page.wait_for_selector("main", timeout=30000)
+    ready(page)
     fonts = page.evaluate(
         """() => { const f = s => { const e = document.querySelector(s); return e ? getComputedStyle(e).fontFamily : null; };
         return [f('main code'), f('h2.eyebrow')]; }"""
@@ -452,7 +460,7 @@ def check_display(browser, base: str, cat: Path) -> None:
     gaps = []
     for path in ("goals.html", "activity.html", *pages[:2]):
         page.goto(base + path)
-        page.wait_for_selector("main", timeout=30000)
+        ready(page)
         gaps += [
             (path, g)
             for g in page.evaluate(
@@ -517,7 +525,7 @@ def drive(cat: Path, base: str) -> None:
         phone.on("pageerror", lambda e: errors.append(str(e)))
         for path in (*PAGES, *sub):
             phone.goto(base + path)
-            phone.wait_for_selector("main", timeout=30000)
+            ready(phone)
             wide = phone.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             check(f"phone width: no sideways scroll on {path}", wide <= 1, f"{wide}px too wide")
 
@@ -561,7 +569,7 @@ def drive(cat: Path, base: str) -> None:
         labelled = [p for p in labelled if 'id="agree-' in (cat / p).read_text(encoding="utf-8")][:3]
         for path in ("labels.html", *labelled):
             page.goto(base + path)
-            page.wait_for_selector("main", timeout=30000)
+            ready(page)
             over = page.evaluate(
                 """[...document.querySelectorAll('table#labelsets, table[id^="agree-"], table[id^="labels-"]')]
                 .map(t => [t.id, t.scrollWidth - t.closest('.scroll-x').clientWidth]).filter(x => x[1] > 1)"""
@@ -580,7 +588,7 @@ def drive(cat: Path, base: str) -> None:
             ("g/triage_orrery.html", "table[id^='ans']"),
         ):
             page.goto(base + path)
-            page.wait_for_selector("main", timeout=30000)
+            ready(page)
             over = page.evaluate(
                 f"""[...document.querySelectorAll("{sel}")]
                 .map(t => [t.id, t.scrollWidth - t.closest('.scroll-x').clientWidth]).filter(x => x[1] > 1)"""
@@ -604,7 +612,7 @@ def drive(cat: Path, base: str) -> None:
             )
             narrow = browser.new_page(viewport={"width": 1100, "height": 900})
             narrow.goto(base + path)
-            narrow.wait_for_selector("main", timeout=30000)
+            ready(narrow)
             over = narrow.evaluate(
                 f"""[...document.querySelectorAll("{sel}")]
                 .map(t => [t.id, t.scrollWidth - t.closest('.scroll-x').clientWidth]).filter(x => x[1] > 1)"""
@@ -850,7 +858,7 @@ def drive(cat: Path, base: str) -> None:
         crossed, minus = {}, []
         for gp in sorted((cat / "g").glob("*.html")):
             page.goto(base + "g/" + gp.name)
-            page.wait_for_selector("main", timeout=30000)
+            ready(page)
             n = page.evaluate(
                 """() => [...document.querySelectorAll('figure.chart svg')].reduce((s, svg) => {
                   const b = [...svg.querySelectorAll('text.name')].map(t => t.getBBox());

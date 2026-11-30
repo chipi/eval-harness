@@ -14,12 +14,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _ids, _rounds
+from evaluation_harness import _common, _ids, _rounds, axes
 from evaluation_harness._common import load_goals, read_json
 from evaluation_harness.model import compare as model_compare
 from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.model import goal_views
 from evaluation_harness.model import goals as model_goals
+from evaluation_harness.model import guards as model_guards
 from evaluation_harness.model import runs as model_runs
 from evaluation_harness.model.entity import Entity, Problem
 from evaluation_harness.stats import fmt_p
@@ -287,6 +288,75 @@ def _against_family(A, label: str, other: str, leader: str, arms: list[str], met
     return goal_views.corrected(row, len([a for a in arms if a != other]))
 
 
+def _limits(
+    A, g: dict, ds: str, arms: list[str], barm: str | None, known: set[str], reads: Any = None
+) -> dict:
+    """The goal's decision over the round's arms where it limits any axis (axes.decide, as `_group_decision` makes it for
+    the goal page), `limit: baseline` read against the round's baseline arm `barm` (kept in the group when no arm of the
+    round, so it can be read), a guard on another dataset read by `reads` (model/guards): {"guards": {arm: [reason]},
+    "limit_notes": [which baseline each limit read], "panels": the axes with a limit as the progression chart draws them
+    (`_panels`)}."""
+    if not axes.limited(g) or not arms:
+        return {"guards": {}, "limit_notes": [], "panels": []}
+    group = [*arms, *([barm] if barm and barm in known and barm not in arms else [])]
+    clusters, cluster_by = goal_views.goal_clusters(A, g, ds)
+    dec = axes.decide(
+        g,
+        {a: {"label": a.rsplit("/", 1)[-1], "flags": [], "scores": A.scores(a)} for a in group},
+        lambda m: "lower" if goal_views.lower_on(A, g, m, ds) else None,
+        baseline=barm,
+        clusters=clusters,
+        cluster_by=cluster_by,
+        baseline_kind="round",
+        guard_reads=reads,
+    )
+    return {
+        "guards": dec["guards"],
+        "limit_notes": dec["limit_notes"],
+        "panels": _panels(dec, arms, barm),
+    }
+
+
+def _panels(dec: dict, arms: list[str], barm: str | None) -> list[dict]:
+    """Each axis with a limit, as `axes.decide` read it: [{"axis", "measure", "direction", "limit" (the number, or the
+    baseline's value for `limit: baseline`; None when no baseline was read), "values": {arm: value}, "out": {arm:
+    [reasons on this axis]}}] over the round's arms and its baseline. The progression chart draws these and no other."""
+    panels = []
+    for ax in dec["axes"]:
+        if ax.get("limit") is None or ax["role"] == "ignore":
+            continue
+        cells = {a: dec["rows"][a][ax["name"]] for a in [*arms, *([barm] if barm in dec["rows"] else [])]}
+        limit = ax["limit"]
+        if limit == axes.BASELINE_LIMIT:
+            limit = cells[barm]["value"] if barm in cells else None
+        panels.append(
+            {
+                "axis": ax["name"],
+                "measure": ax["measure"],
+                "dataset": ax.get("dataset"),
+                "direction": ax["direction"],
+                "limit": None if limit is None else float(limit),
+                "values": {a: c["value"] for a, c in cells.items()},
+                "out": {
+                    a: [w for w in dec["guards"].get(a, []) if w.startswith(f"{ax['name']} ")] for a in arms
+                },
+            }
+        )
+    return panels
+
+
+def _guard_note(rnd: dict, read: dict) -> str:
+    """Which runs a guard on another dataset reads, said once for each: the live arm while the round is open, the runs the
+    round recorded when it closed after."""
+    where = f"guard {read['axis']} on {read['dataset']}"
+    if rnd.get("status") == "closed":
+        return f"{where} reads the {len(read['runs'])} run(s) {rnd['round_id']} recorded when it closed, not the live arm"
+    return (
+        f"{where} reads the live arm: {rnd['round_id']} is open, so a run made there moves it; the runs it read are "
+        "recorded when the round closes"
+    )
+
+
 def _promote_hold(
     against: list[dict], prev_id: str | None, tied: Sequence[str] = (), scorers_differ: bool = False
 ) -> str:
@@ -344,9 +414,18 @@ def evidence(goal: str, rnd: dict, A: Any = None, data: Path | None = None) -> d
     # The comparisons read the round's own runs (round_view); the adapter the caller set is set back afterwards, so a
     # page built after this reads every run again.
     before = model_compare.A
-    model_compare.set_adapter(round_view(A, rnd))
+    view = round_view(A, rnd)
+    # A guard on another dataset reads the whole adapter: the live arm of an open round, the runs a closed one recorded.
+    reads = (
+        model_guards.Reads(
+            A, rnd.get("guards") or [] if rnd.get("status") == "closed" else None, rnd["round_id"], own=view
+        )
+        if model_guards.dataset_axes(g)
+        else None
+    )
+    model_compare.set_adapter(view)
     try:
-        out = _evidence(goal, rnd, model_compare.A, data, g, metric, lower)
+        out = _evidence(goal, rnd, model_compare.A, data, g, metric, lower, reads)
     finally:
         model_compare.set_adapter(before if before is not None else A)
     out["notes"] += since_then(A, rnd)
@@ -369,7 +448,9 @@ def since_then(A: Any, rnd: dict[str, Any]) -> list[str]:
     return notes
 
 
-def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool) -> dict:
+def _evidence(
+    goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool, reads: Any = None
+) -> dict:
     ds = rnd["dataset_id"]
     stored = arm_ids(rnd)
     rescored = [a for a in stored if a.startswith("rescored-")]
@@ -385,6 +466,7 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
         "notes": (
             [f"{len(rescored)} arm(s) read from their re-score by {', '.join(moved)}"] if moved else []
         ),
+        **({"selection_only": True} if model_datasets.selection_only(ds, data) else {}),
     }
     # ONE INSTRUMENT PER ROUND (the fleet's feedback 17): harness code taken mid-round measures some arms with
     # other code than the rest. Named, never refused: the change may not touch what was measured.
@@ -442,14 +524,6 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
                 + ", ".join(f"{e['system']} (model {e['model']})" for e in rnd["unpriced_allowed"])
                 + ": started with --allow-unpriced, no price declared, so what it costs is not counted against it"
             )
-    leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
-    out["leader"] = leader
-    if not leader:
-        out["notes"].append(
-            _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
-            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
-        )
-        return out
     # The arm the round started from: the goal's promoted baseline, never suggested for retirement.
     base_run = rnd.get("baseline")
     barm = (
@@ -472,6 +546,27 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
         held = find_arm(rnd, barm.rsplit("/", 1)[-1])
         barm = arm_id(rnd, held) if held is not None else barm
     out["baseline_arm"] = barm
+    # The goal's limits on every axis, decided as the goal page decides (axes.decide), but reading `limit: baseline`
+    # against the round's own baseline (RFC-042 B1, B2): what a promotion out of this round is held to.
+    guards = _limits(A, g, ds, arms, barm, known, reads)
+    out["panels"] = guards["panels"]
+    out["out"] = {a: why for a, why in guards["guards"].items() if a in arms}
+    out["notes"] += [
+        f"{a.rsplit('/', 1)[-1]} is out on the goal's limits: {'; '.join(why)}"
+        for a, why in out["out"].items()
+    ]
+    out["notes"] += guards["limit_notes"]
+    if reads is not None and (read := reads.record()):
+        out["guards"] = read
+        out["notes"] += [_guard_note(rnd, x) for x in read]
+    leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
+    out["leader"] = leader
+    if not leader:
+        out["notes"].append(
+            _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
+            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
+        )
+        return out
     level: list[str] = []  # the arms the leader is not separated from, after Holm
     if len(arms) > 1:
         from evaluation_harness import stats  # noqa: PLC0415
@@ -566,13 +661,25 @@ def _evidence(goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: 
     # And only a leader the evidence puts ahead: significantly better than the baseline it started from,
     # and not behind the previous round's best. A mean that leads by chance is no reason to promote.
     scorers_differ = any("different scorers" in n for n in out["notes"])
-    hold = _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
-    promote = not already and not hold
+    hold = (
+        f"out on the goal's limits ({'; '.join(out['out'][leader])})"
+        if leader in out["out"]
+        else _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
+    )
+    promote = not already and not hold and not out.get("selection_only")
+    guarded = [a["name"] for a in axes.axes_of(g) if a["limit"] is not None and a["role"] != "ignore"]
+    beats = any(r["label"] == "the baseline it started from" for r in out["against"])
     out["suggest"].append(
         (
             "close the round with what it showed"
             + (f" ({leader.rsplit('/', 1)[-1]} is already the baseline)" if already else "")
-            + (f", promoting nothing: {leader.rsplit('/', 1)[-1]} is {hold}" if hold and not already else ""),
+            + (f", promoting nothing: {leader.rsplit('/', 1)[-1]} is {hold}" if hold and not already else "")
+            + (
+                f": {leader.rsplit('/', 1)[-1]} {'beats the baseline on the primary and ' if beats else ''}"
+                f"passes every guard ({', '.join(guarded)})"
+                if promote and guarded
+                else ""
+            ),
             f'evh round-close --goal {goal} --round {rnd["round_id"]} --conclusion "..."'
             + (f" --promote {lead_run}" if promote else ""),
         )

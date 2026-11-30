@@ -530,8 +530,11 @@ def say_comparison(r: dict[str, Any]) -> str:
     """comparison-show's answer as text: what `evh comparison-show` prints (the verdicts, the arms with only an average,
     the conditions that differ, with `by` the breakdown, with `analysis` the charts as numbers)."""
     from evaluation_harness import catalog_views  # noqa: PLC0415
+    from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
 
     def show(d: dict[str, Any]) -> None:
+        if d.get("selection_only"):
+            print(SELECTION_NOTE)
         for w in [*(d.get("notes") or []), *(d.get("warnings") or [])]:
             print(f"NOTE: {w}")
         if d.get("state") == "not scorable":

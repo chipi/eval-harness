@@ -18,7 +18,7 @@ Pin it into your project, and start the project's folders:
 
 ```bash
 cd /path/to/your-project
-pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.8.3#subdirectory=harness"
+pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9.0#subdirectory=harness"
 evh init --store files   # config.yaml, data/sources, data/systems, data/goals, data/fields, .gitignore, AGENTS.md, CLAUDE.md, data/project.yaml, prompts/judge_prompt_example.txt; --store sqlite is its equal
 ```
 
@@ -326,7 +326,7 @@ reads `os.environ` itself does not.
 [tutorial 2](../../docs/tutorials/2-hosted-llm.md#1-choose-a-provider).** `evh env-check`
 reports which are set. Judges use the same providers: each judge's `provider:` in the scorer
 decides where its calls go. A judge with its own `key_file` uses that file's key, otherwise it shares the arms'
-credentials (`<VAR>`; `EVAL_JUDGE_<VAR>` is deprecated, removed in 0.9.0), so you can run judges on separate budgets or the same one
+credentials (`<VAR>`; `EVAL_JUDGE_<VAR>` is no longer read, removed in 0.9.0), so you can run judges on separate budgets or the same one
 ([RUNBOOK §12](RUNBOOK.md#12-re-measure-with-a-validated-judge)).
 
 ---
@@ -505,7 +505,7 @@ a team sharing one project.
 `evh mcp` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
 operation, named as the operation, the command and the API's resource are (`goal-list`, `dataset-show`,
 `comparison-show`, `leaderboard`, `pair-test`, `family-test`, `rank-stability`, `run-compare`, `validate`, `data-ls`,
-`search`, ...; `evh mcp --help` and the tool list name them all): 75 on your machine, 62 on a public server. On
+`search`, ...; `evh mcp --help` and the tool list name them all): 76 on your machine, 63 on a public server. On
 your machine the agent sampler also has `study-ask` and `study-tell`, the only tools that write the study (`study-tell` runs a
 study's next trial and spends); a public server never has them. A call is answered in the server's own process, from
 the same operation the command and the API are made from, so the agent sees the same numbers you do; its answer is
@@ -574,7 +574,7 @@ them answers in seconds after the first.
 
 ```bash
 cd your-project && python3 -m venv .venv && . .venv/bin/activate
-pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.8.3#subdirectory=harness"
+pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9.0#subdirectory=harness"
 evh init --store files                        # folders, config.yaml, .gitignore, AGENTS.md for an agent, an example judge prompt
 export EVAL_MAX_COST_USD=2                    # a run stops when it has spent this; with none, no cap
 

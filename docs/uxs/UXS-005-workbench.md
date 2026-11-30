@@ -136,7 +136,7 @@ After saving, the goal's page is the hub of the journey: where it stands, and th
 
 - The next-step box and the table come from `goal-status`. With no round open, once the datasets are ready (a goal with a round is past fetching, a reference and a first run), the next step says where the goal stands, then the step: "baseline <system> (v1, since r2); to test a change, open a round with a question" ("since rN" only when a closed round's conclusion promoted that baseline), or "no baseline promoted yet; ...". A dataset reads "made, fetched", "made, not fetched" or
   "not made", and "does not decide" beside a role it does not decide on. Running jobs and rounds show only when there are some.
-- The trend chart is `evh chart trend --goal <id>`, its numbers folded under it; it is left out until there is something to draw. With fewer than two points it is one line ("One point so far: <line> (v<n>), <measure> <value>. A trend needs two."). The goal screen shows its commands (`goal-status` and `chart trend`) in one folded block, once.
+- Where the goal has rounds the screen draws its progression, `evh chart progression --goal <id>` (RFC-042 C: the rounds in order, each arm with its interval, the round's baseline, the marks `round-evidence` gives, a panel for each guard), in place of the trend, its numbers folded under it. Otherwise the trend chart is `evh chart trend --goal <id>`, its numbers folded under it; it is left out until there is something to draw. With fewer than two points it is one line ("One point so far: <line> (v<n>), <measure> <value>. A trend needs two."). The goal screen shows its commands (`goal-status` and `chart trend`, or `chart progression` where the goal has rounds) in one folded block, once.
 
 ## 2 The dataset
 
@@ -703,7 +703,7 @@ and `evh` give the same numbers.
 | Screen | Calls | What it does |
 | --- | --- | --- |
 | Home | `goal-list`, `goal-status` per goal, `jobs-status` | every goal with its next step; what is running |
-| Goal | `goal-status`, `chart trend` | where it stands, the next step, its datasets and rounds, the buttons to each step |
+| Goal | `goal-status`, `chart trend` (`chart progression` with rounds) | where it stands, the next step, its datasets and rounds, the buttons to each step |
 | 1 Goal form | `goal-new` (with `datasets: []`), `goal-set`, `goal-show`, `metric-list` | made from the home, changed from its page (only what changed is sent) |
 | 2 Dataset | `dataset-list`, `goal-set`, `source-preview`, `fieldset-propose`, `fieldset-new`, `dataset-create` | one the project has, or one from a source (its query, `source-preview`, its fields proposed and kept, `dataset-create` with them and its answers, the goal's role) |
 | 3 Prepare | `dataset-materialize`, `dataset-profile`, `dataset-show`, `reference-promote`, `chart` (rank-stability, agreement) | fetch, look inside, promote a label set (the dataset's own answers too); "Label it here" |

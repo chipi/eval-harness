@@ -47,6 +47,7 @@ from evaluation_harness._runs import (
     ranks_direction,
     runs_on,
 )
+from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.model.runs import is_set
 from evaluation_harness.stats import kept
 
@@ -691,6 +692,9 @@ def _run(args: argparse.Namespace) -> int:
     from evaluation_harness.model import goal_views  # noqa: PLC0415
 
     ds = args.dataset_id
+    selection = model_datasets.selection_only(ds)
+    if selection:
+        print(model_datasets.SELECTION_NOTE)
     A = scores_once(load_catalog_adapter(None))
     goal, keep = _goal_read(args, A)
     by_ds = goal_views.by_dataset(A, {ds})
@@ -768,6 +772,7 @@ def _run(args: argparse.Namespace) -> int:
         )
     _jsonout.values(
         {"dataset_id": ds, "goal": goal["goal_id"] if goal else None, "note": note, "groups": out}
+        | ({"selection_only": True} if selection else {})
     )
     return 0
 

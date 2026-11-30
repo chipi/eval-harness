@@ -26,7 +26,7 @@ _LABEL = {
 _WHERE = {
     "type": "array",
     "items": {"type": "string"},
-    "description": "FIELD:VALUE or FIELD:LO..HI, keep only matching items",
+    "description": "FIELD:VALUE or FIELD:LO..HI, keep only matching items; metric.NAME:VALUE (or LO..HI, LO.., ..HI) keeps the items where ANY arm shown has that value of its per-item metric (a field has one value for every arm, a metric one for each: an item stays when either arm did, e.g. metric.collision:1); an arm's value is the mean over its repeats",
 }
 _BASELINE = {"type": "string", "description": "the arm the others are compared to (default: the first)"}
 
@@ -40,11 +40,11 @@ OPS = (
            "label": _LABEL,
        }, required=("runs", "item"),
        public_dropped="an item's text and each arm's output are not served publicly"),
-    Op("comparison-crosstab", "read", "two per-item scores of the arms crossed: per group, a table of item counts, A's values down, B's across, and the items off the diagonal",
+    Op("comparison-crosstab", "read", "two per-item scores of an arm crossed (per group, a table of item counts, A's values down, B's across, and the items off the diagonal); or one metric over two arms: the items that flipped between them, each side's k of n over its repeats, a failed call's rows left out and counted",
        "GET", "/compare/crosstab", f"{_I}:comparison_crosstab", f"{_I}:say_blocks", output=legacy.BLOCKS, printer=f"{_I}:print_comparison_crosstab",
        inputs={
            "runs": _RUNS,
-           "crosstab": {"type": "string", "description": "A,B: two per-item scores of the arms (numbers or true/false)"},
+           "crosstab": {"type": "string", "description": "A,B: two per-item scores of the arms (numbers or true/false); or M, one metric, with exactly two arms in runs (P,C): P's value down, C's across, each the majority of its repeats (more than half, 0/1 scores) over the calls that went through; an item flips when its majority does"},
            "group": {"type": "string", "description": "group by this field of the run's prediction rows (a dotted path, e.g. _meta.gates); default: one group"},
            "group_match": {"type": "string", "description": "with group: the group is the first (...) of the regex found in the field's text, else the whole match; no match: none"},
            "label": _LABEL,

@@ -56,6 +56,16 @@ KINDS = {
     "baseline_run": "the run a goal promoted as its baseline on a dataset (key: dataset, goal)",
     "baseline_arm": "the arm that run is read in (key: dataset, goal)",
     "public": "whether the dataset's text is shown on a public server (key: dataset)",
+    "selection_only": "whether the dataset is for selection, never evidence: its runs left out of the cross-dataset views (key: dataset)",
+    "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
+    "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm; a closed round reads the runs it recorded, not the live arm, so its own: goal, dataset, arm, round)",
+    "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
+    "added": "whether a metric of an arm was added to its run after it was measured (`evh metrics-add`): `added`, else `scored` (key: arm, metric)",
+    "served": "what served an arm's runs, as its conditions say: the models and providers its calls named, `none` when no run records either (RFC-042 G; key: arm)",
+    "scorer": "the scorer an arm was scored by, as a comparison reads it (RFC-042 H): `sha <12 characters>` when its runs record the scorer's code, else `id <the id>`; two arms are one scorer exactly when these are equal (key: arm)",
+    "one_scorer": "whether the arms a comparison is asked of (up to four of a dataset, in id order) were scored by one scorer: `one`, or `different` when it warns of different scorers (key: dataset, the arms joined by a comma)",
+    "parent": "the system a system was made from, none when it has no parent (key: system)",
+    "changed": "the parts that moved between a system's latest run and its parent's on a dataset, as run-compare names them; `not shown` when a side has no run there or the runs cannot be compared (key: dataset, system)",
 }
 #: the reader whose answer the dump keeps for a kind, first to last (the others are only compared)
 PREFERRED = (
@@ -69,17 +79,26 @@ PREFERRED = (
     "baselines",
     "dataset-items",
 )
+#: how many of a dataset's arms (in id order) a comparison is asked of: the inspector's own pick (tests/test_reader_agreement.py)
+COMPARED = 4
 #: the commands, with the words their arguments take (CLI: positional or flag)
 ARGV: dict[str, Callable[..., list[str]]] = {
     "runs-list": lambda label="": ["runs-list", "--label", label],
     "arm-list": lambda: ["arm-list"],
     "arm-show": lambda label, dataset, system: ["arm-show", label, dataset, system],
+    "comparison-show": lambda runs: ["comparison-show", "--runs", runs],
     "metric-list": lambda: ["metric-list"],
     "metric-show": lambda metric: ["metric-show", metric],
     "leaderboard": lambda dataset: ["leaderboard", dataset],
     "baselines": lambda: ["baselines"],
     "goal-list": lambda: ["goal-list"],
     "goal-leaderboard": lambda goal: ["goal-leaderboard", goal],
+    "round-list": lambda goal: ["round-list", goal],
+    "round-evidence": lambda goal, round: ["round-evidence", goal, round],
+    "chart": lambda kind, goal: ["chart", kind, "--goal", goal],
+    "system-list": lambda: ["system-list"],
+    "system-show": lambda system: ["system-show", system],
+    "lineage": lambda dataset: ["lineage", "--dataset", dataset],
     "dataset-items": lambda dataset: ["dataset-items", dataset],
     "migrate": lambda: ["migrate", "--check"],
 }
@@ -162,6 +181,21 @@ def scored_by(v: Any) -> str | None:
     """What an arm is scored against, as a reference id: None where the reader says it is scored by a judge (`judge <scorer>`:
     an arm judged is grouped by its judge, and its reference is the one `arm-list` names, which these readers do not)."""
     return None if str(v or "").startswith("judge ") else ref(v)
+
+
+def served_text(cond: dict[str, Any]) -> str:
+    """What served an arm's runs, from its conditions (`served.models`, `served.providers`); `none` when they name neither."""
+    parts = [f"{p}: {cond[f'served.{p}']}" for p in ("models", "providers") if cond.get(f"served.{p}")]
+    return "; ".join(parts) or "none"
+
+
+def scorer_text(cond: dict[str, Any]) -> str | None:
+    """The scorer of an arm, from its conditions: its code's sha when its runs record one (a scorer is its code, not its
+    label), else its id; None for an arm whose conditions say neither."""
+    sha, ident = str(cond.get("scorer.sha256") or ""), str(cond.get("scorer.id") or "")
+    if sha:
+        return "sha varies" if sha.startswith("varies:") else f"sha {sha[:12]}"
+    return f"id {ident}" if ident else None
 
 
 def arm_id(label: str, dataset: str, system: str) -> str:
@@ -252,7 +286,70 @@ def from_arm_show(r: dict[str, Any]) -> list[Fact]:
     for name, m in metrics.items():
         out += [("value", (arm, name), m.get("mean")), ("n_items", (arm, name), m.get("n"))]
         out.append(("direction", (ds, name), word(m.get("better"))))
+        if "added" in m:  # an evh before RFC-042 E says nothing of one
+            out.append(("added", (arm, name), "added" if m["added"] else "scored"))
     out.append(("cost_state", (arm,), cost_state((metrics.get("cost_usd") or {}).get("mean"))))
+    if isinstance(r.get("conditions"), dict):
+        out += [
+            ("served", (arm,), served_text(r["conditions"])),
+            ("scorer", (arm,), scorer_text(r["conditions"])),
+        ]
+    if "parent" in r:  # an evh before RFC-042 D says nothing of one
+        system = arm.rsplit("/", 1)[-1]
+        out += parent_facts(system, ds, r["parent"])
+    return out
+
+
+def from_comparison_show(r: dict[str, Any], dataset: str, runs: str) -> list[Fact]:
+    """Facts from `evh comparison-show --runs ...`: whether the arms were scored by one scorer (it warns of different ones
+    when they were not). Nothing where this evh gives no conditions."""
+    cond = r.get("conditions")
+    if not isinstance(cond, dict):
+        return []
+    different = any("different scorers" in w for w in cond.get("warnings") or [])
+    return [("one_scorer", (dataset, runs), "different" if different else "one")]
+
+
+def parent_facts(system: str, dataset: str, step: dict[str, Any] | None) -> list[Fact]:
+    """The `parent` fact of a system and, where it has one, what changed from it on `dataset`: the parts, or `not shown`
+    where the answer names none (a side has no run there, or the runs cannot be compared)."""
+    if not step:
+        return [("parent", (system,), "none")]
+    changed = step.get("changed")
+    return [
+        ("parent", (system,), step["system"] if "system" in step else step["parent"]),
+        ("changed", (dataset, system), changed if isinstance(changed, list) else "not shown"),
+    ]
+
+
+def from_system_list(r: dict[str, Any]) -> list[Fact]:
+    """Facts from `evh system-list`: each system's parent (none for a system with none)."""
+    return [("parent", (s["system"],), s.get("parent") or "none") for s in r.get("systems") or []]
+
+
+def from_system_show(r: dict[str, Any]) -> list[Fact]:
+    """Facts from `evh system-show`: the system's parent, and what changed from it on each dataset both ran on."""
+    lin = r.get("lineage")
+    if not lin:
+        return [("parent", (r["system"],), "none")]
+    return [("parent", (r["system"],), lin["parent"])] + [
+        (
+            "changed",
+            (d["dataset"], r["system"]),
+            d["changed"] if isinstance(d.get("changed"), list) else "not shown",
+        )
+        for d in lin.get("datasets") or []
+    ]
+
+
+def from_lineage(r: dict[str, Any]) -> list[Fact]:
+    """Facts from `evh lineage`: each step's parent and what changed from it on the dataset."""
+    out: list[Fact] = []
+    for x in r.get("rows") or []:
+        if x.get("parent"):
+            out += parent_facts(
+                x["system"], r["dataset"], {"system": x["parent"], **(x.get("changed") or {})}
+            )
     return out
 
 
@@ -319,6 +416,8 @@ def from_leaderboard(r: dict[str, Any], dataset: str) -> list[Fact]:
                 out.append(("value", (arm, k), v))
         if "cost_usd" in row:
             out.append(("cost_state", (arm,), cost_state(row["cost_usd"])))
+    if "values" in r:  # a leaderboard says what it is of: a dataset for selection, headed so, or not
+        out.append(("selection_only", (dataset,), bool((r["values"] or {}).get("selection_only"))))
     return [*out, ("ranked", (dataset,), sorted(arms))] if tables else out
 
 
@@ -365,11 +464,57 @@ def from_goal_leaderboard(r: dict[str, Any]) -> list[Fact]:
             for a in g.get("arms") or []:
                 arm = a["arm"]
                 out.append(("reference", (arm,), scored_by(g.get("scored_against"))))
+                out.append(("out", (goal, ds, arm), sorted(a.get("flags") or [])))
                 if measure and isinstance(a.get("mean"), (int, float)):
                     out += [("value", (arm, measure), a["mean"]), ("n_items", (arm, measure), a.get("n"))]
                 cost = (a.get("axes") or {}).get("cost")
                 if cost is not None:
                     out.append(("cost_state", (arm,), cost_state(cost.get("mean"))))
+    # a selection-only dataset: shown (marked) or left out (named); a goal's leaderboard says how many it left out
+    out += [("selection_only", (d["dataset"],), bool(d.get("selection"))) for d in r.get("datasets") or []]
+    left = r.get("left_out_selection") or []
+    out += [("selection_only", (ds,), True) for ds in left]
+    out.append(("left_out", (goal,), len(left)))
+    return out
+
+
+def out_key(goal: str, dataset: str, arm: str, round_id: str, status: Any) -> tuple[str, ...]:
+    """The key of an `out` fact a round gives: the goal page's own for an open round (it reads the live arms, as the goal
+    does), its own for a closed one, which reads the runs it recorded and so may differ from the live arm."""
+    return (goal, dataset, arm, round_id) if status == "closed" else (goal, dataset, arm)
+
+
+def from_round_evidence(r: dict[str, Any], dataset: str) -> list[Fact]:
+    """Facts from `evh round-evidence`: each arm of the round, why it is out on the goal's limits (none when within), and
+    the verdict its leader has against the baseline the round started from (the only arm tested against it)."""
+    out = r.get("out") or {}
+    vs = next((x for x in r.get("against") or [] if x.get("label") == "the baseline it started from"), None)
+    arms = r.get("arms") or []
+    return [
+        ("out", out_key(r["goal"], dataset, arm, r["round"], r.get("status")), sorted(out.get(arm) or []))
+        for arm in arms
+    ] + [
+        ("mark", (r["goal"], r["round"], arm), vs["verdict"] if vs and arm == r.get("leader") else "none")
+        for arm in arms
+    ]
+
+
+def from_progression(r: dict[str, Any], goal: str) -> list[Fact]:
+    """Facts from `evh chart progression`: the mark of each arm in play in each round, and why it is out on a guard
+    panel's axis (the reasons of every panel together)."""
+    out: list[Fact] = []
+    why: dict[tuple[str, str, str, str], set[str]] = {}
+    for x in r.get("rows") or []:
+        if x["kind"] != "arm" or x.get("retired"):
+            continue
+        if x["panel"] == "quality":
+            out.append(("mark", (goal, x["round"], x["arm"]), x.get("mark") or "none"))
+        else:
+            got = why.setdefault((x["dataset"], x["round"], x["arm"], x.get("status")), set())
+            got.update(w for w in str(x.get("out") or "").split("; ") if w)
+    out += [
+        ("out", out_key(goal, ds, arm, rnd, status), sorted(w)) for (ds, rnd, arm, status), w in why.items()
+    ]
     return out
 
 
@@ -479,6 +624,20 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         [dict(zip(("label", "dataset", "system"), split_arm(a, dset))) for a in arms],
     )
 
+    by_ds: dict[str, list[str]] = {}
+    for a in arms:
+        by_ds.setdefault(split_arm(a, dset)[1], []).append(a)
+    many(
+        "comparison-show",
+        "comparison-show",
+        lambda r, p: from_comparison_show(r, split_arm(p["runs"].split(",")[0], dset)[1], p["runs"]),
+        [
+            {"runs": ",".join(sorted(set(v))[:COMPARED])}
+            for _ds, v in sorted(by_ds.items())
+            if len(set(v)) > 1
+        ],
+    )
+
     ask("metric-list", "metric-list", from_metric_list)  # its names are what metric-show is asked for
     listed = {k[1][1] for k in c.facts.get("metric-list", {}) if k[0] == "direction"}
     metrics = sorted(listed or {k[1][1] for r in c.facts.values() for k in r if k[0] == "value"})
@@ -496,7 +655,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
     try:
         goals = (
             [g["goal"] for g in read("goal-list").get("goals") or []]
-            if want("goal-leaderboard", "baselines")
+            if want("goal-leaderboard", "baselines", "round-evidence", "chart-progression")
             else []
         )
     except Unavailable as exc:
@@ -507,6 +666,39 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         lambda r, _p: from_goal_leaderboard(r),
         [{"goal": g} for g in goals],
     )
+    round_on: dict[tuple[str, str], str] = {}
+    for g in goals if want("round-evidence", "chart-progression") else []:
+        try:
+            round_on.update(
+                {(g, x["round_id"]): x["dataset_id"] for x in read("round-list", goal=g).get("rounds") or []}
+            )
+        except (Unavailable, KeyError, TypeError, AttributeError) as exc:
+            c.fail("round-evidence", f"round-list {g}: {exc}")
+    many(
+        "round-evidence",
+        "round-evidence",
+        lambda r, p: from_round_evidence(r, round_on[(p["goal"], p["round"])]),
+        [{"goal": g, "round": rnd} for g, rnd in round_on],
+    )
+    many(
+        "chart-progression",
+        "chart",
+        lambda r, p: from_progression(r, p["goal"]),
+        [{"kind": "progression", "goal": g} for g in sorted({g for g, _rnd in round_on})],
+    )
+    if want("system-list", "system-show"):
+        ask("system-list", "system-list", from_system_list)
+    many(
+        "system-show",
+        "system-show",
+        lambda r, _p: from_system_show(r),
+        [
+            {"system": k[1][0]}
+            for k, v in sorted(c.facts.get("system-list", {}).items())
+            if k[0] == "parent" and v != "none"
+        ],
+    )
+    many("lineage", "lineage", lambda r, _p: from_lineage(r), [{"dataset": d} for d in datasets])
     many(
         "dataset-items",
         "dataset-items",
@@ -552,12 +744,20 @@ def cli_collect(evh: str, project: str | None, jobs: int) -> Collected:
 # ── agreement ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def same(kind: str, a: Any, b: Any) -> bool:
     """Whether two readers' answers to one fact are the same: numbers within the formatting of a printed value, a
-    direction `not-lower` (a reader that only says whether lower) for any word but lower."""
+    direction `not-lower` (a reader that only says whether lower) for any word but lower, out reasons whatever re-score
+    suffix a page leaves off its arms' labels."""
     if kind in ("value",) and isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return math.isclose(a, b, rel_tol=1e-4, abs_tol=1e-6)
     if kind == "direction" and "not-lower" in (a, b):
         return "lower" not in (a, b) and not (a == b == "lower")
+    if kind == "out" and isinstance(a, list) and isinstance(b, list):
+        # A page names the re-score most of a group's arms are read through once, and its arms without it, in the
+        # reasons too (catalog_build.shown_labels); the arm the reason names is the same one.
+        return sorted(_RESCORED.sub("", w) for w in a) == sorted(_RESCORED.sub("", w) for w in b)
     return bool(a == b)
+
+
+_RESCORED = re.compile(r" · rescored [0-9a-f]{8}")
 
 
 def disagreements(by_reader: dict[str, dict[tuple[str, tuple[str, ...]], Any]]) -> list[dict[str, Any]]:

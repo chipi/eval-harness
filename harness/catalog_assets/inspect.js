@@ -247,7 +247,7 @@
     }
     const arrow = d.higher_is_better ? '↑ higher is better' : '↓ lower is better';
     const mshow = n => /_unvalidated$/.test(n) ? n.replace(/_unvalidated$/, '') + ' (unvalidated judge)' : n;
-    const mopts = d.metrics.map(m => `<option value="${esc(m.name)}" ${m.name === d.metric ? 'selected' : ''}>${esc(mshow(m.name))}${m.format ? ' (' + esc(m.format) + ')' : ''}${m.archived ? ' (archived reference)' : ''} ${m.lower_is_better ? '↓' : '↑'} · ${m.arms} arm(s)</option>`).join('');
+    const mopts = d.metrics.map(m => `<option value="${esc(m.name)}" ${m.name === d.metric ? 'selected' : ''}>${esc(mshow(m.name))}${m.format ? ' (' + esc(m.format) + ')' : ''}${m.archived ? ' (archived reference)' : ''}${m.added ? ' (added)' : ''} ${m.lower_is_better ? '↓' : '↑'} ·${m.arms} arm(s)</option>`).join('');
     const bopts = Object.keys(d.series).map(a => `<option value="${esc(a)}" ${a === d.baseline ? 'selected' : ''}>${esc(label[a] || a)}</option>`).join('');
     const resc = P.get('rescore') !== '0';
     const controls = `<div class="controls">
@@ -255,6 +255,7 @@
       <label>baseline <select id="baseline">${bopts}</select></label>
       ${d.can_rescore ? `<label class="tick"><input type="checkbox" id="rescore" ${resc ? 'checked' : ''}> re-score what is not on record</label>` : ''}
       <label class="tick"><input type="checkbox" id="disagree" ${P.get('disagree') ? 'checked' : ''}> only where they disagree</label></div>`
+      + (d.flips ? `<p class="small muted flips">the items that flipped on ${esc(d.metric)}, with each side's k of n over its repeats: <code>${esc(d.flips.command)}</code></p>` : '')
       + scoredAgainst(d) + fieldControls(d);
 
     const rows = [...d.rows].sort((a, b) => (a.p ?? 9) - (b.p ?? 9));
@@ -404,20 +405,28 @@
   // matches, else the fields that differ, arm by arm, and what that does to the comparison.
   function conditions(d, label) {
     const c = d.conditions;
-    if (!c || !c.fields) return '';
+    if (!c || !(c.fields || (c.varies || []).length)) return '';
     const what = 'machine, library versions, harness, scorer, items, reference bytes';
-    if (!c.differ.length) return `<p class="small muted conds">Same conditions: all ${c.fields} recorded fields match across these runs (${what}).</p>`;
     const arms = Object.keys(d.series);
     const short = v => v == null ? '—' : /^[0-9a-f]{40,}$/.test(v) ? v.slice(0, 12) + '…' : v;
     const head = arms.map(a => `<th>${esc(label[a] || a)}${a === d.baseline ? '<br><small>baseline</small>' : ''}</th>`).join('');
-    const body = c.differ.map(f => {
-      const base = f.values[d.baseline];
-      return `<tr><td class="mono">${esc(f.name)}</td>${arms.map(a => `<td class="mono${a !== d.baseline && f.values[a] !== base ? ' diff' : ''}" title="${esc(f.values[a] ?? (/model$/.test(f.name) ? 'no model: this arm calls none' : ''))}">${f.values[a] == null && /model$/.test(f.name) ? 'no model' : esc(short(f.values[a]))}</td>`).join('')}</tr>`;
-    }).join('');
+    const table = list => {
+      const body = list.map(f => {
+        const base = f.values[d.baseline];
+        return `<tr><td class="mono">${esc(f.name)}</td>${arms.map(a => `<td class="mono${a !== d.baseline && f.values[a] !== base ? ' diff' : ''}" title="${esc(f.values[a] ?? (/model$/.test(f.name) ? 'no model: this arm calls none' : ''))}">${f.values[a] == null && /model$/.test(f.name) ? 'no model' : esc(short(f.values[a]))}</td>`).join('')}</tr>`;
+      }).join('');
+      return `<div class="scroll-x"><table class="data conds"><thead><tr><th>field</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    };
+    const varies = (c.varies || []).length
+      ? `<h3 class="sub">What the arms vary <small>(their model and what served it; not counted as conditions that differ)</small></h3>${table(c.varies)}`
+      : '';
+    if (!c.fields) return varies;
+    if (!c.differ.length) return `<p class="small muted conds">Same conditions: all ${c.fields} recorded fields match across these runs (${what}).</p>` + varies;
     const warns = (c.warnings || []).map(w => `<p class="note">${esc(w)}</p>`).join('');
     return `<h3 class="sub">Conditions · ${c.differ.length} of ${c.fields} fields differ <small>(${what})</small></h3>`
       + warns
-      + `<div class="scroll-x"><table class="data conds"><thead><tr><th>field</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      + table(c.differ)
+      + varies;
   }
 
   function breakdown(d, label) {

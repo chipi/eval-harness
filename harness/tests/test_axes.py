@@ -566,6 +566,79 @@ check(
     "limit baseline: the axis title says what the limit is",
     "no worse than the baseline (paired test)" in axes.axis_title(axes.axes_of(BL)[-1]),
 )
+
+# RFC-042 B2: the reading says which baseline it read, and inside a round it is the round's.
+d_round = axes.decide(BL, arms_bl, baseline="base", baseline_kind="round")
+check(
+    "limit baseline: a round's reading says it is the round's baseline; the goal page's says the promoted one",
+    "against the round's baseline" in "; ".join(d_round["out"]["worse"])
+    and "against the promoted baseline" in "; ".join(d["out"]["worse"])
+    and any("the round's baseline base" in w for w in d_round["why"])
+    and any("the promoted baseline base" in w for w in d["why"]),
+    {"round": d_round["out"], "promoted": d["out"], "why": d_round["why"]},
+)
+d_none = axes.decide(BL, arms_bl, baseline_kind="round")
+check(
+    "limit baseline: a round with no baseline arm says so and applies no limit",
+    not d_none["out"] and any("this round has none" in w for w in d_none["why"]),
+    d_none["why"],
+)
+
+
+# RFC-042 B3: `compare: mean` on a baseline limit is the arm's mean against the baseline's, no test (as a study's limit).
+def bl_goal(compare=None, direction="lower"):
+    ax = {"measure": "noise", "direction": direction, "limit": "baseline"} | (
+        {"compare": compare} if compare else {}
+    )
+    return {
+        "success_criteria": {
+            "primary": {"measure": "q", "direction": "higher"},
+            "axes": {"noise": ax},
+        }
+    }
+
+
+arms_c = {
+    "base": arm("base", 0.5, noise=[1] * 2 + [0] * 10),  # mean 1/6
+    "equal": arm("equal", 0.6, noise=[0] * 10 + [1] * 2),  # the same mean, on other items
+    "above": arm("above", 0.6, noise=[1] * 3 + [0] * 9),  # one item more: a little above, not significant
+    "below": arm("below", 0.6, noise=[1] + [0] * 11),
+}
+d_mean = axes.decide(bl_goal("mean"), arms_c, baseline="base")
+d_test = axes.decide(bl_goal(), arms_c, baseline="base")
+check(
+    "compare: mean: the baseline's own mean is within, one above it (direction lower) is out, below is within",
+    set(d_mean["out"]) == {"above"}
+    and d_mean["rows"]["equal"]["noise"]["within"] is True
+    and d_mean["rows"]["below"]["noise"]["within"] is True
+    and d_mean["rows"]["above"]["noise"]["within"] is False
+    and "mean" in "; ".join(d_mean["out"]["above"]),
+    d_mean["out"],
+)
+check(
+    "the default stays the paired test: the same little-above arm is within it (not significant)",
+    not d_test["out"] and d_test["rows"]["above"]["noise"]["within"] is True,
+    d_test["out"],
+)
+arms_hi = {
+    "base": arm("base", 0.5, noise=[1] * 6 + [0] * 6),
+    "equal": arm("equal", 0.6, noise=[0] * 6 + [1] * 6),
+    "under": arm("under", 0.6, noise=[1] * 5 + [0] * 7),
+}
+d_hi = axes.decide(bl_goal("mean", "higher"), arms_hi, baseline="base")
+check(
+    "compare: mean, direction higher: below the baseline's mean is out, equal is within",
+    set(d_hi["out"]) == {"under"} and d_hi["rows"]["equal"]["noise"]["within"] is True,
+    d_hi["out"],
+)
+check(
+    "compare: mean is said in the axis title and in the line that says which baseline was read",
+    "no worse than the baseline (mean)" in axes.axis_title(axes.axes_of(bl_goal("mean"))[-1])
+    and any("(mean)" in w and "promoted baseline base" in w for w in d_mean["why"])
+    and axes.axes_of(bl_goal("mean"))[-1]["compare"] == "mean"
+    and axes.axes_of(bl_goal())[-1].get("compare") is None,
+    d_mean["why"],
+)
 _ids = [f"item-{n:03d}" for n in range(60)]
 _tpi = axes.tokens_per_item(
     {

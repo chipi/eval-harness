@@ -128,6 +128,32 @@ def record_file(dataset_id: str, data: Path | None = None) -> Path:
     return _data(data) / "datasets" / f"{dataset_id}.json"
 
 
+#: The line a view that names a selection-only dataset starts with.
+SELECTION_NOTE = "selection only: not evidence"
+
+
+#: What a page or a summary that has no `--include-selection` says shows the datasets it left out.
+CATALOG_HOW = "their own pages show them"
+
+
+def left_out_line(n: int, how: str = "--include-selection shows them") -> str:
+    """The one line a cross-dataset view carries when it left `n` selection-only datasets out."""
+    return f"left out: {n} dataset(s) for selection only; {how}"
+
+
+def selection_only(dataset_id: str | None, data: Path | None = None) -> bool:
+    """Whether a dataset is for selection, never evidence (RFC-042 A): its record says `use: selection`, or it is the
+    validation side of a split (`split.part: validation`). The one place this is worked out; a dataset with no record
+    here is not (a goal may name one that is not made yet)."""
+    if not dataset_id:
+        return False
+    f = record_file(dataset_id, data)
+    if not _store.is_file(f):
+        return False
+    rec = _common.read_json(f)
+    return rec.get("use") == "selection" or (rec.get("split") or {}).get("part") == "validation"
+
+
 def source_dir(record: dict[str, Any], data: Path | None = None) -> Path:
     """Where a dataset's item files are: the folder its record names, relative to the project (as dataset-create
     records it), else data/sources (of `data`, when another data directory than the project's is read). The one place

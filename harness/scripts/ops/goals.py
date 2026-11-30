@@ -35,6 +35,7 @@ OPS = (
        inputs={
            "arms": {"type": "array", "items": {"type": "string"}, "description": "only arms whose arm or system id contains PATTERN (or fits it, as a glob when it has * ? or [); comma-separated within a value"},
            "top": {"type": "integer", "minimum": 1, "description": "only the first N arms in the goal's own order"},
+           "include_selection": {"type": "boolean", "description": "also the goal's selection-only datasets (use: selection, or the validation side of a split), marked selection; by default they are left out and named"},
        }),
     Op("goal-history", "read", "a goal's saves, newest first: when, by whom, what it was", "GET", "/goals/{goal}/history",
        "evaluation_harness.ops.goals:history", "evaluation_harness.ops.goals:say_history"),
@@ -138,7 +139,9 @@ def status(goal: str) -> dict[str, Any]:
     return goals.status(goal)
 
 
-def leaderboard(goal: str, arms: list[str] | None = None, top: int | None = None) -> dict[str, Any]:
+def leaderboard(
+    goal: str, arms: list[str] | None = None, top: int | None = None, include_selection: bool = False
+) -> dict[str, Any]:
     """The goal's decision on each of its datasets (the model's view: what the goal page and `evh goal-list` show), read
     with the adapter the server serves when one is set."""
     from evaluation_harness import catalog_serve  # noqa: PLC0415
@@ -146,7 +149,7 @@ def leaderboard(goal: str, arms: list[str] | None = None, top: int | None = None
     from evaluation_harness.model import goal_views  # noqa: PLC0415
 
     A = getattr(catalog_serve, "A", None) or shared_adapter()
-    return goal_views.leaderboard(A, goal, arms=arms, top=top)
+    return goal_views.leaderboard(A, goal, arms=arms, top=top, include_selection=include_selection)
 
 
 def history(goal: str) -> dict[str, Any]:

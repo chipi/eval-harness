@@ -217,6 +217,9 @@ try:
         ("goal-new", "rail_b", "--set", "title=Rail with a dataset", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
+        ("goal-new", "rail_t", "--set", "title=Rail with a baseline only", "--set", "statement=s.", "--set", "decision=d.",
+         "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
+         "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
         # a system filed for another goal: measured only on that goal's dataset (scenario 080b N12)
         ("dataset-create", "--dataset-id", "ev1", "--source-dir", "tickets"),
         ("dataset-materialize", "--dataset-id", "ev1"),
@@ -226,11 +229,14 @@ try:
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=ev1", "--set", "datasets.0.role=validation"),
         ("run", "--system", "elsewhere_v1", "--dataset", "ev1", "--goal", "other_goal"),
+        ("run", "--system", "elsewhere2_v1", "--dataset", "ev1", "--goal", "other_goal"),
         ("catalog",),
     ):  # fmt: skip
-        if "elsewhere_v1" in step and step[0] == "run":
-            (proj / "data" / "systems" / "elsewhere_v1.yaml").write_text(
-                "system_id: elsewhere_v1\nparams:\n  provider: echo\n  sentences: 1\n", encoding="utf-8"
+        words = list(step)
+        if words[0] == "run" and str(words[2]).startswith("elsewhere"):
+            (proj / "data" / "systems" / f"{words[2]}.yaml").write_text(
+                f"system_id: {words[2]}\nparams:\n  provider: echo\n  sentences: {1 if words[2] == 'elsewhere_v1' else 2}\n",
+                encoding="utf-8",
             )
         r = r if r.returncode else evh(*step)
     check(
@@ -964,12 +970,13 @@ try:
                 (proj / "data" / "systems" / "fake-1b_here_t05.yaml").read_text(encoding="utf-8")
             )
             check(
-                "Clone it, change one thing: a new system, the temperature changed and everything else as the original's",
+                "Clone it, change one thing: a new system made from the original (its parent), the temperature changed and everything else as the original's",
                 clone["params"].get("temperature") == 0.5
                 and {k: v for k, v in clone["params"].items() if k != "temperature"}
                 == {k: v for k, v in sysrec["params"].items() if k != "temperature"}
                 and clone.get("model_record") == "fake-1b"
-                and clone.get("deployment") == "here",
+                and clone.get("deployment") == "here"
+                and clone.get("parent") == {"system": "fake-1b_here", "change": "the temperature set to 0.5"},
                 clone,
             )
             page.click("[data-clone='fake-1b_here']")
@@ -2669,6 +2676,8 @@ try:
                 "rv1",
                 "--hypothesis",
                 "is two better than one?",
+                "--keep",
+                "one_v1,two_v1",
             )
             rr = evh("round-list", "rail_b", "--json")
             rid = json.loads(rr.stdout)["result"]["rounds"][0]["round_id"]
@@ -2724,10 +2733,13 @@ try:
             promoted = evh(
                 "run-promote", "--run", leader, "--goal", "rail_b", "--reason", "for the trend test"
             )
+            promoted_t = evh(
+                "run-promote", "--run", leader, "--goal", "rail_t", "--reason", "for the trend test"
+            )
             check(
-                "setup: one baseline version, the trend's one point",
-                promoted.returncode == 0,
-                promoted.stderr[-300:],
+                "setup: one baseline version on a goal with no round, the trend's one point",
+                promoted.returncode == 0 and promoted_t.returncode == 0,
+                promoted.stderr[-300:] + promoted_t.stderr[-300:],
             )
             phone_rail = browser.new_context(
                 viewport={"width": 390, "height": 844}, storage_state=page.context.storage_state()
@@ -2748,8 +2760,76 @@ try:
                 (toggle.inner_text(), folded, after),
             )
 
-            # a goal's screen shows its command once; a trend of one point is a line of text, not a drawing
+            # a goal with rounds draws its progression and shows its command once; one round is a drawing (its arms with
+            # their intervals), where a trend of one point is a line of text; a goal with no round keeps the trend
             page.goto(f"{base_url}#goal/rail_b")
+            page.reload()
+            try:
+                page.wait_for_selector("[data-chart=progression] svg", timeout=20000)
+            except Exception:  # noqa: BLE001 - the checks below say what the screen showed
+                pass
+            cmds = page.locator("main details.cmd").count()
+            box = page.locator("[data-chart=progression]")
+            check(
+                "the goal screen of a goal with a round shows 'the command this runs' once, the progression's in it, no trend",
+                cmds == 1
+                and "evh chart progression --goal rail_b"
+                in (page.locator("main details.cmd pre").text_content() or "")
+                and page.locator("[data-chart=trend]").count() == 0,
+                (cmds, page.locator("main details.cmd pre").text_content()),
+            )
+            drawn = page.evaluate(
+                "() => fetch('/api/v1/charts/progression?goal=rail_b&optional=1', {credentials: 'same-origin'})"
+                ".then((r) => r.text())"
+            )
+            check(
+                "rail_b's round has two arms scored on rv1's reference: the chart is drawn, by the page and by the same question asked again",
+                json.loads(drawn).get("result") is not None
+                and page.locator("[data-chart=progression] svg").count() == 1,
+                (
+                    drawn[:300],
+                    page.evaluate(
+                        "() => [location.hash, ...[...document.querySelectorAll('[data-chart]')].map("
+                        "(e) => e.dataset.chart + ': ' + e.outerHTML.slice(0, 300))]"
+                    ),
+                ),
+            )
+            # a goal whose one round has two scored arms: one drawing, one series (legend entry) and one point per system
+            evh(
+                "round-open",
+                "--goal",
+                "other_goal",
+                "--dataset",
+                "ev1",
+                "--hypothesis",
+                "one or two",
+                "--keep",
+                "elsewhere_v1,elsewhere2_v1",
+            )
+            evh("round-close", "--goal", "other_goal", "--round", "r1", "--conclusion", "both measured")
+            page.goto(f"{base_url}#goal/other_goal")
+            page.reload()
+            try:
+                page.wait_for_selector("[data-chart=progression] svg", timeout=20000)
+            except Exception:  # noqa: BLE001 - the check below says what the screen showed
+                pass
+            drawn = page.evaluate(
+                "() => { const s = document.querySelector('[data-chart=progression] svg'); return s ? "
+                "{points: s.querySelectorAll('circle[data-point]').length, "
+                "arms: new Set([...s.querySelectorAll('circle[data-point]')].map((c) => c.dataset.arm)).size, "
+                "legend: document.querySelectorAll('[data-chart=progression] .legend span').length, "
+                "width: s.getBoundingClientRect().width} : null }"
+            )
+            check(
+                "one round is a drawing, not a line of text: an svg with one series (legend entry) and one point per system",
+                drawn is not None
+                and drawn["points"] == 2
+                and drawn["arms"] == 2
+                and drawn["legend"] == 2
+                and drawn["width"] > 100,
+                drawn,
+            )
+            page.goto(f"{base_url}#goal/rail_t")
             page.reload()
             try:
                 page.wait_for_selector("[data-chart=trend]", timeout=20000)
@@ -2760,13 +2840,13 @@ try:
                 if page.locator("[data-chart=trend]").count()
                 else page.locator("main").inner_text()
             )
-            cmds = page.locator("main details.cmd").count()
             check(
-                "the goal screen shows 'the command this runs' once, both commands in it",
-                cmds == 1
-                and "evh chart trend --goal rail_b"
-                in (page.locator("main details.cmd pre").text_content() or ""),
-                cmds,
+                "a goal with no round: the trend, its command once",
+                page.locator("main details.cmd").count() == 1
+                and "evh chart trend --goal rail_t"
+                in (page.locator("main details.cmd pre").text_content() or "")
+                and page.locator("[data-chart=progression]").count() == 0,
+                page.locator("main details.cmd pre").text_content(),
             )
             check(
                 "a trend with one point is a line of text ('One point so far'), with no drawing",
@@ -2777,7 +2857,7 @@ try:
                 (
                     trend_text[:300],
                     page.evaluate(
-                        "() => fetch('/api/v1/charts/trend?goal=rail_b&optional=1', {credentials: 'same-origin'})"
+                        "() => fetch('/api/v1/charts/trend?goal=rail_t&optional=1', {credentials: 'same-origin'})"
                         ".then((r) => r.text())"
                     )[:700],
                 ),

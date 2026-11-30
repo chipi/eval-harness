@@ -32,7 +32,8 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | rank, with the test | `evh leaderboard …` |
 | two runs | `evh run-compare --baseline … --candidate … --noise …` |
 | a pre-named pair | `evh pair-test … --a … --b …` (or `--round rN`: A its leader, B the baseline it started from; a leader chosen from the table is corrected for the comparisons it could have been, every arm in play but B). A `hypothesis:` committed in A's system before the run is what makes the pair "named in advance" (§4) |
-| a winner claim | `evh family-test … --a … --against …` |
+| a winner claim | `evh lineage --dataset D [--measure M]` | what each change bought: the systems made from one another (`parent:`), each step the paired difference from its parent on D (`pair-test`, one pair), its verdict, the parts that changed (`run-compare`'s) and the statement; a tree where a system has siblings |
+| `evh family-test … --a … --against …` |
 | what it is for | `data/goals/<goal_id>.yaml` (every field: [§4c](#4c-the-goal-file-field-by-field)); a run names it with `evh run --goal <goal_id>` |
 | baseline | `evh run-promote --run … --reason "…"` · `evh baselines` · `evh baseline-rollback --goal G --dataset D --to N --reason "…"` |
 | browse and inspect | `evh catalog` · `evh catalog-serve` · `evh dataset-profile` · `evh dataset-items` |
@@ -48,6 +49,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | a new version | `evh dataset-create --dataset-id …_v2 --source-dir … --from …_v1` |
 | fields on an existing dataset | `evh dataset-create --dataset-id … --update-fields --fieldset … --fields …` |
 | validation and test | `evh dataset-split … --test 0.3 --seed 7 [--key F]` · the split rule is `--split-by hash\|time` (hash is the default, and the seed applies to hash; the hash split's share is approximate, each item picking its side on its own: `--test 0.4` on 20 items gave 15 and 5 in the 0.8.1 newcomer run, and can give 10 and 10; read the counts it prints, since a held-out look needs at least 7 test items at its first look, and `evh study-confirm` names the fewest) |
+| a dataset for choosing, never evidence | `evh dataset-create … --use selection`, or `evh dataset-describe --dataset-id D --use selection\|evidence` (a mark on the record, no new version). The validation side of a split is one without a mark. A goal never decides on it (no recommendation, out of the home page's glance) and `run-promote` and `round-close --promote` refuse a run on it (`not-allowed`). `goal-leaderboard`, the goal page, the glance and the arms page leave its runs out and say so in one line (`left out: N dataset(s) for selection only`; `goal-leaderboard G --include-selection` shows them, marked `selection`); a view that names the dataset (`leaderboard D`, `pair-test`, `family-test`, `comparison-show`, `round-evidence`, its catalog page) shows its runs headed `selection only: not evidence`, with `selection_only: true` in `--json` |
 | a sealed held-out side | `evh dataset-split … --split-by time --key F --at T --seal [--count-by F,…]` · Each side gets the parent's references on its own items, promoted from the same label set at the same tier, recorded with who split it; an existing reference is kept; the sealed test side gets none and the command to run after unsealing is printed. A parent with references needs `--by` or `EVH_ACTOR` (bad-argument otherwise). `evh dataset-unseal …_test --system S --reason "…"` |
 | who read a held-out item; counts only | `evh exposure-add --dataset-id …_test --item ID --what "…"` · `evh exposure` · `evh exposure-check --dataset-id …_test` · `evh sealed-counts …_test` · `evh dataset-seal-counts --dataset-id …_test --add F --reason "…"` |
 | pick for the next version | `evh pick --dataset-id … --item … --for V` · `evh picks [--for V]` |
@@ -66,7 +68,8 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | re-measure with a judge (optional) | `evh judge-score --dataset-id … --scorer … [--dry-run]` |
 | read the judged runs | `evh leaderboard … --label judged/<scorer>` |
 | is silver good enough | `evh silver-calibrate --dataset-id …` |
-| scores made elsewhere | `evh import-run --dataset-id … --system-id … --scores … --scorer-file …` |
+| scores made elsewhere | `evh import-run --dataset-id … --system-id … --scores … --scorer-file …` ([a scorer is its code](#scores-made-elsewhere-a-scorer-is-its-code-not-its-label)) |
+| a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh metrics-add --run <run_id> --scores FILE --why "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-metrics-add)) |
 | billed cost | `evh cost-report` |
 
 ### Statistics beyond the pair
@@ -83,10 +86,11 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | step | command |
 |---|---|
 | the same, in the terminal | `evh overview-show [--period P]` · `evh activity-show` · `evh dataset-list` · `evh arm-list` (`--systems 1`) · `evh arm-show LABEL DATASET SYSTEM` · `evh reference-list` · `evh metric-show …` · `evh goal-list` · `evh goal-leaderboard G [--arms PATTERN] [--top N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader) · `evh search …` · `evh comparison-show --runs …` (`--analysis`) · `evh comparison-item --runs … --item ID` · `evh sheet-show … --runs …`; every list takes `--period P` |
-| the evidence drawn (RFC-034): a round's or a study's gain against cost, each arm against the leader, a study's trials, rank stability, latency, label or judge agreement, arms by items, a goal or a code record over time | `evh chart gain-cost --goal G --round R \| --study S` · `evh chart intervals\|latency\|items --goal G [--dataset D]` · `evh chart study-progress --goal G --study S` · `evh chart rank-stability --dataset D [--metric M]` · `evh chart agreement --dataset D \| --scorer S` · `evh chart trend --goal G [--dataset D] \| --model M`; each with `[--json] [--svg FILE]`: the table it draws, its caption, the drawing as SVG |
+| the evidence drawn (RFC-034): a round's or a study's gain against cost, each arm against the leader, a study's trials, rank stability, latency, label or judge agreement, arms by items, a goal or a code record over time | `evh chart gain-cost --goal G --round R \| --study S` · `evh chart intervals\|latency\|items --goal G [--dataset D]` · `evh chart study-progress --goal G --study S` · `evh chart rank-stability --dataset D [--metric M]` · `evh chart agreement --dataset D \| --scorer S` · `evh chart trend --goal G [--dataset D] \| --model M` · `evh chart progression --goal G [--dataset D] [--measure M] [--arms S1,S2]` (the goal's rounds in order: each arm's measure with its interval, the round's baseline, the leader's mark from `round-evidence`, each guard its own panel); each with `[--json] [--svg FILE]`: the table it draws, its caption, the drawing as SVG |
 | where arms decided differently | `evh comparison-show --runs A,B --disagree` |
 | the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet-export --dataset-id … --runs A,B --csv FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) |
 | how two per-item scores relate, by a recorded field (a gate that saved a false dismissal, one that cost a false alarm) | `evh comparison-crosstab --runs A --crosstab M1,M2 [--group _meta.gates [--group-match REGEX]] [--where F:V]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
+| the items that flipped between two arms on a 0/1 metric, each side's k of n over its repeats | `evh comparison-crosstab --runs PARENT,CHILD --crosstab M [--where metric.M:1]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | why items flipped: each run's whole output beside the reference, many items at once | `evh comparison-items --runs A,B [--disagree] [--where F:V] [--max-chars N] --json` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | a sheet filled elsewhere, read back | `evh sheet-import --sheet sheet.csv --dataset-id … --by WHO [--set S \| --scorer S] [--key K \| --export-job JOB]` (`--export-job`: the key the sheet-export job kept, never served) |
 
@@ -386,7 +390,7 @@ prediction into it, beside the change, and commit it before `evh run`:
 
 ```yaml
 hypothesis:
-  against: my_system_v1          # the system it is compared with (must exist)
+  against: my_system_v1          # the system it is compared with (must exist); left out, the system's parent
   measure: false_alarm           # one of the arm's metrics
   direction: better              # better | worse | no-worse (not significantly worse)
   statement: "the shorter prompt lowers false alarms"
@@ -405,6 +409,30 @@ It is not part of the fingerprint: a hypothesis does not change what was measure
 stated direction (`yes`, `no`, `not shown`); a hypothesis found in A's system that its run does not carry
 reads `no` (added after the run). `evh goal-leaderboard G` shows it in a `hypothesis` column beside the arm.
 [ADR-0025](../../docs/adr/ADR-0025-a-hypothesis-lives-in-the-arm-config.md).
+
+**A parent, and what changed from it (optional).** A system made from another says so, with the change in one
+sentence, and the harness works out the rest:
+
+```yaml
+parent:
+  system: my_system_v1
+  change: "the same model, re-deployed on another host"
+```
+
+`evh system-new m2b --set parent.system=m2 --set parent.change="..."` (or `evh system-set`) writes it and refuses a
+parent that is no system, the system itself, or one that would close a chain on itself; `evh validate` (V31) fails the
+same in a file written by hand. What changed is never typed: it is the parts `evh run-compare` names between the
+system's latest run and its parent's on one dataset (the deployment, the settings by key, the data, the instrument), so
+a step that says it changes the prompt and moved the deployment shows both, and a step that moved more than one part is
+flagged `more than one change`. `evh system-show S [--dataset D]` and the system's arm page say `parent X; changed:
+settings: sentences (the statement)`; with no `--dataset`, one line for each dataset both ran on, and `not shown` (with
+the run that is missing) where one did not. A `hypothesis:` may leave out `against` when the system has a parent: the
+parent is then the system it is compared with, on the run's record and in `pair-test` alike. `evh pair-test D --a S`
+with no `--b` tests S against its parent and says so (`--b not given: S's parent, X`); without a parent it still asks
+for `--b`. `evh lineage --dataset D [--measure M]` prints the chain, a tree where a system has siblings: each step is
+`pair-test` of the system against its parent on D (one pair, uncorrected), with its verdict, what changed and the
+statement. `--json` gives the rows; the same is `GET /api/v1/lineage?dataset=D` and the MCP tool `lineage`. A parent is
+not part of the fingerprint and no run records it: it is read from the system as it is now. RFC-042 D.
 
 **A regression guard (optional).** A system that must give exactly what another gives (the same code at a newer
 commit, a refactor, a dependency bump) says so:
@@ -587,7 +615,7 @@ references:
 | `success_criteria.primary.threshold` | any value | shown beside the measure on the goal page |
 | `success_criteria.primary.reduce` | `mean` (the default), `majority` or `at_least_K` | how an arm's repeats make one score per item on the goal's measure: the mean, or for 0/1 scores right when more than half (or at least K) of the repeats are right |
 | `success_criteria.min_items` | an integer, at least 1 | The fewest items a winner-picking comparison may rest on: an arm with fewer is flagged "n k < min_items m" on the goal page and is never a group's leader; `evh validate` notes a goal dataset smaller than it (a note, not a failure) |
-| `success_criteria.axes` | a map of name → `{measure, direction, stat, limit, margin, role, unit, note}`, all optional. `cost` (`cost_usd`, mean, tokens shown beside it) and `speed` (`latency_ms`, p95) are built in and need no entry; `quality` takes only a `limit`, a `margin`, a `reference` and a `note` (its measure and direction are the primary's), and `margin` belongs to quality alone; any other name is the project's own axis, a per-item metric its runs record (`measure` defaults to the name, `direction` to what the runs record (the adapter's `METRIC_DIRECTIONS`), else the name table, else the default `higher`: nothing declares it, and a ranking on it prints a `NOTE`; `stat` to `mean`). `role: ignore` drops an axis. `limit: baseline` in place of a number: an arm is out when the paired test finds it worse than the group's promoted baseline on that axis (p < 0.05, each arm on its own, not corrected across the arms; RFC-022); with no baseline promoted, no limit applies and the decision says so | The goal's decision ([ADR-0006](../../docs/adr/ADR-0006-goal-axes-and-strategies.md)): an arm past a `limit` is out, with the reason; `margin`, in the measure's units, is how much worse than the leader an arm may be and still be a contender: the arm must be *shown* no worse by more than it (a one-sided non-inferiority test against the leader, Holm across the candidates: Tango's score test for 0/1 scores at any size, the bootstrap-t from 100 items or equal clusters, 250 effective clusters when they differ in size, for other scores, "too few items to call a tie" below). With no margin set, the strategy's default: `balanced` 5% of the leader's mean, `frugal` 10%; `evh validate` notes each goal on a default. `quality: {reference: baseline}` tests contenders against the group's promoted baseline instead ("no worse than what runs now", for a goal about replacing it; the margin is then a share of the baseline's mean; with none promoted the leader is used, and said). The decision also says which margin the group can detect at all: with k candidates on n items (or clusters), a truly equal arm is shown within about (z(1 − 0.025/k) + z(0.8)) × the paired standard error, 80% of the time; a goal margin under it rarely admits anyone. It does not count the leader being chosen from the same data, which raises the bar further. The goal page and `evh goal-leaderboard` show a column per axis; V14 refuses an unknown key in an entry |
+| `success_criteria.axes` | a map of name → `{measure, direction, stat, limit, compare, dataset, margin, role, unit, note}`, all optional. `cost` (`cost_usd`, mean, tokens shown beside it) and `speed` (`latency_ms`, p95) are built in and need no entry; `quality` takes only a `limit`, a `margin`, a `reference` and a `note` (its measure and direction are the primary's), and `margin` belongs to quality alone; any other name is the project's own axis, a per-item metric its runs record (`measure` defaults to the name, `direction` to what the runs record (the adapter's `METRIC_DIRECTIONS`), else the name table, else the default `higher`: nothing declares it, and a ranking on it prints a `NOTE`; `stat` to `mean`). `role: ignore` drops an axis. `limit: baseline` in place of a number: an arm is out when the paired test finds it worse than the baseline on that axis (p < 0.05, each arm on its own, not corrected across the arms; RFC-022). The baseline is the goal's promoted one on the goal page and in `goal-leaderboard`, and the round's own (`round-open --baseline`, else the promoted one it opened on) in `round-evidence`, `round-close --promote` and `run-promote --round`; the decision says which it read ("the promoted baseline X" / "the round's baseline X"); with none, no limit applies and it says so. `compare: mean` beside `limit: baseline` drops the test: an arm is out when its mean over the items it shares with the baseline is worse on the axis's `direction` (above for `lower`, below for `higher`; equal is within), as a study's `limits` read theirs; `evh validate` fails it on an axis whose limit is not `baseline`. `dataset: <id>` makes the axis a guard on another dataset (RFC-042 B4): it reads the same system's arm on that dataset (the unlabelled arm, or the label the round reads the arm under: a re-score of the arm needs one on the guard dataset too), `limit: baseline` read against the baseline's arm there, and its reasons and column head name the dataset. `goal-set` and V14 refuse a dataset that does not exist, and the goal's primary dataset (the one its `datasets` list gives `role: primary`, else the first). An arm with no run there is out as `<axis> not measured on the guard <dataset>`, on every reader (the goal page, `round-evidence`, the progression chart's panel, a promotion), and `--override-guard` promotes it anyway. An open round reads the arm as it is now and says so in its notes; `round-close` records the runs each guard read (`guards: [{axis, dataset, runs}]` in the round, `round-show` prints them) and a closed round reads those and never the live arm: a run made on the guard dataset afterwards changes nothing it shows, and a round closed before the goal named the guard has recorded none, so every arm reads as not measured there. `round-evidence` closes its suggestion with "<arm> beats the baseline on the primary and passes every guard", or names the guard the leader fails. An arm out on a limit is also out of `round-evidence`'s promotion suggestion (its notes and `out` name the reason), and `run-promote` and `round-close --promote` refuse it (`not-allowed`, naming the axis and its limit) unless `--override-guard`: the baseline then records `guard_override.out` beside the promotion's own reason | The goal's decision ([ADR-0006](../../docs/adr/ADR-0006-goal-axes-and-strategies.md)): an arm past a `limit` is out, with the reason; `margin`, in the measure's units, is how much worse than the leader an arm may be and still be a contender: the arm must be *shown* no worse by more than it (a one-sided non-inferiority test against the leader, Holm across the candidates: Tango's score test for 0/1 scores at any size, the bootstrap-t from 100 items or equal clusters, 250 effective clusters when they differ in size, for other scores, "too few items to call a tie" below). With no margin set, the strategy's default: `balanced` 5% of the leader's mean, `frugal` 10%; `evh validate` notes each goal on a default. `quality: {reference: baseline}` tests contenders against the group's promoted baseline instead ("no worse than what runs now", for a goal about replacing it; the margin is then a share of the baseline's mean; with none promoted the leader is used, and said). The decision also says which margin the group can detect at all: with k candidates on n items (or clusters), a truly equal arm is shown within about (z(1 − 0.025/k) + z(0.8)) × the paired standard error, 80% of the time; a goal margin under it rarely admits anyone. It does not count the leader being chosen from the same data, which raises the bar further. The goal page and `evh goal-leaderboard` show a column per axis; V14 refuses an unknown key in an entry |
 | `success_criteria.secondary` | not allowed; the schema refuses it (V1/V14) | move its entries to `axes` |
 | `success_criteria.strategy` | `balanced` (the default), `quality_first` or `frugal` | Who the contenders are beside the quality leader: `balanced` shown no worse than the leader by more than the margin (default 5% of the leader); `quality_first` the same quality only; `frugal` the same test with a wider default margin (10%), so the cheaper arm wins more often |
 | `success_criteria.tie_break` | a list of axis names, default `[cost, speed]`; `quality` may be one | Among the contenders, the axes that pick, in order (`[cost, quality]`: the cheapest, then the best of the equally cheap). V14 fails a name the goal does not weigh |
@@ -730,7 +758,9 @@ read under a label of its own so it never shares a row with the measurement it c
 
 - **a repeat** of a measured run (`evh run --purpose repeat --of <run_id>`; `--of` is required) is a run of its own. It
   is read in the arm of the run it repeats when it is the same measurement taken again (the same system and dataset,
-  and equal data, deployment, settings and adapter parts in the two fingerprints; the harness build may differ), and
+  and equal data, deployment, settings and adapter parts in the two fingerprints; the harness build may differ; a
+  build both runs declared, `EVAL_BUILD_REF` or `--build-ref`, is the same; and, when both record what served their
+  calls, so are the models and providers, [§16](#16-set-up-a-model-before-you-test-it)), and
   the arm then averages them per item. A repeat that differs in one of those, whose original is gone, or whose original
   is itself read under `repeats` is read under `repeats`, with the reason. A repeat of a repeat follows `--of` to the
   first run. `--repeat N` instead writes N runs `<id>_r1` .. `_rN`, each recording its `repeat_index` (the id makes no
@@ -846,7 +876,9 @@ the arms page and in `evh arm-list` that the goals read its re-score. A round re
 answers in a sentence it is many times the bill (a frontier arm at `max_tokens: 1500` was estimated at $0.76 and billed
 $0.05; the 0.8.0 newcomer's was 15 times its spend). It does not bound the calls: an adapter that makes several calls per
 item, or a conversation that grows (each probe turn re-sends it), costs more. Where the system's earlier runs (the latest
-five) recorded output tokens, `TYPICAL` shows the same estimate at their mean tokens out per item; a system with none
+five) recorded output tokens, `TYPICAL` leads, the same estimate at their mean tokens out per item, and the `ESTIMATE`
+under it says it is that many times the typical and why ("High because the bound assumes every call writes `max_tokens`
+N"); a system with none
 takes the earlier plain runs of other systems on the same provider and model, and the line says which runs it is from
 ("from 4 runs of other systems on m via p"); no recorded number changes. Beside them, `MEASURED` shows what the last `evh arm-smoke` of this
 system recorded in its model record (the cost per item, projected over the items and repeats, and when it was
@@ -981,7 +1013,72 @@ Exit codes: `0` complete, `4` stopped early by the cost cap with usable partial
 results, `7` nothing was measured at all, `75` a server could not be reached (run the same
 command again; it resumes). The full table: [Exit codes](#exit-codes).
 
+### A number a run never had: `evh metrics-add`
+
+A run is frozen, and the two ways onto it do not add a number: `rescore` needs the harness's adapter (an imported run has none) and
+replaces the arm in goals and rounds, and a second `import-run` of the system is a second run of one arm (V8). `evh metrics-add` puts
+per-item numbers on a run that is there, as **descriptive** metrics (RFC-042 E):
+
+```bash
+evh metrics-add --run robotics_m2_20261102T100000Z --scores collision.jsonl \
+    --why "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
+```
+
+`--scores` is the JSONL `import-run --scores` reads (`{"item_id": "w01", "collision": 0}`; a key starting with `_` is skipped, and a file
+may hold some of the run's items: the command says how many). The values go to `runs/<run>/metrics-added.json`, a file of the run's own,
+with the scores file's sha256, who added them (`--by`, else `EVH_ACTOR`) and when, and why. Nothing the run measured moves: its
+`run.json` (its fingerprint), its score and its rows are byte for byte what they were, and a goal, a round or a promotion never decides on
+an added metric (a descriptive metric says what happened, not whether it was good: `evh metric-list` and every reader give it the
+direction `neutral`). The readers join the file to the run's first score (the measurement the pass made) when they read it, so an added
+metric shows wherever a descriptive one does (the arm page, the metric list, the leaderboard's columns, `comparison-show --metric`, the
+inspector) and is marked **added** where it is listed per arm or per comparison: the arm page and `arm-show`, the comparison's metric list
+(`comparison-show`, the inspector's metric selector). A re-score of the run is another measurement and keeps its own metrics. `evh validate`
+reads the file (V32).
+
+It refuses, writing nothing, with the kind of the [Refusals](#refusals) table:
+
+| refused | kind |
+|---|---|
+| a name the run already scores, or has added (a metric is never overwritten) | `would-overwrite` |
+| an item the run does not have | `not-found` |
+| a run that is not there, or has no score | `not-found` |
+| a run on a dataset whose text is hidden (`text: hidden`: a release copies a run's files whole) | `not-public` |
+| a value that is not a finite number (a boolean too), an item twice | `invalid-file` |
+| no `--why`, a file that adds no metric, a name with a colon, slash or space (`--where metric.NAME:VALUE` could not write it) | `bad-argument` |
+
+**A scorer's failure kinds as descriptive 0/1 metrics.** A scorer that tells why an item failed (a collision, a timeout, a stand-still, a
+wrong format) writes one 0/1 column a kind, and `--metric-kind collision=descriptive` at import says each is descriptive:
+
+```bash
+evh import-run … --scores walls.jsonl --metric-kind collision=descriptive --metric-kind stand_still=descriptive
+```
+
+For a run already imported, give the columns to `metrics-add` instead. Either way the kinds sit beside the primary measure, the count
+of items each one hit is its mean, and `--where metric.collision:1` lists the items it hit (below).
+
+**Items filtered by a per-item metric**: `--where metric.NAME:VALUE` (also `LO..HI`, `LO..` and `..HI`, as a number field takes them) in
+`comparison-items`, `comparison-crosstab`, `sheet-show`, `comparison-show` and the inspector's filter chips (the added metrics of the arms
+compared are offered there, as "NAME (added)"). The item fields are one value an item for every arm; a metric is one value for each arm,
+so an item **stays when any arm shown has that value** (`metric.collision:1` keeps the items either arm collided on). An arm's value is its
+mean over its repeats. A metric none of the arms records is refused (`not-found`), naming what they record, and a value that is no number
+is `bad-argument`. Every `--where` given is held at once.
+
 ---
+
+### Scores made elsewhere: a scorer is its code, not its label
+
+`evh import-run` records the scorer under the `--scorer-id` you name; pass `--scorer-file` as well (repeatable) and it also
+records the hash of that code, by what the code does, docstrings and comments not counted. When two runs both record a
+scorer hash and the hashes are equal they were scored by one scorer, whatever their ids: `comparison-show`, the round's
+promotion hold ("measured by different scorers") and a repeat's `same_measurement` read them as one, and the Conditions
+still list each run's own id. Another script is another scorer. Name the scorer by the commit that last changed it
+(`--scorer-id batch_scores@54defc1`, the commit of the script, not of the project: the project's HEAD moves with every
+commit and was the label that told one script at four commits apart). There is no file of declared equivalences.
+
+Without `--scorer-file` on either run the id still decides, as before. With it on one only, the comparison warns of different
+scorers and names the run with no file; pass `--scorer-file` when importing it. A run already imported without one keeps its
+note: it is frozen, and importing it again is your call. 0.9.0 reads two runs of one script and two ids as one scorer, so they now pool as repeats
+and no longer hold a promotion ([UPGRADING](UPGRADING.md)).
 
 ## 7. Compare, with the noise floor you measured
 
@@ -1010,7 +1107,7 @@ into a *finding* is a separate verb: these are the tools behind the numbers in `
 |---|---|
 | `evh leaderboard …` | how do all the arms rank, on every metric at once (the columns that fit the terminal, the ranking metric first, and a line naming the rest; `--wide` or `--json` for all) |
 | `evh family-test … --a … --against …` | does arm A differ significantly from a **pre-declared family**, Holm step-down. This is what every significance claim in the reports rests on |
-| `evh pair-test … --a … --b …` | are these two arms different — paired, per item. Uncorrected, so only legitimate for a pair named in advance: the arm's `hypothesis:` records that it was (§4). With `--round` and no `--a`, A is the round's leader, chosen from the table, so the test is Bonferroni-corrected for the comparisons it could have been, every arm in play but B (`--family N` overrides; below 1 is refused) |
+| `evh pair-test … --a … --b …` | are these two arms different — paired, per item. Uncorrected, so only legitimate for a pair named in advance: the arm's `hypothesis:` records that it was (§4). Without `--b`, a system that has a `parent:` is tested against it, and the output says so. With `--round` and no `--a`, A is the round's leader, chosen from the table, so the test is Bonferroni-corrected for the comparisons it could have been, every arm in play but B (`--family N` overrides; below 1 is refused) |
 | `evh pair-test D1 --a … --b … --b-dataset D2` | **two versions of one dataset**: A's runs on D1 against B's on D2, paired by item id (the same arm on both is "what did the change do to it"). Refused, on stderr and non-zero, unless the items it uses are in both datasets by id (at least 3), the reference each arm was scored against has the same text for each of them (compared item by item by checksum; the first differing ids are named), and both arms are scored on one metric in one direction. The output says it is a cross-version comparison and names both datasets: the difference is the effect of the dataset change plus the arms' run-to-run noise, and the test cannot tell the two apart; repeats are averaged per item as in any pair-test. It names the runs of each side and the label they were read from (`--label` for another set, e.g. the re-scored runs; JSON `run_ids_a`, `run_ids_b`). A metric one side's runs do not store per item is refused as a missing metric, with what they do store (a measure computed at re-score is only in the re-scored runs). Not with `--round`; `run-compare` still refuses across datasets |
 | `evh pair-test … --a … --b … --margin M` | **is A no worse than B by more than M** (in the metric's units): the contender test goals use ([ADR-0026](../../docs/adr/ADR-0026-contenders-by-non-inferiority.md)), for one pair and uncorrected: Tango for 0/1 scores, the bootstrap-t from 100 items or equal clusters (250 effective when they differ), "too few" below; with `--cluster` by clusters. JSON `noninferior` (verdict, method, p, level, units) |
 | `evh pair-test … --reduce majority` | how an arm's repeats make one score per item: `mean` (the default), `majority` or `at_least_K` for 0/1 scores (`at_least_1`: did any of the repeats get it right). With `--round`, the goal's `primary.reduce` is the default; `family-test` takes it too |
@@ -1099,7 +1196,7 @@ evh run-promote --run <run_id> --reason "beat prev baseline by 6% on my_v1 n=40,
 Refused if the run came from a dirty tree, if its build is unknown, if its build records `dirty: null` with no `source` (a run
 from before 0.8.0, which says nothing of its tree: as `label-from-run` refuses a build git could not read), or if the
 reason is under three words. Those refusals exist for the same reason: in six months, *"why is this the
-baseline?"* must have an answer. `--allow-dirty` and `--allow-unknown-build` override those checks when needed.
+baseline?"* must have an answer. `--allow-dirty` and `--allow-unknown-build` override those checks when needed. It is also refused (`not-allowed`) for an arm the goal's axis limits rule out (RFC-042), the reason naming the axis and its limit: the same decision the goal page makes, or with `--round` the round's, whose `limit: baseline` is the round's baseline. `--override-guard` promotes it anyway; the baseline records `guard_override` beside the reason.
 
 **A baseline is a goal's, in versions** (RFC-027). It lives at `data/baselines/<goal>/<dataset>/<n>.json`: the
 run's own goal by default, another of the dataset's goals with `--goal G`, and the dataset's
@@ -1180,7 +1277,7 @@ lists whole (`tests/test_write_order.py` checks the three that matter by stoppin
 evh validate
 ```
 
-Thirty checks (V1–V30): schema conformance (datasets, runs, baselines, systems, judge
+Thirty-two checks (V1–V32): schema conformance (datasets, runs, baselines, systems, judge
 scorers, judging sets, verdicts, dataset profiles), every run's `dataset_id` resolves, every run
 identifies its build, materialized copies still match their hashes, no two
 systems reporting byte-identical scores and per-item results (two arms with different outputs
@@ -1193,7 +1290,7 @@ every run that must name one, every item field declared, typed and matching its 
 reference made by promotion (a manifest saying where it came from) with texts matching its checksums, every capture's
 records matching the hashes it recorded, every model record and the systems naming it consistent, and every label set
 matching its hashes and its dataset, every `hypothesis:` in a system sound (V20), and every failure-mode list well formed with every tag set naming its modes and its dataset's items (V21), and every dataset's version the one its lineage gives, its licence
-on the list, its source block in form and its card's keys Croissant RAI's (V22); V24 checks every prompt version against its bytes, V25 reports a look number two questions took, V26 checks every faithfulness record and the systems naming it, and V27 examines every study and V28 names a row that is not a JSON object with an `item_id`. V29 fails a run's `of` (a repeat's, a re-timing's, a pair's) that names a run of another system or dataset, and notes, without failing, an `of` whose run is gone (the repeat is read under `repeats`) and a round that recorded a repeat under `repeats` where it now joins its arm (the round reads what it recorded), and V30 fails a harness-scored run whose reference or label set is gone, named with the file that holds the link (as V6 names a baseline's run and V14 a round's run); a goal `datasets:` entry that names no dataset is a note (a plain id fails from 0.9), and an imported run's reference outside `data/` is a note. V4
+on the list, its source block in form and its card's keys Croissant RAI's (V22); V24 checks every prompt version against its bytes, V25 reports a look number two questions took, V26 checks every faithfulness record and the systems naming it, and V27 examines every study and V28 names a row that is not a JSON object with an `item_id`. V29 fails a run's `of` (a repeat's, a re-timing's, a pair's) that names a run of another system or dataset, and notes, without failing, an `of` whose run is gone (the repeat is read under `repeats`) and a round that recorded a repeat under `repeats` where it now joins its arm (the round reads what it recorded), and V30 fails a harness-scored run whose reference or label set is gone, named with the file that holds the link (as V6 names a baseline's run and V14 a round's run); a goal `datasets:` entry that names no dataset is a note (a plain id fails from 0.9), and an imported run's reference outside `data/` is a note, and V31 fails a system whose `parent` is no system of the project, is the system itself, or closes a chain of parents on itself, and V32 fails a run's `metrics-added.json` that cannot be read, holds an item the run does not have or a metric the run scores itself, or is on a dataset whose text is hidden. V4
 checks only datasets materialized on this machine, and names each one it could not check (a CI
 job without the sources checks none: materialize first where the copy matters). Every run's outputs are readable: a derived run finds its source's (V23).
 
@@ -1321,8 +1418,8 @@ lists them).
    - **Routing.** A judge's `provider:` in its `params` decides where its calls go. Each provider
      reads environment variables: arms and judges read `<VAR>`. A judge is a system: with its own
      `key_file: PATH` in its params (or in the system it names, `system: <id>`) its key is read from that
-     file alone, so judging can pay from its own key and budget. `EVAL_JUDGE_<VAR>`, read before `<VAR>`
-     when a judge names no `key_file`, is deprecated (a warning once per run; removed in 0.9.0). A
+     file alone, so judging can pay from its own key and budget. `EVAL_JUDGE_<VAR>` is no longer
+     read (removed in 0.9.0): a judge that names no `key_file` is refused while one is set. A
      judge's own `base_url` and `api_key_env` in params override the environment. See
      [tutorial 2](../../docs/tutorials/2-hosted-llm.md) for the providers and their variables.
      Billed cost is read from the response; the scorer's price table is the fallback. Before
@@ -1613,10 +1710,10 @@ evh round-open --goal my_goal --dataset my_v1 --from r1 --change "what changed a
   corrected for the leader having been chosen from the round's arms (Bonferroni over them: every
   arm could have been the best mean); not behind the previous round's best; separated from the
   round's other arms (none `not significant` against it after Holm); and with the round's arms
-  measured by the same scorer. Otherwise it says why it promotes nothing. A closed round suggests
+  measured by the same scorer, and not out on one of the goal's axis limits (`out` in `--json`, a note in the text: RFC-042). Otherwise it says why it promotes nothing. A closed round suggests
   nothing, in its text and in `--json`. It decides nothing. Every view of a round reads the runs the round recorded; a later run of one of its systems is named "since then" in its notes ("<system>: N run(s) since then not read here (<ids>); the round reads the M it recorded"), never mixed into its means and tests.
-- **`round-close --promote <run_id>`** promotes that run to the goal's baseline on the round's dataset, with the
-  conclusion as its reason and the evidence read as the round reads its arms. A closed round refuses new runs; one round per goal is open at a
+- **`round-close --promote <run_id>`** promotes that run to the goal's baseline on the round's dataset (refused, `not-allowed`, when the goal's axis limits rule its arm out in the round, unless `--override-guard`), with the
+  conclusion as its reason and the evidence read as the round reads its arms. When the goal has an axis on another dataset (`dataset:`, the goals table), closing records the runs each such guard read (`guards: [{axis, dataset, runs}]`, whether or not anything was promoted): an open round reads the guard's arm as it is now ("reads the live arm", in its notes), a closed one only those runs ("recorded when it closed"), so a run made on the guard dataset after the close moves nothing the round says, its evidence, its promotion refusal or its place in `chart progression` (the goal page, which reads every run, does move). A closed round refuses new runs; one round per goal is open at a
   time.
 - A round compares arms scored against one reference: when gold arrives mid-way, new runs are
   scored against gold while carried arms were scored against silver, so re-score them first.
@@ -1678,7 +1775,7 @@ each client is in [the integration guide](INTEGRATION.md#for-an-agent-evh-mcp).
 with the text of items and outputs still served (the integration guide's "Read-only, with the text" paragraph).
 
 - **The tools** are the read operations of the registry (`evaluation_harness/ops`), each named as the operation, the
-  command and the API's resource are: 75 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
+  command and the API's resource are: 76 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
   `dataset-show`, `arm-list`, `comparison-show`, `comparison-items`, `sheet-show`, `leaderboard`, `pair-test`,
   `family-test`, `rank-stability`, `run-compare`, `runs-list`, `validate`, `data-ls`, `search`, ... as `evh mcp --help`
   and the client's tool list show); the agent sampler's `study-ask` and `study-tell` are not offered by a public server
@@ -1802,6 +1899,20 @@ For `downgraded (no corroboration)` the cell `model_false_dismiss=1, false_dismi
 gate saved a false dismissal); the same group under `model_false_alarm,false_alarm` holds 8 in
 `model_false_alarm=0, false_alarm=1` (a right dismissal turned into a false alarm). The 12 and the 8 are
 different items, so a gate's net effect is read from both.
+
+**The items that flipped between two arms** (RFC-042 F): one metric, two arms, `evh comparison-crosstab --runs PARENT,CHILD
+--crosstab M [--where F:V | metric.NAME:VALUE] [--max-ids N] [--json]`. The table crosses the parent's value of `M` (down) with the
+child's (across), and names the items off the diagonal with each side's **k of n** (`w03 (2 of 3 → 1 of 3)`). A side's value of an item
+is the **majority of its repeats** (more than half of the arm's runs that scored it: `stats.reduce_repeats`, the reduction a goal's
+`primary.reduce: majority` names; a tie is not a majority, it reads 0), so an item flips when its majority does, and 2 of 3 then 1 of 3
+is a flip where 1 of 3 then 1 of 3 is not. The repeats are the arm's runs, those that join the run they repeat included; with one run an
+item's value is that run's, any number. Over repeats the metric must be 0/1 (`bad-argument` otherwise). The rows of a failed call
+(the row's `failed` is 1: the call to the system failed, as `evh run` writes it; an imported run carries the same column) are left out of every value and counted: `6 left out: a failed call (m2_v1 5, m2b_v1 1)`;
+an item whose every call on a side failed has no value there and sits under `none`. The output says how many repeats each side has, and
+`--json` carries them (`crosstab.flips.sides`), with the rows left out and each cell's k of n. `--where metric.NAME` reads each side's mean
+over its repeats, failed calls left out, and keeps an item either side has the value on. The inspector's comparison page, on a 0/1 metric,
+shows this command under "only where they disagree" (`flips` in `comparison-show --json`). `--group` is not taken here, and a metric of
+`_` or text is refused as in the two-metric form.
 
 **Each item's outputs and reference together** (terminal only): `evh comparison-items --runs A,B
 [--disagree] [--where F:V] [--baseline A] [--max-chars N] [--json]`. `evh sheet-show D --runs A,B` carries each run's
@@ -2185,6 +2296,11 @@ evh model-list                                       # what is onboarded, vetted
      generous limit on a fast model only makes its failures slow.
    - *The server's own settings*: context length, quantization, KV cache — the same everywhere the arm
      runs. They are the deployment's: its `server_settings` in the record, not the record's `settings`.
+     A serving setting that can move a score goes there too: vLLM's `gpu_memory_utilization`, `max_num_seqs` and
+     `max_model_len`, say (`evh deployment-set <model> <deployment> --set server_settings.max_model_len=32768`). The
+     fingerprint hashes `server_settings`, so a run served with another value is another deployment: `run-compare` names
+     it, and a repeat made so is not averaged into the arm. A setting the record leaves out is one the fingerprint cannot see
+     (RFC-042 G).
 4. **Write them down**, each where it holds. In the model record: each deployment's build, the settings
    that hold whatever the task (reasoning; an ML model's device and precision) with one line of why
    (`settings_why`), and each change in `history`. In the arm: the task's own (its reply cap, its call
@@ -2205,6 +2321,21 @@ evh model-list                                       # what is onboarded, vetted
 5. **Know what a repeat measures.** A self-hosted model at temperature 0 gives the same output on the same
    machine every time: a second pass there adds nothing. The spread comes from other machines and other
    builds; a hosted model's repeats do vary.
+6. **Know what served each run.** A gateway or an alias can answer a call with another model or provider than it did
+   yesterday (an alias moved, a route failed over). The bundled hosted adapter records each call's `response_model` and
+   `provider`, and at the end of a run `evh run` writes what served it into the run's record:
+   `served: {models: {<response_model>: <calls>}, providers: {<provider>: <calls>}}`. A run whose rows name neither
+   (an import, an adapter that reports none, the bundled `echo`) records no `served`: the key is absent, which says
+   "unknown", never "none". The Conditions of an arm (`evh arm-show`, the arm page, `evh comparison-show`) show it as
+   `served.models` and `served.providers` beside the declared `deployment.upstream`. A comparison reads the model and
+   what served it (`deployment.model`, `served.models`, `served.providers`) as what the arms vary: it lists them apart
+   ("What the arms vary") and does not count
+   them as a condition that differs, nor warn on a latency measure that they do; a different machine, server or
+   upstream still does. A repeat (`--purpose repeat --of RUN`)
+   whose models or providers differ from those of the run it repeats, both runs recording them, is not the same
+   measurement: it is read under `repeats`, out of the arm's numbers, and `evh run` says "served by another model or
+   provider" in its last line (before the first call it cannot know). The names are compared, not the counts: a repeat
+   that lost an item is served by the same.
 
 ## The data's format, and migrating it
 
@@ -2303,7 +2434,7 @@ script or a test may match them; one that matches another string is matching som
 | `lower on asr_v1; higher on dev_v1` | `evh metric-list`, `metric-show` and the metric pages, for "which way is better" | the measure's datasets disagree: "mixed", with each dataset's answer |
 | `neutral: a description` | the same, and the heading of `evh leaderboard` (`ranked by: output_words (neutral: a description)`) | a descriptive measure: it says what the output was, not whether it was good |
 | `changed` | `evh run-compare`, in the verdict column | a descriptive measure moved; the other verdicts are `better`, `worse`, `identical` and `NOISE (<= x)` |
-| `NOTE: <measure>: no goal or adapter says which way is better; read as higher-is-better (declare it)` | `evh leaderboard`, `run-compare` and `goal-leaderboard`; `evh validate` prints it as `note: V14 runs: ...` | the direction is the default (nothing declares it) |
+| `NOTE: <measure>: no goal or adapter says which way is better; read as higher-is-better (declare it)` | `evh leaderboard`, `run-compare` and `goal-leaderboard`; `evh validate` prints it as `note: V14 runs: ...` | the direction is the default (nothing declares it); a reader that knows its runs adds a second line, "this covers <datasets>": a goal's direction applies only to the datasets it lists, so it does not reach the runs on another |
 | `note: V8 N system id(s) contain the dataset id of one of their own runs: a, b, c, and N more` | `evh validate` | a system made per dataset: what a system is run for is the run's (`--dataset`), so one system serves every dataset; a note, the exit code is unchanged |
 | `internal error` | a public server (`catalog-serve --public`, the public MCP server), for a crash: `{"error": "internal error"}`, or `internal error: the command failed; it is reported to the server's maintainers` | a traceback is never shown to a public caller; the log and the error tracker have it |
 | `—` | `evh cost-report`'s ratio column, and `evh rank-stability`'s rho and winner rate (`null` in `--json`) | nothing to divide by or to correlate: 0 billed against 0 recorded is no ratio, not 0 |

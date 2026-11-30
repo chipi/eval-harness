@@ -93,7 +93,9 @@ round r1 of tickets_summary closed
 
 `--promote <run_id>` on `round-close` would also promote that run to the goal's baseline, with
 the conclusion as its reason; `lead2` already is the baseline, so `evh round-evidence` suggests closing
-without it.
+without it. If the goal limits an axis and the run breaks the limit, `round-evidence` says it is out
+and `round-close --promote` refuses it; `--override-guard` promotes it anyway and records that you did.
+A `limit: baseline` is read against the round's baseline here.
 A closed round refuses new runs.
 
 ## 4. Round 2: change one thing
@@ -228,6 +230,11 @@ ERROR (not-allowed): --round r2: round r2 of tickets_summary is closed; open the
 against every other arm in play, as `pair-test --round` picks its pair. The catalog's goal page shows the rounds, newest
 first, with the open round's suggestions ([tutorial 5](5-catalog-and-inspector.md)); `evh goal-list
 --goal tickets_summary` lists them too, one line each, and marks the arms they retired.
+
+`evh chart progression --goal tickets_summary` draws the rounds side by side: each arm's mean with its interval, a
+carried arm repeating its point, the baseline each round started from as a dashed line, and a round closed with
+nothing promoted as a point like the others. A point carries a mark only where `round-evidence` gives one (the
+round's leader against its baseline); `--json` prints the table the drawing holds.
 
 ## 6. A new version of the dataset
 

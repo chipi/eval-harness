@@ -50,6 +50,7 @@ REFS: dict[str, dict[str, str]] = {
         "model_record": "models",
         "deployment": "deployments",
         "hypothesis.against": "systems",
+        "parent.system": "systems",
     },
     "goals": {
         "datasets.*.dataset_id": "datasets",

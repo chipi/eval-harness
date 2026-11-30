@@ -11,6 +11,8 @@ goal adds limits, a tie-break order and axes of its own under `success_criteria`
       cost:  {limit: 0.001}                                   # USD per item (mean)
       speed: {limit: 2000}                                    # ms, on the p95
       faithfulness: {measure: grounded_rate, direction: higher, limit: 0.9}
+      collisions: {direction: lower, limit: baseline, compare: mean}  # not above the baseline's mean: no test
+      stability: {limit: 0.9, dataset: robot_guard_v1}                 # a guard: the same system's arm on another dataset
     tie_break: [cost, speed]
 
 THE RULE (ADR-0006). An arm over a limit is out, with the reason; so is an arm measured on fewer
@@ -35,6 +37,7 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
 
 import math
 import statistics
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from evaluation_harness import stats
@@ -65,7 +68,7 @@ TOKENS = ("tokens_in", "tokens_out")
 
 
 def axes_of(goal: dict, direction_of: Callable[[str], str | None] | None = None) -> list[dict]:
-    """[{"name", "measure", "direction", "stat", "limit", "role", "note", "unit", "builtin"}]:
+    """[{"name", "measure", "direction", "stat", "limit", "compare", "dataset", "role", "note", "unit", "builtin"}]:
     quality (the primary measure) first, then cost and speed, then the goal's own, in its order.
     `direction_of(measure)` names a measure's direction when the goal does not: the primary's too, so a goal that
     leaves `direction` out ranks its measure as every other reader does (`_runs.direction`)."""
@@ -83,6 +86,8 @@ def axes_of(goal: dict, direction_of: Callable[[str], str | None] | None = None)
             "direction": "lower" if said == "lower" else "higher",
             "stat": "mean",
             "limit": q.get("limit"),
+            "compare": q.get("compare"),
+            "dataset": None,
             "margin": q.get("margin"),
             "reference": q.get("reference") or "leader",
             "role": "decides",
@@ -100,6 +105,8 @@ def axes_of(goal: dict, direction_of: Callable[[str], str | None] | None = None)
                 "direction": own.get("direction") or base["direction"],
                 "stat": own.get("stat") or base["stat"],
                 "limit": own.get("limit"),
+                "compare": own.get("compare"),
+                "dataset": own.get("dataset"),
                 "role": own.get("role") or "show",
                 "note": own.get("note", ""),
                 "unit": own.get("unit") or (base["unit"] if not own.get("measure") else ""),
@@ -119,6 +126,8 @@ def axes_of(goal: dict, direction_of: Callable[[str], str | None] | None = None)
                 or "higher",
                 "stat": own.get("stat") or "mean",
                 "limit": own.get("limit"),
+                "compare": own.get("compare"),
+                "dataset": own.get("dataset"),
                 "role": own.get("role") or "show",
                 "note": own.get("note", ""),
                 "unit": own.get("unit", ""),
@@ -181,8 +190,28 @@ def cell_of(axis: dict, scores: dict[str, dict]) -> dict:
 
 
 #: An axis limit that is no number but the goal's baseline arm (RFC-022): an arm is within it unless the paired
-#: test finds it worse than the baseline on the axis's measure. decide() applies it; within() cannot alone.
+#: test finds it worse than the baseline on the axis's measure (`compare: mean`: unless its mean is worse, no test).
+#: decide() applies it; within() cannot alone.
 BASELINE_LIMIT = "baseline"
+#: Which baseline a `limit: baseline` reads, in the words a decision says it in (RFC-042 B2): a round reads its own.
+WHOSE_BASELINE = {"promoted": "the promoted baseline", "round": "the round's baseline"}
+
+
+@dataclass(frozen=True)
+class GuardRead:
+    """What a guard on another dataset read for one arm (RFC-042 B4): the arm's scores on that dataset, None when it has no
+    run there (`why` says what was looked for), the arm's id there and the runs read; the guard reader (model/guards)
+    makes them."""
+
+    scores: dict | None
+    arm: str
+    runs: tuple[str, ...] = ()
+    why: str = ""
+
+
+def limited(goal: dict) -> bool:
+    """Whether the goal puts a limit on any axis it weighs: where none does, no arm is ever out on one."""
+    return any(a["limit"] is not None for a in axes_of(goal) if a["role"] != "ignore")
 
 
 def within(axis: dict, value: float | None) -> bool | None:
@@ -210,53 +239,105 @@ def decide(
     baseline: str | None = None,
     clusters: dict | None = None,
     cluster_by: str | None = None,
+    baseline_kind: str = "promoted",
+    guard_reads: Callable[[dict, str], GuardRead] | None = None,
 ) -> dict:
     """The goal's decision over one group of arms (one dataset, scored against one thing).
 
     arms: {arm: {"label", "flags": [str], "scores": {metric: {"values": {item: float}}}}}; a flagged
     arm (too few items, the wrong format, it wrote the reference) is shown but never recommended.
     machines: {arm: machine label}; with more than one, speed is never compared or tie-broken.
-    baseline: the group's baseline arm, for an axis whose limit is `baseline` (RFC-022).
+    baseline: the group's baseline arm, for an axis whose limit is `baseline` (RFC-022); baseline_kind says whose it is
+    (`WHOSE_BASELINE`): the goal's promoted one, or the round's, which a round's evidence reads (RFC-042 B2).
     clusters: {item: cluster key} from the goal's `cluster:` field (cluster_by names it): every paired test
     then flips one sign per cluster (stats.clustered).
+    guard_reads: (axis, arm) -> GuardRead, for an axis that names `dataset` (RFC-042 B4): the arm's scores on that
+    dataset. An arm with none there is out of a limited axis, "not measured on the guard"; without it such an axis is not
+    read (a view that holds one dataset's rows only).
 
     Returns {"axes", "rows": {arm: {axis: {"value", "mean", "p50", "p95", "n", "within",
-    "tokens"?, "vs_leader"?}}}, "out": {arm: [reason]}, "leader", "contenders", "recommended", "why"}."""
-    axes = [a for a in axes_of(goal, direction_of) if a["role"] != "ignore"]
+    "tokens"?, "vs_leader"?}}}, "out": {arm: [reason]}, "guards": {arm: [reason]} (`out`, but the axis limits only: what
+    a promotion is refused for), "limit_notes" (which baseline each baseline limit read, or that none was read),
+    "leader", "contenders", "recommended", "why"}."""
+    axes = [
+        a
+        for a in axes_of(goal, direction_of)
+        if a["role"] != "ignore" and (guard_reads is not None or not a.get("dataset"))
+    ]
     quality = axes[0]
+    # What each axis reads of each arm: the arm's own scores, or, for a guard on another dataset, its scores there.
+    read = {(a["name"], x): guard_reads(a, x) for a in axes if a.get("dataset") and guard_reads for x in arms}
+
     # How an arm's repeats make one score per item (A4): the mean, or majority / at_least_K for 0/1 scores. Applied to
     # the quality measure where the scores keep their repeats; an arm with one run per item is unchanged.
     how = ((goal.get("success_criteria") or {}).get("primary") or {}).get("reduce") or "mean"
     if how != "mean":
         arms = {x: _reduced(a, quality["measure"], how) for x, a in arms.items()}
+    scored = {
+        (a["name"], x): (read[(a["name"], x)].scores or {})
+        if a.get("dataset")
+        else (arms[x].get("scores") or {})
+        for a in axes
+        for x in arms
+    }
     distinct_machines = {m for m in (machines or {}).values() if m}
     one_machine = len(distinct_machines) <= 1
     rows: dict[str, dict] = {}
     out: dict[str, list[str]] = {}
-    for arm, a in arms.items():
-        sc = a.get("scores") or {}
+    # `out`, the axis limits only: a promotion is refused for these, never for n
+    guards: dict[str, list[str]] = {}
+    for arm in arms:
         row: dict[str, dict] = {}
         for ax in axes:
-            cell = cell_of(ax, sc)
+            cell = cell_of(ax, scored[(ax["name"], arm)])
             value = cell["value"]
             row[ax["name"]] = cell
+            if ax.get("dataset"):
+                got = read[(ax["name"], arm)]
+                cell["guard"] = {"dataset": ax["dataset"], "arm": got.arm, "measured": got.scores is not None}
+                if got.scores is None and ax["limit"] is not None:
+                    reason = f"{ax['name']} not measured on the guard {ax['dataset']} ({got.why or 'no run there'})"
+                    out.setdefault(arm, []).append(reason)
+                    guards.setdefault(arm, []).append(reason)
+                    continue
             if cell["within"] is False:
                 which = f"{ax['stat']} " if ax["stat"] != "mean" else ""
-                out.setdefault(arm, []).append(
+                reason = (
                     f"{ax['name']} {which}{value_text(ax, value)} {'>' if ax['direction'] == 'lower' else '<'} "
                     f"limit {value_text(ax, float(ax['limit']))}"
                 )
+                out.setdefault(arm, []).append(reason)
+                guards.setdefault(arm, []).append(reason)
         rows[arm] = row
     why_first: list[str] = []
+    whose = WHOSE_BASELINE[baseline_kind]
     for ax in axes:
         if ax.get("limit") != BASELINE_LIMIT:
             continue
         if not baseline or baseline not in arms:
+            has_none = (
+                "this group has none promoted" if baseline_kind == "promoted" else "this round has none"
+            )
+            why_first.append(f"{ax['name']}: its limit is the baseline, and {has_none}: no limit applied.")
+            continue
+        where = f" on {ax['dataset']}" if ax.get("dataset") else ""
+        if ax.get("dataset") and read[(ax["name"], baseline)].scores is None:
             why_first.append(
-                f"{ax['name']}: its limit is the baseline, and this group has none promoted: no limit applied."
+                f"{ax['name']}: its limit is the baseline, and {arms[baseline]['label']} is not measured on the guard "
+                f"{ax['dataset']}: no limit applied."
             )
             continue
-        series = {x: (arms[x]["scores"].get(ax["measure"]) or {}).get("values") or {} for x in arms}
+        plain = ax.get("compare") == "mean"
+        lower = ax["direction"] == "lower"
+        why_first.append(
+            f"{ax['name']}: no worse than {whose} {arms[baseline]['label']}{where} "
+            f"({'mean' if plain else 'paired test'})."
+        )
+        series = {
+            x: (scored[(ax["name"], x)].get(ax["measure"]) or {}).get("values") or {}
+            for x in arms
+            if not ax.get("dataset") or read[(ax["name"], x)].scores is not None
+        }
         # A limit gates each arm on its own, as a number does (owner, 2026-10-31): p < ALPHA against the baseline,
         # not corrected across the arms. Holm stays where the decision claims one arm beats the others (the contenders).
         cmp = stats.compare(
@@ -267,13 +348,29 @@ def decide(
             clusters=clusters,
         )
         for r in cmp.get("rows") or []:
-            worse = r.get("verdict") == "significant: worse"
+            # `compare: mean` has no test: out when its mean is worse on the axis's direction, equal is within, as a
+            # study's limit reads it (stats.fell_by).
+            worse = (
+                r.get("delta") is not None and stats.fell_by(r["delta"], lower) > 0
+                if plain
+                else r.get("verdict") == "significant: worse"
+            )
             rows[r["arm"]][ax["name"]]["within"] = not worse
-            rows[r["arm"]][ax["name"]]["vs_baseline"] = {"delta": r.get("delta"), "p": r.get("p")}
+            rows[r["arm"]][ax["name"]]["vs_baseline"] = {
+                "delta": r.get("delta"),
+                "p": None if plain else r.get("p"),
+            }
             if worse:
-                out.setdefault(r["arm"], []).append(
-                    f"{ax['name']} worse than the baseline {arms[baseline]['label']} (paired test, p {r['p']:.3g})"
+                label = arms[baseline]["label"]
+                reason = (
+                    f"{ax['name']} {'above' if lower else 'below'} the baseline {label} (mean "
+                    f"{value_text(ax, r['mean'])} {'>' if lower else '<'} {value_text(ax, r['baseline_mean'])}, "
+                    f"against {whose}{where})"
+                    if plain
+                    else f"{ax['name']} worse than the baseline {label} (paired test against {whose}{where}, p {r['p']:.3g})"
                 )
+                out.setdefault(r["arm"], []).append(reason)
+                guards.setdefault(r["arm"], []).append(reason)
         rows[baseline][ax["name"]]["within"] = True
     # An arm measured on fewer items than the group's most-measured arm is out: its mean is over
     # other items, so it could lead on a part of the set (a 0.95 on 4 items over a 0.8 on 20).
@@ -302,6 +399,8 @@ def decide(
             "axes": axes,
             "rows": rows,
             "out": out,
+            "guards": guards,
+            "limit_notes": why_first,
             "eligible": [],
             "leader": None,
             "contenders": [],
@@ -323,7 +422,7 @@ def decide(
         # Quality decides the contenders, so only the eligible arms are its family; every other axis is
         # shown for every arm.
         among = eligible if ax is quality else list(arms)
-        series = {x: (arms[x]["scores"].get(ax["measure"]) or {}).get("values") or {} for x in among}
+        series = {x: (scored[(ax["name"], x)].get(ax["measure"]) or {}).get("values") or {} for x in among}
         if not series.get(leader):
             continue
         cmp = stats.compare(
@@ -543,6 +642,8 @@ def decide(
         "axes": axes,
         "rows": rows,
         "out": out,
+        "guards": guards,
+        "limit_notes": why_first,
         "eligible": eligible,
         "leader": leader,
         "contenders": contenders,
@@ -610,8 +711,12 @@ def axis_title(axis: dict) -> str:
     )
     if axis["name"] in BUILTIN and axis["measure"] == base["measure"]:
         head += " per item"  # the cost of one item, not of the run
+    if axis.get("dataset"):
+        head += f" on {axis['dataset']}"
     if axis.get("limit") == BASELINE_LIMIT:
-        head += " · no worse than the baseline (paired test)"
+        head += (
+            f" · no worse than the baseline ({'mean' if axis.get('compare') == 'mean' else 'paired test'})"
+        )
     elif axis.get("limit") is not None:
         op = "≤" if axis["direction"] == "lower" else "≥"
         head += f" · limit {op} {_num(float(axis['limit']))}"

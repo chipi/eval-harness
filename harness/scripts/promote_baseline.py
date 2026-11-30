@@ -5,12 +5,13 @@ versions written once (RFC-027): promoting writes the next version beside the cu
 the comparison that justified it (the paired test against the version it replaces) frozen in.
 It is the number future work is judged against, so promoting one is a decision, not a copy.
 
-Two things are refused, because both produce a baseline nobody can act on:
+Three things are refused, because each produces a baseline nobody can act on:
 
   * a run whose build is unknown or dirty — you cannot later say WHICH code
     earned the number
   * a promotion with no reason — six months on, "why is this the baseline?"
     has no answer, and the number gets cargo-culted
+  * a run on a selection-only dataset (RFC-042 A): its runs choose, they never decide
 
     evh run-promote --run <run_id> --reason "beat prev by 4% on n=40"
     evh run-promote --run <run_id> --reason "..." --goal G      # another of the dataset's goals
@@ -31,6 +32,7 @@ from evaluation_harness._common import (
     load_goals,
     now,
 )
+from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.model import runs as model_runs
 
 
@@ -186,6 +188,38 @@ def _version() -> str:
     return __version__
 
 
+def guard_reasons(m: dict, goal_id: str, goal_doc: dict, round_id: str | None) -> list[str]:
+    """Why the goal's axis limits rule the run's arm out, [] when it is within every one: `axes.decide`'s `guards`, as the
+    goal's decision makes it. Inside a round it is the round's evidence (`limit: baseline` is the round's baseline);
+    outside, the goal page's group the arm is in (the promoted baseline)."""
+    from evaluation_harness import axes  # noqa: PLC0415
+
+    if not axes.limited(goal_doc):
+        return []
+    if round_id:
+        from evaluation_harness import _rounds  # noqa: PLC0415
+        from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
+
+        rnd = _rounds.find(goal_id, round_id)
+        held = next((a for a in model_rounds.arms(rnd or {}) if m["run_id"] in (a.get("runs") or [])), None)
+        if rnd is None or held is None:
+            return []
+        return (model_rounds.evidence(goal_id, rnd).get("out") or {}).get(model_rounds.arm_id(rnd, held), [])
+    from evaluation_harness.catalog_adapter import load_catalog_adapter  # noqa: PLC0415
+    from evaluation_harness.model import goal_views  # noqa: PLC0415
+
+    d = RUNS / m["run_id"]
+    mine = model_runs.first_score(d) or next(iter(model_runs.scores_of(d)), None)
+    if mine is None:
+        return []
+    arm, ds = model_runs.arm_of(mine, m), m["dataset_id"]
+    A = load_catalog_adapter(None)
+    for grp in goal_views.dataset_groups(A, goal_views.by_dataset(A, {ds}), ds, goal_doc):
+        if any(r["arm"] == arm for r in grp["rows"]):
+            return grp["dec"]["guards"].get(arm, [])
+    return []
+
+
 def body(
     run: str,
     reason: str | None = None,
@@ -197,6 +231,7 @@ def body(
     override_no_evidence: bool = False,
     allow_unknown_build: bool = False,
     unfaithful: bool = False,
+    override_guard: bool = False,
 ) -> int:
     """Promote a run to baseline status: print what was written, answer the exit code. A refusal is `die`."""
     args = argparse.Namespace(
@@ -210,6 +245,7 @@ def body(
         override_no_evidence=override_no_evidence,
         allow_unknown_build=allow_unknown_build,
         unfaithful=unfaithful,
+        override_guard=override_guard,
     )
     if not (args.reason or "").strip():
         die('a reason is required: --reason "..."', "bad-argument")
@@ -220,6 +256,14 @@ def body(
     m = run_record(args.run)
     if m is None:
         die(f"no scored run {args.run!r} (looked for {RUNS / args.run})", "not-found")
+    if model_datasets.selection_only(m["dataset_id"]):
+        die(
+            f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
+            "setting and is never a baseline.\n"
+            f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset-describe "
+            f"--dataset-id {m['dataset_id']} --use evidence (not for the validation side of a split).",
+            "not-allowed",
+        )
     from evaluation_harness import _faith  # noqa: PLC0415
 
     faith = _faith.allow_scoring(m, "promoting", args.unfaithful)
@@ -297,6 +341,22 @@ def body(
         held = next((a for a in model_rounds.arms(rnd or {}) if m["run_id"] in (a.get("runs") or [])), None)
         in_round = {"round": args.round, **({"arm": held["system"]} if held else {})}
 
+    # The goal's axis limits, as the goal's decision reads them (RFC-042 B1): an arm out on one is not promoted unless
+    # the person says so, and the baseline then records what was overridden beside the promotion's own reason.
+    out_on = guard_reasons(m, str(goal_id), goal_doc, args.round) if goal_doc is not None else []
+    if out_on and not args.override_guard:
+        die(
+            f"REFUSED — {m['system_id']} is out on goal {goal_id}'s limits"
+            + (f" in round {args.round}" if args.round else "")
+            + f": {'; '.join(out_on)}.\n"
+            "  The goal's decision rules it out; --override-guard promotes it anyway, and the baseline records that.",
+            "not-allowed",
+        )
+    if out_on:
+        print(
+            f"  --override-guard: {m['system_id']} is out on the goal's limits ({'; '.join(out_on)}); recorded"
+        )
+
     def make(cur: dict | None, n: int) -> dict:
         ev = evidence(m, cur, goal_doc, args.round, look_ctx.get("look"))
         doc = {
@@ -317,6 +377,7 @@ def body(
             **{k: v for k, v in carried(m).items() if k != "goal"},
             **({"repeats": repeats} if repeats else {}),
             **({"faithfulness": faith} if faith is not None else {}),
+            **({"guard_override": {"out": out_on}} if out_on else {}),
         }
         return doc
 

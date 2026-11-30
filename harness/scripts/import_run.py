@@ -27,6 +27,12 @@ WHAT IT RECORDS
   scorer produced the numbers and that scorer's hash, and the harness version that
   imported it. The harness did not call the system or score the outputs; the run says so.
 
+A SCORER IS ITS CODE
+  Pass --scorer-file (repeatable): the run then records the hash of the scoring code, and two runs that both record
+  one and agree were scored by one scorer, whatever their --scorer-id (comparisons, a round's promotion hold and a repeat's
+  membership read them as one). Name the scorer by the commit that last changed it, not the project's HEAD. Without a
+  file the id decides, and a comparison with a file on one side only names the run that has none.
+
 INPUT
   --scores is JSONL, one row per item: {"item_id": "...", "<metric>": <number>, ...}.
   Every key but item_id is a metric; a key starting with "_" is carried as metadata.
@@ -65,7 +71,8 @@ from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.ops import legacy
 
 
-def _rows(path: Path) -> list:
+def read_scores(path: Path) -> list:
+    """The rows of a --scores file: a JSON object with an item_id on each line (`metrics-add` reads the same file)."""
     rows = []
     for n, raw in enumerate(jsonl_lines(_store.read_text(path, encoding="utf-8")), 1):
         if not raw.strip():
@@ -137,7 +144,7 @@ def body(**inputs: Any) -> int:
     dataset = read_json(ds_file)
     known = {it["item_id"] for it in dataset["items"]}
 
-    rows = _rows(args.scores)
+    rows = read_scores(args.scores)
     seen: set[str] = set()
     metrics: set[str] = set()
     for row in rows:

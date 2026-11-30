@@ -309,6 +309,8 @@ details.smokecard > summary::-webkit-details-marker { display: none; }
 .dot-worse { fill: var(--axis); background: var(--axis); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.sw1 { background: var(--s1); } .legend i.sw2 { background: var(--s2); } .legend i.sw3 { background: var(--s3); } .legend i.sw4 { background: var(--s4); }
+.legend i.sw5 { background: var(--s5); } .legend i.sw6 { background: var(--s6); } .legend i.sw7 { background: var(--s7); } .legend i.sw8 { background: var(--s8); } .legend i.swm { background: var(--muted); }
 table.cmp tbody tr { cursor: pointer; }
 table.cmp tbody tr:hover, table.cmp tbody tr.sel { background: var(--surface-2); }
 .cov { display: grid; grid-template-columns: 44px minmax(60px, 1fr); gap: 8px; align-items: center; min-width: 140px; }
