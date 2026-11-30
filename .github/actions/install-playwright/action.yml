@@ -82,7 +82,15 @@ runs:
             # was then unpacked without it, and the fallback below met a broken system (2026-11-30, job 141532806666).
             # Without --no-install-recommends apt asked for packages the cache never held (fonts-ipafont-mincho,
             # fonts-tlwg-loma: recommended, not needed) and, with --no-download, refused the whole set.
-            sudo apt-get install -y --no-download --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb || ok=false
+            if ! sudo apt-get install -y --no-download --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb; then
+              ok=false
+              # What the cached set lacks: the packages a simulated install would take from the mirror, named so the
+              # capture in fresh() can be made to keep them.
+              cached=$(for d in "$DEB_DIR"/*.deb; do dpkg-deb -f "$d" Package; done | sort -u)
+              wanted=$(apt-get install -s --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb 2>/dev/null \
+                | awk '/^Inst /{print $2}' | sort -u)
+              echo "::warning::playwright: the cached set lacks: $(comm -13 <(echo "$cached") <(echo "$wanted") | tr '\n' ' ')"
+            fi
           fi
           # A no-op when the cached browser is complete; downloads what is missing otherwise.
           pw install chromium || ok=false
