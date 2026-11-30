@@ -1940,7 +1940,39 @@ try:
                 and page.locator("[data-form=scorer-set] [data-unsent-mark]").is_visible(),
                 page.locator("#ss-go").inner_text(),
             )
+            # A read of the scorer already on its way when the save lands (a redraw asked for it, answered from the file as
+            # it was) is not kept after the save forgot the scorer: the page drew the old cap for good (F2, PLAN_0.9.0).
+            # Forced: the save is held, the read begins and is answered from the old file, the save lands, then the old
+            # answer reaches the page.
+            scorer_url = "**/api/v1/scorers/tickets-judge-v1"
+            held_save: list = []
+            held_read: list = []
+
+            def hold_scorer(route) -> None:
+                if route.request.method == "PATCH":
+                    held_save.append(route)
+                elif not held_read:
+                    held_read.append((route, route.fetch()))
+                else:
+                    route.continue_()
+
+            page.route(scorer_url, hold_scorer)
             page.click("#ss-go")
+            for _attempt in range(100):
+                if held_save:
+                    break
+                page.wait_for_timeout(100)
+            page.evaluate("() => { delete LIVE.cache['scorer:tickets-judge-v1']; WB.render(false, true); }")
+            for _attempt in range(100):
+                if held_read:
+                    break
+                page.wait_for_timeout(100)
+            held_save[0].continue_()
+            page.wait_for_function(
+                "() => WB.unsent().length === 0", timeout=20000
+            )  # the save landed: the page forgot
+            held_read[0][0].fulfill(response=held_read[0][1])
+            page.unroute(scorer_url)
             page.wait_for_function(
                 "() => document.querySelector('#js-cap') && document.querySelector('#js-cap').value === '0.02'",
                 timeout=20000,

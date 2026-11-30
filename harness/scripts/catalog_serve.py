@@ -369,7 +369,10 @@ def sheet(params: dict) -> dict:
         "counts": _sheet.counts(found),
         "sets": [c["key"] for c in model["label_cols"]],
         "datasets": sorted(p.stem for p in _store.glob(DATASETS, "*.json") if p.stem != ds),
-        "fields": _field_list(model["decl"]),
+        "fields": [
+            *_field_list(model["decl"]),
+            *(_compare._metric_field(k) for k in sorted(_compare._added(tokens)) if k in model["metrics"]),
+        ],
         "wrong": params.get("wrong", [""])[0],
         "new": params.get("new", [""])[0],
     }
@@ -386,6 +389,8 @@ _CACHE_BYTES = 32 * 1024 * 1024
 #: The longest question answered: 40 arms by their ids fit in well under 4 KB.
 MAX_QUERY = 4096
 _cache_size = [0]
+#: How many times the answers were forgotten (under _CACHE_LOCK): an answer is kept only if none was since it began.
+_GEN = [0]
 _CACHE_LOCK = threading.Lock()
 _COMPUTE = threading.BoundedSemaphore(2)
 _HITS: defaultdict[str, list] = defaultdict(list)
@@ -394,12 +399,14 @@ _HITS: defaultdict[str, list] = defaultdict(list)
 def cache_clear() -> None:
     """Forget every answer, and the scores and arms they were made from: when the data changed (`refresh`), after a
     rebuild (the arms are the catalog's) and after a migration, so an answer never outlives what it was made from."""
+    _compare.forget()
+    view_cache.clear()
+    # Last, and counted: an answer that began before this finds the count moved and is not kept (`_keep`), and one that
+    # begins after it reads what was forgotten above.
     with _CACHE_LOCK:
         _CACHE.clear()
         _cache_size[0] = 0
-    _scores.cache_clear()
-    _known.cache_clear()
-    view_cache.clear()
+        _GEN[0] += 1
 
 
 def answer(path: str, query: str) -> tuple:
@@ -411,6 +418,7 @@ def answer(path: str, query: str) -> tuple:
     if (kept := _kept(key)) is not None:
         return kept
     params = parse_qs(query)
+    gen = _GEN[0]
     with _COMPUTE:
         try:
             body = (
@@ -425,7 +433,7 @@ def answer(path: str, query: str) -> tuple:
             body = {"error": "internal error" if _visibility.public() else f"{type(exc).__name__}: {exc}"}
             code = 500
     data = json.dumps(body).encode()
-    _keep(key, code, data)
+    _keep(key, code, data, gen)
     return code, data
 
 
@@ -438,12 +446,13 @@ def _kept(key: str) -> tuple | None:
     return None
 
 
-def _keep(key: str, code: int, data: bytes) -> None:
+def _keep(key: str, code: int, data: bytes, gen: int) -> None:
     """Keep an answer, within the cache's bounds. Only answers are kept: a refusal (4xx) costs nothing to repeat, and
-    keeping it let distinct junk questions fill the cache by their keys (an independent review, 2026-10-29)."""
+    keeping it let distinct junk questions fill the cache by their keys (an independent review, 2026-10-29). Not one
+    made across a `cache_clear` (`gen`: the count when it began): it may be of the data from before the change."""
     if code == 200 and len(data) <= _CACHE_BYTES // 4:
         with _CACHE_LOCK:
-            if key not in _CACHE:
+            if gen == _GEN[0] and key not in _CACHE:
                 _CACHE[key] = (code, data)
                 _cache_size[0] += len(data)
             while _CACHE and (len(_CACHE) > _CACHE_MAX or _cache_size[0] > _CACHE_BYTES):
@@ -1243,8 +1252,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(403, {"error": VIEWER_REFUSES, "kind": "not-public"}, cache=False)
         if url.path == "/api/v1/openapi.json":
             key = f"v1:{url.path}"
+            gen = _GEN[0]
             code, data = _kept(key) or (200, json.dumps(openapi.document()).encode())
-            _keep(key, code, data)
+            _keep(key, code, data, gen)
             return self._json(code, data, cache=False)
         if self._model_route(method, url):
             return None
@@ -1377,6 +1387,7 @@ class Handler(SimpleHTTPRequestHandler):
                 ):  # two at once; what it reads, it reads as a public call
                     return op.call(**params, **inputs)
 
+            gen = _GEN[0]
             try:
                 result = call()
             except Problem as exc:
@@ -1399,7 +1410,7 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.dumps(
                     _jsonout.plain({"command": op.name, "version": __version__, "result": result})
                 ).encode()
-                _keep(key, 200, data)
+                _keep(key, 200, data, gen)
                 return say(200, data)
             return say(200, {"command": op.name, "version": __version__, "result": result})
         return False

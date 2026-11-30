@@ -219,7 +219,7 @@ def _caches() -> dict:
             from evaluation_harness import catalog_serve as cs  # noqa: PLC0415
 
         out["answers"] = len(cs._CACHE)
-        out["scores"] = cs._scores.cache_info().currsize
+        out["scores"] = cs._compare._scores_at.cache_info().currsize
         out["p_values"] = len(stats._P)
         out["sign_tables"] = len(stats._SIGNS)
     except Exception:  # noqa: BLE001 -- an internal moved: the metric goes, the page stays

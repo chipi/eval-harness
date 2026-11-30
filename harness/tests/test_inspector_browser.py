@@ -117,6 +117,23 @@ def project(tmp: Path) -> tuple:
     )
     for arm in ("lead1", "lead2", "author"):
         evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+    # A per-item number the scorer never wrote, added to two arms' runs (RFC-042 E): the inspector offers it as a filter.
+    for arm, vals in (("lead1", (1, 2, 3, 4, 5, 6)), ("lead2", (6, 5, 4, 3, 2, 1))):
+        run_id = max(r for r in _runstore.listdir(proj, "runs") if r.startswith(f"tickets_{arm}_v1_"))
+        names = ("t01_login", "t02_invoice", "t03_export", "t04_api", "t05_delete", "t06_mobile")
+        (proj / f"wait_{arm}.jsonl").write_text(
+            "".join(json.dumps({"item_id": i, "wait": v}) + "\n" for i, v in zip(names, vals)),
+            encoding="utf-8",
+        )
+        evh(
+            "metrics-add",
+            "--run",
+            run_id,
+            "--scores",
+            f"wait_{arm}.jsonl",
+            "--why",
+            "the queue time the log recorded",
+        )
     # A goal with an open round: the goal page then carries its suggestions, each with a copy button.
     _runstore.write_bytes(
         proj, "goals/tickets_summary.yaml", (proj / "tutorial/goals/tickets_summary.yaml").read_bytes()
@@ -163,6 +180,21 @@ def project(tmp: Path) -> tuple:
     )
     evh("catalog")
     return proj, env
+
+
+PROJECT: tuple = ()  # (proj, env) of the first project: the CLI's answer a page is held to
+
+
+def items_where(runs: str, where: str) -> list:
+    """The item ids `evh comparison-items --where` lists: what the inspector's list must equal."""
+    proj, env = PROJECT
+    r = subprocess.run(
+        [sys.executable, "-m", "evaluation_harness", "comparison-items", "--runs", runs, "--where", where, "--json"],
+        cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8",
+    )  # fmt: skip
+    if r.returncode:
+        raise SystemExit(f"comparison-items --where {where} failed:\n{r.stdout}{r.stderr}")
+    return sorted(i["item_id"] for i in json.loads(r.stdout)["result"]["values"]["items_out"]["items"])
 
 
 ARTIFACT_ADAPTER = """from pathlib import Path
@@ -1036,7 +1068,11 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         page.goto(f"{base}inspect.html?runs={arms}&baseline=runs/tickets_v1/tickets_lead1_v1")
         page.wait_for_selector("#wfield", timeout=15000)
         opts = page.locator("#wfield option").all_inner_texts()
-        check("inspector: a filter on every field", opts == ["Area", "Plan", "Names a deadline"], opts)
+        check(
+            "inspector: a filter on every field, and on each metric added to an arm shown",
+            opts == ["Area", "Plan", "Names a deadline", "wait (added)"],
+            opts,
+        )
         by = page.locator("#by option").all_inner_texts()
         check(
             "inspector: a breakdown on the choice and yes/no fields",
@@ -1065,6 +1101,46 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             "inspector: removing it brings every ticket back",
             "Filtered to" not in " ".join(page.locator(".note").all_inner_texts()),
         )
+
+        # A metric added to the arms shown (RFC-042 E): picked like a field, narrows as `--where metric.wait:5..` does.
+        two = ",".join(arms.split(",")[:2])  # the two arms that carry `wait`
+        page.goto(f"{base}inspect.html?runs={two}&baseline=runs/tickets_v1/tickets_lead1_v1")
+        page.wait_for_selector("#wfield", timeout=15000)
+        page.select_option("#wfield", "metric.wait")
+        page.wait_for_selector("#wv")
+        page.fill("#wv", "5..")
+        with page.expect_navigation():
+            page.click("#addwhere button")
+        page.wait_for_selector("tr.eprow", timeout=15000)
+        cli_ids = items_where(two, "metric.wait:5..")
+        page_ids = sorted(r.get_attribute("data-ep") for r in page.locator("tr.eprow").all())
+        check(
+            "inspector: a metric filter lists the items `evh comparison-items --where metric.wait:5..` returns",
+            bool(cli_ids) and page_ids == cli_ids and len(cli_ids) < 6,
+            (page_ids, cli_ids),
+        )
+        check(
+            "inspector: the metric filter is a removable chip",
+            page.locator('[data-unwhere="metric.wait:5.."]').count() == 1,
+        )
+        phone_m = browser.new_page(viewport={"width": 390, "height": 844})
+        phone_m.goto(f"{base}inspect.html?runs={two}&where=metric.wait:5..")
+        phone_m.wait_for_selector("#wfield", timeout=15000)
+        wide = phone_m.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        check("phone width: no sideways scroll with a metric filter", wide <= 1, f"{wide}px too wide")
+        phone_m.close()
+        page.goto(f"{base}inspect.html?dataset=tickets_v1&sheet=1&runs={two}")
+        page.wait_for_selector("#wfield", timeout=15000)
+        page.select_option("#wfield", "metric.wait")
+        page.wait_for_selector("#wv")
+        page.fill("#wv", "5..")
+        with page.expect_navigation():
+            page.click("#addwhere button")
+        page.wait_for_selector("#sheettable", timeout=15000)
+        page_ids = sorted(r.get_attribute("data-ep") for r in page.locator("#sheettable tr.eprow").all())
+        check("sheet: the same metric filter keeps the same items", page_ids == cli_ids, (page_ids, cli_ids))
+        page.goto(f"{base}inspect.html?runs={arms}&baseline=runs/tickets_v1/tickets_lead1_v1")
+        page.wait_for_selector("#wfield", timeout=15000)
 
         with page.expect_navigation():
             page.select_option("#by", "deadline")
@@ -1397,6 +1473,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
 
 
 def main() -> int:
+    global PROJECT
     try:
         import playwright  # noqa: F401, PLC0415
     except ImportError:
@@ -1406,6 +1483,7 @@ def main() -> int:
     server = art_server = None
     try:
         proj, env = project(tmp)
+        PROJECT = (proj, env)
         server, base = serve(proj, env, tmp / "serve.log")
         art_server, art_base = serve(artifact_project(tmp, env), env, tmp / "serve-art.log")
         ov = subprocess.run(

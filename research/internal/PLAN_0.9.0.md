@@ -130,10 +130,11 @@ Round r3 on 0.8.2 (2026-11-28, robotics-evals c1dfb5a, r3 open on both goals):
 - Robotics' answers (2026-11-28): R1, it imports the first run before setting `hypothesis.measure` until the fix. R2,
   `intervals` draws the ruled-out arm marked out, as progression does, so the two views agree. R3, attaching the
   scorer's file helps more (the 10 R5/R5b runs used a byte-identical script; attached, they read as one scorer with r3
-  and r4); the NOTE naming the side with no hash is the fallback. **Owner, 2026-11-29: no attaching in 0.9.0.** The
-  NOTE names the side with no hash (RFC-042 H); a project that wants its old runs read as one scorer re-imports them
-  with `--scorer-file` (robotics' choice). Attaching a scorer to a recorded run would change what decides (pooling, a
-  promotion hold, what closed rounds show) on a claim the harness cannot check: an ADR first, if ever.
+  and r4); the NOTE naming the side with no hash is the fallback. **Owner, 2026-11-29: "option 1 for 0.9.0, with
+  option 2 open to robotics".** For runs already imported without a hash, the NOTE names the side with no hash (RFC-042
+  H), and robotics may re-import them with `--scorer-file` to have them read as one scorer. Settled; not reopened in 0.9
+  (owner, 2026-11-30). (This line said "no attaching in 0.9.0" until 2026-11-30, which left out "option 2 open to
+  robotics".)
 
 **Eval withdrew its G1, G4 and G6 answers (2026-11-27).** Its "every arm has one run" came from its own importers
 putting the dataset and the reference into the system id (216 of 365 ids end in `__vs_<reference>`, 284 hold a dataset
@@ -205,8 +206,9 @@ fingerprint.
 | Item | What | Done when | Moves a result |
 | --- | --- | --- | --- |
 | F1 | `test_workbench_live_browser` (sqlite) failed once in ten runs on 2026-11-29, on C's check "rail_b's round has no scored arm": the API answered "nothing to draw" while `[data-chart=progression] svg` counted one. Six sqlite runs after (247/247 each) did not show it again; the cause is not known. The check now prints the hash and every chart box's HTML when it fails. **Found and fixed 2026-11-29** after CI hit it on PR #42 (browser job 141489576365, files store): `evh catalog-serve` ran `catalog_serve.py` as `__main__` while the views and charts read `evaluation_harness.catalog_serve.A`, a second copy that `refresh` never reached once an inspector read had set it; the check had encoded that stale answer (rail_b's round has two arms scored on rv1's gold). The file now registers itself under the package name; `test_serve_one_adapter.py` (red without the fix, 5/7) drives a real server through it. Also found: the browser test sets `EVAL_STORE=files` itself, so its "sqlite" runs are the files store | the cause found from that output and fixed, with the check kept | yes |
-| F2 | `test_workbench_live_browser` (files) timed out once on 2026-11-29 at line 1944, waiting for `#js-cap` to read 0.02 after saving the scorer; the rerun and the runs after passed. Not a chart check; not investigated | the cause found (capture the page when it recurs) and fixed | no |
+| F2 | `test_workbench_live_browser` (files) timed out once on 2026-11-29 at line 1944, waiting for `#js-cap` to read 0.02 after saving the scorer; the rerun and the runs after passed. Not a chart check. **Found and fixed 2026-11-30**: not the server (neither f25c51b63 nor c5c80bb10 explains it: a scorer read is made from the file at each call, with no answer kept for a local server, `Cache-Control: no-store`); the page's own read. `load` kept the answer of a read that began before the save, after the save's `forget` had dropped the scorer: the old cap drawn for good, and nothing asked again. Forced in the browser test (the save held, the read answered from the old file, the save landed, then the old answer: red on the wait for `#js-cap`, as F2); `forget` now drops a read on its way and its answer is not kept. What began the read in the failed run was not captured | the cause found and fixed | yes |
 | F3 | `make browser-real-check` (CI, `reproduce.yml`) is not in `make verify`, and the 0.9.0 parts were committed without it: the progression chart failed 4 of its checks on this repository's catalog (text overlap, a title cut off, the scorer named per arm by `chart intervals`' new caption) and drew ~80 systems unreadably. Fixed on 2026-11-29 (only each round's leader and baseline are drawn past 8 systems; `--arms all`) | browser-real-check run before each commit from here, and on the whole branch before the release | no |
+| F4 | `test_workbench_live_browser` with `EVH_TEST_FETCH_DELAY_MS=400` failed one check on 2026-11-30, before the F2 fix: "review #18: with no model records the Models screen says what a model record is..." (246/247); one run after the F2 fix with the same delay passed (247/247): one run, not shown gone; not investigated. A check that fails only when the API is slow is a race in the page or the test | the cause found and fixed, or shown to be the test's | no |
 
 ## Housekeeping (from PLAN_0.8.4)
 
