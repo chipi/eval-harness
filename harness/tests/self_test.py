@@ -1414,6 +1414,10 @@ def test_example_scorer_suites_pass() -> None:
             "a real catalog-serve reads one adapter: a change by another process, after an inspector read, is in the arms and the charts",
         ),
         (
+            "test_cache_clear_race.py",
+            "a refresh that lands while an answer, the scores or the known arms are computed leaves no old value kept",
+        ),
+        (
             "test_catalog_warm.py",
             "the slowest pages rendered ahead after a change: a reader waits for at most the one render under way",
         ),

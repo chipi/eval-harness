@@ -28,12 +28,27 @@ def set_adapter(adapter: Adapter) -> None:
     """Set the adapter and clear cached scores."""
     global A
     A = adapter
-    _scores.cache_clear()
-    _known.cache_clear()
+    forget()
+
+
+#: Counts the times what was read of the data was forgotten (`forget`). A value is kept under the count it was asked at,
+#: so one computed from the data as it was before a refresh and stored after it lands under a count nobody asks again.
+_GEN = [0]
+
+
+def forget() -> None:
+    """Forget the scores and the known arms; one being computed meanwhile is not kept for the next caller."""
+    _GEN[0] += 1
+    _scores_at.cache_clear()
+    _known_at.cache_clear()
+
+
+def _known() -> tuple[frozenset, frozenset]:
+    return _known_at(_GEN[0])
 
 
 @lru_cache(maxsize=1)
-def _known() -> tuple[frozenset, frozenset]:
+def _known_at(_gen: int) -> tuple[frozenset, frozenset]:
     """(every arm the catalog lists, every reference id). A request may name an arm or a path
     that selects arms (a run directory), but only arms in this set: an adapter's arms_of may
     accept any path it is handed, and `../../.git` reached the podcast adapter's file reads."""
@@ -48,8 +63,12 @@ def _arms_known(path: str) -> list:
     return got if got and set(got) <= _known()[0] else []
 
 
-@lru_cache(maxsize=4096)
 def _scores(arm: str, rescore: bool) -> dict:
+    return _scores_at(_GEN[0], arm, rescore)
+
+
+@lru_cache(maxsize=4096)
+def _scores_at(_gen: int, arm: str, rescore: bool) -> dict:
     # Re-scoring can be the slow part, and a baseline page asks for every arm on its dataset.
     # Forgotten by cache_clear (a data page write, a rebuild); a run another process makes shows after a restart.
     return A.scores(arm, rescore=rescore)
