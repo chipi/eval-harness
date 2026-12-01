@@ -599,8 +599,8 @@ owner, 2026-11-23). The same screens, read-only; the server refuses every write,
  This is a read-only view of a published project. To run your own: pip install ..., evh init, evh catalog-serve.
 ```
 
-- **A banner on every screen** says it is a read-only view, and how to run your own (the install page and the three
-  commands). It cannot be dismissed.
+- **A banner on every screen** says it is a read-only view, and how to run your own (a link to the Guide, where the
+  install is, and the three commands). It cannot be dismissed.
 - **No control that acts.** Open, run, estimate, close, retire, carry in, promote, save, delete, the editing forms and
   the unsent-changes guard are not drawn. Where a screen's main job is to act (Jobs, Settings, Bring in a model, the label
   and reference editors) the menu leaves it out and its address shows the banner and a link home.

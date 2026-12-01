@@ -43,7 +43,7 @@ only for a local server, `catalog_serve.py:1688-1692`), so no request to it can 
 | `read` with `public_dropped` | 11 | no (refused 404, as the MCP server leaves them out) |
 | `edit` | 14 (`goal-new`, `goal-set`, `system-new`, `system-set`, `model-new`, `model-set`, `scorer-new`, `scorer-set`, `fieldset-new`, `fieldset-set`, `failure-modes-new`, `failure-modes-set`, `deployment-new`, `deployment-set`) | no: they write |
 | `decision`, answered in the server's process | 1 (`deployment-accept`) | no: it writes |
-| every job (`op.is_job()`): `work` 49 and `decision` 12 | 61 | no: they write, spend or run a model |
+| every job (`op.is_job()`): `work` 50 and `decision` 12 | 62 | no: they write, spend or run a model |
 
 `op.is_job()` is false for the 14 edits and for `deployment-accept` as well as for the reads, so "not a job" is not the
 test for a read. The test is `op.kind == "read"`. An edit is a `POST` or `PATCH` on a resource's route and is answered
@@ -56,7 +56,7 @@ that would run it.
 `dataset-create`, `dataset-describe`, `dataset-extend`, `dataset-from-capture`, `dataset-materialize`,
 `dataset-profile`, `dataset-publish`, `dataset-seal-counts`, `dataset-split`, `dataset-unseal`, `exposure-add`,
 `exposure-check`, `faithfulness`, `faithfulness-name`, `fieldset-propose`, `holdout`, `import-run`, `importer-check`,
-`judge-score`, `judge-validate`, `label-from-capture`, `label-from-run`, `label-import`, `label-sheet`, `migrate`,
+`judge-score`, `judge-validate`, `label-from-capture`, `label-from-run`, `label-import`, `label-sheet`, `metrics-add`, `migrate`,
 `model-onboard`, `pick`, `prompt-export`, `prompt-version`, `reference-manifest`, `reference-promote`, `rescore`,
 `round-carry`, `round-close`, `round-open`, `round-retire`, `run`, `run-promote`, `score-preview`, `sheet-export`,
 `sheet-import`, `silver-calibrate`, `source-preview`, `study-ask`, `study-confirm`, `study-import`, `study-run`,
@@ -87,7 +87,7 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 | `label-set-show` (`-items`) | yes | the set's record; the per-item labels are not taken |
 | `comparison-show`, `comparison-crosstab` (`-group`, `-group_match`) | yes | the paired numbers; the grouping inputs, which could read a hidden field, are not taken |
 | `chart` (`-svg`) | yes | a chart's data; the rendered SVG is not taken |
-| `pair-test`, `family-test` (`-permutations`), `rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
+| `pair-test`, `family-test` (`-items`, `-permutations`), `rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
 | `lineage` | yes | the systems made from one another, each step a `pair-test` against its parent (RFC-042 D); the statements are the project's own text about a change |
 | `prompt-list`, `prompt-show`, `prompt-diff` | yes, with a question to the owner (below) | a prompt is the project's, not a dataset's, so `text: hidden` does not cover it |
 | `comparison-item` | no | an item's text and each arm's output |
@@ -108,7 +108,9 @@ Every read served to a viewer runs as a public call. It asks `_visibility.text_s
 dataset whose file says `"text": "hidden"` (RFC-019), and then nothing that comes from that dataset's text is shown,
 whatever `--publish` says: its items' sources, every arm's outputs, its references' texts and labels, judge reasons, text
 and URL fields. For a dataset that is not hidden, `--publish` decides: outputs and references are served only when named
-(`--publish outputs`, `--publish references`), as the item view does today (`catalog_serve.py:136-190`). An artifact is
+(`--publish outputs`, `--publish references`), as the item view does today (`catalog_serve.py:136-190`). As built, no
+`/api/v1` read carries an output's or a reference's text at all, published or not; the item view is where `--publish`
+decides (`test_workbench_viewer.py`, a dataset that is not hidden, under each `--publish`). An artifact is
 never public (RFC-038). Counts, scores and ids stay. A system's `params.prompt` (any prompt text its yaml carries) and a recorded prompt file's text (`prompt-show --text`, `prompt-diff`) are prompts: served, in the public MCP and in the catalog export only with `--publish prompts` / `catalog: {publish: [prompts]}`; a reference's promotion reason and a prompt version's note are project notes and stay public (owner, 2026-11-23).
 
 **What the deployed copy holds** (checked 2026-11-23, `research/internal/PLAN_0.8.1.md`, F2): no item text (dataset
@@ -136,12 +138,12 @@ the marker found in none of the answers (the shape of `test_hidden_text.py`, RFC
 
 ## The page's viewer mode
 
-When the page is served by a public server (`GET /api/v1/session` answers 401, or the shell is built for it) it shows:
+When the page is served by a public server (as built: every `/api/v1` answer carries `X-EVH-Viewer: 1`, below) it shows:
 
 - no control that acts: open, run, estimate, close, retire, carry in, promote, save, delete, and the screens that exist
   only to act (Jobs, Settings, bringing in a model, and the editing forms);
 - a line on every screen: "This is a read-only view of a published project." with how to run your own (`pip install`,
-  `evh init`, `evh catalog-serve`, linked to the install page);
+  `evh init`, `evh catalog-serve`, linked to the Guide, where the install is);
 - each screen's command still shown as text, as UXS-005 requires everywhere, so a reader can see what the action would be.
 
 The page hides a control; it does not decide what is allowed. A request the page would not send is refused by the server.
@@ -150,7 +152,9 @@ The page hides a control; it does not decide what is allowed. A request the page
 
 - **Rate.** Reads are under the public inspector's per-client limit, `--rate` (the deployment sets 60 a minute,
   `infra/compose.yml`; the code's default is 30), counted by `X-Real-IP`. Today only `/api/*` is counted
-  (`catalog_serve.py:1481`); `/api/v1/` reads are counted the same way.
+  (`catalog_serve.py:1481`); `/api/v1/` reads are counted the same way. As built, a screen opened afresh reads at most
+  14 times (the goal's evaluation screen, on the test's one-goal project), and the browser test holds every screen to a
+  quarter of the deployment's rate; over it, a screen says the server's "wait a moment" where the read would be.
 - **Memory.** The inspector's container has `mem_limit: 384m` (`infra/compose.yml`; raised from 256m after a peak of
   228 MiB under 400 distinct questions, review of 2026-10-29), and `make budget-check` guards the budget. The reads add
   an answer cache of the same bounded size and no process per request. The plan's figure of 256 MiB is out of date:
@@ -160,18 +164,21 @@ The page hides a control; it does not decide what is allowed. A request the page
 ## The deployment
 
 - `infra/caddy/evals.caddy` routes `/workbench`, `/workbench/*` and `/api/v1/*` to the inspector (one named matcher,
-  `@workbench`), beside `/catalog/api/*` (which it answers as `/api/`), and refuses a request body over 1 KB there.
+  `@workbench`), beside `/catalog/api/*` (which it answers as `/api/`, so `/catalog/api/v1/*` reaches the viewer's
+  reads too), and refuses a request body over 1 KB on both.
 - `infra/compose.yml` keeps `--public evals.humancopilot.eu`, `--rate 60`, `--publish outputs`, and adds
   `--catalog-at /catalog/`. No token.
 - The site's home page (section 06) links to the Workbench; the Workbench's own catalog links go to `/catalog/`.
 
 **Built in 0.8.1** (where the build says more than the design):
 
-- **How the page knows it is a viewer:** every `/api/v1` answer of a public server carries `X-EVH-Viewer: 1`, and
+- **How the page knows it is a viewer:** every `/api/v1` answer of a public server, a refusal before any route
+  (foreign Host, `HEAD`, `PUT`, `DELETE`) among them, carries `X-EVH-Viewer: 1`, and
   `X-EVH-Catalog`, the path `--catalog-at` names (`/` when not given), for the page's links to the catalog. No
   request of its own, no setting. The header is a courtesy: the refusals are the server's.
 - **What a refusal says:** a write, a job, `POST /estimate`, `/jobs*` and `/session` answer 403 with `kind:
-  not-public`; a dropped read 404; a `public_hidden` input 400. `HEAD` answers 404 on a public server.
+  not-public`; a dropped read 404; a `public_hidden` input 400. `HEAD`, `PUT` and `DELETE` answer 404 on a public
+  server, as they do on every server: none has such a route.
 - **The reads** run as public calls (`_visibility.public_call`), two at a time, their answers kept in the server's
   bounded cache, and count against the rate limit.
 - **The page** shows the one-line notice, leaves Jobs and Settings out of its menu, and removes every acting control

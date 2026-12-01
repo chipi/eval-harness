@@ -12,7 +12,10 @@ A project with a goal, a round, two arms and a dataset marked `text: hidden`, ev
 - every other route is refused before anything runs: each job and edit operation (by its own route), the jobs' routes,
   POST /estimate, /session, each read a public server leaves out, and each input a public read does not take; nothing
   is written, no job started, no process run;
-- the rate limit counts /api/v1; a foreign Host or Origin is refused; the sheet and an item's input still are;
+- the rate limit counts /api/v1; a foreign Host or Origin is refused; the sheet and an item's input still are; every
+  answer under /api/v1, a refusal before any route among them, says it is the viewer's (X-EVH-Viewer);
+- on a dataset that is not hidden, no /api/v1 read carries an output's or a reference's text whatever --publish says, and
+  the item answer has each only when it is published;
 - a local (token) server, and one behind a proxy, are as they were.
 """
 
@@ -29,6 +32,7 @@ from pathlib import Path
 HARNESS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HARNESS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/
+import _runstore  # noqa: E402
 import _serve  # noqa: E402
 import _viewer_fixture as fx  # noqa: E402
 from evaluation_harness import mcp_server, ops  # noqa: E402
@@ -254,9 +258,22 @@ try:
                 st == 403 and kind_of(b) == "not-public",
                 (st, b[:160]),
             )
-        for method in ("PUT", "DELETE"):
-            st, _b, _h = call(port, method, "/api/v1/goals/hg", {}, headers={"X-EVH-Data": "1"})
-            check(f"public {method} /api/v1/goals/hg: refused", st in (403, 404, 405), st)
+        for method in (
+            "PUT",
+            "DELETE",
+        ):  # no server has a PUT or DELETE route: 404, as for any path, viewer or not
+            st, _b, h = call(port, method, "/api/v1/goals/hg", {}, headers={"X-EVH-Data": "1"})
+            check(
+                f"public {method} /api/v1/goals/hg: 404, and it says it is the viewer's",
+                st == 404 and h.get("X-EVH-Viewer") == "1",
+                (st, h),
+            )
+        st, _b, h = call(port, "HEAD", "/api/v1/goals")
+        check(
+            "public HEAD /api/v1/goals: 404, and it says it is the viewer's",
+            st == 404 and h.get("X-EVH-Viewer") == "1",
+            (st, h),
+        )
         st, _b, _h = call(port, "GET", "/api/v1/nothing-here")
         check("public: a path that is no route is 404", st == 404, st)
         check(
@@ -284,8 +301,12 @@ try:
         )
 
         # Host and Origin
-        st, _b, _h = call(port, "GET", "/api/v1/goals", headers={"Host": "evil.example"})
-        check("public: a foreign Host is 403", st == 403, st)
+        st, _b, h = call(port, "GET", "/api/v1/goals", headers={"Host": "evil.example"})
+        check(
+            "public: a foreign Host is 403, and it says it is the viewer's",
+            st == 403 and h.get("X-EVH-Viewer") == "1",
+            (st, h),
+        )
         st, _b, _h = call(port, "GET", "/api/v1/goals", headers={"Origin": "https://evil.example"})
         check("public: a foreign Origin is 403", st == 403, st)
         st, _b, _h = call(port, "GET", "/api/v1/goals", headers={"Origin": f"http://127.0.0.1:{port}"})
@@ -317,6 +338,40 @@ try:
     finally:
         srv.terminate()
         srv.wait(timeout=10)
+
+    # ── a dataset that is not hidden: no read carries an output's or a reference's text; --publish decides the item ──
+    # The deployment's datasets are not hidden and it publishes outputs only (infra/compose.yml). The echo arms' outputs
+    # are an item's first sentence ("<MARK> reported this."), the gold references start "<MARK> gold.".
+    for ds in (fx.DS, f"{fx.DS}_validation", f"{fx.DS}_test"):
+        doc = _runstore.read_json(proj, f"datasets/{ds}.json")
+        doc.pop("text", None)
+        _runstore.write_text(proj, f"datasets/{ds}.json", json.dumps(doc, indent=2) + "\n")
+    item = f"/api/item?arms={urllib.parse.quote(ARM)}&item=t01_login&ref=gold/{fx.DS}"
+    for publish in ((), ("outputs",), ("references",), ("outputs", "references")):
+        srv, port, _lines = fx.serve_public(proj, env, *(("--publish", ",".join(publish)) if publish else ()))
+        said = f"--publish {','.join(publish)}" if publish else "no --publish"
+        try:
+            carried = []
+            for op in served:
+                st, b, _h = call(port, "GET", read_path(op))
+                if f"{fx.MARK} reported" in b or f"{fx.MARK} gold" in b:
+                    carried.append(f"{op.name}: {st}")
+            check(
+                f"not hidden, {said}: no /api/v1 read carries an output's or a reference's text",
+                not carried,
+                carried,
+            )
+            st, b, _h = call(port, "GET", item)
+            check(
+                f"not hidden, {said}: the item answer has the output only with outputs, the reference only with references",
+                st == 200
+                and (f"{fx.MARK} reported" in b) == ("outputs" in publish)
+                and (f"{fx.MARK} gold" in b) == ("references" in publish),
+                (st, b[:300]),
+            )
+        finally:
+            srv.terminate()
+            srv.wait(timeout=10)
 
     # ── behind a proxy: unchanged, the Workbench and the API still refused ─────────────────────────────────────
     srv, port, _lines = _serve.start(proj, env, "--behind-proxy", "evals.example", "--bind", "127.0.0.1")
