@@ -223,6 +223,16 @@ try:
 
     @part
     def run_promote():
+        r = promote("g_guard", "arm_z_v1", "--round", "r1")
+        out = said(r)
+        check(
+            "run-promote --round r1 of an arm out on a limit that is none of r1's arms: still refused, on the goal's limits",
+            r.returncode != 0
+            and "not-allowed" in out
+            and f"limit {LIMIT}.00" in out
+            and "none of round r1's arms" in out,
+            out[-500:],
+        )
         r = promote("g_guard", "arm_z_v1")
         out = said(r)
         check(

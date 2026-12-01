@@ -207,6 +207,7 @@ class GuardRead:
     arm: str
     runs: tuple[str, ...] = ()
     why: str = ""
+    added: frozenset[str] = frozenset()
 
 
 def limited(goal: dict) -> bool:
@@ -241,6 +242,7 @@ def decide(
     cluster_by: str | None = None,
     baseline_kind: str = "promoted",
     guard_reads: Callable[[dict, str], GuardRead] | None = None,
+    added: frozenset[str] | set[str] = frozenset(),
 ) -> dict:
     """The goal's decision over one group of arms (one dataset, scored against one thing).
 
@@ -254,6 +256,9 @@ def decide(
     guard_reads: (axis, arm) -> GuardRead, for an axis that names `dataset` (RFC-042 B4): the arm's scores on that
     dataset. An arm with none there is out of a limited axis, "not measured on the guard"; without it such an axis is not
     read (a view that holds one dataset's rows only).
+    added: the metrics added to the arms' runs after they were measured (`evh metrics-add`, RFC-042 E), beside those a guard
+    read names (GuardRead.added). Descriptive, they decide nothing (RFC-042 E): an axis on one is shown with no limit and
+    breaks no tie, and a quality measure that is one recommends no arm.
 
     Returns {"axes", "rows": {arm: {axis: {"value", "mean", "p50", "p95", "n", "within",
     "tokens"?, "vs_leader"?}}}, "out": {arm: [reason]}, "guards": {arm: [reason]} (`out`, but the axis limits only: what
@@ -264,9 +269,18 @@ def decide(
         for a in axes_of(goal, direction_of)
         if a["role"] != "ignore" and (guard_reads is not None or not a.get("dataset"))
     ]
-    quality = axes[0]
     # What each axis reads of each arm: the arm's own scores, or, for a guard on another dataset, its scores there.
     read = {(a["name"], x): guard_reads(a, x) for a in axes if a.get("dataset") and guard_reads for x in arms}
+    added = set(added).union(*(g.added for g in read.values()))
+    added_first: list[str] = []
+    for k, a in enumerate(axes):
+        if a["measure"] in added and (k == 0 or a["limit"] is not None or a["name"] in tie_break_of(goal)):
+            axes[k] = {**a, "limit": None, "added": True}
+            added_first.append(
+                f"{a['name']} is an added metric ({a['measure']}, evh metrics-add): shown, it decides nothing"
+                + (" and recommends no arm." if k == 0 else ": no limit, no tie-break.")
+            )
+    quality = axes[0]
 
     # How an arm's repeats make one score per item (A4): the mean, or majority / at_least_K for 0/1 scores. Applied to
     # the quality measure where the scores keep their repeats; an arm with one run per item is unchanged.
@@ -384,7 +398,7 @@ def decide(
         for x in arms
         if x not in out and not arms[x].get("flags") and rows[x]["quality"]["value"] is not None
     ]
-    why: list[str] = list(why_first)
+    why: list[str] = added_first + why_first
     if clusters is not None and cluster_by:
         why.insert(
             0,
@@ -607,7 +621,7 @@ def decide(
         if len(pick) == 1:
             break
         tb = next((a for a in axes if a["name"] == name), None)
-        if tb is None:
+        if tb is None or tb.get("added"):
             continue
         if name == "speed" and not one_machine:
             why.append("Speed was not used to break the tie: the arms ran on different machines.")
@@ -633,10 +647,10 @@ def decide(
                 + "."
             )
         pick = keep
-    recommended = pick[0] if len(pick) == 1 else None
+    recommended = pick[0] if len(pick) == 1 and not quality.get("added") else None
     if recommended:
         why.append(f"Recommended: {arms[recommended]['label']}.")
-    else:
+    elif not quality.get("added"):
         why.append("Still undecided after the tie-break: " + ", ".join(arms[x]["label"] for x in pick) + ".")
     return {
         "axes": axes,

@@ -965,6 +965,15 @@ try:
             page.select_option("#cl-what-fake-1b_here", "temperature")
             page.fill("#cl-val-fake-1b_here", "0.5")
             page.click("#cl-go-fake-1b_here")
+            page.wait_for_selector("#cl-out-fake-1b_here [role=alert]", timeout=20000)
+            check(
+                "Clone it with no statement of the change: refused in the page, nothing made (the statement is the author's)",
+                "in one sentence" in page.inner_text("#cl-out-fake-1b_here")
+                and not (proj / "data" / "systems" / "fake-1b_here_t05.yaml").exists(),
+                page.inner_text("#cl-out-fake-1b_here"),
+            )
+            page.fill("#cl-why-fake-1b_here", "a lower temperature, for steadier summaries")
+            page.click("#cl-go-fake-1b_here")
             page.wait_for_selector("td.mono:has-text('fake-1b_here_t05')", timeout=20000)
             clone = yaml.safe_load(
                 (proj / "data" / "systems" / "fake-1b_here_t05.yaml").read_text(encoding="utf-8")
@@ -976,7 +985,8 @@ try:
                 == {k: v for k, v in sysrec["params"].items() if k != "temperature"}
                 and clone.get("model_record") == "fake-1b"
                 and clone.get("deployment") == "here"
-                and clone.get("parent") == {"system": "fake-1b_here", "change": "the temperature set to 0.5"},
+                and clone.get("parent")
+                == {"system": "fake-1b_here", "change": "a lower temperature, for steadier summaries"},
                 clone,
             )
             page.click("[data-clone='fake-1b_here']")
@@ -985,6 +995,7 @@ try:
             page.fill(
                 "#cl-val-fake-1b_here", "Summarise the ticket in one line a support engineer can act on:"
             )
+            page.fill("#cl-why-fake-1b_here", "a one-line prompt, for summaries an engineer can act on")
             page.click("#cl-go-fake-1b_here")
             page.wait_for_selector("td.mono:has-text('fake-1b_here_p2')", timeout=30000)
             p2 = yaml.safe_load(

@@ -652,4 +652,38 @@ check(
     list(_tpi)[:5],
 )
 
+# An added metric (evh metrics-add, RFC-042 E) decides nothing: no limit, no tie-break, no recommendation on it.
+same = [0.5] * 12
+g_added = {
+    "success_criteria": {
+        "primary": {"measure": "q", "direction": "higher"},
+        "axes": {"hits": {"direction": "lower", "limit": 0.1}},
+        "tie_break": ["hits"],
+    }
+}
+pair = {"a": arm("A", same, hits=0.5), "b": arm("B", same, hits=0.0)}
+read = axes.decide(g_added, pair)
+check(
+    "without `added`, the limit rules A out and B is recommended (what an added metric must not do)",
+    "a" in read["out"] and read["recommended"] == "b",
+    read["why"],
+)
+d_added = axes.decide(g_added, pair, added={"hits"})
+check(
+    "an axis on an added metric rules no arm out, breaks no tie, and says so",
+    not d_added["out"]
+    and d_added["recommended"] is None
+    and any(w.startswith("hits is an added metric") for w in d_added["why"])
+    and not any(w.startswith("By hits") for w in d_added["why"]),
+    d_added["why"],
+)
+d_q = axes.decide(GOAL, {"a": arm("A", strong), "b": arm("B", weak)}, added={"q"})
+check(
+    "a quality measure that is an added metric has a leader shown and recommends no arm",
+    d_q["leader"] == "a"
+    and d_q["recommended"] is None
+    and d_q["why"][0].startswith("quality is an added metric"),
+    d_q["why"],
+)
+
 sys.exit(summary())

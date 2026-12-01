@@ -528,6 +528,7 @@ def _group_decision(
         clusters=clusters,
         cluster_by=cluster_by,
         guard_reads=guards.Reads(A),
+        added=guards.added_in(A, arms),
     ) | {"goal": goal, "dataset": ds}
     data = getattr(A, "data_dir", None)
     if not decides_on(g, ds, data):

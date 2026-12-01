@@ -1424,8 +1424,7 @@ lists them).
      [tutorial 2](../../docs/tutorials/2-hosted-llm.md) for the providers and their variables.
      Billed cost is read from the response; the scorer's price table is the fallback. Before
      anything is called (and in `--dry-run`), each judge's line says where its calls go and
-     which key pays and where it comes from (`key_file PATH`, `shell`, `.env`, or `shell; EVAL_JUDGE_ is
-     deprecated`); a missing key or address, or a `key_file` that lacks the key, is
+     which key pays and where it comes from (`key_file PATH`, `shell`, `.env`, or `shell, over .env`); a missing key or address, or a `key_file` that lacks the key, is
      printed as `MISSING:` and the pass stops with nothing sent.
    - **`provider: fake`** judges call nothing and cost nothing. They exist to try a scorer
      end to end and to test one; the gate refuses them whatever the `validation` block says,

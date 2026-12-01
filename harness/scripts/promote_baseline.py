@@ -342,12 +342,19 @@ def body(
         in_round = {"round": args.round, **({"arm": held["system"]} if held else {})}
 
     # The goal's axis limits, as the goal's decision reads them (RFC-042 B1): an arm out on one is not promoted unless
-    # the person says so, and the baseline then records what was overridden beside the promotion's own reason.
-    out_on = guard_reasons(m, str(goal_id), goal_doc, args.round) if goal_doc is not None else []
+    # the person says so, and the baseline then records what was overridden beside the promotion's own reason. A run that
+    # is none of the round's arms has no round evidence: it is read as the goal page reads it, never let through unread.
+    read_in = args.round if in_round.get("arm") else None
+    if args.round and goal_doc is not None and not read_in:
+        print(
+            f"  {m['run_id']} is none of round {args.round}'s arms: its limits are read as the goal page reads them"
+        )
+    out_on = guard_reasons(m, str(goal_id), goal_doc, read_in) if goal_doc is not None else []
     if out_on and not args.override_guard:
         die(
             f"REFUSED — {m['system_id']} is out on goal {goal_id}'s limits"
-            + (f" in round {args.round}" if args.round else "")
+            + (f" in round {read_in}" if read_in else "")
+            + (f" ({m['run_id']} is none of round {args.round}'s arms)" if args.round and not read_in else "")
             + f": {'; '.join(out_on)}.\n"
             "  The goal's decision rules it out; --override-guard promotes it anyway, and the baseline records that.",
             "not-allowed",

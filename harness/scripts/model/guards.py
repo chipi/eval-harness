@@ -23,6 +23,24 @@ def arm_on(arm: str, dataset: str) -> str | None:
     return f"{parts[0]}/{dataset}/{parts[2]}" if len(parts) == 3 else None
 
 
+def added_in(adapter: Any, arms: Any) -> frozenset[str]:
+    """The metrics added to any of the arms' runs (`evh metrics-add`, RFC-042 E): what `axes.decide` takes as `added`, so
+    a limit or a tie-break on one decides nothing. Empty for an adapter that cannot say (a project's own)."""
+    of = getattr(adapter, "added_metrics", None)
+    return frozenset(k for a in arms for k in of(a)) if callable(of) else frozenset()
+
+
+def sheet_reads(adapter: Any, model: dict) -> Any:
+    """A sheet's guard reader (`_sheet.footer`'s `guard_reads`): the sheet's arms are its tokens, each read as the arm its
+    score is read in. None when the sheet's goal has no guard on another dataset."""
+    goal = model.get("_goal")
+    if not goal or not dataset_axes(goal):
+        return None
+    arm_id = {a["token"]: model_runs.arm_of(d, m) for a, (d, m) in zip(model["arms"], model["_runs"])}
+    reads = Reads(adapter)
+    return lambda axis, token: reads(axis, arm_id[token])
+
+
 def dataset_axes(goal: dict) -> list[dict]:
     """The goal's axes that read another dataset."""
     from evaluation_harness import axes  # noqa: PLC0415
@@ -61,7 +79,7 @@ class Reads:
         self._read.setdefault(name, (ds, set()))
         gid = arm_on(arm, ds)
         if gid == arm:
-            return GuardRead(self.own.scores(arm), arm)
+            return GuardRead(self.own.scores(arm), arm, added=added_in(self.own, [arm]))
         # Said alike whatever the live arm has: a closed round's reasons must not show a run made after it closed.
         none = f"no run of it on {ds}" + (
             f" among those {self.round_id} recorded" if self.frozen is not None else ""
@@ -80,7 +98,7 @@ class Reads:
             narrow = getattr(self.adapter, "only_runs", None)
             adapter = narrow({gid: runs}) if callable(narrow) and live is not None else self.adapter
         self._read[name][1].update(runs)
-        return GuardRead(adapter.scores(gid), gid, tuple(sorted(runs)))
+        return GuardRead(adapter.scores(gid), gid, tuple(sorted(runs)), added=added_in(adapter, [gid]))
 
     def record(self) -> list[dict[str, Any]]:
         """`guards: [{axis, dataset, runs}]` as the decision read them, runs sorted: what a round stores when it closes."""

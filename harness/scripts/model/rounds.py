@@ -309,6 +309,7 @@ def _limits(
         cluster_by=cluster_by,
         baseline_kind="round",
         guard_reads=reads,
+        added=model_guards.added_in(A, group),
     )
     return {
         "guards": dec["guards"],
