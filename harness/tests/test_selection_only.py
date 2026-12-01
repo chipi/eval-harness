@@ -634,6 +634,41 @@ try:
             not found,
             found,
         )
+
+    # -- a selection dataset with no runs yet (fleet, 2026-12-01) ----------------------------------------------------
+    # The glance dropped its row but counted only the selection datasets that had runs ("1 dataset(s)" for two rows
+    # gone), and goal-leaderboard kept its empty group. Last, since the goal it adds is one more row on the glance.
+    @part
+    def selection_without_runs():
+        empty = f"{scratch}_test"
+        b.put(
+            "goals/g_empty.yaml",
+            'goal_id: g_empty\nschema_version: "0.1"\ntitle: g empty\nstatement: An invented goal for a fixture.\n'
+            "decision: An invented decision.\nstatus: active\nsuccess_criteria:\n  primary:\n    measure: overlap_f1\n"
+            f"    direction: higher\ndatasets:\n  - {{dataset_id: {EV}, role: primary}}\n"
+            f"  - {{dataset_id: {empty}, role: validation}}\n",
+        )
+        check(
+            "setup: the run-less dataset is selection-only",
+            record(empty).get("use") == "selection",
+            record(empty),
+        )
+        r = result(evh("goal-leaderboard", "g_empty", "--json"))
+        check(
+            "goal-leaderboard: a selection dataset with no runs is left out and named, like one with runs",
+            [d["dataset"] for d in r["datasets"]] == [EV] and r.get("left_out_selection") == [empty],
+            {"datasets": [d["dataset"] for d in r["datasets"]], "left_out": r.get("left_out_selection")},
+        )
+        ov = result(evh("overview-show", "--json"))
+        check(
+            "overview-show: every selection dataset the glance drops is counted, the run-less one too",
+            [x["dataset"] for x in ov["goals"]] == [EV, EV]
+            and sorted(ov.get("left_out_selection") or []) == sorted([DEV, VAL, empty]),
+            {
+                "goals": [(x["goal"], x["dataset"]) for x in ov["goals"]],
+                "left_out": ov.get("left_out_selection"),
+            },
+        )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 

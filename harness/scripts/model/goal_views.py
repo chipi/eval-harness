@@ -604,15 +604,10 @@ def decides_on(g: dict, ds: str, data=None) -> bool:
 
 
 def selection_left_out(A, by_ds: dict, datasets) -> list[str]:
-    """Those of `datasets` that are selection-only and have runs, sorted: what a cross-dataset view leaves out (RFC-042 A)."""
+    """Those of `datasets` that are selection-only, sorted: what a cross-dataset view leaves out (RFC-042 A). One with no
+    runs yet counts too: the glance drops its row all the same, and its count must say so (fleet, 2026-12-01)."""
     data = getattr(A, "data_dir", None)
-    return sorted(
-        {
-            ds
-            for ds in datasets
-            if (by_ds.get(ds) or {}).get("arms") and _datasets_model.selection_only(ds, data)
-        }
-    )
+    return sorted({ds for ds in datasets if ds and _datasets_model.selection_only(ds, data)})
 
 
 def shown_axes(dec: dict) -> list:

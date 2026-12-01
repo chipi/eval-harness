@@ -56,8 +56,9 @@ every reader asks it. A goal's `role` stays a label.
   `decides: false`), so it gives no recommendation and leaves the home glance, and its group is marked "selection".
 - **Cross-dataset views leave its runs out and say so in one line** ("left out: 2 dataset(s) for selection only;
   `--include-selection` shows them"): `goal-leaderboard`, the goal page, the home glance and the catalog's leaderboard
-  index. Where the reader named the dataset (`leaderboard <dataset>`, the dataset's own page, `pair-test`,
-  `family-test`, `comparison-show`, `round-evidence`), its runs are shown, headed "selection only: not evidence".
+  index. A selection dataset with no runs yet is left out and counted the same (fleet, 2026-12-01). Where the reader
+  named the dataset (`leaderboard <dataset>`, the dataset's own page, `pair-test`, `family-test`, `comparison-show`,
+  `round-evidence`), its runs are shown, headed "selection only: not evidence".
 - **Decisions refuse them:** `run-promote` and `round-close --promote` refuse a run on a selection
   dataset (`not-allowed`, naming the dataset and the rule). Studies are unchanged: their trials already run on the
   validation side and confirm on the test side.

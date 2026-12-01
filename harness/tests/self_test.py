@@ -922,6 +922,7 @@ def test_example_scorer_suites_pass() -> None:
             "the Harbor example: its source, its importer on recorded jobs, the adapter through a fake harbor (call once, a hang, resume), a recorded arm equal to the live one",
         ),
         ("test_scores_once.py", "each arm's scores read once per view and per build"),
+        ("test_flag_once.py", "an option that takes one value, given twice, is refused, naming it"),
         ("test_skills.py", "the agent skills: valid, installed, every evh block runs as written"),
         (
             "test_selection_and_json_guards.py",

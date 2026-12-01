@@ -10,7 +10,9 @@ the project's files and no `evaluation_harness` module is imported; every fact n
 
 For every (dataset, arm, metric): the value (the mean), the items behind it and the direction word. For every arm: its
 run ids and their number, the latest run, the reference it is read against, its cost state (unknown, zero or an
-amount). For every dataset: the baseline each goal promoted, and whether its text is shown on a public server. A fact
+amount). For every dataset: the baseline each goal promoted, and whether its text is shown on a public server. Every
+other kind in KINDS (a dataset for selection only, what a goal leaves out, an arm out on its limits, a round's mark,
+added metrics, what served an arm, its scorer, a system's parent) under `facts`, by kind and key. A fact
 that this `evh` cannot give is `{"unavailable": "<why>"}`, never a guess. One JSON document, sorted keys.
 
 `--diff` prints, per fact, old -> new, grouped by what changed; it exits 0 (a difference is the answer, not an error).
@@ -67,6 +69,12 @@ KINDS = {
     "parent": "the system a system was made from, none when it has no parent (key: system)",
     "changed": "the parts that moved between a system's latest run and its parent's on a dataset, as run-compare names them; `not shown` when a side has no run there or the runs cannot be compared (key: dataset, system)",
 }
+#: the kinds the document writes under `datasets` (a dataset, its baselines, its arms and their metrics); every other kind
+#: goes under `facts`, by its key
+IN_DATASETS = {
+    "arms", "value", "n_items", "direction", "runs", "n_runs", "latest", "latest_day", "reference", "cost_state",
+    "baseline_run", "baseline_arm", "public",
+}  # fmt: skip
 #: the reader whose answer the dump keeps for a kind, first to last (the others are only compared)
 PREFERRED = (
     "arm-show",
@@ -854,6 +862,12 @@ def document(c: Collected) -> dict[str, Any]:
             }
             entry["arms"][arm] = a
         doc["datasets"][ds] = entry
+    # every other kind, by its key: a kind only compared across readers and never written is a change --diff cannot see
+    doc["facts"] = {
+        kind: {" | ".join(map(str, key)): leaf(c, kind, key) for key in sorted(keys[kind])}
+        for kind in sorted(set(KINDS) - IN_DATASETS)
+        if keys[kind]
+    }
     doc["disagreements"] = disagreements(c.facts)
     doc["unavailable"] = {r: sorted(set(w))[:5] for r, w in sorted(c.why.items())}
     return doc
@@ -880,6 +894,8 @@ def flat(node: Any, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
 def where_of(path: tuple[str, ...]) -> tuple[str, int]:
     """Where a fact is, in words, and how many arms stand for it: a direction is a dataset's and a metric's, so it is named
     once however many arms record the metric."""
+    if path[0] == "facts":
+        return path[2], 1
     if path[0] != "datasets":
         return "/".join(path[:-1]), 1
     ds, rest, fact = path[1], path[2:-1], path[-1]
@@ -903,7 +919,7 @@ def diff(old: dict[str, Any], new: dict[str, Any]) -> str:
         was, now = a.get(path, "(absent)"), b.get(path, "(absent)")
         if was == now:
             continue
-        fact = path[-1] if path[0] == "datasets" else path[0]
+        fact = path[-1] if path[0] == "datasets" else path[1] if path[0] == "facts" else path[0]
         where, _n = where_of(path)
         key = (where, repr(was), repr(now))
         groups.setdefault(fact, {})[key] = groups.get(fact, {}).get(key, 0) + 1
