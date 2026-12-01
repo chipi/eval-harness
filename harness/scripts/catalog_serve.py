@@ -759,8 +759,9 @@ FRESH_EVERY_S = 0.25
 FRESH_POLL_S = 0.2
 _ENDED = ("succeeded", "failed", "cancelled", "lost")
 #: What the server knows of the data under its pages. `on` only for a server that has pages of its own (not --public:
-#: its pages and data are a deployment's copy, which the deploy rebuilds); `seen` is the data's state last looked at.
-FRESH: dict[str, Any] = {"on": False, "seen": None, "looked": 0.0}
+#: its pages and data are a deployment's copy, which the deploy rebuilds); `seen` is the data's state last looked at,
+#: `day` the day it was (a model's "stale" mark is against today, so a new day is a change).
+FRESH: dict[str, Any] = {"on": False, "seen": None, "looked": 0.0, "day": ""}
 _FRESH_LOCK = threading.Lock()
 #: The catalog's pages, rendered when asked for from one model of the data (RFC-040, catalog_build.Site). `gen` counts
 #: the changes the server has seen; `site` is the newest model and `site_gen` the change it was prepared after, so a
@@ -791,6 +792,11 @@ def data_state(first: bool = False) -> tuple[tuple, int]:
         roots.append(Path(goals))
     got = [_store.fingerprint(r, newest=first) for r in roots]
     return tuple(g[:2] for g in got), max(g[2] for g in got)
+
+
+def _fingerprint() -> tuple:
+    """The data's state, taken before a page's render and after it: the page is kept only if the two agree."""
+    return data_state()[0]
 
 
 def say(line: str, err: bool = False) -> None:
@@ -871,12 +877,9 @@ def site_page(rel: str) -> tuple[Any, str | None]:
         _ASKING["n"] += 1
     try:
         site = current_site()
-        got = site.page(rel)
+        got = site.page(rel, fingerprint=_fingerprint)
     except Exception as exc:
-        why = f"{type(exc).__name__}: {exc}"
-        with _SITE_LOCK:
-            SITE["failed"] = {"at": _common.now(), "why": why}
-        say(f"catalog: {rel} could not be rendered: {why}", err=True)
+        _failed(f"{rel} could not be rendered", exc)
         raise
     finally:
         with _ASKING_CV:
@@ -886,6 +889,14 @@ def site_page(rel: str) -> tuple[Any, str | None]:
         with _SITE_LOCK:
             SITE["failed"] = None
     return site, got
+
+
+def _failed(what: str, exc: Exception) -> None:
+    """A model or a page could not be made: said in the log and on health until a page renders."""
+    why = f"{type(exc).__name__}: {exc}"
+    with _SITE_LOCK:
+        SITE["failed"] = {"at": _common.now(), "why": why}
+    say(f"catalog: {what}: {why}", err=True)
 
 
 def renew(why: str) -> None:
@@ -908,7 +919,7 @@ def _pages_warmer() -> None:
                 _ASKING_CV.wait_for(lambda: _ASKING["n"] == 0)
             with catalog_build._RENDER_LOCK:
                 if _ASKING["n"] == 0:  # looked at under the lock: a request that came meanwhile goes first
-                    site.page(path)
+                    site.page(path, fingerprint=_fingerprint)
                     return
 
     while True:
@@ -924,13 +935,14 @@ def _pages_warmer() -> None:
                     break
                 render_ahead(site, path)
         except Exception as exc:  # noqa: BLE001 -- said; a request renders what it asks for and says the same
-            say(f"catalog: the pages could not be rendered ahead: {type(exc).__name__}: {exc}", err=True)
+            _failed("the pages could not be rendered ahead", exc)
 
 
 def fresh_check(force: bool = False, why: str = "") -> bool:
-    """Look at the data's state and, when it is not the one last seen, refresh what the server read and render the pages
-    from it. Called before every request, at most every FRESH_EVERY_S; `force`: now, whatever the last look. True when
-    the data had changed."""
+    """Look at the data's state and, when it is not the one last seen or the day is a new one, refresh what the server
+    read and render the pages from it. Called before every request, at most every FRESH_EVERY_S; `force`: now, whatever
+    the last look. True when the data had changed. What was seen is kept only once the refresh is done: a refresh that
+    fails is tried again on the next look."""
     if not FRESH["on"] or not _FRESH_LOCK.acquire(blocking=force):
         return False
     try:
@@ -939,11 +951,12 @@ def fresh_check(force: bool = False, why: str = "") -> bool:
             return False
         FRESH["looked"] = now
         state, _newest = data_state()
-        if state == FRESH["seen"]:
+        day = _common.today().isoformat()
+        if state == FRESH["seen"] and day == FRESH["day"]:
             return False
-        FRESH["seen"] = state
         refresh()
-        renew(why or "the data changed")
+        renew(why or ("the data changed" if state != FRESH["seen"] else "a new day"))
+        FRESH["seen"], FRESH["day"] = state, day
         return True
     finally:
         _FRESH_LOCK.release()
@@ -955,9 +968,10 @@ def data_changed(why: str) -> None:
     if not FRESH["on"]:
         return
     with _FRESH_LOCK:
-        FRESH["seen"] = data_state()[0]  # after the write: a later change differs from it
+        state = data_state()[0]  # after the write: a later change differs from it
         refresh()
         renew(why)
+        FRESH["seen"] = state
 
 
 def watch_write_job(job: dict) -> None:
@@ -992,7 +1006,7 @@ def _look() -> None:
 def start_fresh() -> None:
     """Begin keeping the pages current (a server with pages of its own, RFC-040): they are rendered when asked for from
     the data as it is, so nothing waits for a build, not even the first. The slowest are rendered ahead."""
-    FRESH.update(on=True, looked=time.monotonic())
+    FRESH.update(on=True, looked=time.monotonic(), day=_common.today().isoformat())
     FRESH["seen"] = data_state(first=True)[0]
     threading.Thread(target=_pages_warmer, daemon=True).start()
     _WARM.set()
@@ -1124,7 +1138,8 @@ class Handler(SimpleHTTPRequestHandler):
                 body = json.dumps({"error": "a migration holds the project; try again when it ends"}).encode()
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                if self.command != "HEAD":
+                    self.wfile.write(body)
                 return
             _look()
             serve()
@@ -1616,7 +1631,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
 
     def do_HEAD(self):
-        """Handle HEAD requests with access checks. A public server has no file to serve (its pages are nginx's)."""
+        """Handle HEAD requests with access checks, observed and looked at the data before as a GET. A public server has
+        no file to serve (its pages are nginx's)."""
+        self._observed(self._head)
+
+    def _head(self) -> None:
         if LIMITS["hosts"]:
             self.send_error(404)
         elif not self._refuse() and not self._from_site(urlparse(self.path).path, head=True):
@@ -1796,7 +1815,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store" if code >= 400 or not cache else "public, max-age=300")
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def log_message(self, fmt, *args):
         """Log API requests only; suppress static file serving noise. A token in a request line (the session route's

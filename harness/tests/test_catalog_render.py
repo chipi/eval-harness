@@ -212,6 +212,47 @@ try:
         not wrong and not errors and not any(t.is_alive() for t in threads),
         (sorted(set(wrong))[:5], errors[:3]),
     )
+
+    # ── the pages kept are bounded in bytes ─────────────────────────────────────────────────────────────────────────
+    group_bytes: dict[str, int] = {}
+    for p, g in pages.items():
+        group_bytes[g] = group_bytes.get(g, 0) + len(exported[p].encode("utf-8"))
+    cap = 2 * max(group_bytes.values())
+    check(
+        "setup: the site is larger than the bound, so the bound is reached",
+        sum(group_bytes.values()) > cap,
+        (sum(group_bytes.values()), cap),
+    )
+    bounded = cb.prepare(load_catalog_adapter(None), built=BUILT)
+    bounded.pages_bytes = cap
+    over, differ = [], []
+    for p in sorted(pages) * 2:
+        if bounded.page(p) != exported[p]:
+            differ.append(p)
+        kept = sum(len(t.encode("utf-8")) for t in bounded._pages.values())
+        if kept > cap:
+            over.append((p, kept))
+    check(
+        f"the pages kept never pass the bound ({cap} bytes), and a page let go is rendered again, the same",
+        not over and not differ,
+        (over[:3], differ[:3]),
+    )
+
+    # ── a page rendered while the data changed is served once, not kept ─────────────────────────────────────────────
+    moving = cb.prepare(load_catalog_adapter(None), built=BUILT)
+    ticks = iter(range(10**6))
+    goal = cb.goal_page(GOAL)
+    got = moving.page(goal, fingerprint=lambda: next(ticks))
+    check(
+        "the data changed during the render: the page is answered, and not kept",
+        got == exported[goal] and goal not in moving._pages and pages[goal] not in moving._rendered,
+        sorted(moving._pages)[:5],
+    )
+    got = moving.page(goal, fingerprint=lambda: "still")
+    check(
+        "the data still during the render: the page is kept",
+        got == exported[goal] and moving._pages.get(goal) == got,
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

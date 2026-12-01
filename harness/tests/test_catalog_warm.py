@@ -33,7 +33,7 @@ class Site:
         self.starts: list[float] = []
         self.started = threading.Event()
 
-    def page(self, path: str) -> str:
+    def page(self, path: str, fingerprint=None) -> str:
         with cb._RENDER_LOCK:
             if path.startswith("a/"):
                 return "arm"

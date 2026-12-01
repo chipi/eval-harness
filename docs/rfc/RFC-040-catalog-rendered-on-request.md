@@ -11,7 +11,8 @@
 
 Paths are relative to `harness/scripts` unless they start with `harness/`, `docs/`, `infra/` or `research/`. Read
 2026-11-23 in the 0.8.1 worktree. An advisor review (Fable 5.1, 2026-11-23) checked the idea against the code before this
-was written; its findings are folded in and cited by file and line.
+was written; its findings are folded in and cited by file and line. The line numbers are the code of that day, not
+of today's: find a function by its name.
 
 ## Abstract
 
@@ -182,7 +183,7 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
 - `catalog_build.Site` (`prepare(A, built=…)`): the model (`collect`, the versions links, `arm_rows`, the metric index,
   the recorded arms, the scorer pages), `owner(path)` (a group from the path alone: the top-level names in `_TOP`, the
   goal, arm and metric pages from the model, a dataset's `~items-k` pages and the redirects by their folder),
-  `render(group)`, `page(path)` (rendered with its group the first time, then kept), `export(out)`, `addresses`.
+  `render(group)`, `page(path)` (rendered with its group when not kept, then kept), `export(out)`, `addresses`.
   `build()` is `prepare` and `export`; its output is unchanged (below).
 - What a render reads that was a module global is the Site's, per thread: the footer's time (`built`), the recorded
   arms, the scorer pages, the pages so far (`_RENDER`). The module's globals stay for a project's builder that calls
@@ -224,17 +225,41 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
 | a goal page | | 0.25-0.84 s (0.45-1.26 s before the records memo and the collision check; 0.53-1.93 s without the decisions memo); rendered ahead after a change |
 | goals page, an arm page, datasets page | | 0.02 s, under 0.01 s, 0.02 s |
 
-**Tests.** `test_catalog_render.py` (tests 1, 2 and 4 in a tutorial project, both stores, 13 checks),
+**Tests.** `test_catalog_render.py` (tests 1, 2 and 4 in a tutorial project, both stores, 20 checks, the bound and
+the fingerprint among them), `test_catalog_served.py` (tests 2 and 4 over HTTP against a real `evh catalog-serve`:
+every page is the export's, the p-value cache off and on; six readers across four edits each get one state, whole),
 `test_catalog_render_real.py` (this repository: all 1,906 pages rendered on their own in a shuffled order equal the
-export, each one's group the one its path names, each model record read once), `test_catalog_fresh.py` rewritten for test 3 (39 checks, both
+export, each one's group the one its path names, each model record read once), `test_catalog_fresh.py` rewritten for test 3 (47 checks, both
 stores: a write on the next page, no `catalog` job in any of it, many reads during writes each one whole page of one
 state, a burst of requests after a change preparing one model, a failed render answering 500 and recovering, a page
-gone under new data answering 404, HEAD, the address without its slash, `--brand` on a served page),
+gone under new data answering 404, HEAD, the address without its slash, `--brand` on a served page, a HEAD noticing a
+change, a failed look tried again, a new day, rendering ahead that fails said on health),
 `test_stats_threads.py` (two threads collecting tests at once each get their own p), `test_catalog_warm.py` (under
 load, no page rendered ahead starts while a request waits; every page still rendered ahead).
 
 A review's finding that `goal_views._KEPT` could be dropped by one thread while another read it does not hold: it is
 `threading.local()`, so each thread has its own, and renders take `_RENDER_LOCK`.
+
+## Found in review (0.9.0)
+
+An advisor review (Fable 5.1, 2026-12-01) of the code against this RFC found seven gaps. Each has a check that failed
+before its fix.
+
+1. **The pages kept were not bounded.** A Site kept every page it rendered: on this repository, the whole site. Now it
+   keeps at most `Site.PAGES_BYTES` (64 MB) and lets go of the groups asked for longest ago; a page let go is rendered
+   again when asked for, the same bytes. The group just rendered is kept even when it alone is past the bound.
+2. **The fingerprint before and after a render was not taken.** A page rendered across a write was kept and served
+   until the next look. Now `Site.page(path, fingerprint=…)` takes the data's state before the render and after it, and
+   keeps the pages only if the two agree; catalog-serve passes it for requests and for rendering ahead.
+3. **A new day prepared a new model but was not a change.** Nothing was rendered ahead, and the adapter's caches were
+   not refreshed. Now the look before a request counts a new day as a change (`fresh_check`: "a new day" in the log).
+4. **HEAD skipped the look and the migration check.** It now goes through the same path as GET (`_observed`), and an
+   answer to HEAD carries no body.
+5. **A look whose refresh failed was never tried again.** `fresh_check` and `data_changed` marked the state seen before
+   the refresh; now after it, so the next look sees the change again.
+6. **Rendering ahead that failed was said in the log only.** It now sets `failed` on health, as a request's failure
+   does, until a page renders.
+7. **This RFC's counts and names.** The tests above name `test_catalog_served.py` and give today's counts.
 
 ## Not covered
 
