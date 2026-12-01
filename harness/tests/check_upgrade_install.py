@@ -150,7 +150,7 @@ def make_project(proj: Path, store: str, evh: Path, env: dict) -> list:
 def read_commands(
     proj: Path, evh: Path, env: dict, version: str, fmt: int, run_ids: list, label: str
 ) -> None:
-    """The six reads UPGRADING ends on: exit 0, the version, the data format, the old runs."""
+    """The reads UPGRADING says to run after every upgrade: exit 0, the version, the data format, the old runs."""
     code, out = sh([evh, "--version"], proj, env)
     ok(code == 0 and out.strip() == version, f"{label}: evh --version is {version}", out)
     code, out = sh([evh, "migrate", "--check"], proj, env)

@@ -208,7 +208,7 @@ The owner's:
 4. **The real Workbench**, all of W1 to W8, is built on RFC-032's API (RFC-032, "RFC-026, ADR-0027 and the
    Workbench").
 - **D1** `validate` stays a read; the page says "checking…" while it runs.
-- **D2** A round's arms are run by `sweep` (its systems, the goal, the round); there is no `round-run` operation.
+- **D2** A round's arms are run by `sweep` (its systems, the goal, the round); a round has no run operation of its own.
 - **D3** A retire is a recorded decision with its reason, not undone.
 - **D4** No "approve as vetted": vetted is computed, and the Workbench shows the rule.
 - **D5** The round's question is stored as `hypothesis`; the page says "question".

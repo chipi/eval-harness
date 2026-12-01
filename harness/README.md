@@ -52,7 +52,7 @@ the whole loop on bundled data, no API key, no network).
 The package is code and schemas; your data stays in your project (`EVAL_HOME`, default the
 nearest directory up from where you run with a `data/` folder; `EVAL_DATA_DIR`, default `data`). Already have runs scored by your own
 code? `evh import-run` brings their per-item scores in, so the significance tests
-can read them without re-running anything. Moving from a copied `harness/`:
+can read them without re-running anything. Pinning and upgrading:
 [docs/UPGRADING.md](docs/UPGRADING.md).
 
 ## Why evaluation usually fails
@@ -329,7 +329,7 @@ reads runs looks at. Use it whenever you are validating a change rather than mea
 | **[RUNBOOK.md](docs/RUNBOOK.md)** | every command and flag, step by step, with the reasoning; environment variables and exit codes |
 | **[RELEASING.md](docs/RELEASING.md)** | pinning a release in your project, and cutting one: version, changelog, tag, GitHub Release |
 | **[SCENARIO.md](docs/SCENARIO.md)** | the newcomer scenario, a smoke test run when the newcomer's path changes: two evals, real models, one CPU model, under $1 |
-| **[UPGRADING.md](docs/UPGRADING.md)** | from one release to the next (what can move a number), and for a copy of the harness taken before October 2026 |
+| **[UPGRADING.md](docs/UPGRADING.md)** | what the current release moves, and how to pin and upgrade |
 | **[CONCEPTS.md](docs/CONCEPTS.md)** | why each refusal exists, and the failure it prevents |
 
 ---

@@ -152,7 +152,7 @@ def body(**inputs: Any) -> int:
             "min_age_days" in r and matches({k: v for k, v in r.items() if k != "min_age_days"}, out, age)
             for r in rules
         ):
-            counts["not_mature"] += 1  # a rule fits it but for its age: label-coverage names the date
+            counts["not_mature"] += 1  # a rule fits it but for its age: label-coverage-show names the date
         elif rule is None:
             counts["unmatched"] += 1
         elif rule.get("skip"):

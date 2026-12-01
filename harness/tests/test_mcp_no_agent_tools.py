@@ -80,8 +80,6 @@ check(
     f"{local}/{public}",
 )
 check("the guide documents --no-agent-tools", "--no-agent-tools" in guide)
-upgrade = (ROOT / "harness/docs/UPGRADING.md").read_text(encoding="utf-8")
-check("UPGRADING 0.8.2 names the flag", "--no-agent-tools" in upgrade.split("## From 0.8.0 to 0.8.1")[0])
 
 READ = {op.name for op in _ops.of_kind("read")}
 TEXT = {op.name for op in _ops.of_kind("read") if op.public_dropped}

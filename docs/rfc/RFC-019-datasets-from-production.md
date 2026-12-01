@@ -3,7 +3,7 @@
 - **Status**: Built for 0.6.0 (2026-10-31). Drafted third 2026-10-30: brought in line with the engineering plan after
   three independent reviews; accepted when the build lands. ADR-0020 (second references are silver) is the
   owner's call.
-- **Replaced in part**: references from outcomes (`reference-from-outcomes`, and second references as silver) by
+- **Replaced in part**: references from outcomes (and second references as silver) by
   [RFC-023](RFC-023-labels-and-references.md): labels from a capture's outcomes are a `rule` label set, and
   a reference set is labels you promote.
 - **Authors**: Marko Dragoljevic
@@ -125,7 +125,7 @@ any public surface.
 ### 5. Reference sets from outcomes
 
 - **The command** (removed in 0.6.0 by RFC-023: `evh label-from-capture` reads the same rules into a `rule` label
-  set): `reference-from-outcomes --dataset-id D --capture C --map outcomes.yaml [--name NAME]`.
+  set): `evh label-from-capture --dataset-id D --capture C --map rules.yaml --set S`, then `evh reference-promote`.
 - **The mapping** is an ordered list of rules over the **flat outcome fields** the project's importer computes.
   Each rule has `when`, `unless`, `exists`, `absent`, `range` (signed), `min_age_days`, and a `label` or `skip`.
   The first match wins; no match leaves the item unlabelled. A real mapping's time arithmetic and list logic are
@@ -248,7 +248,7 @@ What the build changed or added beyond the third draft, each in the code and its
   `since` that the earlier capture never saw, listed in `capture.json` as `late`. The triage importer now keeps to
   `since`/`until` and leaves the fleet's test signals out unless the query says `"test_signals": true`.
 - **Newer outcomes are a fresh capture, not a new mechanism.** A continued capture skips the records it holds, so
-  their outcomes stay as captured. `reference-from-outcomes --capture` already reads any capture by item id: a
+  their outcomes stay as captured. `label-from-capture --capture` already reads any capture by item id: a
   fresh capture of the same query gives the same items today's outcomes, under a new reference name. On the
   fleet, three days after v1, it labelled 7 more of 233 decisions and changed none.
 - **Sampling moved from the dataset to the capture** (owner, 2026-11-01): `dataset-from-capture --sample N

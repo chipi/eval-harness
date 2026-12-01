@@ -79,7 +79,7 @@ the new check names the missing source). A release copies the source of every de
 
 ### Migration
 
-`run-migrate` (idempotent, `--dry-run`; before the release it became the runs step of `evh migrate`): for each run directory, `outputs/*.txt` into `outputs.jsonl` in dataset
+The runs step of `evh migrate` (idempotent, `--dry-run`): for each run directory, `outputs/*.txt` into `outputs.jsonl` in dataset
 order, each line's sha256 checked against the file it came from; a derived run whose outputs are byte copies of its
 source's loses them (refused, naming the items, when any differs: then the derived run keeps its own file); the
 checkpoint `outputs/_rows.jsonl` deleted when `predictions.jsonl` has the same rows. Before and after, for every run:
@@ -135,7 +135,7 @@ the fleet's), not this repository's. Not planned for any release; the reader's i
   that kept different outputs) was read in the source's place when the source was gone (found by the migration test).
   A record without it is found by name, a measured run first. The migration wrote `from_dir` for the 431 committed
   derived runs that read their source's outputs.
-- `run-migrate` on this repository: 736 run directories, 305 with an outputs file, 431 derived reading their
+- The runs step on this repository: 736 run directories, 305 with an outputs file, 431 derived reading their
   source's (54 derived runs keep their own: their source is not committed); 94,796 files became 305. Checked
   independently against a checkout of the commit before: 736 runs, 94,795 outputs, texts and V5 signatures, 0
   different.
