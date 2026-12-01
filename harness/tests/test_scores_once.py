@@ -137,4 +137,24 @@ check(
     dict(list(twice.items())[:5]),
 )
 
+# A held adapter (catalog-serve): a round's narrowed view keeps its arms' scores in the view cache, under its budget, as
+# the adapter does; a view that kept them in a dict of its own held them, unweighed, until the data next changed.
+from evaluation_harness.model import runs as model_runs  # noqa: E402
+from evaluation_harness.model import view_cache  # noqa: E402
+
+served = scores_once(Counting(), held=True)
+many = next((a for a in served.arms() if len(served._dirs(a)) > 1), None)
+if many is None:
+    check("setup: an arm of this repository's data with more than one run", False, "")
+else:
+    view_cache.clear()
+    view = served.only_runs({many: {model_runs.run_of(served._dirs(many)[0]).name}})
+    before = view_cache.weight()
+    view.scores(many)
+    check(
+        "a held adapter's narrowed view keeps what it reads in the view cache, weighed against its budget",
+        view is not served and view_cache.weight() > before,
+        (before, view_cache.weight()),
+    )
+
 sys.exit(summary())

@@ -231,6 +231,33 @@ try:
             f"arm_n_v1 is out: detail not measured on the guard {GD}" in page,
             page[:600],
         )
+        sheet = evh("sheet-show", EV, "--runs", f"runs/{EV}/arm_n_v1,runs/{EV}/arm_x_v1", "--json")
+        check(
+            "the sheet's footer reads the guard on the other dataset as the goal page does: arm_n is out on it",
+            sheet.returncode == 0 and f"out: detail not measured on the guard {GD}" in sheet.stdout,
+            said(sheet)[-600:],
+        )
+        csv_path = proj / "guard_sheet.csv"
+        export = evh(
+            "sheet-export", "--dataset-id", EV, "--runs", "arm_n_v1,arm_x_v1", "--csv", str(csv_path)
+        )
+        verdict = (
+            next(
+                (
+                    ln
+                    for ln in csv_path.read_text(encoding="utf-8-sig").splitlines()
+                    if ln.startswith("#verdict")
+                ),
+                "",
+            )
+            if csv_path.is_file()
+            else ""
+        )
+        check(
+            "the exported sheet's verdict line says the same: arm_n is out on the guard",
+            export.returncode == 0 and f"not measured on the guard {GD}" in verdict,
+            verdict or said(export)[-400:],
+        )
 
     @part
     def open_round_reads_the_live_arm():

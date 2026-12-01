@@ -88,6 +88,7 @@ from evaluation_harness._common import (  # noqa: E402
 )
 from evaluation_harness.catalog_adapter import Adapter, load_catalog_adapter, scores_once  # noqa: E402
 from evaluation_harness.model import compare as _compare  # noqa: E402
+from evaluation_harness.model import guards as model_guards  # noqa: E402
 from evaluation_harness.model import view_cache  # noqa: E402
 from evaluation_harness.model.compare import (  # noqa: E402, F401 -- compare and goal_clusters_on stay importable here
     STATES,
@@ -292,7 +293,12 @@ def sheet_csv(query: str) -> tuple[int, bytes, str]:
     except SystemExit as exc:
         return 400, _error(exc)["error"].encode(), "text/plain; charset=utf-8"
     head, body = _sheet.csv_sheet(
-        model, shown, scores_only=bool(params.get("scores_only", [""])[0]), fill=fill, choices=choices
+        model,
+        shown,
+        scores_only=bool(params.get("scores_only", [""])[0]),
+        fill=fill,
+        choices=choices,
+        guard_reads=model_guards.sheet_reads(A, model),
     )
     return 200, write_csv(head, body).encode("utf-8"), "text/csv; charset=utf-8"
 
@@ -364,7 +370,7 @@ def sheet(params: dict) -> dict:
         "ref_cols": model["ref_cols"],
         "winner_cols": [{"key": w["key"], "header": w["header"]} for w in model["winner_cols"]],
         "rows": out_rows,
-        "footer": _sheet.footer(model, shown),
+        "footer": _sheet.footer(model, shown, model_guards.sheet_reads(A, model)),
         "total": len(found),
         "counts": _sheet.counts(found),
         "sets": [c["key"] for c in model["label_cols"]],
@@ -398,7 +404,9 @@ _HITS: defaultdict[str, list] = defaultdict(list)
 
 def cache_clear() -> None:
     """Forget every answer, and the scores and arms they were made from: when the data changed (`refresh`), after a
-    rebuild (the arms are the catalog's) and after a migration, so an answer never outlives what it was made from."""
+    rebuild (the arms are the catalog's) and after a migration, so an answer never outlives what it was made from.
+    Call it AFTER the data moved, never before: an answer begun between the count moving and the data moving would be kept
+    under the new count with the old data."""
     _compare.forget()
     view_cache.clear()
     # Last, and counted: an answer that began before this finds the count moved and is not kept (`_keep`), and one that

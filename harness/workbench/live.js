@@ -259,7 +259,7 @@
     const sysl = ms.models.length ? null : load("systems", "/systems");
     const sent = sysl && !sysl.error ? [...new Set(sysl.systems.map((x) => x.model).filter(Boolean))] : [];
     const none = `<div class="note"><p><b>No model records yet.</b> A model record says what a model is (its kind, its weights, its licence) and where it runs (each deployment, with its probes and checks); every goal can use it.</p>
-      <p>${sent.length ? `This project's systems send ${sent.map((x) => `<span class="mono">${esc(x)}</span>`).join(", ")}, which no record describes: they run without one.` : "A system can run without one."} Bring a model in to onboard it, and to keep the check on three items on its deployment.</p></div>`;
+      ${sysl === undefined ? loading("the models the systems send") : `<p>${sent.length ? `This project's systems send ${sent.map((x) => `<span class="mono">${esc(x)}</span>`).join(", ")}, which no record describes: they run without one.` : "A system can run without one."} Bring a model in to onboard it, and to keep the check on three items on its deployment.</p>`}</div>`;
     const rows = ms.models.map((m) => `<tr><td><a href="#model/${enc(m.model)}"><b>${esc(m.name || m.model)}</b></a>${m.name && m.name !== m.model ? `<div class="mono muted">${esc(m.model)}</div>` : ""}</td>
       <td>${esc(m.kind || "")}</td><td>${esc(m.weights || "")}</td><td class="num">${m.deployments}</td><td>${stateTag(m.state)}</td></tr>`).join("");
     return `<div class="screen wide">${head}
@@ -825,12 +825,16 @@
         <label class="name" for="cl-id-${esc(src)}">new id</label><input type="text" id="cl-id-${esc(src)}" value="${esc(src)}_2" autocapitalize="off" spellcheck="false">
         <select id="cl-what-${esc(src)}" aria-label="what changes"><option value="prompt">the prompt</option><option value="temperature">the temperature</option><option value="max_tokens">the most tokens</option><option value="model">the model it sends</option></select>
         <input type="text" id="cl-val-${esc(src)}" placeholder="its new value" aria-label="the new value" style="min-width:14rem">
+        <input type="text" id="cl-why-${esc(src)}" placeholder="the change, in one sentence" aria-label="the change, in one sentence" style="min-width:18rem">
         <button class="btn primary" type="button" id="cl-go-${esc(src)}" data-send>Make the clone</button>${mark}</div>
         <p class="hint">${qh("systems.parent")} The clone is recorded as made from ${esc(src)}: what changed is read from the two systems' runs, and the lineage of a chain of clones shows what each bought.</p><div id="cl-out-${esc(src)}" data-out></div>`;
       holds(`clone-${src}`, () => `Make system ${v(`cl-id-${src}`) || "…"}`);
       document.getElementById(`cl-go-${src}`).addEventListener("click", async (ev) => {
         const out = document.getElementById(`cl-out-${src}`), by = byOf("sm-by") || (who() ? `person:${who()}` : null);
         if (!by) { out.innerHTML = '<p class="note" role="alert">Say who you are above: a change names who made it.</p>'; return; }
+        // the statement is the author's (RFC-042 D): the lineage labels the step by it
+        const change = (v(`cl-why-${src}`) || "").trim();
+        if (!change) { out.innerHTML = '<p class="note" role="alert">Say what the change is, in one sentence: the lineage labels the step by it.</p>'; return; }
         const what = v(`cl-what-${src}`), raw = v(`cl-val-${src}`);
         ev.target.disabled = true;
         try {
@@ -846,7 +850,6 @@
             rest.prompts = { [pr.name]: { version: ver.id } };
             forget(`prompt:${pr.name}`);
           } else params[what] = ["temperature", "max_tokens"].includes(what) ? Number(raw) : raw;
-          const change = what === "prompt" ? "the prompt, changed" : `the ${what.replace("_", " ")} set to ${raw}`;
           await send("POST", `/systems/${enc(v(`cl-id-${src}`))}`, { set: { ...rest, params, parent: { system: src, change } }, by });
           sent(`clone-${src}`); forget("systems"); WB.render(true);
         } catch (e) { out.innerHTML = refusal(e); ev.target.disabled = false; }

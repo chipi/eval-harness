@@ -604,10 +604,16 @@ def counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 # ── the footer ───────────────────────────────────────────────────────────────────────────────────
 
 
-def _verdicts(model: dict[str, Any], sub: dict[str, dict[str, float]]) -> tuple[dict[str, str], str]:
+def _verdicts(
+    model: dict[str, Any],
+    sub: dict[str, dict[str, float]],
+    guard_reads: Callable[[dict, str], Any] | None = None,
+) -> tuple[dict[str, str], str]:
     """({arm: verdict}, how it was decided). With a goal naming the dataset: axes.decide over the rows shown, on the
     chosen metric (leader, contender, out and why, else the paired test against the leader). Without: the paired
-    test of every arm against the one with the best mean."""
+    test of every arm against the one with the best mean. `guard_reads` (model/guards.sheet_reads, by arm token): a
+    guard on another dataset, read as the goal page reads it; without one such a guard is not read, and `how` says so.
+    The reader comes from the caller: this module is part of the code hash, and the adapter that reads a guard is not."""
     from evaluation_harness import axes, stats  # noqa: PLC0415
 
     toks = [t for t, s in sub.items() if s]
@@ -652,6 +658,8 @@ def _verdicts(model: dict[str, Any], sub: dict[str, dict[str, float]]) -> tuple[
             lambda m: "lower" if lower_is_better_on(model["_runs"], m) else None,
             clusters=_common.item_clusters(model["dataset_id"], field) if field else None,
             cluster_by=field,
+            guard_reads=guard_reads,
+            added={k for _d, m in model["_runs"] for k in (m.get("added_metrics") or {})},
         )
         if dec["leader"] is not None:
             out = {}
@@ -668,7 +676,16 @@ def _verdicts(model: dict[str, Any], sub: dict[str, dict[str, float]]) -> tuple[
                     out[t] = "contender"
                 else:
                     out[t] = f"not a contender: {test}" if test else "not a contender"
-            return {**out, **unscored}, f"the goal {model['goal']}'s decision"
+            unread = (
+                [a["name"] for a in axes.axes_of(goal) if a.get("dataset") and a["role"] != "ignore"]
+                if guard_reads is None
+                else []
+            )
+            return {**out, **unscored}, f"the goal {model['goal']}'s decision" + (
+                f" (its guard {', '.join(unread)} on another dataset is not read here: the goal page reads it)"
+                if unread
+                else ""
+            )
     means = {t: statistics.fmean(sub[t].values()) for t in toks}
     leader = _best(means, lower)[0]
     cmp = stats.compare({t: sub[t] for t in toks}, leader, higher_is_better=not lower)
@@ -679,7 +696,9 @@ def _verdicts(model: dict[str, Any], sub: dict[str, dict[str, float]]) -> tuple[
     return {**out, **unscored}, "the paired test against the leader"
 
 
-def footer(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+def footer(
+    model: dict[str, Any], rows: list[dict[str, Any]], guard_reads: Callable[[dict, str], Any] | None = None
+) -> dict[str, Any]:
     """Per arm, over the rows given: {metric, mean {arm}, n {arm}, win_rate {winner column: {arm}}, verdict {arm},
     decided}. A win rate is the share of the rows with a winner that the arm wins, a shared win split; on a pick or
     pairwise verdict, the arm's share of what the judge gave over the rows it judged (its judge_won, the judging
@@ -705,7 +724,7 @@ def footer(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
         for t in toks:
             mine = [x for x, scored in won if t in scored]
             rates[w["key"]][t] = sum(1 / len(x) for x in mine if t in x) / len(mine) if mine else None
-    verdict, decided = _verdicts(model, sub) if ref and toks else (dict.fromkeys(toks, ""), "")
+    verdict, decided = _verdicts(model, sub, guard_reads) if ref and toks else (dict.fromkeys(toks, ""), "")
     return {
         "metric": ref,
         "mean": {t: (statistics.fmean(s.values()) if s else None) for t, s in sub.items()},
@@ -814,14 +833,16 @@ def csv_sheet(
     scores_only: bool = False,
     fill: str | None = None,
     choices: list[str] | None = None,
+    guard_reads: Callable[[dict, str], Any] | None = None,
 ) -> tuple[list[str], list[list[Any]]]:
     """The CSV of the sheet (header, rows): the flat form with a column per field, and after the rows the footer
     (each line an `item_id` starting `#`, which sheet-import leaves out). `fill="label"` adds the empty columns a
-    person labels in: `label` (the allowed `choices` in its header), `also right` and `note`, and no footer."""
+    person labels in: `label` (the allowed `choices` in its header), `also right` and `note`, and no footer.
+    `guard_reads`: as `footer` takes it."""
     head, body, anchors = flat(model, rows, scores_only=scores_only, split_fields=True)
     if fill == "label":
         return [*head, label_header(choices), ALSO, NOTE], [[*r, "", "", ""] for r in body]
-    f = footer(model, rows)
+    f = footer(model, rows, guard_reads)
 
     def line(name: str, per_arm: dict[str, Any], on_metric: bool = False) -> list[Any]:
         row: list[Any] = [""] * len(head)

@@ -17,14 +17,14 @@ baseline). This section lists what moves a result or stops a run; the rest is in
   MISSING in the same words. To keep the judge on its own key, give it `key_file: PATH` in its params, or in the system it names
   (`system: <id>`); the judge fingerprint is the same wherever the key is kept. To use the arms' key (`<NAME>`), unset
   `EVAL_JUDGE_<NAME>`. A judge that has a `key_file` ignores a set variable and is not stopped. The address variable,
-  `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`.
+  `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`; `EVAL_JUDGE_MAX_COST_USD`, the judges' budget, is not one of them and is still read.
 - **A promotion over a guard is refused.** `evh run-promote` and `evh round-close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`round-open --baseline`, or the promoted one when it opened). A refused
   `round-close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
   the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm.
 - **A promotion on a selection-only dataset is refused.** A dataset is selection-only when its record says `use: selection` or it
-  is the validation side of a split (`split.part: validation`). `run-promote`, `round-close --promote` and `baseline-promote`
+  is the validation side of a split (`split.part: validation`). `run-promote` and `round-close --promote`
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
   on such a dataset also leave `goal-leaderboard`, the goal page, the home glance and the arms page, with one line saying so;
   `--include-selection` restores the view, and a view that names the dataset shows it headed "selection only: not evidence".

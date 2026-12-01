@@ -58,7 +58,7 @@ every reader asks it. A goal's `role` stays a label.
   `--include-selection` shows them"): `goal-leaderboard`, the goal page, the home glance and the catalog's leaderboard
   index. Where the reader named the dataset (`leaderboard <dataset>`, the dataset's own page, `pair-test`,
   `family-test`, `comparison-show`, `round-evidence`), its runs are shown, headed "selection only: not evidence".
-- **Decisions refuse them:** `run-promote`, `round-close --promote` and `baseline-promote` refuse a run on a selection
+- **Decisions refuse them:** `run-promote` and `round-close --promote` refuse a run on a selection
   dataset (`not-allowed`, naming the dataset and the rule). Studies are unchanged: their trials already run on the
   validation side and confirm on the test side.
 - **V4** (a selection curve that is never evidence) is the dataset's own page: its runs in the order they were made,
@@ -95,8 +95,9 @@ dataset.
    on the axis's `direction`, no test, as a study's limit does: "collisions not above the rules arm's". The default stays
    the paired test.
 4. **A guard on another dataset (built last).** An axis may name `dataset: <id>`: the guard reads the same system's arm on
-   that dataset (the unlabelled arm, or the label the round reads). An arm with no run there is "not measured on the
-   guard" and cannot be promoted. To keep a round frozen, `round-evidence` and `round-close` record the runs each guard
+   that dataset under the label the arm itself is read under (as built: `model/guards.py`, `arm_on`; `runs/<ds>/<system>`
+   beside `runs/<other>/<system>`, a `rescored X` arm beside a `rescored X` arm, never the unlabelled one in its place). An
+   arm with no run there is "not measured on the guard" and cannot be promoted. To keep a round frozen, `round-evidence` and `round-close` record the runs each guard
    read (`guards: [{axis, dataset, runs}]` in the round); a closed round reads those, never the live arm.
    `round-evidence` says "beats the baseline on the primary and passes every guard", or names the guard that fails.
 

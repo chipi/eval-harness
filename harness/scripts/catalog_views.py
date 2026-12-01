@@ -31,6 +31,7 @@ from evaluation_harness import catalog_serve as cs
 from evaluation_harness._common import die
 from evaluation_harness.axes import with_coverage
 from evaluation_harness.model import arm_views as av
+from evaluation_harness.model import guards
 from evaluation_harness.model import metric_views as mviews
 from evaluation_harness.model.entity import Problem
 from evaluation_harness.stats import fmt_p
@@ -1137,7 +1138,7 @@ def sheet_view(A, args) -> int:
         }
     )
     if runs and model["metric"]:
-        fhead, flines = _sheet.footer_table(model, _sheet.footer(model, shown))
+        fhead, flines = _sheet.footer_table(model, _sheet.footer(model, shown, guards.sheet_reads(A, model)))
         print(f"\nper run, over the {len(shown)} row(s) shown:")
         _show(fhead, flines)
     if args.by:

@@ -119,6 +119,8 @@ def scores_once(adapter, held: bool = False):
     it, a cached answer said nothing of the items it left out, and one call's --include-exposed was kept for others."""
     unfiltered = adapter.__dict__.get("_scores_unfiltered")
     read = unfiltered or adapter.scores
+    # a narrowed view of it (only_runs) is kept as it is, so a held adapter's round views stay under the budget too
+    adapter._scores_held = held
     if held:
 
         def scores(arm, rescore=False):
@@ -563,7 +565,7 @@ class HarnessAdapter:
         """A new adapter reading each arm of `narrowed` through only those runs, every other arm through this one."""
         from evaluation_harness import _exposure  # noqa: PLC0415
 
-        own = ("_view_token", "_only", "scores", "_scores_unfiltered")
+        own = ("_view_token", "_only", "scores", "_scores_unfiltered", "_scores_held")
         view = type(self).__new__(type(self))
         view.__dict__.update(
             {k: v for k, v in self.__dict__.items() if not k.startswith("_memo_") and k not in own}
@@ -572,7 +574,7 @@ class HarnessAdapter:
         if "_scores_unfiltered" in self.__dict__:
             _exposure.aware(view)
         if "scores" in self.__dict__:
-            scores_once(view)
+            scores_once(view, held=self.__dict__.get("_scores_held", False))
         mine, theirs = view.scores, self.scores
 
         def scores(arm: str, rescore: bool = False) -> dict[str, dict]:

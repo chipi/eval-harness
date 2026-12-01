@@ -70,7 +70,8 @@ What a change in each part of the code should read first.
 - [PRD-005: Goals, and eval rounds](docs/prd/PRD-005-goals-and-rounds.md): goals and rounds (status: Implemented (v0.4.0))
 - [ADR-0006 — A goal weighs cost, quality and speed; a strategy picks](docs/adr/ADR-0006-goal-axes-and-strategies.md): cost, quality and speed, and the strategy that picks (status: Accepted (2026-10-25), as built)
 - [ADR-0028 — From 10,000 items a paired test's p is its normal limit, not resampled](docs/adr/ADR-0028-large-samples-use-the-normal-limit.md): large samples (status: Accepted (2026-11-08))
-- **Rounds and studies** (`harness/scripts/rounds.py`, `harness/scripts/_study_cmd.py`, `harness/scripts/model/rounds.py`, `harness/scripts/model/guards.py`):
+- **Rounds and studies** (`harness/scripts/rounds.py`, `harness/scripts/_study_cmd.py`, `harness/scripts/model/rounds.py`, `harness/scripts/model/guards.py`, `harness/scripts/_lineage.py`, `harness/scripts/metrics_add.py`, `harness/scripts/_metrics_added.py`, `harness/scripts/catalog_charts.py`):
+- [RFC-042: What a lab training a learned controller needs out of the box](docs/rfc/RFC-042-what-a-learned-controller-needs.md): selection sets, guards, lineage, added metrics, the progression chart (status: Proposed)
 - [RFC-004: Eval rounds](docs/rfc/RFC-004-eval-rounds.md): eval rounds (status: Completed (v0.4.0))
 - [RFC-029: Studies, and the looks a test set allows](docs/rfc/RFC-029-studies-and-test-set-looks.md): studies, and the looks a test set allows (status: Accepted (owner, 2026-11-09: "accept and build"))
 - [ADR-0025 — A hypothesis is written in the arm's system, and committed before the run](docs/adr/ADR-0025-a-hypothesis-lives-in-the-arm-config.md): a hypothesis is committed before the run (status: Accepted (owner, 2026-11-04))

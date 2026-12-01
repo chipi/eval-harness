@@ -19,6 +19,7 @@ from evaluation_harness import _sheet, _store
 from evaluation_harness import catalog_serve as cs
 from evaluation_harness._common import die
 from evaluation_harness.catalog_adapter import load_catalog_adapter
+from evaluation_harness.model import guards
 from evaluation_harness.ops import legacy
 
 
@@ -54,7 +55,12 @@ def _sheet_csv(args: Any, model: dict, shown: list) -> int:
     if not blind:
         choices = [c.strip() for c in (args.choices or "").split(",") if c.strip()] or None
         head, body = _sheet.csv_sheet(
-            model, shown, scores_only=args.scores_only, fill=args.fill, choices=choices
+            model,
+            shown,
+            scores_only=args.scores_only,
+            fill=args.fill,
+            choices=choices,
+            guard_reads=guards.sheet_reads(load_catalog_adapter(None), model),
         )
         write_csv(head, body, args.csv)
         print(f"{args.csv}: {len(shown)} row(s), {len(head)} column(s)")

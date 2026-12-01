@@ -213,6 +213,41 @@ try:
             one["by"],
         )
 
+    @part
+    def an_axis_on_an_added_metric_decides_nothing():
+        # RFC-042 B's own example on RFC-042 E's: a goal that limits the added `collision`. Both learned arms collided on
+        # 3 of 10 items (0.3 > 0.25): read as a limit, they would be out and refused promotion.
+        b.put(
+            "goals/walls_limit.yaml",
+            'goal_id: walls_limit\nschema_version: "0.1"\ntitle: walls_limit\nstatement: An invented goal for a fixture.\n'
+            "decision: An invented decision.\nstatus: active\nsuccess_criteria:\n  primary:\n    measure: success\n"
+            "    direction: higher\n  axes:\n    collision: {direction: lower, limit: 0.25}\n  tie_break: [collision]\n"
+            f"datasets:\n  - {{dataset_id: {DS}, role: primary}}\n",
+        )
+        r = evh("goal-leaderboard", "walls_limit", "--json")
+        text = said(r)
+        check(
+            "a goal's limit on an added metric rules no arm out: no 'collision ... > limit' reason",
+            r.returncode == 0 and "limit 0.25" not in text and "collision 0.3" not in text,
+            [ln for ln in text.splitlines() if "collision" in ln][:5],
+        )
+        check(
+            "the goal's decision says the axis is an added metric, shown and deciding nothing",
+            "collision is an added metric" in text,
+            [ln for ln in text.splitlines() if "collision" in ln][:5],
+        )
+        p = evh(
+            "run-promote", "--run", RUN[M2], "--goal", "walls_limit", "--reason",
+            "m2 is the baseline of walls_limit for this fixture.", "--allow-dirty", "--by", "ana",
+        )  # fmt: skip
+        check(
+            "run-promote does not refuse an arm on a limit of an added metric",
+            p.returncode == 0,
+            said(p)[-400:],
+        )
+        _runstore.rmtree(proj, "baselines/walls_limit")
+        _runstore.unlink(proj, "goals/walls_limit.yaml")
+
     # -- the readers --------------------------------------------------------------------------------------------------------
     @part
     def readers_show_an_added_metric_as_descriptive_and_marked_added():
