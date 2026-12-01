@@ -523,7 +523,20 @@ def served(build_dir: Path, data_dir: Path, also: tuple = ()) -> tuple:
     (where an adapter writes what an item leaves for a person to open, RFC-038: served whether or not it exists yet),
     all under the project root (the server's document root)."""
     out = []
-    for p in (build_dir, data_dir, *also, ROOT / _artifact.DIR):
+    if not _artifact.inside(ROOT / _artifact.DIR, ROOT):
+        # artifacts/ is a symlink out of the project: nothing outside it is served, so its links show as not served
+        # (RFC-038 review, 2026-12-01: the server refused to start, blaming the catalog).
+        print(
+            f"  note: {_artifact.DIR}/ leads out of the project ({(ROOT / _artifact.DIR).resolve()}): not served; "
+            "an item's artifact link there is shown as text",
+            file=sys.stderr,
+        )
+    for p in (
+        build_dir,
+        data_dir,
+        *also,
+        *([ROOT / _artifact.DIR] if _artifact.inside(ROOT / _artifact.DIR, ROOT) else []),
+    ):
         try:
             prefix = "/" + p.resolve().relative_to(ROOT.resolve()).as_posix().strip("/") + "/"
             if prefix not in out:

@@ -141,7 +141,7 @@ At write, in `run.py` after the call returns, the core normalises `meta["artifac
 - absolute or relative; made absolute against the project root, `.resolve()`d (symlinks followed), and kept only when the result `is_relative_to` the project root (the check `ops/views.py:550-561` already makes for a file the project reads). Stored as a POSIX path relative to the project root, with no `..` and no leading `/`.
 - a value that fails is dropped from the row, the item is not failed (its answer is good), and `meta["artifact_refused"]` holds the reason; the run prints it once ("artifact dropped: outside the project"). It is not stored as given: a stored path is something a server reads later.
 
-At read, the server checks again and trusts nothing stored (a run copied from elsewhere, a hand-edited row). The link is built only when the path lies under a served prefix: the data directory or one of `served_dirs` (`catalog_serve.py:462-478`, `579-607`). **`artifacts/` under the project root is a served prefix by default** (built as always served, whether or not the directory exists yet: a server started before the first trial would otherwise 404 every link until restarted), so an adapter that writes there needs no catalog configuration (the house rule "everything works by default"). Another place, such as `/work/harness-bakeoff/benchmarks/jobs`, is declared by the catalog adapter's `served_dirs` (`harness/docs/INTEGRATION.md:382`). A path under no served prefix is shown as text with "not served by this inspector".
+At read, the server checks again and trusts nothing stored (a run copied from elsewhere, a hand-edited row). The link is built only when the path lies under a served prefix: the data directory or one of `served_dirs` (`catalog_serve.py:462-478`, `579-607`). **`artifacts/` under the project root is a served prefix by default** (built as always served, whether or not the directory exists yet: a server started before the first trial would otherwise 404 every link until restarted), so an adapter that writes there needs no catalog configuration (the house rule "everything works by default"). An `artifacts/` that is itself a symlink out of the project is not served (nothing outside the project is); the inspector says so at start and starts (RFC-038 review, 2026-12-01). Another place, such as `/work/harness-bakeoff/benchmarks/jobs`, is declared by the catalog adapter's `served_dirs` (`harness/docs/INTEGRATION.md:382`). A path under no served prefix is shown as text with "not served by this inspector".
 
 An artifact does not belong under `data/` in a SQLite project: that store holds `data/` in one database (project-store decisions), and a trial directory of 1.5 MB per item does not belong in it. `artifacts/` is outside `data/`.
 
@@ -173,7 +173,7 @@ evh judge-validate --scorer ID --dataset RATED [--judges a,b] [--floor random | 
                    [--dry-run] [--resume] [--fill [--replace] --reason "…" --by NAME] [--what …] [--differs …]
 ```
 
-The cap is the scorer's `cost_cap_usd`, or the environment's (`EVAL_MAX_COST_USD`; a job's `max_cost_usd` arrives as it): there is no `--max-cost-usd` flag, as `evh run` has none.
+The cap is the smallest set of the scorer's `cost_cap_usd`, `EVAL_JUDGE_MAX_COST_USD` (judging's own) and `EVAL_MAX_COST_USD` (a job's `max_cost_usd` arrives as it; `judge_score.effective_cap`): there is no `--max-cost-usd` flag, as `evh run` has none.
 
 It runs the route RUNBOOK §12 describes, with every step done by the harness:
 

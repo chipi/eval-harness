@@ -18,7 +18,9 @@ Four layers, offline and at $0:
                  copied) is refused.
 """
 
+import contextlib
 import http.client
+import io
 import json
 import os
 import shutil
@@ -212,6 +214,36 @@ try:
         prefixes,
     )
     shutil.rmtree(root, ignore_errors=True)
+
+    # --- artifacts/ itself a symlink out of the project (RFC-038 review, 2026-12-01): the inspector refused to start,
+    # blaming the catalog. Nothing outside the project is served, so it is no served prefix, said once at start ---
+    linked = Path(tempfile.mkdtemp(prefix="evh-artifact-linked-"))
+    (linked / "data").mkdir()
+    (linked / ".build" / "catalog").mkdir(parents=True)
+    (linked / "artifacts").symlink_to(outside)
+    check(
+        "served prefixes: artifacts/ as a symlink out of the project is none of them",
+        _artifact.served_prefixes(linked / "data", (), linked) == ("/data/",),
+        _artifact.served_prefixes(linked / "data", (), linked),
+    )
+    was_root, said = cs.ROOT, io.StringIO()
+    started: object = None
+    cs.ROOT = linked
+    try:
+        with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+            started = cs.served(linked / ".build" / "catalog", linked / "data")
+    except SystemExit as exc:
+        started = f"refused: {exc.code}"
+    finally:
+        cs.ROOT = was_root
+    check(
+        "catalog-serve with artifacts/ a symlink out of the project: starts, serves the rest, says artifacts/ is not served",
+        started == ("/.build/catalog/", "/data/")
+        and "artifacts" in said.getvalue()
+        and "not served" in said.getvalue(),
+        (started, said.getvalue()[-300:]),
+    )
+    shutil.rmtree(linked, ignore_errors=True)
 
     # --- a run: write-time normalisation, comparison-item, the smoke ----------------------------------------------
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")

@@ -514,6 +514,14 @@ try:
     scorer("vj_nocap_v1", cost_cap_usd=None)
     attempt("refused: no cost cap in the scorer or the environment, before any call, with what the dry run estimated",
             lambda: "cost cap" in run_cmd(scorer="vj_nocap_v1", dataset="rated_v1")[2])  # fmt: skip
+    attempt(
+        "refused for no cap: it names every cap that would do, the smallest of which is used (RFC-038 review)",
+        lambda: all(
+            k in run_cmd(scorer="vj_nocap_v1", dataset="rated_v1")[2]
+            for k in ("cost_cap_usd", "EVAL_JUDGE_MAX_COST_USD", "EVAL_MAX_COST_USD")
+        ),
+        lambda: run_cmd(scorer="vj_nocap_v1", dataset="rated_v1")[2][:300],
+    )
     attempt("refused: --fill with a provider: fake judge (the gate never accepts one)",
             lambda: "fake" in run_cmd(scorer=scorer("vj_fake_v1", judges=[{"id": "fa", "params": {**PA, "provider": "fake", "model": "fk-a"}}, {"id": "fb", "params": {**PB, "provider": "fake", "model": "fk-b"}}]).stem,
                                       dataset="rated_v1", fill=True, reason="x")[2])  # fmt: skip
@@ -671,6 +679,30 @@ try:
         return again[0] == 0 and len(CALLS) > before
 
     attempt("without --resume the same command runs again, as evh run does", without_resume_runs_again)
+
+    def resume_after_the_prompt_changed():
+        # A finished run made with another prompt is not this prompt's figure (RFC-038 review, 2026-12-01): it was
+        # used as it is, and the table printed the old prompt's value with no note.
+        sid = "vj_resume_v1"
+        f = proj / "judge_prompt.txt"
+        was = f.read_text(encoding="utf-8")
+        f.write_text(was + "Be strict.\n", encoding="utf-8")
+        try:
+            before = len(CALLS)
+            code, text, why = run_cmd(scorer=sid, dataset="rated_v1", resume=True)
+        finally:
+            f.write_text(was, encoding="utf-8")
+        return (
+            code == 0 and len(CALLS) > before
+            and text.count("is finished, used as it is") == 1  # the random floor: it sends no prompt
+            and text.count("made with another prompt") == 2
+        ), (code, why, text[-600:])  # fmt: skip
+
+    attempt(
+        "--resume: a finished run made with another prompt is run again, saying why; the floor is reused",
+        lambda: resume_after_the_prompt_changed()[0],
+        lambda: resume_after_the_prompt_changed()[1:],
+    )
 
     def judges_subset():
         sid = "vj_subset_v1"

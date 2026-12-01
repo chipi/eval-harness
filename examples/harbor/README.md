@@ -18,8 +18,8 @@ names Harbor (`test_core_stays_generic` fails when one does).
 | `record_fixtures.py` | records the fixtures again (needs Docker and `harbor`; $0) |
 
 Needs `harbor` on the PATH for a live run (`uv tool install harbor`; written against 0.26.0) and a container engine
-(Docker). **Run it from the project's root**: the trials land under `artifacts/`, which the inspector serves, and an item's
-artifact must lie inside the project.
+(Docker). The trials land under the project's `artifacts/` (EVAL_HOME, or the folder evh finds the project from), which the
+inspector serves; a relative `jobs_dir` or task path is the project's, wherever the run is started.
 
 ## Run it for $0
 

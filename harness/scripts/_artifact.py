@@ -48,13 +48,23 @@ def normalise(value: Any, root: Path | None = None) -> tuple[str | None, str | N
     return rel.as_posix(), None
 
 
+def inside(path: Path, root: Path | None = None) -> bool:
+    """Whether `path`, symlinks followed, is in the project (or is not there yet: `artifacts/` is served before the first
+    trial makes it)."""
+    try:
+        Path(path).resolve().relative_to(_root(root))
+    except ValueError:
+        return False
+    return True
+
+
 def served_prefixes(
     data_dir: Path | None, served_dirs: Iterable[Path] = (), root: Path | None = None
 ) -> tuple[str, ...]:
     """The URL prefixes of the project's files the inspector serves, in the form `catalog_serve.served` gives: `artifacts/`,
     the data tree and each of `served_dirs`, those inside the project (one outside it has no URL)."""
     base = _root(root)
-    out = [f"/{DIR}/"]
+    out = [f"/{DIR}/"] if inside(base / DIR, base) else []
     for p in (data_dir, *served_dirs):
         if p is None:
             continue

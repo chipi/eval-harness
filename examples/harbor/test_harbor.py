@@ -42,7 +42,7 @@ import _runstore  # noqa: E402
 import adapter  # noqa: E402
 import importer  # noqa: E402
 import source  # noqa: E402
-from evaluation_harness import _format, _importers  # noqa: E402
+from evaluation_harness import _common, _format, _importers  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.model import runs as _R  # noqa: E402
 
@@ -285,6 +285,9 @@ bindir = Path(tempfile.mkdtemp(prefix="evh-harbor-bin-"))
 live_cwd = Path(tempfile.mkdtemp(prefix="evh-harbor-live-"))
 os.environ["PATH"] = f"{bindir}{os.pathsep}{os.environ['PATH']}"
 os.chdir(live_cwd)
+home_was = os.environ.get("EVAL_HOME")
+os.environ["EVAL_HOME"] = str(live_cwd)  # the live calls' project: where their trials land
+_common.project_root.cache_clear()
 try:
     for t in NAMES:
         item = json.dumps({"task": t, "path": str(TASKS / t), "instruction": ""})
@@ -316,6 +319,26 @@ try:
         and "wall_s" in res.meta,
         res.meta,
     )
+    # Run from another folder (EVAL_HOME names the project): the trial lands under the project and the stored path is
+    # found there, a task path given relative to the project too (RFC-038 review, 2026-12-01: they were the cwd's).
+    os.chdir("/")
+    try:
+        res = adapter.call_system(
+            json.dumps({"task": "count-lines", "path": os.path.relpath(TASKS / "count-lines", live_cwd)}),
+            {"agent": "oracle", "jobs_dir": "artifacts/live"},
+        )
+    except Exception as exc:  # noqa: BLE001
+        res = exc
+    finally:
+        os.chdir(live_cwd)
+    check(
+        "run from another folder: the trial lands under the project, and the stored artifact is a path in it",
+        not isinstance(res, Exception)
+        and res.meta["artifact"].startswith("artifacts/live/count-lines-")
+        and (live_cwd / res.meta["artifact"]).is_dir()
+        and not Path("/artifacts").exists(),
+        res if isinstance(res, Exception) else res.meta,
+    )
     os.environ["FAKE_HARBOR_MODE"] = "fail"
     res = adapter.call_system(
         json.dumps({"task": "count-lines", "path": str(TASKS / "count-lines")}),
@@ -345,6 +368,11 @@ try:
     )
 finally:
     os.chdir(REPO)
+    if home_was is None:
+        os.environ.pop("EVAL_HOME", None)
+    else:
+        os.environ["EVAL_HOME"] = home_was
+    _common.project_root.cache_clear()
 
 # --- a project: runs through the harness -------------------------------------------------------------------------------
 proj = Path(tempfile.mkdtemp(prefix="evh-harbor-proj-"))
