@@ -1081,6 +1081,43 @@ def dumper_checks(p: Project) -> None:
     )
 
 
+def every_kind_written() -> None:
+    """Every kind of fact a reader gives is in the document, so `--diff` sees it change. The dump compared `left_out`,
+    `selection_only` and the other 0.9 kinds across readers but wrote none of them (fleet, 2026-12-01)."""
+    c = FD.Collected()
+    one = {"ds": ("d",), "arm": ("runs/d/s",), "goal": ("g",), "system": ("s",)}
+    keys = {
+        "value": ("runs/d/s", "m"), "n_items": ("runs/d/s", "m"), "direction": ("d", "m"),
+        "baseline_run": ("d", "g"), "baseline_arm": ("d", "g"), "out": ("g", "d", "runs/d/s"),
+        "mark": ("g", "r1", "runs/d/s"), "added": ("runs/d/s", "m"), "one_scorer": ("d", "runs/d/s,runs/d/t"),
+        "changed": ("d", "s"), "selection_only": one["ds"], "left_out": one["goal"], "parent": one["system"],
+        "public": one["ds"], "ranked": one["ds"], "arms": one["ds"],
+    }  # fmt: skip
+    values = {"arms": ["runs/d/s"], "runs": ["r1"], "value": 0.5, "left_out": 1, "selection_only": True}
+    c.add("goal-leaderboard", [(k, keys.get(k, one["arm"]), values.get(k, f"a {k}")) for k in FD.KINDS])
+    c.meta.update(evh_version="0.9.0", data_format=7)
+    doc = FD.document(c)
+    leaves = FD.flat(doc)
+    stated = {str(v) for v in leaves.values()}
+    missing = sorted(k for k in FD.KINDS if k != "arms" and f"a {k}" not in stated and k not in values)
+    check("facts_dump: every kind of fact a reader gives is written in the document", not missing, missing)
+    check(
+        "facts_dump: selection_only of a dataset and left_out of a goal are in the document",
+        doc.get("facts", {}).get("selection_only", {}).get("d", {}).get("value") is True
+        and doc.get("facts", {}).get("left_out", {}).get("g", {}).get("value") == 1,
+        {k: doc.get("facts", {}).get(k) for k in ("selection_only", "left_out")},
+    )
+    old = json.loads(json.dumps(doc))
+    if "facts" in old:
+        old["facts"]["left_out"]["g"]["value"] = 0
+    said = FD.diff(old, doc)
+    check(
+        "facts_dump --diff: a goal's left_out that changed is printed under left_out, naming the goal",
+        "left_out (1 changed)" in said and "g: 0 -> 1" in said,
+        said[-400:],
+    )
+
+
 def runs_list_states_no_value() -> None:
     """runs-list gives an arm's runs, not its value: the dump takes `value` from the readers that state one. Two runs of
     one arm with different item counts: a mean of the runs' means (0.75) is not the arm's item-pooled mean (arm-show)."""
@@ -1195,6 +1232,7 @@ def main() -> int:
             return summary()
         dumper_checks(projects["tutorial"])
         runs_list_states_no_value()
+        every_kind_written()
         print("\nfact x reader (gives / -), over the five projects:")
         print("\n".join(matrix(per_project)))
 

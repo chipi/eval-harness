@@ -27,6 +27,21 @@ def _flag(name: str, spec: dict[str, Any] | None = None) -> str:
     return (spec or {}).get("x-flag") or f"--{name.replace('_', '-')}"
 
 
+class _Once(argparse.Action):
+    """An option that takes one value: given again, refused, naming it. argparse keeps the last and says nothing, so
+    `round-open --keep a --keep b` kept one arm of two (robotics-evals, 2026-12-01)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        seen = namespace.__dict__.setdefault("_given_once", set())
+        if self.dest in seen:
+            parser.error(
+                f"{option_string} takes one value and was given more than once; "
+                "name several in one, comma-separated, where it takes a list"
+            )
+        seen.add(self.dest)
+        setattr(namespace, self.dest, values)
+
+
 def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
     """The command's parser, made from the operation. `strict` false: a job's required options are not required of the
     line (they come from its --inputs-file)."""
@@ -96,6 +111,7 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
             target.add_argument(
                 *flags,
                 dest=name,
+                action=_Once,
                 type=kind,
                 required=name in op.required and strict,
                 default=spec.get("default") if job else None,
