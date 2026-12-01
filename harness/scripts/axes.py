@@ -142,6 +142,28 @@ def strategy_of(goal: dict) -> str:
     return (goal.get("success_criteria") or {}).get("strategy") or DEFAULT_STRATEGY
 
 
+def compare_to_of(goal: dict) -> str:
+    """What the goal reads each arm against first: `leader` (the default) or `baseline`."""
+    return (goal.get("success_criteria") or {}).get("compare_to") or "leader"
+
+
+def controls_of(goal: dict) -> set[str]:
+    """The system ids the goal names as controls: arms meant to be worse, never suggested for retirement."""
+    return {str(c) for c in (goal.get("success_criteria") or {}).get("controls") or []}
+
+
+def is_control(goal: dict, arm: str) -> bool:
+    """Whether an arm (`runs/<dataset>/<system>`, or a system id) is one of the goal's controls."""
+    return arm.rsplit("/", 1)[-1] in controls_of(goal)
+
+
+def main_vs(dec: dict, arm: str, axis: str = "quality") -> dict:
+    """The arm's first comparison on an axis, as the goal reads it: against the baseline when the decision was made
+    with `compare_to: baseline` and a baseline, else against the leader."""
+    cell = (dec.get("rows") or {}).get(arm, {}).get(axis) or {}
+    return cell.get("vs_baseline" if dec.get("compared_to") == "baseline" else "vs_leader") or {}
+
+
 def tie_break_of(goal: dict) -> list[str]:
     """The goal's tie-break order, or cost then speed."""
     tb = (goal.get("success_criteria") or {}).get("tie_break")
@@ -407,6 +429,13 @@ def decide(
         )
     for arm, reasons in out.items():
         why.append(f"{arms[arm]['label']} is out: {'; '.join(reasons)}.")
+    # What each arm is read against first (`compare_to`): the leader, or a baseline the group has (robotics-evals,
+    # 2026-12-01: its questions are changes against something fixed). Without a baseline here it is the leader, said.
+    compared_to = "baseline" if compare_to_of(goal) == "baseline" and baseline in arms else "leader"
+    if compare_to_of(goal) == "baseline" and compared_to == "leader":
+        why.append(
+            "The goal compares to the baseline, but this group has none: each arm is read against the leader."
+        )
     if not eligible:
         why.append(_none_eligible(arms, rows, out))
         return {
@@ -420,6 +449,7 @@ def decide(
             "contenders": [],
             "recommended": None,
             "cluster": cluster_by if clusters is not None else None,
+            "compared_to": compared_to,
             "why": why,
         }
     better_high = quality["direction"] == "higher"
@@ -468,6 +498,33 @@ def decide(
         out.setdefault(x, []).append(reason)
         why.append(f"{arms[x]['label']} is out: {reason}.")
         eligible.remove(x)
+    if compared_to == "baseline" and baseline is not None:
+        # Every arm against the baseline on quality, paired per item, Holm across them: the goal's first reading. The
+        # leader's test above stays, second; who contends and what is recommended are decided as before.
+        among = [x for x in arms if rows[x]["quality"]["value"] is not None]
+        series = {
+            x: (scored[(quality["name"], x)].get(quality["measure"]) or {}).get("values") or {} for x in among
+        }
+        if series.get(baseline):
+            cmp = stats.compare(
+                series,
+                baseline,
+                higher_is_better=quality["direction"] == "higher",
+                family=max(len(among) - 1, 1),
+                clusters=clusters,
+            )
+            for r in cmp.get("rows") or []:
+                rows[r["arm"]]["quality"]["vs_baseline"] = {
+                    "delta": r.get("delta"),
+                    "p": r.get("p"),
+                    "verdict": r.get("verdict"),
+                    "ci": r.get("ci"),
+                }
+        why.insert(
+            0,
+            f"Each arm is read against the baseline {arms[baseline]['label']} first (the goal's compare_to), "
+            "paired, Holm across the arms; against the leader second.",
+        )
     # WHO IS A CONTENDER is the strategy's call (STRATEGIES); the tie-break then picks.
     strategy = strategy_of(goal)
     top = rows[leader]["quality"]["value"]
@@ -663,6 +720,7 @@ def decide(
         "contenders": contenders,
         "recommended": recommended,
         "cluster": cluster_by if clusters is not None else None,
+        "compared_to": compared_to,
         "detectable": detectable,
         "undecided": [] if recommended else pick,
         "why": why,

@@ -47,6 +47,8 @@ from evaluation_harness.axes import (  # noqa: E402
     builtin_axes,
     cell_of,
     cell_text,
+    compare_to_of,
+    controls_of,
     fmt_ms,
     fmt_usd,
     strategy_of,
@@ -3226,8 +3228,13 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                 f'<p class="small muted">Mean {metric_link(measure, "../")} over each arm\'s {e(A.item_word)}s, '
                 "in groups by what each arm is scored against: numbers from different references, or "
                 "from a judge, are different measurements and are never ranked together. A mean is not a "
-                "verdict: the inspector tests each arm against its group's leader (Holm across them). "
-                "Flagged arms are never the leader. <b>filed</b>: the arm's runs were made for this goal "
+                + (
+                    "verdict: the inspector tests each arm against the group's baseline first, as this goal compares "
+                    "(<code>compare_to: baseline</code>), and against its leader second (Holm across them). "
+                    if compare_to_of(g) == "baseline"
+                    else "verdict: the inspector tests each arm against its group's leader (Holm across them). "
+                )
+                + "Flagged arms are never the leader. <b>filed</b>: the arm's runs were made for this goal "
                 "(<code>evh run --goal</code>); an arm without it is listed because it records the measure.</p>"
                 if not explained
                 else ""
@@ -3249,19 +3256,40 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                         text = text.replace(lb, nm)
                     return text
 
+                # What the goal compares to first (compare_to): the leader, or the group's baseline.
+                zero = (
+                    next((r for r in rows if r.get("baseline")), None)
+                    if dec.get("compared_to") == "baseline"
+                    else leader
+                )
+                zero_word = "baseline" if dec.get("compared_to") == "baseline" else "leader"
+                family = (
+                    max(
+                        sum(
+                            1
+                            for r in rows
+                            if (dec["rows"].get(r["arm"], {}).get("quality") or {}).get("vs_baseline")
+                        ),
+                        1,
+                    )
+                    if zero_word == "baseline"
+                    else max(len(dec["eligible"]) - 1, 1)
+                )
                 for r in rows:
                     link = (
                         # One pair picked from a group of many: held to the group's family (every
-                        # arm in it against the leader), never tested as if it were the only one.
-                        f'<a class="btn small" href="{inspect_url([r["arm"], leader["arm"]], "../", baseline=leader["arm"], metric=gm, family=max(len(dec["eligible"]) - 1, 1))}">test vs leader</a>'
-                        if leader and r["arm"] != leader["arm"] and not r.get("wrote")
-                        else ("leader" if leader and r is leader else "")
+                        # arm in it against the leader, or the baseline), never tested as if it were the only one.
+                        f'<a class="btn small" href="{inspect_url([r["arm"], zero["arm"]], "../", baseline=zero["arm"], metric=gm, family=family)}">test vs {zero_word}</a>'
+                        if zero and r["arm"] != zero["arm"] and not r.get("wrote")
+                        else (zero_word if zero and r is zero else "")
                     )
                     tag = (
                         ' <small class="filed" title="its runs were made for this goal (evh run --goal)">filed</small>'
                         if r["filed"]
                         else ""
                     ) + (' <span class="tag-base">baseline</span>' if r.get("baseline") else "")
+                    if r["arm"].rsplit("/", 1)[-1] in controls_of(g):
+                        tag += ' <small class="control" title="the goal names it a control: meant to be worse, never suggested for retirement">control</small>'
                     if dec["recommended"] == r["arm"]:
                         tag += ' <span class="tag-rec">recommended</span>'
                     gone = retired_round(retired_in, r["arm"])
@@ -3460,9 +3488,11 @@ def axis_cell(ax: dict, cell: dict) -> str:
     v = cell.get("value")
     over = cell.get("within") is False
     vs = (cell.get("vs_leader") or {}).get("verdict")
+    vb = (cell.get("vs_baseline") or {}).get("verdict")
     ni = cell.get("noninferior")
     title = (
-        (f"vs the quality leader: {vs}" if vs else "")
+        (f"vs the baseline: {vb}; " if vb else "")
+        + (f"vs the quality leader: {vs}" if vs else "")
         + (f"; contender test: {_goal_view.ni_text(ni)}" if ni else "")
         + ("; past the limit" if over else "")
     )

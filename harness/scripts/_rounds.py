@@ -324,6 +324,9 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         "metric": ev["metric"],
         "arms": ev["arms"],
         "leader": ev.get("leader"),
+        # What the rows are against: the goal's `compare_to` (`leader`, or `baseline`: the round's `baseline_arm`).
+        "compared_to": ev.get("compared_to") or "leader",
+        "baseline_arm": ev.get("baseline_arm"),
         "reference": ev.get("reference"),
         "rows": ev["rows"],
         "against": ev["against"],

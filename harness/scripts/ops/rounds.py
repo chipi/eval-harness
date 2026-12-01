@@ -201,6 +201,11 @@ def say_evidence(r: dict[str, Any]) -> str:
         f"{r['round']} on {r['metric']}: {len(r['arms'])} arm(s) in play"
         + (f", leader {r['leader'].rsplit('/', 1)[-1]}" if r.get("leader") else "")
     ]
+    zero = r.get("baseline_arm") if r.get("compared_to") == "baseline" else r.get("leader")
+    if r["rows"] and zero:
+        lines.append(
+            f"  each arm against the {r.get('compared_to') or 'leader'} {zero.rsplit('/', 1)[-1]} (paired, Holm):"
+        )
     lines += [
         f"  {x['arm'].rsplit('/', 1)[-1]:<32} {x['verdict']:<18} delta {x['delta']:+.4f}  p {fmt_p(x['p'])}"
         for x in r["rows"]
