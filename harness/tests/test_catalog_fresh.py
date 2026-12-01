@@ -18,6 +18,7 @@ reaches its pages, data that changed while no server ran is on the first page, a
 /api/health as it did (no catalog).
 """
 
+import datetime
 import json
 import os
 import re
@@ -369,6 +370,72 @@ try:
         adapter_title(),
     )
     check("the log names it as a change it noticed", any("the data changed" in x for x in lines), lines)
+
+    # ── HEAD looks at the data as GET does ──────────────────────────────────────────────────────────────────────────
+    r = evh("goal-set", GOAL, "--set", "title=Fresh seven")
+    check("setup: the command line changed the goal again", r.returncode == 0, r.stderr[-300:])
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{cs.Handler.prefixes[0]}goals.html",
+        method="HEAD",
+        headers={"Host": f"127.0.0.1:{port}"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 - the test's own server  # nosec B310
+        r.read()
+    check("a HEAD notices a change, as a GET does", adapter_title() == "Fresh seven", adapter_title())
+
+    # ── a look that fails is tried again ────────────────────────────────────────────────────────────────────────────
+    real_refresh = cs.refresh
+    fails = [1]
+
+    def refresh_once() -> None:
+        if fails:
+            fails.pop()
+            raise OSError("the data could not be read this once")
+        real_refresh()
+
+    cs.refresh = refresh_once
+    r = evh("goal-set", GOAL, "--set", "title=Fresh eight")
+    check("setup: the command line changed the goal once more", r.returncode == 0, r.stderr[-300:])
+    page(port, "goals.html")
+    check("setup: that look failed", not fails)
+    check(
+        "the change a failed look saw is noticed on the next read",
+        shows(port, "Fresh eight") and adapter_title() == "Fresh eight",
+        adapter_title(),
+    )
+    cs.refresh = real_refresh
+
+    # ── a new day ───────────────────────────────────────────────────────────────────────────────────────────────────
+    real_today = cs._common.today
+    tomorrow = real_today() + datetime.timedelta(days=1)
+    gen = cs.SITE["gen"]
+    del lines[:]
+    cs._common.today = lambda: tomorrow
+    page(port, "goals.html")
+    check(
+        "a new day counts as a change: the log says so and the pages are rendered again, ahead too",
+        cs.SITE["gen"] > gen and any("a new day" in x for x in lines),
+        (gen, cs.SITE["gen"], lines),
+    )
+    cs._common.today = real_today
+    page(port, "goals.html")
+
+    # ── rendering ahead that fails is said on health ────────────────────────────────────────────────────────────────
+    cs.A.goals = broken  # type: ignore[method-assign]
+    cs.renew("a test's change")
+    check(
+        "rendering ahead fails: health says so, with no page asked for",
+        waiting(
+            lambda: "the render breaks here" in ((health(port)["catalog"]["failed"] or {}).get("why", "")), 30
+        ),
+        health(port)["catalog"],
+    )
+    cs.A.goals = real_goals  # type: ignore[method-assign]
+    check(
+        "the next page clears it",
+        shows(port, "Fresh eight") and health(port)["catalog"]["state"] == "idle",
+        health(port)["catalog"],
+    )
 
     # ── a job that writes ───────────────────────────────────────────────────────────────────────────────────────────
     check(

@@ -15,11 +15,14 @@ outputs and references leave the data tree only through the inspector server (AD
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import re
 import statistics
 import threading
+from collections import OrderedDict
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -5106,6 +5109,10 @@ class Site:
     every group to a folder (`evh catalog`); `page` renders the group a path belongs to when it is first asked for and
     keeps its pages (catalog-serve). Both run the same render calls, so a page served is the page exported."""
 
+    #: The most bytes of pages a model keeps (catalog-serve): past it, the groups asked for longest ago are let go, and
+    #: rendered again when asked for. The group just rendered is always kept, even alone past it.
+    PAGES_BYTES = 64 * 1024 * 1024
+
     def __init__(self, A: Adapter, built: str | None = None, once: bool = True) -> None:
         from evaluation_harness.catalog_arms import arm_rows  # noqa: PLC0415
         from evaluation_harness.catalog_scorers import page_ids  # noqa: PLC0415
@@ -5136,6 +5143,12 @@ class Site:
         self._arm_pages = {arm_page(arm) for arm in self.arms}
         self._pages: dict[str, str] = {}
         self._rendered: set[str] = set()
+        self.pages_bytes = self.PAGES_BYTES
+        # group -> its pages kept, the one asked for last at the end
+        self._kept: OrderedDict[str, set[str]] = OrderedDict()
+        self._kept_by: dict[str, str] = {}  # path -> the group that kept it
+        self._sizes: dict[str, int] = {}
+        self._kept_bytes = 0
         self._decisions: dict = {}  # this state's group decisions, made once for every page that shows them
         self._records: dict = {}  # this state's model records, read once for every page that shows them
 
@@ -5187,14 +5200,40 @@ class Site:
                 for k in ("pages", "taken", "built", "recorded", "scorer_pages"):
                     delattr(_RENDER, k)
             if keep:
-                self._pages.update(pages)
-                self._rendered.add(group)
+                self._keep(group, pages)
             return pages
 
-    def page(self, path: str) -> str | None:
-        """The page at `path`, rendered with its group the first time it is asked for; None when there is none."""
-        if path in self._pages:
-            return self._pages[path]
+    def _keep(self, group: str, pages: dict[str, str]) -> None:
+        """Keep a group's pages (under _RENDER_LOCK), letting go of the groups asked for longest ago past the bound."""
+        self._let_go(group, self._kept.pop(group, set()))
+        for p, text in pages.items():
+            if (other := self._kept_by.get(p)) is not None:
+                self._kept.get(other, set()).discard(p)
+                self._kept_bytes -= self._sizes[p]
+            size = len(text.encode("utf-8"))
+            self._pages[p], self._sizes[p], self._kept_by[p] = text, size, group
+            self._kept_bytes += size
+        self._kept[group] = set(pages)
+        self._rendered.add(group)
+        while self._kept_bytes > self.pages_bytes and len(self._kept) > 1:
+            self._let_go(*self._kept.popitem(last=False))
+
+    def _let_go(self, group: str, paths: set[str]) -> None:
+        for p in paths:
+            self._pages.pop(p, None)
+            self._kept_by.pop(p, None)
+            self._kept_bytes -= self._sizes.pop(p, 0)
+        self._rendered.discard(group)
+
+    def page(self, path: str, fingerprint: Callable[[], object] | None = None) -> str | None:
+        """The page at `path`, rendered with its group when it is not kept; None when there is none. `fingerprint`: the
+        data's state, taken before the render and after it; the pages are kept only if the two agree (a render across a
+        write is answered once, never kept)."""
+        if (got := self._pages.get(path)) is not None:
+            if (group := self._kept_by.get(path)) is not None:
+                with contextlib.suppress(KeyError):  # let go of meanwhile
+                    self._kept.move_to_end(group)
+            return got
         group = self.owner(path)
         if group == "assets":
             name = path.removeprefix("assets/")
@@ -5204,18 +5243,20 @@ class Site:
         if group is None:
             return None
         with _RENDER_LOCK:
-            if group not in self._rendered:
-                self.render(group)
-        return self._pages.get(path)
+            if (got := self._pages.get(path)) is not None or group in self._rendered:
+                return got
+            before = fingerprint() if fingerprint is not None else None
+            pages = self.render(group, keep=False)
+            if fingerprint is None or fingerprint() == before:
+                self._keep(group, pages)
+            return pages.get(path)
 
     @property
     def addresses(self) -> dict[str, str]:
-        """{path: group} of every page this model has, the assets included: every group rendered (and kept)."""
-        for group in self.groups():
-            if group not in self._rendered:
-                self.render(group)
+        """{path: group} of every page this model has, the assets included: every group rendered (none kept)."""
+        paths = [p for group in self.groups() for p in self.render(group, keep=False)]
         return {
-            **{p: self.owner(p) or "" for p in self._pages},
+            **{p: self.owner(p) or "" for p in paths},
             **{f"assets/{a}": "assets" for a in (*ASSETS, "head.js")},
         }
 
