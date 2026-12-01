@@ -1780,6 +1780,13 @@ class Handler(SimpleHTTPRequestHandler):
         if any(x and path.startswith(x) for x in shown):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "sandbox")
+        if LIMITS["hosts"] and path.startswith("/api/v1/"):
+            # How the Workbench's page knows it is a viewer (RFC-039): the server says so with every answer, a refusal
+            # before any route (send_error) among them, so the page needs no sign-in call and no setting of its own. It
+            # is a courtesy: the refusals are the server's.
+            self.send_header("X-EVH-Viewer", "1")
+            # Where the catalog is: the deployment serves it under a path of its own, the local server at its root.
+            self.send_header("X-EVH-Catalog", LIMITS.get("catalog_at") or "/")
         super().end_headers()
 
     def _json(self, code: int, body, cache: bool = True) -> None:
@@ -1788,12 +1795,6 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store" if code >= 400 or not cache else "public, max-age=300")
-        if LIMITS["hosts"] and urlparse(self.path).path.startswith("/api/v1/"):
-            # How the Workbench's page knows it is a viewer (RFC-039): the server says so with every answer, so the page
-            # needs no sign-in call and no setting of its own. It is a courtesy: the refusals are the server's.
-            self.send_header("X-EVH-Viewer", "1")
-            # Where the catalog is: the deployment serves it under a path of its own, the local server at its root.
-            self.send_header("X-EVH-Catalog", LIMITS.get("catalog_at") or "/")
         self.end_headers()
         self.wfile.write(data)
 

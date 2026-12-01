@@ -596,9 +596,9 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F4/hosts",
         "catalog_serve.py",
-        "_json",
+        "end_headers",
     ): "transport: the listener's host allow-list, not whether the surface is public; it tells the Workbench's page it "
-    "is a viewer, on a listener with hosts",
+    "is a viewer, on a listener with hosts, with every answer under /api/v1 (a refusal before any route among them)",
     (
         "F4/hosts",
         "catalog_serve.py",

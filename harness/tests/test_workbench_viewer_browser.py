@@ -18,6 +18,7 @@ carries a marker word (tests/_viewer_fixture.py), behind `evh catalog-serve --pu
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -47,6 +48,10 @@ ACTING = re.compile(
     re.I,
 )
 SIZES = ((1280, 900), (390, 844))
+#: The deployment's rate limit, a visitor's /api/v1 reads a minute (`--rate` in infra/compose.yml); the test's server has
+#: none, as the walk opens every screen in a few seconds.
+_COMPOSE = (HARNESS.parent / "infra" / "compose.yml").read_text(encoding="utf-8").split()
+RATE = int(_COMPOSE[_COMPOSE.index("--rate") + 2].strip('"'))
 
 
 def settled(page) -> None:
@@ -95,6 +100,13 @@ try:
                         sent.append(f"{r.method} {r.url}")
                         if r.url.startswith(f"http://127.0.0.1:{port}/api/") and r.method != "GET"
                         else None
+                    ),
+                )
+                reads: list[str] = []
+                page.on(
+                    "request",
+                    lambda r, reads=reads: (
+                        reads.append(r.url) if r.url.startswith(f"http://127.0.0.1:{port}/api/v1/") else None
                     ),
                 )
 
@@ -150,12 +162,15 @@ try:
                 marked: list[str] = []
                 loose: list[str] = []
                 overflow: list[str] = []
+                per_screen: dict[str, int] = {}
                 while todo and len(seen) < 90:
                     route = todo.pop(0)
                     if route in seen:
                         continue
+                    first = len(reads)
                     page.goto(base + route)
                     settled(page)
+                    per_screen[route] = len(reads) - first
                     body = page.inner_text("body")
                     seen[route] = body
                     if page.locator(
@@ -201,6 +216,13 @@ try:
                     f"{tag}: no screen draws a control that acts, or a link that is a button for acting",
                     not acting,
                     acting[:6],
+                )
+                busiest = max(per_screen, key=lambda r: per_screen[r])
+                check(
+                    f"{tag}: a screen opened afresh reads at most a quarter of the deployment's {RATE} a minute "
+                    f"(the most: {busiest}, {per_screen[busiest]})",
+                    per_screen[busiest] <= RATE // 4,
+                    sorted(per_screen.items(), key=lambda kv: -kv[1])[:5],
                 )
                 check(f"{tag}: the marker word is on no screen", not marked, marked)
                 check(f"{tag}: no screen shows undefined, [object Object] or NaN", not loose, loose[:5])
@@ -297,6 +319,31 @@ try:
                     refused[:5],
                 )
                 check(f"{tag}: no page error, no console error", not errors, errors[:5])
+
+                # over the rate limit: the server's 429, as it answers it, is said on the screen, which still draws
+                over = len(errors)
+                page.route(
+                    "**/api/v1/goals*",
+                    lambda r: r.fulfill(
+                        status=429,
+                        content_type="application/json",
+                        headers={"X-EVH-Viewer": "1", "X-EVH-Catalog": "/catalog/"},
+                        body=json.dumps({"error": f"more than {RATE} requests a minute; wait a moment"}),
+                    ),
+                )
+                page.goto(base + "#home")
+                page.wait_for_selector("main h1", timeout=30000)
+                page.wait_for_function(
+                    "() => /wait a moment/.test(document.querySelector('main').innerText)", timeout=30000
+                )
+                check(
+                    f"{tag}: over the rate limit, Home says to wait a moment, keeps its notice, and throws nothing",
+                    "wait a moment" in page.inner_text("main")
+                    and page.locator("#wb-viewer").count() == 1
+                    and not [e for e in errors[over:] if e.startswith("pageerror")],
+                    (page.inner_text("main")[:300], errors[over:]),
+                )
+                page.unroute("**/api/v1/goals*")
                 ctx.close()
             browser.close()
     finally:

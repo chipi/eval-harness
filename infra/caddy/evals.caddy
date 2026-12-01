@@ -17,7 +17,12 @@
 # own X-Real-IP is overwritten, never passed on.
 evals.humancopilot.eu {
 	import hardened
+	# The inspector's reads, /api/v1/* among them (RFC-039 review, 2026-12-01: they reached the viewer here without the
+	# @workbench cap below). A public inspector answers only GET, so any request body over 1 KB is refused here too.
 	handle /catalog/api/* {
+		request_body {
+			max_size 1KB
+		}
 		uri strip_prefix /catalog
 		reverse_proxy 127.0.0.1:__INSPECTOR_PORT__ {
 			header_up X-Real-IP {client_ip}
