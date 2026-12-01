@@ -558,6 +558,7 @@ def one_pass(
     once: bool = False,
     same: Any = None,
     recall: bool = False,
+    resumed_once: bool = False,
 ) -> dict[str, Any]:
     """One pass over the dataset. ``score_failure`` is the adapter's optional score_failure(reference): what an item
     whose call failed scores (A5); without it, an empty answer's score. ``scored_against`` is (the folder, its tier) the caller chose: a label set with
@@ -609,7 +610,7 @@ def one_pass(
     # The previous attempt's outputs (RFC-024: its outputs.jsonl), read once.
     prior_out = _outputs.outputs(resume_dir) if resume_dir is not None else {}
     held: dict[str, str] = {}
-    if once and resume_dir is not None:
+    if (once or resumed_once) and resume_dir is not None:
         held = _held_items(ds["items"], prior_out, prior_rows or {}, _outputs.started(resume_dir))
         _say_held(held, recall)
     n_failed_called = 0
@@ -1692,6 +1693,11 @@ def _run(args: argparse.Namespace) -> int:
     # nothing, so it is not call-once whatever its adapter says.
     declared_once = recorded is None and call_once(adapter_path, dict(cfg.get("params") or {}))
     once = plan is not None or declared_once
+    # Whether the run a resume continues was call-once is its record's, not today's adapter's: an adapter that dropped
+    # CALL_ONCE since still leaves that run's held items for --recall-failed (RFC-038 review, 2026-12-01).
+    resumed_once = bool(
+        args.resume and (_model_runs.run(_model_runs.root(args.scratch) / args.resume) or {}).get("call_once")
+    )
     if args.recall_failed:
         if not args.resume:
             die(
@@ -1699,10 +1705,11 @@ def _run(args: argparse.Namespace) -> int:
                 "it goes with --resume RUN",
                 "bad-argument",
             )
-        if not declared_once:
+        if not (declared_once or resumed_once):
             die(
                 f"--recall-failed: {cfg['system_id']} is not call-once (its adapter declares no CALL_ONCE or "
-                "call_once(params)): its failed items were retried, and --resume calls them again without a flag",
+                f"call_once(params)), nor was {args.resume}: its failed items were retried, and --resume calls them "
+                "again without a flag",
                 "bad-argument",
             )
     subset: tuple[int, int] | None = None
@@ -1798,7 +1805,9 @@ def _run(args: argparse.Namespace) -> int:
     _refuse_unmaterialized(cfg["dataset_id"])
     if args.dry_run:
         calls_only, note = None, None
-        if args.resume and declared_once:  # what the resume would call, not the whole dataset
+        if args.resume and (
+            declared_once or resumed_once
+        ):  # what the resume would call, not the whole dataset
             rdir, prows = _resume_source(args.resume, cfg, runs)
             assert rdir is not None
             done = _outputs.outputs(rdir)
@@ -2040,6 +2049,7 @@ def _run(args: argparse.Namespace) -> int:
                 once=once,
                 same=same_at(adapter_path),
                 recall=args.recall_failed,
+                resumed_once=resumed_once,
             )
         except BaseException as exc:
             _say_stopped(

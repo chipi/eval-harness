@@ -471,6 +471,34 @@ try:
         (r.stdout + r.stderr)[-300:],
     )
 
+    # --- a resume reads whether the run was call-once from its record, not from today's adapter (RFC-038 review,
+    # 2026-12-01): an adapter that gained or lost CALL_ONCE after the run changed how its failures were treated ---
+    flip = proj / "flip.py"
+    _runstore.write_text(proj, "systems/flip_v1.yaml", "system_id: flip_v1\nadapter: flip.py\nparams: {}\n")
+    flip.write_text(ADAPTERS["plain"], encoding="utf-8")
+    reset()
+    evh("run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F1", FAIL_ON="t02_invoice")
+    flip.write_text(ADAPTERS["once"], encoding="utf-8")
+    reset()
+    r = evh("run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F2", "--resume", "F1")
+    check(
+        "an adapter that became call-once after a run: --resume retries the run's failed item, as that run would have",
+        r.returncode == 0 and calls("t02_invoice") == 1 and "called once already" not in r.stdout,
+        (r.returncode, calls(), (r.stdout + r.stderr)[-300:]),
+    )
+    reset()
+    evh("run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F3", FAIL_ON="t02_invoice")
+    flip.write_text(ADAPTERS["plain"], encoding="utf-8")
+    reset()
+    r = evh(
+        "run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F4", "--resume", "F3", "--recall-failed"
+    )  # fmt: skip
+    check(
+        "an adapter that stopped being call-once after a call-once run: --recall-failed still calls its failed item",
+        r.returncode == 0 and calls("t02_invoice") == 1,
+        (r.returncode, calls(), (r.stdout + r.stderr)[-300:]),
+    )
+
     # --- repeats, the dry run, the smoke, env-check ---
     reset()
     r = evh("run", "--system", "rep_v1", "--dataset", "tickets_v1", "--repeat", "2")

@@ -291,17 +291,36 @@ def _finished(rec: dict[str, Any] | None, n_items: int) -> bool:
     )
 
 
+def _prompt_sha_of(run_id: str) -> str | None:
+    """The prompt's sha256 a run's fingerprint declares (the judge's prompt), or None (the random floor sends none)."""
+    rec = _model_runs.run(run_id) or {}
+    return (((rec.get("fingerprint") or {}).get("settings") or {}).get("declared") or {}).get("prompt_sha256")
+
+
+def _prompt_sha_now(sid: str) -> str | None:
+    """The sha256 of the prompt the system would send now, as its fingerprint would declare it."""
+    from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
+
+    return jva.fingerprint(SYSTEM.get(sid).get("params") or {}).get("prompt_sha256")
+
+
 def _run(sid: str, dataset_id: str, n_items: int, resume: bool) -> tuple[str | None, int]:
     """One system run on the dataset by `evh run`'s own body: (its run id, the exit code). With `resume`, the latest run
-    of the system that finished is used as it is, and one that did not is continued."""
+    of the system that finished is used as it is, and one that did not is continued; one made with another prompt than
+    the prompt file holds now is neither (its figure is not this prompt's), and the system runs again."""
     from evaluation_harness import run as _runmod  # noqa: PLC0415
 
     inputs: dict[str, Any] = {"system": sid, "dataset": dataset_id}
     if resume and (prior := _latest_run(sid, dataset_id)):
-        if _finished(_scores_of(prior), n_items):
+        if (was := _prompt_sha_of(prior)) and was != (now_sha := _prompt_sha_now(sid)):
+            print(
+                f"  {sid}: {prior} was made with another prompt (sha256 {was[:12]}, now {(now_sha or 'none')[:12]}): run again"
+            )
+        elif _finished(_scores_of(prior), n_items):
             print(f"  {sid}: {prior} is finished, used as it is")
             return prior, 0
-        inputs["resume"] = prior
+        else:
+            inputs["resume"] = prior
     rid = f"{sid}_{now().replace(':', '').replace('-', '')}"
     try:
         code = _runmod.body(**inputs, run_id=rid)
@@ -500,7 +519,8 @@ def body(**inputs: Any) -> int:
     if paid and cap is None:
         total = sum((est[j["id"]]["est_cost_usd"] or 0.0) for j in paid)
         die(
-            f"no cost cap: set cost_cap_usd in the scorer, or EVAL_JUDGE_MAX_COST_USD (the dry run estimates ${total:.4f} "
+            f"no cost cap: set cost_cap_usd in the scorer, EVAL_JUDGE_MAX_COST_USD or EVAL_MAX_COST_USD (the smallest set is used; "
+            f"the dry run estimates ${total:.4f} "
             f"for {sum(est[j['id']]['calls'] for j in paid)} calls)",
             "not-configured",
         )

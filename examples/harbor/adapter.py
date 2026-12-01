@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from evaluation_harness import _common
 from evaluation_harness.adapter import Result
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -214,11 +215,26 @@ def _trial_dir(job_dir: Path) -> Path | None:
     return found[0] if found else None
 
 
+def _in_project(path: str) -> Path:
+    """A path the params or the item give, relative to the project (EVAL_HOME, or the folder evh found it from), not to
+    wherever the run was started: Harbor writes there, and the core finds the artifact there."""
+    p = Path(path)
+    return p if p.is_absolute() else _common.project_root() / p
+
+
+def _stored(path: Path) -> str:
+    """The artifact as the core stores it: relative to the project when it is in it."""
+    try:
+        return path.relative_to(_common.project_root()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def _left(job_dir: Path, job: str) -> dict[str, Any]:
     """What a call that gave no trial result leaves to open: the trial's directory if Harbor made one, else the job's."""
     trial = _trial_dir(job_dir)
     where = trial or (job_dir if job_dir.is_dir() else None)
-    return {"harbor_job": job, **({"artifact": where.as_posix()} if where else {})}
+    return {"harbor_job": job, **({"artifact": _stored(where)} if where else {})}
 
 
 def call_system(text: str, params: dict[str, Any]) -> Result:
@@ -226,7 +242,9 @@ def call_system(text: str, params: dict[str, Any]) -> Result:
     item = json.loads(text)
     if not params.get("agent"):
         raise ValueError("params.agent: the Harbor agent to run (oracle, nop, or an agent with its model)")
-    jobs_dir = str(params.get("jobs_dir") or "artifacts/harbor")
+    jobs_dir = str(_in_project(str(params.get("jobs_dir") or "artifacts/harbor")))
+    if item.get("path"):
+        item = {**item, "path": str(_in_project(str(item["path"])))}
     job = f"{item['task']}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
     cmd = command(item, params, jobs_dir, job)
     limit = timeout_for(item, params)
@@ -261,7 +279,7 @@ def call_system(text: str, params: dict[str, Any]) -> Result:
     agent = str(params["agent"])
     usage = result.get("agent_result") or {}
     meta: dict[str, Any] = {
-        "artifact": trial.as_posix(),
+        "artifact": _stored(trial),
         "wall_s": round(wall, 3),
         "harbor_job": job,
         "agent": agent,

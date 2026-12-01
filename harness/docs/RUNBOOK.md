@@ -2487,7 +2487,7 @@ measured). A project adapter that calls the bundled providers (`_providers.compl
 | `EVAL_BUILD_REF` | the identity of the system under test (default: the git SHA) |
 | `EVAL_HOST_LABEL` | a name for this machine, the runner (fingerprint v5's `runner.label`, outside its hash): latency of a model run in process, and the network part of a remote one, is comparable across runs only from the same runner |
 | `EVAL_FINGERPRINT_WEIGHTS` | `1`: read only by the examples' shared code (examples/_shared/hf_identity.py), not by the package — hash a local model's weight files into the fingerprint |
-| `EVAL_JUDGE_MAX_COST_USD` | a judge-score job's cost cap, alongside scorer's `cost_cap_usd` and `EVAL_MAX_COST_USD`: the smallest of the three is used, and judge-score refuses when none is set |
+| `EVAL_JUDGE_MAX_COST_USD` | the judges' cost cap (judge-score, judge-validate), alongside scorer's `cost_cap_usd` and `EVAL_MAX_COST_USD`: the smallest of the three is used, and judge-score refuses when none is set |
 | `EVAL_FETCH_HEADERS` | JSON `{"host": {"Header": "value"}}` for URL items behind a login |
 | `EVAL_NO_CACHE` | `1`: `family-test` recomputes instead of replaying an identical earlier run |
 | `EVH_P_CACHE` | a file that keeps every estimated p of the paired test between processes (one JSON line each, read back exactly); every `evh` command (and `evh mcp`, and `evh catalog-serve`, also when started as `python catalog_serve.py`) uses `<project>/.cache/evh-p.jsonl` when it is unset; an empty value turns it off (ADR-0028). A library import (an adapter, a notebook) stores nothing unless it is set. A file that cannot be read is no cache; a read-only one is read and never written |
