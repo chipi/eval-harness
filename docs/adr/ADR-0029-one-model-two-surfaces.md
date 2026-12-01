@@ -6,7 +6,7 @@ operation answered in the server's process, every job an operation and its input
 **Date:** 2026-11-15
 **Detail:** [RFC-032](../rfc/RFC-032-one-model-two-surfaces.md) (its decision blocks, step by step),
 [RFC-026](../rfc/RFC-026-an-api-for-every-command.md) (what it keeps and what it replaces),
-[ADR-0027](ADR-0027-the-data-page-writes-locally.md) (amended here), `harness/docs/UPGRADING.md` (formats 1 to 7)
+[ADR-0027](ADR-0027-the-data-page-writes-locally.md) (amended here), the migration steps (`harness/scripts/migrations/`, formats 1 to 7)
 
 ## Context
 

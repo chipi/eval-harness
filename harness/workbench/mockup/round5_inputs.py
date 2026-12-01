@@ -304,7 +304,7 @@ def outcomes() -> None:
     join = ["--outcomes", "issues", "--outcomes-as", "issue", "--join", "fp=fp", "--within", "-1m,+15m",
             "--identity", "first_seen=first_seen"]  # fmt: skip
     base = ["--dataset-id", "decisions_v1", "--capture", "decisions", "--map", "rules.yaml"]
-    save("label_coverage", evh(p, env, "label-coverage", *base, *join, "--json"))
+    save("label_coverage", evh(p, env, "label-coverage-show", "decisions_v1", *base[2:], *join, "--json"))
     save("label_set", evh(p, env, "label-from-capture", *base, "--set", "outcomes_1", *join, "--action-field", "action",
                           "--json"))  # fmt: skip
     save("label_mutants", evh(p, env, "label-mutants", *base, *join, "--json", ok=(0, 6)))

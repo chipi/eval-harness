@@ -87,7 +87,7 @@
         `<div class="note">A change that moves no label is a finding: the labelled decisions do not reach what it changes. Read why before trusting the labels.</div>`, (mu.survived || []).length ? { text: `${mu.survived.length} survived`, warn: true } : null)}
       <div class="actions">${back("#production-live", "Back to production")}</div>
       ${note("six decisions joined to the issues they filed: the harness's own answers in a throwaway project (workbench/round5_inputs.py).")}
-      ${cmd(`evh capture --importer <the other system's> --capture issues\nevh label-coverage --dataset-id <d> --capture <decisions> --map rules.yaml --outcomes issues --outcomes-as issue --join fp=fp --within -1m,+15m --identity first_seen=first_seen\nevh label-from-capture … --set outcomes_1 --action-field action\nevh label-from-capture … --set outcomes_2 --from-set outcomes_1     # a relabel: adds what matured\nevh label-mutants --dataset-id <d> --capture <decisions> --map rules.yaml --outcomes issues … [--mutants mine.py]`)}
+      ${cmd(`evh capture --importer <the other system's> --capture issues\nevh label-coverage-show <d> --capture <decisions> --map rules.yaml --outcomes issues --outcomes-as issue --join fp=fp --within -1m,+15m --identity first_seen=first_seen\nevh label-from-capture … --set outcomes_1 --action-field action\nevh label-from-capture … --set outcomes_2 --from-set outcomes_1     # a relabel: adds what matured\nevh label-mutants --dataset-id <d> --capture <decisions> --map rules.yaml --outcomes issues … [--mutants mine.py]`)}
     </div>`;
   }
 

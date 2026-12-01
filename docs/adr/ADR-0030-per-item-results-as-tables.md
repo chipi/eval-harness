@@ -4,7 +4,7 @@
 **Date:** 2026-11-16
 **Detail:** [RFC-033](../rfc/RFC-033-per-item-results-as-a-model.md) (the design, its "As built" section for where the
 build differs), [RFC-025](../rfc/RFC-025-runs-in-sqlite.md) (the SQLite store; its byte-for-byte mirror of a score's
-rows is replaced here), `harness/docs/UPGRADING.md` (format 7)
+rows is replaced here), its migration step (`harness/scripts/migrations/`, format 7)
 
 ## Context
 

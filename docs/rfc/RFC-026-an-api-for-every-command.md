@@ -193,13 +193,12 @@ call's arguments, or from the file they name, read by the supervisor before it s
 | `round-open`, `round-retire`, `round-close` | `goal:<goal>` | `--goal` |
 | `run-promote`, `baseline-rollback` | `baselines:<goal>/<dataset_id>` (RFC-027: one version line per goal and dataset; `_dataset` for a run with no goal) | `--goal` or the run's goal, `--no-goal`; the run's `dataset_id` |
 | `dataset-unseal` | `dataset:<dataset_id>` | the positional dataset |
-| `baselines-migrate` | `project` | always |
 | `pick`, `dataset-extend --picks` / `--pick` | `picks` (the project's one pick list, data/picks.jsonl; `dataset-extend` also `dataset:<its new id>`); a pick written outside a job takes it too | always |
 | `capture`, `capture-restore` | `captures` | always |
 | `arm-from-capture`, `dataset-from-capture` | `captures` shared; `config:<config_id>` (`arm-from-capture`); `dataset:<dataset_id>` | `--as`, `--dataset-id` |
 | `catalog` | `catalog` | always (below) |
 | `data-put`, `data-rm` | `settings` (one save at a time: each runs the whole project's `validate`); removing a run also `config:<its config_id>` | always; the run's `metrics.json` |
-| `data-migrate`, `run-migrate`, `dataset-migrate`, `fingerprint-migrate` | `project` | always |
+| `data-migrate`, `migrate` | `project` | always |
 
 Every job also holds `project` shared, so a migration waits for every job and every job for it. A command not in the
 table holds only `project` shared, and a test fails on a served writing command missing from it. Two promotions
@@ -269,8 +268,7 @@ decided it is enforced (2026-11-08). So:
 
 `POST /api/v1/estimate` runs a command's `--dry-run` and returns what it prints, so the Workbench shows what a job
 will do and cost before it starts (PRD-017's functional requirement 3, Jobs, and its goal 4). 8 commands have one: `run`,
-`sweep`, `judge-score`, and five that migrate or remove (`data-migrate`, `data-rm`, `dataset-migrate`,
-`fingerprint-migrate`, `run-migrate`). `arm-smoke`, `judge` and `model-onboard` have none: the Workbench shows their
+`sweep`, `judge-score`, and the commands that migrate or remove (`data-migrate`, `migrate`, `data-rm`). `arm-smoke`, `judge` and `model-onboard` have none: the Workbench shows their
 cap instead of an estimate until they get one.
 
 ### Who acted
@@ -376,100 +374,6 @@ has, except a migration's `503` above, so it works the same in either (RFC-025).
 
 ## The commands, and how the API serves them
 
-Generated from `evh --help` and `mcp_server.READ_TOOLS` / `NOT_TOOLS` on 2026-11-08, updated 2026-11-09: 29 read,
-40 jobs, 6 jobs that spend, 7 not served (`capture-scrub` runs a program it is given). RFC-027 adds `baselines`
-(read), `baseline-rollback` and `baselines-migrate` (jobs); the table is generated again from `cli.COMMANDS` at the
-build, and its test fails on a command it does not classify. Step 7 (built) gave every served command `--json` (`test_api` fails on one without it); the `jobs-*` commands of step 6 are not served.
-
-This table is the inventory of 2026-11-09. RFC-032 P2 removed 16 of its read commands (`activity`, `arms`, `captures`,
-`datasets`, `goals`, `inspect`, `label-coverage`, `labels`, `metrics`, `models`, `overview`, `prompts`, `references`,
-`rounds`, `studies`, `tags`) and answers each by operations (`overview-show`, `arm-list`, `capture-list`, `dataset-list`,
-`goal-list`, `comparison-show`, `label-coverage-show`, `label-set-list`, `metric-list`, `model-list`, `reference-list`,
-`round-list`, `study-list`, `tag-set-list`, ...; the full mapping is in the
-[changelog](../../harness/CHANGELOG.md)), which are read, served and
-MCP tools by their registry entry. The rows below keep the names of that date.
-
-| command | served as | `--json` | why |
-| --- | --- | --- | --- |
-| `activity` | read | yes | reads only (an MCP tool) |
-| `arm-from-capture` | job | yes | writes a config and a run |
-| `arm-smoke` | job, spends | yes | runs a system on a few items, may spend, and writes the model record |
-| `arms` | read | yes | reads only (an MCP tool) |
-| `bootstrap-test` | job | yes | a statistics command; not yet a tool |
-| `capture` | job | yes | reads a production system and writes |
-| `capture-restore` | job | yes | reads a source and writes records and item files |
-| `capture-scrub` | not served | **no** | runs a project's command and writes |
-| `captures` | read | yes | reads only (an MCP tool) |
-| `catalog` | job | yes | writes the pages |
-| `catalog-serve` | not served | **no** | it is the server |
-| `cost-report` | job | yes | a report tool; not yet a tool |
-| `data-ls` | read | yes | reads only (an MCP tool) |
-| `data-migrate` | job | yes | moves the project's data between files and its database |
-| `data-put` | job | yes | writes a setting |
-| `data-rm` | job | yes | deletes a setting or a run |
-| `data-show` | read | yes | reads only (an MCP tool) |
-| `dataset-unseal` | job | yes | a decision: recorded with who acted (RFC-027) |
-| `dataset-card` | read | yes | reads only (an MCP tool) |
-| `dataset-create` | job | yes | writes |
-| `dataset-describe` | job | yes | writes a dataset record |
-| `dataset-extend` | job | yes | writes a dataset |
-| `dataset-from-capture` | job | yes | writes |
-| `dataset-items` | read | yes | reads only (an MCP tool) |
-| `dataset-materialize` | job | yes | writes |
-| `dataset-migrate` | job | yes | writes the dataset records |
-| `dataset-profile` | job | yes | writes |
-| `dataset-publish` | job | yes | writes to an outside service (a new Hub repo) |
-| `dataset-split` | job | yes | writes |
-| `datasets` | read | yes | reads only (an MCP tool) |
-| `deploy-sheet` | read | yes | reads only (an MCP tool) |
-| `env-check` | not served | **no** | the server's own environment |
-| `family-test` | read | yes | reads only (an MCP tool) |
-| `fieldset-propose` | job | yes | reads a source (it can fetch from the network) and can write a field set |
-| `fingerprint-migrate` | job | yes | rewrites the committed runs' fingerprints |
-| `goals` | read | yes | reads only (an MCP tool) |
-| `holdout` | job | yes | a statistics command; not yet a tool |
-| `import-run` | job | yes | writes runs |
-| `importer-check` | job | yes | reads a production system, not the project |
-| `init` | not served | **no** | makes a project; the Workbench opens one |
-| `inspect` | read | yes | reads only (an MCP tool) |
-| `judge` | job, spends | yes | calls models and spends |
-| `judge-score` | job, spends | yes | calls models and spends |
-| `label-coverage` | read | yes | reads only (an MCP tool) |
-| `label-from-capture` | job | yes | writes a label set |
-| `label-from-run` | job | yes | writes a label set |
-| `label-import` | job | yes | writes a label set |
-| `label-sheet` | job | yes | writes a sheet |
-| `labels` | read | yes | reads only (an MCP tool) |
-| `leaderboard` | read | yes | reads only (an MCP tool) |
-| `licences` | read | yes | reads only (an MCP tool) |
-| `mcp` | not served | **no** | the agents' server |
-| `metrics` | read | yes | reads only (an MCP tool) |
-| `model-onboard` | job, spends | yes | calls a model and writes the model record |
-| `models` | read | yes | reads only (an MCP tool) |
-| `overview` | read | yes | reads only (an MCP tool) |
-| `pair-test` | read | yes | reads only (an MCP tool) |
-| `pick` | job | yes | writes the pick list |
-| `picks` | read | yes | reads only (an MCP tool) |
-| `rank-stability` | read | yes | reads only (an MCP tool) |
-| `reference-manifest` | job | yes | writes |
-| `reference-promote` | job | yes | writes a reference |
-| `references` | read | yes | reads only (an MCP tool) |
-| `rescore` | job | yes | writes runs |
-| `round-close` | job | yes | a decision: recorded with who acted (RFC-027) |
-| `round-open` | job | yes | a decision: recorded with who acted (RFC-027) |
-| `round-retire` | job | yes | a decision: recorded with who acted (RFC-027) |
-| `rounds` | read | yes | reads only (an MCP tool) |
-| `run` | job, spends | yes | runs a system and may spend |
-| `run-compare` | read | yes | reads only (an MCP tool) |
-| `run-migrate` | job | yes | rewrites the run directories |
-| `run-promote` | job | yes | a decision: recorded with who acted (RFC-027) |
-| `runs-list` | read | yes | reads only (an MCP tool) |
-| `score-preview` | job | yes | runs the project's own scoring code |
-| `search` | read | yes | reads only (an MCP tool) |
-| `self-test` | not served | **no** | checks the installed package |
-| `sheet-import` | job | yes | writes a label set or judged runs |
-| `silver-calibrate` | job | yes | writes |
-| `skills-install` | not served | **no** | writes the agents' skills into a project |
-| `sweep` | job, spends | yes | runs systems and may spend |
-| `tags` | read | yes | reads only (an MCP tool) |
-| `validate` | read | yes | reads only (an MCP tool) |
+Every command's class (read, job, job that spends, not served) is made from the registry (`cli.COMMANDS`, the
+operations' `Op` entries) when the API starts; `evh --help` lists the commands, and the API's OpenAPI document says
+how each is served. `tests/test_api.py` fails on a command the registry does not classify.

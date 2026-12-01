@@ -52,7 +52,7 @@ What a change in each part of the code should read first.
 {{doc docs/rfc/RFC-033-per-item-results-as-a-model.md | per-item results as a model, in both stores (its "As built")}}
 {{doc docs/rfc/RFC-024-run-outputs-in-one-file.md | a run's outputs, read through one function}}
 {{doc docs/rfc/RFC-002-run-records-and-derived-runs.md | run records and derived runs}}
-{{doc harness/docs/UPGRADING.md | each format, and the migration that reaches it}}
+{{doc harness/docs/UPGRADING.md | what the current release moves, and how to pin and upgrade}}
 - **Running a system, fingerprints, providers** (`harness/scripts/run.py`, `harness/scripts/_fingerprint.py`, `harness/scripts/adapter.py`):
 {{doc docs/rfc/RFC-021-fingerprint-v5.md | the fingerprint: the deployment, the settings, the runner}}
 {{doc docs/rfc/RFC-001-fingerprint-and-code-identity.md | code identity}}

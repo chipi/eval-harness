@@ -170,7 +170,7 @@ class Join:
 
 
 def add_arguments(ap: Any) -> None:
-    """The join's options, the same on label-from-capture and label-coverage."""
+    """The join's options, the same on label-from-capture and label-coverage-show."""
     ap.add_argument("--outcomes", help="another capture holding the outcome (an outside system's records)")
     ap.add_argument(
         "--outcomes-as",

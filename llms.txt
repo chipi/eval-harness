@@ -58,7 +58,7 @@ What a change in each part of the code should read first.
 - [RFC-033: Per-item results as a model, in both stores](docs/rfc/RFC-033-per-item-results-as-a-model.md): per-item results as a model, in both stores (its "As built") (status: Accepted and built (0.8.0): steps a and b d853c6550, their end-to-end proofs 325a04f5a,...)
 - [RFC-024: A run's outputs in one file, read through one function](docs/rfc/RFC-024-run-outputs-in-one-file.md): a run's outputs, read through one function (status: Accepted and built for 0.8.0 (2026-11-05, the owner's go to build it))
 - [RFC-002: Run records and derived runs](docs/rfc/RFC-002-run-records-and-derived-runs.md): run records and derived runs (status: Completed (v0.4.0))
-- [Upgrading](harness/docs/UPGRADING.md): each format, and the migration that reaches it
+- [Upgrading](harness/docs/UPGRADING.md): what the current release moves, and how to pin and upgrade
 - **Running a system, fingerprints, providers** (`harness/scripts/run.py`, `harness/scripts/_fingerprint.py`, `harness/scripts/adapter.py`):
 - [RFC-021: Fingerprint v5: the deployment, the settings, and the runner](docs/rfc/RFC-021-fingerprint-v5.md): the fingerprint: the deployment, the settings, the runner (status: Built for 0.6.0 (2026-10-31), from its first draft, on the owner's go of 2026-10-31 ("l...)
 - [RFC-001: The run fingerprint and code identity (version 4)](docs/rfc/RFC-001-fingerprint-and-code-identity.md): code identity (status: Completed (v0.4.0))

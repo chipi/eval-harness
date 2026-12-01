@@ -8,7 +8,7 @@
 
 ## Context
 
-`reference-create` made a reference by asking a model what it would do (`--from-run`, `--config`), so a model doing
+A reference was made by asking a model what it would do (a run's outputs, or an arm run for the purpose), so a model doing
 the task and someone saying what is right were one command. Labelling lived outside the harness; the tier was
 taken on the user's word; ADR-0020 stretched "silver" to cover labels from outcomes. Evaluating what production did
 needs someone, a person, a model or a rule over recorded outcomes, to say what was right on new items, without
@@ -24,8 +24,9 @@ making a reference each time.
   No rule ties the tier to the source; the promotion records the source beside the tier.
 - Arms can be scored against a label set without promoting it; every view names what a number was scored against,
   a reference with its tier or a label set with its source.
-- `reference-create` and `reference-from-outcomes` are removed; every existing reference is migrated to a label
-  set and a promotion record, every run's score unchanged.
+- A reference is made only by `evh reference-promote` over a label set (`label-from-run`, `label-from-capture`,
+  `label-sheet`, `label-import` make the sets); every existing reference is migrated to a label set and a promotion
+  record, every run's score unchanged.
 
 ## Consequences
 
@@ -37,7 +38,7 @@ making a reference each time.
 
 ## Alternatives considered
 
-- **Keep `reference-create` beside labelling.** Rejected: two ways to make a reference, one asking a model what it
-  would do.
+- **Keep making a reference from a run's outputs beside labelling.** Rejected: two ways to make a reference, one
+  asking a model what it would do.
 - **Tier from the source** (a person's labels are gold). Rejected by the owner: a person's labelling can be poor.
 - **Enforce gold only from a person's labels.** Rejected by the owner: the promotion decides.

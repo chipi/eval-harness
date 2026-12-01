@@ -65,7 +65,7 @@ Anything else: no settings screen, no history, no export or import, no extra com
 ## Built before this version, replaced by it
 
 A run's outputs and rows behind `_outputs.py` in either store (kept); a database per runs folder, a `.store-id` token
-per run directory, `runs.store`/`EVAL_RUNS_STORE` and `run-migrate --to` (replaced by the above).
+per run directory, `runs.store`/`EVAL_RUNS_STORE` and a migrate command's `--to` (replaced by the above).
 
 ## As built (0.8.0)
 

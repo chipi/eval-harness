@@ -478,7 +478,7 @@ round5 = {
     "label_coverage": {k: r5("label_coverage").get(k) for k in ("counts", "rules", "by_item", "captured_at")},
     "label_set": {
         "source": label_doc.get("source"),
-        # the label texts are files beside labels.json; label-coverage's answer names each labelled item's label
+        # the label texts are files beside labels.json; label-coverage-show's answer names each labelled item's label
         "items": {
             i: {
                 **row,

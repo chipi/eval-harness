@@ -5,7 +5,7 @@
 
 Three of the triage fleet's labeller mistakes (a recurrence counted from every ledger row, "closed as duplicate" read as
 noise, the input rebuilt from the wrong field) were caught only by reading results. A mutant here is the labeller with
-one named change, run over the same captures as `label-coverage` runs it: the items whose class or label differ from
+one named change, run over the same captures as `label-coverage-show` runs it: the items whose class or label differ from
 the unchanged labeller's are counted. A mutant that moves no label is a finding (the labelled items do not reach what
 it changed), as a surviving replay mutant is (RFC-030 R5), and the command exits 6.
 

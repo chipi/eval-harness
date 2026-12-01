@@ -2,9 +2,7 @@
 `metric-list`, `metric-show`, `activity-show`, `comparison-show` and `label-coverage-show`, and the resources under
 /api/v1/overview, /arms, /datasets/{dataset}/arms, /metrics, /activity, /compare and /datasets/{dataset}/label-coverage.
 Each reads what the command of the same name reads (model/overview_views, arm_views, metric_views, activity_views,
-compare, label_coverage.coverage) and says it in the words the command prints: the API gives `evh <op> --json`. `evh
-overview`, `arms`, `metrics`, `activity`, `inspect` and `label-coverage` stay as they are; they are the same views read
-by a process (RFC-026) until step 9.
+compare, label_coverage.coverage) and says it in the words the command prints: the API gives `evh <op> --json`.
 
 A read's inputs reach the server as the query's strings, so every input here is a string: a flag is `1`, a period one of
 `catalog_periods.PERIODS`."""

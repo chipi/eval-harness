@@ -189,6 +189,39 @@ def planned_lines(text: str) -> set:
     return out
 
 
+#: Names that were commands and are not (or were proposed and never built): a doc names the command that does the job
+#: now (owner, 2026-12-01: "drop all old stuff, use new commands"). History is not checked (SKIP, Proposed and Draft).
+REMOVED = frozenset(
+    {
+        "baseline-promote",
+        "baselines-migrate",
+        "dataset-migrate",
+        "experiment-run",
+        "fingerprint-migrate",
+        "label-coverage",
+        "reference-create",
+        "reference-from-outcomes",
+        "round-run",
+        "run-migrate",
+    }
+)
+#: Spans shaped like a command that are something else: a GitHub Actions workflow key.
+NOT_COMMANDS = frozenset({"run-name"})
+BARE = re.compile(r"[a-z]+(?:-[a-z0-9]+)+")
+
+
+def bare_name(word: str) -> str | None:
+    """Why a span that starts with `word` and no `evh` names no command, None when it is fine: a removed name, or one
+    shaped as a command is (the first word of one and the last word of one, `baseline-promote`) that none is."""
+    if word in COMMANDS or word in NOT_COMMANDS or not BARE.fullmatch(word):
+        return None
+    first = {c.split("-", 1)[0] for c in COMMANDS if "-" in c}
+    last = {c.rsplit("-", 1)[1] for c in COMMANDS if "-" in c}
+    if word in REMOVED or (word.split("-", 1)[0] in first and word.rsplit("-", 1)[1] in last):
+        return f"`{word}`: no such command (`evh --help` lists them)"
+    return None
+
+
 def check_line(cmd: str) -> list:
     """Check that all evh and make commands in a line are real and take valid flags."""
     problems = []
@@ -199,6 +232,9 @@ def check_line(cmd: str) -> list:
         except ValueError:
             words = part.split()
         if not words:
+            continue
+        if (why := bare_name(words[0])) is not None:
+            problems.append(why)
             continue
         if words[0] == "evh" and len(words) > 1:
             name = words[1]
@@ -327,6 +363,13 @@ def self_check() -> list:
         ('make dataset-create DATASET_ID=x ARGS="--fieldset t"', False),
         ("evh leaderboard x --sort overlap_f1", False),
         ("make -C harness ci", False),
+        ("baseline-promote", True),
+        ("reference-create --from-run r", True),
+        ("label-coverage --dataset-id d", True),
+        ("run-promote --run r", False),
+        ("label-coverage-show d", False),
+        ("run-name", False),
+        ("judge-summ-v1", False),
     ]
     bad = [
         f"self-check: {line!r} should {'' if want else 'not '}be reported"

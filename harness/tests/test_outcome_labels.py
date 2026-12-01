@@ -9,7 +9,7 @@ time and production's action) and a capture of issues, joined by fingerprint wit
 name the rules read (`--outcomes-as iss`), the first-seen time as identity: an issue in the window labels "file" (only
 under production's action), none for 14 days labels "dismiss"; an issue made two hours later is no match; an issue whose
 first-seen differs (an id reused) makes the item "gone from the source, or its id reused", never labelled.
-label-coverage counts it all; label-from-capture writes the dates and the action. A later read: the young item has
+label-coverage-show counts it all; label-from-capture writes the dates and the action. A later read: the young item has
 matured, another recurred: a relabel keeps two, adds one, marks one changed after maturing; a label no rule gives any
 more is refused unless kept. A capture of the objects the items name, missing two: those are gone. Production's own
 arm scores every labelled item; a variant that acted otherwise is not scored on the action-bound one, and says so.

@@ -94,7 +94,7 @@ version. `evh baselines` lists them with how to reproduce each (the `deploy-shee
   - `deploy-sheet` (keyed by `--config`): it scans the current versions across goals for the arm's run and prints the
     goal and version in its block and `--json`;
   - `runs-list` (`ops/records.py`; its `--baselines` went: `evh baselines` replaces it), the data page (`_data_page.py:50`),
-    `fingerprint-migrate` (`fingerprint_migrate.py:169`, a flat glob today), `validate_tree.py` (:208, :501, :1178,
+    the fingerprints migration (a flat glob then), `validate_tree.py` (:208, :501, :1178,
     flat globs today), `promote_baseline.py`;
   - `data/baselines/README.md` and the docs that describe one baseline per dataset (UPGRADING, RUNBOOK, SCENARIO,
     README, GUIDE, UXS-003).
@@ -135,7 +135,7 @@ Per goal and dataset: the current version, who promoted it and why, its evidence
 replaced or restored). `--json` is the export a production system reads, on one line as every `--json`: deterministic (sorted, no timestamp of its
 own, no harness version in a header), so two outputs with no new promotion are byte-identical; the goal's context and
 decision ride along as the intended use. It replaces `runs-list --baselines`, which goes. The goal page shows the
-same. It is a read tool of `evh mcp` (`READ_TOOLS`, `JSON`); `baseline-rollback` and `baselines-migrate` are in
+same. It is a read tool of `evh mcp` (`READ_TOOLS`, `JSON`); `baseline-rollback` and the baselines migration are in
 `NOT_TOOLS`.
 
 ### D5. Validation
@@ -148,7 +148,7 @@ hand is not wrong for lacking one.
 
 ## Migration (no backward compatibility)
 
-One command, `baselines-migrate` (or a step of `data-migrate`, which the project already runs for format
+One migration, a step of `evh migrate` (or of `data-migrate`, which the project already runs for format
 changes), with `--dry-run`. As built it is the records step of `evh migrate`, one command for every 0.8.0 format:
 
 - each `data/baselines/<dataset>_baseline.json` moves to `<goal>/<dataset>/1.json` under the goal its record names,

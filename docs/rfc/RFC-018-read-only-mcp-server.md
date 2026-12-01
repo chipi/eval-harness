@@ -56,7 +56,7 @@ consequence stay commands a person runs, until 0.8.0 brings the declarations, th
   ran it as a child process; the full change is in the [changelog](../../harness/CHANGELOG.md).
 - **The tools** are a fixed list in `mcp_server.READ_TOOLS`: the thirteen commands above. Not tools: anything that
   writes, spends or never returns (`evh run`, `sweep`, `judge`, `rescore`, `run-promote`, the round commands,
-  `dataset-create`, `dataset-materialize`, `dataset-profile`, `reference-create`, `catalog`, `catalog-serve`, `init`,
+  `dataset-create`, `dataset-materialize`, `dataset-profile`, `reference-promote`, `catalog`, `catalog-serve`, `init`,
   `mcp`), and, not yet, the report and statistics commands (`leaderboard`, `pair-test`, `family-test`,
   `bootstrap-test`, `holdout`, `rank-stability`, `run-compare`, `cost-report`), which read but are left for 0.8.0's
   declarations. A test fails when a command is in neither list, so a new command is decided, not forgotten.

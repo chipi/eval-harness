@@ -246,7 +246,7 @@ try:
         said(r)[-800:],
     )
     check(
-        "label-coverage: per rule, the items it takes now and when mature",
+        "label-coverage-show: per rule, the items it takes now and when mature",
         [(x["now"], x["when_mature"]) for x in cov.get("rules") or []] == [(1, 0), (1, 1), (1, 0)],
         json.dumps(cov.get("rules")),
     )

@@ -42,16 +42,16 @@ would most help the model's quality, and re-establish its references.
 
 The harness cannot do steps 6 and after:
 
-- **`reference-create` asks a model what it would do and calls the answer a reference.** `--from-run` makes a
-  run's outputs the reference; `--config` runs an arm in a pass of its own for the same. Both are a model doing the
+- **A reference was made by asking a model what it would do, and the answer called a reference:** a run's outputs
+  became the reference, or an arm was run in a pass of its own for the same. Both are a model doing the
   task, not anyone saying what is right. On new production data that is a test run, not a reference.
 - **Labelling lives outside the harness.** The triage example's gold came from the example's own scripts
   (`label_sheet.py`, `label_with_model.py`, `write_verdicts.py`, `write_gold.py`); every gold reference in this
   repository came from a dataset's own labels (`fetch.py`) or from those scripts.
-- **The tier is taken on the user's word.** `reference-create --config … --tier gold` is accepted as
+- **The tier is taken on the user's word.** a model's answers with `--tier gold` were accepted as
   "human-reviewed"; a file copied into `references/gold/` is never checked. Only gold from a run is refused.
-- **References from outcomes stretched "silver"** (ADR-0020) to mean a third thing, and their command defaults
-  to the name `gold/<dataset>` (`reference-from-outcomes --name`'s help), against that ADR.
+- **References from outcomes stretched "silver"** (ADR-0020) to mean a third thing, and their command defaulted
+  to the name `gold/<dataset>`, against that ADR.
 - **Production's own decisions cannot be scored**: the baseline arm re-runs production's model; what production
   decided is in the capture and reaches no scorer.
 - **Nothing shows what to keep, or keeps it**: the dataset page lists items, the inspector shows one in full, and
@@ -320,10 +320,10 @@ The docs and the site say so and imply neither.
 | --- | --- | --- |
 | `evh label-sheet --dataset-id D --out sheet.csv [--items unlabelled\|all\|disagree --runs A,B] [--item ID …] [--propose SET\|RUN]` | a sheet: item, a short view of it, what production or an arm decided, a proposal, empty `label`, `also right` and `note` columns | `label_sheet.py` |
 | `evh label-import --sheet sheet.csv --dataset-id D --set S --by NAME [--guideline FILE]` | the filled rows become a `person` set | `write_verdicts.py`, `write_gold.py` |
-| `evh label-from-run --run R --set S [--guideline FILE]` | a run's outputs become a `model` set | `reference-create --from-run`, `--config` |
-| `evh label-from-capture --dataset-id D --capture C --map rules.yaml --set S` | rules over recorded outcomes become a `rule` set | `reference-from-outcomes` |
+| `evh label-from-run --run R --set S [--guideline FILE]` | a run's outputs become a `model` set | a reference made from a run |
+| `evh label-from-capture --dataset-id D --capture C --map rules.yaml --set S` | rules over recorded outcomes become a `rule` set | a reference made from outcomes |
 | `evh label-set-list D` | every set: source, coverage, guideline, how two sets agree (the same answers, sharing one, Cohen's kappa, Krippendorff's alpha, with each pair's confusion matrix), what was promoted | — |
-| `evh reference-promote --dataset-id D --labels S [--items …] --tier gold\|silver --reason "…"` | the chosen labels become a reference, recording the set, its source and the reason | `reference-create` |
+| `evh reference-promote --dataset-id D --labels S [--items …] --tier gold\|silver --reason "…"` | the chosen labels become a reference, recording the set, its source and the reason | a reference written directly |
 | `evh rescore --labels D/S`, `evh run --labels D/S` | score against a label set, without promoting it | — |
 | `evh arm-from-capture --dataset-id D --capture C --as NAME` | production's recorded decisions as an arm | — |
 | `evh sheet-show D --runs A,B …` | every item with each arm's output and scores, the labels, the winner, the signals (wrong, disagree, split, new, unlabelled) and a footer per arm, to explore, label and pick from; `evh sheet-export --csv FILE [--fill label\|pick\|scores]` writes it to fill | the rows view, the inspector's `--items` |
@@ -389,18 +389,18 @@ Page by page (UXS-001 and UXS-002 updated with the build):
 As built (step 3, 2026-11-01): every reference's manifest gains `promoted_from` and the reason; the 6 whose texts
 are kept here became label sets, byte for byte (209 labels); the 14 whose texts are fetched elsewhere (a dataset's own
 labels, not redistributed) record their source and no set, since a label set is never made of text that is not here.
-Every reference's fingerprint digest was compared before and after: identical. `reference-create` and
-`reference-from-outcomes` are removed in step 9, with the docs that teach them (owner, 2026-11-01).
+Every reference's fingerprint digest was compared before and after: identical. The two commands that wrote references
+directly were removed in step 9, with the docs that taught them (owner, 2026-11-01).
 
 As designed: each existing reference becomes a label set (its source from its manifest: a dataset's own labels or the owner's
 verdicts → `person`; `from_run` → `model`; `from_outcomes` → `rule`) and a promotion record with the reason
-"promoted before labels existed (0.6.0)". `reference-create` and `reference-from-outcomes` are removed; docs,
+"promoted before labels existed (0.6.0)". The commands that wrote references directly are removed; docs,
 tutorials, the site and the CLI help move to the new commands. ADR-0020 is superseded; RFC-019's references from
 outcomes are replaced.
 
 ## Alternatives considered
 
-- **Keep `reference-create` and add labelling beside it.** Rejected: two ways to make a reference, one of which
+- **Keep writing a reference from a run and add labelling beside it.** Rejected: two ways to make a reference, one of which
   asks a model what it would do and names the answer a reference.
 - **Tier from the source** (a person's labels are gold). Rejected by the owner: a person's labelling can be poor;
   promotion is the decision.
