@@ -5,6 +5,17 @@ deployment of evals.humancopilot.eu; `docs/` holds the decisions (ADRs), designs
 `llms.txt` indexes the docs: by area of the code and by service, so you open only what your change needs
 (`make llms` writes it; edit `tools/llms.in.txt`, never `llms.txt` itself).
 
+## The process: CONTRIBUTING.md
+
+Every change follows [CONTRIBUTING.md](CONTRIBUTING.md): the workflow, which gate to run for what changed, and what
+`docs/wip/` may hold. In short:
+
+- **Run the tests that cover the change**, `make quality`, and `make docs` when a `.md` changed. Not the whole suite:
+  `make -C harness check` and `make stores-check` take about 30 minutes each, and CI runs them on every PR. Run a heavy
+  gate locally only to reproduce a failure CI reported, and then only that one.
+- **`docs/wip/` holds notes and the session handover, never instructions.** No briefs, checklists or rules there; a
+  rule goes in CONTRIBUTING.md, this file, or an ADR.
+
 ## Observability: dev and prod
 
 Dev and prod observability are kept apart (the contract: agentic-ai-homelab `docs/recipes/o11y-dev.md`).

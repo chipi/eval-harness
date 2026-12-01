@@ -13,6 +13,7 @@ that lists every document with its status.
 
 ## Agent rules
 
+- [AGENTS.md: The process: CONTRIBUTING.md](AGENTS.md#the-process-contributingmd): the rules for this area, read before changing it
 - [AGENTS.md: Observability: dev and prod](AGENTS.md#observability-dev-and-prod): the rules for this area, read before changing it
 
 ## Start here
