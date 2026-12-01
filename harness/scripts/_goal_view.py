@@ -131,6 +131,7 @@ def group_values(
     retired: dict[str, str | None],
     arms_filter: list[str],
     top: int | None,
+    controls: set[str] | frozenset[str] = frozenset(),
 ) -> dict:
     """One group of the table as named values with raw numbers (the table's cells are display strings)."""
     leader, rec = dec.get("leader"), dec.get("recommended")
@@ -149,6 +150,8 @@ def group_values(
         "recommended": rec,
         "shown_only": bool(dec.get("shown_only")),
         "vs_leader": vs,
+        # What each arm is read against first (the goal's `compare_to`): `leader`, or `baseline` with `vs_baseline`.
+        "compared_to": dec.get("compared_to") or "leader",
         "arms_total": len(rows),
         "arms_shown": len(shown),
         "arms_left_out": len(rows) - len(shown),
@@ -166,6 +169,12 @@ def group_values(
                 "retired_in": retired.get(r["arm"]) or None,
                 "flags": list(r["flags"]) + dec["out"].get(r["arm"], []),
                 "vs_leader": vs[r["arm"]],
+                **(
+                    {"vs_baseline": (dec["rows"].get(r["arm"], {}).get("quality") or {}).get("vs_baseline")}
+                    if dec.get("compared_to") == "baseline"
+                    else {}
+                ),
+                "control": r["arm"].rsplit("/", 1)[-1] in controls,
                 # The contender test (ADR-0026): verdict, method, p, its level and Holm threshold, the margin.
                 "noninferior": (dec["rows"][r["arm"]].get("quality") or {}).get("noninferior"),
                 "axes": {ax["name"]: dec["rows"][r["arm"]][ax["name"]] for ax in axes},

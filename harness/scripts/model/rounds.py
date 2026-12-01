@@ -562,6 +562,10 @@ def _evidence(
         out["notes"] += [_guard_note(rnd, x) for x in read]
     leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
     out["leader"] = leader
+    # What each arm is read against first is the goal's (`compare_to`), never the round's: the leader, or the baseline
+    # the round started from (robotics-evals, 2026-12-01).
+    first = "baseline" if axes.compare_to_of(g) == "baseline" and barm else "leader"
+    out["compared_to"] = first
     if not leader:
         out["notes"].append(
             _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
@@ -572,15 +576,22 @@ def _evidence(
     if len(arms) > 1:
         from evaluation_harness import stats  # noqa: PLC0415
 
-        if len(arms) <= model_compare.LIMITS["max_arms"]:
-            d = model_compare.compare({"runs": [",".join(arms)], "baseline": [leader], "metric": [metric]})
-        else:
+        def against(zero: str) -> dict:
+            """Every arm against `zero`, paired, Holm across them."""
+            read = [*arms, *([zero] if zero not in arms else [])]
+            if len(read) <= model_compare.LIMITS["max_arms"]:
+                return model_compare.compare(
+                    {"runs": [",".join(read)], "baseline": [zero], "metric": [metric]}
+                )
             # More arms than the inspector compares in one request: the same paired test, Holm across them,
             # read from the scores directly. The request's refusal used to leave the rows empty, without a word.
-            series = {a: (A.scores(a).get(metric) or {}).get("values") or {} for a in arms}
-            d = stats.compare(
-                series, leader, higher_is_better=not lower, clusters=model_compare.goal_clusters_on(ds)[0]
+            series = {a: (A.scores(a).get(metric) or {}).get("values") or {} for a in read}
+            return stats.compare(
+                series, zero, higher_is_better=not lower, clusters=model_compare.goal_clusters_on(ds)[0]
             )
+
+        zero = barm if first == "baseline" and barm else leader
+        d = against(zero)
         if d.get("error"):
             out["notes"].append(f"no comparison: {d['error']}")
         out["rows"] = d.get("rows") or []
@@ -592,26 +603,34 @@ def _evidence(
         # Scored against its own silver, the arm that wrote it is the yardstick, not a contender:
         # losing to the leader there is the finding, not a reason to drop it. Against gold it is an
         # arm like any other. The baseline the round started from is the goal's, not the round's to
-        # retire: promoting the leader on close replaces it.
+        # retire: promoting the leader on close replaces it. A control (the goal's `controls`) is meant to be worse.
         authors = {a for rid, a in _silver_authors(A, ds) if rid == round_ref}
         for r in out["rows"]:
             cid = r["arm"].rsplit("/", 1)[-1]
-            if r["verdict"] == "significant: worse" and r["arm"] not in authors and r["arm"] != barm:
-                reason = f"significantly worse than {leader.rsplit('/', 1)[-1]} on {metric} after Holm (p {fmt_p(r['p'])})"
+            if (
+                r["verdict"] == "significant: worse"
+                and r["arm"] not in authors
+                and r["arm"] != barm
+                and not axes.is_control(g, r["arm"])
+            ):
+                reason = f"significantly worse than {zero.rsplit('/', 1)[-1]} on {metric} after Holm (p {fmt_p(r['p'])})"
                 out["suggest"].append(
                     (
                         f"retire {cid}",
                         f'evh round-retire --goal {goal} --round {rnd["round_id"]} --arm {cid} --reason "{reason}"',
                     )
                 )
-        level = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
-        if level:
+        near = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
+        if near:
             out["suggest"].append(
                 (
-                    f"{len(level)} arm(s) not significantly different from the leader ({', '.join(level)}): more items may tell them apart",
+                    f"{len(near)} arm(s) not significantly different from the {first} ({', '.join(near)}): more items may tell them apart",
                     f"evh rank-stability {ds}",
                 )
             )
+        # Whether the leader is separated from the rest decides a promotion, whatever the rows are read against.
+        lead_rows = out["rows"] if zero == leader else (against(leader).get("rows") or [])
+        level = [r["arm"].rsplit("/", 1)[-1] for r in lead_rows if r["verdict"] == "not significant"]
     prev = _rounds.find(goal, rnd["from"], data) if rnd.get("from") else None
     if prev:
         pbest = _best(A, [a for a in arm_ids(prev) if a in known], metric, lower, {**g, "goal_id": goal})

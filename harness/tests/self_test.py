@@ -923,6 +923,10 @@ def test_example_scorer_suites_pass() -> None:
         ),
         ("test_scores_once.py", "each arm's scores read once per view and per build"),
         ("test_flag_once.py", "an option that takes one value, given twice, is refused, naming it"),
+        (
+            "test_compare_to.py",
+            "a goal compares its arms to the leader or the baseline; controls are never retired",
+        ),
         ("test_skills.py", "the agent skills: valid, installed, every evh block runs as written"),
         (
             "test_selection_and_json_guards.py",

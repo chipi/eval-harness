@@ -229,6 +229,7 @@ def print_goal(r: dict) -> None:
                     "arm",
                     f"mean {g['measure']}",
                     f"{r['item_word']}s",
+                    *(["vs baseline (paired test)"] if g.get("compared_to") == "baseline" else []),
                     "vs leader (paired test)",
                     "contender test (within the margin)",
                     *(axis_title(ax) for ax in axes),
@@ -241,10 +242,16 @@ def print_goal(r: dict) -> None:
                     [
                         a["label"]
                         + (" [baseline]" if a["baseline"] else "")
+                        + (" [control]" if a.get("control") else "")
                         + (" [recommended]" if a["recommended"] else "")
                         + (f" [retired in {a['retired_in']}]" if a["retired_in"] else ""),
                         _fmt(a["mean"]),
                         a["n"],
+                        *(
+                            [_goal_view.vs_text(a.get("vs_baseline"))]
+                            if g.get("compared_to") == "baseline"
+                            else []
+                        ),
                         _goal_view.vs_text(a["vs_leader"]),
                         _goal_view.ni_text(a["noninferior"]),
                         *(cell_text(ax, a["axes"][ax["name"]]) for ax in axes),

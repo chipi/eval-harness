@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from evaluation_harness import _runs
-from evaluation_harness.axes import strategy_of
+from evaluation_harness.axes import controls_of, strategy_of
 from evaluation_harness.catalog_adapter import item_fields
 from evaluation_harness.model import datasets as _datasets_model
 from evaluation_harness.model import guards
@@ -865,6 +865,7 @@ def leaderboard(
                     retired={r["arm"]: retired_round(retired_in, r["arm"]) for r in on_show},
                     arms_filter=pats,
                     top=top,
+                    controls=controls_of(g),
                 )
                 | {
                     "axes_shown": shown_axes(dec),

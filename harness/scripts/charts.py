@@ -200,37 +200,40 @@ def _out_on(a: dict) -> dict[str, str]:
 
 
 def intervals(goal: str, dataset: str | None = None) -> dict:
-    """Each arm's difference from the leader with its interval; the margin when the goal decides by non-inferiority."""
+    """Each arm's difference from what the goal compares to (`compare_to`: the leader, or the baseline) with its
+    interval; the margin when the goal decides by non-inferiority."""
     grp = _group(goal, dataset)
     flip = -1.0 if grp["direction"] == "lower" else 1.0
     rows, draw, left_out, ruled_out = [], [], [], []
-    lead_mean = next((x.get("mean") for x in grp["arms"] if x["leader"]), None)
-    margin, against, base_row = None, "leader", None
+    zero = "baseline" if grp.get("compared_to") == "baseline" else "leader"
+    key = "vs_baseline" if zero == "baseline" else "vs_leader"
+    zero_mean = next((x.get("mean") for x in grp["arms"] if x[zero]), None)
+    margin, against, base_row, lead_row = None, "leader", None, None
     for a in grp["arms"]:
-        vs = a.get("vs_leader") or {}
+        vs = a.get(key) or {}
         ni = a.get("noninferior") or {}
         if ni.get("margin") is not None:
             margin, against = float(ni["margin"]), str(ni.get("against") or "leader")
-        if a["leader"]:
+        if a[zero]:
             row = {
                 "arm": a["label"],
                 "difference": 0.0,
                 "low": None,
                 "high": None,
                 "p": None,
-                "verdict": "the leader",
+                "verdict": f"the {zero}",
             }
         elif (
             vs.get("delta") is None
             and (lim := _out_on(a))
             and a.get("mean") is not None
-            and lead_mean is not None
+            and zero_mean is not None
         ):
             # An arm a limit rules out is outside the family the decision tests, so it has no interval against the leader;
             # it is drawn at its mean's difference, marked as `chart progression` marks it, not dropped (robotics, R2).
             row = {
                 "arm": a["label"],
-                "difference": (a["mean"] - lead_mean) * flip,
+                "difference": (a["mean"] - zero_mean) * flip,
                 "low": None,
                 "high": None,
                 "p": None,
@@ -239,7 +242,7 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
             ruled_out.append(f"{a['label']}: {_unscored('; '.join(lim.values()), grp['scorer'])}")
         elif vs.get("delta") is None:
             # A retired arm is outside the family the decision tests (it is shown, never recommended: ADR-0006), so it
-            # has no interval against the leader: said, not dropped.
+            # has no interval: said, not dropped.
             left_out.append(
                 f"{a['label']} (retired in {a['retired_in']})"
                 if a.get("retired_in")
@@ -255,19 +258,24 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
                 "low": min(lo, hi) if lo is not None else None,
                 "high": max(lo, hi) if lo is not None else None,
                 "p": vs.get("p"),
-                "verdict": _word(vs.get("verdict")) + (", a contender" if a.get("contender") else ""),
+                "verdict": _word(vs.get("verdict"))
+                + (", the leader" if zero == "baseline" and a["leader"] else "")
+                + (", a control" if a.get("control") else "")
+                + (", a contender" if a.get("contender") else ""),
             }
         rows.append(row)
         if a.get("baseline"):
             base_row = row
+        if a["leader"]:
+            lead_row = row
         draw.append(
             {
                 "name": row["arm"],
                 "est": row["difference"],
                 "lo": row["low"],
                 "hi": row["high"],
-                # Filled is a significant difference, as the caption says; the leader is the zero it is measured from.
-                "filled": not a["leader"] and str(vs.get("verdict") or "").startswith("significant"),
+                # Filled is a significant difference, as the caption says; the zero is what it is measured from.
+                "filled": not a[zero] and str(vs.get("verdict") or "").startswith("significant"),
                 "word": row["verdict"],
                 "tip": f"{row['arm']}: {row['difference']:+.4g}"
                 + (f", 95% interval {row['low']:.4g} to {row['high']:.4g}" if row["low"] is not None else "")
@@ -277,29 +285,32 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
         )
     if len(rows) < 2:
         raise Problem(f"goal {goal}: one arm only on {grp['dataset']}: nothing to compare", "not-enough")
-    # The margin is measured from the arm contenders are tested against: the leader (at 0), or the promoted baseline
-    # (axes.quality.reference: baseline), at the baseline's own difference from the leader.
+    # The margin is measured from the arm contenders are tested against: the leader, or the promoted baseline
+    # (axes.quality.reference: baseline), at that arm's own difference from the zero.
     margin_at, margin_said = None, ""
-    if margin is not None and against == "baseline":
-        b = base_row
-        if b is not None:
-            margin_at = b["difference"] - abs(margin)
-            margin_said = (
-                f" The dashed line is the margin a contender must stay within ({margin:.4g}), measured from the promoted "
-                f"baseline {b['arm']}, which contenders are tested against."
-            )
-        else:
-            margin_said = f" Contenders are tested against the promoted baseline, within {margin:.4g}; it is not drawn here."
-    elif margin is not None:
-        margin_at = -abs(margin)
+    anchor = base_row if against == "baseline" else lead_row
+    if margin is not None and anchor is not None:
+        margin_at = anchor["difference"] - abs(margin)
         margin_said = (
-            f" The dashed line is the margin a contender must stay within ({margin:.4g}), from the leader."
+            f" The dashed line is the margin a contender must stay within ({margin:.4g}), measured from the "
+            + (
+                f"promoted baseline {anchor['arm']}, which contenders are tested against."
+                if against == "baseline"
+                else "leader."
+            )
         )
+    elif margin is not None:
+        margin_said = f" Contenders are tested against the promoted baseline, within {margin:.4g}; it is not drawn here."
     caption = (
-        f"Each arm's mean difference from the leader on {grp['measure']} ({grp['dataset']}, against "
+        f"Each arm's mean difference from the {zero} on {grp['measure']} ({grp['dataset']}, against "
         f"{grp['scored_against']}), oriented so right is better. The line is its 95% interval from the paired test, "
         "before Holm's correction across the arms; the verdict is after it, so an interval clear of zero can still be "
-        "not separated. A filled dot: a significant difference; the leader is the hollow dot at 0."
+        f"not separated. A filled dot: a significant difference; the {zero} is the hollow dot at 0."
+        + (
+            " The goal compares to the baseline (compare_to): the leader is read second, on the goal page."
+            if zero == "baseline"
+            else ""
+        )
         + _through(grp["scorer"])
         + margin_said
         + (
@@ -308,24 +319,25 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
             if ruled_out
             else ""
         )
-        + (f" Left out: {', '.join(left_out)}: not tested against the leader." if left_out else "")
+        + (f" Left out: {', '.join(left_out)}: not tested against the {zero}." if left_out else "")
     )
     svg = cc.forest(
         draw,
-        f"{grp['measure']}: each arm against the leader",
-        "difference from the leader (← worse · better →)",
+        f"{grp['measure']}: each arm against the {zero}",
+        f"difference from the {zero} (← worse · better →)",
         margin_at=margin_at,
         caption=cc._e(caption),
     )
     return _out(
         "intervals",
-        f"{goal}: each arm against the leader",
+        f"{goal}: each arm against the {zero}",
         caption,
         ["arm", "difference", "low", "high", "p", "verdict"],
         rows,
         svg,
         dataset=grp["dataset"],
         measure=grp["measure"],
+        compared_to=zero,
     )
 
 
