@@ -1,6 +1,6 @@
 # RFC-037: Conversational scenarios: a user who talks back
 
-- **Status**: Draft, waits for its first case. Split out of RFC-035 by the owner, 2026-11-18. Owner decision kept from
+- **Status**: Draft, a follow-up to [RFC-035](RFC-035-scenarios.md), not being worked on (owner, 2026-12-02); waits for its first case. Split out of RFC-035 by the owner, 2026-11-18. Owner decision kept from
   RFC-035: the simulated user is any model, local or online, named the way a judge is, and part of the run's
   fingerprint.
 - **Authors**: Marko Dragoljevic
