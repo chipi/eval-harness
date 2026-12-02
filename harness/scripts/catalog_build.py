@@ -5067,8 +5067,9 @@ def search_index(A: Adapter, by_ds: dict) -> list[dict]:
     return idx
 
 
-#: One page rendered at a time in a process (RFC-040): the renders share module caches (the p-values' `stats._KEPT`)
-#: that take no lock of their own. A goal page is the longest, 1.4-4 s; every other page under 0.1 s.
+#: One page rendered, or one model's decisions made, at a time in a process (RFC-040): they share what takes no lock of
+#: its own (the p-values' worker processes, `stats.prefetch`, and their disk cache, `stats._DISK`; the adapter). The
+#: p-values' in-process caches have their own (`stats._CACHES_LOCK`). A goal page is the longest, 0.25-0.84 s here.
 _RENDER_LOCK = threading.RLock()
 #: The pages at the top of the catalog, by the group that writes them. Every other page is named from the model (a
 #: goal's, an arm's, a metric's) or by its folder; test_catalog_render.py checks each against the group that wrote it.
@@ -5127,7 +5128,11 @@ class Site:
         }
         for ds, v in self.by_ds.items():
             v["versions"] = _version_links(self.by_ds, ds, "../")
-        self.arms_rows = arm_rows(self.A, self.by_ds)
+        self._decisions: dict = {}  # this state's group decisions, made once for every page that shows them
+        self._records: dict = {}  # this state's model records, read once for every page that shows them
+        # the arms' rows make the glance's decisions: the same ones the goal pages show, under the lock renders take
+        with _RENDER_LOCK, goal_views.decisions_kept(self._decisions), _models.records_kept(self._records):
+            self.arms_rows = arm_rows(self.A, self.by_ds)
         self.goals = {g["goal_id"]: g for g in self.A.goals()}
         fn = getattr(self.A, "metric_descriptions", None)
         self.project = fn() if callable(fn) else {}
@@ -5144,13 +5149,14 @@ class Site:
         self._pages: dict[str, str] = {}
         self._rendered: set[str] = set()
         self.pages_bytes = self.PAGES_BYTES
+        #: The data's state this model was prepared from, when its server knows it: a page is kept only if the data is
+        #: still in it after the render. None: the state before the render is taken instead.
+        self.state: object = None
         # group -> its pages kept, the one asked for last at the end
         self._kept: OrderedDict[str, set[str]] = OrderedDict()
         self._kept_by: dict[str, str] = {}  # path -> the group that kept it
         self._sizes: dict[str, int] = {}
         self._kept_bytes = 0
-        self._decisions: dict = {}  # this state's group decisions, made once for every page that shows them
-        self._records: dict = {}  # this state's model records, read once for every page that shows them
 
     def groups(self) -> list[str]:
         """Every group, in the order a build has always written them."""
@@ -5227,8 +5233,9 @@ class Site:
 
     def page(self, path: str, fingerprint: Callable[[], object] | None = None) -> str | None:
         """The page at `path`, rendered with its group when it is not kept; None when there is none. `fingerprint`: the
-        data's state, taken before the render and after it; the pages are kept only if the two agree (a render across a
-        write is answered once, never kept)."""
+        data's state, taken after the render and compared with the state the model was prepared from (`state`), or, when
+        that is not known, with the state taken before the render; the pages are kept only if the two agree (a page
+        rendered from data the model does not describe is answered once, never kept)."""
         if (got := self._pages.get(path)) is not None:
             if (group := self._kept_by.get(path)) is not None:
                 with contextlib.suppress(KeyError):  # let go of meanwhile
@@ -5245,7 +5252,7 @@ class Site:
         with _RENDER_LOCK:
             if (got := self._pages.get(path)) is not None or group in self._rendered:
                 return got
-            before = fingerprint() if fingerprint is not None else None
+            before = self.state if self.state is not None or fingerprint is None else fingerprint()
             pages = self.render(group, keep=False)
             if fingerprint is None or fingerprint() == before:
                 self._keep(group, pages)

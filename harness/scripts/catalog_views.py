@@ -89,7 +89,7 @@ def say(printer, data) -> str:
 def _pcells(p: dict, flows: tuple) -> list:
     """A row's period cells: new, then each flow with its trend (usd as money, tokens with commas)."""
     fmts = {
-        "usd": lambda v: cb.fmt_amount(v, "usd") if v else "—",
+        "usd": lambda v: cb.fmt_amount(v, "usd") if p.get("usd_known") else "—",
         "tokens": lambda v: f"{round(v):,}" if v else "—",
     }
     return ["new" if p["new"] else ""] + [cp.cell(p[f], p[f"{f}_prev"], fmts.get(f, str)) for f in flows]

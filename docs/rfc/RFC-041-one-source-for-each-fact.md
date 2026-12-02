@@ -1,12 +1,14 @@
 # RFC-041: One source for each fact a reader works out
 
-- **Status**: Accepted (owner, 2026-11-23: "a full-blown solution here for 081, the way it should be"); building in 0.8.1.
+- **Status**: Accepted (owner, 2026-11-23: "a full-blown solution here for 081, the way it should be"); built in 0.8.1,
+  reviewed against the code in 0.9.0. "Built" below names the one place of each fact.
 - **Authors**: Marko Dragoljevic
 - **Related RFCs**: [RFC-032](RFC-032-one-model-two-surfaces.md) (one model, two surfaces: the same numbers and labels in
   every view), [RFC-021](RFC-021-fingerprint-v5.md) (the fingerprint's parts), [RFC-026](RFC-026-an-api-for-every-command.md)
   (the spend cap), [RFC-039](RFC-039-workbench-read-only-for-visitors.md) (the public reads)
 - **Code**: `harness/scripts/_runs.py`, `_common.py`, `_spend.py`, `_visibility.py`, `model/runs.py`,
-  `catalog_adapter.py`, `validate_tree.py`, and the readers named below
+  `_baselines.py`, `_number.py`, `_record.py`, `_providers.py`, `_study.py`, `catalog_adapter.py`, `validate_tree.py`,
+  and the readers named below; the source check is `harness/tests/test_one_source.py`
 
 Paths are relative to `harness/scripts` unless they start with `harness/`, `docs/` or `research/`. Read 2026-11-23 in
 the 0.8.1 worktree.
@@ -103,7 +105,8 @@ run recorded:
 - **A plain run** (`purpose: run`): `<label>/<dataset>/<system>`, as today.
 - **A repeat with `of`:** the arm of the run it names when `model.runs.same_measurement` says the two are the same
   measurement taken again: the same system and dataset, and equal fingerprint parts for the data, the deployment and
-  the settings, and an equal adapter. Each run's own fingerprint is read (a rescored or judged score's fingerprint has
+  the settings, an equal adapter, an equal declared build where both declare one, and the same served models and
+  providers where both record them. Each run's own fingerprint is read (a rescored or judged score's fingerprint has
   no hash). Otherwise it stays under `repeats`, and the part that differs is named. `evh run --purpose repeat` says
   which, before its first call and in its last line.
   - **Not the whole `hash` (owner, 2026-11-23).** The hash's instrument part covers the harness's own code
@@ -132,7 +135,8 @@ Set membership comes from what the run records:
   counts. An index that two runs of the arm both carry (two `r1`) comes from two `--repeat` invocations, which are two sets
   and not one: none of the arm's `repeat_index` runs is a member by it (a joined repeat still is), and V8 fails them as it
   fails any two measurements of one system, or notes them where `duplicate_ok` lists the pair.
-- `is_repeat_set`, V8, `promote_baseline._repeats` and the goal's system names call `model.runs.set_of(...)`.
+- The set's readers (`_runs`, V8, `promote_baseline._repeats`, the goal's system names) call `model.runs.set_of(...)`
+  and `model.runs.is_set`; `_runs.is_repeat_set` is gone.
 - Rounds (`model/rounds.py add_run`) join the run to the arm `arm_of` names.
 
 The runs an arm is read from come from one function, `model.runs.runs_of_arm(arm)`: the runs `arm_of` puts there, scored
@@ -200,7 +204,10 @@ the readers rely on:
 - Declared directions are `lower` or `higher` (a note).
 - A score is a finite number, or the item failed. `evh run` records an item whose score is NaN, an infinity or None as a
   failed item, scored as a failed item is (0 on most measures, or the adapter's `score_failure`); `rescore`, `judge-score`,
-  `sheet-import` and `import-run` refuse such a score by name. A run recorded before this can hold one, and every reader
+  `sheet-import` and `import-run` refuse such a score by name. `rescore` and `judge-score` refuse it through
+  `_record.aggregate_scores` (each row through `non_number`, before anything is written) and a run-level `score_run()`
+  value through `run_level_scores`; `import-run` and `metrics-add` call `non_number` themselves; `sheet-import` parses a
+  cell and asks `_number.is_number`, so a "nan" cell is "not a number", not "outside the scale". A run recorded before this can hold one, and every reader
   reads it the same way: as a failed item scored 0, on read as on write (owner, 2026-11-23). The tests used to leave such an
   item out and say how many (`non_finite`), so the verdict on old data with such a score can move.
 - A cost is known or unknown, never read as zero: a run records no `total_cost_usd` when no item reported a cost,
@@ -267,6 +274,37 @@ for F1, F2 and F3. Every difference is listed and explained.
    - PRD-001, UXS-003 and `ops/run_jobs.py` say the same.
    - UPGRADING says what moves for whom.
 5. The full gates; the export check; each owner project read with the new code (read-only) and the moves listed.
+
+## Built
+
+The one place each fact is answered, and what holds the readers to it (`test_one_source.py`: a reader that works the
+fact out itself fails it, unless its ALLOWED entry says why; every pattern has a probe that must be caught).
+
+| Fact | The one place | Also checked by |
+| --- | --- | --- |
+| F1 direction | `_runs.direction` / `direction_source`; `_runs.better_word`; a study's: `_study.lower_is_better` (its own declared `direction`, else the rule) | V14; `test_direction.py`, `test_goal_block_direction.py` |
+| F2 arm membership | `model.runs.arm_of`, `same_measurement`, `set_of`, `is_set`, `latest`, `runs_of_arm` | V8, V29; `test_arm_membership.py` |
+| F3 unknown, none, zero | `_common` build (`dirty: None`), `_spend`, `_providers.temperature`; a period's spend says "$0" for a recorded 0 and "—" only for none (`catalog_periods.in_period`'s `usd_known`, `period.js`) | `test_catalog.py` |
+| F4 the public server | `_visibility.public()`, `hidden`, `public_call` | `test_workbench_viewer.py` |
+| F5 the day | `_common.today` | `test_today.py` |
+| F6 the baseline on the datasets page | `_baselines` (`current`, by goal) | `test_catalog.py` |
+| F7 the writers | `_number.is_number`, `_record.non_number`, `aggregate_scores`, `run_level_scores` | `test_nan_fallback.py`, `test_sheet_import.py` |
+
+**Found in review (0.9.0).** An advisor review (Fable 5.1, 2026-12-02) found, each with a check that failed before its
+fix:
+
+- **F1:** a study's own `direction` was read beside the rule in four places (`_study` twice, `_study_cmd`, `charts`), as
+  `lower_is_better(...) or direction == "lower"`: a study declaring `higher` could not overrule a goal's `lower`. Now
+  `_study.lower_is_better(goal, metric, dataset, declared)` decides it, the declaration first; `test_one_source.py`
+  fails the shape (`F1/direction-beside-the-rule`).
+- **F2:** a goal's standing read its baseline's system off the run id (a regex on the timestamp) when the run's record
+  was not there. It now says the run (`baseline from run <id>`): a name is not a record (`test_model_goals.py`).
+- **F3:** the period tables printed "—" for a period whose runs recorded a cost of $0 (`catalog_views._pcells`,
+  `period.js`): "$0" now, "—" only when no cost was recorded (`test_catalog.py`).
+- **F7:** sheet-import said a "nan" cell was "outside the scale"; it is "not a number" now (`test_sheet_import.py`). The
+  review's finding that `rescore` and `judge-score` write a NaN score did not hold: both refuse it before writing
+  (above).
+- This section, the status line, the Code line and F2's rule (the declared build and the served models were missing).
 
 ## Not covered
 

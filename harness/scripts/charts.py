@@ -751,7 +751,7 @@ def ms_lower(goal: str, metric: str, spec: dict | None = None) -> bool:
     from evaluation_harness import _study  # noqa: PLC0415
 
     spec = spec or {}
-    return bool(_study.lower_is_better(goal, metric, spec.get("dataset")) or spec.get("direction") == "lower")
+    return _study.lower_is_better(goal, metric, spec.get("dataset"), spec.get("direction"))
 
 
 # ── datasets ─────────────────────────────────────────────────────────────────

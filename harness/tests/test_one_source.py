@@ -222,6 +222,16 @@ def f1(S: Source) -> list[Hit]:
                 out.append(S.hit("F1/better-word", i))
             elif v in WORDS and S.s(i + 1) == "," and S.value(i + 2) in WORDS and S.opener(i) >= 0:
                 out.append(S.hit("F1/declared-direction-read", i))
+    # the rule's answer overruled beside it: `lower_is_better(...) or <a direction>`
+    for i, t in enumerate(S.toks):
+        if (
+            t.type == tokenize.NAME
+            and t.string == "lower_is_better"
+            and S.s(i + 1) == "("
+            and S.s(i - 1) != "def"
+            and S.s(S.close(i + 1) + 1) == "or"
+        ):
+            out.append(S.hit("F1/direction-beside-the-rule", i))
     return [h for h in out if (h.rel, h.fn) not in F1_OWNER_FNS]
 
 
@@ -415,6 +425,11 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "metric_directions",
     ): "reads an adapter's own `METRIC_DIRECTIONS`, keeping "
     "its two valid words; `_runs.recorded_direction` reads it back from the run",
+    (
+        "F1/declared-direction-read",
+        "_study.py",
+        "lower_is_better",
+    ): "the one place a study's direction is decided: its own declaration (an imported study's), else `_runs.direction`",
     (
         "F1/declared-direction-read",
         "axes.py",
@@ -695,6 +710,9 @@ PROBES: dict[str, str] = {
     "F1/declared-direction-read": 'def which(goal):\n    return goal["direction"] in ("lower", "higher")\n',
     "F1/declared-directions-read": 'def which(rec):\n    return rec.get("metric_directions")\n',
     "F1/better-word": 'WORD = "neutral: a description"\n',
+    "F1/direction-beside-the-rule": (
+        'def which(goal, s):\n    return lower_is_better(goal, "m") or s.get("direction") == "lower"\n'
+    ),
     "F2/run-id-suffix": 'import re\ndef rep(run_id):\n    return re.search(r"_r\\d+$", run_id)\n',
     "F2/order-by-time": 'def latest(runs):\n    return sorted(runs, key=lambda r: r["created_at"])[-1]\n',
     "F2/order-by-id": 'def latest(runs):\n    return max(runs, key=lambda r: r["run_id"])\n',

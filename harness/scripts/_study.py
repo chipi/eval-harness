@@ -347,11 +347,15 @@ def _mean(run_ids: list[str], metric: str) -> float | None:
     return sum(vals) / len(vals) if vals else None
 
 
-def lower_is_better(goal: str, metric: str, dataset: str | None = None) -> bool:
-    """Whether the study's measure is better lower, by the rule every reader uses (`_runs.direction`), the study's
-    goal named first: its declaration, else the name table (a study on cost_usd keeps the cheaper trial)."""
+def lower_is_better(goal: str, metric: str, dataset: str | None = None, declared: str | None = None) -> bool:
+    """Whether the study's measure is better lower: the study's own declaration (`declared`, its spec's `direction`: an
+    imported study names it) when it is a direction, else the rule every reader uses (`_runs.direction`), the study's
+    goal named first: its declaration, else the name table (a study on cost_usd keeps the cheaper trial). The one place
+    a study's direction is decided (RFC-041 F1)."""
     from evaluation_harness import _runs  # noqa: PLC0415
 
+    if declared in ("lower", "higher"):
+        return declared == "lower"
     return (
         _runs.direction(metric, dataset=dataset, runs=[(Path(), {"goal": goal})], goals=_common.load_goals())
         == "lower"
@@ -374,7 +378,7 @@ def trial(
     cid = write_trial_system(goal, sid, k, best_cid, proposal)
     code, paid, runs = run_system(cid, s["dataset"], goal, st["round"], int(s.get("repeats") or 1))
     metric = str(s["measure"])
-    lower = lower_is_better(goal, metric, s.get("dataset")) or s.get("direction") == "lower"
+    lower = lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
     line: dict[str, Any] = {
         "event": "trial",
         "k": k,
@@ -440,7 +444,7 @@ def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
         return []
     s = spec(goal, sid)
     metric = str(s["measure"])
-    lower = lower_is_better(goal, metric, s.get("dataset")) or s.get("direction") == "lower"
+    lower = lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
     runs = _runs.runs_on(s["dataset"], system_id=best_cid)
     if not runs:
         return []

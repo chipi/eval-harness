@@ -69,8 +69,9 @@ swapped in as today (`build_beside`).
 **Driver 2: serve (`evh catalog-serve`, local and `--behind-proxy`).** A request for a page address renders it and keeps
 the bytes, keyed on the data's fingerprint (`data_state`, 21 ms on the files store, 0.02 ms on SQLite) and the day. The
 day is in the key because `catalog_models.py:164,322` mark a model "stale" against `date.today()`, as `view_cache.py:209`
-already does for its results. No `catalog` job starts on a write. One model is held per process: on a change, the old
-one is dropped, never two. The page cache is bounded in bytes, like `_CACHE_BYTES` (`catalog_serve.py:379`).
+already does for its results. No `catalog` job starts on a write. One model is kept per process: on a change, the
+server drops it and prepares the next, while a request or the warm-ahead still rendering from the old one finishes with
+it (two are alive for that long, never more kept). The page cache is bounded in bytes, like `_CACHE_BYTES` (`catalog_serve.py:379`).
 
 **Reading during a write.** The render functions read the adapter as well as the model (`A.scores` in
 `goal_views.py:417`, `A.goals()` in `render_arm`, `A.deploy_sheet` in `_sheet_fold`, `A.rounds()`). Freezing the
@@ -187,8 +188,10 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
   `build()` is `prepare` and `export`; its output is unchanged (below).
 - What a render reads that was a module global is the Site's, per thread: the footer's time (`built`), the recorded
   arms, the scorer pages, the pages so far (`_RENDER`). The module's globals stay for a project's builder that calls
-  `arm_link` outside a render. Renders take one lock per process (`_RENDER_LOCK`, risk 3): the p-values' cache takes
-  none of its own.
+  `arm_link` outside a render. Renders take one lock per process (`_RENDER_LOCK`, risk 3), and so does a model's
+  preparing where it makes decisions (its arms' rows). It guards what has no lock of its own: the p-values' worker
+  processes (`stats.prefetch`), their disk cache (`stats._DISK`), the adapter. The p-values' in-process caches have
+  their own lock (`stats._CACHES_LOCK`, `test_stats_threads.py`).
 - The decisions memo (step 4) is `goal_views.decisions_kept`, held by a Site while it renders: a group's decision made
   once per state, keyed on everything `group_decision` is given, each caller getting its own deep copy.
 - The server (`catalog_serve.py`): one current Site and the change it was prepared after (`site_gen`). A request is
@@ -260,6 +263,22 @@ before its fix.
 6. **Rendering ahead that failed was said in the log only.** It now sets `failed` on health, as a request's failure
    does, until a page renders.
 7. **This RFC's counts and names.** The tests above name `test_catalog_served.py` and give today's counts.
+
+A second review (Fable 5.1, 2026-12-02) of those fixes found these, each with a check that failed before its fix
+(`test_catalog_render.py`) or a correction of this text:
+
+8. **A model's own decisions were made outside the lock and the memo.** Preparing a model builds the arms' rows, which
+   make the glance's decisions: beside a render on another thread (both in the p-values' code), and again on the goal
+   pages. Now `Site` makes them under `_RENDER_LOCK` and into its decisions memo: each decision once per state.
+9. **The pages were kept against the counter of changes, not the data.** A write between two looks (up to
+   `FRESH_EVERY_S`, 0.25 s) and a render gave a page from the old model and the new data, kept until the next look. Now
+   the server takes the data's state before preparing a model (`Site.state`) and keeps a page only if the data is still
+   in that state after its render. One look per render, not two: 16.5 ms on this repository's files store (median of
+   20, 2026-12-02), 0.02 ms on SQLite.
+10. **"One model, never two" and "the p-values' cache takes no lock" were wrong.** The text above says what holds.
+11. **SQLite does not see its own process's writes** (`PRAGMA data_version`), so the check after a render cannot see a
+    write this server made during it. Such a write goes through `data_changed`, which drops the model at once: no page
+    rendered from it is served again.
 
 ## Not covered
 

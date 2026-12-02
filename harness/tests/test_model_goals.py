@@ -203,6 +203,13 @@ try:
         mg._since(closed, run_id) == "r2" and mg._since(closed, "other_run") is None,
         mg._since(closed, run_id),
     )
+    gone = "gone_v1_20261101T100000Z"
+    standing = mg._standing([{"decides": True, "baseline": {"run": gone, "version": 3}}], [])
+    check(
+        "goal-status: a baseline whose run is not here names the run, not a system read off the run's id (RFC-041 F2)",
+        gone in standing and "gone_v1 (" not in standing,
+        standing,
+    )
 
     srv, port = serve()
     try:

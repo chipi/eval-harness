@@ -49,6 +49,7 @@ from evaluation_harness._common import (
 )
 from evaluation_harness._fingerprint import seal
 from evaluation_harness._label_sets import set_dir, write_set
+from evaluation_harness._number import is_number
 from evaluation_harness._record import aggregate_scores, derived_record
 from evaluation_harness._runs import item_rows
 from evaluation_harness._sheet import NOT_AN_ITEM, key_path, read_key, text_sha256
@@ -254,8 +255,13 @@ def _judgements(args: argparse.Namespace, rows: list[dict[str, str]], pick: bool
                 if not cell:
                     continue
                 try:
-                    v = float(cell.replace(",", ".") if "," in cell and "." not in cell else cell)
+                    v: float | None = float(
+                        cell.replace(",", ".") if "," in cell and "." not in cell else cell
+                    )
                 except ValueError:
+                    v = None
+                # a NaN or an infinity parses, and is no score either (RFC-041 F7)
+                if v is None or not is_number(v):
                     bad.append(f"{item}: score {letter} {cell!r} is not a number")
                     continue
                 if letter not in on_row:

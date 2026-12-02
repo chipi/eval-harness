@@ -473,6 +473,17 @@ try:
         and cp.cell(0, 0) == "0"
         and cp.cell(3, None) == "3",
     )
+    from evaluation_harness import catalog_views as cvw
+
+    day = _date.today().isoformat()
+    spent = cp.in_period(
+        {"free": {"usd": [[day, 0.0]]}, "none": {"runs": [[day, "a"]]}}, "all", _date.today()
+    )
+    check(
+        "a period's spend: $0 when its runs recorded a cost of 0, '—' when none recorded a cost (RFC-041 F3)",
+        cvw._pcells(spent["free"], ("usd",))[1] == "$0" and cvw._pcells(spent["none"], ("usd",))[1] == "—",
+        (cvw._pcells(spent["free"], ("usd",)), cvw._pcells(spent["none"], ("usd",))),
+    )
 
     # The period on the other pages: one builder per page, read by the page and by evh.
     from evaluation_harness import catalog_arms as ca

@@ -535,6 +535,12 @@ try:
     refuses_scores(
         "a score that is no number", lambda x, k: x.update({"score: C": "good"}), "is not a number", "s3"
     )
+    refuses_scores(
+        "a NaN, said as not a number (RFC-041 F7), not as off the scale",
+        lambda x, k: x.update({"score: C": "nan"}),
+        "is not a number",
+        "s4",
+    )
     r = evh(
         "sheet-import",
         "--sheet",
