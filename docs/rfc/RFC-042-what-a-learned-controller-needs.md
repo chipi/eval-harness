@@ -1,6 +1,6 @@
 # RFC-042: What a lab training a learned controller needs out of the box
 
-- **Status**: Proposed. Scope accepted by the owner (2026-11-28: "go to 0.9 straight ... proceed with doing all scope we
+- **Status**: Accepted and built (0.9.0, [CHANGELOG](https://github.com/chipi/eval-harness/blob/main/harness/CHANGELOG.md)). Scope accepted by the owner (2026-11-28: "go to 0.9 straight ... proceed with doing all scope we
   pinned in 09 coming from robotics use case"); the design was reviewed by the advisor on 2026-11-28 (cuts and merges
   applied, listed under "Review").
 - **Authors**: Marko Dragoljevic
