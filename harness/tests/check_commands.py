@@ -12,6 +12,7 @@ hit it. This checks, in every fenced block and inline code span of the current d
   - `make <target>` (here or `make -C harness`): the target exists in one of the two
     Makefiles, every VAR=value names a variable that Makefile uses, and every --flag inside
     ARGS="..." is one the script behind the target accepts;
+  - the RUNBOOK's "Every command" names every command `evh` has (in a code span), so a new one is listed;
   - every EVAL_*/EVH_* variable a doc, a Makefile's help or harness/.env.example names is one the harness's code reads
     (not checked in the
     upgrade notes or the design records, which name variables as they were or as proposed).
@@ -355,6 +356,18 @@ def old_run_folders(text: str, skipped: set | frozenset = frozenset()) -> list:
     ]
 
 
+def unlisted(text: str, commands) -> list:
+    """The commands that `text`'s "## Every command" section names in no code span (a span's words, split on spaces,
+    commas, `·` and `|`), in the order given."""
+    section = (
+        text.split("\n## Every command\n", 1)[-1].split("\n## ", 1)[0]
+        if "\n## Every command\n" in text
+        else ""
+    )
+    named = {w for span in INLINE.findall(section) for w in re.split(r"[\s,·|\\]+", span)}
+    return [c for c in commands if c not in named]
+
+
 def self_check() -> list:
     """Each rule must fire on a line that breaks it, and stay quiet on one that does not:
     a checker that reports nothing proves nothing until it is shown to report something."""
@@ -421,6 +434,12 @@ def self_check() -> list:
     ]
     if got_dirs != ["data/runs-judged"]:
         bad.append(f"self-check: old run folders: reported {got_dirs}, want data/runs-judged")
+    book = "# R\n\n## Every command\n\n| a | `evh run --system x` · `goal-list`, `arm-list` |\n\n## 1. Later\n\n`evh pick`\n"
+    got_unlisted = unlisted(book, ["run", "goal-list", "arm-list", "pick", "system"])
+    if got_unlisted != ["pick", "system"]:
+        bad.append(
+            f"self-check: commands the RUNBOOK does not list: reported {got_unlisted}, want pick, system"
+        )
     return bad
 
 
@@ -435,6 +454,11 @@ def main() -> int:
     bad += [
         f".env.example:{n}: {name}: nothing reads this variable"
         for n, name in unread_env((HARNESS / ".env.example").read_text(encoding="utf-8"), code)
+    ]
+    runbook = HARNESS / "docs" / "RUNBOOK.md"
+    bad += [
+        f'{runbook.relative_to(REPO)}: `evh {c}` is not under "Every command": list it in the table it belongs to'
+        for c in unlisted(runbook.read_text(encoding="utf-8"), sorted(COMMANDS))
     ]
     for doc in DOCS:
         if doc in SKIP or not doc.is_file():
