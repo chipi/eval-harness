@@ -23,7 +23,7 @@ noun (`import-run`, `label-from-run`), a lone noun or verb (`leaderboard`, `run`
 (`pair-test`, `self-test`). The same act has several verbs, the same thing several words, and the same option several
 names. This RFC fixes it in two layers:
 
-- **The domain model** (domain-driven design): 32 domains in six contexts, one word for each concept on every surface,
+- **The domain model** (domain-driven design): 30 domains in six contexts, one word for each concept on every surface,
   taken from the glossaries the docs already keep; the project is assumed, so its verbs are `evh`'s own (`evh init`).
 - **The grammar** (the command line as a small language): one sentence shape, `evh <domain> <verb> [ID ...]
   [--options]`; a closed set of standard verbs; one vocabulary of options; one set of conventions for help, errors,
@@ -56,7 +56,7 @@ they are unknown words like any other.
 
 #### Contexts
 
-A context is a part of the work with its own words. The 32 domains fall in six; `evh --help` lists the domains under
+A context is a part of the work with its own words. The 30 domains fall in six; `evh --help` lists the domains under
 these headings, and the RUNBOOK's "Every command" tables follow them.
 
 | context | what it is about | domains |
@@ -65,7 +65,7 @@ these headings, and the RUNBOOK's "Every command" tables follow them.
 | Systems | what is measured | `system`, `model`, `deployment`, `prompt` |
 | Measurement | how it is measured and what the numbers say | `run`, `scorer`, `metric`, `comparison`, `stats`, `faithfulness` |
 | Decisions | the loop's choices: what to try, what won, what ships | `goal`, `round`, `arm`, `study`, `baseline`, `period` |
-| Views | pages over all of it | `overview`, `activity`, `chart`, `catalog` |
+| Views | pages over all of it | `view` (the overview, the activity, a chart), `catalog` |
 | The tool | the project, the installed harness and its servers | `job`, `mcp`, and the root verbs (section 2) |
 
 #### One word per concept
@@ -91,7 +91,8 @@ word in the docs; the words in the last column leave command and option names (p
 #### Ownership
 
 A thing that belongs to another is named with its owner: a round is a goal's (`round close G r3`), an arm is a goal's
-round's (`arm show LABEL D S`, as its route), a faithfulness record is a model's (`faithfulness show M 3`). A thing
+round's (`arm show LABEL D S`, as its route), a faithfulness record is a model's (`faithfulness show M 3`), a statistical test is a dataset's (`stats pair D --a X
+--b Y`; every `stats` route is `/datasets/{dataset}/...`). A thing
 that only refers to another names it by option: a run is made of a system and a dataset but is addressed alone
 (`/runs/{run}`), so it is `run create --system S --dataset D`, not `system run S`.
 
@@ -161,7 +162,7 @@ Every other verb is the domain's own (`round open`, `round close`, `study ask`, 
 | how many rows | `--limit N` | `--top` (`goal leaderboard`), `--rows` (`dataset preview`) |
 | what to sort by | `--sort KEY` | `--order` (`scorer verdicts`) |
 | which way is better | `--asc`, `--desc` | |
-| the file written | `--out FILE` | `--csv` (`sheet export`), `--svg` (`chart show`), `--to` (`prompt export`) |
+| the file written | `--out FILE` | `--csv` (`sheet export`), `--svg` (`view chart`), `--to` (`prompt export`) |
 | where to, when it is not a file | `--to` (a store, a source, a baseline, a period's end) | |
 | why, recorded | `--reason` | `--why` (`deployment accept`, `run add-metrics`, `run rescore`) |
 | who, recorded | `--by` | |
@@ -209,12 +210,10 @@ Root verbs: `init`, `check` (`validate`; `--env` is `env-check`), `migrate`, `se
 
 | domain | verbs (old name) |
 | --- | --- |
-| `activity` | `show` |
 | `arm` | `from-capture`, `list`, `show`, `smoke` |
 | `baseline` | `list` (`baselines`), `rollback` |
 | `capture` | `check-importer` (`importer-check`), `create` (`capture`), `list`, `restore`, `scrub`, `show` |
 | `catalog` | `build` (`catalog`), `serve` |
-| `chart` | `show` (`chart`) |
 | `comparison` | `crosstab`, `items`, `show` |
 | `data` | `delete` (`data-rm`), `list` (`data-ls`), `move` (`data-migrate`), `set` (`data-put`), `show` |
 | `dataset` | `card`, `create`, `extend`, `from-capture`, `items`, `leaderboard` (`leaderboard`), `licences` (`licences`), `list`, `materialize`, `pick` (`pick`), `picks` (`picks`), `preview` (`source-preview`), `profile`, `publish`, `set` (`dataset-describe`), `show`, `split` |
@@ -229,7 +228,6 @@ Root verbs: `init`, `check` (`validate`; `--env` is `env-check`), `migrate`, `se
 | `mcp` | `serve` (`mcp`) |
 | `metric` | `list`, `show` |
 | `model` | `create` (`model-new`), `history` (`setting-history`), `list`, `onboard`, `set`, `show` |
-| `overview` | `show` |
 | `period` | `compare`, `list` (`periods`) |
 | `prompt` | `create` (`prompt-version`), `diff`, `export`, `list`, `show` |
 | `reference` | `calibrate` (`silver-calibrate`), `list`, `manifest`, `promote`, `show` |
@@ -241,6 +239,7 @@ Root verbs: `init`, `check` (`validate`; `--env` is `env-check`), `migrate`, `se
 | `study` | `ask`, `confirm`, `import`, `list`, `run`, `show`, `stop`, `tell` |
 | `system` | `create` (`system-new`), `deploy-sheet` (`deploy-sheet`), `history` (`setting-history`), `lineage` (`lineage`), `list`, `set`, `show` |
 | `tag` | `list` (`tag-set-list`), `show` (`tag-set-show`) |
+| `view` | `activity` (`activity-show`), `chart` (`chart`), `overview` (`overview-show`) |
 
 What moved, and why, where it is not the old name split in two:
 
@@ -328,10 +327,9 @@ Each step lands with its tests failing first.
 
 ## Open questions
 
-1. **The one-command domains** (`overview show`, `activity show`, `chart show`, `mcp serve`): keep them, or one
-   `view` domain for the three pages (`view overview`, `view activity`, `view chart KIND`)?
-2. **The statistics' dataset**: a test has no id of its own, so section 2 makes the dataset an option (`evh stats pair
-   --dataset D --a X --b Y`); or the dataset is positional for `stats`, as an exception (`evh stats pair D --a X --b Y`).
+None. Decided by the owner, 2026-12-02: `history` in each domain; `run create --system S --dataset D`; no old names
+kept; the project's verbs at the root and one `evh check`; `argparse`; one `view` domain for the overview, the activity
+and the charts. The statistics' dataset is positional by the ownership rule (section 1), as each test's route has it.
 
 ## Not covered
 
