@@ -1,7 +1,7 @@
 """How the catalog's and the inspector's answers are said in the terminal: the text of `evh overview-show`, `arm-list`,
 `arm-show`, `metric-list`, `metric-show`, `activity-show` and `comparison-show` (their operations compute, ops/views, and
 these print what they computed), and the inspector's per-item views, which print as they compute (`item_view`, `_crosstab`,
-`_items_out`, `sheet_view`: the answer of `comparison-item`, `comparison-crosstab`, `comparison-items` and `sheet-show`).
+`_items_out`, `sheet_view`: the answer of `comparison-crosstab`, `comparison-items` and `sheet-show`).
 
 They read the project through the same adapter as the pages (config.yaml's catalog.adapter, else the harness's layout) and
 compute with the same functions as the pages and the inspector server, so a number here is the number there. The pages are
@@ -818,7 +818,7 @@ def print_arms(d: dict) -> None:
         if fold and len(groups[name]) > fold:
             ds = groups[name][0]["dataset"]
             more = (
-                f"evh dataset-arm-list {ds} lists them, with the dataset's other groups "
+                f"evh arm-list --dataset {ds} lists them, with the dataset's other groups "
                 f"({sum(r['dataset'] == ds for r in rows)} arms)"
             )
             print(f"  … and {len(groups[name]) - fold} more: {more}")

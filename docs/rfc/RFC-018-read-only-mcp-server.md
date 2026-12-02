@@ -115,7 +115,7 @@ nothing.
   bind beyond it is refused unless `--allowed-host` names the host it answers (repeatable); `--allowed-origin` names
   the browser origins it accepts (a request without an Origin, which agents send, passes).
 - **`--public`**, for a server anyone can reach: the options that answer with an item's text or an arm's output are
-  left out of the schemas (`comparison-item --item`, `dataset-items --item`), and `validate` is not offered (a public copy of
+  left out of the schemas (`comparison-items --item`, `dataset-items --item`), and `validate` is not offered (a public copy of
   the data is not a whole project, so it would only report what was left out).
 - **Load**: `--concurrent N` commands at once (a call waiting 30 s for a slot is refused, "busy"), `--timeout` per
   call, `--rate N` calls a minute per caller and `--rate-total N` for all callers together, and over HTTP one call

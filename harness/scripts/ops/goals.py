@@ -37,8 +37,6 @@ OPS = (
            "top": {"type": "integer", "minimum": 1, "description": "only the first N arms in the goal's own order"},
            "include_selection": {"type": "boolean", "description": "also the goal's selection-only datasets (use: selection, or the validation side of a split), marked selection; by default they are left out and named"},
        }),
-    Op("goal-history", "read", "a goal's saves, newest first: when, by whom, what it was", "GET", "/goals/{goal}/history",
-       "evaluation_harness.ops.goals:history", "evaluation_harness.ops.goals:say_history"),
     Op("goal-new", "edit", "make a goal, checked against its schema and the datasets and references it names", "POST",
        "/goals/{goal}", "evaluation_harness.ops.goals:new", "evaluation_harness.ops.goals:say_saved",
        inputs={"set": _SET}, required=("set",)),
@@ -152,14 +150,6 @@ def leaderboard(
     return goal_views.leaderboard(A, goal, arms=arms, top=top, include_selection=include_selection)
 
 
-def history(goal: str) -> dict[str, Any]:
-    """The goal's saves, newest first."""
-    from evaluation_harness.model.goals import GOAL  # noqa: PLC0415
-
-    GOAL.get(goal)
-    return {"goal": goal, "saves": GOAL.history(goal)}
-
-
 def _with_warnings(saved: dict[str, Any]) -> dict[str, Any]:
     """A save's answer with what the saved goal asks of its runs that they cannot give (`model.goals.warnings`)."""
     from evaluation_harness.model.goals import warnings  # noqa: PLC0415
@@ -231,13 +221,6 @@ def say_leaderboard(r: dict[str, Any]) -> str:
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_goal, r)
-
-
-def say_history(r: dict[str, Any]) -> str:
-    """goal-history's answer as text: one save a line."""
-    if not r["saves"]:
-        return f"{r['goal']}: no saves recorded (made before 0.8.0, or by hand)"
-    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 
 def say_saved(r: dict[str, Any]) -> str:

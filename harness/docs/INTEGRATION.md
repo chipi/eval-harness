@@ -101,7 +101,7 @@ symlink is followed). A value that does not name a place inside the project (a `
 that leads out, not a string) is dropped, with `meta["artifact_refused"]` saying why; the run prints it once and the item
 is not failed, since its answer is good. Write what you leave under `artifacts/` at the project root: the inspector serves
 that directory read-only without configuration (anything else needs `served_dirs`, below). The item's view then carries a link
-(the inspector, `evh comparison-item`, `evh arm-smoke`, the Workbench's check on three items). A link is never public: a
+(the inspector, `evh comparison-items --item`, `evh arm-smoke`, the Workbench's check on three items). A link is never public: a
 public server shows no artifact, and a release leaves out a hidden dataset's.
 
 **Where a cost came from.** A `Result`'s `cost_usd` is the provider's bill when `meta["usage"]["cost"]` carries one.
@@ -559,7 +559,7 @@ annotated read-only, and a call to either is refused as an unknown tool. On a `-
 
 `--allowed-host` is required beyond the loopback (the server checks the Host against DNS
 rebinding); `--public` leaves out the tools that answer with an item's text, an output or a label, or read the project's files
-(`comparison-item`, `comparison-items`, `sheet-show`, `validate`, `data-ls`, `data-show` and the like: the 11 of the 73 reads), and the inputs that
+(`comparison-items`, `sheet-show`, `validate`, `data-ls`, `data-show` and the like: the 11 of the 73 reads), and the inputs that
 would (`group` of `comparison-crosstab`, `item` of `dataset-items`) and the ones that set how long a test runs (`permutations`, `draws`); `--rate` (per
 caller), `--rate-total` (everyone together), `--concurrent` and `--timeout` bound the load, and a
 caller has one call running at a time; `--client-header` names the header your proxy sets for the

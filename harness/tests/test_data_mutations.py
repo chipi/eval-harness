@@ -274,7 +274,7 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
     runs = oracle["runs"]
     for ds in datasets:
         cmds += [
-            ["leaderboard", ds], ["dataset-show", ds], ["dataset-items", ds], ["dataset-arm-list", ds],
+            ["leaderboard", ds], ["dataset-show", ds], ["dataset-items", ds], ["arm-list", "--dataset", ds],
             ["cost-report", "--dataset-id", ds], ["dataset-card", ds], ["label-set-list", ds],
         ]  # fmt: skip
         if first_items.get(ds):
@@ -290,7 +290,7 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
             label, _d, system = FD.split_arm(a, set(datasets))
             cmds.append(["arm-show", label or "runs", ds, system])
             if first_items.get(ds):
-                cmds.append(["comparison-item", "--runs", a, "--item", first_items[ds]])
+                cmds.append(["comparison-items", "--runs", a, "--item", first_items[ds]])
         if on:
             cmds.append(["sheet-show", ds, "--runs", on[0]])
             cmds.append(
@@ -303,7 +303,7 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
             ["goal-show", g],
             ["goal-status", g],
             ["goal-leaderboard", g],
-            ["goal-history", g],
+            ["setting-history", "goal", g],
             ["round-list", g],
         ]
     cmds += [["system-show", s] for s in inv["systems"][:6]]
@@ -386,7 +386,7 @@ def public_pass(c: Copy, o: Outcome) -> dict[str, Any]:
             outputs: list[str] = []
             for args in (
                 ["dataset-items", ds, "--item", item],
-                ["comparison-item", "--runs", ",".join(arms[:1]), "--item", item],
+                ["comparison-items", "--runs", ",".join(arms[:1]), "--item", item],
                 ["sheet-show", ds, "--runs", ",".join(arms[:1])],
             ):
                 if "--runs" in args and not arms:

@@ -42,7 +42,7 @@
   // The reads a public server refuses (RFC-039): the routes of the operations it leaves out (`public_dropped`, with the
   // registry's own words) and the jobs, the estimate and the session. A viewer's page does not ask for them: it says so
   // where the read would have shown. tests/test_workbench_viewer.py compares this list with the registry and the server.
-  const NOT_PUBLIC = [["/compare/item", "an item's text and each arm's output are not served publicly"], ["/compare/items", "it shows recorded texts: the outputs, the references and the labels"], ["/datasets/{dataset}/sheet", "the sheet shows the items' outputs and labels"], ["/scorers/{scorer}/verdicts", "the judges' reasons describe the outputs they judged"], ["/datasets/{dataset}/label-coverage", "it reads a rules file by path and the captures, which are this machine's"], ["/exposure", "a held-out side's reads are the project's own"], ["/datasets/{dataset}/sealed-counts", "a held-out side's counts are for the project's own safety watch"], ["/datasets/{dataset}/label-mutants", "it reads a rules file by path and the captures, which are this machine's"], ["/validate", "a public copy is not a whole project: validate fails by design"], ["/data", "the project's files are this machine's (the data page, UXS-004)"], ["/data/file", "a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"], ["/jobs", "a viewer runs and starts nothing"], ["/jobs/{id}", "a viewer runs and starts nothing"], ["/jobs/{id}/log", "a viewer runs and starts nothing"], ["/jobs/{id}/files/{name}", "a viewer runs and starts nothing"], ["/jobs/{id}/stop", "a viewer runs and starts nothing"], ["/jobs/{id}/resume", "a viewer runs and starts nothing"], ["/estimate", "a viewer runs and starts nothing"], ["/session", "a viewer runs and starts nothing"]];
+  const NOT_PUBLIC = [["/compare/items", "it shows recorded texts: the outputs, the references and the labels"], ["/datasets/{dataset}/sheet", "the sheet shows the items' outputs and labels"], ["/scorers/{scorer}/verdicts", "the judges' reasons describe the outputs they judged"], ["/datasets/{dataset}/label-coverage", "it reads a rules file by path and the captures, which are this machine's"], ["/exposure", "a held-out side's reads are the project's own"], ["/datasets/{dataset}/sealed-counts", "a held-out side's counts are for the project's own safety watch"], ["/datasets/{dataset}/label-mutants", "it reads a rules file by path and the captures, which are this machine's"], ["/validate", "a public copy is not a whole project: validate fails by design"], ["/data", "the project's files are this machine's (the data page, UXS-004)"], ["/data/file", "a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"], ["/jobs", "a viewer runs and starts nothing"], ["/jobs/{id}", "a viewer runs and starts nothing"], ["/jobs/{id}/log", "a viewer runs and starts nothing"], ["/jobs/{id}/files/{name}", "a viewer runs and starts nothing"], ["/jobs/{id}/stop", "a viewer runs and starts nothing"], ["/jobs/{id}/resume", "a viewer runs and starts nothing"], ["/estimate", "a viewer runs and starts nothing"], ["/session", "a viewer runs and starts nothing"]];
   const NOT_PUBLIC_RE = NOT_PUBLIC.map(([t, why]) => [new RegExp(`^${t.replace(/\{[^}]+\}/g, "[^/]+")}$`), why]);
   // Why a viewer's page does not ask for this path (a /api/v1 path with its query), or "" when it may. Anything that is not a read is refused here too.
   const notPublic = (url, method) => {
@@ -956,7 +956,7 @@
     const inPlayLast = lastRec && !lastRec.error ? lastRec.round.arms.filter((a) => !a.retired).map((a) => a.system) : [];
     // An arm carried from a round on another dataset is read through its runs on this one (PRD-017): only an arm with
     // plain runs on the chosen "On" dataset is offered; each other is named, with why.
-    const onArms = lastRec && !lastRec.error && inPlayLast.length ? datasets.map((d) => [d, load(`arms:${d}`, `/datasets/${enc(d)}/arms`)]) : [];
+    const onArms = lastRec && !lastRec.error && inPlayLast.length ? datasets.map((d) => [d, load(`arms:${d}`, `/arms?dataset=${enc(d)}`)]) : [];
     const carryFor = (ds) => {
       const got = (onArms.find(([d]) => d === ds) || [])[1];
       if (got === undefined) return loading("its arms");
@@ -1004,7 +1004,7 @@
     const have = new Set(r.arms.map((a) => a.system));
     // A system already measured on the round's dataset is carried in, never run again (a second measurement of it is
     // refused: `evh run`); only the others are offered to run.
-    const dsArms = isOpen ? load(`arms:${r.dataset_id}`, `/datasets/${enc(r.dataset_id)}/arms`) : { arms: [] };
+    const dsArms = isOpen ? load(`arms:${r.dataset_id}`, `/arms?dataset=${enc(r.dataset_id)}`) : { arms: [] };
     if (dsArms === undefined) return `<div class="screen wide">${head}${tabs}${loading("the round")}</div>`;
     const measured = new Set((dsArms.arms || []).filter((a) => String(a.arm || "").startsWith(`runs/${r.dataset_id}/`)).map((a) => a.system));
     // A study's trial systems (their files are the study's) are its own to run, never a round's to pick.
@@ -1229,7 +1229,7 @@
       if (rec === undefined || fm === undefined) return `<div class="screen wide">${head}${loading("the goal")}</div>`;
       if (rec.error || fm.error) return `<div class="screen wide">${head}${failed(rec.error ? rec : fm)}</div>`;
       const datasets = (rec.record.datasets || []).map((x) => x.dataset_id), pickDs = (d && d.dataset) || datasets[0];
-      const arms = pickDs ? load(`arms:${pickDs}`, `/datasets/${enc(pickDs)}/arms`) : { arms: [] };
+      const arms = pickDs ? load(`arms:${pickDs}`, `/arms?dataset=${enc(pickDs)}`) : { arms: [] };
       if (arms === undefined) return `<div class="screen wide">${head}${loading("the arms")}</div>`;
       const systems = [...new Set((arms.arms || []).map((a) => a.system))];
       const lists = (fm.failure_modes || []).map((x) => x.failure_modes).filter(Boolean);
@@ -2290,7 +2290,7 @@
     const last = opened[opened.length - 1];
     const cand = st.cand || (last || {}).system_id, against = st.against || ((last || {}).hypothesis || {}).against, measure = ((last || {}).hypothesis || {}).measure;
     // The paired test needs both on this side (`pair-test` refuses "only 0 shared items"): it is not asked for before they have runs here.
-    const armsOn = cand && against ? load(`arms:${side}`, `/datasets/${enc(side)}/arms`) : null;
+    const armsOn = cand && against ? load(`arms:${side}`, `/arms?dataset=${enc(side)}`) : null;
     const noRun = armsOn && !armsOn.error ? [cand, against].filter((x) => !(armsOn.arms || []).some((a) => a.system === x)) : [];
     const pt = cand && against && armsOn !== undefined && !noRun.length ? load(`pairtest:${side}:${cand}:${against}`, `/datasets/${enc(side)}/pair-test?a=${enc(cand)}&b=${enc(against)}${measure ? `&metric=${enc(measure)}` : ""}&include_exposed=true`) : null;
     const pv = pt && !pt.error ? pt.values || {} : null;

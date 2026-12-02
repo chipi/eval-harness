@@ -22,6 +22,16 @@ def _num(v: Any) -> Any:
 
 _R = "evaluation_harness.ops.records"
 _STR = {"type": "string"}
+#: setting-history's kinds: each the module and the entity whose saves it reads.
+_HISTORY = {
+    "goal": ("goals", "GOAL"),
+    "model": ("models", "MODEL"),
+    "deployment": ("models", "DEPLOYMENT"),
+    "system": ("systems", "SYSTEM"),
+    "scorer": ("scorers", "SCORER"),
+    "fieldset": ("datasets", "FIELDSET"),
+    "failure-modes": ("datasets", "FAILURE_MODES"),
+}
 
 OPS = (
     Op("licences", "read", "the licences a dataset can name (SPDX ids), a line each: pick one for `--licence`",
@@ -118,6 +128,12 @@ OPS = (
            "text": {"type": "boolean", "description": "its text only, nothing else"},
            "fields": {"type": "boolean", "description": "a setting's fields, one KEY: value a line"},
        }, required=("path",), positional=("path",), public_dropped="a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"),
+    Op("setting-history", "read", "a setting's saves, newest first: when, by whom, what it was (a goal, model, deployment, system, scorer, fieldset or failure-mode list)",
+       "GET", "/history", f"{_R}:setting_history", f"{_R}:say_setting_history",
+       inputs={
+           "kind": {"type": "string", "enum": list(_HISTORY), "description": "what the setting is"},
+           "id": {"type": "string", "description": "its id (a deployment's: MODEL/DEPLOYMENT)"},
+       }, required=("kind", "id"), positional=("kind", "id")),
     Op("dataset-card", "read", "a dataset's card: what it is, where it came from and the datasheet's answers; or the same as Croissant 1.1 or a Hugging Face README",
        "GET", "/datasets/{dataset}/card", f"{_R}:dataset_card", f"{_R}:say_dataset_card", printer=f"{_R}:print_dataset_card",
        inputs={
@@ -709,6 +725,27 @@ def data_show(path: str, text: bool = False, fields: bool = False) -> dict[str, 
     if text and f["text"] is None:
         raise Problem(f"{f['path']} is binary ({f['size']} bytes): it has no text to show", "bad-argument")
     return {"file": f, "text_only": bool(text)}
+
+
+def setting_history(kind: str, id: str) -> dict[str, Any]:
+    """The setting's saves, newest first."""
+    import importlib  # noqa: PLC0415
+
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    if kind not in _HISTORY:
+        raise Problem(f"no setting kind {kind!r}: one of {', '.join(_HISTORY)}", "bad-argument")
+    mod, name = _HISTORY[kind]
+    entity = getattr(importlib.import_module(f"evaluation_harness.model.{mod}"), name)
+    entity.get(id)
+    return {"kind": kind, "id": id, "saves": entity.history(id)}
+
+
+def say_setting_history(r: dict[str, Any]) -> str:
+    """setting-history's answer as text: one save a line."""
+    if not r["saves"]:
+        return f"{r['kind']} {r['id']}: no saves recorded (made before 0.8.0, or by hand)"
+    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 
 def say_data_show(r: dict[str, Any]) -> str:

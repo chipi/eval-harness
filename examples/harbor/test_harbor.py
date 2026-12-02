@@ -749,11 +749,11 @@ try:
     )
 
     # --- the link, served ---
-    r = evh("comparison-item", "--runs", "harbor_oracle_v1", "--item", "write-greeting", "--json")
+    r = evh("comparison-items", "--runs", "harbor_oracle_v1", "--item", "write-greeting", "--json")
     views = (json.loads(r.stdout)["result"]["values"].get("item") or {}).get("views") or {}
     art = next((v.get("artifact") for v in views.values()), None) or {}
     check(
-        "comparison-item: the item's artifact is the trial's directory, a directory, with a url under artifacts/",
+        "comparison-items --item: the item's artifact is the trial's directory, a directory, with a url under artifacts/",
         art.get("kind") == "dir"
         and art.get("url", "").startswith("/artifacts/harbor_oracle_v1/")
         and art["url"].endswith("/"),

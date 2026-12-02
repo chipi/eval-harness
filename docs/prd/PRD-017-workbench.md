@@ -103,10 +103,10 @@ carried in, never run again.
 
 **W2 Review outputs, label and tag.** On a goal's dataset: the items across the arms that matter; read outputs side
 by side, say which is better, give a label, tag failure modes, leave a note; bring back a sheet filled elsewhere.
-*Operations:* `dataset-arm-list`, `sheet-export`, `sheet-import`, `label-sheet`, `label-import`, `failure-modes-list`,
-`failure-modes-show`, `failure-modes-new`. The screen reads no item through `comparison-item(s)` or `sheet-show`: a sheet
+*Operations:* `arm-list --dataset`, `sheet-export`, `sheet-import`, `label-sheet`, `label-import`, `failure-modes-list`,
+`failure-modes-show`, `failure-modes-new`. The screen reads no item through `comparison-items` or `sheet-show`: a sheet
 hides which arm wrote what, so a link to an arm's artifact (its trial directory) would unblind it; a finished run's item,
-with its artifact link, is read in the inspector and by `evh comparison-item` (UXS-005 W2 is the screen as built). The screen fills a sheet and submits it when the person is done, to the
+with its artifact link, is read in the inspector and by `evh comparison-items --item` (UXS-005 W2 is the screen as built). The screen fills a sheet and submits it when the person is done, to the
 imports as they work today (not saved item by item); the blind sheet and its key are a job (`sheet-export`,
 `POST /datasets/{dataset}/sheets`).
 
@@ -129,7 +129,7 @@ dataset's own answers (`"answer": COLUMN` in the query) are written as a label s
 endpoint and settings), onboarded (the probes, kept as dated checks); a flag that is the deployment's own nature
 accepted with why; smoked on a system: then it is a choice in W1. A model is **vetted** when every deployment's
 onboarding passed and a system on it passed its smoke: computed, never approved by hand (D4).
-*Operations:* `model-new`, `deployment-new`, `model-onboard`, `model-show`, `deployment-history`,
+*Operations:* `model-new`, `deployment-new`, `model-onboard`, `model-show`, `setting-history`,
 `deployment-accept`, `arm-smoke`.
 
 **W6 Make or change a reference.** Promote a label set to a silver or gold reference with who and why; see what the

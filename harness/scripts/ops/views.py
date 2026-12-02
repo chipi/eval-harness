@@ -1,6 +1,6 @@
-"""The catalog's views as resources (RFC-032 step 8): `evh overview-show`, `arm-list`, `dataset-arm-list`, `arm-show`,
+"""The catalog's views as resources (RFC-032 step 8): `evh overview-show`, `arm-list`, `arm-show`,
 `metric-list`, `metric-show`, `activity-show`, `comparison-show` and `label-coverage-show`, and the resources under
-/api/v1/overview, /arms, /datasets/{dataset}/arms, /metrics, /activity, /compare and /datasets/{dataset}/label-coverage.
+/api/v1/overview, /arms, /metrics, /activity, /compare and /datasets/{dataset}/label-coverage.
 Each reads what the command of the same name reads (model/overview_views, arm_views, metric_views, activity_views,
 compare, label_coverage.coverage) and says it in the words the command prints: the API gives `evh <op> --json`.
 
@@ -129,8 +129,6 @@ OPS = (
        "GET", "/overview", f"{_V}:overview", f"{_V}:say_overview", inputs={"period": _PERIOD}),
     Op("arm-list", "read", "every arm: how it was measured, its model and provider, its roles under the goals, its cost and speed; with systems, one row per system across the datasets it ran on",
        "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}),
-    Op("dataset-arm-list", "read", "a dataset's arms, as arm-list gives them", "GET", "/datasets/{dataset}/arms",
-       f"{_V}:list_dataset_arms", f"{_V}:say_arms", inputs=_ARMS),
     Op("arm-show", "read", "one arm in full: where it ran, what it was scored against, its headline, cost and speed, metrics, runs, config and conditions, the same system scored other ways, its rounds and notes",
        "GET", "/arms/{label}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm"),
     Op("metric-list", "read", "what each metric measures: which way is better, where it is recorded, the goals that decide on it or weigh it",
@@ -250,21 +248,9 @@ def list_arms(
     systems: str | None = None,
     period: str | None = None,
 ) -> dict[str, Any]:
-    """Every arm that fits the filters, and with `systems` one row per system."""
-    return _arms(dataset, where, tier, weights, quality, systems, period)
-
-
-def list_dataset_arms(
-    dataset: str,
-    where: str | None = None,
-    tier: str | None = None,
-    weights: str | None = None,
-    quality: str | None = None,
-    systems: str | None = None,
-    period: str | None = None,
-) -> dict[str, Any]:
-    """The dataset's arms: arm-list for one dataset, which has to exist (a dataset frozen or with an arm)."""
-    return _arms(dataset, where, tier, weights, quality, systems, period, known=True)
+    """Every arm that fits the filters, and with `systems` one row per system; a dataset named has to exist (frozen or
+    with an arm)."""
+    return _arms(dataset, where, tier, weights, quality, systems, period, known=bool(dataset))
 
 
 def say_arms(r: dict[str, Any]) -> str:

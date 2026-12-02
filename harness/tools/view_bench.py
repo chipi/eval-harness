@@ -41,7 +41,7 @@ DEFAULT_VIEWS = (
     "overview-show",
     "arm-list",
     "goal-leaderboard {goal}",
-    "dataset-arm-list {dataset}",
+    "arm-list --dataset {dataset}",
     "metric-list",
     "dataset-list",
     "goal-list",

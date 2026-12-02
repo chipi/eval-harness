@@ -86,7 +86,7 @@ fleet-eval-data, as config or hooks.
 - **Recorded by hand**: `evh exposure-add --dataset-id D --item ID --what TEXT [--at T]` (repeatable `--item`), or
   `--from FILE.tsv` (the fleet's `exposed.tsv` imports as is). A person or an agent may record; nobody may remove.
 - **Recorded by the harness**: a command that shows a person or an agent a sealed item's content, or an output or
-  label on it, records the read itself: `comparison-item`, `sheet-show`, `comparison-items`, `label-sheet`, the catalog
+  label on it, records the read itself: `comparison-items --item`, `sheet-show`, `comparison-items`, `label-sheet`, the catalog
   and inspector's per-item views (served pages record the reader as "catalog-serve" with the client), a run or import
   for the items it prints. A command that prints counts only records nothing.
 - **Every score on that dataset leaves exposed items out**, not only the confirmation (the fleet: "once read, always
@@ -231,7 +231,7 @@ Each of these is a view the Workbench mockups gain after the build (the owner's 
 
 ## Testing
 
-Each part with a test that fails before it: H1 a read recorded by `comparison-item` on a sealed set, a score printing
+Each part with a test that fails before it: H1 a read recorded by `comparison-items --item` on a sealed set, a score printing
 "N left out (exposed)", the leak check finding an id in a synthetic repo's later commit and missing it in an earlier
 one; H2 a refused field, counts per day with a capture; L1 a join in and out of the window; L2 a relabel that adds
 only matured items, keeps the old ones and counts a changed one; L3 a variant scored only where its action matches;

@@ -61,7 +61,7 @@ The run prints a note first: "no reference set … the run is not refused for it
 scores a trial, so there is no reference to promote. `pass` is the primary metric, 1 when the verifier's reward is 1.0;
 `reward` and `tests_passed_frac` (from the verifier's `ctrf.json`, when it writes one) are beside it.
 
-Open a trial: `evh comparison-item --runs harbor_oracle_v1 --item write-greeting` prints
+Open a trial: `evh comparison-items --runs harbor_oracle_v1 --item write-greeting` prints
 
 ```text
 == harbor_oracle_v1  (baseline)

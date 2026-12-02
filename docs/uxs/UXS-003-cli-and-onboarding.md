@@ -112,7 +112,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | a goal page's progression, in place of the trend where the goal has rounds | `evh chart progression --goal <id> [--dataset D] [--measure M] [--arms S1,S2]` | |
 | a goal page's studies | `evh study-list <id>`, `evh study-show <id> <study>` | |
 | a goal page: a round's **inspect** button | `evh comparison-show --round rN [--goal <id>]` | |
-| the arms page: every arm, grouped, filtered (local / hosted, price tier) | `evh arm-list [--where local\|hosted] [--tier T]` (grouped by dataset, three a group, with `evh dataset-arm-list D` for the rest) | |
+| the arms page: every arm, grouped, filtered (local / hosted, price tier) | `evh arm-list [--where local\|hosted] [--tier T]` (grouped by dataset, three a group, with `evh arm-list --dataset D` for the rest) | |
 | the arms page: the systems, with their rank on each goal | `evh arm-list --systems 1` | |
 | an arm page: metrics, cost and speed, runs, system, conditions, rounds | `evh arm-show LABEL DATASET <arm id or system id>` | |
 | the models page: every model record, its deployments, settings, onboarding, arms | `evh model-list [--kind K] [--where self-hosted\|hosted] [--status vetted\|onboarded\|check\|none]` | |
@@ -145,7 +145,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | a model's deployed periods | `evh periods <model>` | |
 | inspector: a comparison | `evh comparison-show --runs a,b [--baseline a] [--metric m]` | |
 | inspector: filter, breakdown | `evh comparison-show --runs … --where field:value --by field` | |
-| inspector: one item | `evh comparison-item --runs … --item <item_id>` | |
+| inspector: one item | `evh comparison-items --runs … --item <item_id>` | |
 | inspector: the per-item table | `evh sheet-show D --runs …` (the sheet; `--scores-only`) | |
 | inspector: the analysis charts, as numbers | `evh comparison-show --runs … --analysis [--x <metric>]` | |
 | the catalog's global search | `evh search <text>` | |

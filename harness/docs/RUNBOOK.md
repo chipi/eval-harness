@@ -85,7 +85,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 
 | step | command |
 |---|---|
-| the same, in the terminal | `evh overview-show [--period P]` · `evh activity-show` · `evh dataset-list` · `evh arm-list` (`--systems 1`) · `evh arm-show LABEL DATASET SYSTEM` · `evh reference-list` · `evh metric-show …` · `evh goal-list` · `evh goal-leaderboard G [--arms PATTERN] [--top N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader) · `evh search …` · `evh comparison-show --runs …` (`--analysis`) · `evh comparison-item --runs … --item ID` · `evh sheet-show … --runs …`; every list takes `--period P` |
+| the same, in the terminal | `evh overview-show [--period P]` · `evh activity-show` · `evh dataset-list` · `evh arm-list` (`--systems 1`) · `evh arm-show LABEL DATASET SYSTEM` · `evh reference-list` · `evh metric-show …` · `evh goal-list` · `evh goal-leaderboard G [--arms PATTERN] [--top N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader) · `evh search …` · `evh comparison-show --runs …` (`--analysis`) · `evh comparison-items --runs … --item ID` · `evh sheet-show … --runs …`; every list takes `--period P` |
 | the evidence drawn (RFC-034): a round's or a study's gain against cost, each arm against the leader, a study's trials, rank stability, latency, label or judge agreement, arms by items, a goal or a code record over time | `evh chart gain-cost --goal G --round R \| --study S` · `evh chart intervals\|latency\|items --goal G [--dataset D]` · `evh chart study-progress --goal G --study S` · `evh chart rank-stability --dataset D [--metric M]` · `evh chart agreement --dataset D \| --scorer S` · `evh chart trend --goal G [--dataset D] \| --model M` · `evh chart progression --goal G [--dataset D] [--measure M] [--arms S1,S2]` (the goal's rounds in order: each arm's measure with its interval, the round's baseline, the leader's mark from `round-evidence`, each guard its own panel); each with `[--json] [--svg FILE]`: the table it draws, its caption, the drawing as SVG |
 | where arms decided differently | `evh comparison-show --runs A,B --disagree` |
 | the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet-export --dataset-id … --runs A,B --csv FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) |
@@ -1618,7 +1618,7 @@ evh goal-show tickets_summary                   # one goal, as stored
 evh goal-status tickets_summary                 # where it stands, and the next step with its command
 evh goal-new tickets_summary --set title="Ticket summaries" --set datasets.0.dataset_id=tickets_v1 ...
 evh goal-set tickets_summary --set status=dormant --unset links
-evh goal-history tickets_summary                # its saves, newest first: when, by whom, what it was
+evh setting-history goal tickets_summary        # its saves, newest first: when, by whom, what it was
 ```
 
 A save is checked first: against the goal's schema, its id against its file's name, and every dataset and reference
@@ -1635,7 +1635,7 @@ Through the API (`catalog-serve`, its token, RFC-026), the same operations are r
 | `goal-list` | `GET /api/v1/goals` |
 | `goal-show` | `GET /api/v1/goals/{goal}` |
 | `goal-status` | `GET /api/v1/goals/{goal}/status` |
-| `goal-history` | `GET /api/v1/goals/{goal}/history` |
+| `setting-history goal` | `GET /api/v1/history?kind=goal&id={goal}` |
 | `goal-new` | `POST /api/v1/goals/{goal}` with `{"set": {...}, "by": "person:NAME"}` |
 | `goal-set` | `PATCH /api/v1/goals/{goal}` with `{"set": {...}, "unset": [...], "by": "person:NAME"}` |
 
@@ -1749,19 +1749,19 @@ its source when one is recorded; commit `data/profiles/` and a catalog built any
 
 **The inspector's page is addressed by its URL**, and each query parameter is the flag of `evh comparison-show` of the
 same name: `runs=A,B`, `baseline=`, `metric=`, `where=FIELD:VALUE`, and `item=ITEM_ID` for one item, the item beside
-the reference and each arm's output (`evh comparison-item --runs … --item ID`, the same view in the terminal). Open
+the reference and each arm's output (`evh comparison-items --runs … --item ID`, the same view in the terminal). Open
 an item by clicking its row, or by adding `&item=ITEM_ID` to a comparison's address (a link, a script); the full list is in
 [tutorial 5](../../docs/tutorials/5-catalog-and-inspector.md).
 
 **An item's artifact** (what its adapter left to open: an agent's trial directory, a report; `meta["artifact"]`, a path
 inside the project, [INTEGRATION](INTEGRATION.md#the-one-function)) is a link under the arm's output in the inspector, a
-`(run R · artifact artifacts/…)` line under it in `evh comparison-item` (`--json`: `views[arm].artifact` and
+`(run R · artifact artifacts/…)` line under it in `evh comparison-items --item` (`--json`: `views[arm].artifact` and
 `artifacts`, `{arm, path, kind, url}`), and under the reply of each item of `evh arm-smoke` and of the Workbench's check on
 three items. Its URL is under a directory the local inspector serves read-only (`artifacts/` at the project root, `data/`
 and the adapter's `served_dirs`), with `nosniff` and `sandbox`, and a symlink out of it is a 404. A path outside the
 project, a stored one a hand edited, is `refused`, never linked. A public server shows no artifact, a release of a hidden dataset drops the path from its rows (and is refused when it lies under `data/runs/`), and any other release copies the row without the directory (`artifacts/` is not under `data/`; the copy carries `release.json`, and there a missing artifact reads "not in this deployment").
 
-**For an agent with a shell**, every command the API serves takes `--json` (RFC-026): one object, `{"command", "version", "result": {...}}`. Most reads return the operation's own structured result (`result.datasets` for `dataset-list`, `result.runs` and `result.count` for `runs-list`, `result.arms`, `result.baseline`, `result.rows`, `result.conditions` and `result.notes` for `comparison-show`, and so on). Only `leaderboard`, `validate`, `cost-report`, `rank-stability`, `pair-test`, `family-test`, `sheet-show`, `comparison-item` and `run-compare` answer
+**For an agent with a shell**, every command the API serves takes `--json` (RFC-026): one object, `{"command", "version", "result": {...}}`. Most reads return the operation's own structured result (`result.datasets` for `dataset-list`, `result.runs` and `result.count` for `runs-list`, `result.arms`, `result.baseline`, `result.rows`, `result.conditions` and `result.notes` for `comparison-show`, and so on). Only `leaderboard`, `validate`, `cost-report`, `rank-stability`, `pair-test`, `family-test`, `sheet-show`, `comparison-items --item` and `run-compare` answer
 `{"command", "version", "result": {"blocks": [...], "values": {...}}}`: `blocks` is what the
 command prints (each table with `columns` and `rows`, raw numbers as NaN=null), and `values` its key results by name.
 `leaderboard`'s `values.groups` has each arm's rank and metrics, with the `ordering` test; `pair-test`'s `values` has `delta`, `p`, `method` and `verdict`; `family-test`'s table has `p_holm`, the Holm-adjusted p.
@@ -1785,7 +1785,7 @@ with the text of items and outputs still served (the integration guide's "Read-o
   answered in the server's own process by the same operation the command and the API are made from, so its answer is
   what `--json` gives: the operation's result, as structured content and as JSON text, with no process started. No tool
   writes project data, spends or runs a model, except the local server's `study-ask` and `study-tell` which write the study and run a trial. What a call writes is computed answers in `<project>/.cache/`: the p
-  cache, `evh-p.jsonl` (below, `EVH_P_CACHE`), and `family-test`'s results. The tools removed from public: `comparison-item`, `comparison-items`, `sheet-show`, `judge-verdicts`, `label-coverage-show`, `exposure`, `sealed-counts`, `label-mutants`, `validate`, `data-ls`, `data-show`, `study-ask`, `study-tell`.
+  cache, `evh-p.jsonl` (below, `EVH_P_CACHE`), and `family-test`'s results. The tools removed from public: `comparison-items`, `sheet-show`, `judge-verdicts`, `label-coverage-show`, `exposure`, `sealed-counts`, `label-mutants`, `validate`, `data-ls`, `data-show`, `study-ask`, `study-tell`.
 - **Refused before anything runs:** an argument the tool does not have, a missing required one, a value of the
   wrong type (checked against the tool's JSON Schema), a value with a NUL byte or longer than 512 characters. What the
   operation refuses (a dataset id that is not a plain name, a goal that is not there) is its own refusal, with its
@@ -1800,8 +1800,8 @@ with the text of items and outputs still served (the integration guide's "Read-o
   agent sends no Origin.
 - **`--public`**, for a server anyone can reach: each call is made with the public flag, so what `--public` hides on
   the command line stays hidden (a hidden dataset's text and labels, an item's text), and the tools that answer with
-  an item's text, an arm's output or a label, or read the project's files, are not offered (`comparison-item`,
-  `comparison-items`, `sheet-show`, `label-coverage-show`, `label-mutants`, `sealed-counts`, `exposure`, `data-ls`,
+  an item's text, an arm's output or a label, or read the project's files, are not offered
+  (`comparison-items`, `sheet-show`, `label-coverage-show`, `label-mutants`, `sealed-counts`, `exposure`, `data-ls`,
   `data-show`, `validate`, and the agent sampler's two); the inputs that would answer with one are not offered either
   (`item` of `dataset-items`, `group` of `comparison-crosstab`: a recorded field can hold text; `crosstab` of two scores
   stays).
@@ -1829,7 +1829,7 @@ with the text of items and outputs still served (the integration guide's "Read-o
   agent. The log line on stderr, one JSON line per call, carries neither.
 
 **The API** (RFC-026; the Workbench's, PRD-017): a local `evh catalog-serve` also answers `/api/v1/` for the
-operations: a read is its own resource (`GET /api/v1/goals`, `/api/v1/datasets/{dataset}/arms`, ...), and a decision or a
+operations: a read is its own resource (`GET /api/v1/goals`, `/api/v1/arms?dataset=...`, ...), and a decision or a
 work operation is a job (below). Every call needs the token the server writes at start to
 `.build/api-token` (readable by you only): `Authorization: Bearer <token>`, or the cookie `GET
 /api/v1/session?token=<token>` sets; another Host or a foreign Origin is refused, and a call that is not a read needs
@@ -1951,7 +1951,7 @@ dataset-items D [--item ID] [--json]` prints the profile.
 **`--json` on the reads** (`comparison-show`, `goal-list`, `goal-show`, `goal-leaderboard`, `dataset-list`, `dataset-show`, `arm-list`, `reference-list`, `metric-list`, `metric-show`, `overview-show`, `activity-show`, `runs-list`, `round-list`, `round-show`, `round-evidence`, `baselines`, `looks`, `capture-list`, `label-set-list`, `model-list`, `model-show`, `prompt-list`, `study-list`, `failure-modes-list`, `tag-set-list`, `system-list`, `scorer-list`, `fieldset-list`): one object,
 `{"command", "version", "result": {...}}`, the result the operation's own structured answer (`result.datasets` for
 `dataset-list`, `result.runs` for `runs-list`, and so on). `leaderboard`, `validate`, `cost-report`, `rank-stability`,
-`pair-test`, `family-test`, `sheet-show`, `comparison-item` and `run-compare` give `result.blocks` and `result.values`.
+`pair-test`, `family-test`, `sheet-show`, `comparison-items --item` and `run-compare` give `result.blocks` and `result.values`.
 
 **The catalog's footer** names each page's command (`evh goal-leaderboard G`); `evh catalog --mcp URL`
 adds the same as an MCP tool call, with the server and a "how to connect" link (`--mcp-howto URL`,
@@ -1969,7 +1969,7 @@ opening line as the description); `--card URL` adds the image a shared link show
 `evh dataset-list`, `evh arm-show LABEL DATASET …`, `evh reference-list`, `evh metric-show …` and
 `evh goal-leaderboard …` for the others, `evh comparison-show --runs …` (arms by arm id or by system id; a system measured on two datasets is refused as
 ambiguous and the message lists its arm ids, `runs/<dataset>/<system>`; `--analysis` for the charts;
-`evh comparison-item --runs … --item <id>` for one item) for the inspector, `evh label-set-list D` and `evh capture-list` for the Labels and Captures pages,
+`evh comparison-items --runs … --item <id>` for one item) for the inspector, `evh label-set-list D` and `evh capture-list` for the Labels and Captures pages,
 `evh sheet-show … --runs …` for a dataset's sheet (the inspector's per-item scores too),
 `evh comparison-crosstab --runs … --crosstab M1,M2` and `evh comparison-items` for the two per-item reads above,
 `evh picks` for the picks waiting and `evh deploy-sheet …` for a goal's deploy sheet.
@@ -2092,8 +2092,8 @@ evh dataset-split --dataset-id prod_v1 --test 0.3 --seed 7 --key fingerprint    
   ([RFC-031](../../docs/rfc/RFC-031-held-out-discipline-and-outcome-labels.md) H1). A seal refuses runs and labels;
   a read is neither. `evh exposure-add --dataset-id prod_v1_test --item ID --what "decision and reason"
   [--read-by agent:NAME] [--at T]` (or `--from reads.tsv`: `item_id`, `what`, and optionally `by`, `at`) records a
-  read; the harness records its own when it shows a held-out item's text, an output or a label on it (`comparison-item`,
-  `sheet-show`, `comparison-items`, `label-sheet`, `dataset-items --item`, the inspector). Every score on the side
+  read; the harness records its own when it shows a held-out item's text, an output or a label on it
+  (`sheet-show`, `comparison-items`, `label-sheet`, `dataset-items --item`, the inspector). Every score on the side
   (`pair-test`, `family-test`, the leaderboard, goals, the catalog and the inspector) leaves the read items out and
   says "<dataset>: N item(s) left out (exposed: read on the held-out side; RFC-031)"; `pair-test --include-exposed` shows the full number beside it, marked as not
   the one that counts. `evh exposure --dataset prod_v1_test` counts the reads (`--ids`, a person only, lists

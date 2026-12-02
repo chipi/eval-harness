@@ -241,8 +241,8 @@ CALLS: dict[str, list[dict]] = {
     "deploy-sheet": [{"system": "lk_a_v1", "capture": "lk_cap"}],
     "pair-test": [{"dataset": d, "a": "lk_a_v1", "b": "lk_b_v1"} for d in ("lk_s", "lk_h")],
     "family-test": [{"dataset": d, "a": "lk_a_v1"} for d in ("lk_s", "lk_h")],
-    "comparison-item": [{"runs": ARMS[t].split(",")[0], "item": "t01_login"} for t in "SH"],
-    "comparison-items": [{"runs": ARMS[t]} for t in "SH"],
+    "comparison-items": [{"runs": ARMS[t]} for t in "SH"]
+    + [{"runs": ARMS[t].split(",")[0], "item": "t01_login"} for t in "SH"],
     "sheet-show": [{"dataset": DS[t], "runs": ARMS[t]} for t in "SH"],
     "label-coverage-show": [{"dataset": DS[t], "capture": "lk_cap", "map": "tutorial/production/outcomes.yaml"} for t in "SH"],
     "label-mutants": [{"dataset": DS[t], "capture": "lk_cap", "map": "tutorial/production/outcomes.yaml"} for t in "SH"],

@@ -195,9 +195,13 @@ REMOVED = frozenset(
     {
         "baseline-promote",
         "baselines-migrate",
+        "comparison-item",
+        "dataset-arm-list",
         "dataset-migrate",
+        "deployment-history",
         "experiment-run",
         "fingerprint-migrate",
+        "goal-history",
         "label-coverage",
         "reference-create",
         "reference-from-outcomes",

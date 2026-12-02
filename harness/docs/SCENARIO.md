@@ -482,7 +482,7 @@ item opened in each (the item itself beside the reference and every output: clic
 to the comparison's address, [RUNBOOK §14](RUNBOOK.md#14-browse-the-catalog-and-the-inspector)); the inspector over r2's
 arms; and what a goal page's "test every arm against the leader" link opens. For each page, run its
 command (`evh overview-show`, `evh dataset-list`, `evh arm-list`, `evh reference-list`, `evh metric-list`,
-`evh goal-leaderboard <goal>`, `evh round-evidence …`, `evh comparison-show --runs …`, `evh comparison-item --runs …
+`evh goal-leaderboard <goal>`, `evh round-evidence …`, `evh comparison-show --runs …`, `evh comparison-items --runs …
 --item …`) and check the numbers are the page's. Name each arm in `--runs` by its arm id,
 `runs/briefs_v1/briefs_lead1_v1`: after step 12 `briefs_lead1_v1` is measured on `briefs_v1` and `briefs_v2`, and the bare
 system id is refused as ambiguous (the message lists the arm ids).

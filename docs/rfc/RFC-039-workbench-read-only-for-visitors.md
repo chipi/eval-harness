@@ -39,8 +39,8 @@ only for a local server, `catalog_serve.py:1688-1692`), so no request to it can 
 
 | Kind | Operations | Served to a viewer |
 | ---- | ---------- | ------------------ |
-| `read` without `public_dropped` | 63 | yes, as listed below |
-| `read` with `public_dropped` | 11 | no (refused 404, as the MCP server leaves them out) |
+| `read` without `public_dropped` | 61 | yes, as listed below |
+| `read` with `public_dropped` | 10 | no (refused 404, as the MCP server leaves them out) |
 | `edit` | 14 (`goal-new`, `goal-set`, `system-new`, `system-set`, `model-new`, `model-set`, `scorer-new`, `scorer-set`, `fieldset-new`, `fieldset-set`, `failure-modes-new`, `failure-modes-set`, `deployment-new`, `deployment-set`) | no: they write |
 | `decision`, answered in the server's process | 1 (`deployment-accept`) | no: it writes |
 | every job (`op.is_job()`): `work` 50 and `decision` 12 | 62 | no: they write, spend or run a model |
@@ -81,8 +81,8 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 
 | Operation | Viewer | Why, and what it shows |
 | --------- | ------ | ---------------------- |
-| `activity-show`, `baselines`, `goal-history`, `goal-leaderboard`, `goal-list`, `goal-show`, `goal-status`, `leaderboard`, `looks`, `metric-list`, `metric-show`, `overview-show`, `period-compare`, `periods`, `runs-list`, `run-compare`, `round-list`, `round-show`, `round-evidence`, `study-list`, `study-show` | yes | numbers, ids and the project's own text about a goal, a round or a study |
-| `arm-list`, `dataset-arm-list`, `arm-show`, `capture-list`, `capture-show`, `dataset-list`, `dataset-show`, `dataset-card`, `reference-list`, `reference-show`, `label-set-list`, `tag-set-list`, `tag-set-show`, `deploy-sheet`, `deployment-history`, `deployment-show`, `faithfulness-show`, `system-list`, `system-show`, `model-list`, `model-show`, `scorer-list`, `scorer-show`, `fieldset-list`, `fieldset-show`, `failure-modes-list`, `failure-modes-show`, `licences`, `picks`, `search` | yes | records and manifests; counts, ids, hashes |
+| `activity-show`, `baselines`, `goal-leaderboard`, `goal-list`, `goal-show`, `goal-status`, `leaderboard`, `looks`, `metric-list`, `metric-show`, `overview-show`, `period-compare`, `periods`, `runs-list`, `run-compare`, `round-list`, `round-show`, `round-evidence`, `study-list`, `study-show` | yes | numbers, ids and the project's own text about a goal, a round or a study |
+| `arm-list`, `arm-show`, `capture-list`, `capture-show`, `dataset-list`, `dataset-show`, `dataset-card`, `reference-list`, `reference-show`, `label-set-list`, `tag-set-list`, `tag-set-show`, `deploy-sheet`, `setting-history`, `deployment-show`, `faithfulness-show`, `system-list`, `system-show`, `model-list`, `model-show`, `scorer-list`, `scorer-show`, `fieldset-list`, `fieldset-show`, `failure-modes-list`, `failure-modes-show`, `licences`, `picks`, `search` | yes | records and manifests; counts, ids, hashes |
 | `dataset-items` (`-item`) | yes | an item's id and its fields; its text only where `text_shown` allows, and the item's own text input is not taken |
 | `label-set-show` (`-items`) | yes | the set's record; the per-item labels are not taken |
 | `comparison-show`, `comparison-crosstab` (`-group`, `-group_match`) | yes | the paired numbers; the grouping inputs, which could read a hidden field, are not taken |
@@ -90,8 +90,7 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 | `pair-test`, `family-test` (`-items`, `-permutations`), `rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
 | `lineage` | yes | the systems made from one another, each step a `pair-test` against its parent (RFC-042 D); the statements are the project's own text about a change |
 | `prompt-list`, `prompt-show`, `prompt-diff` | yes, with a question to the owner (below) | a prompt is the project's, not a dataset's, so `text: hidden` does not cover it |
-| `comparison-item` | no | an item's text and each arm's output |
-| `comparison-items` | no | the recorded texts: outputs, references and labels |
+| `comparison-items` | no | the recorded texts: outputs, references and labels; with `--item`, an item's text and each arm's output |
 | `sheet-show` | no | the sheet shows outputs and labels |
 | `judge-verdicts` | no | a judge's reasons describe the outputs it judged |
 | `data-ls`, `data-show` | no | the project's files and a file's text are this machine's (UXS-004) |
@@ -99,7 +98,7 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 | `exposure`, `sealed-counts` | no | a held-out side's reads and counts are the project's own safety watch |
 | `validate` | no | a public copy is not a whole project: it fails by design |
 
-That is 63 served and 11 refused, the same split the public MCP server makes (`mcp_server.read_ops(public=True)`), so
+That is 61 served and 10 refused, the same split the public MCP server makes (`mcp_server.read_ops(public=True)`), so
 this RFC adds no operation that is not already offered to the public in a tool.
 
 ## Text under the public rules
@@ -119,7 +118,7 @@ already published by `--publish outputs`); gold references as manifests, except 
 dataset is `text: hidden`. For this site a viewer therefore reads nothing that is not already public. For a project that
 commits text, the public rules above still apply to every read.
 
-**Not verified.** That each of the 63 reads applies `text_shown`. The registry has the 11 drops, the `public_hidden`
+**Not verified.** That each of the 61 reads applies `text_shown`. The registry has the 10 drops, the `public_hidden`
 inputs and four code paths that ask `public_env()` (`model/dataset_views.py`, `model/compare.py`, `ops/datasets.py`,
 `catalog_views.py`); I did not read the other reads' bodies. The first step of the build is a test that closes this: a
 fixture with a `text: hidden` dataset whose every text carries a marker word, every served read called as a viewer, and

@@ -51,7 +51,7 @@ evh goal-leaderboard tickets_summary --json
 
 `evh comparison-show --runs A,B --json` tests each arm against the first (Holm across them);
 `--disagree 1` tests only the items the arms decided differently; `--by FIELD` breaks it down by an
-item's field. `evh comparison-item --runs A,B --item ID` shows one item's outputs beside the reference.
+item's field. `evh comparison-items --runs A,B --item ID` shows one item's outputs beside the reference.
 
 ```evh
 evh comparison-show --runs tickets_lead1_v1,tickets_lead2_v1 --json
@@ -59,7 +59,7 @@ evh comparison-show --runs tickets_lead1_v1,tickets_lead2_v1 --json
 
 ## Why the items flipped: the outputs together
 
-`evh comparison-item --item ID` shows one item. For many, `evh comparison-items` gives per item each
+`evh comparison-items --item ID` shows one item. For many, `evh comparison-items` gives per item each
 arm's decision, whole output, per-item scores and the facts the adapter recorded (`_meta`), beside the
 reference and the labels; `--disagree` keeps the items the arms decided differently from the first,
 `--where F:V` narrows by an item's field. In `--json` the texts are whole (`result.values.items_out.items`);
