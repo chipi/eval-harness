@@ -38,7 +38,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # harness/: the ev
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in tests/
 HARNESS = HERE.parent
 REPO = HARNESS.parent
-from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.cli import COMMANDS, resolve  # noqa: E402
+from evaluation_harness.ops.grammar import domains  # noqa: E402
+
+DOMAINS = frozenset(domains())
 
 DOCS = [
     REPO / "README.md",
@@ -242,16 +245,19 @@ def check_line(cmd: str) -> list:
             problems.append(why)
             continue
         if words[0] == "evh" and len(words) > 1:
-            name = words[1]
-            if name.startswith("-"):
+            if words[1].startswith(("-", "<")):
                 continue
-            if name not in COMMANDS:
-                problems.append(f"`evh {name}`: no such command")
+            found = resolve(words[1:])
+            if found is None:
+                if words[1] in DOMAINS and (len(words) == 2 or words[2].startswith(("-", "<"))):
+                    continue  # `evh dataset`: the domain's verbs
+                problems.append(f"`evh {' '.join(words[1:3])}`: no such command")
                 continue
+            name, rest, line = found
             ok = evh_flags(name)
             problems += [
-                f"`evh {name} {w}`: {COMMANDS[name][0]} has no {w}"
-                for w in words[2:]
+                f"`evh {line} {w}`: {COMMANDS[name][0]} has no {w}"
+                for w in rest
                 if w.startswith("--") and w.split("=")[0] not in ok
             ]
         elif words[0] == "make" and len(words) > 1:
@@ -379,6 +385,12 @@ def self_check() -> list:
         ("make leaderboard NOSUCHVAR=1", True),
         ('make dataset-create DATASET_ID=x ARGS="--fieldset t"', False),
         ("evh leaderboard x --sort overlap_f1", False),
+        ("evh dataset leaderboard x --sort overlap_f1", False),
+        ("evh dataset leaderboard x --nope", True),
+        ("evh dataset creat", True),
+        ("evh dataset", False),
+        ("evh check --env", False),
+        ("evh goal history G --json", False),
         ("make -C harness ci", False),
         ("baseline-promote", True),
         ("reference-create --from-run r", True),

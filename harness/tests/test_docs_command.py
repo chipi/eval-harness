@@ -14,6 +14,7 @@ sys.path.insert(0, str(HARNESS))
 sys.path.insert(0, str(HARNESS / "tools"))
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.ops import grammar  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _tmp
 import _tmp  # noqa: E402
@@ -93,19 +94,28 @@ check(
 
 r = evh("--help")
 out = r.stdout
-start, rest = out.find("Start here"), out.find("All commands:")
+start, rest = out.find("Start here"), out.find("The project and the harness:")
 block = out[start:rest] if 0 <= start < rest else ""
 check(
     "--help: a Start here block comes before the full list",
-    0 <= start < rest < out.find("\n  env-check"),
+    0 <= start < rest < out.find("\n  evh check --env"),
     out[:200],
 )
-firsts = ["init", "dataset-create", "dataset-materialize", "run", "leaderboard", "catalog-serve", "docs"]
+firsts = [
+    "init",
+    "dataset create",
+    "dataset materialize",
+    "run create",
+    "dataset leaderboard",
+    "catalog serve",
+    "docs",
+]
 at = [block.find(f"evh {c}") for c in firsts]
 check("--help: the block names the first commands, in order", -1 not in at and at == sorted(at), at)
 check(
-    "--help: the full list is still there",
-    all(f"\n  {c} " in out[rest:] for c in COMMANDS),
+    "--help: the full list is still there: every root verb and every domain with its verbs",
+    all(f"\n  evh {r} " in out[rest:] for r in grammar.ROOT)
+    and all(f"\n  {d} " in out[rest:] for d in grammar.domains()),
     out[rest : rest + 80],
 )
 

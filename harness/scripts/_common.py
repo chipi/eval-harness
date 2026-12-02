@@ -1172,6 +1172,9 @@ def evh_prog() -> str | None:
     except ImportError:
         return None
     me = os.path.basename(sys.argv[0] if sys.argv else "")
+    typed, command = os.environ.get("EVH_LINE"), os.environ.get("EVH_COMMAND", "")
+    if typed and command in COMMANDS and COMMANDS[command][0] == me:  # the line as evh was given it (RFC-043)
+        return f"evh {typed}"
     return next((f"evh {name}" for name, (script, *_r) in COMMANDS.items() if script == me), None)
 
 

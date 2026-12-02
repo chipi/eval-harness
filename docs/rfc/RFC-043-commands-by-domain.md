@@ -1,6 +1,6 @@
 # RFC-043: Commands by domain, with standard verbs
 
-- **Status**: Accepted (owner, 2026-12-02: "Ok. I agree with all"; the request: "domain-specific commands, and each one should have domain-specific
+- **Status**: Accepted (0.9, planned; owner, 2026-12-02: "Ok. I agree with all"; the request: "domain-specific commands, and each one should have domain-specific
   subcommands, and subcommands should also be standardized ... that should be the first thing on round 2"; the
   approach "Both": the domains by domain-driven design, the grammar by the practice of domain-specific languages;
   "All of this is part of 0.9"; "this is a greenfield project": no old name is kept or refused).

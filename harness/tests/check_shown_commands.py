@@ -51,7 +51,7 @@ from functools import cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commands import COMMANDS, HARNESS, REPO, check_line
+from check_commands import COMMANDS, HARNESS, REPO, check_line, resolve
 
 SURFACES = [
     *sorted((HARNESS / "workbench").glob("*.js")),
@@ -267,9 +267,12 @@ def problems_of(cmd: str, strength: int) -> list:
         return []
     if name.startswith(("<", "$", "{", "[", "…", "...")):
         return []
-    found = check_line(" ".join(["evh", name, *FLAG.findall(re.sub(r"\"[^\"]*\"|'[^']*'", "", cmd))]))
-    if name in COMMANDS and strength:
-        found += check_args(name, words[2:], strength == 2)
+    resolved = resolve([name, *words[2:]])  # `evh dataset create ...` (RFC-043)
+    command, rest, line = resolved if resolved else (name, words[2:], name)
+    flags = [f for f in FLAG.findall(re.sub(r"\"[^\"]*\"|'[^']*'", "", cmd)) if f not in line.split()]
+    found = check_line(" ".join(["evh", line, *flags]))
+    if command in COMMANDS and strength:
+        found += check_args(command, rest, strength == 2)
     return found
 
 
@@ -292,6 +295,10 @@ def self_check() -> list:
         ("`evh leaderboard`", False),
         ("`evh leaderboard --wide`", False),
         ("`evh leaderboard a b`", True),
+        ("`evh dataset leaderboard a b`", True),
+        ("`evh dataset leaderboard my_v1 --sort overlap_f1`", False),
+        ("`evh dataset leaderboard my_v1 --nope`", True),
+        ("`evh check --env`", False),
         ("`evh round-open --goal G --dataset D --budget-usd 5`", False),
         ("`evh round-open G --budget-usd 5`", True),
         ("`evh run ${arm} --resume ${id}`", False),

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -42,11 +43,18 @@ class _Once(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def _typed(command: str) -> str:
+    """The command as `evh` was given it (`EVH_LINE`, RFC-043), when it runs this command; else its name."""
+    if os.environ.get("EVH_COMMAND") == command and os.environ.get("EVH_LINE"):
+        return os.environ["EVH_LINE"]
+    return command
+
+
 def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
     """The command's parser, made from the operation. `strict` false: a job's required options are not required of the
     line (they come from its --inputs-file)."""
     job = op.is_job()
-    ap = argparse.ArgumentParser(prog=f"evh {op.name}", description=op.about)
+    ap = argparse.ArgumentParser(prog=f"evh {_typed(op.name)}", description=op.about)
     if not job:
         for p in op.path_params():
             ap.add_argument(p, help=f"the {p}'s id")

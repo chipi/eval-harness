@@ -237,6 +237,23 @@ def domains() -> dict[str, str]:
     return {d: context for context, _, ds in CONTEXTS for d in ds}
 
 
+def lines() -> dict[str, str]:
+    """Each command line and the command it runs."""
+    return {line: command for command, ls in MAP.items() for line in ls}
+
+
+def line_of(command: str) -> str:
+    """The command line of a command (a shared verb's: its first domain's)."""
+    return MAP[command][0] if command in MAP else command
+
+
+def verbs(domain: str) -> list[tuple[str, str]]:
+    """A domain's verbs and their commands: the standard ones in their order, then the domain's own, sorted."""
+    own = sorted((line.split()[1], command) for line, command in lines().items() if line.split()[0] == domain)
+    order = list(STANDARD)
+    return sorted(own, key=lambda vc: (order.index(vc[0]) if vc[0] in STANDARD else len(order), vc[0]))
+
+
 def problems(commands: Mapping[str, str | None], mapping: Mapping[str, tuple[str, ...]] = MAP) -> list[str]:
     """What breaks the grammar: `commands` is each command of evh and its operation's kind (None: not an operation)."""
     found = [f"`{c}` is not in the map" for c in commands if c not in mapping]
