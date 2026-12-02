@@ -584,7 +584,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F4/hosts",
         "catalog_serve.py",
-        "do_HEAD",
+        "_head",
     ): "transport: the listener's host allow-list, not whether the surface is public; a listener with hosts serves no "
     "file: nginx does",
     (
