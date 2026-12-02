@@ -324,7 +324,7 @@ def reference_gone(proj: Path) -> None:
 
 
 def reference_gone_dotted(proj: Path) -> None:
-    """`reference_gone`, on scores whose own `reference` is the dotted key part ("gold.name"), as migration m0004 wrote
+    """`reference_gone`, on scores whose own `reference` is the dotted key part ("gold.name"), as format 4's migration wrote
     it: 621 of this repository's 719 scores. The run's fingerprint names the reference ("gold/name"); a reader of the
     score's field never saw it gone (review, 2026-11-24)."""
     reference_gone(proj)

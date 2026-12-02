@@ -657,7 +657,7 @@ def test_untracked_run_output_does_not_make_the_tree_dirty() -> None:
         filter_dirt("?? harness/data/prompts/summary/ab12cd.json", d) == []
         and len(filter_dirt(" M harness/data/prompts/summary/ab12cd.json", d)) == 1,
     )
-    # Runs live in `runs/` only since migration m0004 folded format 3's runs-linux, runs-pair and runs-repeats into it
+    # Runs live in `runs/` only since format 4 folded format 3's runs-linux, runs-pair and runs-repeats into it
     # (purpose retime, pair, repeat): the first rule matched `runs*` (RFC-028's wording), the code now matches `runs/` only.
     check(
         "dirty: a runs-* folder is not the runs directory (format 3's layout is no run output)",
@@ -1391,10 +1391,6 @@ def test_example_scorer_suites_pass() -> None:
             "systems and prompt versions through the model: a system's own file with no dataset, run on any dataset, refusals, the API alike",
         ),
         (
-            "test_model_runs.py",
-            "runs and scores: format 3's folders migrated to one runs/ collection, every record read back as it was, a copy kept once, refusals",
-        ),
-        (
             "test_goal_views.py",
             "the goal's decision, made once: one leader rule for rounds and goals, the leader against the baseline corrected, goal-leaderboard",
         ),
@@ -1446,14 +1442,6 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_openapi.py",
             "the API's OpenAPI description, made from the operations: every route, its inputs and refusals, the token; the removed read routes answer 404",
-        ),
-        (
-            "test_model_system_id.py",
-            "a run's config_id is its system_id: format 6 renames every stored record that is not hashed, keeps the hashed keys and their hashes, refuses both keys and a value that is no system",
-        ),
-        (
-            "test_model_rounds.py",
-            "rounds store their arms: format 4's rounds migrated, each arm's label, runs, entry and retirement, a baseline's round, refusals",
         ),
         (
             "test_model_scorers.py",
@@ -1536,23 +1524,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_format.py",
-            "the data's format: init stamps it, migrate --check refuses old and newer, steps stamp it, a SQLite backup, the deploy's gate, 0.7.2's frozen project keeps its numbers",
-        ),
-        (
-            "test_m0002.py",
-            "evh migrate's format 2 step finds a config in a folder config.yaml's `configs:` names, so its smoke becomes a check of the deployment the config names; a smoke whose config names none is still refused",
-        ),
-        (
-            "test_m0003.py",
-            "evh migrate's format 3 step: configs only in a config.yaml folder and no validate.json: validate.json is written with the `systems` globs of the folders they moved to, the later steps find them; an existing validate.json keeps its keys",
-        ),
-        (
-            "test_migrate_dry_run.py",
-            "evh migrate --dry-run of a format-0 project runs the real steps on a scratch copy: every step's counts are the real migration's, the project byte-identical after it (no .build/ left), a refusal is the migration's",
-        ),
-        (
-            "test_run_migrate.py",
-            "evh migrate's runs steps: outputs/ to outputs.jsonl byte for byte, then every run and score into data/runs, an orphan refused, idempotent, non-UTF-8 refused",
+            "the data's format: init stamps it, migrate --check refuses old and newer, the deploy's gate, the steps numbered on from the oldest format migrated",
         ),
         (
             "test_results.py",
@@ -1561,10 +1533,6 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_results_e2e.py",
             "format 7 end to end, both stores: a run that died and was resumed (and a finished one resumed) gives an uninterrupted run's rows and `call`; rescore, judge-score and sheet-import add score sets without the run's settings, 'already scored' on a second run",
-        ),
-        (
-            "test_m0007.py",
-            "evh migrate's format 7 step: settings hoisted to run.json `call`, usage slimmed, rows canonical, an interrupted run resumed, refusals; a SQLite project of format 6 (or of an early format 7, table `rows`) moved into the results tables in one transaction, equal to what data-migrate makes",
         ),
         (
             "test_tags.py",

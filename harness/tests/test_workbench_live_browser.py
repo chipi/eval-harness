@@ -1388,7 +1388,8 @@ try:
             )
             # G6 (fleet, 2026-11-18): a version `evh migrate` filled in showed its placeholder actor as a name
             # ("before 0.8.0"). Version 1 is made one here, as the migration writes it.
-            from evaluation_harness.baselines_migrate import BEFORE
+            # what 0.8.0's migration wrote
+            BEFORE = {"type": "unknown", "name": "before 0.8.0", "from": "migration"}
 
             v1_path = proj / "data" / "baselines" / "tickets_summary" / "tk_v1" / "1.json"
             v1 = json.loads(v1_path.read_text(encoding="utf-8"))

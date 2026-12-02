@@ -712,7 +712,7 @@ def _delete_per_item(conn: sqlite3.Connection, key: str) -> None:
     args = (key, *_under(key))
     if "outputs" in have:
         conn.execute("DELETE FROM outputs WHERE run = ? OR (run >= ? AND run < ?)", args)
-    if "rows" in have:  # a database not yet at format 7 (evh migrate) still keeps its rows here
+    if "rows" in have:  # a database not yet at format 7 still keeps its rows here
         conn.execute("DELETE FROM rows WHERE run = ? OR (run >= ? AND run < ?)", args)
     if "rows_partial" in have:
         conn.execute("DELETE FROM rows_partial WHERE run = ? OR (run >= ? AND run < ?)", args)

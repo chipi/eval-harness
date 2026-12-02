@@ -17,7 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluation_harness._actor import said
 from evaluation_harness._check import check, summary
-from evaluation_harness.baselines_migrate import BEFORE
+
+# what 0.8.0's migration wrote on a record that named nobody, still in data migrated then
+BEFORE = {"type": "unknown", "name": "before 0.8.0", "from": "migration"}
 
 ANA = {"type": "person", "name": "ana", "from": "flag"}
 BOT = {"type": "agent", "name": "triage-bot", "for": "ana", "from": "environment"}

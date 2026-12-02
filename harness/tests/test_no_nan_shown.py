@@ -128,7 +128,6 @@ finally:
 PY_SITES = {
     "leaderboard.py": 'float("inf"): the default of a sort key (a row without the column sorts last); never printed',
     "data_migrate.py": 'float("-inf"): a sort key for a file with no time; never printed',
-    "migrations/m0007_results.py": 'float("-inf"): a sort key for a file with no time; never printed',
     "stats.py": "math.nan: pearson/spearman's `constant`, for a side with no spread; every caller that prints it passes "
     "a constant or tests `r == r` (rank_stability) and prints a missing rho as —",
 }

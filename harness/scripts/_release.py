@@ -342,7 +342,7 @@ def copy_data(src: Path, dst: Path) -> dict:
             if not _store.is_file(f):
                 continue
             run_of = next((r for r in (f.parent, f.parent.parent) if str(r.resolve()) in hidden_runs), None)
-            if run_of is not None and (f.name == _outputs.FILE or f.parent.name == _outputs.OLD_DIR):
+            if run_of is not None and f.name == _outputs.FILE:
                 continue
             out = dst / f.relative_to(src)
             _store.mkdir(out.parent, parents=True, exist_ok=True)

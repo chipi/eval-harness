@@ -103,7 +103,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _fetch, _jsonout, _store
+from evaluation_harness import _fetch, _format, _jsonout, _store
 from evaluation_harness._common import (
     BASELINES,
     CAPTURES,
@@ -644,7 +644,7 @@ def v6_baselines() -> None:
     from evaluation_harness.promote_baseline import carried, run_record  # noqa: PLC0415
 
     broken = [
-        f"{b.name}: the old layout, one baseline per dataset: evh migrate moves it"
+        f"{b.name}: the old layout, one baseline per dataset: evh migrate with {_format.OLDEST_BY} moves it"
         for b in sorted(_store.glob(BASELINES, "*.json"))
     ]
     for g, ds in _baselines.lines():
@@ -676,18 +676,6 @@ def v6_baselines() -> None:
                 broken.append(f"{name}: {k} is {d.get(k)!r}, its run records {v!r}")
     for x in broken:
         print(f"       {x}")
-    # WHO ACTED (RFC-027): a record from before 0.8.0 names nobody until `evh migrate` writes "before 0.8.0".
-    # A note, not a failure: picks are append-only, and a record a test or a person wrote by hand is not wrong.
-    from evaluation_harness.baselines_migrate import plan  # noqa: PLC0415
-
-    unnamed = [
-        what.split(" on ", 1)[-1] for what, _f, _n in plan() if what.startswith("actor")
-    ]  # "actor on <file>", "actor/split on <file>"
-    if unnamed:
-        shown = ", ".join(unnamed[:3]) + (f", and {len(unnamed) - 3} more" if len(unnamed) > 3 else "")
-        print(
-            f"  note: {len(unnamed)} record(s) name no actor (who made them): {shown}; evh migrate writes one"
-        )
     check(
         "V6 every baseline's source run still exists and matches what the baseline carries",
         not broken,
@@ -2024,7 +2012,7 @@ def _side_problems(docs: dict[str, dict]) -> list[str]:
 
 def v22_dataset_records() -> None:
     """V22: each dataset's stored version is the one its lineage gives (PLAN_0.8.0 E3), so a hand-edited or
-    pre-0.8.0 version is caught; `evh migrate` writes the right ones."""
+    pre-0.8.0 version is caught."""
     from evaluation_harness import _card, _dataset_version, _licences, _source  # noqa: PLC0415
 
     docs = (
@@ -2074,7 +2062,7 @@ def v22_dataset_records() -> None:
     for b in bad[:10]:
         print(f"       {b}")
     if bad and len(bad) > len(sealed) + len(side):
-        print("       evh migrate writes the versions the lineage gives (--dry-run shows them first)")
+        print("       write the version its lineage gives into the record")
     check(
         f"V22 dataset records — {len(docs)} dataset(s), each version its lineage's"
         + (
@@ -2298,7 +2286,7 @@ def v28_rows_in_format_7() -> None:
     check(
         f"V28 rows — {n} score set(s), every line a row, none holding its run's settings or a usage key format 7 drops",
         not bad,
-        f"{len(bad)} problem(s): evh migrate moves the settings and usage; a line that is no row is for the file's owner to correct",
+        f"{len(bad)} problem(s): evh migrate with {_format.OLDEST_BY} moves the settings and usage; a line that is no row is for the file's owner to correct",
     )
 
 
@@ -2453,11 +2441,6 @@ def v23_run_outputs() -> None:
                 f" {on_disk[0].relative_to(DATA)}): evh data-migrate --to sqlite"
             )
     runs = [_mr.run_dir(rid) for rid in _mr.run_ids()]
-    for old in sorted(_store.glob(DATA, "runs-*")):
-        bad.append(f"{old.relative_to(DATA)}: a folder of runs of the layout before format 4: evh migrate")
-    for d in runs:
-        if _outputs.old_layout(d):
-            bad.append(f"{d.relative_to(DATA)}: an outputs/ folder (the layout before 0.8.0): evh migrate")
     # A re-score reads its run's outputs: a score that says it was derived from them finds them.
     for sd, rec in _mr.scored(label_is=None):
         if rec.get("derived") and _outputs.source(sd) is None:

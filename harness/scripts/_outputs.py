@@ -45,13 +45,11 @@ from operator import itemgetter
 from pathlib import Path
 from typing import Any, Protocol
 
-from evaluation_harness import _common, _store
+from evaluation_harness import _common, _format, _store
 from evaluation_harness._common import jsonl_lines
 from evaluation_harness.model import results as _results
 
 FILE = "outputs.jsonl"
-#: The folder of <item>.txt a run had before 0.8.0 (`evh migrate` moves it into FILE).
-OLD_DIR = "outputs"
 #: The checkpoint of rows a pass appends as it goes (a crashed run has no predictions.jsonl yet); deleted by finish().
 ROWS = "rows.partial.jsonl"
 #: A run's rows in the files store.
@@ -887,9 +885,11 @@ class SqliteStore:
         conn = _store.connect(create=create)
         if conn is not None and id(conn) not in self._ready:
             have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-            if "rows" in have:  # format 6's table: `evh migrate` (m0007) moves it into the tables above
+            # format 6's table, or an early 0.9.0 build's: 0.9.0's migration moved it into the above
+            if "rows" in have:
                 _common.die(
-                    f"{_store.db_path()} still holds the per-item rows of an older format (table `rows`): run evh migrate",
+                    f"{_store.db_path()} still holds the per-item rows of an older format (table `rows`): run evh "
+                    f"migrate with {_format.OLDEST_BY} first, then this release",
                     "old-format",
                 )
             # Read-only, nothing is created: a release made without runs has no such tables, and no outputs.
@@ -1296,11 +1296,6 @@ def output(run_dir: Path, item_id: str) -> str | None:
     """One item's output, or None when the run has none for it."""
     src = source(run_dir)
     return store().read(src).get(item_id) if src else None
-
-
-def old_layout(run_dir: Path) -> bool:
-    """Whether a run is still in the layout before 0.8.0 (an `outputs/` folder of <item>.txt): `evh migrate` moves it."""
-    return _store.is_dir(Path(run_dir) / OLD_DIR)
 
 
 def has_outputs(run_dir: Path) -> bool:

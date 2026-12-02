@@ -91,7 +91,7 @@ really ran.
   task's own (its reply cap, its call limit); the run records both.
 - **FR5 Fingerprint v5.** `instrument`, `data`, `deployment`, `settings`, each hashed, `hash` over the four; the
   runner outside the hash; `evh run-compare` names the part that moved; the inspector's speed warning tells a
-  deployment from a runner. `evh migrate` brings a project's fingerprints to v5 (its fingerprints step).
+  deployment from a runner. `evh migrate` of eval-harness 0.8.x-0.9.0 brought a project's fingerprints to v5.
 - **FR6 The catalog.** The Models page, a page per model with its deployments and their onboarding, a smoke badge
   on the arms page, a models tile; `evh model-list` the same (and over `evh mcp`). A model is *vetted* only when an
   arm that names it passed its smoke; its onboarding alone makes it *onboarded*.

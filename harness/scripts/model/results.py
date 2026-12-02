@@ -8,8 +8,7 @@ what of the provider's billing object is kept.
                    `completion_tokens`, and when nonzero `cached_tokens` and `cache_write_tokens`.
 
 `CALL_META` is also what a release keeps of a hidden dataset's `_meta` (`_release.py`). Nothing here reads the store:
-`_outputs` applies `prepare` on every write of a score's rows, `migrations/m0007_results.py` keeps its own frozen copy
-of all of this, as a migration must.
+`_outputs` applies `prepare` on every write of a score's rows.
 """
 
 from __future__ import annotations
