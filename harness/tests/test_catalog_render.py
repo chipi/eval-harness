@@ -82,7 +82,7 @@ try:
         )
     for cid in ("one_v1", "two_v1"):
         r = r if r.returncode else evh("run", "--system", cid, "--dataset", "tk_v1")
-    r = r if r.returncode else evh("goal-new", GOAL, *(x for s in SETS for x in ("--set", s)))
+    r = r if r.returncode else evh("goal-create", GOAL, *(x for s in SETS for x in ("--set", s)))
     r = r if r.returncode else _render_proj.add_recorded_arm(evh, proj)
     check(
         "setup: a project with a goal, two runs and production's recorded arm",

@@ -52,7 +52,7 @@ def earlier(capture_id: str) -> tuple[str | None, set, dict | None]:
 
 def body(**inputs: Any) -> int:
     """Read an importer's records and keep them as a capture."""
-    args = legacy.namespace(inputs, "capture")
+    args = legacy.namespace(inputs, "capture-create")
     out = CAPTURES / dataset_id_ok(args.capture)
     sample = None
     if args.sample_rate is not None:

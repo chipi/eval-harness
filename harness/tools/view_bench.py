@@ -142,9 +142,7 @@ def prepare(
             cfg = proj / "config.yaml"
             kept = re.sub(r"(?m)^store:.*\n?", "", cfg.read_text(encoding="utf-8")) if cfg.is_file() else ""
             cfg.write_text(f"{kept}store: sqlite\n", encoding="utf-8")
-            r = _run(
-                proj, [sys.executable, str(code / "scripts" / "cli.py"), "data-migrate", "--to", "sqlite"]
-            )
+            r = _run(proj, [sys.executable, str(code / "scripts" / "cli.py"), "data-move", "--to", "sqlite"])
             if r.returncode != 0 or not (proj / "data" / "project.sqlite").is_file():
                 raise SystemExit(f"data-migrate to sqlite failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
         marker.write_text(stamp, encoding="utf-8")

@@ -54,7 +54,7 @@ try:
     r = evh("dataset-create", "--dataset-id", "d_v1", "--source-dir", str(src))
     check("setup: a dataset made, not fetched", r.returncode == 0, out(r))
     r = evh(
-        "goal-new", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
+        "goal-create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
         "--set", "success_criteria.primary.measure=score", "--set", "success_criteria.primary.direction=higher",
         "--set", "datasets.0.dataset_id=d_v1",
     )  # fmt: skip
@@ -74,13 +74,13 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "import-run", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run-import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
             "--scorer-id", scorer, "--goal", "g",
         )  # fmt: skip
         check(f"setup: {arm} imported", r.returncode == 0, out(r))
     lead = next(
-        (x.split()[0] for x in evh("runs-list").stdout.splitlines() if x.startswith("arm_b_")), "arm_b"
+        (x.split()[0] for x in evh("run-list").stdout.splitlines() if x.startswith("arm_b_")), "arm_b"
     )
     r = evh("run-promote", "--run", lead, "--goal", "g", "--reason", "the leader of the goal test's two arms")
     check("setup: a baseline", r.returncode == 0, out(r))

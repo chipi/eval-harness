@@ -55,8 +55,8 @@ try:
     from evaluation_harness import _jobs
 
     os.environ["EVAL_HOME"] = str(proj)
-    one = evh("jobs-status", "20261120T100000-a00006")
-    allj = evh("jobs-status")
+    one = evh("job-list", "20261120T100000-a00006")
+    allj = evh("job-list")
     row = {x.split()[0]: x for x in allj.stdout.splitlines() if x.strip()}
     check(
         "jobs-status of one job: exit 6 reads 'checked, flagged', and the line still says exit: 6",
@@ -72,7 +72,7 @@ try:
         and "succeeded" in row.get("20261120T100002-a00000", ""),
         allj.stdout,
     )
-    failed = evh("jobs-status", "--state", "failed")
+    failed = evh("job-list", "--state", "failed")
     check(
         "--state failed still filters on the stored state: both failed jobs, the pass not",
         "100000-a00006" in failed.stdout

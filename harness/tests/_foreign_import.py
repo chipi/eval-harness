@@ -18,6 +18,6 @@ _fingerprint.harness_code_sha256 = functools.cache(_fingerprint.harness_code_sha
 
 for spec in json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")):
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        code = OPS["import-run"].body(**spec)
+        code = OPS["run-import"].body(**spec)
     if code:
         sys.exit(f"import-run {spec.get('run_id')}: exit {code}: {out.getvalue()[-300:]}")

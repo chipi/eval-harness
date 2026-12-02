@@ -64,7 +64,7 @@ def say(page: Any, glob: str, doc: dict) -> None:
     )
 
 
-EMPTY_CHART = {"command": "chart", "version": "x", "result": None, "kind": "not-enough"}
+EMPTY_CHART = {"command": "view-chart", "version": "x", "result": None, "kind": "not-enough"}
 FIG = "<figure class='chart evidence'><svg role='img' aria-label='stub'><rect x='0' y='0' width='10' height='10'/></svg></figure>"
 
 
@@ -212,7 +212,7 @@ def run(
         page,
         "**/api/v1/charts/items*",
         {
-            "command": "chart",
+            "command": "view-chart",
             "version": "x",
             "result": {
                 "kind": "items",
@@ -437,7 +437,7 @@ def run(
             headers={"Content-Type": "application/json"},
             body=json.dumps(
                 {
-                    "command": "chart",
+                    "command": "view-chart",
                     "version": "x",
                     "result": {
                         "kind": "rank-stability",

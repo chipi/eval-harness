@@ -63,7 +63,7 @@ for label, flags, public in CASES:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "mcp", "--http", "--port", str(port), *flags],
+        [sys.executable, str(HERE / "cli.py"), "mcp-serve", "--http", "--port", str(port), *flags],
         cwd=tmp,
         env=env,
         stderr=subprocess.DEVNULL,

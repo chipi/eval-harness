@@ -291,7 +291,7 @@ def run_in(shadow: Path, script: str) -> str:
     env = {**os.environ, "GIT_DIR": gitdir, "GIT_WORK_TREE": str(shadow), "GIT_OPTIONAL_LOCKS": "0"}
     # `evh validate` is what scripts/validate_tree.py's checks answer to now: the shadow's own command
     cmd = (
-        [sys.executable, str(shadow / "harness" / "scripts" / "cli.py"), "validate"]
+        [sys.executable, str(shadow / "harness" / "scripts" / "cli.py"), "check"]
         if script == "scripts/validate_tree.py"
         else [
             sys.executable,

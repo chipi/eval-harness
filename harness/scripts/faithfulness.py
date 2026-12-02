@@ -45,7 +45,7 @@ SHOWN = 30
 
 def body(**inputs: Any) -> int:
     """Replay at the recorded commits and compare with production."""
-    args = legacy.namespace(inputs, "faithfulness")
+    args = legacy.namespace(inputs, "faithfulness-measure")
     return _faithfulness(args)
 
 

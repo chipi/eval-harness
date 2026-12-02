@@ -25,7 +25,7 @@ TEXT_CHARS = 600
 
 def body(**inputs: Any) -> int:
     """Read the source's description and its first items; print them and give them as values."""
-    args = legacy.namespace(inputs, "source-preview")
+    args = legacy.namespace(inputs, "dataset-preview")
     try:
         query = json.loads(args.query or "{}")
     except ValueError as e:

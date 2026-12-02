@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh jobs-start run` says at the start what the job cannot do (0.8.1 scenario, step 12).
+"""`evh jobs-start run-create` says at the start what the job cannot do (0.8.1 scenario, step 12).
 
     python tests/test_jobs_start_warns.py
 
@@ -63,7 +63,7 @@ def serve() -> tuple[int, str]:
 
 def start_job(port: int, token: str, inputs: dict) -> dict:
     """POST /api/v1/jobs a run, as the Workbench does: the 202's body, once the job it started has ended."""
-    body = {"operation": "run", "inputs": inputs, "by": "person:t", "max_cost_usd": 0.01}
+    body = {"operation": "run-create", "inputs": inputs, "by": "person:t", "max_cost_usd": 0.01}
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/v1/jobs",
         data=json.dumps(body).encode(),
@@ -121,10 +121,10 @@ try:
     )
 
     start = (
-        "jobs-start",
+        "job-start",
         "--by",
         "person:t",
-        "run",
+        "run-create",
         "--arg",
         "system=tickets_lead1_v1",
         "--arg",

@@ -575,7 +575,7 @@ try:
     # the terminal: jobs-start, with the inputs' names as the operation has them
     r = open_round("--from", "r1", "--keep", "all")
     r = evh(
-        "jobs-start", "round-close", "--arg", "goal=tickets_summary", "--arg", "round=r2", "--arg",
+        "job-start", "round-close", "--arg", "goal=tickets_summary", "--arg", "round=r2", "--arg",
         "conclusion=carried on unchanged for the second slice", "--by", "person:cara", "--json",
     )  # fmt: skip
     tj = (
@@ -603,7 +603,7 @@ try:
         (r.returncode, r.stderr[-300:], td.get("state"), trec),
     )
     nobody = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "jobs-start", "round-close", "--arg", "goal=g"],
+        [sys.executable, str(HERE / "cli.py"), "job-start", "round-close", "--arg", "goal=g"],
         cwd=proj, env={k: v for k, v in env.items() if k != "EVH_ACTOR"},
         capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
@@ -614,8 +614,8 @@ try:
         and "before the operation" in nobody.stderr,
         nobody.stderr[-300:],
     )
-    r2 = evh("jobs-start", "round-close", "--arg", "goal=g", "--reason", "x", "--by", "person:cara")
-    r3 = evh("jobs-start", "round-close", "--arg", "goal=g", "--by", "person:cara")
+    r2 = evh("job-start", "round-close", "--arg", "goal=g", "--reason", "x", "--by", "person:cara")
+    r3 = evh("job-start", "round-close", "--arg", "goal=g", "--by", "person:cara")
     check(
         "jobs-start refuses what the API refuses: --reason (it has none: a decision's reason is an input), an input "
         "missing",
@@ -626,7 +626,7 @@ try:
         (r2.stderr[-200:], r3.stderr[-200:]),
     )
     r4 = evh(
-        "jobs-start", "pick", "--arg", "dataset_id=tickets_v1", "--arg", "item=t01", "--by", "person:cara", "--json"
+        "job-start", "dataset-pick", "--arg", "dataset_id=tickets_v1", "--arg", "item=t01", "--by", "person:cara", "--json"
     )  # fmt: skip
     pj = (
         (json.loads(r4.stdout).get("result") or {}).get("values", {}).get("job", {})
@@ -664,7 +664,7 @@ try:
         and not _runstore.exists(proj, "studies/tickets_summary/s_up.yaml"),
         (st_s, ds.get("state"), ds.get("refusal"), log_of(sj_s.get("id", ""))[-300:]),
     )
-    sj = evh("jobs-status", tj.get("id", "none"))
+    sj = evh("job-list", tj.get("id", "none"))
     check(
         "jobs-status names the operation and shows the inputs",
         "round-close" in sj.stdout and "inputs: " in sj.stdout and '"round": "r2"' in sj.stdout,
@@ -683,11 +683,11 @@ try:
         "has the report's lines, its log the same, as it was printed",
         st == 202
         and set(crec) == {"id", "operation", "inputs", "by", "locks", "env", "created_at", "harness"}
-        and crec["operation"] == "cost-report"
+        and crec["operation"] == "run-cost"
         and crec["inputs"] == {"dataset_id": "tickets_v1"}
         and crec["locks"] == [["project", False]]
         and cd.get("state") == "succeeded"
-        and cres["command"] == "cost-report"
+        and cres["command"] == "run-cost"
         and any("NO provider bill" in ln for b in cres["result"]["blocks"] for ln in b.get("lines", []))
         and "NO provider bill" in log_of(cj["id"]),
         (st, cd.get("state"), cd.get("refusal"), log_of(cj["id"])[-300:]),
@@ -708,7 +708,7 @@ try:
     st, vj = call(
         "POST",
         "/api/v1/jobs",
-        {"operation": "cost-report", "inputs": {"dataset_id": "tickets_v1"}, "by": "person:ana"},
+        {"operation": "run-cost", "inputs": {"dataset_id": "tickets_v1"}, "by": "person:ana"},
     )
     until(vj.get("id"))
     print(
@@ -726,7 +726,7 @@ try:
         st == 400 and "not of type" in e["error"],
         (st, e),
     )
-    r = evh("jobs-start", "cost-report", "--arg", "dataset_id=tickets_v1", "--by", "person:ana", "--json")
+    r = evh("job-start", "run-cost", "--arg", "dataset_id=tickets_v1", "--by", "person:ana", "--json")
     tc = (
         (json.loads(r.stdout).get("result") or {}).get("values", {}).get("job", {})
         if r.returncode == 0
@@ -734,7 +734,7 @@ try:
     )
     tcd = until(tc.get("id", "none"))
     check(
-        "evh jobs-start cost-report --arg dataset_id=...: the same job",
+        "evh jobs-start run-cost --arg dataset_id=...: the same job",
         r.returncode == 0
         and tcd.get("state") == "succeeded"
         and on_disk(tc["id"])["inputs"] == crec["inputs"],
@@ -754,7 +754,7 @@ try:
     ):
         time.sleep(0.1)
     waiting = call("GET", f"/api/v1/jobs/{q['id']}")[1]
-    r_stop = evh("jobs-stop", q["id"])
+    r_stop = evh("job-stop", q["id"])
     stopped = call("GET", f"/api/v1/jobs/{q['id']}")[1]
     for fd in held:
         os.close(fd)

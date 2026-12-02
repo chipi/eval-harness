@@ -34,8 +34,8 @@ JOBS = [op for op in OPS.values() if op.is_job()]
 by_name = {op.name: op for op in JOBS}
 check(
     "the two pilots are operations that run as jobs: cost-report (work) and round-close (decision)",
-    by_name.get("cost-report") is not None
-    and by_name["cost-report"].kind == "work"
+    by_name.get("run-cost") is not None
+    and by_name["run-cost"].kind == "work"
     and by_name.get("round-close") is not None
     and by_name["round-close"].kind == "decision",
     sorted(by_name),
@@ -54,7 +54,7 @@ check(
 )
 
 # ── each rule fails on the defect it guards ────────────────────────────────────────────────────────────────────────
-close, report = by_name["round-close"], by_name["cost-report"]
+close, report = by_name["round-close"], by_name["run-cost"]
 
 
 def inputs_plus(op, **extra):
@@ -322,19 +322,22 @@ check(
     (a_read.name, err),
 )
 
-ns, _ = parse(OPS["pick"], "--dataset-id", "d", "--item", "i", "--for", "x", "--for", "y")
+ns, _ = parse(OPS["dataset-pick"], "--dataset-id", "d", "--item", "i", "--for", "x", "--for", "y")
 check(
     "x-flag: pick's option --for is the input `targets` (the call's own `for` is who an agent acts for)",
     ns is not None
     and ns.targets == ["x", "y"]
-    and "for" not in OPS["pick"].inputs
-    and "targets" in OPS["pick"].inputs,
+    and "for" not in OPS["dataset-pick"].inputs
+    and "targets" in OPS["dataset-pick"].inputs,
     ns,
 )
 ns, err = parse(
     replace(
-        OPS["pick"],
-        inputs={**OPS["pick"].inputs, "targets": {**OPS["pick"].inputs["targets"], "x-flag": None}},
+        OPS["dataset-pick"],
+        inputs={
+            **OPS["dataset-pick"].inputs,
+            "targets": {**OPS["dataset-pick"].inputs["targets"], "x-flag": None},
+        },
     ),
     "--dataset-id",
     "d",

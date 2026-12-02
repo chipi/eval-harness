@@ -45,7 +45,7 @@ def _read_card(path: Path) -> dict:
 
 def body(**inputs: Any) -> int:
     """Set or clear a dataset's licence or use, or set its description or card."""
-    args = legacy.namespace(inputs, "dataset-describe")
+    args = legacy.namespace(inputs, "dataset-set")
     if args.card_template:
         print(_card.template(), end="")
         return 0

@@ -99,7 +99,7 @@ def start_warnings(operation: str, inputs: dict[str, Any]) -> list[str]:
     """What a `run` job started with these inputs cannot do, said as it starts (0.8.1 scenario, step 12): the run's own log
     says so only once the job is under way. A warning, not a refusal: a free arm run for its outputs, or by a script
     that names no goal, is a use the job allows."""
-    if operation != "run" or inputs.get("dry_run") or inputs.get("labels") or inputs.get("scratch"):
+    if operation != "run-create" or inputs.get("dry_run") or inputs.get("labels") or inputs.get("scratch"):
         return []
     out = []
     dataset = str(inputs.get("dataset") or "")
@@ -135,7 +135,7 @@ def start(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _actor, _api  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-start", a.json):
+    with _jsonout.collect("job-start", a.json):
         try:
             op = _api.job_operation(a.operation)
             inputs = args_of(a.arg)
@@ -179,7 +179,7 @@ def status(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-status", a.json):
+    with _jsonout.collect("job-list", a.json):
         if a.job_id:
             try:
                 j = _jobs.read(a.job_id)
@@ -246,7 +246,7 @@ def stop(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-stop", a.json):
+    with _jsonout.collect("job-stop", a.json):
         try:
             j = _jobs.stop(a.job_id)
         except (FileNotFoundError, ValueError):
@@ -266,7 +266,7 @@ def resume(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _api, _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-resume", a.json):
+    with _jsonout.collect("job-resume", a.json):
         try:
             j = _api.resume_job(a.job_id)
         except (FileNotFoundError, ValueError):

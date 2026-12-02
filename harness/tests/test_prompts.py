@@ -223,7 +223,7 @@ try:
     # prompt-version with a parent; export; V24.
     vid = vs[-1]["id"] if vs else "x"
     pv = evh(
-        "prompt-version",
+        "prompt-create",
         "--name",
         "summary/user",
         "--text",
@@ -238,7 +238,7 @@ try:
     check(
         "prompt-version records a version with its parent and note; the same bytes again are named, not doubled",
         pv.returncode == 0 and len(vs) == 4 and vs[-1]["parent"] == vid and vs[-1]["note"] == "shorter"
-        and "already recorded" in evh("prompt-version", "--name", "summary/user", "--text", "A fourth wording.\n", "--note", "x").stdout,
+        and "already recorded" in evh("prompt-create", "--name", "summary/user", "--text", "A fourth wording.\n", "--note", "x").stdout,
         (pv.stdout[-300:], pv.stderr[-300:]),
     )  # fmt: skip
     ex = evh("prompt-export", "--id", vs[-1]["id"] if vs else "x", "--to", "exported.txt")

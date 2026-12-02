@@ -23,7 +23,7 @@ from evaluation_harness.ops import legacy
 
 def body(**inputs: Any) -> int:
     """Pick items, or drop picks."""
-    args = legacy.namespace(inputs, "pick")
+    args = legacy.namespace(inputs, "dataset-pick")
     from evaluation_harness._actor import actor, stated  # noqa: PLC0415
 
     ds = load_dataset(args.dataset_id)

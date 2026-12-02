@@ -46,7 +46,7 @@ env = dict(os.environ, EVAL_HOME=str(tmp))
 env.pop("EVAL_DATA_DIR", None)
 
 # The help, the command list and every place that says what an MCP tool does name the tools that write.
-helped = _cli.run(tmp, env, "mcp", "--help").stdout
+helped = _cli.run(tmp, env, "mcp-serve", "--help").stdout
 check("`evh mcp --help` documents --no-agent-tools", "--no-agent-tools" in helped, helped[:300])
 flat = " ".join(helped.split())
 check("`evh mcp --help` names every agent tool", all(t in flat for t in AGENT_TOOLS), flat[:400])
@@ -57,7 +57,7 @@ check(
 )
 from evaluation_harness.cli import COMMANDS  # noqa: E402
 
-listing = " ".join(COMMANDS["mcp"][1].split())
+listing = " ".join(COMMANDS["mcp-serve"][1].split())
 check(
     "the command list names the agent tools and does not say none writes",
     all(t in listing for t in AGENT_TOOLS) and "none writes" not in listing,
@@ -113,7 +113,10 @@ async def check_session(label: str, streams) -> None:
 
 async def stdio() -> None:
     params = StdioServerParameters(
-        command=sys.executable, args=[str(HERE / "cli.py"), "mcp", "--no-agent-tools"], cwd=str(tmp), env=env
+        command=sys.executable,
+        args=[str(HERE / "cli.py"), "mcp-serve", "--no-agent-tools"],
+        cwd=str(tmp),
+        env=env,
     )
     async with stdio_client(params) as (rd, wr):
         await check_session("stdio", (rd, wr))
@@ -125,7 +128,7 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
 srv = subprocess.Popen(
-    [sys.executable, str(HERE / "cli.py"), "mcp", "--http", "--port", str(port), "--no-agent-tools"],
+    [sys.executable, str(HERE / "cli.py"), "mcp-serve", "--http", "--port", str(port), "--no-agent-tools"],
     cwd=tmp,
     env=env,
     stderr=subprocess.PIPE,

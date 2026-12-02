@@ -286,7 +286,7 @@ def migrate_in(proj: Path | str) -> None:
     env = {k: v for k, v in os.environ.items() if k not in _PROJECT_KEYS}
     env.update(EVAL_HOME=str(Path(proj).resolve()), EVAL_STORE="sqlite")
     r = subprocess.run(  # nosec B603 - this interpreter and the harness's own command
-        [sys.executable, "-m", "evaluation_harness", "data-migrate", "--to", "sqlite"],
+        [sys.executable, "-m", "evaluation_harness", "data-move", "--to", "sqlite"],
         env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, encoding="utf-8",
     )  # fmt: skip
     if r.returncode != 0:

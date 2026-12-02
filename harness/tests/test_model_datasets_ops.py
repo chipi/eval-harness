@@ -128,10 +128,10 @@ try:
         "runs": {"r1": {"i1": {"modes": ["too-long"]}}, "r2": {"i1": {"modes": ["too-long", "misses-ask"]}}}})  # fmt: skip
     _runstore.migrate_in(proj)
 
-    made = evh("fieldset-new", "f1", "--set", "description=the facts", "--set", "fields.0.name=kind",
+    made = evh("fieldset-create", "f1", "--set", "description=the facts", "--set", "fields.0.name=kind",
                "--set", "fields.0.type=text")  # fmt: skip
     check("setup: fieldset-new makes the fieldset", made.returncode == 0, (made.stdout + made.stderr)[-300:])
-    made = evh("failure-modes-new", "summaries", "--set", "modes.0.id=too-long", "--set", "modes.1.id=misses-ask",
+    made = evh("failure-modes-create", "summaries", "--set", "modes.0.id=too-long", "--set", "modes.1.id=misses-ask",
                "--set", "description=ways a summary is wrong")  # fmt: skip
     check("setup: failure-modes-new makes the list", made.returncode == 0, (made.stdout + made.stderr)[-300:])
 
@@ -233,7 +233,7 @@ try:
     else:
         _runstore.write_text(proj, "fields/f1.yaml", "# the facts\n" + stored("fields/f1.yaml"))
     before = stored("fields/f1.yaml")
-    again = evh("fieldset-new", "f1", "--set", "description=x")
+    again = evh("fieldset-create", "f1", "--set", "description=x")
     bad = evh("fieldset-set", "f1", "--set", "fields.0.type=sideways")
     nope = evh("fieldset-set", "nope", "--set", "description=x")
     check(
@@ -268,7 +268,7 @@ try:
     )  # fmt: skip
     fmset = evh("failure-modes-set", "summaries", "--set", "modes.1.label=Misses the ask")
     fmbad = evh("failure-modes-set", "summaries", "--set", "modes.0.id=Too Long")
-    fmagain = evh("failure-modes-new", "summaries", "--set", "modes.0.id=x")
+    fmagain = evh("failure-modes-create", "summaries", "--set", "modes.0.id=x")
     check(
         "failure-modes-set changes a mode; an id that does not check and an id that is taken are refused",
         fmset.returncode == 0 and "Misses the ask" in stored("failure-modes/summaries.yaml")
@@ -285,15 +285,15 @@ try:
     )  # fmt: skip
 
     # -- label sets, tag sets
-    ls = result(evh("label-set-list", "ds_v1", "--json"))
+    ls = result(evh("label-list", "ds_v1", "--json"))
     check(
         "label-set-list: a dataset's sets with who gave them, how many and when; another dataset's none",
         [(s["set"], s["kind"], s["items"]) for s in ls["label_sets"]]
         == [("ds_v1/gold_ds_v1", "person", 1), ("ds_v1/rule_cap", "rule", 1)]
-        and result(evh("label-set-list", "ds_v2", "--json"))["label_sets"] == [],
+        and result(evh("label-list", "ds_v2", "--json"))["label_sets"] == [],
         ls,
     )  # fmt: skip
-    lss = result(evh("label-set-show", "ds_v1", "rule_cap", "--json"))
+    lss = result(evh("label-show", "ds_v1", "rule_cap", "--json"))
     check(
         "label-set-show: the record without the items map (the count instead), the folder and the references "
         "promoted from it",
@@ -305,12 +305,12 @@ try:
     from evaluation_harness import mcp_server
     from evaluation_harness.ops import registry
 
-    with_items = result(evh("label-set-show", "ds_v1", "rule_cap", "--items", "--json"))
+    with_items = result(evh("label-show", "ds_v1", "rule_cap", "--items", "--json"))
     public_items = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "label-set-show", "ds_v1", "rule_cap", "--items", "--json"],
+        [sys.executable, str(HERE / "cli.py"), "label-show", "ds_v1", "rule_cap", "--items", "--json"],
         cwd=proj, env={**env, "EVH_PUBLIC": "1"}, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, encoding="utf-8",
     )  # fmt: skip
-    lss_op = registry.get("label-set-show")
+    lss_op = registry.get("label-show")
     check(
         "label-set-show --items: each item's label locally; a public server answers with none, and its tool does not "
         "take items (labels are reference material, not published)",
@@ -320,14 +320,14 @@ try:
         and "items" in mcp_server.tool_schema(lss_op, False)["properties"],
         (with_items.get("labels"), public_items.stdout[-300:], public_items.stderr[-300:]),
     )  # fmt: skip
-    lss = result(evh("label-set-show", "ds_v1", "gold_ds_v1", "--json"))
+    lss = result(evh("label-show", "ds_v1", "gold_ds_v1", "--json"))
     check(
         "label-set-show: a reference promoted under another name (no label set) is not this set's",
         [x["reference"] for x in lss["references"]] == ["gold/ds_v1"],
         lss["references"],
     )
-    nols = evh("label-set-show", "ds_v1", "nope")
-    nods = evh("label-set-list", "nope_v1")
+    nols = evh("label-show", "ds_v1", "nope")
+    nods = evh("label-list", "nope_v1")
     check(
         "an unknown label set or dataset is refused",
         nols.returncode == 1 and "ERROR (not-found): no label set 'ds_v1/nope'" in nols.stderr
@@ -336,18 +336,18 @@ try:
     )  # fmt: skip
     check(
         "label-set-show in words: where the labels came from and the references",
-        "ds_v1/rule_cap  1 items" in evh("label-set-show", "ds_v1", "rule_cap").stdout
-        and "reference    silver/ds_v1_rule" in evh("label-set-show", "ds_v1", "rule_cap").stdout,
-        evh("label-set-show", "ds_v1", "rule_cap").stdout,
+        "ds_v1/rule_cap  1 items" in evh("label-show", "ds_v1", "rule_cap").stdout
+        and "reference    silver/ds_v1_rule" in evh("label-show", "ds_v1", "rule_cap").stdout,
+        evh("label-show", "ds_v1", "rule_cap").stdout,
     )  # fmt: skip
-    ts = result(evh("tag-set-list", "ds_v1", "--json"))["tag_sets"]
+    ts = result(evh("tag-list", "ds_v1", "--json"))["tag_sets"]
     check(
         "tag-set-list: the list each is named from, the runs and the outputs tagged",
         ts == [{"set": "ds_v1/first", "dataset": "ds_v1", "failure_modes": "summaries", "runs": 2, "tagged": 2,
                 "created_at": "2026-11-14T02:00:00Z"}],
         ts,
     )  # fmt: skip
-    tss = result(evh("tag-set-show", "ds_v1", "first", "--json"))
+    tss = result(evh("tag-show", "ds_v1", "first", "--json"))
     check(
         "tag-set-show: the record without the tags, and each failure mode counted",
         tss["modes"] == {"too-long": 2, "misses-ask": 1} and "runs" not in tss["record"] and tss["runs"] == 2
@@ -356,9 +356,9 @@ try:
     )  # fmt: skip
     check(
         "an unknown tag set is refused; a dataset with none says so",
-        "ERROR (not-found): no tag set 'ds_v1/nope'" in evh("tag-set-show", "ds_v1", "nope").stderr
-        and "ds_v2 has no tag sets" in evh("tag-set-list", "ds_v2").stdout,
-        evh("tag-set-list", "ds_v2").stdout,
+        "ERROR (not-found): no tag set 'ds_v1/nope'" in evh("tag-show", "ds_v1", "nope").stderr
+        and "ds_v2 has no tag sets" in evh("tag-list", "ds_v2").stdout,
+        evh("tag-list", "ds_v2").stdout,
     )  # fmt: skip
 
     # -- references
@@ -423,7 +423,6 @@ try:
         all(
             (got := evh(*c.split(), "x")).returncode == 2 and "no command" in got.stderr
             for c in (
-                "dataset-set",
                 "dataset-new",
                 "label-set-set",
                 "reference-set",
@@ -448,10 +447,10 @@ try:
             "fieldset-show": ("/fieldsets/f1", ("f1",)),
             "failure-modes-list": ("/failure-modes", ()),
             "failure-modes-show": ("/failure-modes/summaries", ("summaries",)),
-            "label-set-list": ("/datasets/ds_v1/label-sets", ("ds_v1",)),
-            "label-set-show": ("/datasets/ds_v1/label-sets/rule_cap", ("ds_v1", "rule_cap")),
-            "tag-set-list": ("/datasets/ds_v1/tag-sets", ("ds_v1",)),
-            "tag-set-show": ("/datasets/ds_v1/tag-sets/first", ("ds_v1", "first")),
+            "label-list": ("/datasets/ds_v1/label-sets", ("ds_v1",)),
+            "label-show": ("/datasets/ds_v1/label-sets/rule_cap", ("ds_v1", "rule_cap")),
+            "tag-list": ("/datasets/ds_v1/tag-sets", ("ds_v1",)),
+            "tag-show": ("/datasets/ds_v1/tag-sets/first", ("ds_v1", "first")),
             "reference-list": ("/references", ()),
             "reference-show": ("/references/silver/ds_v1_rule", ("silver", "ds_v1_rule")),
             "capture-list": ("/captures", ()),

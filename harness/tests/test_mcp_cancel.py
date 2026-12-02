@@ -66,7 +66,7 @@ env.pop("EVAL_DATA_DIR", None)
 async def session(concurrent: int, extra: list[str], mode: str):
     params = StdioServerParameters(
         command=sys.executable,
-        args=[str(HERE / "cli.py"), "mcp", "--concurrent", str(concurrent), *extra],
+        args=[str(HERE / "cli.py"), "mcp-serve", "--concurrent", str(concurrent), *extra],
         cwd=str(tmp),
         env=env,
     )
@@ -74,7 +74,7 @@ async def session(concurrent: int, extra: list[str], mode: str):
         await s.initialize()
         check("the server's licences is the slow one (the sitecustomize applied)", patched.is_file())
         if mode == "timeout":
-            res = await s.call_tool("licences", {})
+            res = await s.call_tool("dataset-licences", {})
             said = getattr(res.content[0], "text", "")
             check(
                 "a call over --timeout is told as stopped waiting, an error",
@@ -83,13 +83,13 @@ async def session(concurrent: int, extra: list[str], mode: str):
             )
             return
         with anyio.move_on_after(1) as waited:
-            await s.call_tool("licences", {})
+            await s.call_tool("dataset-licences", {})
         check(
             f"the slow call started and was given up on (--concurrent {concurrent})",
             waited.cancelled_caught and started.is_file(),
         )
         t0 = time.monotonic()
-        res = await s.call_tool("looks", {})
+        res = await s.call_tool("heldout-looks", {})
         took = time.monotonic() - t0
         if mode == "one slot":
             check(

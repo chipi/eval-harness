@@ -94,7 +94,9 @@ try:
     r = r if r.returncode else evh("catalog")
     check("setup: a project and its catalog", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    made = evh("model-new", "gem", "--set", "kind=llm", "--set", "aliases.0=gem:1b", "--set", "weights=open")
+    made = evh(
+        "model-create", "gem", "--set", "kind=llm", "--set", "aliases.0=gem:1b", "--set", "weights=open"
+    )
     check(
         "model-new makes the model's own record, no deployments in it",
         made.returncode == 0
@@ -102,13 +104,13 @@ try:
         and "deployments" not in stored(MODEL),
         (made.stdout + made.stderr)[-300:],
     )
-    again = evh("model-new", "gem", "--set", "kind=llm", "--set", "aliases.0=x")
+    again = evh("model-create", "gem", "--set", "kind=llm", "--set", "aliases.0=x")
     check(
         "model-new refuses an id that is taken",
         again.returncode == 1 and "ERROR (would-overwrite)" in again.stderr,
         again.stderr[-200:],
     )
-    dep = evh("deployment-new", "gem", "mac", "--set", "where=mac", "--set", "backend=metal")
+    dep = evh("deployment-create", "gem", "mac", "--set", "where=mac", "--set", "backend=metal")
     check(
         "deployment-new makes the deployment's own record, under its model",
         dep.returncode == 0
@@ -116,7 +118,7 @@ try:
         == {"model_id": "gem", "deployment_id": "mac", "where": "mac"},
         (dep.stdout + dep.stderr)[-300:],
     )
-    orphan = evh("deployment-new", "nope", "mac", "--set", "where=mac")
+    orphan = evh("deployment-create", "nope", "mac", "--set", "where=mac")
     check(
         "deployment-new refuses a deployment of a model that does not exist; nothing written",
         orphan.returncode == 1
@@ -168,13 +170,13 @@ try:
         shown.returncode == 0 and "accepted    reasoning: it cannot stop reasoning at all" in shown.stdout,
         shown.stdout[-400:],
     )
-    h = result(evh("setting-history", "deployment", "gem/mac", "--json"))
+    h = result(evh("history", "deployment", "gem/mac", "--json"))
     check(
         "each save of the deployment is in its history, newest first, with who made it",
         [x["by"] for x in h["saves"]] == ["person:tester", "person:tester"] and h["saves"][1]["was"] is None,
         h,
     )
-    hm = result(evh("setting-history", "model", "gem", "--json"))
+    hm = result(evh("history", "model", "gem", "--json"))
     check(
         "setting-history reads a model's saves as well: the model record, made once",
         hm["kind"] == "model" and hm["id"] == "gem" and hm["saves"] and hm["saves"][-1]["was"] is None,
@@ -184,7 +186,7 @@ try:
         (("deployment", "gem/nope"), "no deployment 'gem/nope'"),
         (("planet", "gem"), "planet"),
     ):
-        r = evh("setting-history", *argv)
+        r = evh("history", *argv)
         check(
             f"setting-history {' '.join(argv)} is refused, naming {want!r}",
             r.returncode != 0 and want in r.stderr,
@@ -199,14 +201,14 @@ try:
                 ("model-list", ()),
                 ("model-show", ("gem",)),
                 ("deployment-show", ("gem", "mac")),
-                ("setting-history", ("deployment", "gem/mac")),
+                ("history", ("deployment", "gem/mac")),
             )
         }
         api = {
             "model-list": call(port, "GET", "/models")[1].get("result"),
             "model-show": call(port, "GET", "/models/gem")[1].get("result"),
             "deployment-show": call(port, "GET", "/models/gem/deployments/mac")[1].get("result"),
-            "setting-history": call(port, "GET", "/history?kind=deployment&id=gem/mac")[1].get("result"),
+            "history": call(port, "GET", "/history?kind=deployment&id=gem/mac")[1].get("result"),
         }
         check("the API's resources give the command line's answers", api == cli, (api, cli))
         code, body = call(

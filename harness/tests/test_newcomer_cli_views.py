@@ -96,7 +96,7 @@ try:
                     for i in range(4)
                 ],
             )
-    r = evh(syn, "cost-report", "--dataset-id", "dsv")
+    r = evh(syn, "run-cost", "--dataset-id", "dsv")
     rows = [ln.split()[0:2] for ln in r.stdout.splitlines() if ln.strip().startswith("arm_")]
     check(
         "cost-report: each repeat of an arm is named r1, r2, r3; a single run keeps its name",
@@ -280,7 +280,7 @@ try:
     from evaluation_harness import silver_calibrate as sc
 
     h = subprocess.run(
-        [PY, str(HERE / "cli.py"), "silver-calibrate", "--help"],
+        [PY, str(HERE / "cli.py"), "reference-calibrate", "--help"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -481,13 +481,13 @@ try:
     check("setup: a round adopts the arms", r.returncode == 0, out(r)[-300:])
 
     # family-test --round
-    bare = evh(proj, "family-test", "tickets_v1")
+    bare = evh(proj, "stats-family", "tickets_v1")
     check(
         "family-test: without --round, --a and --against are still required",
         bare.returncode != 0 and "a and against are required (or round, which defaults them)" in out(bare),
         out(bare),
     )
-    ft = evh(proj, "family-test", "tickets_v1", "--round", "r1")
+    ft = evh(proj, "stats-family", "tickets_v1", "--round", "r1")
     check(
         "family-test --round: the leader is A and every other arm in play is the family, Holm-corrected",
         ft.returncode == 0
@@ -506,7 +506,7 @@ try:
     )
     ex = evh(
         proj,
-        "family-test",
+        "stats-family",
         "tickets_v1",
         "--round",
         "r1",
@@ -525,7 +525,7 @@ try:
     )
     exa = evh(
         proj,
-        "family-test",
+        "stats-family",
         "tickets_v1",
         "--a",
         "tickets_lead1_v1",
@@ -608,7 +608,7 @@ try:
             },
         },
     )
-    ov = evh(proj, "overview-show")
+    ov = evh(proj, "view-overview")
     billed = next((ln for ln in ov.stdout.splitlines() if ln.strip().startswith("billed")), "")
     check(
         "overview: the billed tile counts the arm smoke (the project's runs here bill nothing)",
@@ -680,7 +680,7 @@ try:
         and rsr.stdout.rstrip().endswith(("See it with: evh goal-list", "See it with: make catalog")),
         rsr.stdout[-500:],
     )
-    sp = evh(proj, "score-preview", "--goal", "tickets_summary")
+    sp = evh(proj, "goal-score-preview", "--goal", "tickets_summary")
     check(
         "score-preview: with measured runs, as before",
         sp.returncode == 0 and "nothing written" in sp.stdout and "no measured run" not in sp.stdout,
@@ -691,7 +691,7 @@ try:
         for sd in list(_store.glob(data / "runs", "*/scores/*")):
             if json.loads(_store.read_text(sd / "score.json")).get("first"):
                 _store.rmtree(sd)
-    sp = evh(proj, "score-preview", "--goal", "tickets_summary")
+    sp = evh(proj, "goal-score-preview", "--goal", "tickets_summary")
     check(
         "score-preview: no measured run says so, and that the runs are re-scores",
         sp.returncode == 0
@@ -750,7 +750,7 @@ try:
             "js.real_call = slow\n"
             "from evaluation_harness import ops\n"
             "from evaluation_harness.ops import cli\n"
-            "sys.exit(cli.main(ops.OPS['judge-score'], ['--dataset-id', 'tickets_v1', '--scorer', 'tickets-judge-v1', '--unvalidated']))\n",
+            "sys.exit(cli.main(ops.OPS['scorer-judge'], ['--dataset-id', 'tickets_v1', '--scorer', 'tickets-judge-v1', '--unvalidated']))\n",
             encoding="utf-8",
         )
         started = time.perf_counter()

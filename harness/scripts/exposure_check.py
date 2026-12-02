@@ -80,7 +80,7 @@ def _commits(repo: Path, needle: str) -> list[datetime]:
 
 def body(**inputs: Any) -> int:
     """Search, count, write the new reads."""
-    args = legacy.namespace(inputs, "exposure-check")
+    args = legacy.namespace(inputs, "heldout-check")
     if not _exposure.applies(args.dataset_id):
         die(f"{args.dataset_id} is not a held-out side (no seal)", "not-allowed")
     conf = settings()

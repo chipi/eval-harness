@@ -113,11 +113,11 @@ try:
         (r.stdout + r.stderr)[-300:],
     )
 
-    made = evh("goal-new", "tickets_summary", *(x for s in SETS for x in ("--set", s)))
+    made = evh("goal-create", "tickets_summary", *(x for s in SETS for x in ("--set", s)))
     check(
         "goal-new makes the goal", made.returncode == 0 and GOAL.is_file(), (made.stdout + made.stderr)[-300:]
     )
-    again = evh("goal-new", "tickets_summary", "--set", "title=x")
+    again = evh("goal-create", "tickets_summary", "--set", "title=x")
     check(
         "goal-new refuses an id that is taken",
         again.returncode == 1 and "ERROR (would-overwrite)" in again.stderr,
@@ -148,7 +148,7 @@ try:
         and GOAL.read_text(encoding="utf-8") == before,
         (bad.stderr[-300:], bad2.stderr[-300:]),
     )
-    h = result(evh("setting-history", "goal", "tickets_summary", "--json"))
+    h = result(evh("history", "goal", "tickets_summary", "--json"))
     check(
         "each save is in the goal's history, newest first, with who made it and what it was",
         [x["by"] for x in h["saves"]] == ["person:tester", "person:tester"]
@@ -239,8 +239,7 @@ try:
             "PATCH changes the goal through the model, recorded as who sent it",
             code == 200
             and body["result"]["changed"]
-            and result(evh("setting-history", "goal", "tickets_summary", "--json"))["saves"][0]["by"]
-            == "person:api",
+            and result(evh("history", "goal", "tickets_summary", "--json"))["saves"][0]["by"] == "person:api",
             (code, body),
         )
         refusals = {

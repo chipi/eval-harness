@@ -43,7 +43,7 @@ WHO = {"type": "agent", "name": "claude", "for": "marko", "from": "environment"}
 try:
     r = evh("init", "--store", env["EVAL_STORE"])
     check("setup: a project", r.returncode == 0, out(r))
-    r = evh("model-new", "m1", "--set", "kind=llm", "--set", "aliases.0=m:1", **AGENT)
+    r = evh("model-create", "m1", "--set", "kind=llm", "--set", "aliases.0=m:1", **AGENT)
     rec = evh("model-show", "m1", "--json", **AGENT)
     got = (json.loads(rec.stdout).get("result") or {}).get("record") if rec.returncode == 0 else {}
     check(
@@ -51,7 +51,7 @@ try:
         (got or {}).get("actor") == WHO,
         out(r) + json.dumps(got),
     )
-    r = evh("system-new", "s1", "--set", "params.provider=echo", **AGENT)
+    r = evh("system-create", "s1", "--set", "params.provider=echo", **AGENT)
     check("system-new: made, and validate counts no system as naming no actor", r.returncode == 0, out(r))
     r = evh("model-set", "m1", "--set", "name=Model one", "--by", "person:ana")
     got = json.loads(evh("model-show", "m1", "--json").stdout)["result"]["record"]

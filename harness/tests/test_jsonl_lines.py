@@ -78,7 +78,7 @@ check(
 # spaces when it is read, so the history is written here as a save writes it, through the model, with a raw one.
 goal = ["--set", "title=T", "--set", "decision=D", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", "datasets=[]", "--set", "statement=S"]  # fmt: skip
-made = evh("goal-new", "g1", *goal)
+made = evh("goal-create", "g1", *goal)
 from evaluation_harness.model.goals import GOAL  # noqa: E402
 
 GOAL._remember("g1", {"statement": SEP}, "person:test")

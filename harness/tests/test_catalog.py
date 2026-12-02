@@ -417,7 +417,7 @@ try:
     def _view(name, **kw):
         return _ops.view(name, HarnessAdapter(data3), **kw)
 
-    ov = _view("overview-show", period="all")
+    ov = _view("view-overview", period="all")
     tiles = cb.home_counts(
         HarnessAdapter(data3), cb.collect(HarnessAdapter(data3)), HarnessAdapter(data3).spend()
     )
@@ -534,7 +534,7 @@ try:
         "evh arm-list --systems: one row per system across its datasets",
         all(x in _view("arm-list", systems="1") for x in ("arm_s", "arm_t", "rank on each goal")),
     )
-    act = _view("activity-show", period="all")
+    act = _view("view-activity", period="all")
     check(
         "evh activity-show: by dataset, by arm, by kind, from the activity page's builder",
         all(x in act for x in ("by dataset:", "by arm (", "by kind:", "ds3")),
@@ -638,7 +638,7 @@ try:
     check(
         "compare: a different scorer is named as making the numbers different measurements; the harness scored the runs, so it says evh rescore",
         any(
-            "different scorers" in w and "evh rescore" in w and "import-run" not in w
+            "different scorers" in w and "evh rescore" in w and "run-import" not in w
             for w in c4.get("warnings", [])
         ),
         c4.get("warnings"),
@@ -1237,7 +1237,7 @@ try:
     shutil.copytree(data, env_root / "data")
     (env_root / "config.yaml").write_text("store: files\n", encoding="utf-8")
     proc = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "catalog"],
+        [sys.executable, str(HERE / "cli.py"), "catalog-build"],
         cwd=env_root,
         capture_output=True,
         text=True,
@@ -1256,7 +1256,7 @@ try:
     for seed in seeds:
         out_s = env_root / f".build/catalog-seed{seed}"
         subprocess.run(
-            [sys.executable, str(HERE / "cli.py"), "catalog", "--out", str(out_s)],
+            [sys.executable, str(HERE / "cli.py"), "catalog-build", "--out", str(out_s)],
             cwd=env_root,
             capture_output=True,
             text=True,
@@ -1294,7 +1294,7 @@ try:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "catalog",
+            "catalog-build",
             "--out",
             str(env_root / ".build/catalog-opts"),
             "--link",

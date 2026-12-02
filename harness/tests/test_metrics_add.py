@@ -140,7 +140,7 @@ try:
             proj, "second", SUCCESS[M2], "success", {i: {"collision": COLLISION[M2][i]} for i in ITEMS}
         )
         r = evh(
-            "import-run", "--dataset-id", DS, "--system-id", M2, "--scores", f, "--primary-metric", "success",
+            "run-import", "--dataset-id", DS, "--system-id", M2, "--scores", f, "--primary-metric", "success",
             "--build-ref", "c1", "--source", "robotics/m2", "--scorer-id", "walls_scorer", "--scorer-file",
             proj / _walls.SCORER, "--run-id", second,
         )  # fmt: skip
@@ -163,7 +163,9 @@ try:
         before = snapshot(RUN[M2])
         board = evh("goal-leaderboard", "walls", "--json").stdout
         f = _walls.scores_file(proj, "collision_m2", COLLISION[M2], "collision")
-        r = evh("metrics-add", "--run", RUN[M2], "--scores", f, "--why", WHY, "--by", "person:ana", "--json")
+        r = evh(
+            "run-add-metrics", "--run", RUN[M2], "--scores", f, "--why", WHY, "--by", "person:ana", "--json"
+        )
         check("metrics-add --run --scores --why exits 0", r.returncode == 0, said(r)[-400:])
         doc = added(RUN[M2])
         text = json.dumps(doc)
@@ -205,7 +207,7 @@ try:
     @part
     def a_second_arm_is_added_with_the_actor_from_the_environment():
         f = _walls.scores_file(proj, "collision_m2b", COLLISION[M2B], "collision")
-        r = evh("metrics-add", "--run", RUN[M2B], "--scores", f, "--why", WHY)
+        r = evh("run-add-metrics", "--run", RUN[M2B], "--scores", f, "--why", WHY)
         (one,) = added(RUN[M2B])["additions"]
         check(
             "metrics-add with no --by records EVH_ACTOR's name",
@@ -376,7 +378,7 @@ try:
                 if _runstore.is_file(proj, f"runs/{run_id}/metrics-added.json")
                 else None
             )
-            r = evh("metrics-add", "--run", run_id, *args)
+            r = evh("run-add-metrics", "--run", run_id, *args)
             file_after = (
                 _runstore.read_text(proj, f"runs/{run_id}/metrics-added.json")
                 if _runstore.is_file(proj, f"runs/{run_id}/metrics-added.json")
@@ -459,7 +461,7 @@ try:
             expect="a:b",
         )
         subset = evh(
-            "metrics-add",
+            "run-add-metrics",
             "--run",
             RUN[RULES],
             "--scores",
@@ -496,7 +498,7 @@ try:
     def the_operation_is_declared_once():
         from evaluation_harness.ops.registry import OPS  # noqa: PLC0415
 
-        op = OPS.get("metrics-add")
+        op = OPS.get("run-add-metrics")
         check(
             "metrics-add is a work operation of its own: POST /runs/{run}/metrics, a run, a scores upload and a reason required",
             op is not None

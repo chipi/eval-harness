@@ -160,7 +160,7 @@ Each kind is listed, shown, made (checked against its schema) and changed (its c
 | step | command |
 |---|---|
 | ask from an agent | `evh mcp` |
-| background jobs (the Workbench's) | `evh jobs-start run --arg system=ID --arg dataset=D --max-cost-usd N` · `evh jobs-status [--state S,S] [--operation OP] [--goal G]` · `evh jobs-logs JOB --follow` · `evh jobs-stop JOB` · `evh jobs-resume JOB` |
+| background jobs (the Workbench's) | `evh jobs-start run-create --arg system=ID --arg dataset=D --max-cost-usd N` · `evh jobs-status [--state S,S] [--operation OP] [--goal G]` · `evh jobs-logs JOB --follow` · `evh jobs-stop JOB` · `evh jobs-resume JOB` |
 
 ---
 
@@ -1816,16 +1816,16 @@ each client is in [the integration guide](INTEGRATION.md#for-an-agent-evh-mcp).
 with the text of items and outputs still served (the integration guide's "Read-only, with the text" paragraph).
 
 - **The tools** are the read operations of the registry (`evaluation_harness/ops`), each named as the operation, the
-  command and the API's resource are: 76 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
-  `dataset-show`, `arm-list`, `comparison-show`, `comparison-items`, `sheet-show`, `leaderboard`, `pair-test`,
-  `family-test`, `rank-stability`, `run-compare`, `runs-list`, `validate`, `data-ls`, `search`, ... as `evh mcp --help`
+  command and the API's resource are: 73 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
+  `dataset-show`, `arm-list`, `comparison-show`, `comparison-items`, `sheet-show`, `dataset-leaderboard`, `stats-pair`,
+  `stats-family`, `stats-rank-stability`, `run-compare`, `run-list`, `check`, `data-list`, `search`, ... as `evh mcp serve --help`
   and the client's tool list show); the agent sampler's `study-ask` and `study-tell` are not offered by a public server
   (62 tools on a public one). A tool takes the operation's own inputs, typed (`dataset`, `period`, `runs`; a list is an array, a flag a
   boolean), except those that name a path of the server's (`items` on `pair-test` and `family-test`). A call is
   answered in the server's own process by the same operation the command and the API are made from, so its answer is
   what `--json` gives: the operation's result, as structured content and as JSON text, with no process started. No tool
   writes project data, spends or runs a model, except the local server's `study-ask` and `study-tell` which write the study and run a trial. What a call writes is computed answers in `<project>/.cache/`: the p
-  cache, `evh-p.jsonl` (below, `EVH_P_CACHE`), and `family-test`'s results. The tools removed from public: `comparison-items`, `sheet-show`, `judge-verdicts`, `label-coverage-show`, `exposure`, `sealed-counts`, `label-mutants`, `validate`, `data-ls`, `data-show`, `study-ask`, `study-tell`.
+  cache, `evh-p.jsonl` (below, `EVH_P_CACHE`), and `stats-family`'s results. The tools removed from public: `comparison-items`, `sheet-show`, `scorer-verdicts`, `label-coverage`, `heldout-list`, `heldout-counts`, `label-mutants`, `check`, `data-list`, `data-show`, `study-ask`, `study-tell`.
 - **Refused before anything runs:** an argument the tool does not have, a missing required one, a value of the
   wrong type (checked against the tool's JSON Schema), a value with a NUL byte or longer than 512 characters. What the
   operation refuses (a dataset id that is not a plain name, a goal that is not there) is its own refusal, with its
@@ -1900,7 +1900,7 @@ the supervisor: a job whose supervisor died reads `running (unsupervised)` while
 The terminal has the same jobs, no server needed: `evh jobs-start OPERATION --arg NAME=VALUE ...` (the operation's
 input names, as the operation's `--help` shows them with underscores; repeated for a list, `@FILE` uploads a file;
 `--max-cost-usd`, `--by`: a job records who asked, and the flag goes before the operation,
-`evh jobs-start --by person:NAME run --arg ...`; without one the command refuses and says so),
+`evh jobs-start --by person:NAME run-create --arg ...`; without one the command refuses and says so),
 `evh jobs-status [JOB]`, `evh jobs-logs JOB [--follow]`, `evh jobs-stop JOB`, `evh jobs-resume JOB`. A job started
 there is listed and stopped by the API, and one the Workbench started is followed there.
 `POST /api/v1/estimate` with `{"operation", "inputs"}` runs a job operation's own dry run (`run`, `sweep`,

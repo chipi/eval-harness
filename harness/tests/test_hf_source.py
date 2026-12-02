@@ -155,7 +155,7 @@ try:
     # The dataset's own answers (API 3, owner 2026-11-17): `"answer": COLUMN` writes them as a label set of source
     # `dataset` at create, promoted to a reference like any label set; the preview shows them.
     qa = {**q, "fields": [], "answer": "label"}
-    pv = evh("source-preview", "--source", "huggingface", "--query", json.dumps(qa), "--rows", "2", "--json")
+    pv = evh("dataset-preview", "--source", "huggingface", "--query", json.dumps(qa), "--rows", "2", "--json")
     pv_items = (json.loads(pv.stdout).get("result", {}).get("values", {}) if pv.returncode == 0 else {}).get(
         "items"
     )

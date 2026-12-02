@@ -100,7 +100,7 @@ try:
     for step in (
         ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
         ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("goal-new", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("goal-create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
          "--set", "datasets.0.role=pilot"),
@@ -148,7 +148,7 @@ try:
                     route.fulfill(
                         json={
                             "id": JOB,
-                            "operation": "run",
+                            "operation": "run-create",
                             "state": "running",
                             "created_at": "2026-11-26T10:00:00",
                             "inputs": {},

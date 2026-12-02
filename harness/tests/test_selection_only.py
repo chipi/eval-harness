@@ -121,7 +121,7 @@ try:
     scratch = "queue_scratch_v1"
     dataset(scratch)
     before = record(scratch)
-    d1 = evh("dataset-describe", "--dataset-id", scratch, "--use", "selection")
+    d1 = evh("dataset-set", "--dataset-id", scratch, "--use", "selection")
     after = record(scratch)
     check(
         "dataset-describe --use selection marks it; its items, version and created_at are untouched",
@@ -133,7 +133,7 @@ try:
         and "use" in (d1.stdout + d1.stderr),
         (d1.stdout + d1.stderr)[-300:],
     )
-    d2 = evh("dataset-describe", "--dataset-id", scratch, "--use", "selection")
+    d2 = evh("dataset-set", "--dataset-id", scratch, "--use", "selection")
     check(
         "dataset-describe --use again: already so, nothing written",
         d2.returncode == 0 and "already so" in d2.stdout,
@@ -145,19 +145,19 @@ try:
         sp.returncode == 0 and record(f"{scratch}_test").get("use") == "selection",
         (sp.stdout + sp.stderr)[-300:],
     )  # fmt: skip
-    d3 = evh("dataset-describe", "--dataset-id", scratch, "--use", "evidence")
+    d3 = evh("dataset-set", "--dataset-id", scratch, "--use", "evidence")
     check(
         "dataset-describe --use evidence takes the mark off (the default)",
         d3.returncode == 0 and "use" not in record(scratch),
         (d3.stdout + d3.stderr)[-300:],
     )
-    d4 = evh("dataset-describe", "--dataset-id", scratch, "--use", "decisive")
+    d4 = evh("dataset-set", "--dataset-id", scratch, "--use", "decisive")
     check(
         "dataset-describe --use refuses a word that is neither",
         d4.returncode != 0 and "selection" in (d4.stdout + d4.stderr),
         (d4.stdout + d4.stderr)[-300:],
     )
-    d5 = evh("dataset-describe", "--dataset-id", VAL, "--use", "evidence")
+    d5 = evh("dataset-set", "--dataset-id", VAL, "--use", "evidence")
     check(
         "dataset-describe --use evidence on a split's validation side says it stays selection-only",
         "validation side" in (d5.stdout + d5.stderr) and "selection" in (d5.stdout + d5.stderr),
@@ -288,14 +288,14 @@ try:
     # -- the home glance ---------------------------------------------------------------------------------------------
     @part
     def glance():
-        ov = result(evh("overview-show", "--json"))
+        ov = result(evh("view-overview", "--json"))
         check(
             "overview-show: the glance has the evidence dataset only, and names the datasets it left out",
             [x["dataset"] for x in ov["goals"]] == [EV]
             and sorted(ov.get("left_out_selection") or []) == [DEV, VAL],
             {"goals": [x["dataset"] for x in ov["goals"]], "left_out": ov.get("left_out_selection")},
         )
-        text = evh("overview-show").stdout
+        text = evh("view-overview").stdout
         check(
             "overview-show (text): the glance carries the `left out` line once",
             text.count("left out: 2 dataset(s) for selection only") == 1,
@@ -368,25 +368,25 @@ try:
     @part
     def pair_test():
         for ds in (VAL, DEV):
-            head = first_line(evh("pair-test", ds, *pair))
-            v = result(evh("pair-test", ds, *pair, "--json")).get("values") or {}
+            head = first_line(evh("stats-pair", ds, *pair))
+            v = result(evh("stats-pair", ds, *pair, "--json")).get("values") or {}
             check(
                 f"pair-test {ds}: headed `{NOTE}`, `selection_only: true`",
                 head == NOTE and v.get("selection_only") is True,
                 head,
             )
-        v = result(evh("pair-test", EV, *pair, "--json")).get("values") or {}
+        v = result(evh("stats-pair", EV, *pair, "--json")).get("values") or {}
         check(
             "pair-test on the evidence dataset: no heading, no field",
-            NOTE not in evh("pair-test", EV, *pair).stdout and "selection_only" not in v,
+            NOTE not in evh("stats-pair", EV, *pair).stdout and "selection_only" not in v,
         )
 
     @part
     def family_test():
         fam = ("--a", "arm_x_v1", "--against", "arm_y_v1")
         for ds in (VAL, DEV):
-            head = first_line(evh("family-test", ds, *fam))
-            v = result(evh("family-test", ds, *fam, "--json")).get("values") or {}
+            head = first_line(evh("stats-family", ds, *fam))
+            v = result(evh("stats-family", ds, *fam, "--json")).get("values") or {}
             check(
                 f"family-test {ds}: headed `{NOTE}`, `selection_only: true`",
                 head == NOTE and v.get("selection_only") is True,
@@ -451,12 +451,12 @@ try:
             suggested,
         )
         evh(
-            "dataset-describe", "--dataset-id", DEV, "--use", "evidence"
+            "dataset-set", "--dataset-id", DEV, "--use", "evidence"
         )  # the control: the same round, as evidence
         again = [
             s["command"] or "" for s in result(evh("round-evidence", "g_sel", "r1", "--json"))["suggest"]
         ]
-        evh("dataset-describe", "--dataset-id", DEV, "--use", "selection")
+        evh("dataset-set", "--dataset-id", DEV, "--use", "selection")
         check(
             "(control) the same round on an evidence dataset does suggest `--promote`",
             any("--promote" in c for c in again),
@@ -659,7 +659,7 @@ try:
             [d["dataset"] for d in r["datasets"]] == [EV] and r.get("left_out_selection") == [empty],
             {"datasets": [d["dataset"] for d in r["datasets"]], "left_out": r.get("left_out_selection")},
         )
-        ov = result(evh("overview-show", "--json"))
+        ov = result(evh("view-overview", "--json"))
         check(
             "overview-show: every selection dataset the glance drops is counted, the run-less one too",
             [x["dataset"] for x in ov["goals"]] == [EV, EV]

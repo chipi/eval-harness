@@ -47,7 +47,7 @@ def cli_main(argv: list[str]) -> int:
     from evaluation_harness import ops  # noqa: PLC0415
     from evaluation_harness.ops import cli as ops_cli  # noqa: PLC0415
 
-    return ops_cli.main(ops.OPS["judge-score"], argv)
+    return ops_cli.main(ops.OPS["scorer-judge"], argv)
 
 
 def _exit(fn):
@@ -917,7 +917,7 @@ with tempfile.TemporaryDirectory() as tmp:
             [
                 sys.executable,
                 str(HERE / "cli.py"),
-                "leaderboard",
+                "dataset-leaderboard",
                 "ds",
                 "--label",
                 f"judged/{sc['scorer_id']}",
@@ -3061,7 +3061,7 @@ with tempfile.TemporaryDirectory() as tmp:
             [
                 sys.executable,
                 str(HERE / "cli.py"),
-                "leaderboard",
+                "dataset-leaderboard",
                 "ds",
                 "--label",
                 f"judged/{sc['scorer_id']}",

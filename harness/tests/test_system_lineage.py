@@ -127,7 +127,7 @@ try:
             else []
         )  # fmt: skip
         b.must(
-            "system-new", name, "--set", "params.provider=echo", *sets,
+            "system-create", name, "--set", "params.provider=echo", *sets,
             *(["--set", f"expect_identical_to={M2}"] if name == M2B else []),
             "--set", f"parent.system={parent}", "--set", f"parent.change={change}", *more,
         )  # fmt: skip
@@ -303,7 +303,7 @@ try:
                 (run_rec.get("hypothesis") or {}).get("against") == M1,
                 run_rec.get("hypothesis"),
             )
-        t = result(evh("pair-test", EV, "--a", M2C, "--b", M1, "--metric", MEASURE, "--json"))["values"]
+        t = result(evh("stats-pair", EV, "--a", M2C, "--b", M1, "--metric", MEASURE, "--json"))["values"]
         check(
             "pair-test reads the run's hypothesis: against the parent",
             (t.get("hypothesis") or {}).get("against") == M1 and t["hypothesis"]["measure"] == MEASURE,
@@ -319,7 +319,7 @@ try:
             v.returncode == 0,
             said(v)[-400:],
         )
-        t2 = result(evh("pair-test", EV, "--a", M2, "--b", M1, "--metric", MEASURE, "--json"))["values"]
+        t2 = result(evh("stats-pair", EV, "--a", M2, "--b", M1, "--metric", MEASURE, "--json"))["values"]
         check(
             "a hypothesis the runs do not carry yet (added after them) is read against the parent too",
             (t2.get("hypothesis") or {}).get("against") == M1
@@ -342,9 +342,9 @@ try:
     # -- pair-test's default --b --------------------------------------------------------------------------------------
     @part
     def pair_test_takes_the_parent():
-        r = evh("pair-test", EV, "--a", M2B, "--metric", MEASURE, "--json")
+        r = evh("stats-pair", EV, "--a", M2B, "--metric", MEASURE, "--json")
         got = result(r)["values"]
-        named = result(evh("pair-test", EV, "--a", M2B, "--b", M2, "--metric", MEASURE, "--json"))["values"]
+        named = result(evh("stats-pair", EV, "--a", M2B, "--b", M2, "--metric", MEASURE, "--json"))["values"]
         check(
             "pair-test --a S tests S against its parent",
             got["b"] == M2
@@ -353,13 +353,13 @@ try:
             and got["n"] == named["n"],
             (got["b"], got["p"], named["p"]),
         )
-        text = evh("pair-test", EV, "--a", M2B, "--metric", MEASURE).stdout
+        text = evh("stats-pair", EV, "--a", M2B, "--metric", MEASURE).stdout
         check(
             "and says so: --b not given, its parent",
             re.search(rf"--b not given.*parent.*{M2}", text) is not None,
             text[:400],
         )
-        none = evh("pair-test", EV, "--a", RULES, "--metric", MEASURE)
+        none = evh("stats-pair", EV, "--a", RULES, "--metric", MEASURE)
         check(
             "a system with no parent and no --b is still refused",
             none.returncode != 0 and "a and b are required" in said(none),
@@ -380,7 +380,7 @@ try:
             [(x["system"], x["depth"]) for x in lin["rows"]],
         )
         for name, (parent, change, _p) in CHAIN.items():
-            t = result(evh("pair-test", EV, "--a", name, "--b", parent, "--metric", MEASURE, "--json"))[
+            t = result(evh("stats-pair", EV, "--a", name, "--b", parent, "--metric", MEASURE, "--json"))[
                 "values"
             ]
             step = rows[name]["test"]
@@ -391,7 +391,7 @@ try:
                 and step["p"] == t["p"]
                 and step["verdict"] == t["verdict"]
                 and step["n"] == t["n"],
-                {"step": step, "pair-test": [t["delta"], t["p"], t["verdict"], t["n"]]},
+                {"step": step, "stats-pair": [t["delta"], t["p"], t["verdict"], t["n"]]},
             )
             check(
                 f"{name}: the step is labelled by the statement and carries what changed",
@@ -473,7 +473,7 @@ try:
         from evaluation_harness import _settings_form  # noqa: PLC0415
         from evaluation_harness.ops.registry import OPS  # noqa: PLC0415
 
-        op = OPS.get("lineage")
+        op = OPS.get("system-lineage")
         check(
             "lineage is a read operation of its own: the CLI, the API route and the MCP tool come from it",
             op is not None and op.kind == "read" and op.route == "/lineage" and "dataset" in op.required,

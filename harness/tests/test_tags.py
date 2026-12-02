@@ -130,7 +130,7 @@ try:
         r.returncode == 0 and _runstore.is_file(proj, "tags/tickets_v1/first/tags.json"),
         (r.stdout + r.stderr)[-400:],
     )
-    r = evh("tag-set-list", "tickets_v1", "--json")
+    r = evh("tag-list", "tickets_v1", "--json")
     arms = json.loads(r.stdout)["result"].get("arms", {}) if r.returncode == 0 else {}
     l1: dict = next((v for k, v in arms.items() if "lead1" in k), {})
     l2: dict = next((v for k, v in arms.items() if "lead2" in k), {})

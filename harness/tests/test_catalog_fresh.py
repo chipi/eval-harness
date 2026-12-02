@@ -105,7 +105,7 @@ def catalog_jobs() -> list[str]:
     out = []
     for d in sorted(root.iterdir()) if root.is_dir() else []:
         try:
-            if json.loads((d / "job.json").read_text(encoding="utf-8")).get("operation") == "catalog":
+            if json.loads((d / "job.json").read_text(encoding="utf-8")).get("operation") == "catalog-build":
                 out.append(d.name)
         except (OSError, ValueError, KeyError):
             pass
@@ -158,7 +158,7 @@ try:
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", "tk_v1")
-    r = r if r.returncode else evh("goal-new", GOAL, *(x for s in SETS for x in ("--set", s)))
+    r = r if r.returncode else evh("goal-create", GOAL, *(x for s in SETS for x in ("--set", s)))
     check(
         "setup: a project with a goal and a run, never built", r.returncode == 0, (r.stdout + r.stderr)[-400:]
     )
@@ -445,7 +445,7 @@ try:
     )
     st, body = call(
         port, "POST", "/api/v1/jobs",
-        {"operation": "run", "inputs": {"system": "two_v1", "dataset": "tk_v1"}, "by": "person:test", "max_cost_usd": 0.01},
+        {"operation": "run-create", "inputs": {"system": "two_v1", "dataset": "tk_v1"}, "by": "person:test", "max_cost_usd": 0.01},
     )  # fmt: skip
     check("the API starts the run job", st == 202, (st, body[:300]))
     job_id = json.loads(body).get("id") if st == 202 else None

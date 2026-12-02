@@ -361,7 +361,7 @@ check(
     job_gaps(doc),
 )
 try:
-    openapi.OPS = {k: v for k, v in real.items() if k != "cost-report"}
+    openapi.OPS = {k: v for k, v in real.items() if k != "run-cost"}
     check(
         "that check fails on a document made without one of the jobs",
         bool(job_gaps(openapi.document())),

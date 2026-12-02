@@ -106,11 +106,11 @@ try:
         ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
         ("dataset-materialize", "--dataset-id", "tk_v1"),
         *(("run", "--system", f"echo_s{s}", "--dataset", "tk_v1") for s in (1, 2, 3)),
-        ("judge-score", "--dataset-id", "tk_v1", "--scorer", "tickets-judge-v1", "--unvalidated"),
+        ("scorer-judge", "--dataset-id", "tk_v1", "--scorer", "tickets-judge-v1", "--unvalidated"),
         ("catalog",),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
-        if step[0] == "judge-score":
+        if step[0] == "scorer-judge":
             judged = r
     check(
         "setup: three arms judged by the tutorial's fake judges, who explain; judge-score names where to read why",
@@ -189,14 +189,14 @@ try:
         nope.stderr[-300:],
     )
 
-    made = evh("scorer-new", "made_v1", "--set", "dataset_id=tk_v1", "--set", "judges.0.id=ja",
+    made = evh("scorer-create", "made_v1", "--set", "dataset_id=tk_v1", "--set", "judges.0.id=ja",
                "--set", "judges.0.params.provider=fake", "--set", "judges.0.params.model=a", "--set", "judges.0.params.family=f1",
                "--set", "judges.1.id=jb", "--set", "judges.1.params.provider=fake", "--set", "judges.1.params.model=b",
                "--set", "judges.1.params.family=f2", "--set", "prompt.file=judge_prompt.txt",
                *(f"--set=judges.{i}.params.usd_per_mtok_{d}=0" for i in (0, 1) for d in ("in", "out")),
                "--set", "protocol.outputs_per_call=3", "--set", "protocol.position_check_fraction=0.5",
                "--set", "protocol.noise_check_fraction=0.5", "--by", "t")  # fmt: skip
-    quiet = evh("scorer-new", "quiet_v1", "--set", "dataset_id=tk_v1", "--set", "explain=false", "--set", "judges.0.id=ja",
+    quiet = evh("scorer-create", "quiet_v1", "--set", "dataset_id=tk_v1", "--set", "explain=false", "--set", "judges.0.id=ja",
                 "--set", "judges.0.params.provider=fake", "--set", "judges.0.params.model=a", "--set", "judges.0.params.family=f1",
                 "--set", "judges.1.id=jb", "--set", "judges.1.params.provider=fake", "--set", "judges.1.params.model=b",
                 "--set", "judges.1.params.family=f2", "--set", "prompt.file=judge_prompt.txt",

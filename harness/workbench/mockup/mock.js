@@ -3686,7 +3686,7 @@ window.MOCK = {
      "data/configs/one_v1.yaml"
     ],
     "by": "person:owner",
-    "command": "run",
+    "command": "run-create",
     "created_at": "2026-11-12T14:49:28Z",
     "harness": "0.8.0",
     "id": "20261112T144928-3c3199",
@@ -3724,7 +3724,7 @@ window.MOCK = {
     "data/configs/one_v1.yaml"
    ],
    "by": "person:owner",
-   "command": "run",
+   "command": "run-create",
    "created_at": "2026-11-12T14:49:28Z",
    "env": {
     "EVAL_MAX_COST_USD": "1.0"

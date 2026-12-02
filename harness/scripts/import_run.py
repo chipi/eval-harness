@@ -200,7 +200,7 @@ def _onto(args: Any) -> dict:
 
 def body(**inputs: Any) -> int:
     """Import external scores as a harness run."""
-    args = legacy.namespace(inputs, "import-run")
+    args = legacy.namespace(inputs, "run-import")
     plain_id_ok(args.system_id, "--system-id")
     if args.run_id:
         plain_id_ok(args.run_id, "--run-id")

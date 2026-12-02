@@ -1101,7 +1101,7 @@
       const out = document.getElementById("rn-out");
       if (!picked().length) { out.innerHTML = '<p class="note" role="alert">Pick the systems to run first.</p>'; return; }
       out.innerHTML = '<p class="muted">estimating…</p>';
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "sweep", inputs: sweepInputs() }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-sweep", inputs: sweepInputs() }) });
       const b = await r.json().catch(() => ({}));
       const fromBlocks = ((b.result || {}).blocks || []).flatMap((x) => x.lines || []);
       const all = [...fromBlocks, ...String(b.text || "").split("\n")];
@@ -1521,7 +1521,7 @@
     document.getElementById("rf-est")?.addEventListener("click", async () => {
       const box = document.getElementById("rf-out");
       box.innerHTML = '<p class="muted">planning…</p>';
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "faithfulness", inputs: { system: v("rf-sys"), ...replayInputs() } }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "faithfulness-measure", inputs: { system: v("rf-sys"), ...replayInputs() } }) });
       const b = await r.json().catch(() => ({}));
       box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
@@ -1917,7 +1917,7 @@
       const box = document.getElementById("js-out");
       box.innerHTML = '<p class="muted">costing it…</p>';
       ev.target.disabled = true;
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "judge-score", inputs: { scorer: cur(), ...judgeInputs() } }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "scorer-judge", inputs: { scorer: cur(), ...judgeInputs() } }) });
       const b = await r.json().catch(() => ({}));
       box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
       ev.target.disabled = false;
@@ -1943,7 +1943,7 @@
       const box = document.getElementById("jv-out");
       box.innerHTML = '<p class="muted">costing it…</p>';
       ev.target.disabled = true;
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "judge-validate", inputs: { scorer: cur(), ...validateInputs() } }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "scorer-validate", inputs: { scorer: cur(), ...validateInputs() } }) });
       const b = await r.json().catch(() => ({}));
       box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
       ev.target.disabled = false;
@@ -2216,7 +2216,7 @@
     document.getElementById("rc-est")?.addEventListener("click", async () => {
       const out = document.getElementById("rc-out");
       out.innerHTML = '<p class="muted">planning…</p>';
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run", inputs: recall() }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-create", inputs: recall() }) });
       const b = await r.json().catch(() => ({}));
       out.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
@@ -2423,7 +2423,7 @@
         // a split makes its sides unfetched: the runs read the side's items, so they are fetched first
         if (!((((LIVE.cache[`dataset:${theSide()}`] || {}).parts || {}).materialized || {}).present) && !(await runJob(`/datasets/${enc(theSide())}/materialize`, { by: who_ }, box, "fetching its items"))) { ev.target.disabled = false; return; }
         for (const s of [u.system_id, (u.hypothesis || {}).against].filter(Boolean)) {
-          const j = await send("POST", "/jobs", { operation: "run", inputs: { system: s, dataset: theSide() }, by: who_, max_cost_usd: cap });
+          const j = await send("POST", "/jobs", { operation: "run-create", inputs: { system: s, dataset: theSide() }, by: who_, max_cost_usd: cap });
           const done = await watchJob(j.id, box, `running ${s}`, startWarnings(j));
           if (done.state !== "succeeded") { box.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
         }

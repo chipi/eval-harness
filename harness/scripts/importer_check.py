@@ -49,7 +49,7 @@ def read_all(name: str, query: dict, limit: int | None) -> list:
 
 def body(**inputs: Any) -> int:
     """Check an importer; exit 1 on any failure."""
-    args = legacy.namespace(inputs, "importer-check")
+    args = legacy.namespace(inputs, "capture-check-importer")
     query = query_of(args.query)
     first = read_all(args.importer, query, args.limit)
     second = read_all(args.importer, query, args.limit)

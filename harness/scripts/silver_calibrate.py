@@ -132,7 +132,7 @@ def sample_note(ns: list[int]) -> str:
 
 def body(**inputs: Any) -> int:
     """Calibrate silver reference outputs."""
-    args = legacy.namespace(inputs, "silver-calibrate")
+    args = legacy.namespace(inputs, "reference-calibrate")
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
     warn_on_ambiguous_runs("", args.dataset_id)

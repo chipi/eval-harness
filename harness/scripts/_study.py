@@ -244,7 +244,7 @@ def run_system(
     ids)."""
     from evaluation_harness import _spend  # noqa: PLC0415
 
-    argv = [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "run", "--system", cid]
+    argv = [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "run-create", "--system", cid]
     argv += ["--dataset", dataset, "--json"]
     argv += ["--goal", goal] if goal else []
     argv += ["--round", round_id] if round_id else []
@@ -291,7 +291,7 @@ def pair_test(
         inputs["margin"] = margin
     if look_level is not None:
         inputs["look_level"] = look_level
-    return ops.OPS["pair-test"].call(dataset=dataset, **inputs).get("values") or {}
+    return ops.OPS["stats-pair"].call(dataset=dataset, **inputs).get("values") or {}
 
 
 def decide(

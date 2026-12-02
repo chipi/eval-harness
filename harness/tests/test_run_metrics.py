@@ -124,7 +124,7 @@ try:
 
     for cmd in (
         (
-            "pair-test",
+            "stats-pair",
             "tickets_v1",
             "--a",
             "one_v1",
@@ -134,7 +134,7 @@ try:
             "share_longer",
         ),
         (
-            "family-test",
+            "stats-family",
             "tickets_v1",
             "--a",
             "one_v1",
@@ -167,7 +167,7 @@ try:
         r.returncode == 0 and "share_longer" not in r.stdout.splitlines()[0] if r.stdout else False,
         out(r)[-500:],
     )
-    r = evh("pair-test", "tickets_v1", "--a", "one_v1", "--b", "two_v1", "--metric", "overlap_f1")
+    r = evh("stats-pair", "tickets_v1", "--a", "one_v1", "--b", "two_v1", "--metric", "overlap_f1")
     check("pair-test: a per-item metric of the same runs still tests", r.returncode == 0, out(r)[-300:])
 
     (proj / "adapter.py").write_text(

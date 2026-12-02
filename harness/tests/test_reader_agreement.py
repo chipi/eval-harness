@@ -1246,7 +1246,7 @@ def main() -> int:
                 "tutorial",
                 "cli",
                 {"n_runs", "runs", "latest", "value"},
-                {"leaderboard", "runs-list"},
+                {"leaderboard", "run-list"},
             ),
             ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
             ("round-guards-live", "fleet", "cli", {"out"}, {"round-evidence"}),

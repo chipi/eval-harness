@@ -60,7 +60,7 @@ class Fixture(RA.Project):
         t = time.time()
         RA.copy_project(FIXTURES / "shapes" / shape, self.proj)
         if RA.STORE == "sqlite":
-            self.evh_must("data-migrate", "--to", "sqlite")
+            self.evh_must("data-move", "--to", "sqlite")
         for ds in sorted(self.datasets()):
             self.evh_must("dataset-profile", "--dataset-id", ds)
         RA.SPENT[self.name] = {"build": time.time() - t}

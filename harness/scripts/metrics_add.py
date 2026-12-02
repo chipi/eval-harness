@@ -58,7 +58,7 @@ def _own_names(sd: Any, rec: dict[str, Any]) -> set[str]:
 
 def body(**inputs: Any) -> int:
     """Add the file's metrics to the run."""
-    args = legacy.namespace(inputs, "metrics-add")
+    args = legacy.namespace(inputs, "run-add-metrics")
     run_dir = _model_runs.run_dir(args.run)
     run = _model_runs.run(run_dir)
     if run is None:

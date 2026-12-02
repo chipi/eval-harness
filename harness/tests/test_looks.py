@@ -171,7 +171,7 @@ try:
     git("commit", "-qm", "systems with their hypotheses")
 
     u1 = evh(
-        "dataset-unseal",
+        "heldout-unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -181,7 +181,7 @@ try:
     )
     commit("unsealed for cand_v1")
     u1b = evh(
-        "dataset-unseal",
+        "heldout-unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -191,7 +191,7 @@ try:
     )
     commit("again")
     u2 = evh(
-        "dataset-unseal",
+        "heldout-unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -221,7 +221,7 @@ try:
     )
     commit("the goal")
     refused = evh(
-        "dataset-unseal",
+        "heldout-unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -230,11 +230,11 @@ try:
         "a third arm, past the limit",
     )
     agent = evh(
-        "dataset-unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
+        "heldout-unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
         "--confirm-extra-look", extra={"EVH_ACTOR": "agent:helper", "EVH_FOR": "person:test"},
     )  # fmt: skip
     person = evh(
-        "dataset-unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
+        "heldout-unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
         "--confirm-extra-look",
     )  # fmt: skip
     check(
@@ -261,7 +261,7 @@ try:
     check("setup: the test side's gold", g.returncode == 0, (g.stdout + g.stderr)[-400:])
     r1 = evh("run", "--system", "base_v1", "--dataset", "tk_v1_test")
     r2 = evh("run", "--system", "cand_v1", "--dataset", "tk_v1_test")
-    pt = evh("pair-test", "tk_v1_test", "--a", "cand_v1", "--b", "base_v1")
+    pt = evh("stats-pair", "tk_v1_test", "--a", "cand_v1", "--b", "base_v1")
     check(
         "pair-test on a test set: 'nominal, not a look', and the next look's level",
         r1.returncode == r2.returncode == 0 and pt.returncode == 0 and "nominal, not a look" in pt.stdout,

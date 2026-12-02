@@ -21,16 +21,16 @@ from evaluation_harness import _common
 #: operations).
 NOT_SERVED = {
     "catalog-serve": "it is the server",
-    "mcp": "the agents' server",
+    "mcp-serve": "the agents' server",
     "init": "makes a project; the Workbench opens one",
-    "skills-install": "writes the agents' skills into a project",
-    "env-check": "the server's own environment",
+    "skills": "writes the agents' skills into a project",
+    "check-env": "the server's own environment",
     "docs": "points at the package's own docs",
     "self-test": "checks the installed package",
     "capture-scrub": "runs a program it is given",
     "openapi": "the API's own description: GET /api/v1/openapi.json",
     **dict.fromkeys(
-        ("jobs-start", "jobs-status", "jobs-logs", "jobs-stop", "jobs-resume"),
+        ("job-start", "job-list", "job-logs", "job-stop", "job-resume"),
         "the terminal's jobs; the API has its own job routes",
     ),
 }

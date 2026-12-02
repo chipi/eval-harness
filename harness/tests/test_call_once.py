@@ -530,7 +530,7 @@ try:
         calls() == ["t01_login", "t01_login", "t02_invoice"] and "call once" not in r.stdout,
         (calls(), r.stdout[-300:]),
     )
-    r = evh("env-check")
+    r = evh("check-env")
     check(
         "env-check says EVAL_MAX_RETRIES is not used by an adapter that declares CALL_ONCE",
         "CALL_ONCE" in r.stdout and "EVAL_MAX_RETRIES" in r.stdout,

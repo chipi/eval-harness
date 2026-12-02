@@ -199,8 +199,8 @@ def input_problem(exc: Any) -> str:
 #: date. A read not named here is computed every time; a new one is named only with a test that its answer is the same
 #: with and without the cache (tests/test_view_cache_views.py).
 CACHED_READS = frozenset({
-    "overview-show", "arm-list", "goal-leaderboard", "metric-list", "activity-show", "dataset-list",
-    "dataset-show", "goal-list", "model-list", "reference-list", "leaderboard", "capture-list",
+    "view-overview", "arm-list", "goal-leaderboard", "metric-list", "view-activity", "dataset-list",
+    "dataset-show", "goal-list", "model-list", "reference-list", "dataset-leaderboard", "capture-list",
 })  # fmt: skip
 
 

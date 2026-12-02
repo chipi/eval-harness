@@ -230,7 +230,7 @@ try:
         "- {when: {verdict: noise}, label: dismiss}\n",
         encoding="utf-8",
     )
-    r = evh("label-coverage-show", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--json")
+    r = evh("label-coverage", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--json")
     cov = json.loads(r.stdout).get("result") or {} if r.returncode == 0 else {}
     by = {x["item_id"]: x for x in cov.get("by_item") or []}
     young = by.get(items[1]) or {}
@@ -250,7 +250,7 @@ try:
         [(x["now"], x["when_mature"]) for x in cov.get("rules") or []] == [(1, 0), (1, 1), (1, 0)],
         json.dumps(cov.get("rules")),
     )
-    r = evh("label-coverage-show", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--items")
+    r = evh("label-coverage", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--items")
     check(
         "label-coverage-show (text): the classes, the rules, and each item with its maturing date; nothing written",
         r.returncode == 0

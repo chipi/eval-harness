@@ -14,7 +14,7 @@ _PATH = {
 }
 
 OPS = (
-    Op("data-put", "work", "create or change a setting (system, goal, fieldset, ...), checked first",
+    Op("data-set", "work", "create or change a setting (system, goal, fieldset, ...), checked first",
        "POST", "/data/file", "evaluation_harness.data_put:body", "",
        locks=(("settings", True),), required=("path",),
        one_of=("file", "set", "unset"), inputs={
@@ -28,7 +28,7 @@ OPS = (
            "check": {"type": "boolean", "description": "only check it; save nothing"},
            "new": {"type": "boolean", "description": "refuse a setting that exists already"},
        }),
-    Op("data-rm", "work", "delete a setting, or a whole run",
+    Op("data-delete", "work", "delete a setting, or a whole run",
        "POST", "/data/file/remove", "evaluation_harness.data_rm:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:data_rm_locks", required=("path",), inputs={
            "path": {**_PATH, "description": "a setting (goals/x.yaml) or a run's folder (runs/<run id>), relative "
@@ -42,13 +42,13 @@ OPS = (
            "check": {"type": "boolean", "description": "only compare the data's format with this release's"},
            "dry_run": {"type": "boolean", "description": "say what each step would change; write nothing"},
        }),
-    Op("data-migrate", "work", "move the project's data/ into its SQLite database or back (RFC-025)",
+    Op("data-move", "work", "move the project's data/ into its SQLite database or back (RFC-025)",
        "POST", "/project/store/move", "evaluation_harness.data_migrate:body", "",
        locks="project", required=("to",), inputs={
            "to": {"type": "string", "enum": ["files", "sqlite"], "description": "the store to move the data into"},
            "dry_run": {"type": "boolean", "description": "count what would move; move nothing"},
        }),
-    Op("catalog", "work", "build the catalog: static pages over the runs, by dataset",
+    Op("catalog-build", "work", "build the catalog: static pages over the runs, by dataset",
        "POST", "/catalog/build", "evaluation_harness.catalog_build:body", "",
        locks=(("catalog", True),), tool_hidden=("out", "adapter", "head", "about"), inputs={
            "out": {"type": "string", "format": "path", "description": "where the pages go (default .build/catalog)"},

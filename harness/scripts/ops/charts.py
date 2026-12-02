@@ -11,7 +11,7 @@ from evaluation_harness.ops.registry import Op
 _C = "evaluation_harness.ops.charts"
 
 OPS = (
-    Op("chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items, trend or progression; what it draws as a table, its caption, and the drawing as SVG",
+    Op("view-chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items, trend or progression; what it draws as a table, its caption, and the drawing as SVG",
        "GET", "/charts/{kind}", f"{_C}:chart", f"{_C}:say_chart",
        inputs={
            "goal": {"type": "string", "description": "the goal (gain-cost, intervals, study-progress, latency, items, trend, progression)"},

@@ -266,7 +266,7 @@ def _job_paths() -> dict[str, Any]:
     return {
         f"{PREFIX}/jobs": {
             "get": {
-                "operationId": "jobs-list",
+                "operationId": "job-list",
                 "summary": "the jobs, newest first",
                 "tags": ["jobs"],
                 "parameters": [
@@ -332,7 +332,7 @@ def _job_paths() -> dict[str, Any]:
                 },
             },
             "post": {
-                "operationId": "jobs-start",
+                "operationId": "job-start",
                 "summary": "start a job: an operation and its inputs; checked, written, started; refused before a job "
                 "exists when it cannot run",
                 "tags": ["jobs"],
@@ -376,7 +376,7 @@ def _job_paths() -> dict[str, Any]:
         },
         f"{PREFIX}/jobs/{{id}}": {
             "get": {
-                "operationId": "jobs-show",
+                "operationId": "job-show",
                 "summary": "one job: its state, what it waits for, how it ended",
                 "tags": ["jobs"],
                 "parameters": [job_id],
@@ -385,7 +385,7 @@ def _job_paths() -> dict[str, Any]:
         },
         f"{PREFIX}/jobs/{{id}}/log": {
             "get": {
-                "operationId": "jobs-log",
+                "operationId": "job-logs",
                 "summary": "a job's log from a byte on",
                 "tags": ["jobs"],
                 "parameters": [
@@ -417,7 +417,7 @@ def _job_paths() -> dict[str, Any]:
         },
         f"{PREFIX}/jobs/{{id}}/files/{{name}}": {
             "get": {
-                "operationId": "jobs-file",
+                "operationId": "job-file",
                 "summary": "a file the job wrote in its folder (not its own state files)",
                 "tags": ["jobs"],
                 "parameters": [
@@ -443,7 +443,7 @@ def _job_paths() -> dict[str, Any]:
         },
         f"{PREFIX}/jobs/{{id}}/stop": {
             "post": {
-                "operationId": "jobs-stop",
+                "operationId": "job-stop",
                 "summary": "stop a job: its process group, cancelled",
                 "tags": ["jobs"],
                 "parameters": [job_id, _data_header()],
@@ -452,7 +452,7 @@ def _job_paths() -> dict[str, Any]:
         },
         f"{PREFIX}/jobs/{{id}}/resume": {
             "post": {
-                "operationId": "jobs-resume",
+                "operationId": "job-resume",
                 "summary": "resume a stopped or lost run, as a new job with what the first left of its cap",
                 "tags": ["jobs"],
                 "parameters": [job_id, _data_header()],
@@ -481,7 +481,7 @@ def _other_paths() -> dict[str, Any]:
         },
         f"{PREFIX}/estimate": {
             "post": {
-                "operationId": "jobs-estimate",
+                "operationId": "job-estimate",
                 "summary": "a job operation's own dry run, run now (it calls nothing and writes nothing): what the "
                 "job would do and, for an operation that spends, its cost",
                 "tags": ["jobs"],

@@ -279,7 +279,7 @@ def _family_on(dataset_id, held, argv):
             _outputs.write_rows(sd, rows)
         env = {k: v for k, v in _os.environ.items() if not k.startswith("EVAL_")} | {"EVAL_HOME": td}
         r = _sp.run(
-            [sys.executable, str(HERE / "cli.py"), "family-test", dataset_id, *argv],
+            [sys.executable, str(HERE / "cli.py"), "stats-family", dataset_id, *argv],
             capture_output=True,
             text=True,
             env=env,
@@ -892,7 +892,7 @@ def _not_significant(leader, runs_dir, dataset_id, metric):
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "family-test",
+            "stats-family",
             dataset_id,
             "--a",
             leader,
@@ -1146,7 +1146,7 @@ if "bert_mini" in _AG and "qwen_m" in _DB:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "family-test",
+            "stats-family",
             "dbpedia_280",
             "--a",
             "db_qwen_m_v1",
@@ -2334,7 +2334,7 @@ _ft = _subp.run(
     [
         sys.executable,
         str(HERE / "cli.py"),
-        "family-test",
+        "stats-family",
         _sea.DATASET,
         "--a",
         f"se_{_lead}_n100_v1",
@@ -2373,7 +2373,7 @@ _bft = _subp.run(
     [
         sys.executable,
         str(HERE / "cli.py"),
-        "family-test",
+        "stats-family",
         _sea.DATASET,
         "--a",
         "se_bartscore_n100_v1",
@@ -2416,7 +2416,7 @@ for _u in ("unievalpub", "unieval"):
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "family-test",
+            "stats-family",
             _sea.DATASET,
             "--a",
             f"se_{_u}_n100_v1",
@@ -2770,7 +2770,7 @@ check(
     str(_ui),
 )
 _rs = _subp.run(
-    [sys.executable, str(HERE / "cli.py"), "rank-stability", _sea.DATASET, "--metric", "tau"],
+    [sys.executable, str(HERE / "cli.py"), "stats-rank-stability", _sea.DATASET, "--metric", "tau"],
     capture_output=True,
     text=True,
     cwd=str(HERE.parent),

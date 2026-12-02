@@ -338,7 +338,7 @@ try:
     log = proj / "killed.log"
     with open(log, "w", encoding="utf-8") as fh:
         e = dict(env)
-        pk = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "run", *k], cwd=proj, env=e,
+        pk = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "run-create", *k], cwd=proj, env=e,
                               stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)  # fmt: skip
     # Killed once two items are paid and written (its progress line says so, in either store).
     for _ in range(600):
@@ -402,19 +402,19 @@ try:
                 return exc.code, json.loads(exc.read() or b"{}")
 
         round_inputs = {"system": "rj_v1", "dataset": "tickets_v1", "goal": "tickets_summary", "round": "r3"}
-        st, est = call("POST", "/api/v1/estimate", {"operation": "run", "inputs": round_inputs})
+        st, est = call("POST", "/api/v1/estimate", {"operation": "run-create", "inputs": round_inputs})
         st2, none = call("POST", "/api/v1/estimate", {"operation": "arm-smoke", "inputs": round_inputs})
-        st3, old = call("POST", "/api/v1/estimate", {"command": "run", "args": round_inputs})
+        st3, old = call("POST", "/api/v1/estimate", {"command": "run-create", "args": round_inputs})
         check(
             "the estimate: run's dry run, what it would call and its cap, its answer as data too; an operation with no "
             "dry run is 404; a command and its args is refused (an estimate is an operation and its inputs)",
-            st == 200 and est.get("exit") == 0 and "cap" in est.get("text", "") and est.get("operation") == "run"
+            st == 200 and est.get("exit") == 0 and "cap" in est.get("text", "") and est.get("operation") == "run-create"
             and isinstance(est.get("result"), dict)
             and st2 == 404 and "no dry run" in none.get("error", "")
             and st3 == 400 and "an estimate is {operation, inputs}" in old.get("error", ""),
             (st, str(est)[:300], st2, none, st3, old),
         )  # fmt: skip
-        st, j = call("POST", "/api/v1/jobs", {"operation": "run", "inputs": {"system": "rj_v1", "dataset": "tickets_v1", "goal": "tickets_summary", "round": "r3"}, "by": "person:ana",
+        st, j = call("POST", "/api/v1/jobs", {"operation": "run-create", "inputs": {"system": "rj_v1", "dataset": "tickets_v1", "goal": "tickets_summary", "round": "r3"}, "by": "person:ana",
                                               "max_cost_usd": 0.05})  # fmt: skip
         ledger3 = proj / ".build" / "rounds" / "tickets_summary" / "r3.json"
         for _ in range(300):

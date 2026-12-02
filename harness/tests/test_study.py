@@ -256,7 +256,7 @@ try:
 
     async def over_mcp():
         params = StdioServerParameters(
-            command=sys.executable, args=[str(HERE / "cli.py"), "mcp"], cwd=str(proj), env=agent_env
+            command=sys.executable, args=[str(HERE / "cli.py"), "mcp-serve"], cwd=str(proj), env=agent_env
         )
         async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as sess:
             await sess.initialize()

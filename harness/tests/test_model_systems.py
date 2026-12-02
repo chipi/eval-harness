@@ -95,14 +95,14 @@ try:
         r = r if r.returncode else evh(*step)
     check("setup: a project with two datasets", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    made = evh("system-new", "lead1_v1", "--set", "params.provider=echo", "--set", "params.sentences=1")
+    made = evh("system-create", "lead1_v1", "--set", "params.provider=echo", "--set", "params.sentences=1")
     doc = yaml.safe_load(SYSTEM.read_text(encoding="utf-8")) if SYSTEM.is_file() else {}
     check(
         "system-new makes the system's own file, named by its id, with no dataset",
         made.returncode == 0 and doc.get("system_id") == "lead1_v1" and "dataset_id" not in doc,
         (made.stdout + made.stderr)[-300:],
     )
-    again = evh("system-new", "lead1_v1", "--set", "params.provider=echo")
+    again = evh("system-create", "lead1_v1", "--set", "params.provider=echo")
     check(
         "system-new refuses an id that is taken",
         again.returncode == 1 and "ERROR (would-overwrite)" in again.stderr,
@@ -150,7 +150,7 @@ try:
     note = proj / "p.txt"
     note.write_text("Summarise the ticket in one sentence.\n", encoding="utf-8")
     pv = evh(
-        "prompt-version", "--name", "tickets/summary", "--from-file", str(note), "--note", "the first wording"
+        "prompt-create", "--name", "tickets/summary", "--from-file", str(note), "--note", "the first wording"
     )
     listed = result(evh("prompt-list", "--json"))
     shown = result(evh("prompt-show", "--name", "tickets/summary", "--json"))

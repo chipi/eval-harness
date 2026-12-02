@@ -407,7 +407,7 @@ as a job and follow it. A job records who asked: `--by person:NAME` goes before 
 flag; without it, `evh jobs-start` refuses and says so):
 
 ```bash
-evh jobs-start --by person:NAME run --arg system=briefs_lead1_v1 --arg dataset=briefs_v2 --max-cost-usd 0.01   # a free arm spends nothing under any cap
+evh jobs-start --by person:NAME run-create --arg system=briefs_lead1_v1 --arg dataset=briefs_v2 --max-cost-usd 0.01   # a free arm spends nothing under any cap
 # briefs_v2 has no reference set (a new version's references are made for it) and the job names no goal: it starts, and
 # prints "WARNING: no reference set for briefs_v2: nothing will be scored" and "WARNING: no goal" first. That is expected here:
 # the job keeps the arm's outputs. To have it scored, promote a reference set for briefs_v2 and pass `--arg goal=<goal>`.

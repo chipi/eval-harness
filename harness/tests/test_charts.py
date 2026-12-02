@@ -91,8 +91,8 @@ def well_formed(svg: str) -> bool:
 
 def run_of(system: str) -> str:
     rows = (
-        result(evh("runs-list", "--json")).get("values", {}).get("runs")
-        or result(evh("runs-list", "--json")).get("runs")
+        result(evh("run-list", "--json")).get("values", {}).get("runs")
+        or result(evh("run-list", "--json")).get("runs")
         or []
     )
     return next((r["run_id"] for r in rows if r.get("system_id") == system), "")
@@ -204,7 +204,7 @@ try:
     _runstore.write_text(
         proj, "scorers/judge-v1.yaml", yaml.safe_dump(sc | {"scorer_id": "judge-v1"}, sort_keys=False)
     )
-    jd = evh("judge-score", "--dataset-id", "tk_val", "--scorer", "judge-v1", "--unvalidated")
+    jd = evh("scorer-judge", "--dataset-id", "tk_val", "--scorer", "judge-v1", "--unvalidated")
     check(
         "setup: 24 items, four arms, two baseline versions, a round, a grid study, two label sets, a judge pass",
         r.returncode == 0 and st.returncode == 0 and jd.returncode == 0,

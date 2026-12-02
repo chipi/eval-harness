@@ -379,7 +379,7 @@ def _block(
 
 def body(**inputs: Any) -> int:
     """Validate the scorer's judges against the people's ratings of a dataset."""
-    args = legacy.namespace(inputs, "judge-validate")
+    args = legacy.namespace(inputs, "scorer-validate")
     sc = js.load_scorer(SCORERS / f"{dataset_id_ok(args.scorer)}.yaml")
     sid_scorer, mode = sc["scorer_id"], js.mode_of(sc)
     metric = jva.primary_metric({"mode": mode})

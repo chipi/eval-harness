@@ -28,7 +28,7 @@ from evaluation_harness.ops import legacy
 
 def body(**inputs: Any) -> int:
     """Check, then save, one setting of the project."""
-    args = legacy.namespace(inputs, "data-put")
+    args = legacy.namespace(inputs, "data-set")
     if (args.file is None) == (not (args.set or args.unset)):
         die("give a FILE, or fields with --set / --unset (not both)", "bad-argument")
     if args.file is None:

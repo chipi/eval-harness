@@ -44,7 +44,7 @@ def _from_tsv(path: Path) -> list[dict[str, str]]:
 
 def body(**inputs: Any) -> int:
     """Record reads."""
-    args = legacy.namespace(inputs, "exposure-add", {"from": "tsv"})
+    args = legacy.namespace(inputs, "heldout-add", {"from": "tsv"})
     if not _exposure.applies(args.dataset_id):
         die(
             f"{args.dataset_id} is not a held-out side (no seal): only a dataset `dataset-split --seal` made has "

@@ -156,7 +156,7 @@ try:
         r.stdout + r.stderr,
     )
     check("it wrote no record", not _runstore.exists(proj, f"datasets/{DS}.json"))
-    r = evh("system-new", SYS, "--set", "params.provider=echo")
+    r = evh("system-create", SYS, "--set", "params.provider=echo")
     check(
         "system-new refuses a non-ASCII id, naming ASCII",
         r.returncode != 0 and "ASCII" in r.stderr and "Traceback" not in r.stderr,
@@ -166,10 +166,10 @@ try:
 
     r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "data/sources/tickets_v1")
     check("an ASCII dataset is made", r.returncode == 0, r.stdout + r.stderr)
-    r = evh("system-new", "echo_v1", "--set", "params.provider=echo")
+    r = evh("system-create", "echo_v1", "--set", "params.provider=echo")
     check("an ASCII system is made", r.returncode == 0, r.stdout + r.stderr)
     r = evh(
-        "import-run", "--dataset-id", "tickets_v1", "--system-id", "echo_v1", "--run-id", "série_1",
+        "run-import", "--dataset-id", "tickets_v1", "--system-id", "echo_v1", "--run-id", "série_1",
         "--scores", "scores.jsonl", "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test",
         "--scorer-id", "wer",
     )  # fmt: skip

@@ -335,7 +335,7 @@ def to_files(dry_run: bool) -> dict[str, int]:
 
 def body(**inputs: Any) -> int:
     """Move every file under data/ into the project's database, or back."""
-    args = legacy.namespace(inputs, "data-migrate")
+    args = legacy.namespace(inputs, "data-move")
     configured = _common.store()
     if configured != args.to:
         die(

@@ -53,7 +53,7 @@ def v16(out):
 
 def imp(system, ref):
     return evh(
-        "import-run", "--dataset-id", "toy_v1", "--system-id", system, "--scores", "scores.jsonl",
+        "run-import", "--dataset-id", "toy_v1", "--system-id", system, "--scores", "scores.jsonl",
         "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test", "--scorer-id", "wer",
         "--reference-id", ref,
     )  # fmt: skip

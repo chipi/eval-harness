@@ -62,9 +62,9 @@ def takes(command: str, name: str) -> str | None:
 
 
 hidden = [
-    ("catalog", "adapter"),
-    ("catalog", "out"),
-    ("catalog", "head"),
+    ("catalog-build", "adapter"),
+    ("catalog-build", "out"),
+    ("catalog-build", "head"),
     ("dataset-create", "source-dir"),
     ("study-tell", "proposal"),
 ]
@@ -78,12 +78,12 @@ check(
 )
 check(
     "kinds: run's system is a plain value (found by id, not a path), a dataset's fields file an upload, exposure-check's out an artifact; spenders marked",
-    takes("run", "system") == "value"
+    takes("run-create", "system") == "value"
     and takes("dataset-create", "fields") == "upload"
-    and takes("exposure-check", "out") == "artifact"
-    and OPS["run"].spends
-    and not OPS["leaderboard"].is_job()  # a read answers in its own resource, never as a job
-    and OPS["run"].is_job(),
+    and takes("heldout-check", "out") == "artifact"
+    and OPS["run-create"].spends
+    and not OPS["dataset-leaderboard"].is_job()  # a read answers in its own resource, never as a job
+    and OPS["run-create"].is_job(),
 )
 
 proj = Path(tempfile.mkdtemp(prefix="evh-api-"))
@@ -217,7 +217,7 @@ try:
         )
         try:
             _api.operation_inputs(
-                OPS["run"], {"system": "nope_v1", "dataset": "tk_v1"}, "20261116T000000-000000"
+                OPS["run-create"], {"system": "nope_v1", "dataset": "tk_v1"}, "20261116T000000-000000"
             )
             ok = False
         except _api.Refused as exc:
@@ -239,25 +239,25 @@ try:
         # "No argument is a free path"): each was passed to its command as a plain value until 2026-11-13.
         never = {
             "capture --importer path.py:Class (code)": refused(
-                "capture", {"importer": "importers/x.py:Importer", "query": "{}", "capture": "c1"}
+                "capture-create", {"importer": "importers/x.py:Importer", "query": "{}", "capture": "c1"}
             ),
             "importer-check importer path.py:Class (code)": refused(
-                "importer-check", {"importer": "x.py:Importer"}
+                "capture-check-importer", {"importer": "x.py:Importer"}
             ),
             "dataset-create --source path.py:Class (code)": refused(
                 "dataset-create", {"source": "sources/x.py:Source", "dataset-id": "d1"}
             ),
             "capture --query @file (a server file)": refused(
-                "capture", {"importer": "jsonl", "query": "@/etc/hostname", "capture": "c1"}
+                "capture-create", {"importer": "jsonl", "query": "@/etc/hostname", "capture": "c1"}
             ),
             "importer-check --query @file (a server file)": refused(
-                "importer-check", {"importer": "jsonl", "query": "@/etc/hostname"}
+                "capture-check-importer", {"importer": "jsonl", "query": "@/etc/hostname"}
             ),
             "capture's query path outside the project (a server file)": refused(
-                "capture", {"importer": "jsonl", "query": '{"path": "/etc/hostname"}', "capture": "c1"}
+                "capture-create", {"importer": "jsonl", "query": '{"path": "/etc/hostname"}', "capture": "c1"}
             ),
             "a query path that climbs out of the project": refused(
-                "importer-check", {"importer": "jsonl", "query": '{"path": "../../outside.jsonl"}'}
+                "capture-check-importer", {"importer": "jsonl", "query": '{"path": "../../outside.jsonl"}'}
             ),
             "capture-restore's path override outside the project": refused(
                 "capture-restore", {"capture": "c1", "query": ["path=/etc/hostname"]}
@@ -311,19 +311,20 @@ try:
             and _models.find(proj / "data", "../" + outside.name + "/m") is None,
         )
         shutil.rmtree(outside, ignore_errors=True)
-        put_file = ops.OPS["data-put"].inputs["file"]
+        put_file = ops.OPS["data-set"].inputs["file"]
         check(
-            "data-put's file is an upload, never a path on the server",
+            "data-set's file is an upload, never a path on the server",
             put_file.get("x-file") == "upload",
             put_file,
         )
         check(
             "a name is still taken (capture --importer jsonl, dataset-create --source folder), and a query path "
             "inside the project",
-            not refused("capture", {"importer": "jsonl", "query": "{}", "capture": "c1"})
+            not refused("capture-create", {"importer": "jsonl", "query": "{}", "capture": "c1"})
             and not refused("dataset-create", {"source": "folder", "dataset-id": "d1"})
             and not refused(
-                "capture", {"importer": "jsonl", "query": '{"path": "exports/x.jsonl"}', "capture": "c1"}
+                "capture-create",
+                {"importer": "jsonl", "query": '{"path": "exports/x.jsonl"}', "capture": "c1"},
             )
             and not refused("capture-restore", {"capture": "c1", "query": ["path=exports/x.jsonl"]}),
         )
@@ -393,7 +394,7 @@ try:
                     st == 200,
                     st,
                 )
-                st, _b, _h = call(port, "POST", "/api/v1/estimate", {"operation": "run"}, host=host)
+                st, _b, _h = call(port, "POST", "/api/v1/estimate", {"operation": "run-create"}, host=host)
                 check("a server started --public refuses POST /estimate", st == 403, st)
             else:
                 check(f"a server started {mode[0]} answers no /api/v1/ call", st == 404, st)

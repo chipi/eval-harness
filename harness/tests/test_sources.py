@@ -118,7 +118,7 @@ try:
         (r.stdout + r.stderr)[-300:],
     )
     q = {"path": "raw", "exclude": ["a.txt", "*.json"]}
-    r = evh("source-preview", "--source", "folder", "--query", json.dumps(q))
+    r = evh("dataset-preview", "--source", "folder", "--query", json.dumps(q))
     check(
         "source-preview --source folder honours the exclude",
         r.returncode == 0 and "  a:" not in r.stdout and "  export:" not in r.stdout and "  b:" in r.stdout,

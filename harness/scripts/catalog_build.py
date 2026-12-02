@@ -1699,7 +1699,7 @@ def render_home(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             (*PERIOD_SCRIPTS(), "home.js", "assets/overview.js"),
             nav=nav,
             item=A.item_word,
-            elsewhere=(("overview-show", {}),),
+            elsewhere=(("view-overview", {}),),
         ),
     )
 
@@ -1811,7 +1811,7 @@ def render_activity(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             (*PERIOD_SCRIPTS("activity"), "home.js", "assets/overview.js"),
             nav=nav,
             item=A.item_word,
-            elsewhere=(("activity-show", {}),),
+            elsewhere=(("view-activity", {}),),
         ),
     )
 
@@ -5436,7 +5436,7 @@ def body(**inputs: Any) -> int:
     """Build the catalog and write static pages to output directory."""
     from evaluation_harness.ops import legacy  # noqa: PLC0415
 
-    args = legacy.namespace(inputs, "catalog")
+    args = legacy.namespace(inputs, "catalog-build")
     out = Path(args.out) if args.out else ROOT / ".build" / "catalog"
     sections = configure(args)
     counts = build_beside(load_catalog_adapter(args.adapter), out, sections)

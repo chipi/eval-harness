@@ -3,7 +3,9 @@ project or the installed harness.
 
 The domains fall in contexts (section 1), the standard verbs mean one thing in every domain (section 2), and `MAP` gives
 each command of 0.9.0 its command lines: one, or several where one operation is a verb of several domains (`history`).
-`problems` holds a map to the grammar; tests/test_grammar.py runs it. Imports no project code, as the rest of `ops`.
+A command's id, which the registry, the MCP tool, the API and a job name it by, is its line joined by hyphens
+(`dataset-create`, `check-env`), or a shared verb alone (`history`): `COMMAND_LINES`. `problems` holds the commands to
+the grammar; tests/test_grammar.py runs it. Imports no project code, as the rest of `ops`.
 """
 
 from __future__ import annotations
@@ -60,6 +62,9 @@ STANDARD: dict[str, tuple[str, tuple[str, ...]]] = {
 
 #: What acts on the project or the installed harness: one word, no domain. Closed: a new one changes RFC-043.
 ROOT: tuple[str, ...] = ("init", "check", "migrate", "search", "docs", "openapi", "self-test", "skills")
+
+#: A standard verb whose one operation serves several domains, given the domain as its first argument.
+SHARED: tuple[str, ...] = ("history",)
 
 _HISTORY_DOMAINS = ("goal", "model", "deployment", "system", "scorer", "fieldset", "failure-modes")
 
@@ -237,14 +242,26 @@ def domains() -> dict[str, str]:
     return {d: context for context, _, ds in CONTEXTS for d in ds}
 
 
+def command_id(line: str) -> str:
+    """A command's id from its line: the words joined by hyphens (`check --env` is `check-env`), a shared verb alone."""
+    words = line.replace("--", "").split()
+    return words[1] if len(words) == 2 and words[1] in SHARED else "-".join(words)
+
+
+#: command id -> its command lines.
+COMMAND_LINES: dict[str, tuple[str, ...]] = {command_id(ls[0]): ls for ls in MAP.values()}
+#: command of 0.9.0 -> its id now.
+RENAMED: dict[str, str] = {old: command_id(ls[0]) for old, ls in MAP.items()}
+
+
 def lines() -> dict[str, str]:
     """Each command line and the command it runs."""
-    return {line: command for command, ls in MAP.items() for line in ls}
+    return {line: command for command, ls in COMMAND_LINES.items() for line in ls}
 
 
 def line_of(command: str) -> str:
     """The command line of a command (a shared verb's: its first domain's)."""
-    return MAP[command][0] if command in MAP else command
+    return COMMAND_LINES[command][0] if command in COMMAND_LINES else command
 
 
 def verbs(domain: str) -> list[tuple[str, str]]:
@@ -254,7 +271,9 @@ def verbs(domain: str) -> list[tuple[str, str]]:
     return sorted(own, key=lambda vc: (order.index(vc[0]) if vc[0] in STANDARD else len(order), vc[0]))
 
 
-def problems(commands: Mapping[str, str | None], mapping: Mapping[str, tuple[str, ...]] = MAP) -> list[str]:
+def problems(
+    commands: Mapping[str, str | None], mapping: Mapping[str, tuple[str, ...]] = COMMAND_LINES
+) -> list[str]:
     """What breaks the grammar: `commands` is each command of evh and its operation's kind (None: not an operation)."""
     found = [f"`{c}` is not in the map" for c in commands if c not in mapping]
     found += [f"`{c}` is in the map but there is no such command" for c in mapping if c not in commands]
@@ -269,6 +288,8 @@ def problems(commands: Mapping[str, str | None], mapping: Mapping[str, tuple[str
     lines = Counter(line for ls in mapping.values() for line in ls)
     found += [f"`{line}` is the line of two commands, twice" for line, n in lines.items() if n > 1]
     for command, news in mapping.items():
+        if news and command != command_id(news[0]):
+            found.append(f"`{command}`: an id is its line, `{command_id(news[0])}` (`{news[0]}`)")
         for line in news:
             words = line.split(" --")[0].split()
             if len(words) == 1:

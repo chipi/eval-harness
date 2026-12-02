@@ -153,18 +153,18 @@ def build() -> None:
             proj, f"systems/{sid}.yaml",
             f"system_id: {sid}\nadapter: leak_adapter.py\nparams:\n  prompt: {s('SYSTEM-PROMPT')}\n",
         )  # fmt: skip
-    need("prompt-version", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT"), "--note", s("NOTE-PROMPT"),
+    need("prompt-create", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT"), "--note", s("NOTE-PROMPT"),
          "--by", "person:owner")  # fmt: skip
-    need("prompt-version", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT") + " second", "--note", "again",
+    need("prompt-create", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT") + " second", "--note", "again",
          "--by", "person:owner")  # fmt: skip
-    need("goal-new", "lkg", "--set", "title=Leak goal", "--set", f"statement=A goal. {s('NOTE-GOAL')}",
+    need("goal-create", "lkg", "--set", "title=Leak goal", "--set", f"statement=A goal. {s('NOTE-GOAL')}",
          "--set", "decision=Which system.", "--set", "success_criteria.primary.measure=words",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=lk_s",
          "--set", "datasets.0.role=validation", "--set", "datasets.1.dataset_id=lk_h",
          "--set", "datasets.1.role=validation", "--by", "person:owner")  # fmt: skip
     for tag in "SH":
         for sid in ("lk_a_v1", "lk_b_v1"):
-            need("run", "--system", sid, "--dataset", f"lk_{tag.lower()}", "--goal", "lkg")
+            need("run-create", "--system", sid, "--dataset", f"lk_{tag.lower()}", "--goal", "lkg")
     need("round-open", "--goal", "lkg", "--dataset", "lk_s", "--adopt", "--hypothesis", s("NOTE-ROUND"),
          "--by", "person:owner")  # fmt: skip
     # a judge on each dataset (the tutorial's fake one: $0, offline); its reasons are then rewritten to carry a sentinel
@@ -175,7 +175,7 @@ def build() -> None:
             proj, f"scorers/lk-judge-{tag.lower()}-v1.yaml", yaml.safe_dump(sc, sort_keys=False)
         )
         need(
-            "judge-score",
+            "scorer-judge",
             "--dataset-id",
             f"lk_{tag.lower()}",
             "--scorer",
@@ -192,7 +192,13 @@ def build() -> None:
              "outcome": {"resolution": s("CAPTURE-OUTCOME")}} for i in range(3)]  # fmt: skip
     (proj / "prod.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     need(
-        "capture", "--importer", "jsonl", "--query", json.dumps({"path": "prod.jsonl"}), "--capture", "lk_cap"
+        "capture-create",
+        "--importer",
+        "jsonl",
+        "--query",
+        json.dumps({"path": "prod.jsonl"}),
+        "--capture",
+        "lk_cap",
     )
     git("init", "-q")
     git("add", "-A")
@@ -232,26 +238,26 @@ CALLS: dict[str, list[dict]] = {
     "search": [{"text": "ticket"}, {"text": "SENTINEL"}],
     "period-compare": [{"system": "lk_a_v1", "dataset": d, "candidate": "lk_b_v1"} for d in ("lk_s", "lk_h")],
     "run-compare": [{"baseline": ARMS["S"].split(",")[0], "candidate": ARMS["S"].split(",")[1]}],
-    "chart": [{"kind": "intervals", "goal": "lkg"}, {"kind": "intervals", "dataset": "lk_s"}, {"kind": "intervals", "dataset": "lk_h"}],
+    "view-chart": [{"kind": "intervals", "goal": "lkg"}, {"kind": "intervals", "dataset": "lk_s"}, {"kind": "intervals", "dataset": "lk_h"}],
     "arm-list": [{}, {"dataset": "lk_s"}, {"dataset": "lk_h"}],
     "metric-show": [{"metric": "words", "dataset": d} for d in ("lk_s", "lk_h")],
     "metric-list": [{}, {"dataset": "lk_h"}],
-    "looks": [{}, {"dataset": "lk_h"}],
-    "baselines": [{}, {"dataset": "lk_h"}],
-    "deploy-sheet": [{"system": "lk_a_v1", "capture": "lk_cap"}],
-    "pair-test": [{"dataset": d, "a": "lk_a_v1", "b": "lk_b_v1"} for d in ("lk_s", "lk_h")],
-    "family-test": [{"dataset": d, "a": "lk_a_v1"} for d in ("lk_s", "lk_h")],
+    "heldout-looks": [{}, {"dataset": "lk_h"}],
+    "baseline-list": [{}, {"dataset": "lk_h"}],
+    "system-deploy-sheet": [{"system": "lk_a_v1", "capture": "lk_cap"}],
+    "stats-pair": [{"dataset": d, "a": "lk_a_v1", "b": "lk_b_v1"} for d in ("lk_s", "lk_h")],
+    "stats-family": [{"dataset": d, "a": "lk_a_v1"} for d in ("lk_s", "lk_h")],
     "comparison-items": [{"runs": ARMS[t]} for t in "SH"]
     + [{"runs": ARMS[t].split(",")[0], "item": "t01_login"} for t in "SH"],
     "sheet-show": [{"dataset": DS[t], "runs": ARMS[t]} for t in "SH"],
-    "label-coverage-show": [{"dataset": DS[t], "capture": "lk_cap", "map": "tutorial/production/outcomes.yaml"} for t in "SH"],
+    "label-coverage": [{"dataset": DS[t], "capture": "lk_cap", "map": "tutorial/production/outcomes.yaml"} for t in "SH"],
     "label-mutants": [{"dataset": DS[t], "capture": "lk_cap", "map": "tutorial/production/outcomes.yaml"} for t in "SH"],
-    "exposure": [{}, {"dataset": "lk_h"}],
-    "sealed-counts": [{"dataset": "lk_h"}, {"dataset": "lk_s"}],
-    "data-ls": [{}, {"path": "data"}],
+    "heldout-list": [{}, {"dataset": "lk_h"}],
+    "heldout-counts": [{"dataset": "lk_h"}, {"dataset": "lk_s"}],
+    "data-list": [{}, {"path": "data"}],
     "data-show": [{"path": f"data/profiles/{d}.json", "text": True} for d in ("lk_h", "lk_s")]
     + [{"path": "data/datasets/lk_h.json"}],
-    "periods": [{"model": "gem"}],
+    "period-list": [{"model": "gem"}],
     "faithfulness-show": [{"model": "gem"}],
 }  # fmt: skip
 
@@ -467,10 +473,10 @@ def covered(surface: str, got: dict, names: tuple, good) -> None:
 
 MUST_ANSWER = (
     "goal-list", "goal-show", "goal-status", "goal-leaderboard", "round-list", "round-show", "dataset-list",
-    "dataset-show", "dataset-items", "dataset-card", "leaderboard", "system-list", "system-show", "runs-list", "arm-list",
+    "dataset-show", "dataset-items", "dataset-card", "dataset-leaderboard", "system-list", "system-show", "run-list", "arm-list",
     "arm-show", "prompt-list", "prompt-show", "prompt-diff", "reference-list", "reference-show", "fieldset-list",
-    "overview-show", "comparison-show", "chart", "metric-list", "label-set-list", "label-set-show", "baselines",
-    "scorer-list", "scorer-show", "capture-list", "capture-show", "pair-test", "comparison-crosstab",
+    "view-overview", "comparison-show", "view-chart", "metric-list", "label-list", "label-show", "baseline-list",
+    "scorer-list", "scorer-show", "capture-list", "capture-show", "stats-pair", "comparison-crosstab",
 )  # fmt: skip
 
 
@@ -582,7 +588,7 @@ try:
     for prompts in (False, True):
         out = proj / f".build/leak-catalog-{int(prompts)}"
         cfg.write_text(plain + ("\ncatalog:\n  publish: [prompts]\n" if prompts else ""), encoding="utf-8")
-        r = evh("catalog", "--out", str(out))
+        r = evh("catalog-build", "--out", str(out))
         check(
             f"setup: the catalog builds (publish prompts: {prompts})",
             r.returncode == 0,

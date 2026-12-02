@@ -199,7 +199,7 @@ def scripted(message, params):
 
 
 def run_cmd(**inputs):
-    """judge-validate's body in this process: (exit code, what it printed, the message of a refusal)."""
+    """scorer-validate's body in this process: (exit code, what it printed, the message of a refusal)."""
     from evaluation_harness import judge_validate as jv  # noqa: PLC0415
 
     buf = io.StringIO()
@@ -943,7 +943,7 @@ try:
     def ops():
         from evaluation_harness import ops as o  # noqa: PLC0415
 
-        op = o.OPS["judge-validate"]
+        op = o.OPS["scorer-validate"]
         return (
             op.kind == "work"
             and op.spends
@@ -953,13 +953,13 @@ try:
     attempt("the operation: a work job that spends, with the command's inputs", ops)
 
     def cli_help():
-        r = evh("judge-validate", "--help")
+        r = evh("scorer-validate", "--help")
         return r.returncode == 0 and "--scorer" in out(r) and "--fill" in out(r) and "--floor-run" in out(r)
 
     attempt("the command: `evh judge-validate --help`", cli_help)
 
     def cli_refusal():
-        r = evh("judge-validate", "--scorer", "vj_grade_v1", "--dataset", "plain_v1", "--dry-run")
+        r = evh("scorer-validate", "--scorer", "vj_grade_v1", "--dataset", "plain_v1", "--dry-run")
         return r.returncode == 1 and "Traceback" not in out(r) and "outputs" in out(r)
 
     attempt("the command: a dataset that is not rated is refused on the command line, exit 1", cli_refusal)

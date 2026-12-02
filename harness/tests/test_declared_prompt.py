@@ -88,7 +88,7 @@ try:
         ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
         ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
          "the kit's summaries, for the test", "--by", "t"),
-        ("prompt-version", "--name", "tickets/summary", "--text", TEXT, "--note", "the first wording"),
+        ("prompt-create", "--name", "tickets/summary", "--text", TEXT, "--note", "the first wording"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     vid = (last(evh("prompt-list", "--json")).get("prompts") or [{}])[0].get("latest") or ""

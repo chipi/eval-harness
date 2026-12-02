@@ -97,7 +97,7 @@ try:
         )
         rid = f"{system}_20261201T10{n:02d}00Z"
         b.must(
-            "import-run", "--dataset-id", DS, "--system-id", system, "--scores", path, "--primary-metric", "reached",
+            "run-import", "--dataset-id", DS, "--system-id", system, "--scores", path, "--primary-metric", "reached",
             "--scorer-id", "fixture", "--run-id", rid, "--build-ref", "fixture build", "--source", f"scores/{system}",
         )  # fmt: skip
         RUN[system] = rid

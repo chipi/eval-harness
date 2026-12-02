@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
         env.update(EVAL_HOME=str(root), EVAL_BUILD_REF="test-runs-location")
         (root / "data" / "project.yaml").write_text(f"format: {_format.FORMAT}\n", encoding="utf-8")
         r = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "cli.py"), "validate"],
+            [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "cli.py"), "check"],
             cwd=root, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, encoding="utf-8",
         )  # fmt: skip
         return r.stdout + r.stderr
