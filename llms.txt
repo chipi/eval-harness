@@ -27,7 +27,7 @@ that lists every document with its status.
 ## Decisions and specs
 
 - [ADRs](docs/adr/index.md): the decisions that shape the architecture; 19 documents, each with its status (16 built, 3 accepted)
-- [RFCs](docs/rfc/index.md): the technical designs, with their alternatives; 31 documents, each with its status (27 built, 3 draft, 1 superseded)
+- [RFCs](docs/rfc/index.md): the technical designs, with their alternatives; 32 documents, each with its status (27 built, 4 draft, 1 superseded)
 - [PRDs](docs/prd/index.md): what users need, and why; 11 documents, each with its status (11 built)
 - [UXS](docs/uxs/index.md): what users see and type; 5 documents, each with its status (5 active)
 
@@ -54,6 +54,7 @@ What a change in each part of the code should read first.
 - [RFC-032: One data model, with the command line and the API as its surfaces](docs/rfc/RFC-032-one-model-two-surfaces.md): the registry, the surfaces, the steps that built them (status: Accepted and built (0.8.0): accepted by the owner on 2026-11-13 ("Yes and yes", to acce...)
 - [RFC-026: An API for every command, long ones as jobs](docs/rfc/RFC-026-an-api-for-every-command.md): the API and its jobs, as first designed (status: Partly superseded by RFC-032 and ADR-0029: the registry made from the commands' parsers...)
 - [UXS-003: The command line and the first evaluation](docs/uxs/UXS-003-cli-and-onboarding.md): the command line as people use it (status: Active)
+- [RFC-043: Commands by domain, with standard verbs](docs/rfc/RFC-043-commands-by-domain.md): commands by domain, with standard verbs (draft) (status: Draft (owner, 2026-12-02: "domain-specific commands, and each one should have domain-sp...)
 - **Stores, run records and formats** (`harness/scripts/_store.py`, `harness/scripts/_outputs.py`, `harness/scripts/_runs.py`, `harness/scripts/migrations/`):
 - [RFC-025: A project's data in SQLite, a project's choice](docs/rfc/RFC-025-runs-in-sqlite.md): the SQLite store, a project's choice (status: Accepted (2026-11-06), minimal version first (owner))
 - [RFC-033: Per-item results as a model, in both stores](docs/rfc/RFC-033-per-item-results-as-a-model.md): per-item results as a model, in both stores (its "As built") (status: Accepted and built (0.8.0): steps a and b d853c6550, their end-to-end proofs 325a04f5a,...)
