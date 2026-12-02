@@ -223,12 +223,6 @@ def _score_dirs(run: Path) -> list[Path]:
     return sorted(d for d in _store.iterdir(base) if _store.is_dir(d)) if _store.is_dir(base) else []
 
 
-def _hidden_key(src: Path, key: str) -> bool:
-    """Whether a runs-database run (its directory under data/) is of a hidden dataset."""
-    d = Path(key) if Path(key).is_absolute() else src / key
-    return hidden(_dataset_of_run(d), src / "datasets")
-
-
 def _manifest_dataset(ref_dir: Path) -> str | None:
     m = ref_dir / "manifest.json"
     try:

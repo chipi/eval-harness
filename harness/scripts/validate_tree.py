@@ -119,6 +119,7 @@ from evaluation_harness._common import (
     data_rel,
     die,
     goal_policy,
+    json_dict,
     jsonl_lines,
     load_goals,
     load_module,
@@ -272,7 +273,7 @@ def v1_schemas() -> None:
             bad += 1
             print(f"       {data_rel(_mr.run_dir(rid))}/{_mr.RUN}: does not parse")
         for sd in _mr.scores_of(rid):
-            for name, got in ((_mr.SCORE, _mr.meta(sd)), (_mr.METRICS, _mr._json(sd / _mr.METRICS))):
+            for name, got in ((_mr.SCORE, _mr.meta(sd)), (_mr.METRICS, json_dict(sd / _mr.METRICS))):
                 if not got:
                     bad += 1
                     print(f"       {data_rel(sd)}/{name}: does not parse")
@@ -1837,7 +1838,7 @@ def v32_added_metrics() -> None:
             continue
         raw = _outputs.rows(sd, errors="replace", meta=False) or []
         items = {r["item_id"] for r in raw if "item_id" in r}
-        own = set((_mr._json(sd / _mr.METRICS) or {}).get("scores") or ()) | {
+        own = set((json_dict(sd / _mr.METRICS) or {}).get("scores") or ()) | {
             k for r in raw for k in r if k != "item_id" and not k.startswith("_")
         }
         bad += [f"{data_rel(d)}: {p}" for p in _metrics_added.problems(d, items, own)]

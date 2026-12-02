@@ -157,13 +157,6 @@ def is_control(goal: dict, arm: str) -> bool:
     return arm.rsplit("/", 1)[-1] in controls_of(goal)
 
 
-def main_vs(dec: dict, arm: str, axis: str = "quality") -> dict:
-    """The arm's first comparison on an axis, as the goal reads it: against the baseline when the decision was made
-    with `compare_to: baseline` and a baseline, else against the leader."""
-    cell = (dec.get("rows") or {}).get(arm, {}).get(axis) or {}
-    return cell.get("vs_baseline" if dec.get("compared_to") == "baseline" else "vs_leader") or {}
-
-
 def tie_break_of(goal: dict) -> list[str]:
     """The goal's tie-break order, or cost then speed."""
     tb = (goal.get("success_criteria") or {}).get("tie_break")

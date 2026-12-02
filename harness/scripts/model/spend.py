@@ -6,11 +6,10 @@ the scorer's price table says of the calls it did not, never added to each other
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _store
+from evaluation_harness import _common
 from evaluation_harness.model import scorers as _scorers
 
 
@@ -25,14 +24,6 @@ def token_total(tin: Any, tout: Any) -> int | None:
     return int(sum(x for x in vals if x is not None)) if any(x is not None for x in vals) else None
 
 
-def _json(path: Path) -> dict[str, Any]:
-    try:
-        doc = json.loads(_store.read_text(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return doc if isinstance(doc, dict) else {}
-
-
 def verdicts(data: Path | None = None) -> list[dict[str, Any]]:
     """Every stored verdict's cost, in file order: {scorer, set, judge, dataset (the judging set's, "" when the set is
     no longer there), day, cost (USD, or None when it records none), known (the provider reported it), tokens (in plus
@@ -41,8 +32,10 @@ def verdicts(data: Path | None = None) -> list[dict[str, Any]]:
     out = []
     for scorer, set_id, judge, f in _scorers.verdict_files(data):
         if set_id not in datasets:
-            datasets[set_id] = str(_json(_scorers.judging_set_file(set_id, data)).get("dataset_id") or "")
-        v = _json(f)
+            datasets[set_id] = str(
+                (_common.json_dict(_scorers.judging_set_file(set_id, data)) or {}).get("dataset_id") or ""
+            )
+        v = _common.json_dict(f) or {}
         out.append(
             {
                 "scorer": scorer,

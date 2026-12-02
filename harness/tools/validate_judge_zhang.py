@@ -61,6 +61,7 @@ from evaluation_harness._common import (  # noqa: E402
     ModuleNotLoadable,
     die,
     load_module,
+    sha256_text,
     write_bytes_atomic,
     write_text_atomic,
 )
@@ -343,7 +344,9 @@ def build_report(
             for b, ms in enumerate(blocks(aid, systems, per_call)):
                 raw = _store.read_text(record_path(vroot / j["id"], aid, b))
                 rec = json.loads(raw)
-                want = js._sha(js.build_message(base, a["article"], [a["systems"][m]["summary"] for m in ms]))
+                want = sha256_text(
+                    js.build_message(base, a["article"], [a["systems"][m]["summary"] for m in ms])
+                )
                 if rec.get("judge_fp") != fp or rec.get("prompt_sha") != want or rec.get("order") != ms:
                     problems.append(f"{j['id']}/{aid}.b{b}: stored for a different judge, prompt or order")
                 # The whole record as stored, and the reply decoded (JSON escapes can split a
@@ -530,7 +533,7 @@ def main() -> int:
             "cost_known": known,
             "latency_ms": round((time.monotonic() - t0) * 1000, 1),
             "judge_fp": js.judge_fingerprint(j),
-            "prompt_sha": js._sha(msg),
+            "prompt_sha": sha256_text(msg),
         }
         f = record_path(vroot / j["id"], aid, b)
         _store.mkdir(f.parent, parents=True, exist_ok=True)

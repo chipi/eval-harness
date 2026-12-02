@@ -106,23 +106,15 @@ def machine_of(fingerprint: dict | None) -> str:
     return plat.split("/", 1)[0].lower()
 
 
-def _json(path: Path) -> dict[str, Any] | None:
-    try:
-        v = json.loads(_store.read_text(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return v if isinstance(v, dict) else None
-
-
 def run(run_id_or_dir: str | Path, data: Path | None = None) -> dict[str, Any] | None:
     """A run's run.json, or None."""
     d = run_id_or_dir if isinstance(run_id_or_dir, Path) else run_dir(run_id_or_dir, data=data)
-    return _json(Path(d) / RUN)
+    return _common.json_dict(Path(d) / RUN)
 
 
 def meta(score_dir: Path) -> dict[str, Any]:
     """A score's score.json: {scorer, reference, label}."""
-    return _json(Path(score_dir) / SCORE) or {}
+    return _common.json_dict(Path(score_dir) / SCORE) or {}
 
 
 def measured(m: dict[str, Any], first: bool) -> tuple[bool, str]:
@@ -145,7 +137,7 @@ def record(score_dir: Path) -> dict[str, Any] | None:
     removed). None when either is missing or unreadable."""
     sd = Path(score_dir)
     r = run(run_of(sd)) if is_score(sd) else None
-    s = _json(sd / METRICS)
+    s = _common.json_dict(sd / METRICS)
     if r is None or s is None:
         return None
     m = meta(sd)
@@ -649,8 +641,3 @@ def write_run(run_id: str, rec: dict[str, Any], scratch: bool = False) -> Path:
     _store.mkdir(d, parents=True, exist_ok=True)
     _store.write_text(d / RUN, json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
     return d
-
-
-def iter_records(data: Path | None = None) -> Iterator[tuple[Path, dict[str, Any]]]:
-    """Every score with its record, any label (for checks that read them all)."""
-    yield from scored(label_is=None, data=data)
