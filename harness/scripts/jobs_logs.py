@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""evh jobs-logs: see _jobs_cmd.py."""
+"""evh job logs: see _jobs_cmd.py."""
 
 import sys as _sys
 from pathlib import Path as _Path

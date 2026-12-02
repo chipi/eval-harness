@@ -1,6 +1,6 @@
 """One arm against a declared family of opponents, Holm step-down over the whole family.
 
-    evh family-test cnn_dailymail_200 \
+    evh stats family cnn_dailymail_200 \
         --a cnn_bart_l_n200_v1 --against _n200_v1 --metric coverage
 
 WHY THIS AND NOT k(k-1)/2

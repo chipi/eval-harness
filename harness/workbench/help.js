@@ -120,7 +120,7 @@ window.HELP = {
   "prepare.reference": {
     title: "Its reference set",
     hint: "The expected answer for each item, that outputs are scored against.",
-    what: "Two ways here: the data came with answers (promote them), or label the items here. A sheet filled in elsewhere comes in on the command line (evh label-import) and is promoted here.",
+    what: "Two ways here: the data came with answers (promote them), or label the items here. A sheet filled in elsewhere comes in on the command line (evh label import) and is promoted here.",
     why: "Gold is checked by people; silver is a model's answers, consistent rather than correct: enough to rank systems against each other, not a claim about truth. Who and why are recorded.",
     more: "Reference sets",
   },
@@ -156,7 +156,7 @@ window.HELP = {
   "systems.parent": {
     title: "Made from",
     hint: "The system this one was made from, and what it changes, in one sentence.",
-    what: "A system made from another says so: a clone is made from the system you cloned. What changed is not typed: it is what the two systems' latest runs differ in (the deployment, the settings, the data), read the way a run comparison reads it, and a change that moved more than one of them says so. A prediction may then leave out what it is compared with: it is its parent. Running evh lineage --dataset D tests each step against its parent and says what each change bought.",
+    what: "A system made from another says so: a clone is made from the system you cloned. What changed is not typed: it is what the two systems' latest runs differ in (the deployment, the settings, the data), read the way a run comparison reads it, and a change that moved more than one of them says so. A prediction may then leave out what it is compared with: it is its parent. Running evh system lineage --dataset D tests each step against its parent and says what each change bought.",
     wrong: "A change described as one thing that moved two cannot be put on either.",
     more: "A parent, and what changed from it (RFC-042 D)",
   },
@@ -177,7 +177,7 @@ window.HELP = {
   "goal.progression": {
     title: "The rounds, drawn",
     hint: "Each round side by side: every arm's score with its interval, and the baseline the round started from.",
-    what: "A point is an arm's mean in a round, a carried arm repeats its point, a retired arm is hollow in the round that retired it. The dashed line is the round's baseline. A triangle appears only where the round's evidence compares its leader with that baseline and finds a difference: it is the same verdict as `evh round-evidence`, never a new test. A round on another dataset stands apart, named, and one on a dataset for selection is headed as not evidence. Each limit the goal sets is a panel below, with the arms that break it crossed.",
+    what: "A point is an arm's mean in a round, a carried arm repeats its point, a retired arm is hollow in the round that retired it. The dashed line is the round's baseline. A triangle appears only where the round's evidence compares its leader with that baseline and finds a difference: it is the same verdict as `evh round evidence`, never a new test. A round on another dataset stands apart, named, and one on a dataset for selection is headed as not evidence. Each limit the goal sets is a panel below, with the arms that break it crossed.",
     why: "A round that promoted nothing is still a result, and the lines show whether the rounds moved the score at all.",
     more: "Rounds",
   },
@@ -212,7 +212,7 @@ window.HELP = {
   "eval.close": {
     title: "Close the round",
     hint: "What the round showed and what it decided, and the run that becomes the baseline if one does.",
-    what: "The conclusion is kept with the round, and shown wherever its goal is. A leader the goal's limits rule out is not promoted from here; promoting it anyway is a decision made on the command line (evh round-close --promote RUN --override-guard), recorded with why.",
+    what: "The conclusion is kept with the round, and shown wherever its goal is. A leader the goal's limits rule out is not promoted from here; promoting it anyway is a decision made on the command line (evh round close --promote RUN --override-guard), recorded with why.",
     more: "Rounds",
   },
   "eval.baseline": {

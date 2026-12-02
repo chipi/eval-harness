@@ -19,12 +19,12 @@ dynamic = ["version"]
 description = "Is the ranking real, or a lucky sample? Frozen datasets, run fingerprints, paired significance tests."
 readme = "README.md"
 license = "MIT"
-# 3.10: the official MCP SDK's floor (`evh mcp`, RFC-018).
+# 3.10: the official MCP SDK's floor (`evh mcp serve`, RFC-018).
 requires-python = ">=3.10"
 # Everything works from one install: the bundled adapter's hosted providers and the LLM judges
 # call models through openai (any OpenAI-compatible endpoint: OpenAI, OpenRouter, a LiteLLM
 # proxy) and anthropic. They were an extra, `[llm]`, that only one RUNBOOK section named; a
-# newcomer's first hosted arm failed on the import. `mcp` is the official SDK `evh mcp` serves on.
+# newcomer's first hosted arm failed on the import. `mcp` is the official SDK `evh mcp serve` serves on.
 dependencies = [
     "pyyaml>=6.0",
     "ruamel.yaml>=0.18",
@@ -60,7 +60,7 @@ package-dir = {"evaluation_harness" = "scripts", "evaluation_harness.importers" 
 "evaluation_harness.docs" = ["UPGRADING.md", "RUNBOOK.md", "INTEGRATION.md"]
 # The AGENTS.md and the example judge prompt `evh init` writes into every new project.
 "evaluation_harness.project_kit" = ["*.md", "*.txt"]
-# The agent skills `evh skills-install` copies into a project.
+# The agent skills `evh skills` copies into a project.
 "evaluation_harness.skills" = ["*/SKILL.md"]
 # The GUIDE's kit: `evh init --tutorial` copies it into a new project.
 "evaluation_harness.tutorial" = ["*.md", "*.txt", "*.csv", "tickets/*.txt", "gold/*.txt", "systems/*.yaml", "goals/*.yaml", "fields/*.yaml", "scorers/*.yaml", "production/*.jsonl", "production/*.yaml"]

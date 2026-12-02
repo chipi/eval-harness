@@ -70,7 +70,7 @@ try:
         encoding="utf-8",
     )
     _runstore.migrate_in(proj)
-    r = evh("dataset-create", "--dataset-id", "s_v1", "--source-dir", "data/sources/s_v1")
+    r = evh("dataset", "create", "--dataset-id", "s_v1", "--source-dir", "data/sources/s_v1")
     d = ds("s_v1") if r.returncode == 0 else {}
     by = {it["item_id"]: it for it in d.get("items") or []}
     check(
@@ -88,8 +88,8 @@ try:
         and "source_row" not in by.get("c", {}),
         json.dumps(list(by.values()))[:400],
     )
-    r = evh("dataset-materialize", "--dataset-id", "s_v1")
-    r = r if r.returncode else evh("dataset-profile", "--dataset-id", "s_v1")
+    r = evh("dataset", "materialize", "--dataset-id", "s_v1")
+    r = r if r.returncode else evh("dataset", "profile", "--dataset-id", "s_v1")
     prof = _runstore.read_json(proj, "profiles/s_v1.json") if r.returncode == 0 else {}
     links = {row["item_id"]: row.get("source_url") for row in prof.get("rows") or []}
     check(
@@ -99,7 +99,7 @@ try:
         and prof.get("source") == d["source"],
         (r.stdout + r.stderr)[-300:] + json.dumps(links),
     )
-    r = evh("validate")
+    r = evh("check")
     v22 = [ln for ln in r.stdout.splitlines() if "V22" in ln]
     check(
         "validate V22 passes the block",
@@ -109,7 +109,7 @@ try:
     bad = dict(d)
     bad["source"] = {**d["source"], "hf_repo": "org/d", "item_url": "https://example.org/d"}
     _runstore.write_text(proj, "datasets/s_v1.json", json.dumps(bad, indent=1))
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V22 refuses a key outside the block, and rows with no {row} to fill",
         r.returncode != 0 and "source.hf_repo is not a key" in r.stdout and "no {row}" in r.stdout,

@@ -65,11 +65,11 @@ def write_goal(gid: str, primary: str, dataset: str) -> None:
 def leaders(goal: str, dataset: str, out: Path) -> dict:
     """The arm each reader names the leader of `goal` on `dataset`, by reader."""
     got: dict = {}
-    g = result(evh("goal-leaderboard", goal, "--json"))
+    g = result(evh("goal", "leaderboard", goal, "--json"))
     grp: dict = next((x for d in g.get("datasets", []) for x in d["groups"] if d["dataset"] == dataset), {})
     got["goal-leaderboard"] = str(grp.get("leader", "")).rpartition("/")[2]
     got["goal-leaderboard direction"] = grp.get("direction")
-    lb = result(evh("leaderboard", dataset, "--goal", goal, "--json"))
+    lb = result(evh("dataset", "leaderboard", dataset, "--goal", goal, "--json"))
     first = (lb.get("values", {}).get("groups") or [{}])[0]
     got["leaderboard table"] = (first.get("arms") or [{}])[0].get("system_id")
     got["leaderboard goal block"] = str((first.get("decision") or {}).get("leader", "")).rpartition("/")[2]
@@ -100,21 +100,23 @@ try:
             f"system_id: {name}_v1\nadapter: wer_adapter.py\nparams:\n  v: {v}\n",
         )
     for ds in ("tickets_v1", "tickets_b_v1"):
-        r = evh("dataset-create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset-materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
         for name, _v in ARMS:
             r = (
                 r
                 if r.returncode
-                else evh("run", "--system", f"{name}_v1", "--dataset", ds, "--run-id", f"{name}_{ds}")
+                else evh(
+                    "run", "create", "--system", f"{name}_v1", "--dataset", ds, "--run-id", f"{name}_{ds}"
+                )
             )
         check(f"setup: three arms on {ds}", r.returncode == 0, r.stderr[-300:])
     write_goal("g_open", "{measure: wer}", "tickets_v1")
     write_goal("g_higher", "{measure: wer, direction: higher}", "tickets_b_v1")
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
     check("setup: the catalog builds", r.returncode == 0, r.stderr[-300:])
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: the goal that leaves `direction` out fails, naming direction; the one that says it does not",
         r.returncode == 6

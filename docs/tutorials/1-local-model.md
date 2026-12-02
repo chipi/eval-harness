@@ -43,10 +43,10 @@ data/sources/briefs_gold/b02_bakery.txt  A bakery on Mill Street won the regiona
 
 <!-- guide-check: skip -->
 ```bash
-evh dataset-create --dataset-id briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
-evh dataset-materialize --dataset-id briefs_v1
-evh label-import --sheet data/sources/briefs_gold --dataset-id briefs_v1 --set my_gold --by me
-evh reference-promote --dataset-id briefs_v1 --labels my_gold --tier gold \
+evh dataset create --dataset-id briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
+evh dataset materialize --dataset-id briefs_v1
+evh label import --sheet data/sources/briefs_gold --dataset-id briefs_v1 --set my_gold --by me
+evh reference promote --dataset-id briefs_v1 --labels my_gold --tier gold \
     --reason "My own summaries are what the arms are judged by." --by me
 ```
 
@@ -137,7 +137,7 @@ makes some. `PRIMARY_METRIC` is the metric that decides; `METRIC_DESCRIPTIONS` s
 catalog's metrics page. The harness times every call (`latency_ms`); `warmup(params)`, optional,
 runs once before the first item so a model's loading time is not counted as the first call's.
 The two `transformers.logging` lines keep the library's progress bar and warnings (flan-t5's
-"The tied weights mapping ... will NOT tie them") out of what `evh run` prints; they are
+"The tied weights mapping ... will NOT tie them") out of what `evh run create` prints; they are
 your system's output, not the harness's. The first download from the Hugging Face Hub draws
 bars of its own: `HF_HUB_DISABLE_PROGRESS_BARS=1` in `.env` turns those off. (Checked with
 transformers 5.20.2 and huggingface_hub 2.3.0.)
@@ -183,10 +183,10 @@ with its answer. Every field and its allowed values (`output_contract`, `dataset
 <!-- guide-check: skip -->
 ```bash
 git add -A && git commit -qm "briefs_v1: dataset, gold, adapter, systems"
-evh run --system briefs_lead1_v1 --dataset briefs_v1 --goal brief_summary
-evh run --system briefs_t5_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3
-evh run --system briefs_flan_t5_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3
-evh leaderboard briefs_v1
+evh run create --system briefs_lead1_v1 --dataset briefs_v1 --goal brief_summary
+evh run create --system briefs_t5_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3
+evh run create --system briefs_flan_t5_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3
+evh dataset leaderboard briefs_v1
 ```
 
 Without sampling (`do_sample=False`) a local model on one machine usually gives the same output
@@ -202,14 +202,14 @@ You named the question before you looked: does the model beat the baseline?
 
 <!-- guide-check: skip -->
 ```bash
-evh pair-test briefs_v1 --a briefs_flan_t5_small_v1 --b briefs_lead1_v1
-evh family-test briefs_v1 --a briefs_flan_t5_small_v1 --against briefs_
-evh run-promote --run <run_id> --reason "<what the tests showed, and what it costs>"
+evh stats pair briefs_v1 --a briefs_flan_t5_small_v1 --b briefs_lead1_v1
+evh stats family briefs_v1 --a briefs_flan_t5_small_v1 --against briefs_
+evh run promote --run <run_id> --reason "<what the tests showed, and what it costs>"
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
 ```
 
-`pair-test` is for the one pair you named in advance; once you are choosing the best of several,
-`family-test` corrects for every comparison you could have made. An arm run with `--repeat 3` has
+`stats-pair` is for the one pair you named in advance; once you are choosing the best of several,
+`stats-family` corrects for every comparison you could have made. An arm run with `--repeat 3` has
 three runs: promote any one of them (`_r1` will do). The baseline records that run's scores and,
 under `repeats`, all three and their mean, which is what the catalog, the inspector and the tests
 read; `run-promote` prints the two side by side. The leading sentence of a news
@@ -219,12 +219,12 @@ A system made from another can say so, so that a comparison with it needs no sec
 
 <!-- guide-check: skip -->
 ```bash
-evh system-set briefs_flan_t5_small_v1 --set parent.system=briefs_lead1_v1 --set parent.change="a model instead of the first sentence"
-evh pair-test briefs_v1 --a briefs_flan_t5_small_v1
-evh lineage --dataset briefs_v1
+evh system set briefs_flan_t5_small_v1 --set parent.system=briefs_lead1_v1 --set parent.change="a model instead of the first sentence"
+evh stats pair briefs_v1 --a briefs_flan_t5_small_v1
+evh system lineage --dataset briefs_v1
 ```
 
-`pair-test` with no `--b` tests the system against its parent and says so; `system-show` and the arm page say what
+`stats-pair` with no `--b` tests the system against its parent and says so; `system-show` and the arm page say what
 changed from it (the parts `run-compare` names between their latest runs, never typed), and `lineage` prints each
 step's paired difference from its parent, so a chain of changes shows what each bought.
 

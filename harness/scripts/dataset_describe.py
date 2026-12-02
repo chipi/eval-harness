@@ -1,15 +1,15 @@
 """Change what describes a dataset, never its items: its licence, description, use or card (PLAN_0.8.0 E2, E3, E4;
 RFC-042 A).
 
-    evh dataset-describe --dataset-id D --licence CC-BY-SA-4.0
-    evh dataset-describe --dataset-id D --use selection       # for choosing, never evidence (evidence: take it off)
-    evh dataset-describe --dataset-id D --description "200 news articles, four topics, stratified"
-    evh dataset-describe --dataset-id D --licence none        # take the licence off
-    evh dataset-describe --card-template > card.yaml          # the card's questions, to fill
-    evh dataset-describe --dataset-id D --card card.yaml      # the filled card (it replaces the one there)
+    evh dataset set --dataset-id D --licence CC-BY-SA-4.0
+    evh dataset set --dataset-id D --use selection       # for choosing, never evidence (evidence: take it off)
+    evh dataset set --dataset-id D --description "200 news articles, four topics, stratified"
+    evh dataset set --dataset-id D --licence none        # take the licence off
+    evh dataset set --card-template > card.yaml          # the card's questions, to fill
+    evh dataset set --dataset-id D --card card.yaml      # the filled card (it replaces the one there)
 
 The items, their hashes, the id and the version stay: a dataset described differently is the same dataset, so no
-run measured on it changes and no version is spent (E3). `evh licences` lists the ids; `unknown` when the source
+run measured on it changes and no version is spent (E3). `evh dataset licences` lists the ids; `unknown` when the source
 states none, `LicenseRef-<name>` for a licence of its own. The card answers the datasheet questions under Croissant
 RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); an empty answer is left out.
 """
@@ -56,7 +56,7 @@ def body(**inputs: Any) -> int:
     card = _read_card(args.card) if args.card is not None else None
     f = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
     if not _store.is_file(f):
-        die(f"no dataset {args.dataset_id!r} (evh dataset-list lists them)", "not-found")
+        die(f"no dataset {args.dataset_id!r} (evh dataset list lists them)", "not-found")
     doc = read_json(f)
     said = []
     if args.licence is not None:

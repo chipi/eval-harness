@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Descriptive per-item metrics added to a frozen run (RFC-042 part E): `evh metrics-add`, `--where metric.NAME:...`.
+"""Descriptive per-item metrics added to a frozen run (RFC-042 part E): `evh run add-metrics`, `--where metric.NAME:...`.
 
   EVAL_STORE=files python tests/test_metrics_add.py        (and EVAL_STORE=sqlite)
 
@@ -13,7 +13,7 @@ learned arms on ten items, and a per-item 0/1 `collision` the scorer never wrote
 - the run's declared results do not move: run.json (its fingerprint), the score's metrics.json and rows are byte-equal
   before and after, and a goal's leaderboard says what it said: an added metric decides nothing;
 - it is a descriptive metric: `_runs.direction` says neutral (through that function), the arm page, the comparison's
-  metric list and `comparison-show --metric` show it, each marked "added";
+  metric list and `evh comparison show --metric` show it, each marked "added";
 - refused, each with its kind and nothing written: a name the run already scores or has added (`would-overwrite`), an item
   the run does not have (`not-found`), a run on a dataset whose text is hidden (`not-public`), a value that is not a
   number (`invalid-file`), no reason (`bad-argument`), a run that is not there (`not-found`);
@@ -129,7 +129,7 @@ try:
     # -- today's defects: the two ways onto an existing run, neither of which adds a metric --------------------------------
     @part
     def today_neither_rescore_nor_a_second_import_adds_a_metric():
-        r = evh("rescore", "--dataset-id", DS, "--match", M2)
+        r = evh("run", "rescore", "--dataset-id", DS, "--match", M2)
         check(
             "today: rescore cannot add a metric to an imported run: it needs the harness's adapter (not-found)",
             r.returncode != 0 and "ERROR (not-found)" in said(r) and "adapter not found" in said(r),
@@ -140,12 +140,12 @@ try:
             proj, "second", SUCCESS[M2], "success", {i: {"collision": COLLISION[M2][i]} for i in ITEMS}
         )
         r = evh(
-            "run-import", "--dataset-id", DS, "--system-id", M2, "--scores", f, "--primary-metric", "success",
+            "run", "import", "--dataset-id", DS, "--system-id", M2, "--scores", f, "--primary-metric", "success",
             "--build-ref", "c1", "--source", "robotics/m2", "--scorer-id", "walls_scorer", "--scorer-file",
             proj / _walls.SCORER, "--run-id", second,
         )  # fmt: skip
         _walls.commit(proj, "a second import of m2")
-        v = evh("validate")
+        v = evh("check")
         check(
             "today: a second import-run of the system (with the new column) fails V8 once it is committed: two runs claim one arm",
             r.returncode == 0 and v.returncode != 0 and re.search(r"FAIL\s+V8", v.stdout) is not None,
@@ -153,18 +153,26 @@ try:
         )
         _runstore.rmtree(proj, f"runs/{second}")
         _walls.commit(proj, "the second import withdrawn")
-        check(
-            "setup: the second import is gone and validate passes again", evh("validate").returncode == 0, ""
-        )
+        check("setup: the second import is gone and validate passes again", evh("check").returncode == 0, "")
 
     # -- the command --------------------------------------------------------------------------------------------------------
     @part
     def metrics_add_writes_a_file_of_its_own_and_moves_nothing():
         before = snapshot(RUN[M2])
-        board = evh("goal-leaderboard", "walls", "--json").stdout
+        board = evh("goal", "leaderboard", "walls", "--json").stdout
         f = _walls.scores_file(proj, "collision_m2", COLLISION[M2], "collision")
         r = evh(
-            "run-add-metrics", "--run", RUN[M2], "--scores", f, "--why", WHY, "--by", "person:ana", "--json"
+            "run",
+            "add-metrics",
+            "--run",
+            RUN[M2],
+            "--scores",
+            f,
+            "--why",
+            WHY,
+            "--by",
+            "person:ana",
+            "--json",
         )
         check("metrics-add --run --scores --why exits 0", r.returncode == 0, said(r)[-400:])
         doc = added(RUN[M2])
@@ -194,7 +202,7 @@ try:
         )
         check(
             "an added metric decides no goal: goal-leaderboard says what it said",
-            evh("goal-leaderboard", "walls", "--json").stdout == board,
+            evh("goal", "leaderboard", "walls", "--json").stdout == board,
             "",
         )
         env_ = result(r)["values"]
@@ -207,7 +215,7 @@ try:
     @part
     def a_second_arm_is_added_with_the_actor_from_the_environment():
         f = _walls.scores_file(proj, "collision_m2b", COLLISION[M2B], "collision")
-        r = evh("run-add-metrics", "--run", RUN[M2B], "--scores", f, "--why", WHY)
+        r = evh("run", "add-metrics", "--run", RUN[M2B], "--scores", f, "--why", WHY)
         (one,) = added(RUN[M2B])["additions"]
         check(
             "metrics-add with no --by records EVH_ACTOR's name",
@@ -226,7 +234,7 @@ try:
             "    direction: higher\n  axes:\n    collision: {direction: lower, limit: 0.25}\n  tie_break: [collision]\n"
             f"datasets:\n  - {{dataset_id: {DS}, role: primary}}\n",
         )
-        r = evh("goal-leaderboard", "walls_limit", "--json")
+        r = evh("goal", "leaderboard", "walls_limit", "--json")
         text = said(r)
         check(
             "a goal's limit on an added metric rules no arm out: no 'collision ... > limit' reason",
@@ -239,7 +247,7 @@ try:
             [ln for ln in text.splitlines() if "collision" in ln][:5],
         )
         p = evh(
-            "run-promote", "--run", RUN[M2], "--goal", "walls_limit", "--reason",
+            "run", "promote", "--run", RUN[M2], "--goal", "walls_limit", "--reason",
             "m2 is the baseline of walls_limit for this fixture.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         check(
@@ -263,7 +271,7 @@ try:
             says == {"collision": "neutral", "success": "higher"},
             says,
         )
-        r = evh("arm-show", "runs", DS, M2, "--json")
+        r = evh("arm", "show", "runs", DS, M2, "--json")
         shown = {m["metric"]: m for m in result(r)["metrics"]}
         check(
             "arm-show lists collision with its mean, marked added, and success unmarked",
@@ -272,10 +280,10 @@ try:
             and not shown["success"].get("added"),
             {k: shown.get(k) for k in ("collision", "success")},
         )
-        text = evh("arm-show", "runs", DS, M2)
+        text = evh("arm", "show", "runs", DS, M2)
         line = next((ln for ln in text.stdout.splitlines() if "collision" in ln), "")
         check("the arm page's text marks the metric added", "added" in line, line)
-        c = evh("comparison-show", "--runs", f"{arm(M2)},{arm(M2B)}", "--metric", "collision", "--json")
+        c = evh("comparison", "show", "--runs", f"{arm(M2)},{arm(M2B)}", "--metric", "collision", "--json")
         got = result(c)
         listed = {m["name"]: m for m in got["metrics"]}
         check(
@@ -286,14 +294,14 @@ try:
             and not listed["success"].get("added"),
             {k: v for k, v in got.items() if k in ("metric", "neutral")},
         )
-        plain = evh("comparison-show", "--runs", f"{arm(M2)},{arm(M2B)}", "--metric", "collision")
+        plain = evh("comparison", "show", "--runs", f"{arm(M2)},{arm(M2B)}", "--metric", "collision")
         check("comparison-show's text names the metric as added", "added" in plain.stdout, plain.stdout[:400])
 
     # -- --where metric.NAME ---------------------------------------------------------------------------------------------
     @part
     def where_metric_filters_items_by_either_arms_value():
         runs = f"{arm(M2)},{arm(M2B)}"
-        r = evh("comparison-items", "--runs", runs, "--where", "metric.collision:1", "--json")
+        r = evh("comparison", "items", "--runs", runs, "--where", "metric.collision:1", "--json")
         got = ids(r) if r.returncode == 0 else said(r)[-300:]
         want = sorted(i for i in ITEMS if COLLISION[M2][i] or COLLISION[M2B][i])
         check(
@@ -302,7 +310,8 @@ try:
             (got, want),
         )
         both = evh(
-            "comparison-items",
+            "comparison",
+            "items",
             "--runs",
             runs,
             "--where",
@@ -318,14 +327,14 @@ try:
             if (COLLISION[M2][i] or COLLISION[M2B][i]) and (SUCCESS[M2][i] == 0 or SUCCESS[M2B][i] == 0)
         )
         check("two metric filters are both held (an item needs every one)", got == want, (got, want))
-        rng = evh("comparison-items", "--runs", runs, "--where", "metric.collision:1..", "--json")
+        rng = evh("comparison", "items", "--runs", runs, "--where", "metric.collision:1..", "--json")
         got = ids(rng) if rng.returncode == 0 else said(rng)[-300:]
         check(
             "metric.NAME:LO.. is a range with no upper end",
             got == sorted(i for i in ITEMS if COLLISION[M2][i] or COLLISION[M2B][i]),
             got,
         )
-        sheet = evh("sheet-show", DS, "--runs", runs, "--where", "metric.collision:1", "--json")
+        sheet = evh("sheet", "show", DS, "--runs", runs, "--where", "metric.collision:1", "--json")
         rows = (
             next((b["rows"] for b in result(sheet)["blocks"] if "rows" in b), [])
             if sheet.returncode == 0
@@ -338,7 +347,8 @@ try:
             said(sheet)[-300:] if sheet.returncode else [r_["item_id"] for r_ in rows],
         )
         cmp_ = evh(
-            "comparison-show",
+            "comparison",
+            "show",
             "--runs",
             runs,
             "--metric",
@@ -355,13 +365,13 @@ try:
             == sorted(i for i in ITEMS if COLLISION[M2][i] or COLLISION[M2B][i]),
             said(cmp_)[-300:] if cmp_.returncode else (got.get("where"), got.get("items")),
         )
-        none = evh("comparison-items", "--runs", runs, "--where", "metric.nothing_like_it:1")
+        none = evh("comparison", "items", "--runs", runs, "--where", "metric.nothing_like_it:1")
         check(
             "a metric no arm shown records is refused (not-found), naming what they do",
             none.returncode != 0 and "ERROR (not-found)" in said(none) and "collision" in said(none),
             said(none)[-300:],
         )
-        bad = evh("comparison-items", "--runs", runs, "--where", "metric.collision:lots")
+        bad = evh("comparison", "items", "--runs", runs, "--where", "metric.collision:lots")
         check(
             "a value that is not a number is a bad argument",
             bad.returncode != 0 and "ERROR (bad-argument)" in said(bad),
@@ -378,7 +388,7 @@ try:
                 if _runstore.is_file(proj, f"runs/{run_id}/metrics-added.json")
                 else None
             )
-            r = evh("run-add-metrics", "--run", run_id, *args)
+            r = evh("run", "add-metrics", "--run", run_id, *args)
             file_after = (
                 _runstore.read_text(proj, f"runs/{run_id}/metrics-added.json")
                 if _runstore.is_file(proj, f"runs/{run_id}/metrics-added.json")
@@ -461,7 +471,8 @@ try:
             expect="a:b",
         )
         subset = evh(
-            "run-add-metrics",
+            "run",
+            "add-metrics",
             "--run",
             RUN[RULES],
             "--scores",
@@ -479,13 +490,13 @@ try:
     # -- validate ----------------------------------------------------------------------------------------------------------
     @part
     def validate_reads_the_file():
-        ok = evh("validate")
+        ok = evh("check")
         check("validate passes with the files there", ok.returncode == 0, said(ok)[-400:])
         good = _runstore.read_text(proj, f"runs/{RUN[M2]}/metrics-added.json")
         doc = json.loads(good)
         doc["values"]["w99"] = {"collision": 1}
         _runstore.write_text(proj, f"runs/{RUN[M2]}/metrics-added.json", json.dumps(doc, indent=2) + "\n")
-        bad = evh("validate")
+        bad = evh("check")
         check(
             "validate fails a metrics-added.json that holds an item the run does not have, naming the run and the item",
             bad.returncode != 0 and RUN[M2] in bad.stdout and "w99" in bad.stdout,

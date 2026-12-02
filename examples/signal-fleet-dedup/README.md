@@ -13,11 +13,11 @@ that they still answer as they did at a pinned commit. There is no model and no 
 
 ```bash
 python examples/signal-fleet-dedup/fetch.py
-TRIAGE_FLEET_SRC=/path/to/signal-fleet evh run --system dedup_guard_v1 --dataset fleet_dedup_v1
-evh leaderboard fleet_dedup_v1
+TRIAGE_FLEET_SRC=/path/to/signal-fleet evh run create --system dedup_guard_v1 --dataset fleet_dedup_v1
+evh dataset leaderboard fleet_dedup_v1
 ```
 
-The reference set, `silver/fleet_dedup_v1`, is the fleet's own output at `f07efa9`: that run's outputs as a model's labels (`evh label-from-run`), promoted to silver (`evh reference-promote`).
+The reference set, `silver/fleet_dedup_v1`, is the fleet's own output at `f07efa9`: that run's outputs as a model's labels (`evh label from-run`), promoted to silver (`evh reference promote`).
 `key_match` below 1 on a later commit means its normalized keys merge or split signals differently: read the
 changed items before deciding whether the change is a fix or a regression. When the fleet's de-duplication
 changes on purpose, make a new reference from the new commit's run.

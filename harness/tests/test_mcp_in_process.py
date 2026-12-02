@@ -3,7 +3,7 @@
 
     python tests/test_mcp_in_process.py
 
-The SDK's stdio client starts `evh mcp`; a sitecustomize on the server's PYTHONPATH writes a line for every interpreter that
+The SDK's stdio client starts `evh mcp serve`; a sitecustomize on the server's PYTHONPATH writes a line for every interpreter that
 starts under it, the server's and any child's. After calls of reads of every kind (an operation that answers in words, one
 that answers in blocks, one that refuses, the registry's listings) the log holds the server's line alone, the answers are
 the operations' structured results, and the tool names are the operations' (`goal-list`, not `goals`).
@@ -67,7 +67,7 @@ CALLS: tuple[tuple[str, dict], ...] = (
 async def session():
     params = StdioServerParameters(
         command=sys.executable,
-        args=[str(HERE / "cli.py"), "mcp-serve", "--concurrent", "2"],
+        args=[str(HERE / "cli.py"), "mcp", "serve", "--concurrent", "2"],
         cwd=str(tmp),
         env=env,
     )

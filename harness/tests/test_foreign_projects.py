@@ -109,28 +109,35 @@ def table_row(html: str, key: str) -> list[str]:
 
 def common_reads(p: Project, datasets: list[str], compare: tuple[str, str] | None) -> None:
     """Every read command, on every project."""
-    p.read("run-list", "run-list")
-    p.read("runs-list --json", "run-list", "--json")
-    listed = p.json_of(p.read("metric-list --json", "metric-list", "--json"))
+    p.read("run-list", "run", "list")
+    p.read("runs-list --json", "run", "list", "--json")
+    listed = p.json_of(p.read("metric-list --json", "metric", "list", "--json"))
     for m in [x["metric"] for x in listed.get("metrics", [])]:
-        p.read(f"metric-show {m}", "metric-show", m)
+        p.read(f"metric-show {m}", "metric", "show", m)
     for ds in datasets:
-        p.read(f"leaderboard {ds}", "leaderboard", ds, refusal_ok=True)
-        p.read(f"cost-report --dataset-id {ds}", "run-cost", "--dataset-id", ds)
-    p.read("run-cost", "run-cost")
-    p.read("goal-list", "goal-list")
-    p.read("arm-list", "arm-list")
-    p.read("arm-list --systems 1", "arm-list", "--systems", "1")
-    p.read("view-overview", "view-overview")
-    p.read("check-env", "check-env", refusal_ok=True)
+        p.read(f"leaderboard {ds}", "dataset", "leaderboard", ds, refusal_ok=True)
+        p.read(f"cost-report --dataset-id {ds}", "run", "cost", "--dataset-id", ds)
+    p.read("run-cost", "run", "cost")
+    p.read("goal-list", "goal", "list")
+    p.read("arm-list", "arm", "list")
+    p.read("arm-list --systems 1", "arm", "list", "--systems", "1")
+    p.read("view-overview", "view", "overview")
+    p.read("check-env", "check", "--env", refusal_ok=True)
     if compare:
         p.read(
-            "run-compare", "run-compare", "--baseline", compare[0], "--candidate", compare[1], refusal_ok=True
+            "run-compare",
+            "run",
+            "compare",
+            "--baseline",
+            compare[0],
+            "--candidate",
+            compare[1],
+            refusal_ok=True,
         )
 
 
 def validate(p: Project, goals: list[str]) -> list[str]:
-    r = p.evh("validate")
+    r = p.evh("check")
     lines = r.stdout.splitlines()
     fails = [ln for ln in lines if ln.startswith("  FAIL")]
     warns = [ln for ln in lines if re.match(r"\s+(WARN|warn)", ln)]
@@ -168,7 +175,7 @@ def migrate_check(p: Project) -> None:
 
 def catalog(p: Project) -> Path:
     out = p.proj / "catalog-out"
-    r = p.evh("catalog", "--out", out)
+    r = p.evh("catalog", "build", "--out", out)
     check(
         f"now: {p.name}: catalog --out: no traceback, exit 0",
         TRACEBACK not in r.stdout + r.stderr and r.returncode == 0,
@@ -196,7 +203,8 @@ def imported() -> None:
         sa, sb = (re.sub(r"_2026\d{4}T\d{6}Z$", "", x) for x in (a, b))
         p.read(
             f"pair-test {ds}",
-            "stats-pair",
+            "stats",
+            "pair",
             ds,
             "--a",
             sa,
@@ -217,7 +225,7 @@ def imported() -> None:
         first = min(runs[ds], key=lambda rid: _mean_wer(p, rid))
         second = max(runs[ds], key=lambda rid: _mean_wer(p, rid))
         sa, sb = (re.sub(r"_2026\d{4}T\d{6}Z$", "", x) for x in (first, second))
-        v = p.json_of(p.evh("stats-pair", ds, "--a", sa, "--b", sb, "--metric", "wer", "--json")).get(
+        v = p.json_of(p.evh("stats", "pair", ds, "--a", sa, "--b", sb, "--metric", "wer", "--json")).get(
             "values", {}
         )
         check(
@@ -225,14 +233,14 @@ def imported() -> None:
             v.get("direction") == "lower",
             {k: v.get(k) for k in ("direction", "delta")},
         )
-        shown = p.json_of(p.evh("metric-show", "wer", "--dataset", ds, "--json"))
+        shown = p.json_of(p.evh("metric", "show", "wer", "--dataset", ds, "--json"))
         arms = [x["mean"] for d in shown.get("datasets", []) for x in d["arms"]]
         check(
             f"RFC-041 F1: metric-show wer on {ds}: lower, best first",
             str(shown.get("better", "")).startswith("lower") and arms == sorted(arms) and len(arms) > 1,
             (shown.get("better"), arms[:3]),
         )
-        cmp_ = p.json_of(p.evh("run-compare", "--baseline", first, "--candidate", second, "--json"))
+        cmp_ = p.json_of(p.evh("run", "compare", "--baseline", first, "--candidate", second, "--json"))
         verdict = next(
             (
                 x["verdict"]
@@ -247,7 +255,7 @@ def imported() -> None:
             verdict == "worse",
             verdict,
         )
-    listed = p.json_of(p.evh("metric-list", "--json"))
+    listed = p.json_of(p.evh("metric", "list", "--json"))
     check(
         "RFC-041 F1: metric-list: wer is lower",
         next((m["better"] for m in listed.get("metrics", []) if m["metric"] == "wer"), "") == "lower",
@@ -279,7 +287,7 @@ def imported() -> None:
 
     # `dirty: null` on every run an import wrote: marked as unknown, never read as clean
     print("   RFC-041 F3 (unknown, none and zero)")
-    r = p.json_of(p.evh("run-list", "--json"))
+    r = p.json_of(p.evh("run", "list", "--json"))
     rows = r.get("runs", [])
     check(
         "RFC-041 F3: an import's run records dirty null, and runs-list --json says null (not false)",
@@ -318,7 +326,8 @@ def fleet() -> None:
     common_reads(p, [ds], (f["set"][0], f["no_goal"]))
     p.read(
         "stats-pair",
-        "stats-pair",
+        "stats",
+        "pair",
         ds,
         "--a",
         x,
@@ -329,24 +338,24 @@ def fleet() -> None:
         "--json",
         refusal_ok=True,
     )
-    p.read("leaderboard --goal", "leaderboard", ds, "--goal", "triage_a")
-    p.read("goal-status", "goal-status", "triage_a")
-    p.read("round-evidence", "round-evidence", "triage_a", f["round"], refusal_ok=True)
-    p.read("baselines", "baselines")
+    p.read("leaderboard --goal", "dataset", "leaderboard", ds, "--goal", "triage_a")
+    p.read("goal-status", "goal", "status", "triage_a")
+    p.read("round-evidence", "round", "evidence", "triage_a", f["round"], refusal_ok=True)
+    p.read("baselines", "baseline", "list")
     out = catalog(p)
     no_nan(p)
 
     print("   RFC-041 F2 (arm membership)")
     mine = sorted([*f["set"], f["joined"]])
     v = p.json_of(
-        p.evh("stats-pair", ds, "--a", x, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
+        p.evh("stats", "pair", ds, "--a", x, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
     ).get("values", {})
     check(
         f"RFC-041 F2: pair-test: {x} is its 3 runs (two of the set, and the repeat joined to it)",
         sorted(v.get("run_ids_a", [])) == mine,
         v.get("run_ids_a"),
     )
-    board = p.json_of(p.evh("leaderboard", ds, "--goal", "triage_a", "--json"))
+    board = p.json_of(p.evh("dataset", "leaderboard", ds, "--goal", "triage_a", "--json"))
     rows = {
         r["system_id"]: r.get("n_runs")
         for b in board.get("blocks", [])
@@ -358,7 +367,7 @@ def fleet() -> None:
         rows.get(x) == 3 and f"{x} · repeats" not in rows,
         rows,
     )
-    listed = p.json_of(p.evh("run-list", "--json")).get("runs", [])
+    listed = p.json_of(p.evh("run", "list", "--json")).get("runs", [])
     of_x = sorted(r["run_id"] for r in listed if r["system_id"] == x)
     check(f"RFC-041 F2: runs-list: {x}'s 3 runs, the joined repeat among them", of_x == mine, of_x)
     arm = out / "a" / f"runs-{ds}-{x}.html"
@@ -371,7 +380,7 @@ def fleet() -> None:
 
     print("   RFC-041 F2: a repeat made on a changed setting stays apart")
     v = p.json_of(
-        p.evh("stats-pair", ds, "--a", y, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
+        p.evh("stats", "pair", ds, "--a", y, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
     ).get("values", {})
     check(
         f"RFC-041 F2: pair-test: {y} is its first run only; the changed-setting repeat is not in it",
@@ -413,11 +422,12 @@ def bakeoff() -> None:
     validate(p, f["goals"])
     migrate_check(p)
     common_reads(p, f["datasets"], (f["runs"][0], f["runs"][1]))
-    p.read("goal-status", "goal-status", "bakeoff_small")
+    p.read("goal-status", "goal", "status", "bakeoff_small")
     for cap in (None, "0", "1"):
         p.read(
-            f"run --dry-run, EVAL_MAX_COST_USD={cap}",
+            f"run create --dry-run, EVAL_MAX_COST_USD={cap}",
             "run",
+            "create",
             "--system",
             "local_gamma",
             "--dataset",
@@ -451,7 +461,9 @@ def bakeoff() -> None:
     )
     shown = {}
     for cap in (None, "0", "1"):
-        r = p.evh("run", "--system", "local_gamma", "--dataset", f["datasets"][1], "--dry-run", cap=cap)
+        r = p.evh(
+            "run", "create", "--system", "local_gamma", "--dataset", f["datasets"][1], "--dry-run", cap=cap
+        )
         shown[cap] = next(
             (ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip().startswith("cap ")), ""
         )
@@ -465,7 +477,7 @@ def bakeoff() -> None:
         "NONE" in shown[None] and "$1.00" in shown["1"],
         shown,
     )
-    r = p.evh("check-env", cap="0")
+    r = p.evh("check", "--env", cap="0")
     line = next((ln for ln in r.stdout.splitlines() if "EVAL_MAX_COST_USD" in ln), "")
     check(
         "RFC-041 F3: env-check with a cap of 0 shows $0.00 that spends nothing",

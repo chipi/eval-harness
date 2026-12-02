@@ -1,9 +1,9 @@
 """Split a dataset into validation and test (RFC-019): two ordinary datasets, each a version of it.
 
-    evh dataset-split --dataset-id triage_v1 --test 0.3 --seed 7
-    evh dataset-split --dataset-id triage_v1 --test 0.3 --seed 7 --key fingerprint
-    evh dataset-split --dataset-id triage_v1 --test 0.3 --split-by time --key decision_date
-    evh dataset-split --dataset-id triage_v1 --split-by time --key decision_date --at 2026-11-07T00:00:00Z --seal
+    evh dataset split --dataset-id triage_v1 --test 0.3 --seed 7
+    evh dataset split --dataset-id triage_v1 --test 0.3 --seed 7 --key fingerprint
+    evh dataset split --dataset-id triage_v1 --test 0.3 --split-by time --key decision_date
+    evh dataset split --dataset-id triage_v1 --split-by time --key decision_date --at 2026-11-07T00:00:00Z --seal
 
 Writes <D>_validation and <D>_test. They point at the parent's own source files (nothing is copied),
 record the parent as `derived_from` (with the items each leaves out) and the rule as `split`, and a
@@ -15,7 +15,7 @@ land on one side. Items keep their side in every later version, and new items fa
 approximate: each item's hash picks its side on its own, nothing counts them (--test 0.4 on 20 items can give 10 and 10).
 --split-by time: the newest share by --key (a date or time field) is test, or with --at every item at or after
 that time. --seal holds the test side out (_seal): nothing runs, is scored or labelled on it until
-`evh dataset-unseal` names a candidate system whose hypothesis is committed.
+`evh heldout unseal` names a candidate system whose hypothesis is committed.
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ def body(**inputs: Any) -> int:
         print(
             f"data/datasets/{out_id}.json  ({n} item(s))"
             + (
-                "  SEALED: no run, score or label until evh dataset-unseal"
+                "  SEALED: no run, score or label until evh heldout unseal"
                 if args.seal and out_id.endswith("_test")
                 else ""
             )
@@ -207,7 +207,7 @@ def _promote_on_side(args: Any, side_id: str, carry: list[tuple[str, str, str, s
     for tier, name, set_ds, set_name in carry:
         side_name = name.replace(args.dataset_id, side_id) if args.dataset_id in name else f"{name}_{side_id}"
         cmd = (
-            f'evh reference-promote --dataset-id {side_id} --labels {set_ds}/{set_name} --tier {tier} --reason "…"'
+            f'evh reference promote --dataset-id {side_id} --labels {set_ds}/{set_name} --tier {tier} --reason "…"'
             + (f" --name {side_name}" if side_name != side_id else "")
         )
         if sealed:

@@ -82,9 +82,10 @@ try:
     for n in "abc":
         (raw / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (raw / "README.md").write_text("not an item\n", encoding="utf-8")
-    r1 = evh("dataset-create", "--dataset-id", "dir_v1", "--source-dir", "raw")
+    r1 = evh("dataset", "create", "--dataset-id", "dir_v1", "--source-dir", "raw")
     r2 = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "fold_v1",
         "--source",
@@ -104,35 +105,35 @@ try:
     (raw / "sub" / "d.txt").write_text("item d\n", encoding="utf-8")
     (raw / "export.json").write_text("{}\n", encoding="utf-8")
     q: dict = {"path": "raw", "glob": "*", "exclude": ["export.json", "b.txt"]}
-    r = evh("dataset-create", "--dataset-id", "fold_ex_v1", "--source", "folder", "--query", json.dumps(q))
+    r = evh("dataset", "create", "--dataset-id", "fold_ex_v1", "--source", "folder", "--query", json.dumps(q))
     check(
         "--source folder with an exclude: the matched files are not items (repeated globs, as --exclude)",
         r.returncode == 0 and [i for i, _ in ident(ds("fold_ex_v1"))] == ["a", "c"],
         (r.stdout + r.stderr)[-300:],
     )
     q = {"path": "raw", "glob": "*.txt", "recursive": True, "exclude": ["sub/*.txt"]}
-    r = evh("dataset-create", "--dataset-id", "fold_ex_v2", "--source", "folder", "--query", json.dumps(q))
+    r = evh("dataset", "create", "--dataset-id", "fold_ex_v2", "--source", "folder", "--query", json.dumps(q))
     check(
         "folder exclude: matched against the path under the folder, as --glob is",
         r.returncode == 0 and [i for i, _ in ident(ds("fold_ex_v2"))] == ["a", "b", "c"],
         (r.stdout + r.stderr)[-300:],
     )
     q = {"path": "raw", "exclude": ["a.txt", "*.json"]}
-    r = evh("dataset-preview", "--source", "folder", "--query", json.dumps(q))
+    r = evh("dataset", "preview", "--source", "folder", "--query", json.dumps(q))
     check(
         "source-preview --source folder honours the exclude",
         r.returncode == 0 and "  a:" not in r.stdout and "  export:" not in r.stdout and "  b:" in r.stdout,
         (r.stdout + r.stderr)[-300:],
     )
     q = {"path": "raw", "exclude": "b.txt"}
-    r = evh("dataset-create", "--dataset-id", "fold_ex_v3", "--source", "folder", "--query", json.dumps(q))
+    r = evh("dataset", "create", "--dataset-id", "fold_ex_v3", "--source", "folder", "--query", json.dumps(q))
     check(
         "folder exclude must be a list of globs: a string is refused",
         r.returncode != 0 and "exclude" in r.stderr,
         r.stderr[-200:],
     )
     mine = own_source("mine", MINE)
-    r = evh("dataset-create", "--dataset-id", "mine_v1", "--source", mine, "--query", '{"n": 3}')
+    r = evh("dataset", "create", "--dataset-id", "mine_v1", "--source", mine, "--query", '{"n": 3}')
     d = ds("mine_v1") if r.returncode == 0 else {}
     check(
         "a project's own source: its block, rows, licence and card on the record",
@@ -143,11 +144,11 @@ try:
         and d.get("card") == {"dataUseCases": "Testing sources."},
         (r.stdout + r.stderr)[-300:] + json.dumps({k: d.get(k) for k in ("source", "licence", "card")}),
     )
-    r = evh("dataset-materialize", "--dataset-id", "mine_v1")
+    r = evh("dataset", "materialize", "--dataset-id", "mine_v1")
     check("its items materialize, their hashes checked", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     (proj / "data" / "sources" / "x_v1").mkdir(parents=True)
     _runstore.write_text(proj, "sources/x_v1/old.txt", "someone's\n")
-    r = evh("dataset-create", "--dataset-id", "x_v1", "--source", mine)
+    r = evh("dataset", "create", "--dataset-id", "x_v1", "--source", mine)
     check(
         "a fetch into an items folder that has files is refused without --force; nothing overwritten",
         r.returncode == 1
@@ -160,7 +161,7 @@ try:
         encoding="utf-8",
     )
     r = evh(
-        "dataset-create", "--dataset-id", "man_v1", "--source", "manifest", "--query", '{"path": "m.csv"}'
+        "dataset", "create", "--dataset-id", "man_v1", "--source", "manifest", "--query", '{"path": "m.csv"}'
     )
     m = ds("man_v1") if r.returncode == 0 else {}
     check(
@@ -171,7 +172,7 @@ try:
         and m["source"]["provider"] == "url",
         (r.stdout + r.stderr)[-300:],
     )
-    r = evh("dataset-create", "--dataset-id", "n_v1", "--source", "nosuch")
+    r = evh("dataset", "create", "--dataset-id", "n_v1", "--source", "nosuch")
     check(
         "a name that is no source is refused, naming the built-in ones",
         r.returncode == 1
@@ -181,7 +182,7 @@ try:
         r.stderr[-300:],
     )
     escape = own_source("escape", MINE.replace('f"note_{n}"', '"../../etc/x"'))
-    r = evh("dataset-create", "--dataset-id", "e_v1", "--source", escape)
+    r = evh("dataset", "create", "--dataset-id", "e_v1", "--source", escape)
     check(
         "an item id that would leave the items folder is refused, and nothing is frozen",
         r.returncode == 1

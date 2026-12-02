@@ -4,7 +4,7 @@
     python tests/test_seal.py
 
 In a throwaway git project ($0, offline): the tutorial's tickets with an `opened` date, split at a time boundary
-(`dataset-split --split-by time --at`) with the test side sealed. Every run, label and reference written onto the sealed
+(`evh dataset split --split-by time --at`) with the test side sealed. Every run, label and reference written onto the sealed
 side is refused; `dataset-unseal` refuses a system with no hypothesis or an uncommitted one, then opens the side to
 the candidate and the system its hypothesis is against (one look, recorded). Another system is still refused.
 validate holds the seal: the open side changed after sealing fails it.
@@ -90,13 +90,14 @@ try:
         "item_id,opened\n" + "".join(f"{n},{d}\n" for n, d in zip(names, dates)), encoding="utf-8"
     )
     r = evh(
-        "dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets", "--fieldset", "t",
+        "dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets", "--fieldset", "t",
         "--fields", "opened.csv",
     )  # fmt: skip
     check("setup: a dataset whose items carry an opened date", r.returncode == 0, out(r)[-300:])
 
     r = evh(
-        "dataset-split",
+        "dataset",
+        "split",
         "--dataset-id",
         "tk_v1",
         "--test",
@@ -109,10 +110,11 @@ try:
         "2026-11-07",
     )
     check("dataset-split: --test and --at together are refused", refused(r, "one of --test"), out(r)[-300:])
-    r = evh("dataset-split", "--dataset-id", "tk_v1", "--at", "2026-11-07")
+    r = evh("dataset", "split", "--dataset-id", "tk_v1", "--at", "2026-11-07")
     check("dataset-split: --at needs --split-by time", refused(r, "--at is a time boundary"), out(r)[-300:])
     r = evh(
-        "dataset-split",
+        "dataset",
+        "split",
         "--dataset-id",
         "tk_v1",
         "--split-by",
@@ -135,36 +137,46 @@ try:
         and "SEALED" in r.stdout,
         out(r)[-400:],
     )
-    r = evh("dataset-materialize", "--dataset-id", "tk_v1_test")
+    r = evh("dataset", "materialize", "--dataset-id", "tk_v1_test")
     check("setup: the sealed side materialized (reading it is not refused)", r.returncode == 0, out(r)[-300:])
 
     r = evh(
-        "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o"
+        "label",
+        "import",
+        "--sheet",
+        str(KIT / "gold"),
+        "--dataset-id",
+        "tk_v1_test",
+        "--set",
+        "g",
+        "--by",
+        "o",
     )
     check(
         "sealed: a label set onto it is refused",
         refused(r, "tk_v1_test is sealed", "a label set"),
         out(r)[-300:],
     )
-    r = evh("label-sheet", "--dataset-id", "tk_v1_test", "--out", "sheet.csv")
+    r = evh("label", "sheet", "--dataset-id", "tk_v1_test", "--out", "sheet.csv")
     check("sealed: a label sheet of it is refused", refused(r, "a label sheet"), out(r)[-300:])
     config("base_test_v1", 1)
     config("cand_test_v1", 2, HYP)
     config("other_test_v1", 3)
-    r = evh("run", "--system", "cand_test_v1", "--dataset", "tk_v1_test")
+    r = evh("run", "create", "--system", "cand_test_v1", "--dataset", "tk_v1_test")
     check(
         "sealed: a run on it is refused before anything is called, with how to name the candidate",
         refused(
             r,
             "tk_v1_test is sealed",
             "a run is refused for cand_test_v1",
-            "evh dataset-unseal --dataset-id tk_v1_test",
+            "evh heldout unseal --dataset-id tk_v1_test",
         ),
         out(r)[-400:],
     )
 
     r = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -181,7 +193,8 @@ try:
     # there the unseal itself is the naming in advance, recorded as such.
     if not _runstore.sqlite():
         r = evh(
-            "heldout-unseal",
+            "heldout",
+            "unseal",
             "--dataset-id",
             "tk_v1_test",
             "--system",
@@ -196,7 +209,8 @@ try:
         )
     commit("the candidate and its hypothesis, before the held-out side is read")
     r = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -222,30 +236,32 @@ try:
     for f in (KIT / "gold").iterdir():
         if f.stem in names[3:]:
             shutil.copy(f, proj / "gold_test" / f.name)
-    r = evh("label-import", "--sheet", "gold_test", "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o")
+    r = evh(
+        "label", "import", "--sheet", "gold_test", "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o"
+    )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1_test", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", "tk_v1_test", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the held-out side", "--by", "o",
         )
     )  # fmt: skip
     check("unsealed: labels and a reference onto it are written", r.returncode == 0, out(r)[-300:])
-    ra = evh("run", "--system", "cand_test_v1", "--dataset", "tk_v1_test")
-    rb = evh("run", "--system", "base_test_v1", "--dataset", "tk_v1_test")
+    ra = evh("run", "create", "--system", "cand_test_v1", "--dataset", "tk_v1_test")
+    rb = evh("run", "create", "--system", "base_test_v1", "--dataset", "tk_v1_test")
     check(
         "unsealed: the candidate and the system it is against run on it",
         ra.returncode == 0 and rb.returncode == 0,
         out(ra)[-300:] + out(rb)[-300:],
     )
-    r = evh("run", "--system", "other_test_v1", "--dataset", "tk_v1_test")
+    r = evh("run", "create", "--system", "other_test_v1", "--dataset", "tk_v1_test")
     check(
         "unsealed for a candidate: any other system is still refused, naming the ones it is open to",
         refused(r, "it is open to base_test_v1, cand_test_v1 only"),
         out(r)[-300:],
     )
-    r = evh("validate")
+    r = evh("check")
     v22 = [ln for ln in r.stdout.splitlines() if "V22" in ln]
     check(
         "validate V22: the seal holds (1 sealed side held)",
@@ -255,7 +271,7 @@ try:
     doc = _runstore.read_json(proj, "datasets/tk_v1_validation.json")
     doc["items"] = doc["items"][:2]
     _runstore.write_text(proj, "datasets/tk_v1_validation.json", json.dumps(doc))
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V22: the open side changed after sealing fails it",
         r.returncode != 0 and "items have changed since" in r.stdout,

@@ -18,7 +18,7 @@ directory the system loads prompts from) and the files in it that may change. At
 finds or records the version those bytes are, gives the adapter their text (and, for a root, a per-run copy of the
 root with the run's versions in it), and records each under the fingerprint's `settings`, so two runs that differ
 only in a prompt differ in the fingerprint only there. Versions are kept in `data/prompts/<name>/`, named by their
-content's hash, each with who made it, its parent and a note; `evh prompt-list`, `prompt-diff`, `prompt-version` and
+content's hash, each with who made it, its parent and a note; `evh prompt list`, `prompt-diff`, `prompt-create` and
 `prompt-export` read and write them. Separately, the code a system runs gets one standard place: `code_ref`, the
 repository, commit and dirty state of the system's code, declared by the config or the adapter's hook and recorded in
 the deployment, so `run-compare` names a code change as the variable.
@@ -76,8 +76,8 @@ prompt_root:                                    # or: the directory the system l
 - **At run time** (`_prompts.resolve(cfg)`): hash each declared file; use the version with that hash, or record a new
   one (parent null, note "recorded by run <run id>", the run's actor). Every run's prompts are in the history without
   a separate step (owner, 2026-11-09: "automatically at run"). Lineage is recorded only when someone states it
-  (`prompt-version --parent`, a study), and only when the version is made: a record is written once, so a version a run
-  recorded first keeps `parent: null`. Recording a version with `prompt-version` before running it keeps its lineage.
+  (`evh prompt create --parent`, a study), and only when the version is made: a record is written once, so a version a run
+  recorded first keeps `parent: null`. Recording a version with `prompt-create` before running it keeps its lineage.
 - **The tree stays clean**: `filter_dirt` ignores untracked files under `data/prompts/` as it ignores run output, so
   recording a version never makes the next run `dirty`; V24 guards their integrity.
 
@@ -131,18 +131,18 @@ code: {path: ../podcast_scraper}                # the system's checkout, read at
 
 | command | what | served |
 | --- | --- | --- |
-| `evh prompt-list [NAME]` | names, versions (display numbers), lineage, and per version the runs that used it with their goal's measure | read |
-| `evh prompt-show --name NAME [--text]` | one prompt's versions, each with its parent, note, who made it and its runs; `--text` each version's text (the Workbench's Prompts screen) | read |
-| `evh prompt-diff A B` | a unified diff, and the runs of each | read |
-| `evh prompt-version --name NAME (--from-file F \| --text T) [--parent ID] --note "…" [--by]` | records a version; a hash already recorded is named, not duplicated | job, `--from-file` an upload |
-| `evh prompt-export --id ID --to PATH` | writes a version's bytes; refuses a path inside an installed package and a tracked file with uncommitted changes | job, `--to` an artifact (a download) |
+| `evh prompt list [NAME]` | names, versions (display numbers), lineage, and per version the runs that used it with their goal's measure | read |
+| `evh prompt show --name NAME [--text]` | one prompt's versions, each with its parent, note, who made it and its runs; `--text` each version's text (the Workbench's Prompts screen) | read |
+| `evh prompt diff A B` | a unified diff, and the runs of each | read |
+| `evh prompt create --name NAME (--from-file F \| --text T) [--parent ID] --note "…" [--by]` | records a version; a hash already recorded is named, not duplicated | job, `--from-file` an upload |
+| `evh prompt export --id ID --to PATH` | writes a version's bytes; refuses a path inside an installed package and a tracked file with uncommitted changes | job, `--to` an artifact (a download) |
 
 ### The catalog
 
 A prompts page (every name, its versions, the baseline that uses each) and a page per name: the versions as a lineage
 with notes and actors, and per version its runs and scores. A prompt's text and the diffs go into the static pages only
 when the project publishes them (`catalog: {publish: [prompts]}` in `config.yaml`, a new setting; owner, 2026-11-09):
-prompts may be private and pages may be public. Otherwise the pages show hashes and sizes, and `evh prompt-diff` shows the text. Arm pages link the
+prompts may be private and pages may be public. Otherwise the pages show hashes and sizes, and `evh prompt diff` shows the text. Arm pages link the
 versions they used and name the code commit.
 
 ### Validation (V24)
@@ -182,4 +182,4 @@ None: no committed config declares prompts or `code:`, and no fingerprint moves.
 
 1. **Prompt text on pages**: only when the project publishes it (`catalog: {publish: [prompts]}`).
 2. **`code_ref`**: the config's `code:` (the harness reads the checkout) and the hook's `code_ref`; the config wins.
-3. **Recording**: automatic at every run; `prompt-version` adds lineage and notes.
+3. **Recording**: automatic at every run; `prompt-create` adds lineage and notes.

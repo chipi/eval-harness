@@ -1,14 +1,14 @@
 """A filled label sheet, or a folder of answers, as a person's label set (RFC-023).
 
-    evh label-import --sheet sheet.csv --dataset-id tickets_v1 --set owner_2026_11 --by owner
-    evh label-import --sheet sheet.csv --dataset-id tickets_v1 --set owner_2026_11 --by owner --guideline labelling.md
-    evh label-import --sheet answers/ --dataset-id tickets_v1 --set owner_gold --by owner
+    evh label import --sheet sheet.csv --dataset-id tickets_v1 --set owner_2026_11 --by owner
+    evh label import --sheet sheet.csv --dataset-id tickets_v1 --set owner_2026_11 --by owner --guideline labelling.md
+    evh label import --sheet answers/ --dataset-id tickets_v1 --set owner_gold --by owner
 
 A sheet: CSV as Excel saves it (UTF-8 with or without its mark, `,` or `;` between columns; a workbook is refused,
 saying how to save it as CSV). Every row with a `label` becomes one label; `yes` takes the row's `proposal`; a row
 with no label is left out; a row's `note` is kept beside its label. When more than one answer is right for an item,
 `also right` names the others, separated by `|` (`file` and `escalate`: the label accepts either, written
-{"accept": [...]}). When the label column's header names the allowed answers (`label-sheet --choices`), any other is
+{"accept": [...]}). When the label column's header names the allowed answers (`evh label sheet --choices`), any other is
 refused, naming its rows, and nothing is written. A folder: each `<item_id>.txt` in it is that item's label. The
 set's source is `person`: who (`--by`), and the sheet's (or the folder's files') sha256. A set is never edited: a
 second pass is a new set.
@@ -69,7 +69,7 @@ def labels_from_rows(
 def body(**inputs: Any) -> int:
     """Import a filled sheet as a person's label set."""
     args = legacy.namespace(inputs, "label-import", {"set": "name"})
-    args.by = stated("evh label-import")
+    args.by = stated("evh label import")
     if _store.is_dir(args.sheet):
         return _folder(args)
     if not _store.is_file(args.sheet):
@@ -77,7 +77,7 @@ def body(**inputs: Any) -> int:
     rows, choices = read_csv(args.sheet)
     if not rows or "item_id" not in rows[0] or "label" not in rows[0]:
         die(
-            f"{args.sheet}: a sheet has the columns item_id and label (evh label-sheet writes one)",
+            f"{args.sheet}: a sheet has the columns item_id and label (evh label sheet writes one)",
             "invalid-file",
         )
     labels, notes = labels_from_rows(rows, choices)

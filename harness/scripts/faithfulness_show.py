@@ -1,7 +1,7 @@
 """A faithfulness record (RFC-030): its counts, every disagreement and who named which, and its coverage.
 
-evh faithfulness-show signal_fleet
-evh faithfulness-show signal_fleet --n 2 --json
+evh faithfulness show signal_fleet
+evh faithfulness show signal_fleet --n 2 --json
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ call as the bundled hosted adapter does, from the environment so a repeat can be
 every setting unchanged): a run records `served: {models: {name: calls}, providers: {name: calls}}` from its rows'
 `_meta`; a run whose rows carry neither records none (absent, never empty); the Conditions show it; a repeat served by
 another model is named ("served by another model or provider"), stays under `repeats` and out of the arm's numbers, and
-`evh run` says so in its last line.
+`evh run create` says so in its last line.
 """
 
 from __future__ import annotations
@@ -101,15 +101,17 @@ try:
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "a.py").write_text(ADAPTER, encoding="utf-8")
     _runstore.write_text(proj, "validate.json", json.dumps({"committed": ["runs", "repeats"]}))
-    r = evh("dataset-create", "--dataset-id", DS, "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", DS)
+    r = evh("dataset", "create", "--dataset-id", DS, "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", DS)
     check("setup: a dataset", r.returncode == 0, out(r)[-300:])
     system("served_v1")
     system("plain_v1")
     system("bundled_v1", adapter="")
 
     # -- a run records the set it was served by, from its rows' _meta ---------------------------------------------------
-    r = evh("run", "--system", "served_v1", "--dataset", DS, served_model="m-a", served_provider="p-1")
+    r = evh(
+        "run", "create", "--system", "served_v1", "--dataset", DS, served_model="m-a", served_provider="p-1"
+    )
     (first,) = run_ids("served_v1") or [""]
     rec = record(first)
     n = rec.get("n_items")
@@ -122,9 +124,9 @@ try:
     )
 
     # -- the others record none ------------------------------------------------------------------------------------------
-    r = evh("run", "--system", "plain_v1", "--dataset", DS)
+    r = evh("run", "create", "--system", "plain_v1", "--dataset", DS)
     (plain,) = run_ids("plain_v1") or [""]
-    r2 = evh("run", "--system", "bundled_v1", "--dataset", DS)
+    r2 = evh("run", "create", "--system", "bundled_v1", "--dataset", DS)
     (bundled,) = run_ids("bundled_v1") or [""]
     check(
         "a run whose rows carry neither a model nor a provider (an adapter that reports none, the bundled echo) "
@@ -137,6 +139,7 @@ try:
     )
     r = evh(
         "run",
+        "create",
         "--system",
         "plain_v1",
         "--dataset",
@@ -164,9 +167,9 @@ try:
     )
 
     # -- a repeat served by the same set joins; one served by another model does not -------------------------------------------
-    same = evh("run", "--system", "served_v1", "--dataset", DS, "--purpose", "repeat", "--of", first,
+    same = evh("run", "create", "--system", "served_v1", "--dataset", DS, "--purpose", "repeat", "--of", first,
                served_model="m-a", served_provider="p-1")  # fmt: skip
-    other = evh("run", "--system", "served_v1", "--dataset", DS, "--purpose", "repeat", "--of", first,
+    other = evh("run", "create", "--system", "served_v1", "--dataset", DS, "--purpose", "repeat", "--of", first,
                 served_model="m-b", served_provider="p-1")  # fmt: skip
     ids = run_ids("served_v1")
     g_same = next(
@@ -177,7 +180,7 @@ try:
     last = [ln for ln in out(other).splitlines() if ln.strip().startswith("repeat of")][-1:]
     check(
         "a repeat served by the same model and provider joins its arm; one served by another model stays under "
-        "`repeats`, and `evh run` says why in its last line",
+        "`repeats`, and `evh run create` says why in its last line",
         same.returncode == 0
         and other.returncode == 0
         and arms
@@ -221,7 +224,7 @@ try:
         ),
         R.differences(record(first), record(g_other)),
     )
-    lb = json.loads(evh("leaderboard", DS, "--json").stdout or "{}")
+    lb = json.loads(evh("dataset", "leaderboard", DS, "--json").stdout or "{}")
     arm_runs = {
         a["arm"]: a["n_runs"]
         for res in [(lb.get("result") or {}).get("values") or {}]

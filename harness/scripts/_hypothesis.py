@@ -123,7 +123,7 @@ def problems(cfg: dict, config_path: Path | None = None, ids: dict | None = None
     if h["against"] == cfg.get("system_id"):
         out.append("hypothesis.against: the system cannot be compared with itself")
     elif h["against"] not in ids:
-        out.append(f"hypothesis.against: no system {h['against']!r} (evh system-list)")
+        out.append(f"hypothesis.against: no system {h['against']!r} (evh system list)")
     metrics = known_metrics(cfg, config_path)
     if metrics and h["measure"] not in metrics:
         out.append(

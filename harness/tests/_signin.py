@@ -1,4 +1,4 @@
-"""The Workbench's sign-in link from `evh catalog-serve`'s startup lines, for the browser tests.
+"""The Workbench's sign-in link from `evh catalog serve`'s startup lines, for the browser tests.
 
 Their server's output is a pipe, so the link names the token's file instead of carrying the token (no log holds
 one): the link is made the way a person makes it from a background job's log, with the token read from that file.

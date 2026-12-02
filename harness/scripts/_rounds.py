@@ -269,7 +269,7 @@ def read_under_rescore(
 
 
 def summary(rnd: dict[str, Any]) -> dict[str, Any]:
-    """One round as a line of `evh round-list` and `round-list`: its arms in play and retired, counted from the stored arms."""
+    """One round as a line of `evh round list` and `round-list`: its arms in play and retired, counted from the stored arms."""
     from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
 
     arms = model_rounds.arms(rnd)
@@ -284,7 +284,7 @@ def summary(rnd: dict[str, Any]) -> dict[str, Any]:
 
 
 def view(rnd: dict[str, Any]) -> dict[str, Any]:
-    """The round with its arms, as `evh round-list --json`, `round-show` and the API give it: each arm with the id the
+    """The round with its arms, as `evh round list --json`, `round-show` and the API give it: each arm with the id the
     catalog names it by."""
     from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
 
@@ -355,12 +355,12 @@ def config_round(cfg: dict[str, Any], config_path: Any) -> dict[str, Any] | None
     if rnd is None:
         die(
             f"--round {rid}: no round {rid!r} for goal {cfg['goal']!r} at {path_of(cfg['goal'], rid)}.\n"
-            f"  Open it first:  evh round-open --goal {cfg['goal']} --dataset {cfg.get('dataset_id', '<dataset>')}",
+            f"  Open it first:  evh round open --goal {cfg['goal']} --dataset {cfg.get('dataset_id', '<dataset>')}",
             "not-found",
         )
     if rnd.get("status") == "closed":
         die(
-            f"--round {rid}: round {rid} of {cfg['goal']} is closed; open the next one (evh round-open --from {rid})",
+            f"--round {rid}: round {rid} of {cfg['goal']} is closed; open the next one (evh round open --from {rid})",
             "not-allowed",
         )
     if rnd.get("dataset_id") != cfg.get("dataset_id"):

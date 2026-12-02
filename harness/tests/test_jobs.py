@@ -3,7 +3,7 @@
 
     python tests/test_jobs.py
 
-Every job command has its locks named. Then a real `evh catalog-serve` in a throwaway tutorial project ($0,
+Every job command has its locks named. Then a real `evh catalog serve` in a throwaway tutorial project ($0,
 offline; a slow arm sleeps per item): a run job without `max_cost_usd`, a decision without `by`, a read asked as a
 job and a call without the data header are refused before a job exists; a run job ends `succeeded`, its envelope in
 the result and its actor the job's `by`; a second run of the same system waits (`queued`, naming the lock and the
@@ -133,7 +133,7 @@ def serve(*extra):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port), *extra],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port), *extra],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -184,20 +184,29 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "slow.py").write_text(SLOW, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"
+            "label",
+            "import",
+            "--sheet",
+            str(KIT / "gold"),
+            "--dataset-id",
+            "tk_v1",
+            "--set",
+            "g",
+            "--by",
+            "t",
         )
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the jobs test", "--by", "t",
         )
     )  # fmt: skip
@@ -207,7 +216,7 @@ try:
         "systems/slow_v1.yaml",
         "system_id: slow_v1\nadapter: slow.py\nparams:\n  provider: echo\n  sleep: 1.5\n  cost: 0.01\n",
     )
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     check(
         "setup: a project with gold, a fast arm and a slow one",
         r.returncode == 0,
@@ -498,7 +507,8 @@ try:
     # Step 6: the terminal's jobs are the same jobs. Started with jobs-start, listed by the API, stopped by jobs-stop;
     # one the API started, followed by jobs-logs.
     r = evh(
-        "job-start",
+        "job",
+        "start",
         "run-create",
         "--arg",
         "system=slow_v1",
@@ -516,7 +526,7 @@ try:
     _st, lj = call("GET", "/api/v1/jobs")
     listed = any(x.get("id") == tj.get("id") for x in lj.get("jobs", []))
     until(tj.get("id"), ("running",), 60)
-    r2 = evh("job-stop", tj.get("id", "none"))
+    r2 = evh("job", "stop", tj.get("id", "none"))
     _st, after = call("GET", f"/api/v1/jobs/{tj.get('id')}")
     check(
         "jobs-start: a job the API lists (its actor this process's); jobs-stop stops it (cancelled)",
@@ -529,7 +539,8 @@ try:
     origins = {}
     for tag, extra in (("env", ()), ("flag", ("--by", "person:flagged"))):
         rc = evh(
-            "job-start",
+            "job",
+            "start",
             "prompt-create",
             "--arg",
             f"name=cli_{tag}",
@@ -561,8 +572,8 @@ try:
         origins,
     )
     st, aj = op_job("run-create", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
-    r3 = evh("job-logs", aj.get("id", "none"), "--follow")
-    r4 = evh("job-list", aj.get("id", "none"))
+    r3 = evh("job", "logs", aj.get("id", "none"), "--follow")
+    r4 = evh("job", "list", aj.get("id", "none"))
     check(
         "jobs-logs --follow: a job the API started, followed to its end; jobs-status reads it",
         r3.returncode == 0 and f"[{aj.get('id')} succeeded]" in r3.stdout and "[6/6]" in r3.stdout
@@ -582,10 +593,10 @@ try:
         json.dumps({"state": "succeeded", "exit": 0, "refusal": None}), encoding="utf-8"
     )
     (old_dir / "log").write_text("old log line\n", encoding="utf-8")
-    o1 = evh("job-list")
-    o2 = evh("job-list", "--json")
-    o3 = evh("job-list", old_id)
-    o4 = evh("job-logs", old_id)
+    o1 = evh("job", "list")
+    o2 = evh("job", "list", "--json")
+    o3 = evh("job", "list", old_id)
+    o4 = evh("job", "logs", old_id)
     st_o, listing = call("GET", "/api/v1/jobs")
     st_o1, one = call("GET", f"/api/v1/jobs/{old_id}")
     try:
@@ -605,8 +616,8 @@ try:
         ([r.returncode for r in (o1, o2, o3, o4)], o1.stderr[-300:], o2.stderr[-300:], o3.stderr[-300:], st_o, st_o1),
     )  # fmt: skip
     shutil.rmtree(old_dir)
-    r5 = evh("job-start", "round-close", "--arg", "goal=g")
-    r6 = evh("job-start", "goal-list")
+    r5 = evh("job", "start", "round-close", "--arg", "goal=g")
+    r6 = evh("job", "start", "goal-list")
     check(
         "jobs-start refuses as the API does: a read is not a job; and needs no server",
         r6.returncode != 0 and "not a job" in r6.stderr and r5.returncode != 0,

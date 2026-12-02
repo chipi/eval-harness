@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the project's own scrubber over a capture's records, and record it (RFC-019).
 
-    evh capture-scrub fleet_2026_10 --command "python signal-fleet/mvp/scrub.py --dir {records}"
+    evh capture scrub fleet_2026_10 --command "python signal-fleet/mvp/scrub.py --dir {records}"
 
 {records} is replaced by the capture's records folder; the scrubber edits the JSON files in place.
 The records are re-hashed afterwards: capture.json keeps each record's new `sha256` and

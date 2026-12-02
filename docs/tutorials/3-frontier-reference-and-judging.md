@@ -32,10 +32,10 @@ params:
 
 <!-- guide-check: skip -->
 ```bash
-evh run --system briefs_opus_v1 --dataset briefs_v1 --goal brief_summary --dry-run     # price it first
-evh run --system briefs_opus_v1 --dataset briefs_v1 --goal brief_summary
-evh label-from-run --run <the briefs_opus_v1 run_id> --set opus_v1
-evh reference-promote --dataset-id briefs_v1 --labels opus_v1 --tier silver \
+evh run create --system briefs_opus_v1 --dataset briefs_v1 --goal brief_summary --dry-run     # price it first
+evh run create --system briefs_opus_v1 --dataset briefs_v1 --goal brief_summary
+evh label from-run --run <the briefs_opus_v1 run_id> --set opus_v1
+evh reference promote --dataset-id briefs_v1 --labels opus_v1 --tier silver \
     --reason "The frontier arm's summaries rank the cheaper arms." --by me
 git add data/labels data/references && git commit -qm "silver/briefs_v1: the frontier arm's labels, promoted"
 ```
@@ -47,7 +47,7 @@ What `label-from-run` refuses, and why:
   reference, every arm would be graded against fragments. That is why the system above
   has room to finish. If yours stops at the cap, raise `max_tokens` in a new `system_id`
   (`briefs_opus_v2`) and run again (`--allow-cut-off` is for outputs that end at the cap by
-  design). `evh run`
+  design). `evh run create`
   already warns, naming the items, when outputs stop at the cap.
 - **A run from a dirty tree, or of an unknown build** (as `run-promote` does), an unfinished run,
   or a derived one (rescored or judged).
@@ -55,18 +55,18 @@ What `label-from-run` refuses, and why:
 The tier is yours to choose when you promote, with the reason; the reference records that its labels
 came from a model, whatever the tier. Commit each reference before the next run: an uncommitted
 reference makes every run after it dirty. A corpus whose texts may not be redistributed keeps them
-out of git: `label-from-run --not-redistributed` records the command that rebuilds them, and the
+out of git: `evh label from-run --not-redistributed` records the command that rebuilds them, and the
 reference promoted from it is kept out too.
 
 ## 2. Make it golden
 
-Gold is a person's labels, promoted at gold. Write them in a sheet (`evh label-sheet`, then
-`evh label-import`), or as plain files, one `<item_id>.txt` per item; review silver ones and keep
+Gold is a person's labels, promoted at gold. Write them in a sheet (`evh label sheet`, then
+`evh label import`), or as plain files, one `<item_id>.txt` per item; review silver ones and keep
 those you would sign. The kit has six, written by hand:
 
 ```bash
-evh label-import --sheet tutorial/gold --dataset-id tickets_v1 --set owner_gold --by owner
-evh reference-promote --dataset-id tickets_v1 --labels owner_gold --tier gold \
+evh label import --sheet tutorial/gold --dataset-id tickets_v1 --set owner_gold --by owner
+evh reference promote --dataset-id tickets_v1 --labels owner_gold --tier gold \
     --reason "The owner's own summaries are what the arms are judged by." --by owner
 git add data/labels data/references && git commit -qm "tickets_v1: gold, the owner's labels"
 ```
@@ -79,8 +79,8 @@ wins over silver, and the run records which it used). The runs you already have 
 paid for again: their outputs are stored, so re-scoring is arithmetic.
 
 ```bash
-evh rescore --dataset-id tickets_v1 --reference-id gold/tickets_v1 --label gold
-evh leaderboard tickets_v1 --label gold
+evh run rescore --dataset-id tickets_v1 --reference-id gold/tickets_v1 --label gold
+evh dataset leaderboard tickets_v1 --label gold
 ```
 <!-- guide-check: varies lead2_noisy author global distinguishable sorted ordering -->
 ```text
@@ -104,11 +104,11 @@ one it is scored against now.
 
 ## 3. How good was the silver?
 
-`silver-calibrate` tries every arm as a silver author and asks how closely its ranking matches
+`reference-calibrate` tries every arm as a silver author and asks how closely its ranking matches
 gold's:
 
 ```bash
-evh silver-calibrate --dataset-id tickets_v1
+evh reference calibrate --dataset-id tickets_v1
 ```
 <!-- guide-check: varies author lead1 lead2 -->
 ```text
@@ -130,12 +130,12 @@ that author's silver agrees with their order on gold (1 is the same order); sibl
 many places the silver moves the author's own family up, "—" when no other arm shares it (here
 none does). Arms are named without their `_vN` suffix: an arm's versions are pooled. On six items these correlations are coarse, but the habit is the point: before you
 rank by silver, check it against a gold slice. How big a gold set must be is a measurement too:
-`evh rank-stability` shows how many items it takes before the order stops moving.
+`evh stats rank-stability` shows how many items it takes before the order stops moving.
 
 ## 4. Is the winner significantly better, on gold?
 
 ```bash
-evh family-test tickets_v1 --a tickets_lead2_v1 --against tickets_ \
+evh stats family tickets_v1 --a tickets_lead2_v1 --against tickets_ \
     --label gold
 ```
 <!-- guide-check: varies tickets_lead1_v1 tickets_author_v1 lead2_noisy ahead -->
@@ -163,7 +163,7 @@ honest state of this eval: a bigger gold set is the next step, not a conclusion.
 - **Never mix tiers in one number.** A run is scored against gold *or* silver, and says which.
   If you publish a silver-scored number, say so.
 - **Keep a pilot slice apart.** Tune prompts on a small nested dataset (`tickets_pilot_v1`) and
-  report on the rest: `evh holdout` re-tests excluding it.
+  report on the rest: `evh stats holdout` re-tests excluding it.
 - **Disputed gold is a finding, not noise.** When most strong systems disagree with a gold
   answer, read it: in this repository's AG News and DBpedia evals, one reader adjudicated
   those items by topic, shown the hosted answer, and found the gold wrong on all 20 (AG News 17,
@@ -193,7 +193,7 @@ scorer_id: tickets-judge-v1
 kind: judge
 dataset_id: tickets_v1
 
-# Each judge says why, inside its verdict: a short reason per summary, read with `evh judge-verdicts`.
+# Each judge says why, inside its verdict: a short reason per summary, read with `evh scorer verdicts`.
 explain: true
 
 # What is judged. Without this block a scorer judges news summaries the way SummEval did
@@ -230,13 +230,13 @@ cost_cap_usd: 0.01
 The two check fractions are required: a scorer without them is refused. The noise check must be
 above 0, and so must the position check whenever a call sees more than one output.
 
-The prompt must name each dimension in `task.dimensions` as a JSON key of the reply, or `judge-score` refuses it. For a
+The prompt must name each dimension in `task.dimensions` as a JSON key of the reply, or `scorer-judge` refuses it. For a
 judge of your own, `evh init` wrote a worked prompt to copy into any project: `prompts/judge_prompt_example.txt`. It is
 sent to the judge as it is, so change its dimensions and scale to the scorer's `task`.
 
 ```bash
 mkdir -p data/scorers && cp tutorial/scorers/tickets-judge-v1.yaml data/scorers/
-evh judge-score --dataset-id tickets_v1 --scorer tickets-judge-v1
+evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1
 ```
 ```text
 REFUSED: judge scorer tickets-judge-v1 is not validated:
@@ -247,12 +247,12 @@ REFUSED: judge scorer tickets-judge-v1 is not validated:
 
 **The harness refuses a judge nobody has checked.** A judge is a model's opinion, as silver is,
 so before its scores count it must be validated: a `validation` block names the committed runs
-that measured each judge against human ratings, on data like yours (`evh judge-validate` makes them, RUNBOOK §12). Fake judges can never pass.
+that measured each judge against human ratings, on data like yours (`evh scorer validate` makes them, RUNBOOK §12). Fake judges can never pass.
 To try the pass anyway, say so, and every number is labelled. Price it first; `--dry-run` calls
 nothing:
 
 ```bash
-evh judge-score --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated --dry-run
+evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated --dry-run
 ```
 <!-- guide-check: varies 4arms judge_a judge_b TOTAL -->
 ```text
@@ -273,8 +273,8 @@ once, plus a second shuffle on half the tickets (the **position** check: does or
 verdict?) and a repeat on half (the **noise** check: does the judge agree with itself?). Then:
 
 ```bash
-evh judge-score --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated
-evh leaderboard tickets_v1 --label "judged/tickets-judge-v1" --wide
+evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated
+evh dataset leaderboard tickets_v1 --label "judged/tickets-judge-v1" --wide
 ```
 <!-- guide-check: varies tickets_ global FRONTIER agree reshuffled -->
 ```text
@@ -307,7 +307,7 @@ Each judge also said **why**: the tutorial's scorer has `explain: true`, so ever
 which is where to start reading:
 
 ```bash
-evh judge-verdicts tickets-judge-v1 --limit 3
+evh scorer verdicts tickets-judge-v1 --limit 3
 ```
 <!-- guide-check: varies tickets_ rated -->
 ```text
@@ -328,7 +328,7 @@ step 6.)
 
 Each judge's raw reply is stored under `data/judge-verdicts/`, so the same command again calls
 nothing, and `--no-calls` rebuilds the scored runs from the stored verdicts for $0. The judged
-runs read like any others: `leaderboard`, `pair-test` and `family-test` work on them unchanged,
+runs read like any others: `leaderboard`, `stats-pair` and `stats-family` work on them unchanged,
 under their label (`--label judged/<scorer>`). The fake judges' numbers mean nothing, and the test says so: no
 detectable arm effect.
 
@@ -369,7 +369,7 @@ fit over each judge's 104 billed calls: qwen exactly, gemma to about 1% of the t
 the pass ends with `NOTE: judge … was billed … Nx what its declared prices give`, take the prices from that bill.
 
 **Prices are part of a judge's identity.** Correct them *before* the first pass. Edit a judge's prices (or any other param)
-in a scorer that has already judged, and the next `judge-score` stops with `stored by a different judge definition … refusing
+in a scorer that has already judged, and the next `scorer-judge` stops with `stored by a different judge definition … refusing
 to mix them` (its dry run does not stop, and prints an estimate at the new prices over the old verdicts). The correction is
 a new scorer version: copy the file to `briefs-judge-v2.yaml` with a new `scorer_id`, and judge again (a second paid pass).
 
@@ -381,10 +381,10 @@ removed in 0.9.0, and a judge is refused while one is set). A judge's own `base_
 
 <!-- guide-check: skip -->
 ```bash
-evh judge-score --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --dry-run
-evh judge-score --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated
-evh judge-score --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --retry-unparsed
-evh leaderboard briefs_v1 --label judged/briefs-judge-v1
+evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --dry-run
+evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated
+evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --retry-unparsed
+evh dataset leaderboard briefs_v1 --label judged/briefs-judge-v1
 ```
 
 Real judges sometimes reply with something that does not parse (reasoning aloud, a reply cut
@@ -404,8 +404,8 @@ it happens. A judge whose first 3 replies all come back that way stops the pass 
 so the rest is not paid for; what it stored is kept. Fix it in a new scorer version (a new `scorer_id`): turn the judge's reasoning off, or raise
 its `max_tokens`. Either changes the judge, so the old verdicts are not mixed with the new. The
 `reasoning` key is sent for `provider: openai`, `openrouter` and `litellm`; `provider: anthropic`
-refuses it. A tree with a committed reply that is not bare JSON fails `evh validate`'s V12, and the message
-names the command that rewrites it: `evh judge-score … --retry-unparsed`.
+refuses it. A tree with a committed reply that is not bare JSON fails `evh check`'s V12, and the message
+names the command that rewrites it: `evh scorer judge … --retry-unparsed`.
 
 Retry until a pass recovers nothing new. An item still failing after that stays out of the judged table, which counts the
 items it holds; if it is a large share, change the judge's prompt or `max_tokens` rather than

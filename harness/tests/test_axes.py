@@ -652,7 +652,7 @@ check(
     list(_tpi)[:5],
 )
 
-# An added metric (evh metrics-add, RFC-042 E) decides nothing: no limit, no tie-break, no recommendation on it.
+# An added metric (evh run add-metrics, RFC-042 E) decides nothing: no limit, no tie-break, no recommendation on it.
 same = [0.5] * 12
 g_added = {
     "success_criteria": {

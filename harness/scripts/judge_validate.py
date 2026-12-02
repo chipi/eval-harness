@@ -1,14 +1,14 @@
 """Validate a judge against people's ratings, as ordinary runs (RFC-038 section 3).
 
-    evh judge-validate --scorer my-judge-v1 --dataset my_rated_v1 --dry-run     # the calls, the estimate and the cap
-    evh judge-validate --scorer my-judge-v1 --dataset my_rated_v1               # the runs, and the block they make
-    evh judge-validate --scorer my-judge-v1 --dataset my_rated_v1 --fill --reason "..." --by person:ana
+    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1 --dry-run     # the calls, the estimate and the cap
+    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1               # the runs, and the block they make
+    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1 --fill --reason "..." --by person:ana
 
 The rated dataset is items {"source", "outputs"} with, as the reference of each, the people's ratings
 (`judge_validation.py` says the shape). The command makes one system per judge of the scorer,
 `data/systems/<scorer>__<judge>__validation.yaml`, whose adapter is `scripts/judge_validation.py` and whose params are
 the judge's plus what the gate compares, and a floor of seeded random verdicts (or the best free scorer's run,
-`--floor-run`). It runs each as `evh run` does (the cap, the fingerprint, the progress, `--resume`), then prints, per
+`--floor-run`). It runs each as `evh run create` does (the cap, the fingerprint, the progress, `--resume`), then prints, per
 judge, the metric, the floor and the run, and the `validation` block that names them. With `--fill` it writes that block
 and the prompt's sha256 into the scorer through the scorer's own operation, as a decision with who and why, and says
 what the gate (`judge_score.validation_problems`) answers: the check that the write is right is the gate.
@@ -229,7 +229,7 @@ def ensure_system(sid: str, params: dict[str, Any]) -> bool:
     _store.mkdir(out.parent, parents=True, exist_ok=True)
     _store.write_text(
         out,
-        "# A judge on a validation (evh judge-validate, RFC-038): the scorer's judge, run over a rated dataset.\n"
+        "# A judge on a validation (evh scorer validate, RFC-038): the scorer's judge, run over a rated dataset.\n"
         + yaml.safe_dump(
             {"system_id": sid, "adapter": "scripts/judge_validation.py", "params": params}, sort_keys=False
         ),
@@ -250,7 +250,7 @@ def _load_rated(dataset_id: str) -> tuple[dict[str, str], dict[str, str | None]]
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
-                f"({how(f'evh dataset-materialize --dataset-id {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
+                f"({how(f'evh dataset materialize --dataset-id {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
                 "not-materialized",
             )
         items[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
@@ -306,7 +306,7 @@ def _prompt_sha_now(sid: str) -> str | None:
 
 
 def _run(sid: str, dataset_id: str, n_items: int, resume: bool) -> tuple[str | None, int]:
-    """One system run on the dataset by `evh run`'s own body: (its run id, the exit code). With `resume`, the latest run
+    """One system run on the dataset by `evh run create`'s own body: (its run id, the exit code). With `resume`, the latest run
     of the system that finished is used as it is, and one that did not is continued; one made with another prompt than
     the prompt file holds now is neither (its figure is not this prompt's), and the system runs again."""
     from evaluation_harness import run as _runmod  # noqa: PLC0415
@@ -456,7 +456,7 @@ def body(**inputs: Any) -> int:
             die(
                 f"{sid_scorer} has made {len(judged)} judged score(s), and its hash is recorded on each: a scorer that "
                 "has judged is not edited. Make a new version of it, which is a new id that supersedes this one: "
-                f"evh scorer-new <id> --set supersedes={sid_scorer} --set why=... --set validation=..., or "
+                f"evh scorer create <id> --set supersedes={sid_scorer} --set why=... --set validation=..., or "
                 "validate the new version",
                 "not-allowed",
             )
@@ -468,7 +468,7 @@ def body(**inputs: Any) -> int:
     if args.floor_run:
         fr_rec = _scores_of(args.floor_run)
         if fr_rec is None:
-            die(f"--floor-run {args.floor_run}: no such run (evh arm-list {dataset_id})", "not-found")
+            die(f"--floor-run {args.floor_run}: no such run (evh arm list {dataset_id})", "not-found")
         if fr_rec.get("dataset_id") != dataset_id or (fr_rec.get("scores") or {}).get(metric) is None:
             die(
                 f"--floor-run {args.floor_run} is on {fr_rec.get('dataset_id')!r} and has no {metric}: the floor is a run "
@@ -514,7 +514,7 @@ def body(**inputs: Any) -> int:
         return 0
     if blocked:
         die(
-            "a judge cannot be called (MISSING above): nothing was sent. `evh env-check` shows what each role reads.",
+            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
             "not-configured",
         )
     if paid and cap is None:

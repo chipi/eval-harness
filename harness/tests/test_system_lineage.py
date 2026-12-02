@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """A system's parent and what changed from it (RFC-042 part D): `parent`, V31, `changed`, `against` from the parent,
-`pair-test --a S`, `evh lineage`.
+`pair-test --a S`, `evh system lineage`.
 
   EVAL_STORE=files python tests/test_system_lineage.py        (and EVAL_STORE=sqlite)
 
 The robotics shape: a rules baseline (rules_v1), three learned arms in a chain (m1 -> m2 -> m2b: m2b is the same model as
 m2 re-deployed on another host, its change says so) and one sibling (m2c, a child of m1), on a dataset the rules, the
-chain and the sibling all ran on, and on a second dataset only m1 ran on. Every system is made by `evh system-new`.
+chain and the sibling all ran on, and on a second dataset only m1 ran on. Every system is made by `evh system create`.
 
 - `system-new`/`system-set` take `parent.system` and `parent.change`, refuse a parent that is not there, itself, and a
   chain that would close on itself; validate V31 fails a parent that is gone and a cycle written into the files;
@@ -16,7 +16,7 @@ chain and the sibling all ran on, and on a second dataset only m1 ran on. Every 
 - a hypothesis without `against` passes V20 when the system has a parent, which is then its `against` on a run's record,
   in `pair-test` and in the system that has not run since; without a parent it still needs one;
 - `pair-test --a S` without `--b` tests against the parent and says so; without a parent it asks for `--b`;
-- `evh lineage --dataset D`: each step the `pair-test` of the system against its parent, the chain and the sibling as a
+- `evh system lineage --dataset D`: each step the `pair-test` of the system against its parent, the chain and the sibling as a
   tree, labelled by the statement; a step whose parent has no run on D says why.
 """
 
@@ -84,7 +84,7 @@ def part(fn):
 
 
 def lineage(*extra):
-    return result(evh("lineage", "--dataset", EV, "--measure", MEASURE, *extra, "--json"))
+    return result(evh("system", "lineage", "--dataset", EV, "--measure", MEASURE, *extra, "--json"))
 
 
 def rows_of(r):
@@ -100,10 +100,11 @@ try:
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
     for ds in (EV, DEV):
-        b.must("dataset-create", "--dataset-id", ds, "--source-dir", "tickets")
-        b.must("dataset-materialize", "--dataset-id", ds)
+        b.must("dataset", "create", "--dataset-id", ds, "--source-dir", "tickets")
+        b.must("dataset", "materialize", "--dataset-id", ds)
         b.must(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(_foreign.KIT / "gold"),
             "--dataset-id",
@@ -114,7 +115,7 @@ try:
             "ana",
         )
         b.must(
-            "reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
     b.put(f"systems/{RULES}.yaml", f"system_id: {RULES}\nparams:\n  provider: echo\n  sentences: 0\n")
@@ -127,38 +128,38 @@ try:
             else []
         )  # fmt: skip
         b.must(
-            "system-create", name, "--set", "params.provider=echo", *sets,
+            "system", "create", name, "--set", "params.provider=echo", *sets,
             *(["--set", f"expect_identical_to={M2}"] if name == M2B else []),
             "--set", f"parent.system={parent}", "--set", f"parent.change={change}", *more,
         )  # fmt: skip
     for day, name in enumerate((RULES, *CHAIN)):
         RUN[(EV, name)] = f"{name}_2026111{day}T100000Z"
-        b.must("run", "--system", name, "--dataset", EV, "--run-id", RUN[(EV, name)])
+        b.must("run", "create", "--system", name, "--dataset", EV, "--run-id", RUN[(EV, name)])
     RUN[(DEV, M1)] = f"{M1}_20261119T100000Z"
-    b.must("run", "--system", M1, "--dataset", DEV, "--run-id", RUN[(DEV, M1)])
+    b.must("run", "create", "--system", M1, "--dataset", DEV, "--run-id", RUN[(DEV, M1)])
 
     # -- the parent is a field of the system, and a record that is checked ----------------------------------------------
     @part
     def parent_is_checked_at_the_write():
-        rec = result(evh("system-show", M2, "--json"))["record"]
+        rec = result(evh("system", "show", M2, "--json"))["record"]
         check(
             "system-new --set parent.system/parent.change: the system's record holds both",
             rec.get("parent") == {"system": M1, "change": "two sentences"},
             rec.get("parent"),
         )
-        gone = evh("system-set", M2, "--set", "parent.system=no_such_system")
+        gone = evh("system", "set", M2, "--set", "parent.system=no_such_system")
         check(
             "system-set: a parent that is not a system is refused, naming it",
             gone.returncode != 0 and "no_such_system" in said(gone),
             said(gone)[-300:],
         )
-        itself = evh("system-set", M2, "--set", f"parent.system={M2}")
+        itself = evh("system", "set", M2, "--set", f"parent.system={M2}")
         check(
             "system-set: a system is not its own parent",
             itself.returncode != 0 and "itself" in said(itself),
             said(itself)[-300:],
         )
-        loop = evh("system-set", M1, "--set", f"parent.system={M2B}", "--set", "parent.change=a loop")
+        loop = evh("system", "set", M1, "--set", f"parent.system={M2B}", "--set", "parent.change=a loop")
         check(
             "system-set: a parent that would close a chain on itself is refused, naming the chain",
             loop.returncode != 0 and "cycle" in said(loop) and M1 in said(loop) and M2B in said(loop),
@@ -166,10 +167,12 @@ try:
         )
         check(
             "the refused writes changed nothing",
-            result(evh("system-show", M1, "--json"))["record"]["parent"]["system"] == RULES,
+            result(evh("system", "show", M1, "--json"))["record"]["parent"]["system"] == RULES,
             "",
         )
-        nochange = evh("system-set", RULES, "--set", "parent.system=" + M1, "--set", "parent.change=a loop")
+        nochange = evh(
+            "system", "set", RULES, "--set", "parent.system=" + M1, "--set", "parent.change=a loop"
+        )
         check(
             "the rules baseline cannot be put under its own descendant either",
             nochange.returncode != 0 and "cycle" in said(nochange),
@@ -179,7 +182,7 @@ try:
     # -- V31 ---------------------------------------------------------------------------------------------------------
     @part
     def validate_names_a_missing_parent_and_a_cycle():
-        ok = evh("validate")
+        ok = evh("check")
         check(
             "validate passes the chain and the sibling, and says V31 held for 4 systems",
             ok.returncode == 0 and re.search(r"ok\s+V31 lineage[^\n]*4 system", ok.stdout) is not None,
@@ -197,7 +200,7 @@ try:
             "systems/loop_b_v1.yaml",
             "system_id: loop_b_v1\nparams:\n  provider: echo\nparent:\n  system: loop_a_v1\n  change: b\n",
         )
-        bad = evh("validate")
+        bad = evh("check")
         out = bad.stdout
         check(
             "validate fails a parent that is not a system, naming the system and the parent",
@@ -211,7 +214,7 @@ try:
         )
         for name in ("orphan_v1", "loop_a_v1", "loop_b_v1"):
             b.put(f"systems/{name}.yaml", f"system_id: {name}\nparams:\n  provider: echo\n")
-        again = evh("validate")
+        again = evh("check")
         check(
             "(control) once their parents are taken out, validate passes again",
             again.returncode == 0,
@@ -224,10 +227,18 @@ try:
         seen = set()
         for name, (parent, _change, _p) in CHAIN.items():
             cmp_ = result(
-                evh("run-compare", "--baseline", RUN[(EV, parent)], "--candidate", RUN[(EV, name)], "--json")
+                evh(
+                    "run",
+                    "compare",
+                    "--baseline",
+                    RUN[(EV, parent)],
+                    "--candidate",
+                    RUN[(EV, name)],
+                    "--json",
+                )
             )
             want = cmp_["values"]["fingerprint"]
-            shown = result(evh("system-show", name, "--dataset", EV, "--json"))["lineage"]
+            shown = result(evh("system", "show", name, "--dataset", EV, "--json"))["lineage"]
             one = shown["datasets"][0]
             seen.add(tuple(want["moved"]))
             check(
@@ -247,7 +258,7 @@ try:
     @part
     def more_than_one_change():
         flags = {
-            n: result(evh("system-show", n, "--dataset", EV, "--json"))["lineage"]["datasets"][0][
+            n: result(evh("system", "show", n, "--dataset", EV, "--json"))["lineage"]["datasets"][0][
                 "more_than_one"
             ]
             for n in CHAIN
@@ -257,13 +268,13 @@ try:
             flags == {M1: True, M2: False, M2B: False, M2C: False},
             flags,
         )
-        text = evh("system-show", M1, "--dataset", EV).stdout
+        text = evh("system", "show", M1, "--dataset", EV).stdout
         check(
             "the text says `more than one change` for it, and names the parent and the statement",
             "more than one change" in text and f"parent {RULES}" in text and CHAIN[M1][1] in text,
             text,
         )
-        text2 = evh("system-show", M2B, "--dataset", EV).stdout
+        text2 = evh("system", "show", M2B, "--dataset", EV).stdout
         check(
             "the re-deployment: `parent m2; changed: deployment`, its statement, and not `more than one`",
             f"parent {M2}; changed: deployment" in text2
@@ -274,19 +285,19 @@ try:
 
     @part
     def a_dataset_a_side_did_not_run_on():
-        lin = result(evh("system-show", M1, "--dataset", DEV, "--json"))["lineage"]["datasets"][0]
+        lin = result(evh("system", "show", M1, "--dataset", DEV, "--json"))["lineage"]["datasets"][0]
         check(
             "the parent has no run on the dataset: changed is not given, and the reason says which run is missing",
             lin["changed"] is None and RULES in (lin["reason"] or "") and DEV in (lin["reason"] or ""),
             lin,
         )
-        every = result(evh("system-show", M1, "--json"))["lineage"]["datasets"]
+        every = result(evh("system", "show", M1, "--json"))["lineage"]["datasets"]
         check(
             "without --dataset, the datasets both ran on: queue_v1 only",
             [x["dataset"] for x in every] == [EV],
             every,
         )
-        top = result(evh("system-show", RULES, "--json"))
+        top = result(evh("system", "show", RULES, "--json"))
         check("a system with no parent has no lineage line", top.get("lineage") is None, top.get("lineage"))
 
     # -- against from the parent --------------------------------------------------------------------------------------
@@ -303,23 +314,23 @@ try:
                 (run_rec.get("hypothesis") or {}).get("against") == M1,
                 run_rec.get("hypothesis"),
             )
-        t = result(evh("stats-pair", EV, "--a", M2C, "--b", M1, "--metric", MEASURE, "--json"))["values"]
+        t = result(evh("stats", "pair", EV, "--a", M2C, "--b", M1, "--metric", MEASURE, "--json"))["values"]
         check(
             "pair-test reads the run's hypothesis: against the parent",
             (t.get("hypothesis") or {}).get("against") == M1 and t["hypothesis"]["measure"] == MEASURE,
             t.get("hypothesis"),
         )
         b.must(
-            "system-set", M2, "--set", f"hypothesis.measure={MEASURE}", "--set", "hypothesis.direction=better",
+            "system", "set", M2, "--set", f"hypothesis.measure={MEASURE}", "--set", "hypothesis.direction=better",
             "--set", "hypothesis.statement=two sentences beat one",
         )  # fmt: skip
-        v = evh("validate")
+        v = evh("check")
         check(
             "validate V20 accepts a hypothesis with no `against` where the system has a parent",
             v.returncode == 0,
             said(v)[-400:],
         )
-        t2 = result(evh("stats-pair", EV, "--a", M2, "--b", M1, "--metric", MEASURE, "--json"))["values"]
+        t2 = result(evh("stats", "pair", EV, "--a", M2, "--b", M1, "--metric", MEASURE, "--json"))["values"]
         check(
             "a hypothesis the runs do not carry yet (added after them) is read against the parent too",
             (t2.get("hypothesis") or {}).get("against") == M1
@@ -327,24 +338,26 @@ try:
             t2.get("hypothesis"),
         )
         b.must(
-            "system-set", RULES, "--set", f"hypothesis.measure={MEASURE}", "--set", "hypothesis.direction=better",
+            "system", "set", RULES, "--set", f"hypothesis.measure={MEASURE}", "--set", "hypothesis.direction=better",
             "--set", "hypothesis.statement=nothing to compare it with",
         )  # fmt: skip
-        no = evh("validate")
+        no = evh("check")
         check(
             "a hypothesis with no `against` and no parent still fails V20, saying `against` is required",
             no.returncode == 6 and "hypothesis.against: required" in no.stdout,
             no.stdout[-500:],
         )
-        b.must("system-set", RULES, "--unset", "hypothesis")
-        b.must("system-set", M2, "--unset", "hypothesis")
+        b.must("system", "set", RULES, "--unset", "hypothesis")
+        b.must("system", "set", M2, "--unset", "hypothesis")
 
     # -- pair-test's default --b --------------------------------------------------------------------------------------
     @part
     def pair_test_takes_the_parent():
-        r = evh("stats-pair", EV, "--a", M2B, "--metric", MEASURE, "--json")
+        r = evh("stats", "pair", EV, "--a", M2B, "--metric", MEASURE, "--json")
         got = result(r)["values"]
-        named = result(evh("stats-pair", EV, "--a", M2B, "--b", M2, "--metric", MEASURE, "--json"))["values"]
+        named = result(evh("stats", "pair", EV, "--a", M2B, "--b", M2, "--metric", MEASURE, "--json"))[
+            "values"
+        ]
         check(
             "pair-test --a S tests S against its parent",
             got["b"] == M2
@@ -353,13 +366,13 @@ try:
             and got["n"] == named["n"],
             (got["b"], got["p"], named["p"]),
         )
-        text = evh("stats-pair", EV, "--a", M2B, "--metric", MEASURE).stdout
+        text = evh("stats", "pair", EV, "--a", M2B, "--metric", MEASURE).stdout
         check(
             "and says so: --b not given, its parent",
             re.search(rf"--b not given.*parent.*{M2}", text) is not None,
             text[:400],
         )
-        none = evh("stats-pair", EV, "--a", RULES, "--metric", MEASURE)
+        none = evh("stats", "pair", EV, "--a", RULES, "--metric", MEASURE)
         check(
             "a system with no parent and no --b is still refused",
             none.returncode != 0 and "a and b are required" in said(none),
@@ -380,7 +393,7 @@ try:
             [(x["system"], x["depth"]) for x in lin["rows"]],
         )
         for name, (parent, change, _p) in CHAIN.items():
-            t = result(evh("stats-pair", EV, "--a", name, "--b", parent, "--metric", MEASURE, "--json"))[
+            t = result(evh("stats", "pair", EV, "--a", name, "--b", parent, "--metric", MEASURE, "--json"))[
                 "values"
             ]
             step = rows[name]["test"]
@@ -397,7 +410,7 @@ try:
                 f"{name}: the step is labelled by the statement and carries what changed",
                 rows[name]["change"] == change
                 and rows[name]["changed"]["changed"]
-                == result(evh("system-show", name, "--dataset", EV, "--json"))["lineage"]["datasets"][0][
+                == result(evh("system", "show", name, "--dataset", EV, "--json"))["lineage"]["datasets"][0][
                     "changed"
                 ],
                 rows[name],
@@ -406,7 +419,7 @@ try:
             "the root has no step", rows[RULES]["test"] is None and rows[RULES]["change"] is None, rows[RULES]
         )
         default = lineage()
-        plain = result(evh("lineage", "--dataset", EV, "--json"))
+        plain = result(evh("system", "lineage", "--dataset", EV, "--json"))
         check(
             "--measure left out: the measure that decides on the dataset, the one pair-test uses",
             plain["measure"] == MEASURE
@@ -416,7 +429,7 @@ try:
 
     @part
     def lineage_text_and_gaps():
-        text = evh("lineage", "--dataset", EV, "--measure", MEASURE).stdout
+        text = evh("system", "lineage", "--dataset", EV, "--measure", MEASURE).stdout
         lines = text.splitlines()
         child = next(i for i, ln in enumerate(lines) if M2B in ln)
         check(
@@ -427,20 +440,20 @@ try:
             and "more than one change" in next(ln for ln in lines if M1 in ln and CHAIN[M1][1] in ln),
             text,
         )
-        dev = result(evh("lineage", "--dataset", DEV, "--measure", MEASURE, "--json"))
+        dev = result(evh("system", "lineage", "--dataset", DEV, "--measure", MEASURE, "--json"))
         step = rows_of(dev)[M1]
         check(
             "on a dataset where the parent has no run the step says why instead of a test",
             step["test"] is None and RULES in (step["why"] or "") and DEV in (step["why"] or ""),
             step,
         )
-        none = evh("lineage", "--dataset", "no_such_dataset")
+        none = evh("system", "lineage", "--dataset", "no_such_dataset")
         check("an unknown dataset is refused", none.returncode != 0, said(none)[-200:])
 
     # -- the arm page and the arm view ---------------------------------------------------------------------------------
     @part
     def arm_views_say_the_parent():
-        arm = result(evh("arm-show", "runs", EV, M2B, "--json"))
+        arm = result(evh("arm", "show", "runs", EV, M2B, "--json"))
         check(
             "arm-show: the parent, its statement and what changed on this dataset",
             (arm.get("parent") or {}).get("system") == M2
@@ -448,14 +461,14 @@ try:
             and arm["parent"]["changed"] == ["deployment"],
             arm.get("parent"),
         )
-        text = evh("arm-show", "runs", EV, M2B).stdout
+        text = evh("arm", "show", "runs", EV, M2B).stdout
         check(
             f"arm-show's text says `parent {M2}; changed: deployment`",
             f"parent {M2}; changed: deployment" in text,
             text[-500:],
         )
         out = proj / "catalog-export"
-        b.must("catalog", "--out", str(out))
+        b.must("catalog", "build", "--out", str(out))
         from evaluation_harness.catalog_build import arm_page  # noqa: PLC0415
 
         page = out / arm_page(arm["arm"])

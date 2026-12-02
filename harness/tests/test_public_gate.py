@@ -3,7 +3,7 @@
 
     EVAL_STORE=files python tests/test_public_gate.py
 
-- it is true with public hosts (`catalog-serve --public`), inside `public_call(True)` (an MCP call made for a public
+- it is true with public hosts (`evh catalog serve --public`), inside `public_call(True)` (an MCP call made for a public
   server) and under EVH_PUBLIC; the comparison and the inspector's item route read the same function, so a call that is
   public by one rule is public by all;
 - an in-process public call (public_env true, no hosts) is refused an item's text by `catalog_serve.item` itself, not

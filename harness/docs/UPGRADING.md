@@ -11,30 +11,30 @@ after them, can move a result (a run read in one place before is read in another
 baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **`EVAL_JUDGE_<NAME>` is removed** (deprecated in 0.8.3). A judge with no `key_file` whose `EVAL_JUDGE_<NAME>` is set is refused
-  before any call (`ERROR (not-configured)`), naming the variable; `judge-score --dry-run` and `evh env-check` show it as
+  before any call (`ERROR (not-configured)`), naming the variable; `evh scorer judge --dry-run` and `evh check --env` show it as
   MISSING in the same words. To keep the judge on its own key, give it `key_file: PATH` in its params, or in the system it names
   (`system: <id>`); the judge fingerprint is the same wherever the key is kept. To use the arms' key (`<NAME>`), unset
   `EVAL_JUDGE_<NAME>`. A judge that has a `key_file` ignores a set variable and is not stopped. The address variable,
   `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`; `EVAL_JUDGE_MAX_COST_USD`, the judges' budget, is not one of them and is still read.
-- **A promotion over a guard is refused.** `evh run-promote` and `evh round-close --promote` refuse (`not-allowed`) an arm that
+- **A promotion over a guard is refused.** `evh run promote` and `evh round close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
-  a round the limit `baseline` is the round's baseline (`round-open --baseline`, or the promoted one when it opened). A refused
-  `round-close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
+  a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused
+  `evh round close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
   the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm.
 - **A promotion on a selection-only dataset is refused.** A dataset is selection-only when its record says `use: selection` or it
-  is the validation side of a split (`split.part: validation`). `run-promote` and `round-close --promote`
+  is the validation side of a split (`split.part: validation`). `run-promote` and `evh round close --promote`
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
   on such a dataset also leave `goal-leaderboard`, the goal page, the home glance and the arms page, with one line saying so;
   `--include-selection` restores the view, and a view that names the dataset shows it headed "selection only: not evidence".
-  To take the mark off a dataset that is not a split's validation side: `evh dataset-describe --dataset-id ID --use evidence`.
-- **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run` now writes what served a
+  To take the mark off a dataset that is not a split's validation side: `evh dataset set --dataset-id ID --use evidence`.
+- **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run create` now writes what served a
   run, `served: {models, providers}`, into its record, from its rows' `_meta` (the bundled hosted adapter records each
   call's `response_model` and `provider`). A repeat (`--purpose repeat --of RUN`) whose models or providers differ from those
   of the run it repeats, when both record them, is read under `repeats` and named "served by another model or provider";
   it was averaged into the arm before. Runs made before 0.9.0, imports, and runs whose adapter reports neither record no
   `served` and are compared as before. The case is a repeat made while an alias or a gateway route had moved to another
-  model: `evh run` names it in its last line, and `evh leaderboard` counts only the arm's own runs in its `n_runs`. The same
-  holds for a repeat whose declared build (`import-run --build-ref`, `EVAL_BUILD_REF`; a git HEAD alone is not compared) differs
+  model: `evh run create` names it in its last line, and `evh dataset leaderboard` counts only the arm's own runs in its `n_runs`. The same
+  holds for a repeat whose declared build (`evh run import --build-ref`, `EVAL_BUILD_REF`; a git HEAD alone is not compared) differs
   from the run it repeats.
 - **Runs of one scorer file under two ids are one scorer.** When two runs both record a scorer hash (`import-run
   --scorer-file`, or a harness adapter's code hash) and the hashes are equal, a different `--scorer-id` is no different
@@ -45,7 +45,7 @@ baseline). This section lists what moves a result or stops a run; the rest is in
 - **A round promotes only an arm that passes its guards, and records the runs a guard on another dataset read.** An
   axis of a goal may name `dataset: <id>` (`goal-set`, V14 refuses one that does not exist or is the goal's primary
   dataset): the guard reads the same system's arm on that dataset, and an arm with no run there is "not measured on the
-  guard": out on the goal page, in `round-evidence` and the progression chart, refused by `round-close --promote` and
+  guard": out on the goal page, in `round-evidence` and the progression chart, refused by `evh round close --promote` and
   `run-promote` (`not-allowed`) unless `--override-guard`. `round-close` now writes `guards: [{axis, dataset, runs}]` into
   the round it closes, when the goal has such an axis, and a closed round reads those runs and never the live arm. Nothing
   changes for a goal with no such axis. A round closed before the goal named a guard on another dataset has recorded none:
@@ -76,9 +76,9 @@ pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@<com
    `python -c "import importlib.metadata as m; print(m.distribution('evaluation-harness').read_text('direct_url.json'))"`
    (`vcs_info.commit_id`).
 3. **Keep the data in your project.** Run the commands from your project's root, or set `EVAL_HOME` to it; `EVAL_DATA_DIR`
-   moves the data root when it is not `<project>/data`. Results your own code scored come in with `evh import-run`.
+   moves the data root when it is not `<project>/data`. Results your own code scored come in with `evh run import`.
 4. **After every upgrade,** from your project's root: `evh --version`, `evh migrate --check` (and `evh migrate`, with
    `--dry-run` first, when it says the data is behind; data older than format 7 is migrated with eval-harness 0.9.0
-   first), `evh validate`, `evh runs-list` and `evh leaderboard <dataset>`;
+   first), `evh check`, `evh run list` and `evh dataset leaderboard <dataset>`;
    then `evh self-test`. A number that moves is in the release's section above, or a change to understand before trusting
    new runs.

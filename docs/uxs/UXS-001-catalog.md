@@ -24,7 +24,7 @@
 
 ## Summary
 
-`evh catalog` builds static pages over a project's runs into `.build/catalog/`: a home page with
+`evh catalog build` builds static pages over a project's runs into `.build/catalog/`: a home page with
 the whole project at a glance, an activity page, a datasets page and a page per dataset, an arms
 and systems page and a page per arm, a models page and a page per model, a prompts page, a scorers
 page and a page per scorer, a goals page and a page per goal, a captures page, a labels page, a
@@ -42,7 +42,7 @@ period](#the-period-every-listing-page)).
 - **Rank only like with like.** Arms are ranked within a group scored against the same thing;
   a mean is never presented as a verdict.
 - **Read-only.** A decision is shown as the command that makes it. Every page's command is also
-  an MCP tool for an agent (`evh mcp`, [RFC-018](../rfc/RFC-018-read-only-mcp-server.md)), read-only
+  an MCP tool for an agent (`evh mcp serve`, [RFC-018](../rfc/RFC-018-read-only-mcp-server.md)), read-only
   the same way.
 - **Dense, quiet, both themes.** Tables carry the data; colour marks meaning, never decoration:
   a subject (goals, data, arms, work and spend), a row's tint, a series. Never red or
@@ -127,7 +127,7 @@ tables 15px.
   scrolls sideways; a cell of running text keeps a readable width on a phone.
 - **Page anatomy:** a slim hero (a kicker such as `dataset` or `goal`, the title, a one-paragraph
   dek), then numbered sections (`01`, `02`, ...) each with an eyebrow.
-- **Footer:** "Built <date> by `evh catalog`. The pages carry counts and means only, and an
+- **Footer:** "Built <date> by `evh catalog build`. The pages carry counts and means only, and an
   <item>'s text only where the project publishes it; the inspector shows the rest where its server
   allows." (`<item>` is the adapter's word, e.g. "episode".)
 - **Search:** an index of every dataset, arm, reference, metric and goal. It opens from two
@@ -141,17 +141,17 @@ tables 15px.
 `noindex, nofollow` on every page: the catalog is a working view over runs, and the findings site
 is what search engines index. A share card all the same, for a person pasting a link: the page's
 title, its hero's dek as the description (200 characters at most), `og:*` and `twitter:card`, and
-an image only when the deployment names one (`evh catalog --card URL`).
+an image only when the deployment names one (`evh catalog build --card URL`).
 
 ### The footer
 
-When the page was built, by `evh catalog`, and that the pages carry counts and means only. Then
-**this page in the terminal**: the read command that answers what the page shows (`evh goal-leaderboard
-G` on a goal page, `evh dataset-show D` and, once it has a profile, `evh
-dataset-items D` on a dataset page, `evh model-show M` on a model page, `evh prompt-list` on the
-prompts page, `evh scorer-list` on the scorers page and on a scorer's page, `evh capture-list` on the
-captures page, `evh dataset-list` on the labels page; the inspector's is the comparison picked, filled
-in as the arms change). With `evh catalog --mcp URL` the same line names it **from an agent**: the
+When the page was built, by `evh catalog build`, and that the pages carry counts and means only. Then
+**this page in the terminal**: the read command that answers what the page shows (`evh goal leaderboard
+G` on a goal page, `evh dataset show D` and, once it has a profile, `evh
+dataset-items D` on a dataset page, `evh model show M` on a model page, `evh prompt list` on the
+prompts page, `evh scorer list` on the scorers page and on a scorer's page, `evh capture list` on the
+captures page, `evh dataset list` on the labels page; the inspector's is the comparison picked, filled
+in as the arms change). With `evh catalog build --mcp URL` the same line names it **from an agent**: the
 tool and its arguments as JSON, the server, and how to connect (`--mcp-howto`, the harness's
 INTEGRATION guide by default). A test runs every page's command and fails when one is not a read
 tool or refuses.
@@ -186,7 +186,7 @@ out: "scored against silver", "scored by a judge", "wrote the reference it is sc
 | `t-labels` | scored against a label set, not a reference | `--muted` at 10%, 1px bar |
 
 The author tint wins over the others. The same classes tint the inspector's verdict rows, and
-`evh dataset-show` prints the same kind in a `row` column.
+`evh dataset show` prints the same kind in a `row` column.
 
 ### Tier pills and source chips
 
@@ -232,8 +232,8 @@ show the same period, and the home tiles open those pages at the period picked.
   of its datasets.
 - **Without a script:** the chips stay hidden, the line says the page shows all time, and the
   in-period columns hold all-time counts.
-- **Commands:** every list takes `--period P` (`evh dataset-list`, `goal-list`, `reference-list`,
-  `metric-list`, `arm-list`, `overview-show`, `activity-show`), with the same numbers: each page's rows in the
+- **Commands:** every list takes `--period P` (`evh dataset list`, `goal-list`, `reference-list`,
+  `metric-list`, `arm-list`, `view-overview`, `view-activity`), with the same numbers: each page's rows in the
   period come from one builder that the page and the command both read.
 
 ## The home page
@@ -241,7 +241,7 @@ show the same period, and the home tiles open those pages at the period picked.
 The whole project at a glance, for the period picked ([the period](#the-period-every-listing-page)).
 
 - Hero, the catalog's home: kicker `catalog`, title "The eval catalog", a one-line dek; under it,
-  the deployment's own paragraph when `evh catalog --about FILE` gives one (this repository's
+  the deployment's own paragraph when `evh catalog build --about FILE` gives one (this repository's
   says which project the catalog shows, where its findings are, and that an agent can ask it
   over MCP at `https://evals.humancopilot.eu/mcp`); then a **large search** over the same index
   as the header's (which this page hides; `/` focuses the large one), and the **ways in**: five
@@ -285,7 +285,7 @@ The whole project at a glance, for the period picked ([the period](#the-period-e
 - `05 recorded`: everything recorded, newest first: **when**, **what** (ran or rescored or judged
   an arm on a dataset, one line per arm and day; a reference made, with its author; a baseline
   promoted; a round opened or closed; every name linked), **kind**. Paged. Only the period's.
-- Command: `evh overview-show [--period 14d|7d|30d|90d|week|lastweek|month|lastmonth|year|all]`: the
+- Command: `evh view overview [--period 14d|7d|30d|90d|week|lastweek|month|lastmonth|year|all]`: the
   tiles with the same numbers and trends, then the sections, for the period from today.
 
 ## The activity page
@@ -303,15 +303,15 @@ tiles open it.
 - `04 by arm`: the all / new / active chips, then **arm**, **dataset**, **runs in period** (with
   its line), **spend in period**, **tokens in period**, in the same order. Filterable.
 - `05 by kind`: what was billed (systems under test, judges, arm smokes): **spend in period**, **tokens in period**.
-- Command: `evh activity-show [--period P] [--arms N]`: the same three tables, in the same order (the N
+- Command: `evh view activity [--period P] [--arms N]`: the same three tables, in the same order (the N
   arms that moved most).
 
 ## The datasets page
 
 - Hero: kicker `datasets`, "Every run, by dataset", and "N arms on M datasets, from K systems. An
   arm is one system on one dataset scored one way, its repeats averaged per item, exactly as
-  `pair-test` reads it: a system rescored against silver or by a judge is an arm of its own."
-  `evh catalog` prints the same counts, and `evh dataset-list` has a `systems` column beside `arms`.
+  `stats-pair` reads it: a system rescored against silver or by a judge is an arm of its own."
+  `evh catalog build` prints the same counts, and `evh dataset list` has a `systems` column beside `arms`.
 - The period bar in the hero.
 - `01 datasets`: **group by** chips (no grouping, goal: a dataset under several goals is a group
   named after all of them, one under none is "no goal"; then one chip per **tag key** any dataset
@@ -324,8 +324,8 @@ tiles open it.
   the filter matches tags too.
 - A dataset marked `text: hidden` shows its counts and its rows' ids and lengths, never its text, on
   this page and its own.
-- Command: `evh dataset-list [--period P] [--tag K=V …]`; the list has `made from` (a parent, or a
-  capture) and `tags` columns, and `evh dataset-show D` prints the tags and origin.
+- Command: `evh dataset list [--period P] [--tag K=V …]`; the list has `made from` (a parent, or a
+  capture) and `tags` columns, and `evh dataset show D` prints the tags and origin.
 
 ## The dataset page
 
@@ -352,7 +352,7 @@ tiles open it.
   averaged), **scored against** (the reference, linked, or "judge `<scorer>`"), and an
   **inspect** button. Tinted per [row tints](#row-tints). Filterable.
 - `02 what's inside`, from the dataset's profile (`data/profiles/<id>.json`, written by
-  `evh dataset-profile` where the dataset is materialized and committed, so a catalog built anywhere
+  `evh dataset profile` where the dataset is materialized and committed, so a catalog built anywhere
   shows it; never the items' text, which may not be redistributable):
   - one line: "200 items, text, 15–136 words (median 40, middle half 32–46)"; the source, linked,
     when the profile names one ("The text stays there; each item below links to its row", the second
@@ -384,12 +384,12 @@ tiles open it.
   set made on another dataset with the same items counts): its source chip and name, **coverage** ("k of n
   items"), **guideline** (the file, or "none"), **made**, **promoted** (the reference, or "not promoted"), and a
   table of how two sets agree on the items both label (the same answers, sharing one, kappa, alpha), each
-  pair's confusion matrix folded below it. Empty: "No labels yet", with the `evh label-sheet`
-  and `evh label-from-run` commands.
+  pair's confusion matrix folded below it. Empty: "No labels yet", with the `evh label sheet`
+  and `evh label from-run` commands.
 - `picks waiting`, for a dataset some picks name as their target: one row per pick: **item**
   (opens the inspector's sheet on it), **from** (the production dataset, its capture), **labels** (source chips, or
   "none yet"), **tags**, **note**, **picked** (who, when), and a select box per row; the rows selected give the
-  command `evh dataset-extend --dataset <this> --dataset-id <next> --pick … --pick …`, shown to copy. The page writes nothing.
+  command `evh dataset extend --dataset <this> --dataset-id <next> --pick … --pick …`, shown to copy. The page writes nothing.
 - `added from production`, for a version made by `dataset-extend`: each item it added, with the
   capture and production dataset it came from, the pick's note, and the labels it carried.
 - `item fields`, when the dataset declares a field set: "Declared in the field set `<id>`", then
@@ -397,7 +397,7 @@ tiles open it.
   **description**, **values**: for a `public` field a summary (counts per value for a choice or
   yes/no field; min – max and median for numbers and durations; the range for dates; the number
   of distinct values for text and URLs), for any other field "not public".
-- Command: `evh dataset-show <id>` ("<id>: N items, M arms from K systems (a system
+- Command: `evh dataset show <id>` ("<id>: N items, M arms from K systems (a system
   rescored against silver or by a judge is an arm of its own)").
 
 ## The goals page
@@ -415,7 +415,7 @@ tiles open it.
   **what** ("baseline `<arm>`", "round r2 opened"), only the period's; "Nothing happened to a
   goal in this period." The changes are a table of their own, not a cell: a list is not a value.
 - Empty state: "No goals yet: add `data/goals/<goal_id>.yaml` (schema: `goal.schema.json`)."
-- Command: `evh goal-list [--period P]` (then "what happened in the period" under the table).
+- Command: `evh goal list [--period P]` (then "what happened in the period" under the table).
 
 ## The goal page
 
@@ -439,16 +439,16 @@ The page explains the goal, then answers, then shows how it got there and the ev
    first), the line's **history (N)** folded (each older version with its date, run and reason, and
    what it restores), and the baseline's deploy sheet folded. Without a baseline: "No
    decision yet. When the tests separate an arm worth keeping, promote its run with the reason they
-   give: `evh run-promote --run <run_id> --reason "…"`". Under the answer boxes, **the goal over
-   time**: where the goal has rounds, its progression (`evh chart progression --goal <id>`, RFC-042 C): the rounds
+   give: `evh run promote --run <run_id> --reason "…"`". Under the answer boxes, **the goal over
+   time**: where the goal has rounds, its progression (`evh view chart progression --goal <id>`, RFC-042 C): the rounds
    in order, each arm's measure with its interval, the round's baseline as a dashed line, the leader's mark from
    `round-evidence`, each guard its own panel, a round on a selection-only dataset headed "selection only: not
-   evidence"; otherwise a chart of the baseline's versions (`evh chart trend --goal <id>`); each with its numbers
+   evidence"; otherwise a chart of the baseline's versions (`evh view chart trend --goal <id>`); each with its numbers
    folded under it, and none until there is something to draw.
 4. `03 how we got here: rounds`, only when the goal has rounds
    ([PRD-005](../prd/PRD-005-goals-and-rounds.md)):
-   - a note: rounds are optional; decisions are made with `evh round-open`, `round-retire` and
-     `round-close`; `evh round-list` lists the rounds a line each and `evh round-evidence <goal> <round>`
+   - a note: rounds are optional; decisions are made with `evh round open`, `round-retire` and
+     `round-close`; `evh round list` lists the rounds a line each and `evh round evidence <goal> <round>`
      prints a round's evidence and suggestions; open a round for what changed, what was
      retired and why, and what to do next;
    - one line of column names (round · concluded · set out to learn · arms · best on <measure>),
@@ -457,7 +457,7 @@ The page explains the goal, then answers, then shows how it got there and the ev
      *open*; the widest column), **set out to learn** (the hypothesis), and **arms · best**: "N arms in play",
      an **inspect** button when the round has a leader and two or more arms (the
      inspector on the round's arms, at most 40, against its leader, on the goal's measure; its
-     tooltip is `evh comparison-show --round rN --goal <id>`), "best" with the arm and its mean, a **vs rN's
+     tooltip is `evh comparison show --round rN --goal <id>`), "best" with the arm and its mean, a **vs rN's
      best** button when the best changed, and a line counting what is inside ("k change(s) · k
      retired · k carried · judged by <scorer> · suggested next"). The open round carries the
      `--accent` edge (`t-open`). Under 760 px the header stacks into one column;
@@ -481,17 +481,17 @@ The page explains the goal, then answers, then shows how it got there and the ev
    **change**, **hypothesis**, **outcome** with its reason, **vs best**, **cost**; a dataset marked
    `text: hidden` shows "not shown" for the hypothesis) and each confirmation (the test, its outcome, the
    rule, the look and its level, the delta on the test items and on validation). The commands are
-   `evh study-list <goal>` and `evh study-show <goal> <study>`.
+   `evh study list <goal>` and `evh study show <goal> <study>`.
 6. **One section per dataset of the goal**, titled with the dataset and its role:
    - the dataset (linked), its size, role and "made from" link; its notes; a test set's looks ("test
-     set: n look(s) of L; a decision here is look k, one-sided at …", `evh looks`); a held-out side's
-     reads ("held out: n of m item(s) read …", `evh exposure`); its references
+     set: n look(s) of L; a decision here is look k, one-sided at …", `evh heldout looks`); a held-out side's
+     reads ("held out: n of m item(s) read …", `evh heldout list`); its references
      (with "written by" for silver);
    - "Mean <measure> over each arm's items, in groups by what each arm is scored against:
      numbers from different references, or from a judge, are different measurements and are
      never ranked together. A mean is not a verdict: the inspector tests each arm against its
      group's leader (Holm across them). Flagged arms are never the leader. **filed**: the arm's runs
-     were made for this goal (`evh run --goal`); an arm without it is listed because it records the measure.";
+     were made for this goal (`evh run create --goal`); an arm without it is listed because it records the measure.";
    - per group, gold first, then silver, then judges: a heading ("scored against
      gold/<id>" or "scored by judge <scorer>"), a **Test every arm in this group against its
      leader** button (with "(N retired arms left out)" beside it when retired arms are not tested again, and
@@ -510,8 +510,8 @@ The page explains the goal, then answers, then shows how it got there and the ev
      the paired test finds the difference significant ("Differs from the promoted baseline, v1: v2 is +0.037 on
      rouge_l against it, not significant (p 0.1246)…"): the rule follows the strategy, the baseline
      is a person's decision. A muted footer names the strategy and its rule, what the goal weighs,
-     the tie-break order, and that promoting is `evh run-promote`.
-   - the table: **arm** (linked to its page; tags: `filed` when the arm's runs were made for this goal (`evh run --goal`), said
+     the tie-break order, and that promoting is `evh run promote`.
+   - the table: **arm** (linked to its page; tags: `filed` when the arm's runs were made for this goal (`evh run create --goal`), said
      in words in the note above the tables and in the tooltip, `baseline`, `recommended`,
      "retired in rN" in `--local` capitals; a retired arm's whole row is greyed out,
      `t-retired`), **mean <measure>**, **items**, then one column per axis that some arm in the
@@ -526,17 +526,17 @@ The page explains the goal, then answers, then shows how it got there and the ev
      limit), the frontier drawn, a limit as a dashed line;
    - empty state: "No arm on this dataset records `<measure>`."
    - **failure modes**, when some arm's outputs on the dataset were tagged by hand: per tagged arm, "n of m
-     output(s) read have a failure" and each mode's count (`evh tag-set-list <dataset>`: failure modes are kept
+     output(s) read have a failure" and each mode's count (`evh tag list <dataset>`: failure modes are kept
      per dataset, and every tagged arm of the dataset is listed, not only those of a group);
    - **The evidence, drawn**: the goal's arms on this dataset as three charts, each with its numbers folded
-     under it (`evh chart <kind> --goal <id> --dataset <dataset>`): **intervals** (each arm against the leader,
+     under it (`evh view chart <kind> --goal <id> --dataset <dataset>`): **intervals** (each arm against the leader,
      with its interval), **items** (where the arms differ item by item, each cell opening the item in the
      inspector) and **latency**. A chart with too little to draw is left out.
-7. Commands: `evh goal-leaderboard <id>` (the answer, the strategy, tie-break and guardrails, the
+7. Commands: `evh goal leaderboard <id>` (the answer, the strategy, tie-break and guardrails, the
    groups with their axis columns, `[baseline]`, `[recommended]` and `[retired in rN]` marks and
    each group's recommendation with its reasons, and one line per round: status, arms, retired, conclusion),
-   `evh round-list <id>` (a line per round), `evh round-show <id> rN` (one round as recorded) and
-   `evh round-evidence <id> rN` (the leader, the tests against it, the spend against the budget and the
+   `evh round list <id>` (a line per round), `evh round show <id> rN` (one round as recorded) and
+   `evh round evidence <id> rN` (the leader, the tests against it, the spend against the budget and the
    suggestions, each with its command).
 
 The suggestions appear on the page only when the catalog is built with the harness's own adapter
@@ -560,7 +560,7 @@ over the project's data; with a project adapter the rounds table and details sti
   `model` set came from, promoted when and why (whichever the adapter knows).
 - `02 scored against it · N`: the row key and a table of arms scored against it (**arm**,
   **metric**, **mean**, **items**, **inspect**), tinted; or "No arm is scored against it yet."
-- Command: `evh reference-show <tier> <name>`.
+- Command: `evh reference show <tier> <name>`.
 
 ## The metrics page
 
@@ -579,7 +579,7 @@ over the project's data; with a project adapter the rounds table and details sti
   as an axis: cost, speed or their own; a measure that one goal decides on is weighed by none, and the words say
   so), **arms recording it in period** (with its trend and line).
   Filterable.
-- Command: `evh metric-list [--dataset <id>] [--period P]`.
+- Command: `evh metric list [--dataset <id>] [--period P]`.
 
 ## The arms and systems page
 
@@ -607,7 +607,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   - An arm scored against the reference it wrote says so in words ("wrote its own reference", and the same in `evh
     arms`), not by its tint alone, and is read after the others in its group: its score is its own outputs.
   - A folded group opens ten rows at a time ("show 10 more", "show all N", "show 3"). Long ids and references break
-    inside their cell. The footer's command is the view's (`evh arm-list --where local --period 30d`): the
+    inside their cell. The footer's command is the view's (`evh arm list --where local --period 30d`): the
     grouping, one chip of a kind (the CLI takes one) and the period. A system's rank sorts by its best place as a
     share of its field. A system's id links to its arms grouped by system.
   - Under the row key, a key to the role badges (leader, "not significantly ahead of N", recommended, baseline, a
@@ -622,7 +622,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   - Every grouping keeps what ranks together together: inside a system, model, provider or "scored against" group the
     rows cluster by dataset, reference and measure, and the deciding measure sorts within that set; with no grouping
     it sorts within each set too. The undecided note sits on its heading's line. "no reference" names an arm scored
-    against none, as `evh arm-list` says it. The price chips run free, small, mid, large.
+    against none, as `evh arm list` says it. The price chips run free, small, mid, large.
   - "On this page" under the hero jumps to every arm, systems, what changed and the charts. Each cell names its
     group's heading and its column (`headers`). Keyboard focus lands below the bar, the column heads and a group's
     heading (scroll padding), not under them.
@@ -632,7 +632,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   - A chart's points table marks the arms on the frontier; a free cost reads $0 there. A speed axis spanning more than
     100× is drawn on a log scale. A frontier name with no clear line is left off the drawing (its dot stays, its
     tooltip and the table name it); on a phone the names are left off and the table carries them.
-  - `evh arm-list` says "1 arm", names how many of a group are folded and how to list them, shows cost and latency, and
+  - `evh arm list` says "1 arm", names how many of a group are folded and how to list them, shows cost and latency, and
     keys its roles.
   - **only** chips: local, hosted (hosted when it runs through a provider that bills per call,
     litellm, openai, anthropic and the like, or its system prices tokens), then each price tier
@@ -653,7 +653,7 @@ tile opens it grouped by system (`arms.html?group=system`).
     under a derived arm, how its deciding measure moved from the system's measured arm, "0.712 →
     0.745 (+0.033) vs measured", when both are on the same measure: a judge scores its own; under
     a measured arm every run of which was re-scored against the same reference, "the goals read
-    its re-score", and `evh arm-list` says the same),
+    its re-score", and `evh arm list` says the same),
     **dataset**, **model · provider** (provider muted, "· local" for a local
     one), **deciding measure** (the goal's measure and the arm's mean on it, else its own
     headline), **repeats**, **cost / item**, **latency**, **runs in period** (with its line),
@@ -689,10 +689,10 @@ tile opens it grouped by system (`arms.html?group=system`).
   group colour; speed's ticks read in ms or s. Under each chart, "the N points as a table" (folded): each arm, its
   quality and its value on the axis, best first, what a dot's tooltip says, for a keyboard and a screen reader too. On
   a phone a chart's words stay near 11px as the drawing scales down.
-- Command: `evh arm-list [--dataset <id>]
+- Command: `evh arm list [--dataset <id>]
   [--where local|hosted] [--tier <tier>] [--weights open|proprietary] [--quality contender|below]
-  [--period P]`, and `evh arm-list --systems 1` for `02`. It opens as the page does: grouped by dataset, in reading order,
-  three a group with "… and N more: evh arm-list --dataset <id>"; `evh arm-list --dataset <id>` lists every row of one dataset.
+  [--period P]`, and `evh arm list --systems 1` for `02`. It opens as the page does: grouped by dataset, in reading order,
+  three a group with "… and N more: evh arm list --dataset <id>"; `evh arm list --dataset <id>` lists every row of one dataset.
   A derived arm's **how measured** carries its move, "(+0.033 vs measured)".
 
 ## The arm page
@@ -701,7 +701,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   `<dataset>`, scored one way; its repeats averaged per item.", then its facts: **dataset**,
   **scored against** (the reference, or the judge), **goal**, **runs**, **headline** (its primary
   metric and mean), **last run**, and when it applies "wrote the reference it is scored against",
-  and **re-scored** ("the goals read its re-score", linked; `evh arm-show` prints the same line).
+  and **re-scored** ("the goals read its re-score", linked; `evh arm show` prints the same line).
   Buttons: **Inspect it**, **Against the baseline** (when the dataset's baseline is scored the
   same way), **With the N arms scored the same way**.
 - `01 metrics`: every metric it records, the headline first: **metric**, **mean**, **items**,
@@ -713,7 +713,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   rescore, judge, reparse).
 - `04 system`: the system id, the adapter, and the params; credentials are never shown
   (`api_key_env` is left out; a param named like a key, token, secret or password reads
-  "(hidden)", and `evh run` refuses such a system in the first place).
+  "(hidden)", and `evh run create` refuses such a system in the first place).
 - `05 deploy sheet`, on a promoted arm's page only (below); without it the sections after it
   shift up by one.
 - `06 conditions`: what its runs were measured under (machine, libraries, harness, scorer, item
@@ -729,8 +729,8 @@ tile opens it grouped by system (`arms.html?group=system`).
   must match (the model and its build, server and its settings, every setting the arm sends, the prompt and its
   hash, the adapter and its version, the dataset and reference it was promoted on), and, for each capture whose
   records say what production ran, "matches" or what differs on how many records. Command:
-  `evh deploy-sheet <id> [--capture C]`.
-- Command: `evh arm-show LABEL DATASET <arm id or system id>`; `evh arm-list --dataset <id>` lists them.
+  `evh system deploy-sheet <id> [--capture C]`.
+- Command: `evh arm show LABEL DATASET <arm id or system id>`; `evh arm list --dataset <id>` lists them.
 
 ## The models page
 
@@ -765,7 +765,7 @@ is used. A models tile on the home page opens it, beside arms.
 - `02 what changed in the period`: **when**, **model**, **what** (a deployment's onboarding, "<id> onboarding: pass";
   each entry of the record's history, "reasoning_effort (server default) → none (why)"), only the period's.
   A record's history is free text, so a build change shows only when its `history` says so.
-- Command: `evh model-list [--kind llm|ml|baseline] [--where self-hosted|hosted] [--status vetted|onboarded|check|none]`.
+- Command: `evh model list [--kind llm|ml|baseline] [--where self-hosted|hosted] [--status vetted|onboarded|check|none]`.
 
 ## The model page
 
@@ -786,25 +786,25 @@ is used. A models tile on the home page opens it, beside arms.
   its measurement and the flags that name it, the other flags, and **Accepted**: the flags it accepts, each with
   why (the record's `accepted`, and the deployment's own). For an LLM the report's default and chosen calls carry
   the time, tokens out, whether it reasoned and how it ended. A deployment never onboarded says so, with the
-  command (`evh model-onboard --model-id <id> --deployment <id>`). Under the sections, what the model can do across its
+  command (`evh model onboard --model-id <id> --deployment <id>`). Under the sections, what the model can do across its
   deployments (its capabilities). A record with no deployment says so: "No deployment is recorded for this
-  model. Not onboarded yet: `evh model-onboard --model-id <id>`".
+  model. Not onboarded yet: `evh model onboard --model-id <id>`".
 - `02 settings history`: **when**, **what changed** (from, to), **why**, newest first.
 - `03 arms`: every arm that uses it, by `model_record` or by an alias, one row per arm the goals read (an arm a
   re-score stands in for shows as the re-score, as on the goal pages): **arm** (linked), **deployment** (the one
   its system names, else the machine a self-hosted arm ran on, else the hosted deployment; linked to its
   section above), **goal**, **its settings**
-  (the record settings it overrides, then the task's own: its reply cap, call limit, temperature; `evh model-show <id>`
+  (the record settings it overrides, then the task's own: its reply cap, call limit, temperature; `evh model show <id>`
   shows the same column), **arm smoke** (pass / check / none, date, flags
   on hover), **result** (the deciding measure).
-- Command: `evh model-show <id>`.
+- Command: `evh model show <id>`.
 
 The settings history carries `when`, `what changed` and `why`; nothing in an entry links it to a smoke or a
 result. The models page lists records only: an arm's model with no record is not a row of its own.
 
 On the arms page each arm that uses a record gets it under the model column, linked, with the deployment its
 system named after it ("@ dgx"), and a badge when an arm smoke ran: "smoked" or "smoke: check" (the record's
-latest arm smoke of the arm's system); none when it did not. `evh arm-list` names all three in a "model record" column ("gem@dgx (smoked)", "(not smoked)"), when any
+latest arm smoke of the arm's system); none when it did not. `evh arm list` names all three in a "model record" column ("gem@dgx (smoked)", "(not smoked)"), when any
 arm has a record. An arm's page names the deployment beside its system, and its conditions list the
 runner (`machine.*`, `library.*`: where `evh` ran, outside the fingerprint's hash) and where the system under
 test ran (`deployment.machine`, `deployment.backend`, `deployment.server`).
@@ -815,14 +815,14 @@ test ran (`deployment.machine`, `deployment.backend`, `deployment.server`).
 
 - Hero: kicker `prompts`, "Prompts", and what is kept: each version, who made it, from which, and the
   runs that used it. When the project does not publish prompt text, the dek says so and names
-  `evh prompt-diff` and `catalog: {publish: [prompts]}` in `config.yaml`.
+  `evh prompt diff` and `catalog: {publish: [prompts]}` in `config.yaml`.
 - `01 prompts`: a filterable table, one row per prompt name (**prompt**, **versions**, **runs**), then
   a section per prompt listing its versions oldest first: `v<n>`, its id (`<name>/<sha16>`), the day, who made it
   and its size in bytes, the version it comes from, its note, and the runs that used it (each linked to its
   arm, with its score). With the text published, each version carries it folded (the first) or the change from the
   one before as a diff; otherwise only hashes and sizes.
 - Empty: "No prompt versions yet: declare `prompts:` in a system and its next run records them".
-- Commands: `evh prompt-list`, `evh prompt-show --name N [--text]`, `evh prompt-diff A B`.
+- Commands: `evh prompt list`, `evh prompt show --name N [--text]`, `evh prompt diff A B`.
 
 ## The scorers page
 
@@ -835,12 +835,12 @@ carries a judge's reply, a verdict or an item's text.
 - `01 judge scorers`: a filterable table: **scorer** (linked), **mode**, **judges** (each judge and the model
   it is called as), **validated**, **judged scores** (and how many of them were made with another version of
   the scorer), **note** ("does not read" with the problem, "supersedes <scorer>"). Empty: "No judge scorers yet",
-  with `evh scorer-new` and `evh judge-score`.
+  with `evh scorer create` and `evh scorer judge`.
 - A scorer's page (only for one whose data could be read): kicker `scorers`, its id, "A <mode> judge scorer",
   its facts (mode, dataset, supersedes, judged scores, version, what it does not read) and **Every scorer**; then
   `01 judges` (**judge**, **model**, **vendor family**, **system**, **fingerprint**), `02 validation`,
   `03 the people's checks`, `04 judging sets`, `05 summaries` and `06 arms it judged`.
-- Commands: `evh scorer-list` (the page's footer, on both pages) and `evh scorer-show <id>`.
+- Commands: `evh scorer list` (the page's footer, on both pages) and `evh scorer show <id>`.
 
 ## The metric page
 
@@ -859,7 +859,7 @@ carries a judge's reply, a verdict or an item's text.
 - One section per dataset, `on <dataset>`: a strip chart of the arms' means, a row per thing
   they are scored against (better end marked), then the arms best first: **arm**, **mean**,
   **items**, **scored against**, tinted.
-- Command: `evh metric-show <metric> [--dataset <id>]`.
+- Command: `evh metric show <metric> [--dataset <id>]`.
 
 ## The captures page
 
@@ -873,8 +873,8 @@ carries a judge's reply, a verdict or an item's text.
   **records**, a sampled capture says "a sample: rate R, of N read".
 - Beside the datasets, the label sets made on them (source chips); **recorded arm**: the recorded arm made
   from the capture.
-- Empty: "No captures yet", with the `evh capture` and `evh dataset-from-capture` commands.
-- Command: `evh capture-list` (the page's footer) and `evh capture-show ID [--json]` (one capture, read the same way).
+- Empty: "No captures yet", with the `evh capture create` and `evh dataset from-capture` commands.
+- Command: `evh capture list` (the page's footer) and `evh capture show ID [--json]` (one capture, read the same way).
 
 ## The labels page
 
@@ -883,9 +883,9 @@ carries a judge's reply, a verdict or an item's text.
 - `01 label sets`: one row per set: **set** (its source chip and name), **dataset** (linked), **coverage** ("k of n
   items"), **guideline**, **made** (who or which run, when), **promoted** (the reference set with its pill, or "not
   promoted"). Filterable by source.
-- Empty: "No labels yet", with `evh label-sheet`, `evh label-import` and `evh label-from-run`.
-- Command: `evh label-set-list D` (a dataset's sets, and how two sets agree, each pair's confusion matrix
-  included); the page's footer names `evh dataset-list`, which lists each dataset's label sets and references.
+- Empty: "No labels yet", with `evh label sheet`, `evh label import` and `evh label from-run`.
+- Command: `evh label list D` (a dataset's sets, and how two sets agree, each pair's confusion matrix
+  included); the page's footer names `evh dataset list`, which lists each dataset's label sets and references.
 
 ## The reference sets page
 
@@ -894,13 +894,13 @@ carries a judge's reply, a verdict or an item's text.
   **tier** (its pill), **dataset**, **items**, **promoted from** (the label set with its source chip, and the
   author's arm for a `model` set), **created**, **arms scored**, **arms scored in period**, **runs in period**
   (with its line). Filterable.
-- Command: `evh reference-list [--period P]`.
+- Command: `evh reference list [--period P]`.
 
 ### Links everywhere
 
 Every arm, metric, dataset, reference and goal named on a page links to its page: in every table,
 in the answers and the facts, a reference's author to its arm, a round's systems to their arms,
-and in the search box. In the inspector (when the catalog was built by `evh catalog`), the arm
+and in the search box. In the inspector (when the catalog was built by `evh catalog build`), the arm
 names and the verdicts' metric open their pages.
 
 ### Pages under an old name
@@ -913,7 +913,7 @@ arrives: a system or an arm whose id a data migration changed. Nothing is writte
 
 - **Empty:** each page says what is missing and how to add it (no goals, no arm recording a
   measure, nothing scored against a reference, no decision yet).
-- **No server:** the inspector shell opened from disk says "this page needs `evh catalog-serve`"
+- **No server:** the inspector shell opened from disk says "this page needs `evh catalog serve`"
   (UXS-002).
 - **Hover:** links take `--accent`; buttons are pill-shaped, monospace, 13px.
 
@@ -922,8 +922,8 @@ arrives: a system or an arm whose id a data migration changed. Nothing is writte
 - The page still carries counts and means only.
 - Every arms table keeps the row key and the tints.
 - Every catalog page opens with a skip link to its content, the first stop of the Tab key.
-- The same view is still a command, with the same numbers (`evh dataset-list`, `goal-list`,
-  `reference-list`, `metric-list`, `arm-list`, `activity-show`), or the command gains it in the same change; a
+- The same view is still a command, with the same numbers (`evh dataset list`, `goal-list`,
+  `reference-list`, `metric-list`, `arm-list`, `view-activity`), or the command gains it in the same change; a
   page's period numbers come from its builder in `catalog_build.py` (`period_*`), never computed
   twice.
 - A table that shows the period keeps the new badge, the row chips and the trends' form.

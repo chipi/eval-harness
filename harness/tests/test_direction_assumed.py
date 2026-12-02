@@ -8,7 +8,7 @@ stays (a result must not move), but a ranking or a verdict that rests on it is n
 
 - `direction_source` names it (`_runs.ASSUMED`), and `assumed_note` is the one line every reader prints;
 - on a project with a measure `weird_score` that nobody declares: `leaderboard`, `run-compare` and `goal-leaderboard`
-  print that line, and `evh validate` notes it for the goal's primary measure and the runs' primary_metric (V14);
+  print that line, and `evh check` notes it for the goal's primary measure and the runs' primary_metric (V14);
 - with a goal declaring it, or --asc / --desc passed, or a measure the name table knows: no line, in any of them.
 """
 
@@ -108,8 +108,8 @@ try:
         (proj / "data" / "models").mkdir()
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "weird_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     for name, v in (("good", 0.1), ("bad", 0.4)):
         _runstore.write_text(
@@ -117,32 +117,32 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: weird_adapter.py\nparams:\n  v: {v}\n",
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "tickets_v1", "--run-id", name)
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1", "--run-id", name)
         check(f"setup: the run {name}", r.returncode == 0, r.stderr[-300:])
 
     # -- nobody declares weird_score ---------------------------------------------------------------------------------
-    r = evh("leaderboard", "tickets_v1", "--sort", "weird_score")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--sort", "weird_score")
     check(
         "leaderboard: a ranking on a measure nobody declares prints the NOTE", LINE in said(r), said(r)[-500:]
     )
-    r = evh("leaderboard", "tickets_v1", "--sort", "weird_score", "--desc")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--sort", "weird_score", "--desc")
     check(
         "leaderboard --desc: the reader decided, no NOTE",
         r.returncode == 0 and LINE not in said(r),
         said(r)[-300:],
     )
-    r = evh("leaderboard", "tickets_v1", "--sort", "cost_usd")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--sort", "cost_usd")
     check(
         "leaderboard: a measure the name table knows, no NOTE",
         r.returncode == 0 and "which way is better" not in said(r),
     )
 
-    r = evh("run-compare", "--baseline", "good", "--candidate", "bad")
+    r = evh("run", "compare", "--baseline", "good", "--candidate", "bad")
     check(
         "run-compare: a verdict on a measure nobody declares prints the NOTE", LINE in said(r), said(r)[-500:]
     )
     check("run-compare: the NOTE once", said(r).count(LINE) == 1, said(r)[-500:])
-    rj = evh("run-compare", "--baseline", "good", "--candidate", "bad", "--json")
+    rj = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
     verdicts = {
         x["metric"]: x["verdict"]
         for b in json.loads(rj.stdout).get("result", {}).get("blocks", [])
@@ -158,7 +158,7 @@ try:
     write_goal(
         "{measure: cost_usd, direction: lower}"
     )  # V14 reads goals: one that says nothing of weird_score
-    r = evh("validate")
+    r = evh("check")
     check(
         "V14: the runs' primary_metric nobody declares is a note, which does not fail the check",
         r.returncode == 0
@@ -169,14 +169,14 @@ try:
     write_goal(
         "{measure: weird_score}"
     )  # a goal that names the measure and no direction (its schema fails on that)
-    r = evh("goal-leaderboard", "g_weird")
+    r = evh("goal", "leaderboard", "g_weird")
     check(
         "goal-leaderboard: a goal with no direction for its measure prints the NOTE",
         LINE in said(r),
         said(r)[-600:],
     )
 
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: a goal whose primary leaves `direction` out fails, naming direction (goal.schema.json)",
         r.returncode == 6
@@ -193,17 +193,17 @@ try:
 
     # -- a goal declares it ------------------------------------------------------------------------------------------
     write_goal("{measure: weird_score, direction: higher}")
-    r = evh("leaderboard", "tickets_v1", "--sort", "weird_score")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--sort", "weird_score")
     check("declared: leaderboard has no NOTE", r.returncode == 0 and LINE not in said(r), said(r)[-400:])
-    r = evh("run-compare", "--baseline", "good", "--candidate", "bad")
+    r = evh("run", "compare", "--baseline", "good", "--candidate", "bad")
     check(
         "declared: run-compare has no NOTE",
         r.returncode == 0 and "which way is better" not in said(r),
         said(r)[-400:],
     )
-    r = evh("goal-leaderboard", "g_weird")
+    r = evh("goal", "leaderboard", "g_weird")
     check("declared: goal-leaderboard has no NOTE", r.returncode == 0 and LINE not in said(r), said(r)[-400:])
-    r = evh("validate")
+    r = evh("check")
     check(
         "declared: V14 has no note for it",
         r.returncode == 0 and "weird_score: no goal or adapter says" not in r.stdout,

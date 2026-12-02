@@ -5,7 +5,7 @@
 
 A project `evh init --store files --tutorial` makes, whose config.yaml a person then switches to `store: sqlite`. Behind
 a real catalog-serve, on the settings screen: the store config.yaml names is said with its database not made yet; the
-move's dry run (a data-migrate job) counts what would move, as `evh data-migrate --dry-run --json` does, and only then is
+move's dry run (a data-migrate job) counts what would move, as `evh data move --dry-run --json` does, and only then is
 Move it offered; the move runs as a job while the server answers every other call with 503, which the page waits out
 (a move this small ends before the page asks again, so the page's first two reads of the job are answered 503 here, as
 the server answers them during a longer move); read again, the data is in the database and none of it is left under data/.
@@ -53,7 +53,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     lines: list[str] = []
@@ -69,7 +69,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
 
 try:
     r = evh("init", "--store", "files", "--tutorial")
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     cfg = proj / "config.yaml"
     text = cfg.read_text(encoding="utf-8")
     check(
@@ -81,7 +81,7 @@ try:
         re.sub(r"^store: files\b", "store: sqlite", text, count=1, flags=re.M), encoding="utf-8"
     )  # the person's edit
     before = sorted(str(x.relative_to(proj / "data")) for x in (proj / "data").rglob("*") if x.is_file())
-    cli = evh("data-move", "--to", "sqlite", "--dry-run", "--json")
+    cli = evh("data", "move", "--to", "sqlite", "--dry-run", "--json")
     counted = (
         (json.loads(cli.stdout.splitlines()[-1]).get("result") or {}).get("values") or {}
         if cli.returncode == 0
@@ -116,7 +116,7 @@ try:
             page.wait_for_selector("#mv-st-out pre, #mv-st-out [role=alert]", timeout=60000)
             dry = page.locator("#mv-st-out").inner_text()
             check(
-                "Count what would move: data-migrate's dry run as a job, the counts evh data-migrate --dry-run --json gives "
+                "Count what would move: data-migrate's dry run as a job, the counts evh data move --dry-run --json gives "
                 "as values; then Move it is offered; nothing moved",
                 counted.get("files", 0) > 0
                 and f"{counted['files']} file(s)" in dry

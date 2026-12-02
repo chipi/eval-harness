@@ -5,11 +5,11 @@
 
 The robotics shape: a rules baseline (arm_s0, no sentences), three learned arms in a chain (arm_y, arm_x, arm_z: one, two
 and three sentences), a primary dataset, a selection-only dataset and a guard axis (`length`, a limit on output_words).
-Four rounds: r1 closed with nothing promoted (today `evh chart trend` draws no point for it), r2 promoting a run, r3 with
+Four rounds: r1 closed with nothing promoted (today `evh view chart trend` draws no point for it), r2 promoting a run, r3 with
 a retired arm and a carried one, r4 on the primary one against the rules, r5 on the selection-only dataset. Every mark is read from `round-evidence` and no
 test is run for the chart:
 
-- `evh chart progression` draws a point for every round, the unpromoted one too, while `chart trend` still skips it;
+- `evh view chart progression` draws a point for every round, the unpromoted one too, while `chart trend` still skips it;
 - each point's mark equals the round-evidence verdict of the leader against the baseline the round started from, and
   no other arm is marked (round-evidence tests no other arm against the baseline);
 - the guard panel marks the arms `round-evidence` says are out, and draws the limit;
@@ -86,7 +86,7 @@ def part(fn):
 
 
 def chart(*args):
-    return result(evh("chart", "progression", "--goal", GOAL, *args, "--json"))
+    return result(evh("view", "chart", "progression", "--goal", GOAL, *args, "--json"))
 
 
 def arm_rows(c, panel="quality"):
@@ -113,10 +113,11 @@ try:
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
     for ds, extra in ((EV, ()), (DEV, ("--use", "selection"))):
-        b.must("dataset-create", "--dataset-id", ds, "--source-dir", "tickets", *extra)
-        b.must("dataset-materialize", "--dataset-id", ds)
+        b.must("dataset", "create", "--dataset-id", ds, "--source-dir", "tickets", *extra)
+        b.must("dataset", "materialize", "--dataset-id", ds)
         b.must(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(_foreign.KIT / "gold"),
             "--dataset-id",
@@ -127,7 +128,7 @@ try:
             "ana",
         )
         b.must(
-            "reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
     b.put(
@@ -143,11 +144,23 @@ try:
         b.put(f"systems/{name}.yaml", f"system_id: {name}\nparams:\n  provider: echo\n  sentences: {n}\n")
         for day, ds in enumerate((EV, DEV)):
             RUN[(ds, name)] = f"{name}_2026111{day}T100000Z"
-            b.must("run", "--system", name, "--dataset", ds, "--goal", GOAL, "--run-id", RUN[(ds, name)])
+            b.must(
+                "run",
+                "create",
+                "--system",
+                name,
+                "--dataset",
+                ds,
+                "--goal",
+                GOAL,
+                "--run-id",
+                RUN[(ds, name)],
+            )
 
     def promote(goal, system, why):
         b.must(
-            "run-promote",
+            "run",
+            "promote",
             "--run",
             RUN[(EV, system)],
             "--goal",
@@ -163,10 +176,11 @@ try:
     promote(PLAIN, "arm_s0_v1", "The rules are the baseline of this fixture.")
 
     def close(rnd, text, *extra):
-        b.must("round-close", "--goal", GOAL, "--round", rnd, "--conclusion", text, *extra)
+        b.must("round", "close", "--goal", GOAL, "--round", rnd, "--conclusion", text, *extra)
 
     b.must(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         GOAL,
         "--dataset",
@@ -178,22 +192,23 @@ try:
     )
     close("r1", "Closed with nothing promoted")
     b.must(
-        "round-open", "--goal", GOAL, "--dataset", EV, "--from", "r1", "--hypothesis", "two sentences beat one",
+        "round", "open", "--goal", GOAL, "--dataset", EV, "--from", "r1", "--hypothesis", "two sentences beat one",
         "--keep", "arm_s0_v1,arm_y_v1,arm_x_v1",
     )  # fmt: skip
     close("r2", "The first learned arm is the baseline now", "--promote", RUN[(EV, "arm_y_v1")])
     b.must(
-        "round-open", "--goal", GOAL, "--dataset", EV, "--from", "r2", "--hypothesis", "three sentences",
+        "round", "open", "--goal", GOAL, "--dataset", EV, "--from", "r2", "--hypothesis", "three sentences",
         "--keep", "arm_s0_v1,arm_y_v1,arm_z_v1", "--retire", "arm_x_v1", "--reason", "Two sentences are out on the length limit.",
     )  # fmt: skip
     close("r3", "Closed with nothing promoted, one arm retired")
     b.must(
-        "round-open", "--goal", GOAL, "--dataset", EV, "--from", "r3", "--hypothesis", "three sentences against the rules",
+        "round", "open", "--goal", GOAL, "--dataset", EV, "--from", "r3", "--hypothesis", "three sentences against the rules",
         "--keep", "arm_s0_v1,arm_z_v1", "--baseline", "arm_s0_v1",
     )  # fmt: skip
     close("r4", "Closed with nothing promoted, measured against the rules")
     b.must(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         GOAL,
         "--dataset",
@@ -209,7 +224,7 @@ try:
     # -- today: a round closed with nothing promoted adds no point to the trend ---------------------------------------
     @part
     def trend_skips_unpromoted():
-        t = result(evh("chart", "trend", "--goal", GOAL, "--json"))
+        t = result(evh("view", "chart", "trend", "--goal", GOAL, "--json"))
         got = {str(r["version"]) for r in t["rows"]}
         p = chart()
         check(
@@ -229,7 +244,7 @@ try:
         )
         seen_marks = set()
         for rnd in ROUNDS:
-            ev = result(evh("round-evidence", GOAL, rnd, "--json"))
+            ev = result(evh("round", "evidence", GOAL, rnd, "--json"))
             row = next((x for x in ev["against"] if x["label"] == VS_BASE), None)
             want = {a: (row["verdict"] if row and a == ev["leader"] else None) for a in ev["arms"]}
             got = {r["arm"]: r["mark"] for r in arm_rows(c) if r["round"] == rnd and not r["retired"]}
@@ -288,7 +303,7 @@ try:
         panels = {r["panel"] for r in c["rows"]}
         check("the guard axis is its own panel below the primary", panels == {"quality", "length"}, panels)
         for rnd in ROUNDS:
-            ev = result(evh("round-evidence", GOAL, rnd, "--json"))
+            ev = result(evh("round", "evidence", GOAL, rnd, "--json"))
             marked = {r["arm"] for r in arm_rows(c, "length") if r["round"] == rnd and r["out"]}
             check(
                 f"{rnd}: the guard panel's marked arms are round-evidence's `out`",
@@ -329,20 +344,21 @@ try:
             and DEV in c["svg"],
             sorted(joins),
         )
-        text = evh("chart", "progression", "--goal", GOAL).stdout
+        text = evh("view", "chart", "progression", "--goal", GOAL).stdout
         check(
             f"the text and the drawing are headed `{NOTE}` for the selection-only round",
             text.count(NOTE) >= 1 and NOTE in c["svg"] and NOTE in c["caption"],
             text[:400],
         )
-        only = result(evh("chart", "progression", "--goal", GOAL, "--dataset", DEV, "--json"))
+        only = result(evh("view", "chart", "progression", "--goal", GOAL, "--dataset", DEV, "--json"))
         check(
             "--dataset on the selection-only dataset: only r5, headed as selection only",
             {r["round"] for r in only["rows"]} == {"r5"}
-            and NOTE in evh("chart", "progression", "--goal", GOAL, "--dataset", DEV).stdout.splitlines()[0],
-            evh("chart", "progression", "--goal", GOAL, "--dataset", DEV).stdout[:200],
+            and NOTE
+            in evh("view", "chart", "progression", "--goal", GOAL, "--dataset", DEV).stdout.splitlines()[0],
+            evh("view", "chart", "progression", "--goal", GOAL, "--dataset", DEV).stdout[:200],
         )
-        main = result(evh("chart", "progression", "--goal", GOAL, "--dataset", EV, "--json"))
+        main = result(evh("view", "chart", "progression", "--goal", GOAL, "--dataset", EV, "--json"))
         check(
             "--dataset on the primary one: r1 to r4, no gap",
             {r["round"] for r in main["rows"]} == {"r1", "r2", "r3", "r4"} and "data-gap" not in main["svg"],
@@ -539,6 +555,7 @@ try:
         for name in (*fillers, "arm_s0_v1", "arm_y_v1"):
             b.must(
                 "run",
+                "create",
                 "--system",
                 name,
                 "--dataset",
@@ -549,25 +566,27 @@ try:
                 f"{name}_many_20261130T100000Z",
             )
         b.must(
-            "run-promote", "--run", "arm_s0_v1_many_20261130T100000Z", "--goal", many, "--reason", "The rules are the baseline of this fixture.",
+            "run", "promote", "--run", "arm_s0_v1_many_20261130T100000Z", "--goal", many, "--reason", "The rules are the baseline of this fixture.",
             "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         b.must(
-            "round-open", "--goal", many, "--dataset", EV, "--hypothesis", "many systems",
+            "round", "open", "--goal", many, "--dataset", EV, "--hypothesis", "many systems",
             "--keep", ",".join((*fillers, "arm_s0_v1", "arm_y_v1")),
         )  # fmt: skip
-        b.must("round-close", "--goal", many, "--round", "r1", "--conclusion", "Closed with nothing promoted")
-        ev = result(evh("round-evidence", many, "r1", "--json"))
+        b.must(
+            "round", "close", "--goal", many, "--round", "r1", "--conclusion", "Closed with nothing promoted"
+        )
+        ev = result(evh("round", "evidence", many, "r1", "--json"))
 
         def drawn(c):
             return {
                 m.rsplit("/", 1)[-1] for m in re.findall(r'data-point="1"[^>]*data-arm="([^"]*)"', c["svg"])
             }
 
-        c = result(evh("chart", "progression", "--goal", many, "--json"))
+        c = result(evh("view", "chart", "progression", "--goal", many, "--json"))
         base = {r["arm"].rsplit("/", 1)[-1] for r in c["rows"] if r["kind"] == "baseline"}
         decisive = {ev["leader"].rsplit("/", 1)[-1]} | base
-        every = result(evh("chart", "progression", "--goal", many, "--arms", "all", "--json"))
+        every = result(evh("view", "chart", "progression", "--goal", many, "--arms", "all", "--json"))
         check(
             "more systems than the palette has colours: the drawing holds each round's leader and baseline only",
             drawn(c) == decisive and len(decisive) <= 2,
@@ -576,7 +595,7 @@ try:
         check(
             "the caption counts the systems left out and names the command that draws them all",
             f"{12 - len(decisive)} other systems left out" in c["caption"]
-            and f"evh chart progression --goal {many} --arms all" in c["caption"],
+            and f"evh view chart progression --goal {many} --arms all" in c["caption"],
             c["caption"][-260:],
         )
         arm_systems = {r["arm"].rsplit("/", 1)[-1] for r in c["rows"] if r["kind"] == "arm"}
@@ -591,27 +610,36 @@ try:
             len(drawn(every)),
         )
         picked = result(
-            evh("chart", "progression", "--goal", many, "--arms", f"{fillers[0]},{fillers[1]}", "--json")
+            evh(
+                "view",
+                "chart",
+                "progression",
+                "--goal",
+                many,
+                "--arms",
+                f"{fillers[0]},{fillers[1]}",
+                "--json",
+            )
         )
         check(
             "--arms names the systems to draw: all of them, and no cut",
             drawn(picked) == set(fillers[:2]) and "left out of the drawing" not in picked["caption"],
             sorted(drawn(picked)),
         )
-        text = evh("chart", "progression", "--goal", many).stdout
+        text = evh("view", "chart", "progression", "--goal", many).stdout
         check("the CLI's text keeps every row", all(f in text for f in fillers), text[:200])
 
     # -- the goal page -------------------------------------------------------------------------------------------------
     @part
     def goal_page():
         out = proj / "catalog-export"
-        b.must("catalog", "--out", str(out))
+        b.must("catalog", "build", "--out", str(out))
         with_rounds = (out / "g" / f"{GOAL}.html").read_text(encoding="utf-8")
         plain = (out / "g" / f"{PLAIN}.html").read_text(encoding="utf-8")
         check(
             "the goal page of a goal with rounds shows the progression, with its command, and no trend",
             f"chart-progression-{GOAL}" in with_rounds
-            and f"evh chart progression --goal {GOAL}" in with_rounds
+            and f"evh view chart progression --goal {GOAL}" in with_rounds
             and "chart-trend-" not in with_rounds
             and NOTE in with_rounds,
             re.sub(r"<[^>]+>", " ", with_rounds)[:300],
@@ -628,7 +656,7 @@ try:
         check(
             "the Workbench's goal screen draws the progression for a goal with rounds, with its command, and keeps the trend otherwise",
             'chartBox("progression"' in js
-            and 'evh chart ${armed ? "progression" : "trend"} --goal ${id}' in js
+            and 'evh view chart ${armed ? "progression" : "trend"} --goal ${id}' in js
             and 'chartBox("trend"' in js,
             "",
         )

@@ -8,7 +8,7 @@ the same question again reuses its look. Past the limit (a goal's `test_looks`) 
 person's --confirm-extra-look, and an agent's consent is refused. A promotion on the test set is a look too, the same
 question as the unseal that opened it (reused); it decides one-sided at the look's level, and items that could never
 reach it are refused unless the person overrides (then labelled inconclusive). pair-test on a test set says "nominal,
-not a look". `evh looks` lists them; V25 reports a number two questions took.
+not a look". `evh heldout looks` lists them; V25 reports a number two questions took.
 """
 
 import json
@@ -129,7 +129,7 @@ def commit(msg):
 
 
 def looks_of():
-    r = evh("looks", "--dataset", "tk_v1_test", "--json")
+    r = evh("heldout", "looks", "--dataset", "tk_v1_test", "--json")
     sets = (json.loads(r.stdout).get("result") or {}).get("sets", []) if r.returncode == 0 else []
     return sets[0] if sets else {}
 
@@ -142,26 +142,35 @@ try:
     (proj / ".gitignore").write_text(
         ".build/\n", encoding="utf-8"
     )  # as evh init writes it: locks and jobs are not the project's
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"
+            "label",
+            "import",
+            "--sheet",
+            str(KIT / "gold"),
+            "--dataset-id",
+            "tk_v1",
+            "--set",
+            "g",
+            "--by",
+            "t",
         )
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
         "--reason", "the kit's summaries, for the looks test", "--by", "t",
     )  # fmt: skip
     r = (
         r
         if r.returncode
-        else evh("dataset-split", "--dataset-id", "tk_v1", "--test", "0.7", "--seed", "3", "--seal")
+        else evh("dataset", "split", "--dataset-id", "tk_v1", "--test", "0.7", "--seed", "3", "--seal")
     )
     for ds in ("tk_v1_validation", "tk_v1_test"):
-        r = r if r.returncode else evh("dataset-materialize", "--dataset-id", ds)
+        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
     check("setup: a split whose test side is sealed", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     system("base_v1", 1)
     system("cand_v1", 2, against="base_v1")
@@ -171,7 +180,8 @@ try:
     git("commit", "-qm", "systems with their hypotheses")
 
     u1 = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -181,7 +191,8 @@ try:
     )
     commit("unsealed for cand_v1")
     u1b = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -191,7 +202,8 @@ try:
     )
     commit("again")
     u2 = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -221,7 +233,8 @@ try:
     )
     commit("the goal")
     refused = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -230,11 +243,11 @@ try:
         "a third arm, past the limit",
     )
     agent = evh(
-        "heldout-unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
+        "heldout", "unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
         "--confirm-extra-look", extra={"EVH_ACTOR": "agent:helper", "EVH_FOR": "person:test"},
     )  # fmt: skip
     person = evh(
-        "heldout-unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
+        "heldout", "unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
         "--confirm-extra-look",
     )  # fmt: skip
     check(
@@ -253,15 +266,15 @@ try:
     for f in (KIT / "gold").iterdir():
         if f.stem in side:
             shutil.copy(f, gold / f.name)
-    g = evh("label-import", "--sheet", str(gold), "--dataset-id", "tk_v1_test", "--set", "gt", "--by", "t")
+    g = evh("label", "import", "--sheet", str(gold), "--dataset-id", "tk_v1_test", "--set", "gt", "--by", "t")
     g = g if g.returncode else evh(
-        "reference-promote", "--dataset-id", "tk_v1_test", "--labels", "gt", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tk_v1_test", "--labels", "gt", "--tier", "gold",
         "--reason", "the kit's summaries, for the test side", "--by", "t",
     )  # fmt: skip
     check("setup: the test side's gold", g.returncode == 0, (g.stdout + g.stderr)[-400:])
-    r1 = evh("run", "--system", "base_v1", "--dataset", "tk_v1_test")
-    r2 = evh("run", "--system", "cand_v1", "--dataset", "tk_v1_test")
-    pt = evh("stats-pair", "tk_v1_test", "--a", "cand_v1", "--b", "base_v1")
+    r1 = evh("run", "create", "--system", "base_v1", "--dataset", "tk_v1_test")
+    r2 = evh("run", "create", "--system", "cand_v1", "--dataset", "tk_v1_test")
+    pt = evh("stats", "pair", "tk_v1_test", "--a", "cand_v1", "--b", "base_v1")
     check(
         "pair-test on a test set: 'nominal, not a look', and the next look's level",
         r1.returncode == r2.returncode == 0 and pt.returncode == 0 and "nominal, not a look" in pt.stdout,
@@ -273,7 +286,8 @@ try:
         return next(n for n in _runstore.listdir(proj, "runs") if n.startswith(cid + "_"))
 
     p1 = evh(
-        "run-promote",
+        "run",
+        "promote",
         "--run",
         run_of("base_v1"),
         "--goal",
@@ -283,7 +297,8 @@ try:
         "--allow-dirty",
     )
     p2 = evh(
-        "run-promote",
+        "run",
+        "promote",
         "--run",
         run_of("cand_v1"),
         "--goal",
@@ -293,7 +308,7 @@ try:
         "--allow-dirty",
     )
     p3 = evh(
-        "run-promote", "--run", run_of("cand_v1"), "--goal", "g", "--reason", "the candidate, as named in advance",
+        "run", "promote", "--run", run_of("cand_v1"), "--goal", "g", "--reason", "the candidate, as named in advance",
         "--allow-dirty", "--override-no-evidence",
     )  # fmt: skip
     versions = _runstore.listdir(proj, "baselines/g/tk_v1_test")
@@ -312,12 +327,13 @@ try:
     )  # fmt: skip
 
     # round-close --promote on the test set: the same look rules, its flags passed to run-promote.
-    ro = evh("round-open", "--goal", "g", "--dataset", "tk_v1_test", "--hypothesis", "one sentence against two",
+    ro = evh("round", "open", "--goal", "g", "--dataset", "tk_v1_test", "--hypothesis", "one sentence against two",
              "--keep", "base_v1,cand_v1")  # fmt: skip
     commit("round r1")
     base_run = run_of("base_v1")
     rc1 = evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         "g",
         "--round",
@@ -328,7 +344,7 @@ try:
         base_run,
     )
     rc2 = evh(
-        "round-close", "--goal", "g", "--round", "r1", "--conclusion", "the one-sentence arm after all",
+        "round", "close", "--goal", "g", "--round", "r1", "--conclusion", "the one-sentence arm after all",
         "--promote", base_run, "--confirm-extra-look", "--override-no-evidence",
     )  # fmt: skip
     versions = sorted(_runstore.listdir(proj, "baselines/g/tk_v1_test"))
@@ -346,9 +362,9 @@ try:
         (ro.stderr[-300:], rc1.stderr[-300:], rc2.stdout[-300:], rc2.stderr[-300:], ev.get("look")),
     )  # fmt: skip
 
-    # The goal's page and `evh goal-list` say the test set's looks.
-    gv = evh("goal-leaderboard", "g")
-    cat = evh("catalog")
+    # The goal's page and `evh goal list` say the test set's looks.
+    gv = evh("goal", "leaderboard", "g")
+    cat = evh("catalog", "build")
     page = (
         (proj / ".build" / "catalog" / "g" / "g.html").read_text(encoding="utf-8")
         if cat.returncode == 0
@@ -356,20 +372,20 @@ try:
     )
     line = "test set: 4 look(s) of 2; a decision here is look 5"
     check(
-        "the goal's page and evh goal-list: the test set's looks, its limit and the next look's level",
+        "the goal's page and evh goal list: the test set's looks, its limit and the next look's level",
         line in gv.stdout and line in page,
         (gv.stdout[-500:], cat.stderr[-300:]),
     )
 
     # V25: two questions on one number (two clones deciding at once).
-    ok = evh("validate")
+    ok = evh("check")
     doc = _runstore.read_json(proj, "datasets/tk_v1_test.json")
     forged = json.loads(json.dumps(doc["unsealed"][-1]))
     forged["system_id"] = "cand2_v1"
     forged["look"] = {**forged["look"], "number": 2, "key": "0000000000000000"}
     doc["unsealed"].append(forged)
     _runstore.write_text(proj, "datasets/tk_v1_test.json", json.dumps(doc, indent=2) + "\n")
-    bad = evh("validate")
+    bad = evh("check")
     check(
         "V25: passes, then fails on a look number two questions took",
         "ok   V25" in ok.stdout and "FAIL V25" in bad.stdout and "double spend" in bad.stdout,

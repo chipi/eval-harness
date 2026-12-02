@@ -1,6 +1,6 @@
 # Zhang et al. 2024 as a rated dataset
 
-A dataset source for [`evh judge-validate`](../../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs): it
+A dataset source for [`evh scorer validate`](../../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs): it
 turns a published crowd rating of 19 summarisers into the rated shape the command reads, so a news-summary judge can be
 measured against people on summaries by LLMs, fine-tunes and the reference highlights.
 
@@ -12,10 +12,10 @@ so CNN/DailyMail's terms apply to them too.
 ## Use
 
 ```bash
-evh dataset-create --dataset-id zhang2023_cnndm_v1 \
+evh dataset create --dataset-id zhang2023_cnndm_v1 \
     --source examples/judge-validation-zhang/source.py:Source --query '{"answer": "ratings"}'
-evh dataset-materialize --dataset-id zhang2023_cnndm_v1
-evh reference-promote --dataset-id zhang2023_cnndm_v1 --labels answers --tier gold \
+evh dataset materialize --dataset-id zhang2023_cnndm_v1
+evh reference promote --dataset-id zhang2023_cnndm_v1 --labels answers --tier gold \
     --reason "three crowd ratings per summary" --by person:NAME
 ```
 
@@ -33,7 +33,7 @@ The raters rated **coherence and relevance 1-5 and faithfulness 0/1**, not fluen
 human one is the source's: faithfulness stands for the judge's `consistency`, so the ratings carry **coherence,
 consistency and relevance**, each the mean of the three ratings. A scorer whose `task.dimensions` also names `fluency`
 (SummEval's default four) is validated on the three the ratings carry: the block records them
-(`validation.dimensions`), nothing is averaged in for fluency, and the gate, `evh scorer-show` and the Workbench say
+(`validation.dimensions`), nothing is averaged in for fluency, and the gate, `evh scorer show` and the Workbench say
 "fluency: not validated on" this dataset. The three ratings of a
 summary are not three persons across summaries, so `raters` holds them in a seeded order and `human_tau` is one rating
 against the mean of the other two, rotating.
@@ -42,6 +42,6 @@ against the mean of the other two, rotating.
 
 Crowd ratings are noisier than experts'. The judge scores a block of at most `outputs_per_call` summaries (10 + 9 at
 16) and the order inside a block is blinded and seeded, so a judge's tau also measures how it holds up across blocks
-(`judge-score` does the same on a real eval).
+(`scorer-judge` does the same on a real eval).
 
 Tested without the network by `test_zhang.py` (two articles in the download's own format).

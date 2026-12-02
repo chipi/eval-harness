@@ -104,11 +104,12 @@ try:
         (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset is created and materialized", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -122,7 +123,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -142,7 +144,7 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        r = evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
         check(f"setup: the {arm} arm runs", r.returncode == 0, out(r)[-300:])
     author = next(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_author_v1_"))
 
@@ -183,7 +185,7 @@ try:
         ("empty_cut", empty_cut, "token budget was spent before any answer"),
     ):
         run = clone(author, f"tickets_author_v1_{name}", edit)
-        r = evh("label-from-run", "--run", run, "--set", f"s_{name}")
+        r = evh("label", "from-run", "--run", run, "--set", f"s_{name}")
         check(
             f"label-from-run refuses {name.replace('_', ' ')}, and leaves no set",
             refused(r, text) and not _runstore.exists(proj, f"{LABELS}/s_{name}"),
@@ -192,17 +194,17 @@ try:
         if name == "empty_cut":
             flat = " ".join(out(r).split())
             check(
-                "label-from-run: an empty reply at the cap names the fix, as evh run's warning does",
+                "label-from-run: an empty reply at the cap names the fix, as evh run create's warning does",
                 "Raise max_tokens in the system (a new system id) and run it again" in flat
                 and "(t03_export)" in flat,
                 flat[-400:],
             )
         if name == "cut_off":
-            r = evh("label-from-run", "--run", run, "--set", "s_cut_ok", "--allow-cut-off")
+            r = evh("label", "from-run", "--run", run, "--set", "s_cut_ok", "--allow-cut-off")
             check("--allow-cut-off keeps outputs that end at the cap", r.returncode == 0, out(r)[-300:])
         _runstore.rmtree(proj, f"runs/{run}")
 
-    r = evh("label-from-run", "--run", author, "--set", "author_v1")
+    r = evh("label", "from-run", "--run", author, "--set", "author_v1")
     doc = _runstore.read_json(proj, f"{LABELS}/author_v1/labels.json") if r.returncode == 0 else {}
     run_m = _runview.record_of(proj, author)[1]
     with _runstore._InProject(proj) as data:
@@ -228,7 +230,8 @@ try:
         json.dumps(s),
     )
     r = evh(
-        "reference-promote",
+        "reference",
+        "promote",
         "--dataset-id",
         "tickets_v1",
         "--labels",
@@ -241,13 +244,14 @@ try:
         "owner",
     )
     r2 = evh(
+        "run",
         "rescore",
         "--dataset-id",
         "tickets_v1",
         "--reference-id",
         "silver/tickets_v1",
     )
-    board = evh("leaderboard", "tickets_v1", "--label", "silver")
+    board = evh("dataset", "leaderboard", "tickets_v1", "--label", "silver")
     check(
         "promoted: the leaderboard marks the arm that wrote the reference, and says why",
         r.returncode == 0
@@ -259,7 +263,7 @@ try:
     )
 
     # ── not redistributed: the texts kept out of git, rebuilt from the run ──────────────────────
-    r = evh("label-from-run", "--run", author, "--set", "author_nr", "--not-redistributed")
+    r = evh("label", "from-run", "--run", author, "--set", "author_nr", "--not-redistributed")
     nr = f"{LABELS}/author_nr"
     doc = (
         _runstore.read_json(proj, f"{nr}/labels.json") if _runstore.is_file(proj, f"{nr}/labels.json") else {}
@@ -270,13 +274,13 @@ try:
         r.returncode == 0
         and _runstore.read_text(proj, f"{nr}/.gitignore").strip().endswith("*.txt")
         and doc.get("redistributed") is False
-        and rebuild == f"evh label-from-run --run {author} --set author_nr --not-redistributed",
+        and rebuild == f"evh label from-run --run {author} --set author_nr --not-redistributed",
         out(r)[-300:],
     )
     texts = txts(nr)
     before = _runstore.read_bytes(proj, f"{nr}/labels.json")
     drop_txts(nr)
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate (V19): a set kept out of git with its texts not here passes",
         "FAIL V19" not in out(r),
@@ -295,7 +299,8 @@ try:
         out(r)[-200:],
     )
     r = evh(
-        "reference-promote",
+        "reference",
+        "promote",
         "--dataset-id",
         "tickets_v1",
         "--labels",
@@ -321,7 +326,7 @@ try:
         and m.get("redistributed") is False
         and _runstore.is_file(proj, f"{ref}/.gitignore")
         and rebuild in m.get("source", "")
-        and "evh reference-promote --dataset-id tickets_v1 --labels tickets_v1/author_nr"
+        and "evh reference promote --dataset-id tickets_v1 --labels tickets_v1/author_nr"
         in m.get("source", ""),
         out(r)[-300:] + json.dumps(m)[:300],
     )

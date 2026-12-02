@@ -1,11 +1,11 @@
 """Build the catalog: static pages over a project's runs, plus the run inspector's shell.
 
-    evh catalog [--out .build/catalog] [--adapter path/to/file.py:Class]
-    make catalog
+    evh catalog build [--out .build/catalog] [--adapter path/to/file.py:Class]
+    make catalog-build
 
 Pages: the catalog's home (every dataset, with its arms and references), one page per dataset
 (every arm on it, with its headline number, and an "inspect" link per arm and for all of
-them), and the inspector shell, which `evh catalog-serve` fills from the adapter.
+them), and the inspector shell, which `evh catalog serve` fills from the adapter.
 
 The output embeds counts and means only, never an item's text (but what the repository already
 publishes: a profile written --with-text, refused unless git has committed every item's file):
@@ -170,12 +170,12 @@ BUILTIN_METRICS = {
     "latency_ms": "Wall-clock time of one call, in milliseconds.",
     "latency_s": "Wall-clock time of one call, in seconds.",
     "judge_score": "The judges' mean score for the output on the scorer's scale, over its "
-    "dimensions and judges (evh judge-score). The judges were validated against human ratings.",
+    "dimensions and judges (evh scorer judge). The judges were validated against human ratings.",
     "judge_score_unvalidated": "The judges' mean score for the output on the scorer's scale, over "
-    "its dimensions and judges (evh judge-score). The judges were not validated against human "
+    "its dimensions and judges (evh scorer judge). The judges were not validated against human "
     "ratings: a trial, not a measurement.",
     "judge_won": "The share of the item the arm won, by judges who picked the best output (1, or 1/k when k "
-    "share the best) or compared outputs two at a time (the share of its pairs won): evh judge-score, "
+    "share the best) or compared outputs two at a time (the share of its pairs won): evh scorer judge, "
     "mode pick or pairwise. The judges were validated in that mode against human preferences.",
     "judge_won_unvalidated": "Computed as judge_won is, by judges not validated against human preferences "
     "in this mode (or filled in a sheet elsewhere): a trial, not a measurement.",
@@ -198,7 +198,7 @@ BUILTIN_DETAILS = {
     "endpoint that returns it), that bill is the cost. Otherwise it is tokens_in × usd_per_mtok_in "
     "plus tokens_out × usd_per_mtok_out from the arm's system, per million tokens. With neither the "
     "cost is unknown and left empty, never 0. Lower is better, and it needs no reference, so arms "
-    "scored against different references can still be compared on it. evh cost-report shows how "
+    "scored against different references can still be compared on it. evh run cost shows how "
     "far the bills and the price tables differ.",
     "total_cost_usd": "The run's cost: the sum of cost_usd over its items, not a mean. An arm's "
     "repeats are separate runs, each with its own total.",
@@ -211,7 +211,7 @@ BUILTIN_DETAILS = {
     "on the machine, the provider's load and the network: compare it between arms measured under "
     "the same conditions, which the inspector's conditions line checks. Lower is better, and it "
     "needs no reference.",
-    "judge_score": "evh judge-score shows each item and the outputs of several arms to two or more "
+    "judge_score": "evh scorer judge shows each item and the outputs of several arms to two or more "
     "judges from different vendor families, blinded and in a seeded order, in blocks. Each judge "
     "scores every output on each of the scorer's dimensions; an arm's judge_score for an item is "
     "the mean over the dimensions and the judges. The scorer's validation names the committed runs "
@@ -220,13 +220,13 @@ BUILTIN_DETAILS = {
     "judge_score_unvalidated": "Computed as judge_score is, by judges that were never compared "
     "with human ratings for this use. It ranks arms by what the judges prefer, which may not be "
     "what people prefer: read it as a trial. A validated scorer turns it into judge_score.",
-    "judge_won": "evh judge-score in pick mode shows every arm's output for an item at once, blind and "
+    "judge_won": "evh scorer judge in pick mode shows every arm's output for an item at once, blind and "
     "shuffled, and each judge names the best; in pairwise mode it shows two at a time and the judge says "
     "which is better, for every pair. An arm's judge_won for an item is its share of that item (1 alone "
     "best, 1/k shared; its share of the pairs won), the mean over judges. Its mean over items is the arm's "
     "win rate; the summary adds Bradley-Terry strengths with intervals, and the position and noise checks.",
     "judge_won_unvalidated": "Computed as judge_won is, by judges never compared with human preferences in "
-    "this mode, or filled in a sheet outside the harness (evh sheet-import): it ranks arms by what the "
+    "this mode, or filled in a sheet outside the harness (evh sheet import): it ranks arms by what the "
     "judges prefer, which may not be what people prefer.",
     "overlap_f1": "The bundled adapter's score: the output and the reference as sets of lowercased "
     "words, precision is the share of the output's words in the reference, recall the share of the "
@@ -526,7 +526,7 @@ def page(
     nav: list = NAV,
     brand: str = "",
     item: str = "item",
-    serve: str = "evh catalog-serve",
+    serve: str = "evh catalog serve",
     footer: str = "",
     elsewhere: tuple = (),
 ) -> str:
@@ -592,7 +592,7 @@ def page(
     # The model's time, so a page the server renders later says what the export would have (RFC-040).
     built = getattr(_RENDER, "built", None) or _now()
     foot = footer or (
-        f"Built {built} by <code>evh catalog</code>. The pages carry counts and means only, "
+        f"Built {built} by <code>evh catalog build</code>. The pages carry counts and means only, "
         f"and an {e(item)}'s text only where the project publishes it; the inspector shows the rest "
         f"where its server allows."
     )
@@ -1606,7 +1606,7 @@ def _entries(counts: list[tuple]) -> str:
 def render_home(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
     """The home page: the whole catalog at a glance. Counts with their trends, then what each goal
     concludes, when work happened and what it cost, what each dataset covers, and everything
-    recorded, for the period picked (from today, in the browser; `evh overview-show --period` prints
+    recorded, for the period picked (from today, in the browser; `evh view overview --period` prints
     the same)."""
 
     from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
@@ -2078,8 +2078,8 @@ def render_labels_of(A: Adapter, ds: str, v: dict) -> str:
     n = v.get("items") or 0
     if not cov["sets"]:
         return (
-            '<p class="muted">No labels yet. A sheet to fill: <code>evh label-sheet --dataset-id '
-            f"{e(ds)} --out sheet.csv</code>; a run's outputs as a model set: <code>evh label-from-run --run R "
+            '<p class="muted">No labels yet. A sheet to fill: <code>evh label sheet --dataset-id '
+            f"{e(ds)} --out sheet.csv</code>; a run's outputs as a model set: <code>evh label from-run --run R "
             "--set S</code>.</p>"
         )
     rows = [
@@ -2260,7 +2260,7 @@ def render_picks_waiting(A: Adapter, ds: str) -> str:
         rows,
     )
     return cmdpick(
-        f"evh dataset-extend --dataset {ds} --dataset-id <next>",
+        f"evh dataset extend --dataset {ds} --dataset-id <next>",
         "--pick",
         "tick the picks to add: the command to make the next version shows here",
         f'<p class="small muted">{len(picks)} pick(s) name this dataset as a target. The page writes nothing: '
@@ -2341,7 +2341,7 @@ def render_inside(
 ) -> tuple[str, list[tuple[str, str]]]:
     """What is inside the dataset (data/profiles/<ds>.json): how many items and how long, the gold's
     shape, then one row per item with its length, its gold and where it can be read at its source.
-    No item text unless the profile carries it, which `evh dataset-profile --with-text` allows only
+    No item text unless the profile carries it, which `evh dataset profile --with-text` allows only
     for text git already tracks. More than ITEMS_PER_PAGE items: the first on the dataset's page, the rest on
     pages of their own, returned as (path under the catalog, the body) for the caller to write."""
     from evaluation_harness import catalog_charts as ch  # noqa: PLC0415
@@ -2351,7 +2351,7 @@ def render_inside(
     if not p:
         return (
             f'<p class="muted">A profile is optional. Where the dataset is materialized, '
-            f"<code>evh dataset-profile --dataset-id {e(ds)}</code> adds one: its {e(A.item_word)}s, how long "
+            f"<code>evh dataset profile --dataset-id {e(ds)}</code> adds one: its {e(A.item_word)}s, how long "
             f"they are, the gold's shape and where each can be read.</p>"
         ), []
     hide = _visibility.hidden(ds)
@@ -2388,7 +2388,7 @@ def render_inside(
     if p.get("stale"):
         lines.append(
             f'<span class="note">The items changed since this profile was written: run '
-            f"<code>evh dataset-profile --dataset-id {e(ds)}</code> again.</span>"
+            f"<code>evh dataset profile --dataset-id {e(ds)}</code> again.</span>"
         )
     if hide:
         lines.append(
@@ -2427,7 +2427,7 @@ def render_inside(
         rows.append(cells)
     heads = [f"{e(A.item_word)}", *(["text"] if has_text else []), "words", "gold", "open"]
     foot = (
-        '<p class="small muted">Each row is the profile <code>evh dataset-items '
+        '<p class="small muted">Each row is the profile <code>evh dataset items '
         f"{e(ds)}</code> prints; <b>inspect</b> opens the {e(A.item_word)} in the inspector with the dataset's "
         "largest group of comparable arms, and its text where the inspector runs on a machine that has it.</p>"
     )
@@ -2447,7 +2447,7 @@ def render_inside(
         )
         return (
             f'<p class="small">{e(A.item_word)}s {lo}–{hi} of {len(rows)}, {per} a page: {links}. The filter reads '
-            f"this page's {e(A.item_word)}s; <code>evh dataset-items {e(ds)}</code> lists them all.</p>"
+            f"this page's {e(A.item_word)}s; <code>evh dataset items {e(ds)}</code> lists them all.</p>"
         )
 
     first = (
@@ -2758,7 +2758,7 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
             parts.append(
                 f'<div class="answer"><p class="small muted">{head}</p><p>No decision yet. When the tests '
                 "separate an arm worth keeping, promote its run with the reason they give: "
-                '<code>evh run-promote --run &lt;run_id&gt; --reason "…"</code></p></div>'
+                '<code>evh run promote --run &lt;run_id&gt; --reason "…"</code></p></div>'
             )
     return "".join(parts) or '<p class="muted">The goal names no dataset.</p>'
 
@@ -2884,9 +2884,9 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
                     # the conclusion needs (owner, 2026-10-31).
                     # The arms in play, as the round stores them; the retired count is said once, in the line under the row.
                     f'<div class="armsbest"><span data-v="{n_cfg}">{n_cfg} arm{"" if n_cfg == 1 else "s"} in play</span>'
-                    # The round's arms in the inspector, against its leader: `evh comparison-show --round`.
+                    # The round's arms in the inspector, against its leader: `evh comparison show --round`.
                     + (
-                        f' <a class="btn small" title="evh comparison-show --round {e(r["round_id"])} --goal {e(g["goal_id"])}" '
+                        f' <a class="btn small" title="evh comparison show --round {e(r["round_id"])} --goal {e(g["goal_id"])}" '
                         f'href="{inspect_url((r.get("arms") or [])[:INSPECT_MAX], "../", baseline=arm, metric=measure)}">inspect</a>'
                         if arm and len(r.get("arms") or []) > 1
                         else ""
@@ -2931,7 +2931,7 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
             if carried
             else []
         )
-        # The scorer it is judged by, and each change of it (RFC-022): `evh round-list` prints the same lines.
+        # The scorer it is judged by, and each change of it (RFC-022): `evh round list` prints the same lines.
         scoring_li = ([f"<li>judged by <code>{e(r['scorer'])}</code></li>"] if r.get("scorer") else []) + [
             f"<li>{e(str(sc.get('at', ''))[:10])}: {e(sc.get('why', ''))} (<code>{e(sc.get('scorer', ''))}</code>, "
             f"{int(sc.get('runs') or 0)} run(s) re-scored into {e(', '.join(sc.get('written') or []) or '—')})</li>"
@@ -3008,9 +3008,9 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
     return (
         '<p class="small muted">Rounds are optional: each one sets out to learn something, changes a few '
         "arms, drops what lost and says why, and ends in a conclusion. Decisions are made with "
-        "<code>evh round-open</code>, <code>round-retire</code> and <code>round-close</code>; "
-        "<code>evh round-list</code> lists the rounds a line each; "
-        "<code>evh round-evidence &lt;goal&gt; &lt;round&gt;</code> prints a round's evidence and suggestions. "
+        "<code>evh round open</code>, <code>round-retire</code> and <code>round-close</code>; "
+        "<code>evh round list</code> lists the rounds a line each; "
+        "<code>evh round evidence &lt;goal&gt; &lt;round&gt;</code> prints a round's evidence and suggestions. "
         "Open a round for what changed, what was "
         "retired and why, and what to do next.</p>"
         '<div class="roundcards"><div class="rc-head" aria-hidden="true"><div>round</div>'
@@ -3238,7 +3238,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                     else "verdict: the inspector tests each arm against its group's leader (Holm across them). "
                 )
                 + "Flagged arms are never the leader. <b>filed</b>: the arm's runs were made for this goal "
-                "(<code>evh run --goal</code>); an arm without it is listed because it records the measure.</p>"
+                "(<code>evh run create --goal</code>); an arm without it is listed because it records the measure.</p>"
                 if not explained
                 else ""
             )
@@ -3287,7 +3287,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                         else (zero_word if zero and r is zero else "")
                     )
                     tag = (
-                        ' <small class="filed" title="its runs were made for this goal (evh run --goal)">filed</small>'
+                        ' <small class="filed" title="its runs were made for this goal (evh run create --goal)">filed</small>'
                         if r["filed"]
                         else ""
                     ) + (' <span class="tag-base">baseline</span>' if r.get("baseline") else "")
@@ -3413,7 +3413,7 @@ def chart_html(c: dict, tid: str) -> str:
             return f"{v:.4g}"
         return e(v if isinstance(v, str) else json.dumps(v))
 
-    command = c.get("command") or f"evh chart {c['kind']}"
+    command = c.get("command") or f"evh view chart {c['kind']}"
     return (
         c["svg"]
         + f'<details class="small"><summary>its numbers <small class="muted">({e(command)})</small></summary>'
@@ -3461,7 +3461,7 @@ def _failure_modes_html(A: Adapter, ds: str, rows: list) -> str:
     )
     return (
         '<p class="small"><b>failure modes</b> <small class="muted">(tagged by hand on outputs read; '
-        f'<code>evh tag-set-list {e(ds)}</code>)</small></p><ul class="small">{lis}</ul>'
+        f'<code>evh tag list {e(ds)}</code>)</small></p><ul class="small">{lis}</ul>'
     )
 
 
@@ -3480,7 +3480,7 @@ def baseline_gap(A: Adapter, dec: dict, rows: list, gm: str) -> str:
         f"{gap['delta']:+.3f} on {gm} against it, {gap['verdict']} (p {fmt_p(gap['p'])}, one comparison, not "
         "corrected). "
         "The rule recommends by the goal's strategy; the baseline is a person's decision "
-        "(evh run-promote)."
+        "(evh run promote)."
     )
 
 
@@ -3533,7 +3533,7 @@ def shown_labels(labels: dict) -> tuple[dict, str]:
 def why_lines(dec: dict, labels: dict) -> list[str]:
     """The decision's reasons as HTML, for a page: the scorer every arm is read through named once, not after each
     arm, and a list of more than LONG_LIST arms (the triage goal's 50 contenders, then the same 50 undecided) given
-    as a count with the names folded under it. `evh goal-list` prints them whole."""
+    as a count with the names folded under it. `evh goal list` prints them whole."""
     shown, common = shown_labels({a: labels[a] for a in dec["rows"] if a in labels})
     drop = bool(common)
     # Label by label, longest first, so a list's commas are never touched.
@@ -3601,7 +3601,7 @@ def decision_html(dec: dict, labels: dict, g: dict, up: str, gap: str = "", said
         f'<p class="small muted">Strategy <b>{e(strategy_of(dec["goal"]))}</b> '
         f"({e(STRATEGIES[strategy_of(dec['goal'])])}). Weighs {e(weighs)}. Among the contenders on quality, "
         f"the tie-break is {e(', '.join(tie_break_of(dec['goal'])))}. The rule recommends; promoting "
-        "is <code>evh run-promote</code>; the goal chooses its strategy (<code>strategy:</code>).</p>"
+        "is <code>evh run promote</code>; the goal chooses its strategy (<code>strategy:</code>).</p>"
     )
     # The strategy and tie-break are the goal's: once per page. A judged group's own quality measure is in its
     # reasons ("Read on judge_score: the goal decides on coverage").
@@ -4076,7 +4076,7 @@ def deploy_sheet_html(sh: dict, up: str) -> str:
         else '<p class="small muted">No capture here says what production ran (the adapter\'s production_ran).</p>'
     )
     return (
-        f'<dl class="kv">{dl}</dl>{caps}<p class="small">Command: <code>evh deploy-sheet '
+        f'<dl class="kv">{dl}</dl>{caps}<p class="small">Command: <code>evh system deploy-sheet '
         f"{e(sh['system_id'])} [--capture C]</code></p>"
     )
 
@@ -4243,7 +4243,7 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
             f'<span data-v="{k}">{k}</span>',
             better_word(direction_on(A, m, ds))
             + (
-                ' <span class="muted small" title="put on the run after it was measured (evh metrics-add); descriptive, it decides nothing">· added</span>'
+                ' <span class="muted small" title="put on the run after it was measured (evh run add-metrics); descriptive, it decides nothing">· added</span>'
                 if m in added
                 else ""
             ),
@@ -4597,7 +4597,7 @@ def render_reference_index(A: Adapter, by_ds: dict, out: Path, nav: list) -> Non
         )
         if rows
         else '<p class="muted">No reference sets yet: a reference set is a label set promoted on purpose, '
-        '<code>evh reference-promote --dataset-id D --labels SET --tier gold|silver --reason "…" --by WHO</code>; '
+        '<code>evh reference promote --dataset-id D --labels SET --tier gold|silver --reason "…" --by WHO</code>; '
         'the label sets are on the <a class="cell-link" href="labels.html">labels page</a>.</p>',
     )
     write(
@@ -4685,7 +4685,7 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
         "captures",
         "Captures",
         "What a system did in production, kept as records, each hashed: the source of the datasets frozen from them. "
-        "What happened next becomes labels through rules you can read (<code>evh label-from-capture</code>): a "
+        "What happened next becomes labels through rules you can read (<code>evh label from-capture</code>): a "
         "<code>rule</code> label set, promoted like any.",
     )
     body += block(
@@ -4707,8 +4707,8 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             "filter captures",
         )
         if rows
-        else '<p class="muted">No captures yet: <code>evh capture --importer jsonl --query \'{"path": "…"}\' '
-        "--capture &lt;id&gt;</code> keeps what a system did, then <code>evh dataset-from-capture</code> freezes a "
+        else '<p class="muted">No captures yet: <code>evh capture create --importer jsonl --query \'{"path": "…"}\' '
+        "--capture &lt;id&gt;</code> keeps what a system did, then <code>evh dataset from-capture</code> freezes a "
         "dataset from it.</p>",
     )
     write(
@@ -4721,7 +4721,7 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
 def render_prompts(A: Adapter, out: Path, nav: list) -> None:
     """prompts.html (RFC-028): every prompt name with its versions (lineage, notes, who made each) and the runs that
     used each, with their score. The text and the diffs only when the project publishes them
-    (`catalog: {publish: [prompts]}`); otherwise hashes and sizes, and `evh prompt-diff` shows the text."""
+    (`catalog: {publish: [prompts]}`); otherwise hashes and sizes, and `evh prompt diff` shows the text."""
     import difflib  # noqa: PLC0415
 
     from evaluation_harness import _prompt_cmd, _prompts  # noqa: PLC0415
@@ -4779,7 +4779,7 @@ def render_prompts(A: Adapter, out: Path, nav: list) -> None:
         "Prompts",
         "The prompt files the arms declare, each version kept by its content, with who made it, from which, and the runs "
         "that used it. "
-        + ("" if show else "The text is not published here: <code>evh prompt-diff</code> shows it, and "
+        + ("" if show else "The text is not published here: <code>evh prompt diff</code> shows it, and "
            "<code>catalog: {publish: [prompts]}</code> in config.yaml puts it on these pages."),
     )  # fmt: skip
     body += block(
@@ -4788,7 +4788,7 @@ def render_prompts(A: Adapter, out: Path, nav: list) -> None:
         (table("prompts", ["prompt", "versions", "runs"], rows, "filter prompts") + "".join(sections))
         if rows
         else '<p class="muted">No prompt versions yet: declare <code>prompts:</code> in a system and its next run '
-        "records them (<code>evh prompt-list</code>).</p>",
+        "records them (<code>evh prompt list</code>).</p>",
     )
     write(
         out,
@@ -4854,9 +4854,9 @@ def render_labels(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             "filter label sets",
         )
         if rows
-        else '<p class="muted">No labels yet: <code>evh label-sheet --dataset-id D --out sheet.csv</code>, filled '
-        "and read back with <code>evh label-import --sheet sheet.csv --dataset-id D --set S --by WHO</code>; a run's outputs "
-        "with <code>evh label-from-run --run R --set S</code>.</p>",
+        else '<p class="muted">No labels yet: <code>evh label sheet --dataset-id D --out sheet.csv</code>, filled '
+        "and read back with <code>evh label import --sheet sheet.csv --dataset-id D --set S --by WHO</code>; a run's outputs "
+        "with <code>evh label from-run --run R --set S</code>.</p>",
     )
     write(
         out,
@@ -4913,7 +4913,7 @@ def render_inspect(
     A: Adapter,
     out: Path,
     page_fn=page,
-    serve: str = "evh catalog-serve",
+    serve: str = "evh catalog serve",
     *,
     pages: bool = False,
     pick: bool = False,
@@ -4986,11 +4986,12 @@ def elsewhere_line(cmds: tuple) -> str:
 
     def term(cmd: str, args: dict) -> str:
         from evaluation_harness import ops  # noqa: PLC0415
+        from evaluation_harness.ops.grammar import argv_for  # noqa: PLC0415
 
         op = ops.get(cmd)
         parts = op.path_params() if op else []  # the parts of an operation's route are the command's words
         return " ".join(
-            ["evh", cmd, *(str(args[k]) for k in parts if k in args)]
+            ["evh", *argv_for(cmd, [str(args[k]) for k in parts if k in args])]
             + [f"--{k.replace('_', '-')} {v}" for k, v in args.items() if k not in parts]
         )
 
@@ -5107,7 +5108,7 @@ _FOLDERS = ("a/", "g/", "m/", "d/", "r/", "models/", "scorers/", "assets/")
 class Site:
     """The catalog of one state of the data, rendered a group of pages at a time (RFC-040). A group is what one render
     call writes: a goal's page, an arm's, a dataset's (with its item pages), the home page and home.js. `export` writes
-    every group to a folder (`evh catalog`); `page` renders the group a path belongs to when it is first asked for and
+    every group to a folder (`evh catalog build`); `page` renders the group a path belongs to when it is first asked for and
     keeps its pages (catalog-serve). Both run the same render calls, so a page served is the page exported."""
 
     #: The most bytes of pages a model keeps (catalog-serve): past it, the groups asked for longest ago are let go, and
@@ -5278,7 +5279,7 @@ class Site:
         return wrote
 
     def counts(self) -> dict:
-        """What `evh catalog` says it built."""
+        """What `evh catalog build` says it built."""
         return {
             "goals": len(self.goals),
             "datasets": len(self.by_ds),
@@ -5352,7 +5353,7 @@ def build(A: Adapter, out: Path, sections: tuple = (), built: str | None = None)
 
 
 #: Where the run inspector's API answers, written into every page (data-api) for its scripts:
-#: /api/ under `evh catalog-serve`; a deployment that serves the catalog under a path says so
+#: /api/ under `evh catalog serve`; a deployment that serves the catalog under a path says so
 #: with --api (this repository's: /catalog/api/ on evals.humancopilot.eu).
 API = "/api/"
 #: HTML a deployment adds to every page's <head> (--head FILE): its analytics, a verification
@@ -5377,7 +5378,9 @@ MCP = ""
 #: and then the card is title and description only.
 CARD = ""
 #: How to connect an agent to it: the harness's own guide (the package's docs, not a deployment's).
-MCP_HOWTO = "https://github.com/chipi/eval-harness/blob/main/harness/docs/INTEGRATION.md#for-an-agent-evh-mcp"
+MCP_HOWTO = (
+    "https://github.com/chipi/eval-harness/blob/main/harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve"
+)
 #: A project path at the start of a guardrail's source ("research/REPORT.md, §3.4").
 _PATH_HEAD = re.compile(r"^((?:[\w.-]+/)+[\w.-]+\.\w+|[\w.-]+\.(?:md|json|yaml|yml|csv|txt))(.*)$", re.S)
 
@@ -5442,12 +5445,12 @@ def body(**inputs: Any) -> int:
     counts = build_beside(load_catalog_adapter(args.adapter), out, sections)
     print(f"catalog: {out} — " + ", ".join(f"{v} {k}" for k, v in counts.items()))
     _jsonout.values({"out": str(out), "counts": counts})
-    print("inspect: evh catalog-serve, then open the address it prints")
+    print("inspect: evh catalog serve, then open the address it prints")
     return 0
 
 
 def configure(args: Any) -> tuple:
-    """The deployment's options for every page, set for this process: `evh catalog`'s and `evh catalog-serve`'s flags
+    """The deployment's options for every page, set for this process: `evh catalog build`'s and `evh catalog serve`'s flags
     (--api, --brand, --head, --about, --repo, --mcp, --mcp-howto, --card, --link), checked; so a page the server renders
     is the page the export writes (RFC-040). Returns the header's sections, (label, url) each."""
     global API, HEAD, BRAND, ABOUT, REPO, MCP, MCP_HOWTO, CARD

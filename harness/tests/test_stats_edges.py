@@ -3,13 +3,13 @@
 
     python tests/test_stats_edges.py        # EVAL_STORE=files (default) or sqlite
 
-A project of eleven datasets, each one a shape (an arm pair over it, a goal on it, the arms run by `evh run` with a
+A project of eleven datasets, each one a shape (an arm pair over it, a goal on it, the arms run by `evh run create` with a
 stand-in adapter whose score per item the shape sets): one item; every item failed for one arm; the arms identical;
 every delta zero; the arms on disjoint items; every cluster of one item, and one cluster of every item; three items
 (the smallest real dataset); half of 22 items missing for one arm; a NaN score; a None score. For each, through the
 commands, as the code names it (stats.py `_set_verdict`, charts `_word`, the refusals of pair-test):
 
-- `evh run` ends 0 or in a named refusal, with no traceback, and records no score as nan;
+- `evh run create` ends 0 or in a named refusal, with no traceback, and records no score as nan;
 - pair-test gives a verdict word (or the named refusal `not-enough`), its p a probability, no nan; its --json is strict;
 - leaderboard and goal-status: no traceback, strict JSON, no nan, the state named in words;
 - the catalog's goal page is built, has no nan and no empty cell, and states the shape;
@@ -18,7 +18,7 @@ commands, as the code names it (stats.py `_set_verdict`, charts `_word`, the ref
 
 A score that is not a number (NaN, an infinity, None) makes its item a failed item (RFC-041 F7: a writer records a
 number or refuses), so no new run holds one; the "old data" checks give the readers a run recorded before that, a NaN,
-an infinity or a None in an item (and a NaN or infinite mean), which they read as the failed item `evh run` records now
+an infinity or a None in an item (and a NaN or infinite mean), which they read as the failed item `evh run create` records now
 (scored 0): the same pair-test verdict and p, and the same board, as the run written the new way. The checks that start "observation:" ask for more than the verdict word (why an arm
 is out, that an arm failed everything, what the smallest p is). Shapes whose runs break the catalog build come last,
 each with its own build, so one crash does not hide the pages before it. `EDGES_KEEP=1` leaves the project for a look.
@@ -121,9 +121,9 @@ def make(name: str) -> None:
         encoding="utf-8",
     )
     for step in (
-        ("dataset-create", "--dataset-id", f"e_{name}", "--source-dir", f"src_{name}", "--fieldset", "edge",
+        ("dataset", "create", "--dataset-id", f"e_{name}", "--source-dir", f"src_{name}", "--fieldset", "edge",
          "--fields", f"{name}.csv"),
-        ("dataset-materialize", "--dataset-id", f"e_{name}"),
+        ("dataset", "materialize", "--dataset-id", f"e_{name}"),
     ):  # fmt: skip
         r = evh(*step)
         assert r.returncode == 0, f"{step}: {(r.stdout + r.stderr)[-400:]}"
@@ -144,7 +144,16 @@ def make(name: str) -> None:
             f"systems/e_{name}_{arm}.yaml",
             f"system_id: e_{name}_{arm}\nadapter: edge_adapter.py\nparams:\n  values: {json.dumps(table)}\n",
         )
-        args = ["run", "--system", f"e_{name}_{arm}", "--dataset", f"e_{name}", "--goal", f"g_{name}"]
+        args = [
+            "run",
+            "create",
+            "--system",
+            f"e_{name}_{arm}",
+            "--dataset",
+            f"e_{name}",
+            "--goal",
+            f"g_{name}",
+        ]
         if on := sp.get(f"on_{arm}"):
             (proj / f"{name}_{arm}.items").write_text("".join(f"i{i:02d}\n" for i in on), encoding="utf-8")
             args += ["--items", f"{name}_{arm}.items"]
@@ -171,7 +180,7 @@ def cmd_json(*args: str) -> tuple[dict | None, str, subprocess.CompletedProcess]
 def pair(name: str):
     sp = SHAPES[name]
     cluster = ["--cluster", sp["cluster"]] if sp.get("cluster") else []
-    return cmd_json("stats-pair", f"e_{name}", "--a", f"e_{name}_a", "--b", f"e_{name}_b", *cluster)
+    return cmd_json("stats", "pair", f"e_{name}", "--a", f"e_{name}_a", "--b", f"e_{name}_b", *cluster)
 
 
 def page_of(out: Path, name: str) -> tuple[str, str]:
@@ -202,7 +211,7 @@ def verdict_of(text: str) -> str | None:
 
 def board_q() -> list:
     """The arms of e_nan_scores' leaderboard in their order, each with its q."""
-    doc, _text, _r = cmd_json("leaderboard", "e_nan_scores")
+    doc, _text, _r = cmd_json("dataset", "leaderboard", "e_nan_scores")
     arms = ((doc or {}).get("result", {}).get("values", {}).get("groups") or [{}])[0].get("arms") or []
     return [(a["system_id"], a["metrics"].get("q")) for a in arms]
 
@@ -242,17 +251,17 @@ EXPECT: dict[str, dict] = {
 def check_shape(name: str, out: Path) -> None:
     sp, ex = SHAPES[name], EXPECT[name]
     w = lambda what: f"{name}: {what}"  # noqa: E731
-    # the writers: `evh run` accepts what it can score, or refuses it by name
+    # the writers: `evh run create` accepts what it can score, or refuses it by name
     for arm in "ab":
         r = sp["runs"][arm]
         said = r.stdout + r.stderr
         check(
-            w(f"evh run, arm {arm}: no traceback; it ends 0, or in a named refusal"),
+            w(f"evh run create, arm {arm}: no traceback; it ends 0, or in a named refusal"),
             "Traceback" not in said and (r.returncode == 0 or "ERROR (" in r.stderr),
             f"exit {r.returncode}: " + " | ".join(r.stderr.strip().splitlines()[-2:]),
         )
     check(
-        w("evh run: no score is recorded as nan"),
+        w("evh run create: no score is recorded as nan"),
         "q=nan" not in sp["runs"]["a"].stdout and "q=nan" not in sp["runs"]["b"].stdout,
         "the run line says q=nan",
     )
@@ -260,11 +269,11 @@ def check_shape(name: str, out: Path) -> None:
         # RFC-041 F7: a score that is not a number is a failed item of the run, named, and never in a mean
         said = sp["runs"]["a"].stdout + sp["runs"]["a"].stderr
         word = "nan" if name == "nan_scores" else "None"
-        check(w("evh run: the item whose score is not a number is a failed item, with its reason"),
+        check(w("evh run create: the item whose score is not a number is a failed item, with its reason"),
               "FAILED item i0" in said and f"score q is not a number: {word}" in said, said[-400:])  # fmt: skip
         rid = next(x for x in _runstore.listdir(proj, "runs") if x.startswith(f"e_{name}_a_"))
         rec = _runstore.record_of(proj, rid)
-        check(w("evh run: the run record lists it in failed_items and its mean is over finite scores"),
+        check(w("evh run create: the run record lists it in failed_items and its mean is over finite scores"),
               [f["error"] for f in rec.get("failed_items") or []] == [f"score q is not a number: {word}"]
               and math.isfinite(rec["scores"]["q"]), json.dumps(rec.get("failed_items"))[:200])  # fmt: skip
     # pair-test
@@ -301,13 +310,13 @@ def check_shape(name: str, out: Path) -> None:
         check(w("pair-test --json: p is null or a probability, delta is a number or null"),
               (v.get("p") is None or 0 <= v["p"] <= 1) and (v.get("delta") is None or v["delta"] == v["delta"]), json.dumps(v)[:300])  # fmt: skip
     # leaderboard
-    doc, text, r = cmd_json("leaderboard", f"e_{name}")
+    doc, text, r = cmd_json("dataset", "leaderboard", f"e_{name}")
     check(w("leaderboard: no traceback, exit 0"), "Traceback" not in text and r.returncode == 0, text[-300:])
     check(w("leaderboard --json: strict JSON"), doc is not None, text[:300])
     check(w(f"leaderboard: says it ({ex['board']})"), bool(re.search(ex["board"], text)), text[-500:])
     check(w("leaderboard: no nan or inf in a cell or a sentence"), not has_nan(text) and "NaN" not in r.stdout, [ln for ln in text.splitlines() if has_nan(ln)][:3])  # fmt: skip
     # the goal's own reads
-    doc, text, r = cmd_json("goal-status", f"g_{name}")
+    doc, text, r = cmd_json("goal", "status", f"g_{name}")
     check(
         w("goal-status --json: no traceback, strict JSON"),
         "Traceback" not in text and doc is not None,
@@ -378,7 +387,7 @@ try:
     first = [n for n, sp in SHAPES.items() if not sp.get("stage")]
     for name in first:
         make(name)
-    r1 = evh("catalog", "--out", str(proj / ".build" / "edges-1"))
+    r1 = evh("catalog", "build", "--out", str(proj / ".build" / "edges-1"))
     check(
         "the catalog builds over the shapes that run clean",
         r1.returncode == 0,
@@ -392,7 +401,7 @@ try:
         names = [n for n, sp in SHAPES.items() if sp.get("stage") == stage]
         for name in names:
             make(name)
-        rs = evh("catalog", "--out", str(proj / ".build" / f"edges-{stage}"))
+        rs = evh("catalog", "build", "--out", str(proj / ".build" / f"edges-{stage}"))
         check(
             f"the catalog builds with {' and '.join(names)} in the project",
             "Traceback" not in rs.stderr and rs.returncode == 0,
@@ -402,13 +411,13 @@ try:
             check_shape(name, proj / ".build" / f"edges-{stage}")
 
     # ── old data: a run recorded before RFC-041 F7 holds a NaN, an infinity or a None in an item ───────────────────
-    # (owner 2026-11-23, one rule on read as on write: that item is a failed item, scored 0, as `evh run` records it now,
-    # so the old shape and the run `evh run` writes now give the same pair-test verdict and p, and the same board)
+    # (owner 2026-11-23, one rule on read as on write: that item is a failed item, scored 0, as `evh run create` records it now,
+    # so the old shape and the run `evh run create` writes now give the same pair-test verdict and p, and the same board)
     rid = next(x for x in _runstore.listdir(proj, "runs") if x.startswith("e_nan_scores_a_"))
     _doc, new_text, _r = pair("nan_scores")
     new_facts = (verdict_of(new_text), p_of(new_text))
     new_board = board_q()
-    check("old data: the run `evh run` writes now: NOT-SIGNIFICANT, p 68/256 = 0.2656",
+    check("old data: the run `evh run create` writes now: NOT-SIGNIFICANT, p 68/256 = 0.2656",
           new_facts == ("NOT-SIGNIFICANT", 0.2656), new_facts)  # fmt: skip
     with _runstore._InProject(proj) as data:
         sd = _runstore.model_runs.first_score(data / "runs" / rid)
@@ -428,7 +437,7 @@ try:
             mj["scores"]["q"] = float("inf") if shape == "inf" else float("nan")
             _runstore._store.write_text(sd / "metrics.json", json.dumps(mj))
         _doc, text, _r = pair("nan_scores")
-        check(f"old data, {shape} in item i02: pair-test gives the verdict and p of the run `evh run` writes now",
+        check(f"old data, {shape} in item i02: pair-test gives the verdict and p of the run `evh run create` writes now",
               (verdict_of(text), p_of(text)) == new_facts, (verdict_of(text), p_of(text)))  # fmt: skip
         check(f"old data, {shape} in item i02: the leaderboard ranks the arms and gives their q as that run does",
               board_q() == new_board, (board_q(), new_board))  # fmt: skip
@@ -442,7 +451,7 @@ try:
                 row["q"] = True
         _runstore.put_rows(sd, rows)
     _doc, text, _r = pair("nan_scores")
-    _d, board, _r = cmd_json("leaderboard", "e_nan_scores")
+    _d, board, _r = cmd_json("dataset", "leaderboard", "e_nan_scores")
     n_pair = re.search(r"N=(\d+)", text)
     n_board = re.search(r"N=(\d+) items", board)
     check(
@@ -463,14 +472,14 @@ try:
                 row["q"] = float("nan")
         _runstore.put_rows(sd, rows)
     old = "old data (a NaN already recorded)"
-    doc, text, r = cmd_json("leaderboard", "e_nan_scores")
+    doc, text, r = cmd_json("dataset", "leaderboard", "e_nan_scores")
     check(f"{old}: leaderboard: no traceback, strict JSON, no nan or inf in a cell or a sentence",
           "Traceback" not in text and r.returncode == 0 and doc is not None and not has_nan(text) and "NaN" not in r.stdout,
           [ln for ln in text.splitlines() if has_nan(ln)][:3] or text[-300:])  # fmt: skip
     doc, text, r = pair("nan_scores")
     check(f"{old}: pair-test: a verdict with a p that is a probability, no nan",
           r.returncode == 0 and 0 <= (p_of(text) or -1) <= 1 and not has_nan(text), text[-400:])  # fmt: skip
-    ro = evh("catalog", "--out", str(proj / ".build" / "edges-old"))
+    ro = evh("catalog", "build", "--out", str(proj / ".build" / "edges-old"))
     check(f"{old}: the catalog builds", "Traceback" not in ro.stderr and ro.returncode == 0,
           " | ".join(ro.stderr.strip().splitlines()[-3:]))  # fmt: skip
     raw, page = page_of(proj / ".build" / "edges-old", "nan_scores")
@@ -481,7 +490,7 @@ try:
         '{"item_id": "i01", "q": NaN}\n{"item_id": "i02", "q": 0.5}\n{"item_id": "i03", "q": 0.5}\n',
         encoding="utf-8",
     )
-    r = evh("run-import", "--dataset-id", "e_three_items", "--system-id", "imp_nan", "--scores", "nan.jsonl",
+    r = evh("run", "import", "--dataset-id", "e_three_items", "--system-id", "imp_nan", "--scores", "nan.jsonl",
             "--primary-metric", "q", "--build-ref", "abc123", "--source", "here", "--scorer-id", "imp")  # fmt: skip
     check(
         "import-run: a nan score is refused by name",

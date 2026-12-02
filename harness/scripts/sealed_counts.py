@@ -1,11 +1,11 @@
 """Counts over a held-out side, for safety only, never to judge effect (RFC-031 H2).
 
-    evh sealed-counts triage_v1_test [--by disposition,gate] [--capture fleet_live]
+    evh heldout counts triage_v1_test [--by disposition,gate] [--capture fleet_live]
 
 Per UTC day (the split's time key) and per value of each allowed field: how many held-out items (and, with
 `--capture`, how many of a capture's records on the held-out side of the boundary: what arrived since the split, the
-live watch). The fields allowed are the ones the side was sealed with (`dataset-split --seal --count-by`, extended by a
-person with `evh dataset-seal-counts`), not chosen by whoever reads the counts: the fleet left out the signal class on
+live watch). The fields allowed are the ones the side was sealed with (`evh dataset split --seal --count-by`, extended by a
+person with `evh heldout allow-counts`), not chosen by whoever reads the counts: the fleet left out the signal class on
 purpose, as what tuning would read. No id or text is printed, and no minimum count hides a small one (one dropped
 error is news). A project's own derived counts come from `exposure.counts_hook` in config.yaml (`file.py:fn`, called
 with the records, returning (day, name, n) rows). Reading counts is not a read of any item: nothing is recorded.
@@ -60,7 +60,7 @@ def body(dataset: str, by: str | None = None, capture: str | None = None, no_day
     if refused:
         die(
             f"{', '.join(refused)}: not a field this held-out side may be counted by (allowed: "
-            f"{', '.join(ok) or 'none'}). A person adds one with evh dataset-seal-counts",
+            f"{', '.join(ok) or 'none'}). A person adds one with evh heldout allow-counts",
             "not-allowed",
         )
     doc = load_dataset(args.dataset_id)

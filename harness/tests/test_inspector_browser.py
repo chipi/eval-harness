@@ -78,7 +78,8 @@ def project(tmp: Path) -> tuple:
     evh("init", "--store", store_under_test(), "--tutorial")
     _runstore.write_bytes(proj, "fields/tickets.yaml", (proj / "tutorial/fields/tickets.yaml").read_bytes())
     evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "tickets_v1",
         "--source-dir",
@@ -88,11 +89,12 @@ def project(tmp: Path) -> tuple:
         "--fields",
         "tutorial/ticket_fields.csv",
     )
-    evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     for f in (proj / "tutorial/systems").glob("tickets_*.yaml"):
         _runstore.write_bytes(proj, f"systems/{f.name}", f.read_bytes())
     evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         "tutorial/gold",
         "--dataset-id",
@@ -103,7 +105,8 @@ def project(tmp: Path) -> tuple:
         "owner",
     )
     evh(
-        "reference-promote",
+        "reference",
+        "promote",
         "--dataset-id",
         "tickets_v1",
         "--labels",
@@ -116,7 +119,7 @@ def project(tmp: Path) -> tuple:
         "owner",
     )
     for arm in ("lead1", "lead2", "author"):
-        evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
     # A per-item number the scorer never wrote, added to two arms' runs (RFC-042 E): the inspector offers it as a filter.
     for arm, vals in (("lead1", (1, 2, 3, 4, 5, 6)), ("lead2", (6, 5, 4, 3, 2, 1))):
         run_id = max(r for r in _runstore.listdir(proj, "runs") if r.startswith(f"tickets_{arm}_v1_"))
@@ -126,7 +129,8 @@ def project(tmp: Path) -> tuple:
             encoding="utf-8",
         )
         evh(
-            "run-add-metrics",
+            "run",
+            "add-metrics",
             "--run",
             run_id,
             "--scores",
@@ -139,7 +143,7 @@ def project(tmp: Path) -> tuple:
         proj, "goals/tickets_summary.yaml", (proj / "tutorial/goals/tickets_summary.yaml").read_bytes()
     )
     evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--hypothesis", "how many leading sentences summarise a ticket best",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1,tickets_author_v1",
     )  # fmt: skip
@@ -154,6 +158,7 @@ def project(tmp: Path) -> tuple:
     )
     evh(
         "capture",
+        "create",
         "--importer",
         "jsonl",
         "--query",
@@ -161,14 +166,15 @@ def project(tmp: Path) -> tuple:
         "--capture",
         "prod_c1",
     )
-    evh("dataset-from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1")
-    evh("pick", "--dataset-id", "prod_v1", "--item", "p1", "--item", "p2", "--for", "tickets_v1")
+    evh("dataset", "from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1")
+    evh("dataset", "pick", "--dataset-id", "prod_v1", "--item", "p1", "--item", "p2", "--for", "tickets_v1")
     # A person's labels on two tickets: the sheet's wrong signal against them marks those two.
     (proj / "sheet.csv").write_text(
         "item_id,label\nt01_login,Login fails.\nt02_invoice,Invoice wrong.\n", encoding="utf-8"
     )
     evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         "sheet.csv",
         "--dataset-id",
@@ -178,7 +184,7 @@ def project(tmp: Path) -> tuple:
         "--by",
         "owner",
     )
-    evh("catalog")
+    evh("catalog", "build")
     return proj, env
 
 
@@ -186,10 +192,10 @@ PROJECT: tuple = ()  # (proj, env) of the first project: the CLI's answer a page
 
 
 def items_where(runs: str, where: str) -> list:
-    """The item ids `evh comparison-items --where` lists: what the inspector's list must equal."""
+    """The item ids `evh comparison items --where` lists: what the inspector's list must equal."""
     proj, env = PROJECT
     r = subprocess.run(
-        [sys.executable, "-m", "evaluation_harness", "comparison-items", "--runs", runs, "--where", where, "--json"],
+        [sys.executable, "-m", "evaluation_harness", "comparison", "items", "--runs", runs, "--where", where, "--json"],
         cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8",
     )  # fmt: skip
     if r.returncode:
@@ -236,10 +242,11 @@ def artifact_project(tmp: Path, env: dict) -> Path:
             raise SystemExit(f"setup: evh {' '.join(args)} failed:\n{r.stdout}{r.stderr}")
 
     evh("init", "--store", store_under_test(), "--tutorial")
-    evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         "tutorial/gold",
         "--dataset-id",
@@ -250,7 +257,7 @@ def artifact_project(tmp: Path, env: dict) -> Path:
         "owner",
     )
     evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     (proj / "art.py").write_text(ARTIFACT_ADAPTER, encoding="utf-8")
@@ -260,9 +267,9 @@ def artifact_project(tmp: Path, env: dict) -> Path:
             f"systems/tickets_{name}_v1.yaml",
             f"system_id: tickets_{name}_v1\nadapter: art.py\nparams: {{artifact: {json.dumps(path)}, make: {json.dumps(path)}}}\n",
         )
-        evh("run", "--system", f"tickets_{name}_v1", "--dataset", "tickets_v1")
+        evh("run", "create", "--system", f"tickets_{name}_v1", "--dataset", "tickets_v1")
     shutil.rmtree(proj / "artifacts" / "h1" / "none")  # not on this machine any more
-    evh("catalog")
+    evh("catalog", "build")
     return proj
 
 
@@ -272,7 +279,7 @@ def serve(proj: Path, env: dict, log: Path) -> tuple:
         port = s.getsockname()[1]
     with open(log, "w", encoding="utf-8") as fh:  # the child keeps its own copy of the fd
         p = subprocess.Popen(
-            [sys.executable, "-m", "evaluation_harness", "catalog-serve", "--port", str(port)],
+            [sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port)],
             cwd=proj,
             env=env,
             stdout=fh,
@@ -320,7 +327,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             if ln.startswith("  ")
         }
         check(
-            "home: every tile is what `evh overview-show` prints for the same period, from today",
+            "home: every tile is what `evh view overview` prints for the same period, from today",
             bool(cli) and all(shown.get(k) == v for k, v in cli.items()),
             f"page {shown} cli {cli}",
         )
@@ -346,7 +353,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
                 ):
                     bad.append((d.isoformat(), k, js, py))
         check(
-            f"home: the browser's periods are evh overview-show's, on {len(days)} days and every period",
+            f"home: the browser's periods are evh view overview's, on {len(days)} days and every period",
             not bad,
             str(bad[:3]),
         )
@@ -445,8 +452,8 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         check("goals page: loads", page.locator("main").count() == 1)
         page.goto(base + "g/tickets_summary.html")
         check(
-            "goal page: the open round opens in the inspector (evh comparison-show --round)",
-            page.locator('a[title^="evh comparison-show --round r1"]').count() == 1,
+            "goal page: the open round opens in the inspector (evh comparison show --round)",
+            page.locator('a[title^="evh comparison show --round r1"]').count() == 1,
         )
         # Each round is a folded section: open the open one, as a reader does, to reach its suggestions.
         page.click("details.roundcard.t-open > summary")
@@ -513,7 +520,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         foot = page.locator("[data-elsewhere=term]").inner_text()
         check(
             "inspector: the footer names the comparison picked as its command",
-            foot == f"evh comparison-show --runs {arms} --baseline runs/tickets_v1/tickets_lead1_v1",
+            foot == f"evh comparison show --runs {arms} --baseline runs/tickets_v1/tickets_lead1_v1",
             foot,
         )
         with page.expect_navigation():
@@ -983,7 +990,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         check(
             "picks waiting: a ticked row gives the dataset-extend command, to copy",
             pickcmd.inner_text()
-            == "evh dataset-extend --dataset tickets_v1 --dataset-id <next> --pick prod_v1:p2"
+            == "evh dataset extend --dataset tickets_v1 --dataset-id <next> --pick prod_v1:p2"
             and page.locator("#picks button.copy").is_visible(),
             pickcmd.inner_text(),
         )
@@ -1029,7 +1036,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         )
 
         # A time per item's p50 and p95 marks are the leaderboard's (axes.percentile, linear between the closest
-        # ranks), as `evh chart latency` gives them (review, 2026-11-19: n=4 times gave p50 30 here and 25 there).
+        # ranks), as `evh view chart latency` gives them (review, 2026-11-19: n=4 times gave p50 30 here and 25 there).
         page.goto(
             f"{base}inspect.html?runs={arms}&baseline=runs/tickets_v1/tickets_lead1_v1&metric=latency_ms"
         )
@@ -1115,7 +1122,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         cli_ids = items_where(two, "metric.wait:5..")
         page_ids = sorted(r.get_attribute("data-ep") for r in page.locator("tr.eprow").all())
         check(
-            "inspector: a metric filter lists the items `evh comparison-items --where metric.wait:5..` returns",
+            "inspector: a metric filter lists the items `evh comparison items --where metric.wait:5..` returns",
             bool(cli_ids) and page_ids == cli_ids and len(cli_ids) < 6,
             (page_ids, cli_ids),
         )
@@ -1238,9 +1245,10 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         page.locator("#snote").fill("worth keeping")
         pk, sh = page.locator("#spick").inner_text(), page.locator("#ssheet").inner_text()
         check(
-            "sheet: a ticked row gives evh pick (with the target and note typed) and evh label-sheet",
-            pk == f'evh pick --dataset-id tickets_v1 --item {it_id} --for tickets_v2 --note "worth keeping"'
-            and sh == f"evh label-sheet --dataset-id tickets_v1 --item {it_id} --out sheet.csv --runs {two}",
+            "sheet: a ticked row gives evh dataset pick (with the target and note typed) and evh label sheet",
+            pk
+            == f'evh dataset pick --dataset-id tickets_v1 --item {it_id} --for tickets_v2 --note "worth keeping"'
+            and sh == f"evh label sheet --dataset-id tickets_v1 --item {it_id} --out sheet.csv --runs {two}",
             f"{pk} | {sh}",
         )
         origin = base.rstrip("/").rsplit("/.build", 1)[0]
@@ -1487,7 +1495,7 @@ def main() -> int:
         server, base = serve(proj, env, tmp / "serve.log")
         art_server, art_base = serve(artifact_project(tmp, env), env, tmp / "serve-art.log")
         ov = subprocess.run(
-            [sys.executable, "-m", "evaluation_harness", "view-overview", "--period", "14d"],
+            [sys.executable, "-m", "evaluation_harness", "view", "overview", "--period", "14d"],
             cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8",
         )  # fmt: skip
         drive(base, ov.stdout, art_base)

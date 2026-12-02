@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in test
 HARNESS = HERE.parent
 REPO = HARNESS.parent
 from evaluation_harness.cli import COMMANDS, resolve  # noqa: E402
-from evaluation_harness.ops.grammar import domains  # noqa: E402
+from evaluation_harness.ops.grammar import COMMAND_LINES, domains, line_of  # noqa: E402
 
 DOMAINS = frozenset(domains())
 
@@ -72,12 +72,15 @@ def makefile(path: Path) -> tuple:
                 targets.setdefault(t, [])
         elif line.startswith("\t") and current:
             for s in re.findall(
-                r"(scripts/cli\.py [a-z][a-z0-9-]*|scripts/[\w]+\.py|site/[\w]+\.py|examples/[\w./-]+\.py)",
+                r"(scripts/cli\.py [a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*| --env)?|scripts/[\w]+\.py|site/[\w]+\.py"
+                r"|examples/[\w./-]+\.py)",
                 line,
             ):
-                runs = (
-                    ("evh", s.split()[1]) if s.startswith("scripts/cli.py ") else (path.parent / s).resolve()
-                )
+                if s.startswith("scripts/cli.py "):
+                    found = resolve(s.split()[1:])
+                    runs = ("evh", found[0] if found else s.split(" ", 1)[1])
+                else:
+                    runs = (path.parent / s).resolve()
                 for t in current:
                     targets[t].append(runs)
     return targets, set(re.findall(r"\$\((\w+)\)", text)) | set(re.findall(r"^(\w+)\s*[?:]?=", text, re.M))
@@ -100,7 +103,7 @@ def evh_flags(name: str) -> frozenset:
     """Extract all --flags from `evh <name> --help`: a command made from an operation of the model (RFC-032) shares
     its script with the others, and only evh tells it which it is."""
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), name, "--help"],
+        [sys.executable, str(HERE / "cli.py"), *line_of(name).split(), "--help"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -193,39 +196,19 @@ def planned_lines(text: str) -> set:
     return out
 
 
-#: Names that were commands and are not (or were proposed and never built): a doc names the command that does the job
-#: now (owner, 2026-12-01: "drop all old stuff, use new commands"). History is not checked (SKIP, Proposed and Draft).
-REMOVED = frozenset(
-    {
-        "baseline-promote",
-        "baselines-migrate",
-        "comparison-item",
-        "dataset-arm-list",
-        "dataset-migrate",
-        "deployment-history",
-        "experiment-run",
-        "fingerprint-migrate",
-        "goal-history",
-        "label-coverage",
-        "reference-create",
-        "reference-from-outcomes",
-        "round-run",
-        "run-migrate",
-    }
-)
 #: Spans shaped like a command that are something else: a GitHub Actions workflow key.
 NOT_COMMANDS = frozenset({"run-name"})
 BARE = re.compile(r"[a-z]+(?:-[a-z0-9]+)+")
 
 
 def bare_name(word: str) -> str | None:
-    """Why a span that starts with `word` and no `evh` names no command, None when it is fine: a removed name, or one
-    shaped as a command is (the first word of one and the last word of one, `baseline-promote`) that none is."""
+    """Why a span that starts with `word` and no `evh` names no command, None when it is fine: one shaped as a command's
+    id is (the first word of one and the last word of one, `baseline-promote`) that none is."""
     if word in COMMANDS or word in NOT_COMMANDS or not BARE.fullmatch(word):
         return None
     first = {c.split("-", 1)[0] for c in COMMANDS if "-" in c}
     last = {c.rsplit("-", 1)[1] for c in COMMANDS if "-" in c}
-    if word in REMOVED or (word.split("-", 1)[0] in first and word.rsplit("-", 1)[1] in last):
+    if word.split("-", 1)[0] in first and word.rsplit("-", 1)[1] in last:
         return f"`{word}`: no such command (`evh --help` lists them)"
     return None
 
@@ -363,28 +346,37 @@ def old_run_folders(text: str, skipped: set | frozenset = frozenset()) -> list:
 
 
 def unlisted(text: str, commands) -> list:
-    """The commands that `text`'s "## Every command" section names in no code span (a span's words, split on spaces,
-    commas, `·` and `|`), in the order given."""
+    """The commands that `text`'s "## Every command" section names in no code span, by a line (`evh dataset create`) or
+    an id (a span's words, split on spaces, commas, `·` and `|`), in the order given."""
     section = (
         text.split("\n## Every command\n", 1)[-1].split("\n## ", 1)[0]
         if "\n## Every command\n" in text
         else ""
     )
-    named = {w for span in INLINE.findall(section) for w in re.split(r"[\s,·|\\]+", span)}
-    return [c for c in commands if c not in named]
+    spans = INLINE.findall(section)
+    named = {w for span in spans for w in re.split(r"[\s,·|\\]+", span)}
+
+    def by_line(c: str) -> bool:
+        return any(
+            re.search(rf"(?<![\w-]){re.escape(line)}(?![\w-])", span)
+            for line in COMMAND_LINES.get(c, ())
+            for span in spans
+        )
+
+    return [c for c in commands if c not in named and not by_line(c)]
 
 
 def self_check() -> list:
     """Each rule must fire on a line that breaks it, and stay quiet on one that does not:
     a checker that reports nothing proves nothing until it is shown to report something."""
     cases = [
-        ("evh pair-test x --nope", True),
+        ("evh stats pair x --nope", True),
         ("evh nosuch", True),
         ("make nosuch-target", True),
         ('make dataset-create DATASET_ID=x ARGS="--nope"', True),
-        ("make leaderboard NOSUCHVAR=1", True),
+        ("make dataset-leaderboard NOSUCHVAR=1", True),
         ('make dataset-create DATASET_ID=x ARGS="--fieldset t"', False),
-        ("evh leaderboard x --sort overlap_f1", False),
+        ("evh dataset leaderboard x --sort overlap_f1", False),
         ("evh dataset leaderboard x --sort overlap_f1", False),
         ("evh dataset leaderboard x --nope", True),
         ("evh dataset creat", True),
@@ -394,9 +386,9 @@ def self_check() -> list:
         ("make -C harness ci", False),
         ("baseline-promote", True),
         ("reference-create --from-run r", True),
-        ("label-coverage --dataset-id d", True),
+        ("dataset-unseal --dataset-id d", True),
         ("run-promote --run r", False),
-        ("label-coverage-show d", False),
+        ("label-coverage d", False),
         ("run-name", False),
         ("judge-summ-v1", False),
     ]
@@ -430,7 +422,7 @@ def self_check() -> list:
     code = 'os.environ.get("EVAL_HOME")\nJUDGE_PREFIX = "EVAL_JUDGE_"\nKEY = "ANTHROPIC_API_KEY"\n'
     env_doc = (
         "`EVAL_HOME` and `EVAL_JUDGE_ANTHROPIC_API_KEY` are read\n"
-        "`EVAL_RUNS_DIR=x evh leaderboard my_v1` and `EVAL_JUDGE_NOSUCH_KEY` are not\n"
+        "`EVAL_RUNS_DIR=x evh dataset leaderboard my_v1` and `EVAL_JUDGE_NOSUCH_KEY` are not\n"
     )
     got_env = [name for _, name in unread_env(env_doc, code)]
     if got_env != ["EVAL_RUNS_DIR", "EVAL_JUDGE_NOSUCH_KEY"]:
@@ -446,11 +438,11 @@ def self_check() -> list:
     ]
     if got_dirs != ["data/runs-judged"]:
         bad.append(f"self-check: old run folders: reported {got_dirs}, want data/runs-judged")
-    book = "# R\n\n## Every command\n\n| a | `evh run --system x` · `goal-list`, `arm-list` |\n\n## 1. Later\n\n`evh pick`\n"
-    got_unlisted = unlisted(book, ["run", "goal-list", "arm-list", "pick", "system"])
-    if got_unlisted != ["pick", "system"]:
+    book = "# R\n\n## Every command\n\n| a | `evh run create --system x` · `goal-list`, `arm-list` |\n\n## 1. Later\n\n`evh dataset pick`\n"
+    got_unlisted = unlisted(book, ["run-create", "goal-list", "arm-list", "dataset-pick", "system-create"])
+    if got_unlisted != ["dataset-pick", "system-create"]:
         bad.append(
-            f"self-check: commands the RUNBOOK does not list: reported {got_unlisted}, want pick, system"
+            f"self-check: commands the RUNBOOK does not list: reported {got_unlisted}, want dataset-pick, system-create"
         )
     return bad
 

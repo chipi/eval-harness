@@ -519,7 +519,7 @@ def warmup(params: Dict[str, Any]) -> None:
 def score(output: str, reference: Optional[str]) -> Dict[str, float]:
     """nDCG@10 and friends against the qrels.
 
-    The output is re-parsed here rather than taken from `meta`, so `make rescore` can
+    The output is re-parsed here rather than taken from `meta`, so `make run-rescore` can
     recompute every number from the stored text after a scorer change -- the property
     that made the extraction scorer's bug cost nothing to fix.
     """

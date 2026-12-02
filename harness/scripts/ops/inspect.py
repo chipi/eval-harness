@@ -21,7 +21,7 @@ _RUNS = {
 }
 _LABEL = {
     "type": "string",
-    "description": 'the label system ids are looked up under: "", silver, repeats, "rescored cd35dc1f", judged/<scorer> (default: the plain arm); `evh runs-list` shows what is there',
+    "description": 'the label system ids are looked up under: "", silver, repeats, "rescored cd35dc1f", judged/<scorer> (default: the plain arm); `evh run list` shows what is there',
 }
 _WHERE = {
     "type": "array",

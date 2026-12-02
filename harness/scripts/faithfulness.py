@@ -1,14 +1,14 @@
 """Replay a system at the commits production ran and compare it with production's arm, item by item (RFC-030).
 
-    evh faithfulness --system filing_replay_v1 --dataset filing_history_v1 --production production_v1_20261105T120000
-    evh faithfulness --system filing_replay_v1 --dataset filing_history_v1 --production <run> --dry-run
+    evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production production_v1_20261105T120000
+    evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production <run> --dry-run
 
 Every item of the dataset runs, in the replay's order, at the commit its code record says ran it then; each output is
 compared with production's (a recorded arm's run on the same dataset) by the adapter's `same(a, b)`, else as text.
 The result is written once, data/faithfulness/<model_id>/<n>.json: the counts, every disagreement with both sides, the
 hashes the gate checks (items, the record's deployed versions, adapter and its support modules), and the coverage:
 per commit, the functions of the system's code the replay entered and those it never did. The Models page and
-`evh model-list` read each version's summary from the records. It measures: exit 0 whatever it found. A disagreement whose cause is outside the system is named with `evh faithfulness-name`.
+`evh model list` read each version's summary from the records. It measures: exit 0 whatever it found. A disagreement whose cause is outside the system is named with `evh faithfulness name`.
 """
 
 from __future__ import annotations

@@ -116,7 +116,7 @@ serve-dev: obs-vendor
 	  ARGS="--hooks $(abspath infra/inspector/hooks.py) $(ARGS)"
 
 mcp-dev: obs-vendor
-	EVALS_ENV=dev PYTHONPATH=$(abspath harness/.build/vendor) $(MAKE) -C harness mcp \
+	EVALS_ENV=dev PYTHONPATH=$(abspath harness/.build/vendor) $(MAKE) -C harness mcp-serve \
 	  ARGS="--http --hooks $(abspath infra/mcp/hooks.py) $(ARGS)"
 
 budget-check: obs-vendor

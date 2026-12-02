@@ -7,10 +7,10 @@
   // 10,000 items and 40 arms (400,000 values) that overflows the call stack and the page never draws.
   const minOf = xs => { let m = Infinity; for (const v of xs) if (v < m) m = v; return m; };
   const maxOf = xs => { let m = -Infinity; for (const v of xs) if (v > m) m = v; return m; };
-  // Where the API answers: the page says (catalog_build --api), /api/ under evh catalog-serve.
+  // Where the API answers: the page says (catalog_build --api), /api/ under evh catalog serve.
   const API = document.body.dataset.api || '/api/';
   const ITEM = document.body.dataset.item || 'item', ITEMS = ITEM + 's';
-  const SERVE = document.body.dataset.serve || 'evh catalog-serve';
+  const SERVE = document.body.dataset.serve || 'evh catalog serve';
   const box = document.getElementById('forest');
   if (!box) return;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

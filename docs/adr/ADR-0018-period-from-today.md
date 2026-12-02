@@ -8,7 +8,7 @@
 
 ## Context
 
-The catalog is static: `evh catalog` builds it once and a deployment serves the files until the
+The catalog is static: `evh catalog build` builds it once and a deployment serves the files until the
 next build. A single period, "last 14 days", counted back from the newest run, leaves a
 quiet project showing its last burst of work. The owner asked for calendar periods (this
 week, last month, this year) and for the count on every home tile to carry a trend and to open
@@ -23,7 +23,7 @@ goes stale: a catalog built on Friday would still call Friday "today" on Monday.
   a period is fixed in the build.
 - **One builder per page.** `catalog_build.period_datasets`, `period_goals`,
   `period_references`, `period_metrics`, `period_activity` and `catalog_arms.period_arms` give
-  each page's rows; the page writes them, and the list commands (`evh dataset-list --period P`, `evh goal-list`, `evh arm-list`, ...) read the same ones and
+  each page's rows; the page writes them, and the list commands (`evh dataset list --period P`, `evh goal list`, `evh arm list`, ...) read the same ones and
   compute the period with `catalog_periods` (the same periods and trends). The browser check
   holds the two to the same bounds on 118 days and the same tile numbers.
 - **The period travels in the link** (`#p30d`), never in storage: nothing is remembered between

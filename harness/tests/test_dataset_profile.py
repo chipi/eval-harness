@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for dataset profiles: `evh dataset-profile`, `evh dataset-items`, the dataset page's
+"""Assertions for dataset profiles: `evh dataset profile`, `evh dataset items`, the dataset page's
 "what's inside", V1 over data/profiles/.
 
     python tests/test_dataset_profile.py
@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _runstore  # noqa: E402
+from evaluation_harness import cli  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-profile-"))
@@ -42,15 +43,16 @@ def dataset(ds: str, texts: dict[str, str], gold: dict[str, str]) -> None:
     src.mkdir(parents=True)
     for k, t in texts.items():
         (src / f"{k}.txt").write_text(t, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", ds, "--source-dir", f"src/{ds}")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", ds)
+    r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", f"src/{ds}")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
     check(f"setup: {ds} is created and materialized", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     g = proj / "src" / f"{ds}_gold"
     g.mkdir(parents=True)
     for k, t in gold.items():
         (g / f"{k}.txt").write_text(t, encoding="utf-8")
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         f"src/{ds}_gold",
         "--dataset-id",
@@ -64,7 +66,8 @@ def dataset(ds: str, texts: dict[str, str], gold: dict[str, str]) -> None:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             ds,
             "--labels",
@@ -88,7 +91,7 @@ def item_ids(ds: str) -> list[str]:
     return [it["item_id"] for it in items_of(ds)]
 
 
-# A project as `evh init` makes it carries its data's format: the model's reads (a page's `evh scorer-list`) refuse one
+# A project as `evh init` makes it carries its data's format: the model's reads (a page's `evh scorer list`) refuse one
 # that does not.
 from evaluation_harness import _format  # noqa: E402
 
@@ -141,10 +144,10 @@ try:
         ),
     )
     # dataset-create reads a fetcher's rows file into the record (E1): freeze topics again, the same items.
-    r = evh("dataset-create", "--dataset-id", "topics", "--source-dir", "src/topics", "--force")
+    r = evh("dataset", "create", "--dataset-id", "topics", "--source-dir", "src/topics", "--force")
     check("setup: topics frozen again with its rows file", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    r = evh("dataset-profile", "--dataset-id", "topics")
+    r = evh("dataset", "profile", "--dataset-id", "topics")
     p = _runstore.read_json(proj, "profiles/topics.json") if r.returncode == 0 else {}
     check("profile: written for a materialized dataset", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     check(
@@ -165,7 +168,7 @@ try:
             for r_ in p["rows"]
         ),
     )
-    evh("dataset-profile", "--dataset-id", "answers")
+    evh("dataset", "profile", "--dataset-id", "answers")
     pa = _runstore.read_text(proj, "profiles/answers.json")
     check(
         "profile: short answers that do not repeat are summarised, never listed per item",
@@ -174,7 +177,7 @@ try:
     )
     check("profile: no text unless asked for", not any("text" in r_ for r_ in p.get("rows", [])))
 
-    evh("dataset-profile", "--dataset-id", "ents")
+    evh("dataset", "profile", "--dataset-id", "ents")
     pe = _runstore.read_json(proj, "profiles/ents.json")
     check(
         "profile: a JSON-list gold reads as entries per item",
@@ -182,27 +185,27 @@ try:
         json.dumps(pe["references"]),
     )
     check("profile: an item with no source has no link", not any("source_url" in r_ for r_ in pe["rows"]))
-    evh("dataset-profile", "--dataset-id", "notes")
+    evh("dataset", "profile", "--dataset-id", "notes")
     pn = _runstore.read_json(proj, "profiles/notes.json")
     check(
         "profile: a gold of longer text reads as words per reference", pn["references"][0]["shape"] == "text"
     )
 
-    r = evh("dataset-profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
     check(
         "--with-text: refused when git does not track the items' source files",
         r.returncode != 0 and "tracked by git" in r.stderr,
         (r.stdout + r.stderr)[-300:],
     )
     subprocess.run(["git", "init", "-q"], cwd=proj, check=True)
-    r = evh("dataset-profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
     check(
         "--with-text: refused in a git checkout that does not track the files",
         r.returncode != 0,
         r.stdout[-200:],
     )
     subprocess.run(["git", "add", "src/topics"], cwd=proj, check=True)
-    r = evh("dataset-profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
     check(
         "--with-text: refused while the files are only staged, not committed",
         r.returncode != 0,
@@ -210,16 +213,16 @@ try:
     )
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"]
     subprocess.run([*git, "commit", "-qm", "items"], cwd=proj, check=True)
-    r = evh("dataset-profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
     pt = _runstore.read_json(proj, "profiles/topics.json")
     check(
         "--with-text: adds each item's text once git tracks it",
         r.returncode == 0 and all(r_.get("text") for r_ in pt["rows"]),
         (r.stdout + r.stderr)[-300:],
     )
-    evh("dataset-profile", "--dataset-id", "topics")
+    evh("dataset", "profile", "--dataset-id", "topics")
 
-    r = evh("dataset-items", "topics")
+    r = evh("dataset", "items", "topics")
     check(
         "dataset-items: prints the shape and a row per item",
         r.returncode == 0
@@ -228,20 +231,20 @@ try:
         and r.stdout.count("example.org") >= 6,
         r.stdout[-400:],
     )
-    r = evh("dataset-items", "topics", "--item", ids[0][:10])
+    r = evh("dataset", "items", "topics", "--item", ids[0][:10])
     check(
         "dataset-items --item: one item, with its text when it is materialized here",
         r.returncode == 0
         and any(t in r.stdout for t in ("the market fell", "the team won", "a new chip", "rates rose")),
         r.stdout[-300:],
     )
-    r = evh("dataset-items", "nothing")
+    r = evh("dataset", "items", "nothing")
     check(
         "dataset-items: no profile is refused, saying how to write one",
-        r.returncode != 0 and "dataset-profile" in r.stderr,
+        r.returncode != 0 and "dataset profile" in r.stderr,
     )
 
-    r = evh("validate")
+    r = evh("check")
     v1 = next((ln for ln in r.stdout.splitlines() if " V1 " in ln), "")
     check("V1: the profiles match profile.schema.json", "ok" in v1, v1 or r.stdout[-300:])
 
@@ -251,7 +254,7 @@ try:
     _runstore.write_text(proj, "profiles/notes.json", json.dumps(doc))
     _runstore.unlink(proj, "profiles/ents.json")
     out = proj / "catalog"
-    r = evh("catalog", "--out", str(out))
+    r = evh("catalog", "build", "--out", str(out))
     check("catalog: builds", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     page = (
         (out / "d" / "topics.html").read_text(encoding="utf-8")
@@ -279,7 +282,7 @@ try:
     )
     check(
         "page: without a profile, it says how to write one",
-        "A profile is optional" in ents and "dataset-profile" in ents,
+        "A profile is optional" in ents and "dataset profile" in ents,
     )
 
     # Every page names the read command that answers it; with --mcp, the same as a tool call.
@@ -308,7 +311,7 @@ try:
     for where, cmds in lines.items():
         for c in cmds:
             words = c.split()
-            if words[:1] != ["evh"] or words[1] not in READ_TOOLS:
+            if words[:1] != ["evh"] or (cli.resolve(words[1:]) or [None])[0] not in READ_TOOLS:
                 bad.append((where, c, "not a read tool"))
             elif where != "inspect.html":  # the inspector's is filled in from the arms picked
                 r = evh(*words[1:])
@@ -319,7 +322,7 @@ try:
         "without --mcp: no tool call is named",
         "data-elsewhere=mcp" not in (out / "index.html").read_text(encoding="utf-8"),
     )
-    r = evh("catalog", "--out", str(out), "--mcp", "https://evals.example.test/mcp")
+    r = evh("catalog", "build", "--out", str(out), "--mcp", "https://evals.example.test/mcp")
     d = (out / "d" / "topics.html").read_text(encoding="utf-8")
     check(
         "--mcp: each page names its tool call, the server and how to connect",
@@ -340,7 +343,7 @@ try:
         and '<meta name="twitter:card" content="summary">' in home,
         home[:900],
     )
-    r = evh("catalog", "--out", str(out), "--card", "https://evals.example.test/assets/social.png")
+    r = evh("catalog", "build", "--out", str(out), "--card", "https://evals.example.test/assets/social.png")
     d = (out / "d" / "topics.html").read_text(encoding="utf-8")
     check(
         "share card: --card names the image, and the card is the large one",
@@ -351,6 +354,7 @@ try:
     )
     r = evh(
         "catalog",
+        "build",
         "--out",
         str(out),
         "--link",
@@ -371,7 +375,7 @@ try:
         and "data-theme-toggle" in menu,
         menu[-300:],
     )
-    r = evh("catalog", "--out", str(out), "--mcp", "javascript:alert(1)")
+    r = evh("catalog", "build", "--out", str(out), "--mcp", "javascript:alert(1)")
     check("--mcp: only an http(s) address", r.returncode != 0, r.stderr[-120:])
 finally:
     shutil.rmtree(proj, ignore_errors=True)

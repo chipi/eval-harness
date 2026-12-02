@@ -3,7 +3,7 @@
 
   EVAL_STORE=files python tests/test_leaderboard_neutral.py        (and EVAL_STORE=sqlite)
 
-No run declares a primary metric and no goal names the dataset, so `evh leaderboard` ranks by the first metric in sort
+No run declares a primary metric and no goal names the dataset, so `evh dataset leaderboard` ranks by the first metric in sort
 order, `output_words`, a count the adapter declares descriptive. Its heading said `(higher is better)` while the
 inspector, metric-list and the arm page call it neutral. The heading and the JSON now use the one direction word; the
 `RANKED ON A DESCRIPTIVE METRIC` warning stays; a `--asc` or `--desc` the caller passes still decides the order.
@@ -56,22 +56,22 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapters").mkdir()
     (proj / "adapters" / "count.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     for name, words in (("w4", 4), ("w9", 9)):
         _runstore.write_text(
             proj,
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: adapters/count.py\nparams:\n  words: {words}\n",
         )
-        r = r if r.returncode else evh("run", "--system", f"{name}_v1", "--dataset", "tickets_v1")
+        r = r if r.returncode else evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1")
     check(
         "setup: two arms of an adapter whose only metric is descriptive, no goal",
         r.returncode == 0,
         r.stderr[-300:],
     )
 
-    lb = evh("leaderboard", "tickets_v1")
+    lb = evh("dataset", "leaderboard", "tickets_v1")
     head = next((ln for ln in lb.stdout.splitlines() if ln.startswith("dataset:")), lb.stderr[-300:])
     check(
         "the heading calls a descriptive metric neutral, not higher is better",
@@ -84,7 +84,8 @@ try:
         lb.stdout[-400:],
     )
     group = (
-        json.loads(evh("leaderboard", "tickets_v1", "--json").stdout)["result"]["values"]["groups"] or [{}]
+        json.loads(evh("dataset", "leaderboard", "tickets_v1", "--json").stdout)["result"]["values"]["groups"]
+        or [{}]
     )[0]
     check(
         "--json: direction neutral, as metric-list says",
@@ -92,10 +93,11 @@ try:
         {k: group.get(k) for k in ("direction", "ranked_on_descriptive")},
     )
     listed = {
-        m["metric"]: m["better"] for m in json.loads(evh("metric-list", "--json").stdout)["result"]["metrics"]
+        m["metric"]: m["better"]
+        for m in json.loads(evh("metric", "list", "--json").stdout)["result"]["metrics"]
     }
     check("metric-list says the same word", listed.get("output_words") == "neutral", listed)
-    asc = evh("leaderboard", "tickets_v1", "--asc")
+    asc = evh("dataset", "leaderboard", "tickets_v1", "--asc")
     check(
         "--asc still decides: lower is better, the arm with fewer words first",
         "ranked by: output_words (lower is better)" in asc.stdout

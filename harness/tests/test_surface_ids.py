@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every surface names a command by its RFC-043 id (step 3): the MCP tools, the OpenAPI document's operationIds and the
-operations a job takes, the commands the API serves not and the commands that are not tools. A name of 0.9.0 left on any
-of them is named.
+operations a job takes, the commands the API serves not and the commands that are not tools. A name that is no command's
+id is named.
 """
 
 from __future__ import annotations
@@ -13,16 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation_harness import _api, mcp_server
 from evaluation_harness._check import check, summary
 from evaluation_harness.cli import COMMANDS
-from evaluation_harness.ops import OPS, grammar, openapi
-
-OLD = {old for old, new in grammar.RENAMED.items() if old != new}
+from evaluation_harness.ops import openapi
 
 
 def strays(names) -> list[str]:
-    """The names that are not a command's id, an old name first in its message."""
-    return sorted(
-        f"{n} (0.9.0's, now {grammar.RENAMED[n]})" if n in OLD else n for n in names if n not in COMMANDS
-    )
+    """The names that are not a command's id."""
+    return sorted(n for n in names if n not in COMMANDS)
 
 
 tools = {*mcp_server.tools_for(False), *mcp_server.tools_for(True)}
@@ -31,7 +27,7 @@ check(
     "the MCP tools: `dataset-leaderboard`, `stats-pair`, `check` and `run-list`, never `leaderboard` or `pair-test`",
     {"dataset-leaderboard", "stats-pair", "check", "run-list"} <= tools
     and not tools & {"leaderboard", "pair-test"},
-    sorted(tools & OLD),
+    sorted(tools & {"leaderboard", "pair-test"}),
 )
 not_tools = set(mcp_server.NOT_TOOLS)
 check("the commands that are not tools are named by their ids", not strays(not_tools), strays(not_tools))
@@ -63,7 +59,7 @@ check(
 
 def enums(node):
     if isinstance(node, dict):
-        if isinstance(node.get("enum"), list) and node["enum"] and set(node["enum"]) <= set(OPS) | OLD:
+        if isinstance(node.get("enum"), list) and node["enum"] and "run-create" in node["enum"]:
             yield set(node["enum"])
         for v in node.values():
             yield from enums(v)
@@ -77,12 +73,6 @@ check(
     "the operations a job (and an estimate) takes are named by their ids: `run-create`, `run-sweep`, `scorer-judge`",
     {"run-create", "run-sweep", "scorer-judge"} <= job_ops and not strays(job_ops),
     strays(job_ops),
-)
-
-check(
-    "a name of 0.9.0 is named as one, with its id",
-    strays({"leaderboard", "dataset-leaderboard"}) == ["leaderboard (0.9.0's, now dataset-leaderboard)"],
-    strays({"leaderboard", "dataset-leaderboard"}),
 )
 
 sys.exit(summary())

@@ -1,5 +1,5 @@
-"""The rounds' reads (RFC-032 step 5): `evh round-list`, `round-show`, `round-evidence`, and the resources under
-/api/v1/goals/{goal}/rounds. Each answers what `evh round-list --json` answers for the same thing: both read the round
+"""The rounds' reads (RFC-032 step 5): `evh round list`, `round-show`, `round-evidence`, and the resources under
+/api/v1/goals/{goal}/rounds. Each answers what `evh round list --json` answers for the same thing: both read the round
 through `_rounds.summary`, `view` and `evidence_values`. Opening, carrying and retiring a round are the commands
 `round-open`, `round-carry` and `round-retire`; `round-close` is a decision (RFC-032 step 9 P3): a job, `POST
 /api/v1/goals/{goal}/rounds/{round}/close`."""
@@ -141,7 +141,7 @@ def round_evidence(goal: str, round: str) -> dict[str, Any]:
 def say_list(r: dict[str, Any]) -> str:
     """round-list's answer as text: one round a line."""
     if not r["rounds"]:
-        return f"{r['goal']} has no rounds (they are optional): evh round-open --goal {r['goal']} --dataset <dataset>"
+        return f"{r['goal']} has no rounds (they are optional): evh round open --goal {r['goal']} --dataset <dataset>"
     return "\n".join(
         f"{x['round_id']:<4} {x['status']:<7} {x['dataset_id']}  {x['arms']} arm(s), {x['retired']} retired"
         + (f"\n       {x['conclusion']}" if x["conclusion"] else "")

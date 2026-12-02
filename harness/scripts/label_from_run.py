@@ -1,7 +1,7 @@
 """A finished run's outputs as a model's label set (RFC-023): what that model said each item's answer is.
 
-    evh label-from-run --run tickets_author_v1_20261101T101500 --set author_v1
-    evh label-from-run --run … --set author_v1 --guideline prompts/author.txt
+    evh label from-run --run tickets_author_v1_20261101T101500 --set author_v1
+    evh label from-run --run … --set author_v1 --guideline prompts/author.txt
 
 It calls nothing: the outputs are the run's, so the labels are exactly what you read. It refuses what
 `run-promote` refuses (an unknown build, a dirty tree), an unfinished, derived or partial run, an empty output,
@@ -204,7 +204,7 @@ def body(**inputs: Any) -> int:
         return 0
     source = {"kind": "model", **meta["from_run"], "model": meta.get("model")}
     rebuild = (
-        f"evh label-from-run --run {args.run} --set {args.name} --not-redistributed"
+        f"evh label from-run --run {args.run} --set {args.name} --not-redistributed"
         if args.not_redistributed
         else None
     )
@@ -219,5 +219,5 @@ def body(**inputs: Any) -> int:
     print(f"data/labels/{dataset_id}/{args.name}: {doc['n_items']} label(s), source model · {args.run}")
     if rebuild:
         print(f"  its texts are kept out of git; commit labels.json. They are rebuilt with: {rebuild}")
-    print(f"  every set on it: evh label-set-list {dataset_id}")
+    print(f"  every set on it: evh label list {dataset_id}")
     return 0

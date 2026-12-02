@@ -1,14 +1,14 @@
 """Zhang et al. (2024) as a rated dataset: crowd ratings of 19 summarisers on CNN/DailyMail articles.
 
-    evh dataset-create --dataset-id zhang2023_cnndm_v1 --source examples/judge-validation-zhang/source.py:Source \\
+    evh dataset create --dataset-id zhang2023_cnndm_v1 --source examples/judge-validation-zhang/source.py:Source \\
         --query '{"answer": "ratings"}'
-    evh dataset-materialize --dataset-id zhang2023_cnndm_v1
-    evh reference-promote --dataset-id zhang2023_cnndm_v1 --labels answers --tier gold --reason "..." --by person:NAME
+    evh dataset materialize --dataset-id zhang2023_cnndm_v1
+    evh reference promote --dataset-id zhang2023_cnndm_v1 --labels answers --tier gold --reason "..." --by person:NAME
 
 "Benchmarking Large Language Models for News Summarization" (Zhang, Ladhak, Durmus, Liang, McKeown & Hashimoto, TACL
 2024) released Likert ratings of 19 summarisers on 100 CNN/DailyMail articles: GPT-3-era LLMs (zero- and few-shot),
 fine-tunes (BRIO, Pegasus) and the reference highlights, three crowd ratings per summary. The source writes the rated
-shape `evh judge-validate` reads: an item is {"source": the article, "outputs": [one summary per system, systems in
+shape `evh scorer validate` reads: an item is {"source": the article, "outputs": [one summary per system, systems in
 name order]}, and its reference is {"ratings": {dimension: [one number per output]}, "raters": [...]}.
 
 The raters rated coherence and relevance 1-5 and faithfulness 0/1; they did not rate fluency. Naming the judge's
@@ -68,7 +68,7 @@ class Source:
             "licence": "unknown",
             "description": (
                 "Zhang et al. 2024: Likert ratings of 19 summarisers on 100 CNN/DailyMail articles, three ratings per "
-                "summary, as a rated dataset for evh judge-validate. The authors state no licence; cite the paper."
+                "summary, as a rated dataset for evh scorer validate. The authors state no licence; cite the paper."
             ),
         }
 

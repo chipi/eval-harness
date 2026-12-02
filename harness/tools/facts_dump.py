@@ -62,7 +62,7 @@ KINDS = {
     "left_out": "how many selection-only datasets a goal's leaderboard leaves out (key: goal)",
     "out": "the sorted reasons an arm is out on a goal's limits, none when it is within (key: goal, dataset, arm; a closed round reads the runs it recorded, not the live arm, so its own: goal, dataset, arm, round)",
     "mark": "the verdict a round's leader gets against the baseline the round started from (round-evidence's `against`), none for an arm it tests no further (key: goal, round, arm)",
-    "added": "whether a metric of an arm was added to its run after it was measured (`evh metrics-add`): `added`, else `scored` (key: arm, metric)",
+    "added": "whether a metric of an arm was added to its run after it was measured (`evh run add-metrics`): `added`, else `scored` (key: arm, metric)",
     "served": "what served an arm's runs, as its conditions say: the models and providers its calls named, `none` when no run records either (RFC-042 G; key: arm)",
     "scorer": "the scorer an arm was scored by, as a comparison reads it (RFC-042 H): `sha <12 characters>` when its runs record the scorer's code, else `id <the id>`; two arms are one scorer exactly when these are equal (key: arm)",
     "one_scorer": "whether the arms a comparison is asked of (up to four of a dataset, in id order) were scored by one scorer: `one`, or `different` when it warns of different scorers (key: dataset, the arms joined by a comma)",
@@ -91,23 +91,23 @@ PREFERRED = (
 COMPARED = 4
 #: the commands, with the words their arguments take (CLI: positional or flag)
 ARGV: dict[str, Callable[..., list[str]]] = {
-    "run-list": lambda label="": ["runs-list", "--label", label],
-    "arm-list": lambda: ["arm-list"],
-    "arm-show": lambda label, dataset, system: ["arm-show", label, dataset, system],
-    "comparison-show": lambda runs: ["comparison-show", "--runs", runs],
-    "metric-list": lambda: ["metric-list"],
-    "metric-show": lambda metric: ["metric-show", metric],
-    "dataset-leaderboard": lambda dataset: ["leaderboard", dataset],
-    "baseline-list": lambda: ["baselines"],
-    "goal-list": lambda: ["goal-list"],
-    "goal-leaderboard": lambda goal: ["goal-leaderboard", goal],
-    "round-list": lambda goal: ["round-list", goal],
-    "round-evidence": lambda goal, round: ["round-evidence", goal, round],
-    "view-chart": lambda kind, goal: ["chart", kind, "--goal", goal],
-    "system-list": lambda: ["system-list"],
-    "system-show": lambda system: ["system-show", system],
-    "system-lineage": lambda dataset: ["lineage", "--dataset", dataset],
-    "dataset-items": lambda dataset: ["dataset-items", dataset],
+    "run-list": lambda label="": ["run", "list", "--label", label],
+    "arm-list": lambda: ["arm", "list"],
+    "arm-show": lambda label, dataset, system: ["arm", "show", label, dataset, system],
+    "comparison-show": lambda runs: ["comparison", "show", "--runs", runs],
+    "metric-list": lambda: ["metric", "list"],
+    "metric-show": lambda metric: ["metric", "show", metric],
+    "dataset-leaderboard": lambda dataset: ["dataset", "leaderboard", dataset],
+    "baseline-list": lambda: ["baseline", "list"],
+    "goal-list": lambda: ["goal", "list"],
+    "goal-leaderboard": lambda goal: ["goal", "leaderboard", goal],
+    "round-list": lambda goal: ["round", "list", goal],
+    "round-evidence": lambda goal, round: ["round", "evidence", goal, round],
+    "view-chart": lambda kind, goal: ["view", "chart", kind, "--goal", goal],
+    "system-list": lambda: ["system", "list"],
+    "system-show": lambda system: ["system", "show", system],
+    "system-lineage": lambda dataset: ["system", "lineage", "--dataset", dataset],
+    "dataset-items": lambda dataset: ["dataset", "items", dataset],
     "migrate": lambda: ["migrate", "--check"],
 }
 
@@ -208,7 +208,7 @@ def scorer_text(cond: dict[str, Any]) -> str | None:
 
 def arm_id(label: str, dataset: str, system: str) -> str:
     """The arm's id: `<label as a slug>/dataset/system`, `runs` for a plain arm's empty label: a label that holds a `/` or a
-    space (`judged/<scorer>`, `rescored 3d3a6afd`) is `judged-<scorer>`, `rescored-3d3a6afd` in the id `evh arm-list` gives
+    space (`judged/<scorer>`, `rescored 3d3a6afd`) is `judged-<scorer>`, `rescored-3d3a6afd` in the id `evh arm list` gives
     (the slug of `model.runs.arm_prefix`, which `runs-list` does not apply to the label it prints)."""
     return f"{re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-') or 'runs'}/{dataset}/{system}"
 
@@ -309,7 +309,7 @@ def from_arm_show(r: dict[str, Any]) -> list[Fact]:
 
 
 def from_comparison_show(r: dict[str, Any], dataset: str, runs: str) -> list[Fact]:
-    """Facts from `evh comparison-show --runs ...`: whether the arms were scored by one scorer (it warns of different ones
+    """Facts from `evh comparison show --runs ...`: whether the arms were scored by one scorer (it warns of different ones
     when they were not). Nothing where this evh gives no conditions."""
     cond = r.get("conditions")
     if not isinstance(cond, dict):
@@ -331,12 +331,12 @@ def parent_facts(system: str, dataset: str, step: dict[str, Any] | None) -> list
 
 
 def from_system_list(r: dict[str, Any]) -> list[Fact]:
-    """Facts from `evh system-list`: each system's parent (none for a system with none)."""
+    """Facts from `evh system list`: each system's parent (none for a system with none)."""
     return [("parent", (s["system"],), s.get("parent") or "none") for s in r.get("systems") or []]
 
 
 def from_system_show(r: dict[str, Any]) -> list[Fact]:
-    """Facts from `evh system-show`: the system's parent, and what changed from it on each dataset both ran on."""
+    """Facts from `evh system show`: the system's parent, and what changed from it on each dataset both ran on."""
     lin = r.get("lineage")
     if not lin:
         return [("parent", (r["system"],), "none")]
@@ -351,7 +351,7 @@ def from_system_show(r: dict[str, Any]) -> list[Fact]:
 
 
 def from_lineage(r: dict[str, Any]) -> list[Fact]:
-    """Facts from `evh lineage`: each step's parent and what changed from it on the dataset."""
+    """Facts from `evh system lineage`: each step's parent and what changed from it on the dataset."""
     out: list[Fact] = []
     for x in r.get("rows") or []:
         if x.get("parent"):
@@ -391,7 +391,7 @@ def from_metric_show(r: dict[str, Any]) -> list[Fact]:
 
 
 def from_leaderboard(r: dict[str, Any], dataset: str) -> list[Fact]:
-    """Facts from `evh leaderboard`: the ranked-by direction and each arm's runs, values and cost state."""
+    """Facts from `evh dataset leaderboard`: the ranked-by direction and each arm's runs, values and cost state."""
     out: list[Fact] = []
     lines = [ln for b in r.get("blocks") or [] for ln in b.get("lines") or []]
     for ln in lines:
@@ -430,7 +430,7 @@ def from_leaderboard(r: dict[str, Any], dataset: str) -> list[Fact]:
 
 
 def from_baselines(r: dict[str, Any]) -> list[Fact]:
-    """Facts from `evh baselines`: the run each goal's current baseline was promoted from, and (from the version that says it) the arm the goal reads."""
+    """Facts from `evh baseline list`: the run each goal's current baseline was promoted from, and (from the version that says it) the arm the goal reads."""
     out: list[Fact] = []
     for b in r.get("baselines") or []:
         if not b.get("goal") or b.get("current", 1) != b.get("version", 1):
@@ -493,7 +493,7 @@ def out_key(goal: str, dataset: str, arm: str, round_id: str, status: Any) -> tu
 
 
 def from_round_evidence(r: dict[str, Any], dataset: str) -> list[Fact]:
-    """Facts from `evh round-evidence`: each arm of the round, why it is out on the goal's limits (none when within), and
+    """Facts from `evh round evidence`: each arm of the round, why it is out on the goal's limits (none when within), and
     the verdict its leader has against the baseline the round started from (the only arm tested against it)."""
     out = r.get("out") or {}
     vs = next((x for x in r.get("against") or [] if x.get("label") == "the baseline it started from"), None)
@@ -508,7 +508,7 @@ def from_round_evidence(r: dict[str, Any], dataset: str) -> list[Fact]:
 
 
 def from_progression(r: dict[str, Any], goal: str) -> list[Fact]:
-    """Facts from `evh chart progression`: the mark of each arm in play in each round, and why it is out on a guard
+    """Facts from `evh view chart progression`: the mark of each arm in play in each round, and why it is out on a guard
     panel's axis (the reasons of every panel together)."""
     out: list[Fact] = []
     why: dict[tuple[str, str, str, str], set[str]] = {}

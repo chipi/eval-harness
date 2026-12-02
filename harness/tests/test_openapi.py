@@ -9,7 +9,7 @@ and the data header, a decision's or a work operation's (a job, P3) as the body 
 `for` and `max_cost_usd`, answered 202 with the Job, its kind, locks and spend; the refusals as 4xx with the error
 envelope, a declared result schema as the 200's; the job routes are there; the structure is OpenAPI 3.1's (required keys, references that resolve, security
 schemes that exist) and every schema is valid JSON Schema 2020-12 (jsonschema's Draft202012Validator). The checker
-itself is shown to refuse a document with a part taken out. Then a real `evh catalog-serve` in a throwaway project
+itself is shown to refuse a document with a part taken out. Then a real `evh catalog serve` in a throwaway project
 ($0, offline): `GET /api/v1/openapi.json` answers the document `evh openapi` prints, only with the token, to this
 machine's Host and Origin; a read route the document names answers, and the routes RFC-032 removed (`/api/v1/read/*`,
 `/api/v1/commands`) answer 404; a --behind-proxy server answers none of it (a --public one, only the reads: RFC-039).
@@ -432,7 +432,7 @@ def serve(*extra):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port), *extra],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port), *extra],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -459,7 +459,7 @@ def call(port, method, path, headers=None, host=None, body=None):
 try:
     (proj / "data").mkdir()
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
-    built = evh("catalog")
+    built = evh("catalog", "build")
     check("setup: an empty project and its catalog", built.returncode == 0, built.stderr[-300:])
     cli = evh("openapi")
     check(

@@ -3,9 +3,9 @@
 
     python tests/test_tags.py
 
-In a throwaway project with the tutorial's tickets and two arms: a failure-mode list; `sheet-export --fill tags`
+In a throwaway project with the tutorial's tickets and two arms: a failure-mode list; `evh sheet export --fill tags`
 writes a sheet with a `failure_modes:` column per arm and its key; filled as a person would (modes, `ok`, a blank),
-`sheet-import --tags` reads it back into a tag set and `evh tag-set-list` counts each arm's modes. A blank cell is not
+`evh sheet import --tags` reads it back into a tag set and `evh tag list` counts each arm's modes. A blank cell is not
 recorded, `ok` is; an edited output, an unknown mode and a second import under the same name are refused.
 """
 
@@ -56,15 +56,19 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (data / "failure-modes").mkdir()
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     for arm in ("lead1", "lead2"):
         _runstore.write_text(
             proj,
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = r if r.returncode else evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        r = (
+            r
+            if r.returncode
+            else evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        )
     check("setup: the dataset and two runs", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     _runstore.write_text(
         proj,
@@ -76,7 +80,8 @@ try:
     )
     sheet = proj / "tags.csv"
     r = evh(
-        "sheet-export",
+        "sheet",
+        "export",
         "--dataset-id",
         "tickets_v1",
         "--runs",
@@ -113,7 +118,8 @@ try:
     write(filled, rows)
     shutil.copy(proj / "tags.key.json", proj / "filled.key.json")
     r = evh(
-        "sheet-import",
+        "sheet",
+        "import",
         "--sheet",
         str(filled),
         "--dataset-id",
@@ -130,12 +136,12 @@ try:
         r.returncode == 0 and _runstore.is_file(proj, "tags/tickets_v1/first/tags.json"),
         (r.stdout + r.stderr)[-400:],
     )
-    r = evh("tag-list", "tickets_v1", "--json")
+    r = evh("tag", "list", "tickets_v1", "--json")
     arms = json.loads(r.stdout)["result"].get("arms", {}) if r.returncode == 0 else {}
     l1: dict = next((v for k, v in arms.items() if "lead1" in k), {})
     l2: dict = next((v for k, v in arms.items() if "lead2" in k), {})
     check(
-        "evh tag-set-list: lead1 read once (blank cells are not recorded), lead2 six times, its modes counted",
+        "evh tag list: lead1 read once (blank cells are not recorded), lead2 six times, its modes counted",
         l1.get("outputs") == 1
         and l1.get("modes") == {"misses-ask": 1}
         and l2.get("outputs") == 6
@@ -145,7 +151,8 @@ try:
     )
     shown = proj / "shown.csv"
     r = evh(
-        "sheet-export",
+        "sheet",
+        "export",
         "--dataset-id",
         "tickets_v1",
         "--runs",
@@ -167,7 +174,8 @@ try:
         (r.stdout + r.stderr)[-300:] + str(fm) + str(t02) + str(t03),
     )
     r = evh(
-        "sheet-import",
+        "sheet",
+        "import",
         "--sheet",
         str(filled),
         "--dataset-id",
@@ -189,7 +197,8 @@ try:
     write(proj / "bad.csv", bad)
     shutil.copy(proj / "tags.key.json", proj / "bad.key.json")
     r = evh(
-        "sheet-import",
+        "sheet",
+        "import",
         "--sheet",
         str(proj / "bad.csv"),
         "--dataset-id",
@@ -213,7 +222,8 @@ try:
     write(proj / "edited.csv", edited)
     shutil.copy(proj / "tags.key.json", proj / "edited.key.json")
     r = evh(
-        "sheet-import",
+        "sheet",
+        "import",
         "--sheet",
         str(proj / "edited.csv"),
         "--dataset-id",
@@ -236,7 +246,7 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("catalog", "--out", "cat")
+    r = evh("catalog", "build", "--out", "cat")
     gp = proj / "cat" / "g" / "tickets_summary.html"
     html = gp.read_text(encoding="utf-8") if gp.is_file() else ""
     check(
@@ -247,7 +257,7 @@ try:
         and "2 of 6 output(s) read have a failure: too-long 2, misses-ask 1" in html,
         (r.stdout + r.stderr)[-400:] + html[html.find("failure modes") - 200 :][:800],
     )
-    r = evh("validate")
+    r = evh("check")
     v21 = [ln for ln in r.stdout.splitlines() if "V21" in ln]
     check(
         "validate V21: the list and the set agree",
@@ -257,7 +267,7 @@ try:
     _runstore.write_text(
         proj, "failure-modes/summaries.yaml", "failure_modes_id: summaries\nmodes:\n  - {id: misses-ask}\n"
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V21: a mode removed from the list after it was used fails, naming it",
         r.returncode != 0 and "too-long not a mode of summaries" in r.stdout,

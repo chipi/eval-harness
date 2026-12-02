@@ -20,11 +20,11 @@
 
 ## Abstract
 
-A **study** is research: a spec and an append-only log. `evh study-run` opens a round and repeats ask/tell: a
+A **study** is research: a spec and an append-only log. `evh study run` opens a round and repeats ask/tell: a
 **sampler** proposes a **trial** (parameter values or prompt versions, with a hypothesis), the harness runs the
 baseline's config with those changes on the study's validation dataset, compares it with the best so far and with
 the baseline, keeps or drops it by the spec's rule, and records it, until a stop rule fires. A study states no
-evidence and never suggests promotion. Evidence is one separate step, **`evh study-confirm`**: the best trial against
+evidence and never suggests promotion. Evidence is one separate step, **`evh study confirm`**: the best trial against
 the baseline on a test set, once, with the rule given before the test items are looked at, at that test set's next
 **look** level. A test set's looks are counted from the decisions recorded on it, each at a stricter level, so
 looking again and again cannot manufacture a result; a check refuses a look that could never meet its rule.
@@ -33,13 +33,13 @@ looking again and again cannot manufacture a result; a check refuses a look that
 
 - Rounds record a sequence of arms with a hypothesis, retirements with reasons and a conclusion; one round of a goal
   is open at a time.
-- `dataset-split --seal` holds a test side back; `dataset-unseal --config C` opens it to C and to the config C's
+- `evh dataset split --seal` holds a test side back; `heldout-unseal --config C` opens it to C and to the config C's
   committed hypothesis is `against` (`_seal.opened_for`), for a config on that dataset only (`dataset_unseal.py:67`),
   each unseal recorded as one look (`dataset_unseal.py:95`), with no level and no limit.
-- `pair-test` decides at 5% two-sided (`pair_test.py:561`; the sign-flip and exact tests are two-sided,
+- `stats-pair` decides at 5% two-sided (`pair_test.py:561`; the sign-flip and exact tests are two-sided,
   `stats.py:107`); `run-promote` freezes its verdict as the evidence (RFC-027, `promote_baseline.py:120`).
   `stats.min_attainable_p(n)` is `2/2**n` (two-sided) and reaches the catalog through `compare()` (`stats.py:824`), not
-  `pair-test`. The contender test (`stats.noninferior`) runs Tango for 0/1 at any size and the bootstrap-t at half
+  `stats-pair`. The contender test (`stats.noninferior`) runs Tango for 0/1 at any size and the bootstrap-t at half
   the level from 100 units, "too few" below.
 - `run` has no option to run part of a dataset; configs are found in `data/configs/` (`_common.arm_config_files`).
 - V5 fails two runs in one directory with byte-identical scores and items (`validate_tree.py:370`).
@@ -51,8 +51,8 @@ looking again and again cannot manufacture a result; a check refuses a look that
 - **A test set** is a dataset a goal declares with `role: test`, or the sealed side of a split. Its looks are owned
   by its items' digest (`_seal.items_digest`), so a run on part of it spends the same budget and dropping an item does
   not make a fresh one.
-- **A look is a decision written on it** (owner, 2026-11-09): a `dataset-unseal`, a `study-confirm`, and a
-  `run-promote` or `round-close --promote` whose evidence is computed on it. Reads (`pair-test`, `round-list`, the pages)
+- **A look is a decision written on it** (owner, 2026-11-09): a `heldout-unseal`, a `study-confirm`, and a
+  `run-promote` or `evh round close --promote` whose evidence is computed on it. Reads (`stats-pair`, `round-list`, the pages)
   never take one: on a test set they show the nominal result labelled "nominal, not a look" and the next look's level.
 - **One look per question, whatever records it**: a look is keyed by (the set's digest, the two configs, the
   measure, the rule). Configs, not the runs' fingerprints: an unseal is a look and comes before any run (built,
@@ -81,7 +81,7 @@ looking again and again cannot manufacture a result; a check refuses a look that
   once. A look that could never meet its rule is refused (`ERROR (not-enough)`), unless the person overrides
   (`--override-no-evidence`); the
   outcome is then labelled inconclusive. `stats.min_attainable_p` takes the differences and the test, not only n.
-- `evh looks [--dataset D]` lists each test set's looks (number, level, key, who, verdict) and the next level; the goal
+- `evh heldout looks [--dataset D]` lists each test set's looks (number, level, key, who, verdict) and the next level; the goal
   page and the dataset page show the same.
 
 ## Design: studies
@@ -102,7 +102,7 @@ looking again and again cannot manufacture a result; a check refuses a look that
   (`study:<goal>/<study_id>`, RFC-026), since in the SQLite store an append is a read and a rewrite.
 - **A trial's config** is written once as a record, `data/studies/<goal>/<study_id>/t<k>.yaml` (config id
   `<study_id>-t<k>`, `round:` the study's round), and config discovery (`_common.arm_config_files`) reads
-  `data/studies/*/*/*.yaml` too, so `run`, `validate`, the catalog and `dataset-unseal` see a trial as any config
+  `data/studies/*/*/*.yaml` too, so `run`, `validate`, the catalog and `heldout-unseal` see a trial as any config
   (owner, 2026-11-09).
 - **The round**: `study-run` opens one with `study: <study_id>`; it closes when the study ends, never by hand, and does
   not count against the one-open-round rule. Each trial is an arm; a dropped trial is retired with its reason.
@@ -115,7 +115,7 @@ Groups of parameters (dotted paths for nested ones), each enabled with a reason,
 the best so far, a group ended after `move_on_after` trials without a kept one; or prompt names (RFC-028) that may
 change, in order; `max_candidates` caps the study. Code is never in the space (the owner's decision).
 
-### The loop (`evh study-run`, a job)
+### The loop (`evh study run`, a job)
 
 ```text
 open the round; append start; best so far = baseline
@@ -142,16 +142,16 @@ append end; close the round
 - **Samplers** (`ask(state) -> proposal`, `tell(trial)`; the state is the best so far, the baseline, the history, the
   space, the money left and the directions): `grid`; `command` (newline-delimited JSON over stdio; the Optuna example
   wraps `optuna.Study.ask/tell`); `agent`: `study-run` opens the study and returns; the agent calls `study-ask` (the
-  state, with an `ask_id`) and `study-tell --ask ID --proposal FILE` (runs the trial). One ask is open at a time; a
+  state, with an `ask_id`) and `evh study tell --ask ID --proposal FILE` (runs the trial). One ask is open at a time; a
   used ask, or one older than `ask_timeout_h`, is refused. Every item shown to a sampler is recorded, so a confirmation
   leaves it out.
 - **Who acted**: a trial's records (its run, a prompt version it made) name the actor who started the study (a
   person, or an agent and its person, RFC-027) and, under `source`, the sampler and the trial. A sampler is not an
   actor of its own.
 
-### The confirmation (`evh study-confirm`, a decision)
+### The confirmation (`evh study confirm`, a decision)
 
-`evh study-confirm --study <study> --test <dataset> --rule superiority|noninferiority [--trial k] [--dry-run]`:
+`evh study confirm --study <study> --test <dataset> --rule superiority|noninferiority [--trial k] [--dry-run]`:
 
 1. The rule is given on the command line before the test items are looked at, and never switched. The `confirm` line
    is written first, timestamped before any run it allows: it is the naming in advance (as an unseal's own entry is
@@ -174,13 +174,13 @@ append end; close the round
 
 | command | served | locks |
 | --- | --- | --- |
-| `study-run SPEC` | job, spends | `study:<goal>/<id>`; each trial's run its own (`config`, `dataset` shared) |
-| `study-ask STUDY` | job (it writes the ask), and an MCP tool | `study:<goal>/<id>` |
-| `study-tell STUDY --ask ID --proposal FILE` | job, spends, `--proposal` an upload; and an MCP tool | `study:<goal>/<id>` |
-| `study-stop STUDY` | job | `study:<goal>/<id>` |
-| `study-confirm STUDY --test D --rule R` | job, spends, a decision (`by` required) | `study:<goal>/<id>`, `dataset:<test>` |
-| `study-import FILE --goal G` | job (Karpathy's `results.tsv` as a closed study; its trials not confirmable) | `study:<goal>/<id>` |
-| `study-list G`, `study-show G S`, `looks [--dataset D]` | reads | none |
+| `evh study run SPEC` | job, spends | `study:<goal>/<id>`; each trial's run its own (`config`, `dataset` shared) |
+| `evh study ask STUDY` | job (it writes the ask), and an MCP tool | `study:<goal>/<id>` |
+| `evh study tell STUDY --ask ID --proposal FILE` | job, spends, `--proposal` an upload; and an MCP tool | `study:<goal>/<id>` |
+| `evh study stop STUDY` | job | `study:<goal>/<id>` |
+| `evh study confirm STUDY --test D --rule R` | job, spends, a decision (`by` required) | `study:<goal>/<id>`, `dataset:<test>` |
+| `evh study import FILE --goal G` | job (Karpathy's `results.tsv` as a closed study; its trials not confirmable) | `study:<goal>/<id>` |
+| `evh study list G`, `evh study show G S`, `looks [--dataset D]` | reads | none |
 
 `study-ask` and `study-tell` are MCP tools as well (owner, 2026-11-09: "also MCP tools"): the first writes on the MCP
 server, an exception to RFC-027's read-only rule for the agent sampler alone. Each runs as the command does, through
@@ -195,7 +195,7 @@ prompt diff. A test set's looks show on its dataset page and its goals' pages.
 
 ## Migration
 
-None for data: looks are counted from records, and before this release nothing counts. `pair-test` and the pages gain
+None for data: looks are counted from records, and before this release nothing counts. `stats-pair` and the pages gain
 the "nominal, not a look" label on test sets; a goal's recommendation does not change.
 
 ## Alternatives considered
@@ -232,7 +232,7 @@ the "nominal, not a look" label on test sets; a goal's recommendation does not c
 - **A trial's prompts** are named by version in its config (`prompts: {name: {version: <id>}}`, RFC-028 gained it);
   the agent's or a command sampler's text is recorded as a version first.
 - **The spec's bytes** are hashed, so an edit that only changes a comment stops a study too: the spec is its record.
-- **`study-tell --proposal-json TEXT`** beside `--proposal FILE`, since an MCP tool call sends no file.
+- **`evh study tell --proposal-json TEXT`** beside `--proposal FILE`, since an MCP tool call sends no file.
 - **`study-confirm`** writes its `confirm` line (phase `named`) before any test item runs, opens a sealed set to its two
   configs as the same look, runs them on the items no study saw with `run --items`, and appends the verdict.
 - V5 notes, instead of failing, configs that each belong to a study and measure the same item by item.
@@ -242,7 +242,7 @@ the "nominal, not a look" label on test sets; a goal's recommendation does not c
 ## The gaps of the first build, closed (owner, 2026-11-11: "finish building studies, no need to have gaps")
 
 - **The goal page** has a section per study: its trials as a table (the change, the hypothesis, kept or dropped and
-  why, the delta against the best so far, the cost), its stop reason, and its confirmations with their looks; `evh goal-list
+  why, the delta against the best so far, the cost), its stop reason, and its confirmations with their looks; `evh goal list
   --goal G` prints the same.
 - **What a sampler is shown**: the best so far's weakest validation items (`show_items`, default 5: their ids, scores
   and text), recorded on the ask (or the command sampler's trial) by id and content hash; a confirmation leaves out every
@@ -251,7 +251,7 @@ the "nominal, not a look" label on test sets; a goal's recommendation does not c
   `prompt_root.versions`, and that version goes into the run's copy of the root (RFC-028's `_prompts.resolve`).
 - **The scoring code** (the harness's, and the baseline's adapter file by behaviour) is hashed at the start and checked
   before every trial: a scorer changed mid-study stops it.
-- **Resume after a crash**: `study-run --resume` records a trial whose config was written but whose line never was as
+- **Resume after a crash**: `evh study run --resume` records a trial whose config was written but whose line never was as
   failed and interrupted, then goes on; tested by killing a study mid-trial.
 
 ## Decided by the owner (2026-11-09)

@@ -73,15 +73,15 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 
 ### FR1: Frozen inputs
 
-- **FR1.1**: `evh dataset-create` freezes a list of items with the sha256 of each item's bytes;
-  `evh dataset-materialize` builds a working copy and fails on any byte that differs.
-- **FR1.2**: A system (an arm) is a file `data/systems/<system_id>.yaml` holding `system_id` and `params`, and optionally `adapter`, `format`, `model_record`, `deployment`, `prompts`, `prompt_root`, `code`, `replay`, `expect_identical_to` and `hypothesis`; `evh validate` (V1) fails any other key. The dataset, the goal and the round are not in the file: they are named when the system runs.
+- **FR1.1**: `evh dataset create` freezes a list of items with the sha256 of each item's bytes;
+  `evh dataset materialize` builds a working copy and fails on any byte that differs.
+- **FR1.2**: A system (an arm) is a file `data/systems/<system_id>.yaml` holding `system_id` and `params`, and optionally `adapter`, `format`, `model_record`, `deployment`, `prompts`, `prompt_root`, `code`, `replay`, `expect_identical_to` and `hypothesis`; `evh check` (V1) fails any other key. The dataset, the goal and the round are not in the file: they are named when the system runs.
 - **FR1.3**: A change to a system is a new `system_id`; a change to a dataset is a new
   `dataset_id`.
 
 ### FR2: Runs
 
-- **FR2.1**: `evh run --system … --dataset …` runs one system over the dataset and writes a run
+- **FR2.1**: `evh run create --system … --dataset …` runs one system over the dataset and writes a run
   folder `data/runs/<run_id>/`: `run.json` (the run record), `outputs.jsonl` and, per scorer and
   reference, `scores/<scorer>@<reference>/{score.json, metrics.json, predictions.jsonl}`; each
   `metrics.json` carries the fingerprint (RFC-001).
@@ -93,38 +93,38 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 - **FR2.5**: A cost ceiling (`EVAL_MAX_COST_USD`) stops a run, keeps what it has and prints the
   exact `--resume` command, so nothing is paid for twice.
 - **FR2.6**: Outputs that stop at `max_tokens` are named in a warning, by item.
-- **FR2.7**: `evh sweep` runs several arms and then the leaderboard; `evh import-run` turns
+- **FR2.7**: `evh run sweep` runs several arms and then the leaderboard; `evh run import` turns
   per-item scores from another tool into a run the tests can read, with the scoring code hashed
   (`--scorer-file`).
 
 ### FR3: Comparison
 
-- **FR3.1**: `evh leaderboard …` ranks every arm on one dataset with quality,
+- **FR3.1**: `evh dataset leaderboard …` ranks every arm on one dataset with quality,
   cost and speed together, and runs a Friedman permutation test with Nemenyi before it lets an
   order be read.
-- **FR3.2**: `evh pair-test` tests one pre-named pair; `evh family-test` tests one arm against a
+- **FR3.2**: `evh stats pair` tests one pre-named pair; `evh stats family` tests one arm against a
   declared family with Holm's correction. Both use one paired sign-flip test
   (`evaluation_harness.stats`): exact over all 2^n sign patterns at 30 items or fewer, a seeded
   estimate above, the normal limit from 10,000 units ([ADR-0028](../adr/ADR-0028-large-samples-use-the-normal-limit.md)), and the output says which.
-- **FR3.3**: `evh run-compare --baseline … --candidate … [--noise …]` diffs two runs fingerprint
+- **FR3.3**: `evh run compare --baseline … --candidate … [--noise …]` diffs two runs fingerprint
   first, names every field that differs, and reports a delta at or below the stated noise as
   noise.
 - **FR3.4**: A metric's direction is decided by one rule everywhere: a flag, else the goal the
   runs name, else the adapter's `METRIC_DIRECTIONS`, else the name (cost, latency and tokens go
   down).
-- **FR3.5**: `evh rank-stability`, `evh holdout` and `evh bootstrap-test` answer how many items a
+- **FR3.5**: `evh stats rank-stability`, `evh stats holdout` and `evh stats bootstrap` answer how many items a
   ranking needs, what holds outside a pilot slice, and intervals for corpus-level metrics.
 - **FR3.6**: Every refusal (two datasets, another reference, a missing run) is an
   `ERROR (<kind>): …` line on stderr with exit 1; the kind is one of a fixed list (Runbook: Refusals).
 
 ### FR4: Decisions
 
-- **FR4.1**: `evh run-promote --run … --reason "…"` makes a run the dataset's baseline; it
+- **FR4.1**: `evh run promote --run … --reason "…"` makes a run the dataset's baseline; it
   refuses a run from a dirty tree or an unknown build unless told otherwise
   (`--allow-dirty`, `--allow-unknown-build`). A decision records who made it: it needs an actor, `--by person:NAME` or `EVH_ACTOR`, and is refused from a shell with no terminal and neither.
 - **FR4.2**: The baseline records the run's reference tier, adapter and fingerprint hash, and
-  `evh validate` (V6) fails a baseline that no longer matches its run.
-- **FR4.3**: `evh validate` checks the whole data tree (V1–V32) and exits non-zero, so CI can
+  `evh check` (V6) fails a baseline that no longer matches its run.
+- **FR4.3**: `evh check` checks the whole data tree (V1–V32) and exits non-zero, so CI can
   hold it.
 
 ## Success Criteria
@@ -132,9 +132,9 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 - The GUIDE's walkthrough runs as written in a fresh project on every change (`make guide-check`).
 - Every claim in this repository's reports re-derives from the committed runs
   (`harness/tools/check_report_claims.py`, run by `make test`).
-- `pair-test`, `family-test` and the inspector give the same p on the same pair up to 30 items,
+- `stats-pair`, `stats-family` and the inspector give the same p on the same pair up to 30 items,
   where it is exact, because they call the same module. Above 30 it is a seeded estimate:
-  `pair-test` and the inspector still agree, while `family-test` draws one random stream for its
+  `stats-pair` and the inspector still agree, while `stats-family` draws one random stream for its
   family and can differ in the third decimal, and says which kind of p it printed.
 
 ## Related Documents

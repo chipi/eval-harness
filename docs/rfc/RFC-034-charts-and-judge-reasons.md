@@ -17,7 +17,7 @@ per item, quality against cost or speed with the frontier, a metric per arm as a
 Confidence intervals, rank stability, label agreement matrices, latency per item and study trials are computed and
 stored, and shown only as numbers or not at all. A judge's verdict is a number with no reason.
 
-This RFC adds one chart operation (`evh chart`, `GET /api/v1/charts/{kind}`) that every surface draws from, eight
+This RFC adds one chart operation (`evh view chart`, `GET /api/v1/charts/{kind}`) that every surface draws from, eight
 kinds of chart, and a reason inside every judge verdict.
 
 ## Decisions (owner, 2026-11-18)
@@ -36,7 +36,7 @@ kinds of chart, and a reason inside every judge verdict.
 A chart is a read operation (RFC-032), so it has every surface at once:
 
 ```
-evh chart KIND [--goal G] [--round R] [--study S] [--dataset D] [--scorer S] [--model M] [--metric M] [--json] [--svg FILE]
+evh view chart KIND [--goal G] [--round R] [--study S] [--dataset D] [--scorer S] [--model M] [--metric M] [--json] [--svg FILE]
 GET /api/v1/charts/{kind}?goal=…&round=…
 ```
 
@@ -48,7 +48,7 @@ GET /api/v1/charts/{kind}?goal=…&round=…
   `<details>`.
 - **Workbench**: the screen asks the API and inserts the SVG. The drawing is made by `catalog_charts.py` from
   escaped text only, served same-origin under the Workbench's CSP.
-- **A chart with too little to draw refuses** with the reason (`not-enough`), as `rank-stability` does now, and the
+- **A chart with too little to draw refuses** with the reason (`not-enough`), as `stats-rank-stability` does now, and the
   surface shows that sentence instead of an empty frame.
 
 Every drawing follows the existing rules of `catalog_charts.py`: one scale per axis, labels from the theme's
@@ -62,7 +62,7 @@ hollow mark, a line style or a word carries it too).
 | `gain-cost` | each arm's or trial's difference in quality against its difference in cost per item, from the baseline | a round's evidence; a study's trials | round, study (catalog, Workbench) |
 | `intervals` | each arm's difference from the leader, with its confidence interval, the non-inferiority margin and the verdict | the goal leaderboard's groups | goal, round |
 | `study-progress` | a study's trials in order: kept, dropped or no effect, with the best-so-far line and the test-set confirmation | the study's log | study |
-| `rank-stability` | how often two disjoint halves agree on the order, as items grow | `rank-stability` | dataset, goal |
+| `stats-rank-stability` | how often two disjoint halves agree on the order, as items grow | `stats-rank-stability` | dataset, goal |
 | `latency` | per-item latency per arm, with p50 and p95 marked; cost per item beside it | the runs' rows | goal, round |
 | `agreement` | the confusion matrix of two label sets, or of a judge and people; the judge's position-bias agreement | a comparison of two label sets; a judging summary's controls | dataset, scorer |
 | `items` | arms by items, coloured by score, items ordered by how much the arms disagree; each cell links to the item | the comparison's rows | round, goal |
@@ -122,7 +122,7 @@ its reason in shape (a sentence, or one per graded output; never beside `why_mis
 
 **The scorer.** A new field `explain: true | false`. A scorer without it gives no reasons, so every scorer made
 before (the committed `harness/data/scorers/*.yaml` were validated and judged without reasons) keeps its identity,
-its judging sets' ids and its byte-identical messages, with no migration. `evh scorer-new` writes `explain: true`
+its judging sets' ids and its byte-identical messages, with no migration. `evh scorer create` writes `explain: true`
 (the Workbench's form too, as a box ticked by default), and the tutorial's fake judge explains. A judged scorer that
 wants reasons is a new scorer version (`supersedes`), as any change to a judging scorer is.
 
@@ -134,24 +134,24 @@ is on (as it hashes a declared `mode`), so a set made before keeps its id.
 
 **Where the reason is read.**
 
-- The command line: `evh judge-verdicts S [--item I] [--arm A]` lists verdicts with their reasons (the
+- The command line: `evh scorer verdicts S [--item I] [--arm A]` lists verdicts with their reasons (the
   scores per dimension, the reason, the judge, the pass).
 - The Workbench's judge screen: each judged item shows its verdicts and their reasons.
 - The catalog's item page (the local inspector, not the public catalog, which shows no item text): the verdicts of
   that item beside the outputs they judge.
-- `judge-score` ends by naming `evh judge-verdicts <scorer>` when its judges explain: the lowest scores first are
+- `scorer-judge` ends by naming `evh scorer verdicts <scorer>` when its judges explain: the lowest scores first are
   the "what failed, and why" the talk asked for.
 
 **Cost.** The reason adds output tokens to each call (and the request's few words to its input). The judge's dry
-run (`judge-score --dry-run`) counts them: an estimate of 20 tokens per graded output and 40 for a pick or a pair, not
+run (`evh scorer judge --dry-run`) counts them: an estimate of 20 tokens per graded output and 40 for a pick or a pair, not
 measured yet. The smoke rule applies: a three-item judging smoke, its replies and its `tokens_out` read before a paid
 pass.
 
 ## 6. What changes for a project
 
-- Judge scorers gain `explain`. Existing ones are unchanged (no field, no reasons); `scorer-new` writes
+- Judge scorers gain `explain`. Existing ones are unchanged (no field, no reasons); `scorer-create` writes
   `explain: true`.
-- `evh chart` and `evh judge-verdicts` are new reads. The goal leaderboard's `vs_leader` gains `ci`.
+- `evh view chart` and `evh scorer verdicts` are new reads. The goal leaderboard's `vs_leader` gains `ci`.
 - Catalog pages gain charts; nothing is removed.
 
 ## 7. Tests
@@ -178,12 +178,12 @@ pass.
 ## As built (0.8.0)
 
 - **Reasons**: no migration. A scorer without `explain` gives no reasons, so the committed scorers keep their judging
-  sets' ids and their messages byte for byte; `scorer-new` (and the Workbench's form, a box ticked by default) write
+  sets' ids and their messages byte for byte; `scorer-create` (and the Workbench's form, a box ticked by default) write
   `explain: true`, and the tutorial's fake judge explains. The judging set hashes `explain` only when it is on, as it
   hashes a declared `mode`; the judge's fingerprint is unchanged. The SummEval validation adapter asks for the reason in
   the words the package uses (a test holds them equal), so a judge with reasons can be validated. The dry run's
-  estimate is 20 output tokens per graded output and 40 for a pick or a pair, not measured. `judge-score` names
-  `evh judge-verdicts` at its end instead of a list in the summary.
+  estimate is 20 output tokens per graded output and 40 for a pick or a pair, not measured. `scorer-judge` names
+  `evh scorer verdicts` at its end instead of a list in the summary.
 - **Intervals**: the interval drawn is the paired test's 95% interval before Holm's correction (`stats.cluster_ci`),
   the verdict after it; the caption says an interval clear of zero can still be not separated. The inspector's
   "Difference from the baseline" draws each arm's interval under its mean (it was in the table, not the chart); the
@@ -196,8 +196,8 @@ pass.
 - **The Workbench** already drew one chart, each arm's mean against its cost on the eval screen; `gain-cost` replaced it.
   A read answered after its screen was left no longer redraws the screen opened since (a slow chart redrew Settings
   under a person's typing).
-- **The answer**: `columns` and `rows` (the table the command line prints), not one `data` field; `evh chart` also takes
-  `--model` (`trend` of a code record) and `--metric` (`rank-stability`'s measure).
+- **The answer**: `columns` and `rows` (the table the command line prints), not one `data` field; `evh view chart` also takes
+  `--model` (`trend` of a code record) and `--metric` (`stats-rank-stability`'s measure).
 - **After the release's review (2026-11-19)**:
   - `gain-cost`: an arm sharing no item with the baseline is a row "not compared", not drawn; a study is drawn on its
     own measure in that measure's direction, as `study-progress` is; a `lower` measure's axis says it is flipped;
@@ -209,5 +209,5 @@ pass.
   - `latency`: p50 and p95 by the leaderboard's rule (`axes.percentile`), in the chart and the inspector alike.
   - V12 checks a reason's shape; the eight-word rule stays where the source is, when a verdict is written.
 - **Not built**: rank stability is not on the catalog's pages (it reads the project's runs, not a deployment's copy, and
-  costs seconds per dataset), only in the Workbench's dataset screen and `evh chart`; production's label agreement over
+  costs seconds per dataset), only in the Workbench's dataset screen and `evh view chart`; production's label agreement over
   time is not drawn (the trend draws a code record's faithfulness per deployed period).

@@ -239,7 +239,7 @@ check("importer: a well-formed record", not _importers.problems(r1), _importers.
 check("importer: the body is only what the agent sees", set(r1["body"]) == {"signal", "probes"})
 check("importer: decision_kind is a field", r1["fields"]["decision_kind"] == "model")
 check(
-    "importer and production_ran: what the ledger says production ran, for evh deploy-sheet --capture (RFC-023)",
+    "importer and production_ran: what the ledger says production ran, for evh system deploy-sheet --capture (RFC-023)",
     r1["fields"]["fleet_prompt_ver"] == "mvp-1"
     and adapter.production_ran(r1) == {"model": "m", "prompt_sha": "c2ece738"}
     and adapter.production_ran({"fields": {}}) == {"model": None, "prompt_sha": None},
@@ -305,7 +305,7 @@ check("importer: is_test_signal carried", recs["5"]["outcome"]["test_signal"] is
 # The published export holds no test signal; the builder writes them (found by the first live capture, 2026-11-01).
 check("importer: the fleet's test signals are left out by default", plain == ["1", "2", "3", "4"], plain)
 check(
-    "importer: keeps to [since, until) on the decision's time (evh capture --since-capture sets since)",
+    "importer: keeps to [since, until) on the decision's time (evh capture create --since-capture sets since)",
     windowed == ["4"],
     windowed,
 )
@@ -421,7 +421,7 @@ if os.environ.get("TRIAGE_FLEET_SRC") and _store.is_file(
     )
     reported = res.meta.get("calls") or []
     check(
-        "adapter: each model call is reported for evh arm-smoke (time, how it ended, answered)",
+        "adapter: each model call is reported for evh arm smoke (time, how it ended, answered)",
         len(reported) == 1 and reported[0].get("answered") is True and "s" in reported[0],
         reported,
     )

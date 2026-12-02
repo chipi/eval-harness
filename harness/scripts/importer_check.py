@@ -1,13 +1,13 @@
 """Check an importer against the record contract: does what it reads make a valid capture?
 
-    evh importer-check --importer jsonl --query '{"path": "export.jsonl"}'
-    evh importer-check --importer fleet --query @query.json --limit 50
+    evh capture check-importer --importer jsonl --query '{"path": "export.jsonl"}'
+    evh capture check-importer --importer fleet --query @query.json --limit 50
 
 It reads the records twice and checks that every record is well-formed (an id that can be a file
 name, a body or fields, a parsable created_at), that no id repeats, that both reads give the
 same hashes (an importer whose records change between two reads cannot be captured), and that it
 keeps to a window: every record inside the query's [since, until), and, when the query names no
-since, a third read from the middle record's time on returns nothing older (`evh capture
+since, a third read from the middle record's time on returns nothing older (`evh capture create
 --since-capture` relies on it). One PASS or FAIL line per check; exit 1 on any failure. Nothing is
 written.
 """

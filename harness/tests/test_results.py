@@ -9,7 +9,7 @@ one row, a row without one, no `_meta`, key order); stripping them from a row (e
 mutated); the check's reading of a stored row. Writes, in the store the suite runs in: `write_rows` slims usage and
 strips a setting equal to the run's `call` and keeps one that differs, in a later score of the run as in the first;
 `rows_as_written` is the text it writes (what rescore compares with); the crash checkpoint keeps the settings and
-slims; a directory that is no score's is written as it comes. `evh run`: an adapter whose meta carries the settings
+slims; a directory that is no score's is written as it comes. `evh run create`: an adapter whose meta carries the settings
 and a full billing object gives run.json a `call`, rows without them and slimmed usage, a first score with no
 `unset: ["call"]`, a merged record that passes the schema (V1); an adapter whose `generation_config` varies keeps it in
 its rows and out of `call`. `validate` V28: a clean project passes; a row holding its run's setting, a usage key outside
@@ -344,7 +344,7 @@ try:
     validator = jsonschema.Draft202012Validator(schema)
     check("model.runs: `call` is a run-only key", "call" in model_runs.RUN_ONLY, model_runs.RUN_ONLY)
 
-    # ── `evh run` ───────────────────────────────────────────────────────────────────────────────────────────────────
+    # ── `evh run create` ───────────────────────────────────────────────────────────────────────────────────────────────────
     ADAPTER = """
 import json
 from types import SimpleNamespace
@@ -385,13 +385,13 @@ PRIMARY_METRIC = "words"
         (proj / "data" / "systems").mkdir(parents=True, exist_ok=True)
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "res_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
-    r = evh("run", *system("const", provider="echo"), "--run-id", "const_run", "--json")
+    r = evh("run", "create", *system("const", provider="echo"), "--run-id", "const_run", "--json")
     check(
-        "evh run: an adapter that reports the settings and a full billing object runs",
+        "evh run create: an adapter that reports the settings and a full billing object runs",
         r.returncode == 0,
         r.stderr[-400:],
     )
@@ -409,12 +409,12 @@ PRIMARY_METRIC = "words"
         "encoder_window": 512,
     }
     check(
-        "evh run: run.json holds `call`, the settings every row held",
+        "evh run create: run.json holds `call`, the settings every row held",
         run_rec.get("call") == want_call,
         run_rec.get("call"),
     )
     check(
-        "evh run: the 6 rows hold neither setting, keep the call's other facts and the parser's, and slimmed usage",
+        "evh run create: the 6 rows hold neither setting, keep the call's other facts and the parser's, and slimmed usage",
         len(rows_) == 6
         and all(
             r["_meta"]
@@ -429,21 +429,21 @@ PRIMARY_METRIC = "words"
         rows_[:1],
     )
     check(
-        "evh run: the first score does not unset `call`, and the merged record passes the schema (V1) with it",
+        "evh run create: the first score does not unset `call`, and the merged record passes the schema (V1) with it",
         "call" not in (score_meta.get("unset") or [])
         and "call" in (merged or {})
         and not list(validator.iter_errors(merged)),
         (score_meta, [e.message for e in validator.iter_errors(merged)][:2]),
     )
 
-    r = evh("run", *system("vary", provider="echo", vary=True), "--run-id", "vary_run", "--json")
+    r = evh("run", "create", *system("vary", provider="echo", vary=True), "--run-id", "vary_run", "--json")
     with _runstore._InProject(proj):
         vrun = model_runs.run(runs / "vary_run") or {}
         vsd = model_runs.first_score(runs / "vary_run")
         assert vsd is not None
         vrows = _runstore.rows(vsd)
     check(
-        "evh run: a setting that takes two values over the rows stays in the rows and out of `call`; the others move",
+        "evh run create: a setting that takes two values over the rows stays in the rows and out of `call`; the others move",
         r.returncode == 0
         and vrun.get("call") == {k: v for k, v in want_call.items() if k != "generation_config"}
         and len(vrows) == 6

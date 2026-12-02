@@ -40,6 +40,7 @@ import jsonschema  # noqa: E402
 import yaml  # noqa: E402
 from evaluation_harness._check import check, store_under_test, summary  # noqa: E402
 from evaluation_harness._codeid import content_sha256  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 env = dict(os.environ, EVH_ACTOR="person:tester", EVAL_BUILD_REF="test-model-scorers")
 FIRST = "[{id: ja, params: {provider: fake, model: fake-a, family: vendor_a, usd_per_mtok_in: 0, usd_per_mtok_out: 0}}, "
@@ -117,17 +118,17 @@ def call(port: int, method: str, path: str, body: dict | None = None) -> tuple[i
 
 try:
     r = evh("init", "--store", store_under_test())
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     shutil.copy(HARNESS / "tutorial" / "judge_prompt.txt", proj / "judge_prompt.txt")
     check("setup: a project", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    empty = evh("scorer-list")
+    empty = evh("scorer", "list")
     check(
         "scorer-list of a project with none says how to make one",
-        empty.returncode == 0 and "no judge scorers yet" in empty.stdout and result(evh("scorer-list", "--json")) == {"scorers": []},
+        empty.returncode == 0 and "no judge scorers yet" in empty.stdout and result(evh("scorer", "list", "--json")) == {"scorers": []},
         empty.stdout[-200:],
     )  # fmt: skip
-    nope = evh("scorer-show", "nope_v1")
+    nope = evh("scorer", "show", "nope_v1")
     check(
         "scorer-show of a scorer that does not exist is refused, saying there are none",
         nope.returncode == 1
@@ -136,7 +137,7 @@ try:
     )
 
     # -- making and refusing
-    made = evh("scorer-create", "s_v1", *NEW)
+    made = evh("scorer", "create", "s_v1", *NEW)
     doc = yaml.safe_load(stored("scorers/s_v1.yaml") or "{}")
     check(
         "scorer-new makes the scorer's own file, named by its id, a judge scorer",
@@ -144,10 +145,11 @@ try:
         and [j["id"] for j in doc["judges"]] == ["ja", "jb"],
         (made.stdout + made.stderr)[-300:],
     )  # fmt: skip
-    again = evh("scorer-create", "s_v1", *NEW)
-    bad = evh("scorer-create", "s_bad", "--set", "dataset_id=ds")
+    again = evh("scorer", "create", "s_v1", *NEW)
+    bad = evh("scorer", "create", "s_bad", "--set", "dataset_id=ds")
     ghost = evh(
-        "scorer-create",
+        "scorer",
+        "create",
         "s_ghost",
         *NEW,
         "--set",
@@ -167,7 +169,7 @@ try:
     # A key past the end of a list (judges.2 with no judges.0) is refused as a bad argument by every operation that makes
     # a record, as the changes refuse it; the makes let the refusal escape (exit 70, the API's 500).
     gaps = {
-        name: evh(name, *ids, "--set", f"{key}.2.id=x", "--by", "t")
+        name: evh(*argv_for(name, list(ids)), "--set", f"{key}.2.id=x", "--by", "t")
         for name, ids, key in (
             ("scorer-create", ["s_gap"], "judges"),
             ("model-create", ["m_gap"], "deployments"),
@@ -190,7 +192,7 @@ try:
     )
 
     # -- the views
-    rows = result(evh("scorer-list", "--json"))["scorers"]
+    rows = result(evh("scorer", "list", "--json"))["scorers"]
     row = rows[0] if rows else {}
     check(
         "scorer-list: the scorer with its mode (grade when it says none), judges, no validation, no judged score",
@@ -200,7 +202,7 @@ try:
         and row["judged_scores"] == 0 and row["other_version"] == 0 and row["file"] == "data/scorers/s_v1.yaml",
         row,
     )  # fmt: skip
-    show = result(evh("scorer-show", "s_v1", "--json"))
+    show = result(evh("scorer", "show", "s_v1", "--json"))
     from evaluation_harness import judge_score as js
 
     with _runstore._InProject(proj) as data:
@@ -214,8 +216,8 @@ try:
         and show["judging_sets"] == [] and show["runs"] == [] and show["checks"] == [],
         show,
     )  # fmt: skip
-    text = evh("scorer-list").stdout
-    words = evh("scorer-show", "s_v1").stdout
+    text = evh("scorer", "list").stdout
+    words = evh("scorer", "show", "s_v1").stdout
     check(
         "scorer-list and scorer-show in words: a line a scorer, the judges, the hash, the validation, what it made",
         "s_v1" in text and "unvalidated" in text and "ja (fake-a)" in text and "0 judged score(s)" in text
@@ -249,8 +251,8 @@ try:
             "items_scored": 1,
         },
     )
-    row = result(evh("scorer-list", "--json"))["scorers"][0]
-    show = result(evh("scorer-show", "s_v1", "--json"))
+    row = result(evh("scorer", "list", "--json"))["scorers"][0]
+    show = result(evh("scorer", "show", "s_v1", "--json"))
     sets = show["judging_sets"]
     check(
         "scorer-list and scorer-show count the judged scores, the judging set's arms, items and verdicts, its summary, the runs",
@@ -264,11 +266,11 @@ try:
     )  # fmt: skip
     before = stored("scorers/s_v1.yaml")
     refused = [
-        evh("scorer-set", "s_v1", "--set", "cost_cap_usd=5"),
-        evh("scorer-set", "s_v1", "--set", "protocol.order_seed=3"),
-        evh("data-set", "--path", "scorers/s_v1.yaml", "--set", "cost_cap_usd=5"),
-        evh("data-delete", "--path", "scorers/s_v1.yaml"),
-        evh("data-delete", "--path", "scorers/s_v1.yaml", "--dry-run"),
+        evh("scorer", "set", "s_v1", "--set", "cost_cap_usd=5"),
+        evh("scorer", "set", "s_v1", "--set", "protocol.order_seed=3"),
+        evh("data", "set", "--path", "scorers/s_v1.yaml", "--set", "cost_cap_usd=5"),
+        evh("data", "delete", "--path", "scorers/s_v1.yaml"),
+        evh("data", "delete", "--path", "scorers/s_v1.yaml", "--dry-run"),
     ]
     check(
         "a scorer that made judged scores is not changed or deleted: scorer-set, data-put and data-rm refuse, nothing written",
@@ -280,10 +282,10 @@ try:
     )  # fmt: skip
     whole = proj / "whole.yaml"
     whole.write_text(before + "cost_cap_usd: 9\n", encoding="utf-8")
-    changed = evh("data-set", "--path", "scorers/s_v1.yaml", "--file", str(whole))
-    checked = evh("data-set", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
+    changed = evh("data", "set", "--path", "scorers/s_v1.yaml", "--file", str(whole))
+    checked = evh("data", "set", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
     whole.write_text("# only a comment changes\n" + before, encoding="utf-8")
-    comment = evh("data-set", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
+    comment = evh("data", "set", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
     check(
         "data-put of a whole file: a changed one is refused (saving or checking), one whose content is the same passes",
         changed.returncode == 1 and "not-allowed" in changed.stderr and checked.returncode == 1 and "not-allowed" in checked.stderr
@@ -293,7 +295,8 @@ try:
 
     # -- a new version is a new scorer
     two = evh(
-        "scorer-create",
+        "scorer",
+        "create",
         "s_v2",
         *NEW,
         "--set",
@@ -307,16 +310,16 @@ try:
         two.returncode == 0 and rec2.get("supersedes") == "s_v1" and "wrong thing" in rec2.get("why", ""),
         (two.stdout + two.stderr)[-300:],
     )
-    changed2 = evh("scorer-set", "s_v2", "--set", "cost_cap_usd=3")
-    put2 = evh("data-set", "--path", "scorers/s_v2.yaml", "--set", "cost_cap_usd=4")
-    same = evh("scorer-set", "s_v2", "--set", "cost_cap_usd=4")
+    changed2 = evh("scorer", "set", "s_v2", "--set", "cost_cap_usd=3")
+    put2 = evh("data", "set", "--path", "scorers/s_v2.yaml", "--set", "cost_cap_usd=4")
+    same = evh("scorer", "set", "s_v2", "--set", "cost_cap_usd=4")
     check(
         "a scorer with no judged score is changed: scorer-set and data-put save, the same value saves nothing",
         changed2.returncode == 0 and put2.returncode == 0 and yaml.safe_load(stored("scorers/s_v2.yaml"))["cost_cap_usd"] == 4
         and same.returncode == 0 and "unchanged" in same.stdout,
         (changed2.stderr[-160:], put2.stderr[-160:], same.stdout[-100:]),
     )  # fmt: skip
-    rm2 = evh("data-delete", "--path", "scorers/s_v2.yaml")
+    rm2 = evh("data", "delete", "--path", "scorers/s_v2.yaml")
     check(
         "a scorer with no judged score is deleted",
         rm2.returncode == 0 and not stored("scorers/s_v2.yaml"),
@@ -332,8 +335,8 @@ try:
     judged("ghost_v1", "run_g", SHA)
     with _runstore._InProject(proj) as data:
         found = vt.judged_score_problems(data / "scorers")
-    row = result(evh("scorer-list", "--json"))["scorers"][0]
-    show = result(evh("scorer-show", "s_v1", "--json"))
+    row = result(evh("scorer", "list", "--json"))["scorers"][0]
+    show = result(evh("scorer", "show", "s_v1", "--json"))
     check(
         "V13: no judged score is named while each was made with its scorer as it is",
         clean == [],
@@ -381,7 +384,7 @@ try:
         put(f"{base}/goyal/{jid}/b.json", {**goyal, "article_id": "2"})
     put(f"{base}/zhang/ja/c.json", zhang)
     put(f"{base}/loose/jb/d.json", goyal)
-    checks_ = result(evh("scorer-show", "s_v1", "--json"))["checks"]
+    checks_ = result(evh("scorer", "show", "s_v1", "--json"))["checks"]
     by = {c["source"]: c for c in checks_}
     check(
         "scorer-show: the people's checks, a source each with its report, the judges' records counted, never the records",
@@ -393,7 +396,7 @@ try:
         and not any("output" in str(c) for c in checks_),
         checks_,
     )  # fmt: skip
-    words = evh("scorer-show", "s_v1").stdout
+    words = evh("scorer", "show", "s_v1").stdout
     check(
         "scorer-show in words: a line a source, its articles, records and judges; no report, and a report of another version, said",
         "checked by   goyal: 2 articles, 4 records (ja 2, jb 2)" in words
@@ -401,13 +404,13 @@ try:
         words,
     )
     _runstore.write_text(proj, "scorers/s_v1.yaml", before + "# a comment only\n")
-    same = {c["source"]: c for c in result(evh("scorer-show", "s_v1", "--json"))["checks"]}["goyal"][
+    same = {c["source"]: c for c in result(evh("scorer", "show", "s_v1", "--json"))["checks"]}["goyal"][
         "current"
     ]
     _runstore.write_text(
         proj, "scorers/s_v1.yaml", before.replace("noise_check_fraction: 0.5", "noise_check_fraction: 0.25")
     )
-    other = {c["source"]: c for c in result(evh("scorer-show", "s_v1", "--json"))["checks"]}["goyal"][
+    other = {c["source"]: c for c in result(evh("scorer", "show", "s_v1", "--json"))["checks"]}["goyal"][
         "current"
     ]
     _runstore.write_text(proj, "scorers/s_v1.yaml", before)
@@ -455,7 +458,7 @@ try:
         differ = [
             name
             for name, (route, args) in pairs.items()
-            if call(port, "GET", route)[1].get("result") != result(evh(name, *args, "--json"))
+            if call(port, "GET", route)[1].get("result") != result(evh(*argv_for(name, list(args)), "--json"))
         ]
         check("the API's resources give the command line's answer, for both reads", not differ, differ)
         check(

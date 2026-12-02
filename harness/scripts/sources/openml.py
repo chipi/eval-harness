@@ -1,13 +1,13 @@
 """The openml source: an OpenML dataset, read from its parquet copy (PLAN_0.8.0 P2).
 
-    evh dataset-create --dataset-id D --source openml \\
+    evh dataset create --dataset-id D --source openml \\
         --query '{"dataset": 61, "text": "class", "fields": ["sepallength"], "limit": 50}'
 
 Query: `dataset` (its OpenML id: OpenML gives each version its own); `text`, `id`, `fields`, `offset`, `limit` as the
 other table sources (`text` names a column; a tabular dataset's text is one of its columns). It reads the dataset's
 parquet copy (`parquet_url`). OpenML lists an md5 only for the ARFF file, so the parquet bytes are not checked
 against the source; each item is still frozen by its own sha256. It records the source block (provider openml, ref
-the dataset's name, its version as `revision`, its page), the licence when `evh licences` knows OpenML's, and the
+the dataset's name, its version as `revision`, its page), the licence when `evh dataset licences` knows OpenML's, and the
 features with OpenML's types. The API is `OPENML_ENDPOINT` (default https://www.openml.org).
 """
 

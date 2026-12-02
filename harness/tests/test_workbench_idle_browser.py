@@ -58,7 +58,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     for _ in range(300):
@@ -98,13 +98,13 @@ try:
     r = evh("init", "--store", "files", "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("goal-create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("goal", "create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
          "--set", "datasets.0.role=pilot"),
-        ("catalog",),
+        ("catalog", "build",),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     check(

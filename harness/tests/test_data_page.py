@@ -5,14 +5,14 @@
 
 In a tutorial project with a dataset, two runs, a goal, kept as files and then moved into its database:
 
-  - evh data-ls: the store, the settings folders with their counts, the data folders; a folder; --find.
-  - evh data-show: a setting's text, size, sha256; a run's file says what writes it.
-  - evh data-put --check: a YAML error with its line, a schema error, an id that is not the file name; nothing saved.
-  - evh data-put: a valid change saved and read back; --new refuses a name taken; a harness-written file, a path
+  - evh data list: the store, the settings folders with their counts, the data folders; a folder; --find.
+  - evh data show: a setting's text, size, sha256; a run's file says what writes it.
+  - evh data set --check: a YAML error with its line, a schema error, an id that is not the file name; nothing saved.
+  - evh data set: a valid change saved and read back; --new refuses a name taken; a harness-written file, a path
     outside data/ and Python are refused.
-  - evh data-put --set / --unset and data-show --fields: one field changed, the file's comments and every other line
+  - evh data set --set / --unset and data-show --fields: one field changed, the file's comments and every other line
     kept; a field the schema requires, unset, is refused and nothing is saved.
-  - evh data-rm: --dry-run names what a run takes; a setting, then a run, deleted (its outputs and rows with it);
+  - evh data delete: --dry-run names what a run takes; a setting, then a run, deleted (its outputs and rows with it);
     a dataset refused.
   - The Configure page is retired (PRD-017 decision 4): no page, no scripts, and no /api/data route, locally or on a
     public server; the server still serves an .html under data/ sandboxed, refuses another Host and a path outside
@@ -74,14 +74,14 @@ def setup(store: str) -> tuple[Path, dict]:
 
     evh("init", "--store", "files", "--tutorial")
     shutil.copy(proj / "tutorial/fields/tickets.yaml", proj / "data/fields/")
-    evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets", "--fieldset", "tickets",
+    evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets", "--fieldset", "tickets",
         "--fields", "tutorial/ticket_fields.csv")  # fmt: skip
-    evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     (proj / "data/systems").mkdir(exist_ok=True)
     for f in (proj / "tutorial/systems").glob("tickets_*.yaml"):
         shutil.copy(f, proj / "data/systems/")
     for arm in ("lead1", "lead2"):
-        evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
     shutil.copy(proj / "tutorial/goals/tickets_summary.yaml", proj / "data/goals/")
     # a page that landed under data/ (a fetched source, a capture record): served, never as this server's own page
     (proj / "data/sources").mkdir(parents=True, exist_ok=True)
@@ -97,8 +97,8 @@ def setup(store: str) -> tuple[Path, dict]:
         ON_DISK["runs/ files"] = str(sum(1 for f in runs.rglob("*") if f.is_file()))
         (proj / "config.yaml").write_text("store: sqlite\n", encoding="utf-8")
         env["EVAL_STORE"] = "sqlite"
-        evh("data-move", "--to", "sqlite")
-    evh("catalog")
+        evh("data", "move", "--to", "sqlite")
+    evh("catalog", "build")
     return proj, env
 
 
@@ -117,7 +117,7 @@ def serve(proj: Path, env: dict, *extra: str) -> tuple:
         port = s.getsockname()[1]
     log = proj / "serve.log"
     with open(log, "w", encoding="utf-8") as fh:
-        p = subprocess.Popen([sys.executable, "-m", "evaluation_harness", "catalog-serve", "--port", str(port), *extra],
+        p = subprocess.Popen([sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port), *extra],
                              cwd=proj, env=env, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)  # fmt: skip
     for _ in range(150):
         try:
@@ -170,7 +170,7 @@ def run_case(store: str) -> None:
     try:
         data = proj / "data"
         goal = "goals/tickets_summary.yaml"
-        r = cli(proj, env, "data-list")
+        r = cli(proj, env, "data", "list")
         check(
             f"{store}: data-ls names the store, the settings folders and the data folders",
             r.returncode == 0
@@ -179,62 +179,64 @@ def run_case(store: str) -> None:
             and "runs" in r.stdout,
             (r.stdout + r.stderr)[-400:],
         )
-        r = cli(proj, env, "data-list", "systems", "--json")
+        r = cli(proj, env, "data", "list", "systems", "--json")
         names = (
             [e["name"] for e in json.loads(r.stdout)["result"]["listing"]["entries"]]
             if r.returncode == 0
             else []
         )
         check(f"{store}: data-ls systems lists the systems", "tickets_lead1_v1.yaml" in names, names)
-        r = cli(proj, env, "data-list", "scorers", "--json")
+        r = cli(proj, env, "data", "list", "scorers", "--json")
         ls = json.loads(r.stdout)["result"]["listing"] if r.returncode == 0 else {}
         check(
             f"{store}: a settings folder not made yet lists empty, ready for its first file",
             ls.get("entries") == [] and ls.get("settings_folder") == "scorers",
             (r.stdout + r.stderr)[-300:],
         )
-        r = cli(proj, env, "data-list", "nothing-here")
+        r = cli(proj, env, "data", "list", "nothing-here")
         check(f"{store}: any other missing folder is refused", r.returncode != 0, r.stdout[-200:])
-        r = cli(proj, env, "data-list", "--find", "summary")
+        r = cli(proj, env, "data", "list", "--find", "summary")
         check(f"{store}: data-ls --find finds the goal by name", goal in r.stdout, r.stdout[-300:])
-        r = cli(proj, env, "data-show", goal, "--json")
+        r = cli(proj, env, "data", "show", goal, "--json")
         f = json.loads(r.stdout)["result"]["file"] if r.returncode == 0 else {}
         before = f.get("text") or ""
         check(f"{store}: data-show: a goal's text, editable, its sha256", "goal_id: tickets_summary" in before
               and f.get("editable") is True and len(f.get("sha256", "")) == 64, f)  # fmt: skip
         run = next(
             e["path"]
-            for e in json.loads(cli(proj, env, "data-list", "runs", "--json").stdout)["result"]["listing"][
+            for e in json.loads(cli(proj, env, "data", "list", "runs", "--json").stdout)["result"]["listing"][
                 "entries"
             ]
             if e["type"] == "run"
         )
-        r = cli(proj, env, "data-show", f"{run}/run.json")
-        check(f"{store}: a run's file says it is written by evh run and is not edited here",
-              r.returncode == 0 and "written by evh run" in r.stdout, r.stdout[-200:])  # fmt: skip
+        r = cli(proj, env, "data", "show", f"{run}/run.json")
+        check(f"{store}: a run's file says it is written by evh run create and is not edited here",
+              r.returncode == 0 and "written by evh run create" in r.stdout, r.stdout[-200:])  # fmt: skip
         # A run's outputs and a score's rows are table rows in the database: still listed, counted and shown as the
         # files they were on disk before the move, byte for byte.
-        listed = json.loads(cli(proj, env, "data-list", run, "--json").stdout)["result"]["listing"]["entries"]
+        listed = json.loads(cli(proj, env, "data", "list", run, "--json").stdout)["result"]["listing"][
+            "entries"
+        ]
         score = next((e["path"] for e in listed if e["name"] == "scores"), "")
-        sdir = json.loads(cli(proj, env, "data-list", score, "--json").stdout)["result"]["listing"][
+        sdir = json.loads(cli(proj, env, "data", "list", score, "--json").stdout)["result"]["listing"][
             "entries"
         ][0]["path"]
         shown = {}
         for name, where in (("outputs.jsonl", run), ("predictions.jsonl", sdir)):
-            r = cli(proj, env, "data-show", f"{where}/{name}", "--json")
+            r = cli(proj, env, "data", "show", f"{where}/{name}", "--json")
             f = json.loads(r.stdout)["result"]["file"] if r.returncode == 0 else {}
             shown[name] = (f.get("sha256"), f.get("size"), f.get("kind"))
         in_listing = "outputs.jsonl" in [e["name"] for e in listed] and "predictions.jsonl" in [
-            e["name"] for e in json.loads(cli(proj, env, "data-list", sdir, "--json").stdout)["result"]["listing"]["entries"]
+            e["name"] for e in json.loads(cli(proj, env, "data", "list", sdir, "--json").stdout)["result"]["listing"]["entries"]
         ]  # fmt: skip
         runs_counted = next(
-            d["files"] for d in json.loads(cli(proj, env, "data-list", "--json").stdout)["result"]["overview"]["data"]
+            d["files"] for d in json.loads(cli(proj, env, "data", "list", "--json").stdout)["result"]["overview"]["data"]
             if d["folder"] == "runs"
         )  # fmt: skip
         check(f"{store}: a run's outputs.jsonl and a score's predictions.jsonl are listed and shown, with their sha256",
               in_listing and all(s and k == "run-file" for s, _n, k in shown.values()), (in_listing, shown))  # fmt: skip
         found = json.dumps(
-            json.loads(cli(proj, env, "data-list", "--find", Path(run).name, "--json").stdout)["result"]
+            json.loads(cli(proj, env, "data", "list", "--find", Path(run).name, "--json").stdout)["result"]
         )
         check(f"{store}: data-ls --find lists a run's outputs.jsonl and its scores' predictions.jsonl as the folder does",
               f"{run}/outputs.jsonl" in found and f"{sdir}/predictions.jsonl" in found, found[:600])  # fmt: skip
@@ -251,7 +253,8 @@ def run_case(store: str) -> None:
         r = cli(
             proj,
             env,
-            "data-set",
+            "data",
+            "set",
             "--path",
             goal,
             "--file",
@@ -267,7 +270,8 @@ def run_case(store: str) -> None:
         r = cli(
             proj,
             env,
-            "data-set",
+            "data",
+            "set",
             "--path",
             goal,
             "--file",
@@ -280,11 +284,12 @@ def run_case(store: str) -> None:
             r.returncode == 1 and "must be the file name" in r.stdout,
             r.stdout,
         )
-        cfg = cli(proj, env, "data-show", "systems/tickets_lead1_v1.yaml", "--text").stdout
+        cfg = cli(proj, env, "data", "show", "systems/tickets_lead1_v1.yaml", "--text").stdout
         r = cli(
             proj,
             env,
-            "data-set",
+            "data",
+            "set",
             "--path",
             "systems/tickets_lead1_v1.yaml",
             "--file",
@@ -294,14 +299,15 @@ def run_case(store: str) -> None:
         )
         check(f"{store}: --check: a system whose system_id is its file name passes",
               r.returncode == 0 and "passes the check: it parses, matches system.schema.json" in r.stdout, r.stdout)  # fmt: skip
-        r = cli(proj, env, "data-set", "--path", "systems/tickets_lead1_v1.yaml", "--file", "-", "--check",
+        r = cli(proj, env, "data", "set", "--path", "systems/tickets_lead1_v1.yaml", "--file", "-", "--check",
                 stdin=cfg.replace("system_id: tickets_lead1_v1", "system_id: other_v1"))  # fmt: skip
         check(f"{store}: --check: a system's id that is not the file name (it IS the file name now)",
               r.returncode == 1 and "must be the file name" in r.stdout, r.stdout)  # fmt: skip
         r = cli(
             proj,
             env,
-            "data-set",
+            "data",
+            "set",
             "--path",
             goal,
             "--file",
@@ -314,33 +320,34 @@ def run_case(store: str) -> None:
             r.returncode == 1 and "title: required" in r.stdout,
             r.stdout[-300:],
         )
-        r = cli(proj, env, "data-set", "--path", goal, "--file", "-", stdin="goal_id: tickets_summary\n")
-        same = cli(proj, env, "data-show", goal, "--text").stdout
+        r = cli(proj, env, "data", "set", "--path", goal, "--file", "-", stdin="goal_id: tickets_summary\n")
+        same = cli(proj, env, "data", "show", goal, "--text").stdout
         check(f"{store}: a failing put is refused and saves nothing", r.returncode != 0 and "ERROR (invalid-file)" in r.stderr
               and same == before, r.stderr[-300:])  # fmt: skip
         # A valid change, saved and read back.
-        r = cli(proj, env, "data-set", "--path", goal, "--file", "-", stdin=GOOD_GOAL_EDIT + before)
+        r = cli(proj, env, "data", "set", "--path", goal, "--file", "-", stdin=GOOD_GOAL_EDIT + before)
         check(f"{store}: a valid change is saved and reads back", r.returncode == 0 and "saved goals/tickets_summary.yaml" in r.stdout
-              and cli(proj, env, "data-show", goal, "--text").stdout == GOOD_GOAL_EDIT + before, (r.stdout + r.stderr)[-300:])  # fmt: skip
-        r = cli(proj, env, "goal-list")
+              and cli(proj, env, "data", "show", goal, "--text").stdout == GOOD_GOAL_EDIT + before, (r.stdout + r.stderr)[-300:])  # fmt: skip
+        r = cli(proj, env, "goal", "list")
         check(
-            f"{store}: evh goal-list reads the changed goal",
+            f"{store}: evh goal list reads the changed goal",
             r.returncode == 0 and "tickets_summary" in r.stdout,
             r.stderr[-300:],
         )
-        r = cli(proj, env, "data-set", "--path", goal, "--file", "-", "--new", stdin=before)
+        r = cli(proj, env, "data", "set", "--path", goal, "--file", "-", "--new", stdin=before)
         check(
             f"{store}: --new refuses a name already taken",
             "ERROR (would-overwrite)" in r.stderr,
             r.stderr[-200:],
         )
-        new_cfg = cli(proj, env, "data-show", "systems/tickets_lead1_v1.yaml", "--text").stdout.replace(
+        new_cfg = cli(proj, env, "data", "show", "systems/tickets_lead1_v1.yaml", "--text").stdout.replace(
             "system_id: tickets_lead1_v1", "system_id: tickets_lead3_v1"
         )
         r = cli(
             proj,
             env,
-            "data-set",
+            "data",
+            "set",
             "--path",
             "systems/tickets_lead3_v1.yaml",
             "--file",
@@ -351,35 +358,35 @@ def run_case(store: str) -> None:
         check(f"{store}: a new system is created", r.returncode == 0, (r.stdout + r.stderr)[-300:])
         # One field at a time, as the form saves: the comments and every other line kept.
         lead1 = "systems/tickets_lead1_v1.yaml"
-        cfg_before = cli(proj, env, "data-show", lead1, "--text").stdout
-        r = cli(proj, env, "data-set", "--path", lead1, "--set", "params.sentences=2")
-        cfg_after = cli(proj, env, "data-show", lead1, "--text").stdout
+        cfg_before = cli(proj, env, "data", "show", lead1, "--text").stdout
+        r = cli(proj, env, "data", "set", "--path", lead1, "--set", "params.sentences=2")
+        cfg_after = cli(proj, env, "data", "show", lead1, "--text").stdout
         changed = [(a, b) for a, b in zip(cfg_before.splitlines(), cfg_after.splitlines()) if a != b]
         check(f"{store}: data-put --set changes one line, the comments kept",
               r.returncode == 0 and changed == [("  sentences: 1", "  sentences: 2")]
               and len(cfg_before.splitlines()) == len(cfg_after.splitlines()) and cfg_after.startswith("# System"),
               (changed, (r.stdout + r.stderr)[-300:]))  # fmt: skip
-        r = cli(proj, env, "data-show", lead1, "--fields")
+        r = cli(proj, env, "data", "show", lead1, "--fields")
         check(f"{store}: data-show --fields prints the dotted keys --set takes",
               r.returncode == 0 and "params.sentences: 2" in r.stdout and "system_id: tickets_lead1_v1" in r.stdout, r.stdout[-300:])  # fmt: skip
-        r = cli(proj, env, "data-set", "--path", lead1, "--unset", "system_id")
+        r = cli(proj, env, "data", "set", "--path", lead1, "--unset", "system_id")
         check(f"{store}: --unset of a required field is refused at its field; nothing saved",
               r.returncode == 1 and "system_id: required" in r.stdout
-              and cli(proj, env, "data-show", lead1, "--text").stdout == cfg_after, r.stdout[-300:])  # fmt: skip
-        r = cli(proj, env, "data-set", "--path", lead1, "--set", "params.sentences=2")
+              and cli(proj, env, "data", "show", lead1, "--text").stdout == cfg_after, r.stdout[-300:])  # fmt: skip
+        r = cli(proj, env, "data", "set", "--path", lead1, "--set", "params.sentences=2")
         check(
             f"{store}: a --set that changes nothing writes nothing",
             r.returncode == 0 and "nothing changed" in r.stdout,
             r.stdout,
         )
-        r = cli(proj, env, "data-set", "--path", lead1, "--set", "hypothesis.against=no_such_v1", "--set", "hypothesis.measure=overlap_f1",
+        r = cli(proj, env, "data", "set", "--path", lead1, "--set", "hypothesis.against=no_such_v1", "--set", "hypothesis.measure=overlap_f1",
                 "--set", "hypothesis.direction=better", "--set", "hypothesis.statement=a claim")  # fmt: skip
-        check(f"{store}: a change the schema allows but evh validate refuses is put back, and says why",
+        check(f"{store}: a change the schema allows but evh check refuses is put back, and says why",
               r.returncode != 0 and "V20" in r.stderr and "no_such_v1" in r.stderr
-              and cli(proj, env, "data-show", lead1, "--text").stdout == cfg_after, r.stderr[-400:])  # fmt: skip
-        for target, why in ((f"{run}/run.json", "written by evh run"), ("datasets/tickets_v1.json", "written by the dataset-* commands"),
+              and cli(proj, env, "data", "show", lead1, "--text").stdout == cfg_after, r.stderr[-400:])  # fmt: skip
+        for target, why in ((f"{run}/run.json", "written by evh run create"), ("datasets/tickets_v1.json", "written by the dataset-* commands"),
                             ("../config.yaml", "outside the project's data"), ("systems/x.py", "code")):  # fmt: skip
-            r = cli(proj, env, "data-set", "--path", target, "--file", "-", stdin="x: 1\n")
+            r = cli(proj, env, "data", "set", "--path", target, "--file", "-", stdin="x: 1\n")
             check(
                 f"{store}: data-put refuses {target}",
                 r.returncode != 0 and "ERROR (not-allowed)" in r.stderr and why in r.stderr,
@@ -399,7 +406,7 @@ def run_case(store: str) -> None:
                 http(port, "DELETE", "/api/data/file?path=" + goal, None, W)[0],
             ]
             check(f"{store}: the Configure page's routes are gone: a read, a save and a delete are 404, the goal kept",
-                  gone == [404, 404, 404] and cli(proj, env, "data-show", goal).returncode == 0, gone)  # fmt: skip
+                  gone == [404, 404, 404] and cli(proj, env, "data", "show", goal).returncode == 0, gone)  # fmt: skip
             page_url = f"http://127.0.0.1:{port}/data/sources/page.html"
             with urllib.request.urlopen(page_url, timeout=30) as resp:  # nosec B310 - the test's own server
                 csp, sniff = (
@@ -437,36 +444,36 @@ def run_case(store: str) -> None:
                   sorted(x.name for x in data.iterdir()) == ["project.sqlite"] or all(x.name.startswith("project.sqlite") for x in data.iterdir()),
                   sorted(x.name for x in data.iterdir()))  # fmt: skip
         # The commands' deletes.
-        r = cli(proj, env, "data-delete", "--path", "systems/tickets_lead3_v1.yaml", "--dry-run")
+        r = cli(proj, env, "data", "delete", "--path", "systems/tickets_lead3_v1.yaml", "--dry-run")
         check(f"{store}: data-rm --dry-run deletes nothing", r.returncode == 0 and "would delete" in r.stdout
-              and cli(proj, env, "data-show", "systems/tickets_lead3_v1.yaml").returncode == 0, r.stdout)  # fmt: skip
-        r = cli(proj, env, "data-delete", "--path", "systems/tickets_lead3_v1.yaml")
+              and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode == 0, r.stdout)  # fmt: skip
+        r = cli(proj, env, "data", "delete", "--path", "systems/tickets_lead3_v1.yaml")
         check(
             f"{store}: data-rm deletes a setting",
             r.returncode == 0
-            and cli(proj, env, "data-show", "systems/tickets_lead3_v1.yaml").returncode != 0,
+            and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode != 0,
             r.stderr[-200:],
         )
-        r = cli(proj, env, "data-delete", "--path", "datasets/tickets_v1.json", "--dry-run")
+        r = cli(proj, env, "data", "delete", "--path", "datasets/tickets_v1.json", "--dry-run")
         check(
             f"{store}: data-rm --dry-run refuses a dataset as data-rm would",
             "ERROR (not-allowed)" in r.stderr,
             r.stderr[-200:],
         )
         # A run is deleted whole: its record, its outputs, and every score under it with its rows.
-        r = cli(proj, env, "data-delete", "--path", run, "--dry-run")
+        r = cli(proj, env, "data", "delete", "--path", run, "--dry-run")
         check(f"{store}: data-rm --dry-run names what a run takes, its score's rows with its outputs",
               r.returncode == 0 and "would delete the run" in r.stdout and "6 output(s), 6 row(s)" in r.stdout
-              and cli(proj, env, "data-show", f"{run}/run.json").returncode == 0, r.stdout + r.stderr[-200:])  # fmt: skip
-        r = cli(proj, env, "data-delete", "--path", run)
+              and cli(proj, env, "data", "show", f"{run}/run.json").returncode == 0, r.stdout + r.stderr[-200:])  # fmt: skip
+        r = cli(proj, env, "data", "delete", "--path", run)
         left = [
-            e for e in json.loads(cli(proj, env, "data-list", "runs", "--json").stdout)["result"]["listing"]["entries"]
+            e for e in json.loads(cli(proj, env, "data", "list", "runs", "--json").stdout)["result"]["listing"]["entries"]
             if e["path"] == run
         ]  # fmt: skip
         check(f"{store}: data-rm deletes the run whole: no record, no outputs, no score",
               r.returncode == 0 and "6 output(s), 6 row(s)" in r.stdout and not left
-              and cli(proj, env, "data-show", f"{run}/run.json").returncode != 0
-              and cli(proj, env, "data-list", f"{run}/scores").returncode != 0, r.stdout + r.stderr[-200:])  # fmt: skip
+              and cli(proj, env, "data", "show", f"{run}/run.json").returncode != 0
+              and cli(proj, env, "data", "list", f"{run}/scores").returncode != 0, r.stdout + r.stderr[-200:])  # fmt: skip
     finally:
         shutil.rmtree(proj, ignore_errors=True)
 
@@ -480,7 +487,7 @@ def public_case() -> None:
             port = s.getsockname()[1]
         log = proj / "public.log"
         with open(log, "w", encoding="utf-8") as fh:
-            p = subprocess.Popen([sys.executable, "-m", "evaluation_harness", "catalog-serve", "--port", str(port),
+            p = subprocess.Popen([sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port),
                                   "--public", f"127.0.0.1:{port}"], cwd=proj, env=env, stdout=fh,
                                  stderr=subprocess.STDOUT, start_new_session=True)  # fmt: skip
         try:
@@ -499,7 +506,7 @@ def public_case() -> None:
             code, _b = http(port, "PUT", "/api/data/form?path=goals/tickets_summary.yaml", "{}", W)
             check("public: PUT form is 404", code == 404, code)
             code, _b = http(port, "DELETE", "/api/data/file?path=goals/tickets_summary.yaml", None, W)
-            r = subprocess.run([sys.executable, "-m", "evaluation_harness", "data-show", "goals/tickets_summary.yaml"],
+            r = subprocess.run([sys.executable, "-m", "evaluation_harness", "data", "show", "goals/tickets_summary.yaml"],
                                cwd=proj, env=env, capture_output=True, text=True, check=False, encoding="utf-8")  # fmt: skip
             check("public: DELETE is 404, the goal untouched", code == 404 and r.returncode == 0, code)
         finally:

@@ -61,13 +61,14 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(KIT / "gold"),
             "--dataset-id",
@@ -82,7 +83,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's hand-written summaries", "--by", "o",
         )
     )  # fmt: skip
@@ -94,7 +95,7 @@ try:
             f"systems/{cid}.yaml",
             f"system_id: {cid}\nadapter: adapter.py\nparams:\n  provider: echo\n  sentences: {n}\n",
         )
-        r = evh("run", "--system", cid, "--dataset", "tickets_v1")
+        r = evh("run", "create", "--system", cid, "--dataset", "tickets_v1")
         check(f"setup: {cid} runs", r.returncode == 0, out(r)[-400:])
     name, m = metrics_of("one_v1_")
     check(
@@ -110,10 +111,10 @@ try:
         "run: a run-level metric is on no item's row",
         len(rows) == 6 and not any("share_longer" in x or "items_seen" in x for x in rows),
     )
-    r = evh("validate")
+    r = evh("check")
     check("validate: a record with run_metrics passes the schema", r.returncode == 0, r.stdout[-600:])
 
-    r = evh("leaderboard", "tickets_v1", "--json")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--json")
     lb = json.loads(r.stdout) if r.returncode == 0 else {}
     cols = [c for b in (lb.get("result") or {}).get("blocks", []) for c in b.get("columns", [])]
     check(
@@ -124,7 +125,8 @@ try:
 
     for cmd in (
         (
-            "stats-pair",
+            "stats",
+            "pair",
             "tickets_v1",
             "--a",
             "one_v1",
@@ -134,7 +136,8 @@ try:
             "share_longer",
         ),
         (
-            "stats-family",
+            "stats",
+            "family",
             "tickets_v1",
             "--a",
             "one_v1",
@@ -152,7 +155,7 @@ try:
             and "Traceback" not in out(r),
             out(r)[-400:],
         )
-    r = evh("comparison-show", "--runs", "one_v1,two_v1", "--metric", "share_longer")
+    r = evh("comparison", "show", "--runs", "one_v1,two_v1", "--metric", "share_longer")
     check(
         "comparison-show --metric <run-level>: said it cannot be tested, with each arm's recorded value, and what was compared",
         r.returncode == 0
@@ -161,19 +164,19 @@ try:
         and "Compared on overlap_f1 instead" in r.stdout,
         out(r)[-700:],
     )
-    r = evh("comparison-show", "--runs", "one_v1,two_v1")
+    r = evh("comparison", "show", "--runs", "one_v1,two_v1")
     check(
         "comparison-show: with no --metric, a per-item metric is compared, not the run-level one",
         r.returncode == 0 and "share_longer" not in r.stdout.splitlines()[0] if r.stdout else False,
         out(r)[-500:],
     )
-    r = evh("stats-pair", "tickets_v1", "--a", "one_v1", "--b", "two_v1", "--metric", "overlap_f1")
+    r = evh("stats", "pair", "tickets_v1", "--a", "one_v1", "--b", "two_v1", "--metric", "overlap_f1")
     check("pair-test: a per-item metric of the same runs still tests", r.returncode == 0, out(r)[-300:])
 
     (proj / "adapter.py").write_text(
         ADAPTER.replace('"items_seen": len(items)', '"items_seen": len(items) + 100'), encoding="utf-8"
     )
-    r = evh("rescore", "--match", "one_v1", "--dataset-id", "tickets_v1")
+    r = evh("run", "rescore", "--match", "one_v1", "--dataset-id", "tickets_v1")
     rs = [rec for _k, lb, rec in _runview.scores_of(proj, name) if lb.startswith("rescored ")]
     rm = rs[-1] if rs else {}
     check(
@@ -191,7 +194,7 @@ try:
         (proj / "adapter.py").write_text(
             ADAPTER.split("def score_run")[0] + f"def score_run(items):\n    return {bad}\n", encoding="utf-8"
         )
-        r = evh("run", "--system", "one_v1", "--dataset", "tickets_v1")
+        r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1")
         check(
             f"run: score_run returning {bad} is refused ({said})",
             r.returncode != 0 and said in out(r),

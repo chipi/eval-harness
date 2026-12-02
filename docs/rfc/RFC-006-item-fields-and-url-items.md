@@ -24,7 +24,7 @@ Separately, an item may be fetched from a URL and frozen by its sha256 like any 
 
 `data/fields/<fieldset_id>.yaml` (`fieldset.schema.json`): a list of fields, each with `name`,
 `type`, `label`, `description`, and optionally `unit`, `required`, `public`, and `values` for a
-`choice`. Two more keys are read only by `dataset-create --fields-from-item` (0.8.2), for JSON items: `from`, a JSON
+`choice`. Two more keys are read only by `evh dataset create --fields-from-item` (0.8.2), for JSON items: `from`, a JSON
 pointer (RFC 6901) to the item's value (default the field's name at the top level), and `reduce: count`, the length of
 the list or object there (the field is an `integer`). Parsing (`_fields.parse`), by type:
 
@@ -41,7 +41,7 @@ the list or object there (the field is an `integer`). Parsing (`_fields.parse`),
 
 ### Attaching values
 
-- `dataset-create --fieldset ID --fields FILE` reads a CSV or JSONL, one row per `item_id`, and
+- `evh dataset create --fieldset ID --fields FILE` reads a CSV or JSONL, one row per `item_id`, and
   refuses an undeclared column, a value that does not parse, a value outside a choice, an unknown
   item, and an empty required field.
 - `--manifest FILE` creates items from rows of `item_id`, `source_url`, an optional

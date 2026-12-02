@@ -1,4 +1,4 @@
-"""`evh catalog-serve` in the tests: started on a free port, its output read as it comes.
+"""`evh catalog serve` in the tests: started on a free port, its output read as it comes.
 
 Left in the pipe after start-up, the access log (a line per API request) filled the pipe's buffer, the server blocked on
 its next line and answered nothing more: a test that made a screen's worth more requests timed out in the steps after
@@ -58,14 +58,14 @@ def startup(p: subprocess.Popen, lines: list[str]) -> list[str]:
 
 
 def start(cwd: Path, env: dict, *extra: str) -> tuple[subprocess.Popen, int, list[str]]:
-    """`evh catalog-serve` for the project at `cwd` on a free port, once it answers: (the process, the port, its
+    """`evh catalog serve` for the project at `cwd` on a free port, once it answers: (the process, the port, its
     output so far and as it comes). Raises with its output when it does not answer within 30 s.
 
     The server binds port 0 and the port is read from its first line. A port picked here and released before the server
     bound it could be taken by another test's server in between: this one then failed to bind, while the readiness
     probe connected to the other, and the test talked to a server of another project until it exited (2026-11-24)."""
     p = subprocess.Popen(
-        [sys.executable, str(CLI), "catalog-serve", "--port", "0", *extra],
+        [sys.executable, str(CLI), "catalog", "serve", "--port", "0", *extra],
         cwd=cwd,
         env=env,
         stdout=subprocess.PIPE,

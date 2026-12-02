@@ -204,7 +204,7 @@ def _hosted(text: str, params: dict[str, Any]) -> Result:
         tokens_out=c.tokens_out,
         cost_usd=c.cost_usd,
         extra={**({"reasoning_tokens": float(c.reasoning_tokens)} if c.reasoning_tokens is not None else {})},
-        # "length" means the output stopped at max_tokens; evh run warns about it. The bill,
+        # "length" means the output stopped at max_tokens; evh run create warns about it. The bill,
         # when the provider sent one, is kept where cost-report and rescore read it.
         meta={
             **({"finish_reason": c.finish_reason} if c.finish_reason else {}),

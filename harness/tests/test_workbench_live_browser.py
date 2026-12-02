@@ -165,7 +165,7 @@ def serve(*extra: str) -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port), *extra], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port), *extra], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     lines: list[str] = []
@@ -202,40 +202,40 @@ try:
         "system_id: one_v1\nparams:\n  provider: echo\n  sentences: 1\n", encoding="utf-8"
     )
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
-        ("run", "--system", "one_v1", "--dataset", "tk_v1"),
-        ("goal-create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
+        ("run", "create", "--system", "one_v1", "--dataset", "tk_v1"),
+        ("goal", "create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1", "--set", "datasets.0.role=pilot"),
-        ("dataset-create", "--dataset-id", "rv1", "--source-dir", "tickets"),
-        ("goal-create", "rail_a", "--set", "title=Rail without a dataset", "--set", "statement=s.", "--set", "decision=d.",
+        ("dataset", "create", "--dataset-id", "rv1", "--source-dir", "tickets"),
+        ("goal", "create", "rail_a", "--set", "title=Rail without a dataset", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets=[]"),
-        ("goal-create", "rail_b", "--set", "title=Rail with a dataset", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal", "create", "rail_b", "--set", "title=Rail with a dataset", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
-        ("goal-create", "rail_t", "--set", "title=Rail with a baseline only", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal", "create", "rail_t", "--set", "title=Rail with a baseline only", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
         # a system filed for another goal: measured only on that goal's dataset (scenario 080b N12)
-        ("dataset-create", "--dataset-id", "ev1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "ev1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "ev1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "ev1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
-        ("goal-create", "other_goal", "--set", "title=Another goal", "--set", "statement=s.", "--set", "decision=d.",
+        ("dataset", "create", "--dataset-id", "ev1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "ev1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "ev1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "ev1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
+        ("goal", "create", "other_goal", "--set", "title=Another goal", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=ev1", "--set", "datasets.0.role=validation"),
-        ("run", "--system", "elsewhere_v1", "--dataset", "ev1", "--goal", "other_goal"),
-        ("run", "--system", "elsewhere2_v1", "--dataset", "ev1", "--goal", "other_goal"),
-        ("catalog",),
+        ("run", "create", "--system", "elsewhere_v1", "--dataset", "ev1", "--goal", "other_goal"),
+        ("run", "create", "--system", "elsewhere2_v1", "--dataset", "ev1", "--goal", "other_goal"),
+        ("catalog", "build",),
     ):  # fmt: skip
         words = list(step)
-        if words[0] == "run" and str(words[2]).startswith("elsewhere"):
-            (proj / "data" / "systems" / f"{words[2]}.yaml").write_text(
-                f"system_id: {words[2]}\nparams:\n  provider: echo\n  sentences: {1 if words[2] == 'elsewhere_v1' else 2}\n",
+        if words[0] == "run" and str(words[3]).startswith("elsewhere"):
+            (proj / "data" / "systems" / f"{words[3]}.yaml").write_text(
+                f"system_id: {words[3]}\nparams:\n  provider: echo\n  sentences: {1 if words[3] == 'elsewhere_v1' else 2}\n",
                 encoding="utf-8",
             )
         r = r if r.returncode else evh(*step)
@@ -829,7 +829,7 @@ try:
                 art_link.count() >= 1
                 and art_link.first.get_attribute("rel") == "noopener"
                 and art_link.first.text_content() == "artifacts/h1/trial"
-                and "evh arm-smoke" in (page.locator("main").text_content() or ""),
+                and "evh arm smoke" in (page.locator("main").text_content() or ""),
                 ((page.locator("#sm-art_v1").text_content() or "")[:300], art_link.count()),
             )
 
@@ -887,8 +887,8 @@ try:
             )
             # a dataset of its own: the run's failed item must not meet the re-scores of the goal's dataset below
             made = [
-                evh("dataset-create", "--dataset-id", "tk_once_v1", "--source-dir", "tickets"),
-                evh("dataset-materialize", "--dataset-id", "tk_once_v1"),
+                evh("dataset", "create", "--dataset-id", "tk_once_v1", "--source-dir", "tickets"),
+                evh("dataset", "materialize", "--dataset-id", "tk_once_v1"),
             ]
             check(
                 "setup: a dataset for the call-once run",
@@ -926,9 +926,9 @@ try:
             )
             cmds_text = page.locator("main").text_content() or ""
             check(
-                "the screen prints the command it runs: evh run … --resume RUN --recall-failed, its dry run too",
+                "the screen prints the command it runs: evh run create … --resume RUN --recall-failed, its dry run too",
                 "--recall-failed --dry-run" in cmds_text
-                and "evh run --system once_v1 --dataset tk_once_v1 --resume" in cmds_text,
+                and "evh run create --system once_v1 --dataset tk_once_v1 --resume" in cmds_text,
                 cmds_text[-500:],
             )
             (proj / "once_calls.log.ok").write_text("the item is fine now\n", encoding="utf-8")
@@ -1113,7 +1113,7 @@ try:
             check(
                 "See the cost first, for an arm never smoked: the dry run says no arm-smoke is recorded, and the screen "
                 'links the Workbench\'s own smoke (Choose the systems, "Check it on three items") right there',
-                "arm-smoke" in smoke_text
+                "arm smoke" in smoke_text
                 and "names no model record" in smoke_text
                 and "not kept" in smoke_text
                 and "check it on three items first" not in smoke_text
@@ -1144,7 +1144,7 @@ try:
                 (rnd.get("arms"), page.locator("main").inner_text()[:600]),
             )
             # RFC-034: the round's arms against where it started (or its leader), and where every arm of the goal stands,
-            # drawn by the server (`evh chart`), each with its numbers and its command.
+            # drawn by the server (`evh view chart`), each with its numbers and its command.
             page.wait_for_selector("[data-chart='gain-cost'] svg", timeout=60000)
             page.wait_for_selector("[data-chart='intervals'] svg", timeout=60000)
             check(
@@ -1153,7 +1153,7 @@ try:
                 page.locator("[data-chart='gain-cost'] svg circle").count() >= 1
                 and page.locator("[data-chart='intervals'] svg circle").count() >= 2
                 and page.locator("[data-chart='items'] svg rect").count() >= 2
-                and "evh chart gain-cost --goal tickets_summary --round r1"
+                and "evh view chart gain-cost --goal tickets_summary --round r1"
                 in (page.locator("[data-chart='gain-cost']").text_content() or "")
                 and page.locator("[data-chart='intervals'] details.table").count() == 1,
                 [
@@ -1348,7 +1348,8 @@ try:
             )
             fake_run = sorted(x.name for x in (proj / "data" / "runs").glob("fake-1b_here_*"))[-1]
             r = evh(
-                "run-promote",
+                "run",
+                "promote",
                 "--run",
                 fake_run,
                 "--goal",
@@ -1446,7 +1447,7 @@ try:
             cmd_before = page.locator("main details.cmd pre").all_text_contents()
             check(
                 "Review the outputs shows its command before any sheet exists (UXS-005: every screen shows the command)",
-                page.locator("[data-pick]").count() == 0 and any("evh sheet-export" in c for c in cmd_before),
+                page.locator("[data-pick]").count() == 0 and any("evh sheet export" in c for c in cmd_before),
                 cmd_before,
             )
             page.select_option("#rv-ds", "tk_v1")
@@ -1567,7 +1568,8 @@ try:
             for i in range(1, 7):
                 (labels_dir / f"p{i}.txt").write_text("export", encoding="utf-8")
             lr = evh(
-                "label-import",
+                "label",
+                "import",
                 "--sheet",
                 "prod_labels",
                 "--dataset-id",
@@ -1598,7 +1600,7 @@ try:
             page.wait_for_selector(
                 "[data-keep-item]", state="detached", timeout=60000
             )  # the pick job ended: the rows go
-            picks = evh("picks", "--json")
+            picks = evh("dataset", "picks", "--json")
             check(
                 "Pick them: the checked rows are picked for tk_v1 with the reason",
                 picks.returncode == 0
@@ -1667,12 +1669,12 @@ try:
             page.wait_for_selector("h1:has-text('Prompts')", timeout=20000)
             page.click("a:has-text('tickets_summary/prompt')")
             page.wait_for_selector("#pd-go", timeout=20000)
-            pshown = evh("prompt-show", "--name", "tickets_summary/prompt", "--json")
+            pshown = evh("prompt", "show", "--name", "tickets_summary/prompt", "--json")
             vers = json.loads(pshown.stdout.splitlines()[-1])["result"]["versions"]
             text = page.locator("main").inner_text()
             check(
                 "a prompt's versions with their text, who made each, what it was made from and the runs that sent it, as "
-                "evh prompt-show says",
+                "evh prompt show says",
                 [v["id"] for v in vers][:2] == [pv1, pv2]
                 and "Summarise the ticket in one line a support engineer" in text
                 and len(vers[0]["runs"]) >= 1
@@ -1702,7 +1704,7 @@ try:
             page.click("#pn-go")
             page.wait_for_selector("summary:has-text('v3')", timeout=30000)
             vers = json.loads(
-                evh("prompt-show", "--name", "tickets_summary/prompt", "--json").stdout.splitlines()[-1]
+                evh("prompt", "show", "--name", "tickets_summary/prompt", "--json").stdout.splitlines()[-1]
             )["result"]["versions"]
             check(
                 "Record it (prompt-version): the third version, made from the latest, with its note",
@@ -1732,7 +1734,16 @@ try:
                     f.read_text(encoding="utf-8").split(".")[0] + ".\n", encoding="utf-8"
                 )
             r = evh(
-                "label-import", "--sheet", str(short), "--dataset-id", "tk_v1", "--set", "short", "--by", "t"
+                "label",
+                "import",
+                "--sheet",
+                str(short),
+                "--dataset-id",
+                "tk_v1",
+                "--set",
+                "short",
+                "--by",
+                "t",
             )
             check("setup: a second label set on tk_v1", r.returncode == 0, r.stderr[-300:])
             page.goto(f"http://127.0.0.1:{port}/workbench/#reference/tk_v1")
@@ -1843,7 +1854,8 @@ try:
                 encoding="utf-8",
             )
             made = evh(
-                "dataset-create",
+                "dataset",
+                "create",
                 "--dataset-id",
                 "rated_v1",
                 "--source",
@@ -1851,8 +1863,8 @@ try:
                 "--query",
                 '{"answer": "answer"}',
             )
-            made = made if made.returncode else evh("dataset-materialize", "--dataset-id", "rated_v1")
-            made = made if made.returncode else evh("reference-promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "tester")  # fmt: skip
+            made = made if made.returncode else evh("dataset", "materialize", "--dataset-id", "rated_v1")
+            made = made if made.returncode else evh("reference", "promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "tester")  # fmt: skip
             check(
                 "setup: a rated dataset for the judge screen", made.returncode == 0, made.stdout + made.stderr
             )
@@ -1863,9 +1875,9 @@ try:
                 .replace("for d in ('accuracy', 'usefulness')", "for d in ('accuracy',)"),
                 encoding="utf-8",
             )
-            sub = evh("dataset-create", "--dataset-id", "rated_sub_v1", "--source", "rated_sub_source.py:Source", "--query", '{"answer": "answer"}')  # fmt: skip
-            sub = sub if sub.returncode else evh("dataset-materialize", "--dataset-id", "rated_sub_v1")
-            sub = sub if sub.returncode else evh("reference-promote", "--dataset-id", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated accuracy", "--by", "tester")  # fmt: skip
+            sub = evh("dataset", "create", "--dataset-id", "rated_sub_v1", "--source", "rated_sub_source.py:Source", "--query", '{"answer": "answer"}')  # fmt: skip
+            sub = sub if sub.returncode else evh("dataset", "materialize", "--dataset-id", "rated_sub_v1")
+            sub = sub if sub.returncode else evh("reference", "promote", "--dataset-id", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated accuracy", "--by", "tester")  # fmt: skip
             check("setup: a dataset rated on one dimension", sub.returncode == 0, sub.stdout + sub.stderr)
             page.goto(f"http://127.0.0.1:{port}/workbench/#eval/tickets_summary/r2")
             page.click("text=A judge for this goal")
@@ -2046,7 +2058,7 @@ try:
                 "the judge screen points an installed user at what installs: no repo tool (tools/validate_judge_*.py) is named, "
                 "the validation runs are listed and the commands that make them are printed",
                 "tools/validate_judge" not in judge_text
-                and "evh judge-validate --scorer tickets-judge-v1" in cmd_text
+                and "evh scorer validate --scorer tickets-judge-v1" in cmd_text
                 and "Its judges on rated datasets" in judge_text
                 and "usefulness: not validated on rated_sub_v1" in judge_text
                 and "tickets-judge-v1__judge_a__validation" in judge_text,
@@ -2065,7 +2077,7 @@ try:
                 why_rows.count() == 10
                 and "with a reason" in why_text
                 and "by the fake judge" in why_text
-                and "evh judge-verdicts tickets-judge-v1" in (page.locator("#why").text_content() or "")
+                and "evh scorer verdicts tickets-judge-v1" in (page.locator("#why").text_content() or "")
                 and "each judge says why" in page.locator("main").inner_text(),
                 why_text[:700],
             )
@@ -2197,7 +2209,7 @@ try:
                 (n_held, still, page.locator("main").inner_text()[:300]),
             )
             # W8 (UXS-005): the settings, one row each: where the data is kept (the move refused until config.yaml names
-            # the store), this release's formats, the project checked (validate, its failures as `evh validate` says),
+            # the store), this release's formats, the project checked (validate, its failures as `evh check` says),
             # a policy file checked and saved (data-put), publishing refused offline
             page.goto(f"http://127.0.0.1:{port}/workbench/#home")
             page.click("text=Settings")
@@ -2232,11 +2244,11 @@ try:
             )
             page.click("#vd-go")
             page.wait_for_selector("#vd-out details", timeout=120000)
-            cli = evh("validate").stdout
+            cli = evh("check").stdout
             fails = [x.strip() for x in cli.splitlines() if x.strip().startswith("FAIL")]
             listed = page.locator("#vd-out li").all_inner_texts()
             check(
-                "Check the project: validate read through the API, its failures listed as evh validate prints them",
+                "Check the project: validate read through the API, its failures listed as evh check prints them",
                 [x.strip() for x in listed] == fails
                 and (
                     f"{len(fails)} check(s) failed" in page.locator("#vd-out").inner_text()
@@ -2330,10 +2342,10 @@ try:
             page.wait_for_function(
                 "() => /\\d+–\\d+ of \\d+/.test(document.querySelector('main').textContent)", timeout=20000
             )
-            every = evh("job-list", "--json")
+            every = evh("job", "list", "--json")
             total = len(json.loads(every.stdout.splitlines()[-1])["result"]["values"]["jobs"])
             check(
-                "the jobs: the newest page of them (GET /jobs), counted as evh jobs-status counts them",
+                "the jobs: the newest page of them (GET /jobs), counted as evh job list counts them",
                 f"of {total}" in page.locator("main").inner_text()
                 and page.locator("main tbody tr").count() == min(total, 50),
                 (page.locator("main").inner_text()[-300:], total),
@@ -2366,10 +2378,10 @@ try:
                 "(u) => fetch(u, {credentials: 'same-origin'}).then((r) => r.status)",
                 f"/api/v1/jobs/{jid}/files/{names[0]}" if names else "/none",
             )
-            said = evh("job-list", jid).stdout
+            said = evh("job", "list", jid).stdout
             check(
                 "one job: its record, its result and its log, its files (a link each, which answers), the blind sheet's key "
-                "not among them (GET /jobs/{id}, its files, its log); evh jobs-status names the same files",
+                "not among them (GET /jobs/{id}, its files, its log); evh job list names the same files",
                 names == ["review.csv"]
                 and any(n.endswith(".key.json") for n in on_disk)
                 and got == 200
@@ -2526,12 +2538,15 @@ try:
             # before it (the 0.8.0 newcomer run saw it on r1's and r2's tabs, with r3 the last).
             open_now = [
                 x["round_id"]
-                for x in json.loads(evh("round-list", "tickets_summary", "--json").stdout)["result"]["rounds"]
+                for x in json.loads(evh("round", "list", "tickets_summary", "--json").stdout)["result"][
+                    "rounds"
+                ]
                 if x["status"] == "open"
             ]
             for rid in open_now:
                 evh(
-                    "round-close",
+                    "round",
+                    "close",
                     "--goal",
                     "tickets_summary",
                     "--round",
@@ -2541,7 +2556,9 @@ try:
                 )
             rounds = [
                 x["round_id"]
-                for x in json.loads(evh("round-list", "tickets_summary", "--json").stdout)["result"]["rounds"]
+                for x in json.loads(evh("round", "list", "tickets_summary", "--json").stdout)["result"][
+                    "rounds"
+                ]
             ]
             forms = {}
             for rid in (rounds[0], rounds[-1]):
@@ -2659,7 +2676,7 @@ try:
                 and "rv1" in page.locator("#rail .railds").inner_text(),
                 lacks(r_b),
             )
-            evh("dataset-materialize", "--dataset-id", "rv1")
+            evh("dataset", "materialize", "--dataset-id", "rv1")
             r_c = rail_of(page, "prepare/rv1")
             check(
                 "fetched, with no reference set, Prepare is not done (and, on its own screen, the rail is found by the dataset)",
@@ -2675,10 +2692,20 @@ try:
                 lacks(r_c),
             )
             evh(
-                "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "rv1", "--set", "g", "--by", "t"
+                "label",
+                "import",
+                "--sheet",
+                str(KIT / "gold"),
+                "--dataset-id",
+                "rv1",
+                "--set",
+                "g",
+                "--by",
+                "t",
             )
             evh(
-                "reference-promote",
+                "reference",
+                "promote",
                 "--dataset-id",
                 "rv1",
                 "--labels",
@@ -2690,7 +2717,7 @@ try:
                 "--by",
                 "t",
             )
-            evh("run", "--system", "one_v1", "--dataset", "rv1")
+            evh("run", "create", "--system", "one_v1", "--dataset", "rv1")
             r_d = rail_of(page, "goal/rail_b")
             check(
                 "prepared (fetched, a reference set; no profile), with one system's run: Prepare done, Choose the systems open and not done",
@@ -2705,7 +2732,7 @@ try:
                 lacks(r_d) == {"systems": "1 of 2 systems with runs", "eval": "no round closed"},
                 lacks(r_d),
             )
-            evh("run", "--system", "two_v1", "--dataset", "rv1")
+            evh("run", "create", "--system", "two_v1", "--dataset", "rv1")
             r_e = rail_of(page, "goal/rail_b")
             check(
                 "two systems with runs on the dataset: Choose the systems done, Its rounds not yet",
@@ -2713,7 +2740,8 @@ try:
                 r_e,
             )
             evh(
-                "round-open",
+                "round",
+                "open",
                 "--goal",
                 "rail_b",
                 "--dataset",
@@ -2723,7 +2751,7 @@ try:
                 "--keep",
                 "one_v1,two_v1",
             )
-            rr = evh("round-list", "rail_b", "--json")
+            rr = evh("round", "list", "rail_b", "--json")
             rid = json.loads(rr.stdout)["result"]["rounds"][0]["round_id"]
             r_e2 = rail_of(page, "goal/rail_b")
             check("an open round does not finish the eval step", states(r_e2)["eval"] == "", r_e2)
@@ -2731,7 +2759,8 @@ try:
                 x.name for x in (proj / "data" / "runs").iterdir() if x.name.startswith("one_v1")
             )[-1]
             closed = evh(
-                "round-close",
+                "round",
+                "close",
                 "--goal",
                 "rail_b",
                 "--round",
@@ -2750,8 +2779,8 @@ try:
             check("a closed round: no step says it lacks anything", lacks(r_f) == {}, lacks(r_f))
 
             # a goal with two deciding datasets: the rail follows the dataset the screen is on, and names it
-            evh("dataset-create", "--dataset-id", "rv2", "--source-dir", "tickets")
-            evh("goal-create", "rail_c", "--set", "title=Rail with two datasets", "--set", "statement=s.", "--set", "decision=d.",
+            evh("dataset", "create", "--dataset-id", "rv2", "--source-dir", "tickets")
+            evh("goal", "create", "rail_c", "--set", "title=Rail with two datasets", "--set", "statement=s.", "--set", "decision=d.",
                 "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
                 "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation",
                 "--set", "datasets.1.dataset_id=rv2", "--set", "datasets.1.role=validation")  # fmt: skip
@@ -2775,10 +2804,10 @@ try:
             )
 
             promoted = evh(
-                "run-promote", "--run", leader, "--goal", "rail_b", "--reason", "for the trend test"
+                "run", "promote", "--run", leader, "--goal", "rail_b", "--reason", "for the trend test"
             )
             promoted_t = evh(
-                "run-promote", "--run", leader, "--goal", "rail_t", "--reason", "for the trend test"
+                "run", "promote", "--run", leader, "--goal", "rail_t", "--reason", "for the trend test"
             )
             check(
                 "setup: one baseline version on a goal with no round, the trend's one point",
@@ -2817,7 +2846,7 @@ try:
             check(
                 "the goal screen of a goal with a round shows 'the command this runs' once, the progression's in it, no trend",
                 cmds == 1
-                and "evh chart progression --goal rail_b"
+                and "evh view chart progression --goal rail_b"
                 in (page.locator("main details.cmd pre").text_content() or "")
                 and page.locator("[data-chart=trend]").count() == 0,
                 (cmds, page.locator("main details.cmd pre").text_content()),
@@ -2840,7 +2869,8 @@ try:
             )
             # a goal whose one round has two scored arms: one drawing, one series (legend entry) and one point per system
             evh(
-                "round-open",
+                "round",
+                "open",
                 "--goal",
                 "other_goal",
                 "--dataset",
@@ -2850,7 +2880,7 @@ try:
                 "--keep",
                 "elsewhere_v1,elsewhere2_v1",
             )
-            evh("round-close", "--goal", "other_goal", "--round", "r1", "--conclusion", "both measured")
+            evh("round", "close", "--goal", "other_goal", "--round", "r1", "--conclusion", "both measured")
             page.goto(f"{base_url}#goal/other_goal")
             page.reload()
             try:
@@ -2887,7 +2917,7 @@ try:
             check(
                 "a goal with no round: the trend, its command once",
                 page.locator("main details.cmd").count() == 1
-                and "evh chart trend --goal rail_t"
+                and "evh view chart trend --goal rail_t"
                 in (page.locator("main details.cmd pre").text_content() or "")
                 and page.locator("[data-chart=progression]").count() == 0,
                 page.locator("main details.cmd pre").text_content(),
@@ -2985,7 +3015,7 @@ try:
                 "the page's own call with the old token answers 401 in words: the server was restarted, open the link it printed",
                 direct[0] == 401
                 and "was restarted" in direct[1]
-                and "evh catalog-serve printed" in direct[1],
+                and "evh catalog serve printed" in direct[1],
                 direct,
             )
             # The same on a screen of the page left open: a screen change reads afresh (workbench.js empties the page's
@@ -3018,7 +3048,7 @@ try:
             said = page.evaluate("() => document.getElementById('wb-restarted')?.textContent || ''")
             check(
                 "a page left open: a screen's reads that answer 401 put up a notice that the server was restarted and to open the link it printed",
-                "was restarted" in said and "evh catalog-serve printed" in said,
+                "was restarted" in said and "evh catalog serve printed" in said,
                 (
                     said[:300],
                     page.locator("main").inner_text()[:200],
@@ -3045,7 +3075,7 @@ try:
             signin = page.locator("main").inner_text()
             check(
                 "a reload with the old token shows the Sign-in screen, which says to open the link the server printed",
-                "catalog-serve" in signin and "printed" in signin,
+                "catalog serve" in signin and "printed" in signin,
                 signin[:300],
             )
             page.context.add_cookies(

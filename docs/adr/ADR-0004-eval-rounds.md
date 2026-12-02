@@ -20,14 +20,14 @@ read-only, decisions as commands run locally.
 
 - **Rounds are optional**: a project that never opens one sees no change.
 - **A round is a file** per goal, `data/rounds/<goal_id>/<round_id>.yaml`; a run joins a round with
-  `evh run --goal G --round R`; its record names the round, and the round file stores its arms.
-- **Decisions are commands**: `evh round-open`, `round-retire`, `round-close` (which can promote);
-  `round-retire --label L` retires one reading of a system (a re-timing on another machine, say) and
-  leaves the other readings in play; `evh round-evidence` shows the evidence and suggests the next
-  decision, each as the command that makes it (`evh round-list` lists the rounds). The pages never write.
+  `evh run create --goal G --round R`; its record names the round, and the round file stores its arms.
+- **Decisions are commands**: `evh round open`, `round-retire`, `round-close` (which can promote);
+  `evh round retire --label L` retires one reading of a system (a re-timing on another machine, say) and
+  leaves the other readings in play; `evh round evidence` shows the evidence and suggests the next
+  decision, each as the command that makes it (`evh round list` lists the rounds). The pages never write.
 - **The goal page leads with the answer**, then the rounds, then the arms grouped by what they
   are scored against.
-- Decided with it and built: **dataset lineage** (`dataset-create --from`) and the inspector's
+- Decided with it and built: **dataset lineage** (`evh dataset create --from`) and the inspector's
   **conditions check**.
 
 ## Amended by ADR-0029 / PRD-017

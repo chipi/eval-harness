@@ -97,7 +97,7 @@ try:
         )
         rid = f"{system}_20261201T10{n:02d}00Z"
         b.must(
-            "run-import", "--dataset-id", DS, "--system-id", system, "--scores", path, "--primary-metric", "reached",
+            "run", "import", "--dataset-id", DS, "--system-id", system, "--scores", path, "--primary-metric", "reached",
             "--scorer-id", "fixture", "--run-id", rid, "--build-ref", "fixture build", "--source", f"scores/{system}",
         )  # fmt: skip
         RUN[system] = rid
@@ -105,20 +105,20 @@ try:
     b.put("goals/g_lead.yaml", goal("g_lead", "  controls: [zero_v1]\n"))
     for g in ("g_base", "g_lead"):
         b.must(
-            "run-promote", "--run", RUN["base_v1"], "--goal", g, "--reason",
+            "run", "promote", "--run", RUN["base_v1"], "--goal", g, "--reason",
             "The policy in use is the baseline of this fixture.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
 
     @part
     def validate_reads_the_keys():
-        ok = evh("validate")
+        ok = evh("check")
         check(
             "validate: compare_to and controls are goal keys",
             ok.returncode == 0,
             (ok.stdout + ok.stderr)[-500:],
         )
         b.put("goals/g_bad.yaml", goal("g_bad", "  compare_to: parent\n"))
-        bad = evh("validate")
+        bad = evh("check")
         b.put("goals/g_bad.yaml", goal("g_bad", ""))
         (proj / "data" / "goals" / "g_bad.yaml").unlink(missing_ok=True)
         said = bad.stdout + bad.stderr
@@ -130,7 +130,7 @@ try:
 
     @part
     def goal_leaderboard_baseline():
-        r = result(evh("goal-leaderboard", "g_base", "--json"))
+        r = result(evh("goal", "leaderboard", "g_base", "--json"))
         grp = r["datasets"][0]["groups"][0]
         rows = grp["arms"]
         vs = {
@@ -159,7 +159,7 @@ try:
             arm_of(rows, "zero_v1").get("control") is True and not arm_of(rows, "same_v1").get("control"),
             [(a["arm"], a.get("control")) for a in rows],
         )
-        text = evh("goal-leaderboard", "g_base").stdout
+        text = evh("goal", "leaderboard", "g_base").stdout
         check(
             "goal-leaderboard (text): the column says what it is against, the baseline",
             "vs baseline (paired test)" in text and "vs leader (paired test)" in text and "[control]" in text,
@@ -168,21 +168,21 @@ try:
 
     @part
     def goal_leaderboard_default():
-        r = result(evh("goal-leaderboard", "g_lead", "--json"))
+        r = result(evh("goal", "leaderboard", "g_lead", "--json"))
         grp = r["datasets"][0]["groups"][0]
         check(
             "goal-leaderboard, the default: against the leader, as before; no baseline column",
             grp.get("compared_to") == "leader" and not any(a.get("vs_baseline") for a in grp["arms"]),
             {"compared_to": grp.get("compared_to")},
         )
-        text = evh("goal-leaderboard", "g_lead").stdout
+        text = evh("goal", "leaderboard", "g_lead").stdout
         check(
             "goal-leaderboard (text), the default: no baseline column", "vs baseline" not in text, text[:1200]
         )
 
     @part
     def intervals_chart():
-        c = result(evh("chart", "intervals", "--goal", "g_base", "--json"))
+        c = result(evh("view", "chart", "intervals", "--goal", "g_base", "--json"))
         rows = {r["arm"]: r for r in (c.get("rows") or [])}
         base = next((r for k, r in rows.items() if k.startswith("base_v1")), {})
         check(
@@ -192,7 +192,7 @@ try:
             and base.get("verdict") == "the baseline",
             {"compared_to": c.get("compared_to"), "rows": list(rows.values())[:4]},
         )
-        d = result(evh("chart", "intervals", "--goal", "g_lead", "--json"))
+        d = result(evh("view", "chart", "intervals", "--goal", "g_lead", "--json"))
         check(
             "chart intervals, the default: against the leader",
             d.get("compared_to") == "leader",
@@ -202,7 +202,7 @@ try:
     @part
     def catalog_goal_page():
         out = proj / "catalog"
-        built = evh("catalog", "--out", out)
+        built = evh("catalog", "build", "--out", out)
         check("setup: the catalog builds", built.returncode == 0, (built.stdout + built.stderr)[-400:])
         base = (out / "g" / "g_base.html").read_text(encoding="utf-8")
         lead = (out / "g" / "g_lead.html").read_text(encoding="utf-8")
@@ -221,10 +221,10 @@ try:
     def rounds():
         for g in ("g_base", "g_lead"):
             b.must(
-                "round-open", "--goal", g, "--dataset", DS, "--hypothesis", "a fixture's round",
+                "round", "open", "--goal", g, "--dataset", DS, "--hypothesis", "a fixture's round",
                 "--keep", "base_v1,better_v1,same_v1,zero_v1",
             )  # fmt: skip
-        ev = result(evh("round-evidence", "g_base", "r1", "--json"))
+        ev = result(evh("round", "evidence", "g_base", "r1", "--json"))
         retire = [s["what"] for s in ev["suggest"] if s["what"].startswith("retire")]
         verdict = {r["arm"].rsplit("/", 1)[-1]: r["verdict"] for r in ev["rows"]}
         check(
@@ -239,13 +239,13 @@ try:
             retire == [],
             retire,
         )
-        text = evh("round-evidence", "g_base", "r1").stdout
+        text = evh("round", "evidence", "g_base", "r1").stdout
         check(
             "round-evidence (text): says what the rows are against",
             "against the baseline base_v1" in text,
             text[:800],
         )
-        lv = result(evh("round-evidence", "g_lead", "r1", "--json"))
+        lv = result(evh("round", "evidence", "g_lead", "r1", "--json"))
         retire = [s["what"] for s in lv["suggest"] if s["what"].startswith("retire")]
         check(
             "round-evidence, the default: against the leader; the arm worse than it is suggested for retirement, the control is not",
@@ -254,7 +254,9 @@ try:
             and not any("zero_v1" in x for x in retire),
             retire,
         )
-        bad = evh("round-open", "--goal", "g_base", "--dataset", DS, "--from", "r1", "--compare-to", "leader")
+        bad = evh(
+            "round", "open", "--goal", "g_base", "--dataset", DS, "--from", "r1", "--compare-to", "leader"
+        )
         check(
             "a round follows the goal: round-open has no option to compare otherwise",
             bad.returncode != 0 and "--compare-to" in (bad.stdout + bad.stderr),

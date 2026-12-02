@@ -6,7 +6,7 @@
 In a throwaway git project built from the tutorial ($0, offline, the echo provider): a hypothesis committed before
 the run is recorded as named in advance (yes, with the commit); one added to the config after the run reads no; one
 made outside git or on a dirty tree is not determinable; a hypothesis never changes the fingerprint's hash; validate
-V20 and `evh run` refuse a malformed one in words; `evh pair-test` and `evh goal-leaderboard` report it; and pair-test
+V20 and `evh run create` refuse a malformed one in words; `evh stats pair` and `evh goal leaderboard` report it; and pair-test
 --round corrects for the selection when it chose A, and refuses --family below 1.
 """
 
@@ -86,13 +86,14 @@ try:
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     shutil.copy(KIT / "goals" / "tickets_summary.yaml", data / "goals")
     (proj / ".gitignore").write_text(".cache/\n.build/\n__pycache__/\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(KIT / "gold"),
             "--dataset-id",
@@ -107,7 +108,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
             "--reason", "The kit's summaries decide.", "--by", "owner",
         )
     )  # fmt: skip
@@ -115,6 +116,7 @@ try:
     write_system("tickets_lead1_v1", 1)
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_lead1_v1",
         "--dataset",
@@ -135,6 +137,7 @@ try:
     )
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_guard_v1",
         "--dataset",
@@ -143,7 +146,7 @@ try:
         "tickets_summary",
         extra_env={"EVAL_BUILD_REF": "no-git-test"},
     )
-    v = evh("validate")
+    v = evh("check")
     check(
         "run: expect_identical_to is recorded on the run; validate V5 reads the pair as a guard that holds",
         r.returncode == 0
@@ -163,6 +166,7 @@ try:
     )
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_oldguard_v1",
         "--dataset",
@@ -171,7 +175,7 @@ try:
         "tickets_summary",
         extra_env={"EVAL_BUILD_REF": "no-git-test"},
     )
-    v = evh("validate")
+    v = evh("check")
     check(
         "setup: an undeclared pair with other params and the same outputs is V5's copied result",
         r.returncode == 0 and "FAIL V5" in v.stdout and "tickets_oldguard_v1" in v.stdout,
@@ -182,7 +186,7 @@ try:
         + "expect_identical_to: tickets_lead1_v1\n",
         encoding="utf-8",
     )
-    v = evh("validate")
+    v = evh("check")
     check(
         "validate: a config's expect_identical_to declares the guard for its runs made before it (frozen, unchanged)",
         "FAIL V5" not in v.stdout
@@ -195,7 +199,7 @@ try:
     own = proj / "projects" / "dedup" / "systems"
     own.mkdir(parents=True)
     (cfgs / "tickets_oldguard_v1.yaml").rename(own / "tickets_oldguard_v1.yaml")
-    v = evh("validate")
+    v = evh("check")
     check(
         "setup: a declaration in a folder the project has not named is not seen",
         "FAIL V5" in v.stdout,
@@ -204,7 +208,7 @@ try:
     proj_cfg = data / "validate.json"
     before = proj_cfg.read_text(encoding="utf-8") if proj_cfg.exists() else None
     proj_cfg.write_text(json.dumps({"systems": ["projects/dedup/systems/*.yaml"]}), encoding="utf-8")
-    v = evh("validate")
+    v = evh("check")
     check(
         "validate: validate.json's systems: names where the project keeps its systems; their declarations count",
         "FAIL V5" not in v.stdout and "1 regression guard(s) reproduce what they must" in v.stdout,
@@ -227,7 +231,7 @@ try:
     (data / "goals" / "tickets_safety.yaml").write_text(goal_pre, encoding="utf-8")
     write_system("tickets_pre_v1", 2, {**HYP, "measure": "collisions"})
     write_system("tickets_typo_v1", 2, {**HYP, "measure": "bumps"})
-    v = evh("validate")
+    v = evh("check")
     v20 = [ln.strip() for ln in v.stdout.splitlines() if "hypothesis." in ln]
     check(
         "validate V20: a never-run system's hypothesis on a measure a goal names (not the adapter) passes",
@@ -247,6 +251,7 @@ try:
     write_system("tickets_nogit_v1", 2, HYP)
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_nogit_v1",
         "--dataset",
@@ -274,7 +279,16 @@ try:
     write_system("tickets_lead2_v1", 2, HYP)
     commit("setup, lead2 with its hypothesis")
     sha = git("log", "-1", "--format=%H", "--", "data/systems/tickets_lead2_v1.yaml")
-    r = evh("run", "--system", "tickets_lead2_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "tickets_lead2_v1",
+        "--dataset",
+        "tickets_v1",
+        "--goal",
+        "tickets_summary",
+    )
     m = metrics_of("tickets_lead2_v1")
     adv = m.get("hypothesis_in_advance") or {}
     check(
@@ -318,7 +332,7 @@ try:
         (plain["hash"][:12], with_h["hash"][:12], other["hash"][:12]),
     )
 
-    r = evh("stats-pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
+    r = evh("stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
     check(
         "pair-test: A's hypothesis against B on the tested metric, named in advance (yes, the commit), agreement",
         r.returncode == 0
@@ -328,7 +342,8 @@ try:
         out(r)[-600:],
     )  # fmt: skip
     js = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -345,21 +360,21 @@ try:
         and hv.get("agrees") in ("yes", "no", "not shown"),
         hv,
     )  # fmt: skip
-    r = evh("stats-pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1")
+    r = evh("stats", "pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1")
     check(
         "pair-test: a pair no run has a hypothesis for prints what it always did",
         "named in advance" not in r.stdout and "uncorrected: valid only if this pair was named" in r.stdout,
         out(r)[-400:],
     )
 
-    r = evh("goal-leaderboard", "tickets_summary")
+    r = evh("goal", "leaderboard", "tickets_summary")
     check(
         "goals --goal: the hypothesis beside the arm that has one",
         "hypothesis" in r.stdout
         and "better than tickets_lead1_v1 on overlap_f1; named in advance: yes" in r.stdout,
         out(r)[-800:],
     )
-    gj = evh("goal-leaderboard", "tickets_summary", "--json")
+    gj = evh("goal", "leaderboard", "tickets_summary", "--json")
     arms = (
         [a for d in json.loads(gj.stdout)["result"]["datasets"] for g in d["groups"] for a in g["arms"]]
         if gj.returncode == 0
@@ -374,14 +389,16 @@ try:
     # ── added to the config after the run: no ──────────────────────────────────────────────────────────
     write_system("tickets_late_v1", 2)
     commit("late arm, no hypothesis yet")
-    evh("run", "--system", "tickets_late_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    evh(
+        "run", "create", "--system", "tickets_late_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+    )
     check(
         "the run of an arm without a hypothesis records none",
         "hypothesis" not in metrics_of("tickets_late_v1"),
     )
     write_system("tickets_late_v1", 2, HYP)
     commit("late arm: hypothesis written after the results")
-    r = evh("stats-pair", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
+    r = evh("stats", "pair", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
     check(
         "pair-test: a hypothesis added to the config after the run reads 'no'",
         r.returncode == 0 and "named in advance   no (" in r.stdout and "added after" in r.stdout
@@ -390,15 +407,17 @@ try:
     )  # fmt: skip
     # Final review 2026-11-04 (medium): the arm run again AFTER the hypothesis was committed read "yes ... valid
     # because the hypothesis was committed before the run", while the test averaged in the run made before it.
-    evh("run", "--system", "tickets_late_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
-    r = evh("stats-pair", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
+    evh(
+        "run", "create", "--system", "tickets_late_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+    )
+    r = evh("stats", "pair", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
     check(
         "pair-test: an arm with a run from before its hypothesis is not named in advance, though a later run is",
         r.returncode == 0 and "named in advance   no (" in r.stdout and "predate the hypothesis" in r.stdout
         and "uncorrected: valid because" not in r.stdout,
         out(r)[-2500:],
     )  # fmt: skip
-    r = evh("goal-leaderboard", "tickets_summary", "--json")
+    r = evh("goal", "leaderboard", "tickets_summary", "--json")
     late = [
         a
         for d in (json.loads(r.stdout)["result"]["datasets"] if r.returncode == 0 else [])
@@ -453,7 +472,16 @@ try:
     goal_file.write_text(
         goal_file.read_text(encoding="utf-8") + "# edited, not committed\n", encoding="utf-8"
     )
-    r = evh("run", "--system", "tickets_dirty_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "tickets_dirty_v1",
+        "--dataset",
+        "tickets_v1",
+        "--goal",
+        "tickets_summary",
+    )
     adv = metrics_of("tickets_dirty_v1").get("hypothesis_in_advance") or {}
     check(
         "run: on a dirty tree whether it was named in advance is not determinable",
@@ -462,8 +490,8 @@ try:
     )
     git("checkout", "--", str(goal_file.relative_to(proj)))
 
-    # ── validate V20 and evh run refuse a malformed one ────────────────────────────────────────────────
-    r = evh("validate")
+    # ── validate V20 and evh run create refuse a malformed one ────────────────────────────────────────────────
+    r = evh("check")
     line = next((ln for ln in r.stdout.splitlines() if "V20" in ln), "")
     check(
         "validate V20: passes with sound hypotheses",
@@ -488,17 +516,26 @@ try:
     }
     for what, (h, words) in bad_cases.items():
         write_system("tickets_bad_v1", 2, h)
-        v = evh("validate")
+        v = evh("check")
         line = next((ln for ln in v.stdout.splitlines() if "V20" in ln), "")
         run_dirs = len(list((data / "runs").glob("tickets_bad_v1_*")))
-        rr = evh("run", "--system", "tickets_bad_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+        rr = evh(
+            "run",
+            "create",
+            "--system",
+            "tickets_bad_v1",
+            "--dataset",
+            "tickets_v1",
+            "--goal",
+            "tickets_summary",
+        )
         check(
             f"validate V20 refuses a hypothesis with a bad {what}, in words",
             v.returncode != 0 and "FAIL" in line and words in v.stdout,
             (line, v.stdout[-500:]),
         )
         check(
-            f"evh run refuses it too, before a call is made ({what})",
+            f"evh run create refuses it too, before a call is made ({what})",
             rr.returncode != 0
             and words in out(rr)
             and len(list((data / "runs").glob("tickets_bad_v1_*"))) == run_dirs == 0,
@@ -508,7 +545,7 @@ try:
 
     # ── RFC-042 D: `against` left out is the system's parent ───────────────────────────────────────────
     write_system("tickets_kid_v1", 2, {k: v for k, v in HYP.items() if k != "against"})
-    v = evh("validate")
+    v = evh("check")
     line = next((ln for ln in v.stdout.splitlines() if "V20" in ln), "")
     check(
         "validate V20: no `against` and no parent is refused, and says a parent would do",
@@ -522,7 +559,7 @@ try:
         + "parent:\n  system: tickets_lead1_v1\n  change: two sentences instead of one\n",
         encoding="utf-8",
     )
-    v = evh("validate")
+    v = evh("check")
     line = next((ln for ln in v.stdout.splitlines() if "V20" in ln), "")
     check(
         "validate V20: the same hypothesis passes once the system has a parent",
@@ -531,7 +568,9 @@ try:
     )
     commit("kid with its parent and a hypothesis that leaves out against")
     sha = git("log", "-1", "--format=%H", "--", "data/systems/tickets_kid_v1.yaml")
-    r = evh("run", "--system", "tickets_kid_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    r = evh(
+        "run", "create", "--system", "tickets_kid_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+    )
     m = metrics_of("tickets_kid_v1")
     adv = m.get("hypothesis_in_advance") or {}
     check(
@@ -546,12 +585,13 @@ try:
 
     # ── pair-test --round: the selection is corrected for; --family below 1 is refused ──────────────────
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "sentences",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "sentences",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1,tickets_late_v1",
     )  # fmt: skip
     check("setup: a round with three arms in play", r.returncode == 0, out(r)[-300:])
     base = [
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -587,7 +627,8 @@ try:
     check("pair-test --round --family 5: the caller's family stands", explicit["family"] == 5, explicit)
     for bad in ("0", "-2"):
         r = evh(
-            "stats-pair",
+            "stats",
+            "pair",
             "tickets_v1",
             "--a",
             "tickets_lead2_v1",

@@ -4,7 +4,7 @@
     python tests/test_view_bench.py
 
 On a throwaway project `evh init` makes: the benchmark copies its data/ into a scratch directory twice (a files copy and
-a SQLite copy made by `evh data-migrate`, whose data/ then holds the database and no files), runs each named view in a
+a SQLite copy made by `evh data move`, whose data/ then holds the database and no files), runs each named view in a
 process of its own through the real `evh` entry point, twice per view (round 2 after round 1), and prints a table per
 store; `--json` gives the rows. Each row says what a cold and a warm call cost and whether the two answers are byte
 for byte the same. The copies are kept while the source's data/ is what they were made from, made again when it
@@ -55,13 +55,13 @@ check(
     "setup: a project", init.returncode == 0 and (proj / "data").is_dir(), (init.stdout + init.stderr)[-300:]
 )
 
-r = run("--views", "goal-list;dataset-list", "--rounds", "2", "--json")
+r = run("--views", "goal list;dataset list", "--rounds", "2", "--json")
 rows = json.loads(r.stdout) if r.returncode == 0 else []
 check("the benchmark runs and exits 0", r.returncode == 0 and bool(rows), (r.stdout + r.stderr)[-400:])
 check(
     "one row per store, view and round: 2 stores x 2 views x 2 rounds",
     sorted((x["store"], x["view"], x["round"]) for x in rows)
-    == sorted((s, v, n) for s in ("files", "sqlite") for v in ("goal-list", "dataset-list") for n in (1, 2)),
+    == sorted((s, v, n) for s in ("files", "sqlite") for v in ("goal list", "dataset list") for n in (1, 2)),
     [(x["store"], x["view"], x["round"]) for x in rows],
 )
 check(
@@ -105,21 +105,21 @@ check(
 marker = scratch / "sqlite.stamp"
 was = (marker.stat().st_mtime_ns, (scratch / "sqlite" / "data" / "project.sqlite").stat().st_ino)
 time.sleep(0.05)
-r = run("--views", "goal-list", "--rounds", "1", "--stores", "sqlite", "--json")
+r = run("--views", "goal list", "--rounds", "1", "--stores", "sqlite", "--json")
 now = (marker.stat().st_mtime_ns, (scratch / "sqlite" / "data" / "project.sqlite").stat().st_ino)
 check("a second run reuses the copies", r.returncode == 0 and now == was, (was, now))
 (proj / "data" / "a_new_file.txt").write_text("the source changed", encoding="utf-8")
-r = run("--views", "goal-list", "--rounds", "1", "--stores", "sqlite", "--json")
+r = run("--views", "goal list", "--rounds", "1", "--stores", "sqlite", "--json")
 check(
     "the source's data/ changed: the copy is made again (and holds the new file)",
     r.returncode == 0 and marker.stat().st_mtime_ns != was[0],
     (r.stdout + r.stderr)[-300:],
 )
-r = run("--views", "goal-list", "--rounds", "1", "--rebuild", "--json")
+r = run("--views", "goal list", "--rounds", "1", "--rebuild", "--json")
 check("--rebuild makes them again", r.returncode == 0 and marker.stat().st_mtime_ns > was[0])
 
 # the table: one per store, the columns the evidence needs
-r = run("--views", "goal-list", "--rounds", "1")
+r = run("--views", "goal list", "--rounds", "1")
 head = [ln for ln in r.stdout.splitlines() if ln.startswith("round")]
 check(
     "the table: a section per store, with the view, cold s, cold CPU s, warm s, process s and peak memory",
@@ -131,7 +131,7 @@ check(
 )
 
 # a view that fails is a row, and the run says so
-r = run("--views", "goal-show no_such_goal", "--rounds", "1", "--stores", "files", "--json")
+r = run("--views", "goal show no_such_goal", "--rounds", "1", "--stores", "files", "--json")
 bad = json.loads(r.stdout) if r.stdout.strip().startswith("[") else []
 check(
     "a view that is refused: its exit code is in the row and the run exits 1",

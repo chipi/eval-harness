@@ -1,16 +1,16 @@
 """Eval rounds (ADR-0004), optional: open, retire, close, and the status with suggestions.
 
-    evh round-open   --goal G --dataset D [--from rN] [--hypothesis "..."] [--change "..."]...
+    evh round open   --goal G --dataset D [--from rN] [--hypothesis "..."] [--change "..."]...
                      [--keep cfg,...] [--retire cfg,... --reason "..."] [--budget-usd N] [--baseline cfg|run]
-    evh round-carry  --goal G --round rN --arm cfg [--from rM]
-    evh round-retire --goal G --round rN --arm cfg --reason "..."
-    evh round-close  --goal G --round rN --conclusion "..." [--promote <run_id>]   (an operation: ops/rounds.py)
-    evh round-show G rN
+    evh round carry  --goal G --round rN --arm cfg [--from rM]
+    evh round retire --goal G --round rN --arm cfg --reason "..."
+    evh round close  --goal G --round rN --conclusion "..." [--promote <run_id>]   (an operation: ops/rounds.py)
+    evh round show G rN
 
 A round is a record beside the goal, data/rounds/<goal>/<round>.yaml: what it sets out to learn,
 what changed, its arms, the baseline it starts from, its conclusion. It stores its arms: each a system, the label it is
-read under, the runs it is read through, how it entered (ran in the round, with `--round rN` on `evh run`; or carried
-in unchanged: --keep, round-carry) and its retirement. `evh round-list` reads the evidence the way the inspector does and
+read under, the runs it is read through, how it entered (ran in the round, with `--round rN` on `evh run create`; or carried
+in unchanged: --keep, round-carry) and its retirement. `evh round list` reads the evidence the way the inspector does and
 suggests the next decision, each as the command that makes it; the commands are the only writers. A project that
 never opens a round loses nothing.
 """
@@ -61,11 +61,11 @@ def _ids(spec: str | None) -> list[str]:
 
 
 def open_body(**inputs: Any) -> int:
-    """evh round-open: start a round of a goal, optionally continuing one."""
+    """evh round open: start a round of a goal, optionally continuing one."""
     args = legacy.namespace(inputs, "round-open", {"from": "from_"})
     _goal(args.goal)
     if not _store.is_file(_common.DATASETS / f"{args.dataset}.json"):
-        die(f"no dataset {args.dataset!r} (evh dataset-create first)", "not-found")
+        die(f"no dataset {args.dataset!r} (evh dataset create first)", "not-found")
     if args.from_:
         _round(args.goal, args.from_)
     from evaluation_harness import rescore as rs  # noqa: PLC0415
@@ -97,7 +97,7 @@ def open_body(**inputs: Any) -> int:
     ]
     if open_ones:
         die(
-            f'round {open_ones[0]} of {args.goal} is still open: close it first (evh round-close --goal {args.goal} --round {open_ones[0]} --conclusion "...")',
+            f'round {open_ones[0]} of {args.goal} is still open: close it first (evh round close --goal {args.goal} --round {open_ones[0]} --conclusion "...")',
             "not-allowed",
         )
     if args.retire and len(args.reason.split()) < 3:
@@ -155,7 +155,7 @@ def open_body(**inputs: Any) -> int:
         f"  On harness {h['version']}"
         + (f" at {h['commit']}" if h.get("commit") and not h.get("installed") else "")
         + f" (code {str(h['code_sha256'])[:12]}, a hash of the harness code that can change a measurement, not your"
-        " project's commit): a run of the round on other harness code is named in evh round-evidence."
+        " project's commit): a run of the round on other harness code is named in evh round evidence."
     )
     if carried:
         print(
@@ -165,8 +165,8 @@ def open_body(**inputs: Any) -> int:
     if dropped:
         print(f"  Dropped here: {', '.join(dropped)} ({args.reason})")
     print(
-        f"  A NEW system joins it by running in it: evh run --system <id> --dataset {args.dataset} "
-        f"--goal {args.goal} --round {rid}; then: evh round-evidence {args.goal} {rid}"
+        f"  A NEW system joins it by running in it: evh run create --system <id> --dataset {args.dataset} "
+        f"--goal {args.goal} --round {rid}; then: evh round evidence {args.goal} {rid}"
     )
     print("  Commit the round file before the runs: an uncommitted file makes them dirty.")
     return 0
@@ -230,7 +230,7 @@ def _adopt_scoring(doc: dict, why: str, rs) -> None:
 
 
 def carry_body(**inputs: Any) -> int:
-    """evh round-carry: bring an arm of an earlier round (or a system already measured on the dataset) into the open
+    """evh round carry: bring an arm of an earlier round (or a system already measured on the dataset) into the open
     round, unchanged."""
     args = legacy.namespace(inputs, "round-carry", {"from": "from_"})
     rnd = _round(args.goal, args.round)
@@ -291,7 +291,7 @@ def carry_body(**inputs: Any) -> int:
 
 
 def retire_body(**inputs: Any) -> int:
-    """evh round-retire: drop an arm from a round, with the reason."""
+    """evh round retire: drop an arm from a round, with the reason."""
     args = legacy.namespace(inputs, "round-retire")
     rnd = _round(args.goal, args.round)
     if rnd.get("status") == "closed":
@@ -322,13 +322,13 @@ def close_body(
     override_no_evidence: bool = False,
     override_guard: bool = False,
 ) -> int:
-    """evh round-close: record the round's conclusion, and promote the run it chose."""
+    """evh round close: record the round's conclusion, and promote the run it chose."""
     rnd = _round(goal, round)
     if rnd.get("status") == "closed":
         die(f"round {round} is already closed", "not-allowed")
     if rnd.get("study"):
         die(
-            f"round {round} is study {rnd['study']}'s: it closes when the study ends (evh study-stop "
+            f"round {round} is study {rnd['study']}'s: it closes when the study ends (evh study stop "
             f"{goal}/{rnd['study']})",
             "not-allowed",
         )

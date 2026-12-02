@@ -1,8 +1,8 @@
 """The adapter of a judge's validation (RFC-038 section 3.2): a judge measured against people's ratings, as a system.
 
-    evh judge-validate --scorer my-judge-v1 --dataset my_rated_v1
+    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1
 
-`evh judge-validate` writes one system per judge of a scorer (`data/systems/<scorer>__<judge>__validation.yaml`) whose
+`evh scorer validate` writes one system per judge of a scorer (`data/systems/<scorer>__<judge>__validation.yaml`) whose
 `adapter:` is this file (`scripts/judge_validation.py`), and runs each as an ordinary run over a rated dataset. The point
 of a core adapter is that the judge sees the message `judge-score` sends: the message is built by `judging`, the same
 functions, the blocks are `judge_score.block_sizes`, and a reply is read by `judging`'s parsers.
@@ -31,7 +31,7 @@ The system's params are the judge's, and `scorer`, `judge`, `mode`, `explain`, `
 `prompt_path` (the prompt file, relative to the project) and `prompt_file` (its name, which the gate compares).
 `order` is `blinded` (the default: the outputs are shown in an order seeded by `order_seed` and the item, as `judge-score`
 shows its arms) or `original` (as the item lists them, which is how a hand-made validation such as SummEval's adapter shows
-them); `evh judge-validate` never sets it, a system written by hand can.
+them); `evh scorer validate` never sets it, a system written by hand can.
 """
 
 from __future__ import annotations
@@ -452,7 +452,7 @@ def mark_of(scores: dict[str, float]) -> str | None:
 
 
 def is_validation(adapter: Any) -> bool:
-    """Whether a run's adapter is this one (`evh judge-validate` writes the systems that name it)."""
+    """Whether a run's adapter is this one (`evh scorer validate` writes the systems that name it)."""
     return str(adapter or "").endswith("judge_validation.py")
 
 

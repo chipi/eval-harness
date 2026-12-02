@@ -3,7 +3,7 @@
 
     python tests/test_reference_coverage.py
 
-evh run took a gold directory as covering the dataset: an item with no reference file
+evh run create took a gold directory as covering the dataset: an item with no reference file
 was simply not scored, so gold for 20 of 200 items gave a 20-item mean recorded as a 200-item
 gold run, with no warning. Now: partial coverage is warned, recorded (reference_coverage) and
 named by the leaderboard; a reference directory with no file for any item is refused before a
@@ -45,8 +45,8 @@ try:
     (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     _runstore.write_bytes(
         proj, "systems/tickets_lead1_v1.yaml", (KIT / "systems" / "tickets_lead1_v1.yaml").read_bytes()
@@ -58,13 +58,23 @@ try:
     for f in files[:2]:
         shutil.copy(f, two / f.name)
     r = evh(
-        "label-import", "--sheet", "gold_two", "--dataset-id", "tickets_v1", "--set", "two", "--by", "owner"
+        "label",
+        "import",
+        "--sheet",
+        "gold_two",
+        "--dataset-id",
+        "tickets_v1",
+        "--set",
+        "two",
+        "--by",
+        "owner",
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -79,7 +89,7 @@ try:
     )
     check("setup: gold for two of the items, promoted", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    r = evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "partial")
+    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "partial")
     out = r.stdout + r.stderr
     m = _runview.record_of(proj, "partial")[1] if r.returncode == 0 else {}
     check(
@@ -92,19 +102,19 @@ try:
         m.get("reference_coverage") == {"items_with_reference": 2, "items": len(files)},
         str(m.get("reference_coverage")),
     )
-    lb = evh("leaderboard", "tickets_v1")
+    lb = evh("dataset", "leaderboard", "tickets_v1")
     check(
         "the leaderboard names a run whose quality is a mean over some items",
         f"had a reference for 2 of {len(files)} items" in lb.stdout,
         lb.stdout[-500:],
     )
-    r = evh("validate")
+    r = evh("check")
     check("validate accepts the recorded coverage (schema)", r.returncode == 0, (r.stdout + r.stderr)[-400:])
 
     for n in _runstore.listdir(proj, gold):
         _runstore.unlink(proj, f"{gold}/{n}")
     _runstore.write_text(proj, f"{gold}/not_an_item.txt", "x")
-    r = evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "none")
+    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "none")
     check(
         "a reference directory with no file for any item is refused before a call",
         r.returncode != 0
@@ -132,7 +142,7 @@ try:
         "system_id: own_v1\nadapter: adapter.py\nparams:\n  provider: echo\n",
     )
     env["PYTHONPATH"] = str(HERE)
-    r = evh("run", "--system", "own_v1", "--dataset", "tickets_v1", "--run-id", "own")
+    r = evh("run", "create", "--system", "own_v1", "--dataset", "tickets_v1", "--run-id", "own")
     # A scorer that gives other numbers: the same scorer on the same references would be the score the run has.
     (proj / "adapter.py").write_text(
         (proj / "adapter.py")
@@ -140,7 +150,7 @@ try:
         .replace('{"overlap_f1": 0.5}', '{"overlap_f1": 0.75}'),
         encoding="utf-8",
     )
-    r2 = evh("rescore", "--dataset-id", "tickets_v1", "--match", "own_v1")
+    r2 = evh("run", "rescore", "--dataset-id", "tickets_v1", "--match", "own_v1")
     # a re-score is a score under the run, read as "rescored <8 characters of the scorer>" (RFC-022)
     resc = [rec for _k, lb, rec in _runview.scores_of(proj, "own") if lb.startswith("rescored ")]
     mr = resc[-1] if r2.returncode == 0 and resc else {}

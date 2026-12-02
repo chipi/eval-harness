@@ -93,7 +93,7 @@ def evh(*args: str, with_env: dict[str, str] | None = None) -> subprocess.Comple
 def smoke(system: str, **kw: Any) -> tuple[subprocess.CompletedProcess, list[str]]:
     """arm-smoke one item of `system`: the process and the bearers the fake saw."""
     SEEN.clear()
-    r = evh("arm-smoke", "--system", system, "--dataset", "tk_v1", "--items", "1", **kw)
+    r = evh("arm", "smoke", "--system", system, "--dataset", "tk_v1", "--items", "1", **kw)
     return r, list(SEEN)
 
 
@@ -121,10 +121,10 @@ try:
     r = evh("init", "--store", env["EVAL_STORE"], "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
          "the kit's summaries, for the test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
@@ -167,14 +167,14 @@ try:
     )
     no_shell = {k: v for k, v in env.items() if k != "OPENAI_API_KEY"}
     SEEN.clear()
-    r = evh("arm-smoke", "--system", "sys_plain", "--dataset", "tk_v1", "--items", "1", with_env=no_shell)
+    r = evh("arm", "smoke", "--system", "sys_plain", "--dataset", "tk_v1", "--items", "1", with_env=no_shell)
     check(
         "no key_file, nothing exported: .env's key",
         carried(list(SEEN), KEY_DOTENV),
         (said(r)[-300:], list(SEEN)),
     )
     SEEN.clear()
-    r = evh("arm-smoke", "--system", "sys_a", "--dataset", "tk_v1", "--items", "1", with_env=no_shell)
+    r = evh("arm", "smoke", "--system", "sys_a", "--dataset", "tk_v1", "--items", "1", with_env=no_shell)
     check("key_file also beats .env", carried(list(SEEN), KEY_A), (said(r)[-300:], list(SEEN)))
 
     # ── refusals: before any call, naming the file and the system ────────────
@@ -182,12 +182,16 @@ try:
     system("sys_dir", "keys")
     system("sys_typed", 5)
     for sid, named in (("sys_missing", "keys/nope.env"), ("sys_dir", "keys"), ("sys_typed", "key_file")):
-        for cmd in (("arm-smoke", "--items", "1"), ("run",), ("run", "--dry-run")):
+        for cmd, extra in (
+            (("arm", "smoke"), ("--items", "1")),
+            (("run", "create"), ()),
+            (("run", "create"), ("--dry-run",)),
+        ):
             SEEN.clear()
-            r = evh(cmd[0], "--system", sid, "--dataset", "tk_v1", *cmd[1:])
+            r = evh(*cmd, "--system", sid, "--dataset", "tk_v1", *extra)
             out = said(r)
             check(
-                f"{sid}: `{' '.join(cmd)}` is refused (not-configured) naming the file and the system, no call made",
+                f"{sid}: `{' '.join((*cmd, *extra))}` is refused (not-configured) naming the file and the system, no call made",
                 r.returncode != 0
                 and "ERROR (not-configured)" in out
                 and named in out
@@ -206,16 +210,20 @@ try:
         "system_id: sys_lacks\nparams:\n  provider: litellm\n  model: fake\n  key_file: keys/lacks.env\n"
         "  usd_per_mtok_in: 0\n  usd_per_mtok_out: 0\n",
     )
-    for cmd in (("arm-smoke", "--items", "1"), ("run",), ("run", "--dry-run")):
+    for cmd, extra in (
+        (("arm", "smoke"), ("--items", "1")),
+        (("run", "create"), ()),
+        (("run", "create"), ("--dry-run",)),
+    ):
         for label, have_env in (
             ("the shell and .env have LITELLM_API_KEY", {**env, "LITELLM_API_KEY": KEY_SHELL}),
             ("only .env has it", env),
         ):
             SEEN.clear()
-            r = evh(cmd[0], "--system", "sys_lacks", "--dataset", "tk_v1", *cmd[1:], with_env=have_env)
+            r = evh(*cmd, "--system", "sys_lacks", "--dataset", "tk_v1", *extra, with_env=have_env)
             out = said(r)
             check(
-                f"sys_lacks ({label}): `{' '.join(cmd)}` is refused (not-configured) naming the file and the missing "
+                f"sys_lacks ({label}): `{' '.join((*cmd, *extra))}` is refused (not-configured) naming the file and the missing "
                 "variable, no call made, no key value said",
                 r.returncode != 0
                 and "ERROR (not-configured)" in out
@@ -259,13 +267,13 @@ try:
         ("sys_plain", "shell"),
     ):
         SEEN.clear()
-        r = evh("run", "--system", sid, "--dataset", "tk_v1", "--dry-run")
+        r = evh("run", "create", "--system", sid, "--dataset", "tk_v1", "--dry-run")
         check(f"the dry run of {sid} says its key comes from: {where}",
               r.returncode == 0 and "OPENAI_API_KEY" in r.stdout and where in r.stdout and not SEEN,
               (r.stdout[:600], r.stderr[-200:]))  # fmt: skip
 
     # ── env-check: per system and key, which file; never the value ───────────
-    r = evh("check-env")
+    r = evh("check", "--env")
     out = r.stdout
     check("env-check: each system's key and where it came from (key_file, shell)",
           all(s in out for s in ("sys_a", "sys_b", "key_file keys/a.env", "key_file ~/b.env")),
@@ -287,7 +295,7 @@ try:
         "  - id: inline_j\n    params: {provider: openai, model: fake, family: a, key_file: keys/a.env}\n"
         "  - id: system_j\n    system: sys_lacks\n",
     )
-    out = evh("check-env", with_env={**env, "EVAL_JUDGE_OPENAI_API_KEY": KEY_B}).stdout
+    out = evh("check", "--env", with_env={**env, "EVAL_JUDGE_OPENAI_API_KEY": KEY_B}).stdout
     section = out.partition("judges that name a `key_file`")[2]
     check("env-check: a judge's own key_file, inline or through the system it names, is reported as a system's is",
           "judge-kf-v1/inline_j" in section and "key_file keys/a.env" in section
@@ -332,14 +340,14 @@ try:
         ("sys_keyonly", f"LITELLM_BASE_URL: not set {NOT_HELD}", None),
         ("sys_or", "default", None),
     ):
-        r = evh("run", "--system", sid, "--dataset", "tk_v1", "--dry-run", with_env=with_env)
+        r = evh("run", "create", "--system", sid, "--dataset", "tk_v1", "--dry-run", with_env=with_env)
         line = next((ln for ln in r.stdout.splitlines() if ln.startswith("  key")), "")
         check(
             f"the dry run of {sid} says where its address comes from: {where}",
             where in line,
             (line, r.stderr[-200:]),
         )
-    out = evh("check-env", with_env=shell_base).stdout
+    out = evh("check", "--env", with_env=shell_base).stdout
     row = next(
         (ln for ln in out.splitlines() if ln.startswith("  sys_keyonly") and "LITELLM_BASE_URL" in ln), ""
     )
@@ -365,7 +373,9 @@ try:
     r, seen = smoke("sys_project")
     check("a project adapter calling _providers.complete with the system's params: the key_file applies",
           r.returncode == 0 and carried(seen, KEY_A), (said(r)[-400:], seen))  # fmt: skip
-    files_line = next((ln for ln in evh("check-env").stdout.splitlines() if ln.startswith("files read")), "")
+    files_line = next(
+        (ln for ln in evh("check", "--env").stdout.splitlines() if ln.startswith("files read")), ""
+    )
     check("env-check: a key file two systems name is listed once in `files read`",
           files_line.count("keys/a.env") == 1, files_line)  # fmt: skip
 

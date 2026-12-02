@@ -1,6 +1,6 @@
 """One pre-registered pair, tested on its own: sign-flip permutation on paired deltas.
 
-    evh pair-test cnn_dailymail_200 \
+    evh stats pair cnn_dailymail_200 \
         --a cnn_deepseek_m_n200_v1 --b cnn_anthropic_m_n200_v1 --metric coverage
 
 WHY A SECOND TEST, WHEN leaderboard.py ALREADY HAS ONE
@@ -406,8 +406,8 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
                 stored = sorted({k for _d, m in rs for k in (m.get("scores") or {})})
                 die(
                     f"{args.metric} is not stored per item in {arm}'s runs on {ds} (stored: {', '.join(stored)}). "
-                    "A measure computed at re-score is stored only in the re-scored runs (`evh rescore`): "
-                    "read them with --label (the re-score's label, `evh runs-list`).",
+                    "A measure computed at re-score is stored only in the re-scored runs (`evh run rescore`): "
+                    "read them with --label (the re-score's label, `evh run list`).",
                     "not-enough",
                 )
     else:
@@ -597,7 +597,7 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
             nxt, _ = _looks.next_number(args.dataset_id)
             print(
                 f"    test set           nominal, not a look: a decision here is look {nxt} of {args.dataset_id}, "
-                f"tested one-sided at {_looks.level(nxt):.4%} (evh looks)"
+                f"tested one-sided at {_looks.level(nxt):.4%} (evh heldout looks)"
             )
     hyp = None if cross else _hypothesis_of(args, runs)
     in_advance = bool(hyp and hyp["named"] is True)

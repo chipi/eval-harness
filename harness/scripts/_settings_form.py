@@ -3,7 +3,7 @@ the file's comments.
 
 The page never edits YAML text. It gets the schema (references inlined) and the setting's values as JSON, builds one
 field per key, and sends the values back. Saving merges them into the file as ruamel.yaml read it, so comments,
-blank lines and key order stay, and only the values that changed are written. `evh data-put --set` goes through the
+blank lines and key order stay, and only the values that changed are written. `evh data set --set` goes through the
 same merge.
 """
 
@@ -41,7 +41,7 @@ LONG = {
 #: and keeps them as they are.
 WRITTEN: dict[str, dict[str, str]] = {
     "models": {
-        "capabilities": "evh model-onboard",
+        "capabilities": "evh model onboard",
     },
 }
 #: Fields that name other data, by kind: a dotted path and the list of the project's values it suggests.
@@ -224,7 +224,7 @@ def _yaml(style: tuple[int, int, int, int] = (2, 4, 2, 4096)) -> Any:
 
 
 #: The styles a settings file is written in: lists indented under their key (`  - x`) or not (`- x`), and long text
-#: on one line (a person's file) or wrapped at 80 columns (one PyYAML wrote: a model record after `evh model-onboard`).
+#: on one line (a person's file) or wrapped at 80 columns (one PyYAML wrote: a model record after `evh model onboard`).
 STYLES = ((2, 4, 2, 4096), (2, 2, 0, 4096), (2, 4, 2, 80), (2, 2, 0, 80))
 
 
@@ -391,7 +391,7 @@ def _save(rel: str, values: dict[str, Any], new: bool) -> dict[str, Any]:
 #: checks (the server answers on threads; architecture review, 2026-11-06: two saves interleaved their checks).
 WRITES = threading.RLock()
 #: The project's check as it stood after the last write this process made or saw: {"version", "result"}. A save's
-#: "before" is it, not a fresh `evh validate` (25.8 s each on this repository), while nothing it reads has changed:
+#: "before" is it, not a fresh `evh check` (25.8 s each on this repository), while nothing it reads has changed:
 #: the database (`PRAGMA data_version` moves on another connection's commit) and every file outside data/ (scorer
 #: code, .gitignore, git's HEAD and index: a checkout or an edit), each stamp read before the check it belongs to.
 #: A stale "before" could refuse a good save, or let a bad one through (a problem fixed outside, then brought back).
@@ -447,7 +447,7 @@ def forget_baseline() -> None:
 
 
 def guarded_write(norm: str, f: Any, text: str) -> None:
-    """Write a setting, then let the project's own check (`evh validate`) judge it: anything it says now that it did
+    """Write a setting, then let the project's own check (`evh check`) judge it: anything it says now that it did
     not say before is the change's, and the file is put back as it was (or removed, if it is new). One at a time."""
     with WRITES:
         before = _store.read_text(f) if _store.is_file(f) else None
@@ -477,11 +477,11 @@ def guarded_write(norm: str, f: Any, text: str) -> None:
 
 
 class ProjectRefused(_data_page.Refused):
-    """A save the project's own check (`evh validate`) refuses: it was written, checked, and put back as it was."""
+    """A save the project's own check (`evh check`) refuses: it was written, checked, and put back as it was."""
 
     def __init__(self, found: list[dict[str, Any]]) -> None:
         super().__init__(
-            "not saved: evh validate refuses it:\n  " + "\n  ".join(p["message"] for p in found),
+            "not saved: evh check refuses it:\n  " + "\n  ".join(p["message"] for p in found),
             "invalid-file",
         )
         self.problems = [{"path": [], "message": p["message"]} for p in found]
@@ -492,7 +492,7 @@ VALIDATE_TIMEOUT_S = 600
 
 
 def project_check() -> dict[str, list[str]]:
-    """`evh validate` on the project as it is: each failing check (V1, V13, ...) with the lines it printed about it.
+    """`evh check` on the project as it is: each failing check (V1, V13, ...) with the lines it printed about it.
     A child process: validate reads module state the server's own process must not share. A validate that does not
     finish (it crashed, or ran past VALIDATE_TIMEOUT_S) is no verdict, so it refuses: a save it cannot check is not
     made (advisor review, 2026-11-06: a crashed validate let every save through)."""
@@ -511,14 +511,14 @@ def project_check() -> dict[str, list[str]]:
         )  # fmt: skip
     except subprocess.TimeoutExpired:
         raise _data_page.Refused(
-            f"not saved: evh validate did not finish in {VALIDATE_TIMEOUT_S} s, so the change cannot be checked",
+            f"not saved: evh check did not finish in {VALIDATE_TIMEOUT_S} s, so the change cannot be checked",
             "failed",
         ) from None
     if not any(line.startswith(("VALIDATION PASSED", "VALIDATION FAILED")) for line in r.stdout.splitlines()):
         tail = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-1:] or ["no output"]
         raise _data_page.Refused(
-            f"not saved: evh validate stopped before its verdict (exit {r.returncode}: {tail[0][:200]}), so the change"
-            " cannot be checked; run evh validate to see why",
+            f"not saved: evh check stopped before its verdict (exit {r.returncode}: {tail[0][:200]}), so the change"
+            " cannot be checked; run evh check to see why",
             "failed",
         )
     failing: dict[str, list[str]] = {}
@@ -633,7 +633,7 @@ def set_values(
 
 
 def flat(values: Any, prefix: str = "") -> list[tuple[str, Any]]:
-    """Every value of a setting with its dotted key, as `evh data-show --fields` prints them."""
+    """Every value of a setting with its dotted key, as `evh data show --fields` prints them."""
     if isinstance(values, dict) and values:
         return [kv for k, v in values.items() for kv in flat(v, f"{prefix}{k}.")]
     if isinstance(values, list) and values:

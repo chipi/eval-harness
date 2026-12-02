@@ -7,7 +7,7 @@
 # rsynced to /srv/evals/releases/<sha>/ on the box:
 #
 #   sites/evals.humancopilot.eu/public/           the findings site (site/public, committed)
-#   sites/evals.humancopilot.eu/catalog/public/   the catalog, built here by evh catalog
+#   sites/evals.humancopilot.eu/catalog/public/   the catalog, built here by evh catalog build
 #   inspector/pkg/                                the harness package, installed from its wheel
 #   inspector/hooks.py, inspector/vendor/         the observability layer and its SDKs (infra/inspector/)
 #   inspector/data/                               runs*, references, datasets, goals, profiles,
@@ -129,10 +129,10 @@ PY
 # release, read-only on the box.
 mkdir -p "$OUT/inspector/cache"
 EVH_P_CACHE="$OUT/inspector/cache/evh-p.jsonl" \
-  EVAL_HOME="$OUT/inspector" python3 "$OUT/inspector/pkg/evaluation_harness/cli.py" catalog \
+  EVAL_HOME="$OUT/inspector" python3 "$OUT/inspector/pkg/evaluation_harness/cli.py" catalog build \
   --out "$OUT/sites/$SITE/public/catalog" \
   --link "Harness=https://$SITE/" --link "Catalog=." --link "Workbench=https://$SITE/workbench/" --link "Docs=https://$SITE/docs/" --link "MCP=https://$SITE/#mcp" \
-  --mcp "https://$SITE/mcp" --card "https://$SITE/assets/social.png" --mcp-howto "https://$SITE/docs/harness/INTEGRATION/#for-an-agent-evh-mcp" --brand eval-harness --api /catalog/api/ \
+  --mcp "https://$SITE/mcp" --card "https://$SITE/assets/social.png" --mcp-howto "https://$SITE/docs/harness/INTEGRATION/#for-an-agent-evh-mcp-serve" --brand eval-harness --api /catalog/api/ \
   --head "$OUT/catalog-head.html" --about "$ROOT/infra/catalog/about.html" \
   --repo "https://github.com/${GITHUB_REPOSITORY:-chipi/eval-harness}/blob/main/"
 rm -rf "$OUT/inspector/examples" "$OUT/catalog-head.html"

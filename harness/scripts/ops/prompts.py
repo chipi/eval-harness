@@ -1,5 +1,5 @@
-"""The prompt versions' operations (RFC-028, RFC-032 step 3): `evh prompt-list`, `evh prompt-show`, and the resources
-under /api/v1/prompts. A version is recorded by a run, `evh prompt-version` or a study; these read them."""
+"""The prompt versions' operations (RFC-028, RFC-032 step 3): `evh prompt list`, `evh prompt show`, and the resources
+under /api/v1/prompts. A version is recorded by a run, `evh prompt create` or a study; these read them."""
 
 from __future__ import annotations
 

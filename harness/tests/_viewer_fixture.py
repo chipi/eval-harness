@@ -60,10 +60,10 @@ def build(proj: Path, env: dict) -> None:
     ]
     (proj / "h_fields.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     for step in (
-        ("dataset-create", "--dataset-id", DS, "--source-dir", "src_h", "--fieldset", "notes", "--fields", "h_fields.csv"),
-        ("dataset-materialize", "--dataset-id", DS),
-        ("label-import", "--sheet", "gold_h", "--dataset-id", DS, "--set", "owner_gold", "--by", "person:owner"),
-        ("reference-promote", "--dataset-id", DS, "--labels", "owner_gold", "--tier", "gold", "--reason",
+        ("dataset", "create", "--dataset-id", DS, "--source-dir", "src_h", "--fieldset", "notes", "--fields", "h_fields.csv"),
+        ("dataset", "materialize", "--dataset-id", DS),
+        ("label", "import", "--sheet", "gold_h", "--dataset-id", DS, "--set", "owner_gold", "--by", "person:owner"),
+        ("reference", "promote", "--dataset-id", DS, "--labels", "owner_gold", "--tier", "gold", "--reason",
          "the kit's hand-written summaries decide", "--by", "person:owner"),
     ):  # fmt: skip
         evh(*step)
@@ -72,15 +72,16 @@ def build(proj: Path, env: dict) -> None:
             proj, f"systems/{sid}.yaml", f"system_id: {sid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     evh(
-        "goal-create", GOAL, "--set", "title=Hidden ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        "goal", "create", GOAL, "--set", "title=Hidden ticket summaries", "--set", "statement=A one-line summary of a ticket.",
         "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}",
         "--set", "datasets.0.role=validation", "--by", "person:owner",
     )  # fmt: skip
-    evh("model-create", "gem", "--set", "name=Gem model", "--set", "kind=llm", "--set", "weights=open",
+    evh("model", "create", "gem", "--set", "name=Gem model", "--set", "kind=llm", "--set", "weights=open",
         "--set", "licence=Apache-2.0", "--set", 'aliases=["gem:1b"]', "--by", "person:owner")  # fmt: skip
     evh(
-        "deployment-create",
+        "deployment",
+        "create",
         "gem",
         "mac",
         "--set",
@@ -90,12 +91,13 @@ def build(proj: Path, env: dict) -> None:
         "--by",
         "person:owner",
     )
-    evh("prompt-create", "--name", f"{GOAL}/prompt", "--text", "Keep what support needs.", "--note", "the first wording",
+    evh("prompt", "create", "--name", f"{GOAL}/prompt", "--text", "Keep what support needs.", "--note", "the first wording",
         "--by", "person:owner")  # fmt: skip
     for sid in SYSTEMS:
-        evh("run", "--system", sid, "--dataset", DS, "--goal", GOAL)
+        evh("run", "create", "--system", sid, "--dataset", DS, "--goal", GOAL)
     evh(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         GOAL,
         "--dataset",
@@ -116,9 +118,10 @@ def build(proj: Path, env: dict) -> None:
         )
 
     # A held-out side, sealed, that the goal names: the screens of a held-out test read its counts and its register.
-    evh("dataset-split", "--dataset-id", DS, "--test", "0.5", "--seal", "--by", "person:owner")
+    evh("dataset", "split", "--dataset-id", DS, "--test", "0.5", "--seal", "--by", "person:owner")
     evh(
-        "goal-set",
+        "goal",
+        "set",
         GOAL,
         "--set",
         f"datasets.1.dataset_id={DS}_test",
@@ -132,13 +135,13 @@ def build(proj: Path, env: dict) -> None:
     git("commit", "-qm", "project")
     # A profile with the items' text (it needs the text in git), then the dataset is hidden: a dataset made public first
     # and hidden later holds text a public surface must not show.
-    evh("dataset-profile", "--dataset-id", DS, "--with-text")
+    evh("dataset", "profile", "--dataset-id", DS, "--with-text")
     for ds in (DS, f"{DS}_validation", f"{DS}_test"):
         doc = _runstore.read_json(proj, f"datasets/{ds}.json")
         _runstore.write_text(
             proj, f"datasets/{ds}.json", json.dumps({**doc, "text": "hidden"}, indent=2) + "\n"
         )
-    evh("catalog")
+    evh("catalog", "build")
     git("add", "-A")
     git(
         "commit", "-qm", "profile, hidden", "--allow-empty"
@@ -146,14 +149,14 @@ def build(proj: Path, env: dict) -> None:
 
 
 def serve_public(proj: Path, env: dict, *extra: str) -> tuple[subprocess.Popen, int, list[str]]:
-    """`evh catalog-serve --public` for the project on a free port, once it answers: (the process, the port, its
+    """`evh catalog serve --public` for the project on a free port, once it answers: (the process, the port, its
     output as it comes). Its Host names are this machine's address and name with that port, so a browser reaches it
     as `http://127.0.0.1:<port>/workbench/`; its rate limit is off unless `extra` sets one (a screen's reads are many)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(_cli.CLI), "catalog-serve", "--port", str(port), "--public",
+        [sys.executable, str(_cli.CLI), "catalog", "serve", "--port", str(port), "--public",
          f"127.0.0.1:{port},localhost:{port}", "--rate", "0", *extra],
         cwd=proj, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip

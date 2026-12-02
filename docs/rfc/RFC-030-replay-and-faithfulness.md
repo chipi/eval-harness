@@ -53,7 +53,7 @@ joining production's writes to its decisions, and mutants are example code (R3 t
 
 - **The code record** is the model record of `kind: code` the fleet's feedback 27 already added
   (`data/models/<id>.yaml`): the system's `repo` and its `versions`, each a `commit`, when it was `deployed` in
-  production (`[{from, to}]`) and the `faithfulness` a replay measured; the Models page and `evh model-list` show it. R1
+  production (`[{from, to}]`) and the `faithfulness` a replay measured; the Models page and `evh model list` show it. R1
   adds `checkout`, a local clone the harness reads versions from when `repo` is a URL, and requires the periods to be
   date-times with an offset that never overlap (V18).
 - **The version an item came from**: a declared item field (`version_field`) when production recorded its own commit,
@@ -100,13 +100,13 @@ joining production's writes to its decisions, and mutants are example code (R3 t
   project's freezer writes (the fleet's actions are derived by joining GitHub writes to decisions by time window: R4).
   Writes production made that no item accounts for (the fleet's "stray" comments) are the freezer's to report: the
   example's join returns them.
-- `evh faithfulness --system <replay> --dataset <id> --production <arm>` runs the replay at the **recorded** versions over
+- `evh faithfulness measure --system <replay> --dataset <id> --production <arm>` runs the replay at the **recorded** versions over
   **every** item of the dataset (no subset) and compares each with production's arm by the adapter's `same(a, b)`
   (RFC-023; text equality when it has none). It records `data/faithfulness/<id>/<n>.json`, written once: the
   items digest, the record's versions hash, every commit and its count, the adapter-and-support hash, the counts
   (agree, differ, replay errors, items production has no output for), each disagreement with both sides, the
   coverage (below), and the actor; and writes each version's summary into the code record's `faithfulness`.
-- **Named exceptions**: `evh faithfulness-name --model ID --item ITEM --cause "..."` names a disagreement whose cause
+- **Named exceptions**: `evh faithfulness name --model ID --item ITEM --cause "..."` names a disagreement whose cause
   is outside the system (a record production lost); appended beside the record (`<n>.exceptions.jsonl`) with who named
   it and when, shown on every page that shows the result, never hidden. A person's decision: an agent is refused.
 - **Coverage**: functions of the system's code (in the versions' copies) that the replay entered, traced with the
@@ -139,18 +139,18 @@ joining production's writes to its decisions, and mutants are example code (R3 t
 
 | command | what | served |
 | --- | --- | --- |
-| `evh faithfulness --system S --dataset D --production ARM [--dry-run]` | replay at the recorded versions, compare, record | job, spends |
-| `evh faithfulness-name --model ID --item ITEM --cause "..."` | name a disagreement's outside cause | job, a decision |
-| `evh faithfulness-show ID [--n N]` | a recorded result | read |
-| `evh model-show ID` | the code record: its versions, when each ran, its latest faithfulness | read |
+| `evh faithfulness measure --system S --dataset D --production ARM [--dry-run]` | replay at the recorded versions, compare, record | job, spends |
+| `evh faithfulness name --model ID --item ITEM --cause "..."` | name a disagreement's outside cause | job, a decision |
+| `evh faithfulness show ID [--n N]` | a recorded result | read |
+| `evh model show ID` | the code record: its versions, when each ran, its latest faithfulness | read |
 
 ## As built (2026-11-11)
 
 - **The code record is the `kind: code` model record**, not a record of its own. The first build added
   `data/code/<id>.yaml` beside it: a second record of the same thing, made because the draft (mine) never looked for
   the fleet's feedback 27, which was already built. Rebuilt on the model record the same day: a replay names it with
-  `model_record:`, a candidate with `replay.commit`; `evh faithfulness` writes each version's summary into it, so
-  the Models page and `evh model-list` are its view; the code command and the Code page of the first build are gone.
+  `model_record:`, a candidate with `replay.commit`; `evh faithfulness measure` writes each version's summary into it, so
+  the Models page and `evh model list` are its view; the code command and the Code page of the first build are gone.
 - **Commands**: one command is either a read or a job for the API (RFC-026), so naming and showing are commands of
   their own: `faithfulness` (a job that spends), `faithfulness-name` (a decision) and `faithfulness-show` (a read, also
   an MCP tool).
@@ -160,10 +160,10 @@ joining production's writes to its decisions, and mutants are example code (R3 t
   fixed) never stands in for the first. Found by the test: the buggy stand-in's record shadowed the good one's.
 - **What the gate does not cover**: the config's `params` (a system's own setting a candidate may vary: putting them
   in the gate would refuse every such candidate) and data the adapter reads that is not a `support` file (a frozen
-  world under the project). Said in the RUNBOOK and the example; changing them asks for a new `evh faithfulness`.
+  world under the project). Said in the RUNBOOK and the example; changing them asks for a new `evh faithfulness measure`.
 - **Copies**: `git archive` members with an absolute path, `..`, or a link are not unpacked, and Python's tar data
   filter is used where it exists.
-- **Production's arm** is a recorded arm from a capture: `import-run` takes scores, not outputs.
+- **Production's arm** is a recorded arm from a capture: `run-import` takes scores, not outputs.
 - **Also built**: `datetime` item fields; `validate` V26 (faithfulness records and their exceptions) and V18 (a code
   record's periods); a replay's line on its arm page, linked to its code record's page (a badge when it was scored
   unfaithful); the example

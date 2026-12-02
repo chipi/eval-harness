@@ -590,7 +590,7 @@ def run(
 
     # ── the long text a phone cuts (#24, #25) ────────────────────────────────────────────────────────────────
     long = "A goal with a long statement. " * 12
-    r = evh("goal-set", "rail_b", "--set", f"statement={long}", "--set", f"decision={long}")
+    r = evh("goal", "set", "rail_b", "--set", f"statement={long}", "--set", f"decision={long}")
     open_(phone, "goal-edit/rail_b", "The goal")
     hidden = phone.evaluate(
         "() => [...document.querySelectorAll('main textarea')].map((t) => t.scrollHeight - t.clientHeight)"

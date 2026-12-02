@@ -3,7 +3,7 @@
 
     python tools/view_bench.py [--project DIR] [--views "a;b X"] [--stores files,sqlite] [--rounds 2] [--json]
 
-It copies a project's data/ into a scratch directory twice (a files copy and, by `evh data-migrate --to sqlite`, a
+It copies a project's data/ into a scratch directory twice (a files copy and, by `evh data move --to sqlite`, a
 SQLite copy), then runs each view in a fresh process through the real `evh` entry point (cli.main), so the paired
 tests' on-disk cache (EVH_P_CACHE) is set as a user has it. Each process calls the view twice: the first call is cold
 (nothing read yet), the second warm (the same process,
@@ -38,13 +38,13 @@ HARNESS = Path(__file__).resolve().parents[1]
 SCRATCH = Path.home() / ".cache" / "evh-view-bench"
 #: A view per line: the reads that compute from every arm's scores, then the ones that do not.
 DEFAULT_VIEWS = (
-    "overview-show",
-    "arm-list",
-    "goal-leaderboard {goal}",
-    "arm-list --dataset {dataset}",
-    "metric-list",
-    "dataset-list",
-    "goal-list",
+    "view overview",
+    "arm list",
+    "goal leaderboard {goal}",
+    "arm list --dataset {dataset}",
+    "metric list",
+    "dataset list",
+    "goal list",
 )
 STORES = ("files", "sqlite")
 
@@ -142,7 +142,9 @@ def prepare(
             cfg = proj / "config.yaml"
             kept = re.sub(r"(?m)^store:.*\n?", "", cfg.read_text(encoding="utf-8")) if cfg.is_file() else ""
             cfg.write_text(f"{kept}store: sqlite\n", encoding="utf-8")
-            r = _run(proj, [sys.executable, str(code / "scripts" / "cli.py"), "data-move", "--to", "sqlite"])
+            r = _run(
+                proj, [sys.executable, str(code / "scripts" / "cli.py"), "data", "move", "--to", "sqlite"]
+            )
             if r.returncode != 0 or not (proj / "data" / "project.sqlite").is_file():
                 raise SystemExit(f"data-migrate to sqlite failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
         marker.write_text(stamp, encoding="utf-8")

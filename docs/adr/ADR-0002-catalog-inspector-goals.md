@@ -16,12 +16,12 @@ Carlo estimate. The owner decided these become the main content of 0.4.0.
 
 ## Decision
 
-1. **One paired test**, `evaluation_harness.stats`, exact at 30 items or fewer: `pair-test`,
-   `family-test` and the inspector all call it.
+1. **One paired test**, `evaluation_harness.stats`, exact at 30 items or fewer: `stats-pair`,
+   `stats-family` and the inspector all call it.
 2. **A generic core with a project adapter**: the catalog and the inspector only ask an
    `Adapter` protocol; the built-in `HarnessAdapter` reads the harness's layout, so a project on
    it writes no code.
-3. **Goals are first-class**: a schema; a run names its goal (`evh run --goal`), carried by runs and baselines (a
+3. **Goals are first-class**: a schema; a run names its goal (`evh run create --goal`), carried by runs and baselines (a
    system has no goal), checked by `validate`, optional until a project sets a date.
 4. **The static pages never carry item text**; the inspector binds 127.0.0.1 and checks the Host.
 5. **This repository is deployed as a full harness deployment** (catalog and public inspector

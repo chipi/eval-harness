@@ -16,7 +16,7 @@ For each candidate author A:
 A's own row is excluded throughout — an author that also competes scores itself first,
 and that artifact is not the interesting part.
 
-    make silver-calibrate DATASET_ID=my_v1 REF_MATCH=_v1 ARM_MATCH=_v2
+    make reference-calibrate DATASET_ID=my_v1 REF_MATCH=_v1 ARM_MATCH=_v2
 
 Read the output against the CEILING it prints. Two runs of the same arms against the
 same gold do not rank identically either, so the gold-vs-gold retest correlation is the

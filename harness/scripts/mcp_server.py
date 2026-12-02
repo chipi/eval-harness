@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""evh mcp: the harness's reads as MCP tools, for an agent (RFC-018, RFC-032 step 9).
+"""evh mcp serve: the harness's reads as MCP tools, for an agent (RFC-018, RFC-032 step 9).
 
-    evh mcp                       # stdio, the project the working directory is in
-    evh mcp --project path/to/project
+    evh mcp serve                       # stdio, the project the working directory is in
+    evh mcp serve --project path/to/project
 
 An MCP client (Claude Code, Claude Desktop, any agent) starts this as a stdio server. Its tools are the read operations of
 the harness (the `evh` commands that read; the same names as the command line and the API's resources): the catalog's views, the rounds,
@@ -13,7 +13,7 @@ its next trial (and spends); `--no-agent-tools` leaves them out, and --public ne
 computed in memory, for as long as the data is what it was computed from, and the paired tests of the goals in the
 project's ignored .cache/.
 
-For Claude Code, in the project:  claude mcp add evh -- evh mcp
+For Claude Code, in the project:  claude mcp add evh -- evh mcp serve
 """
 
 import sys as _sys
@@ -560,9 +560,9 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """evh mcp."""
+    """evh mcp serve."""
     ap = argparse.ArgumentParser(
-        prog="evh mcp",
+        prog="evh mcp serve",
         description=__doc__.split("\n\n")[0],
         epilog=f"Every tool only reads, but {' and '.join(AGENT_TOOLS)}: a local server (never --public) offers those two, "
         "which write a study, and the second runs its next trial. --no-agent-tools leaves them out.",
@@ -756,7 +756,7 @@ def serve_http(server, args) -> int:
         max_request_body_size=args.max_body,
     )
     app = Gate(app, args.path, args.request_rate, args.client_header, args.max_body)
-    print(f"evh mcp: http://{args.bind}:{args.port}{args.path}", file=sys.stderr, flush=True)
+    print(f"evh mcp serve: http://{args.bind}:{args.port}{args.path}", file=sys.stderr, flush=True)
     uvicorn.run(
         app,
         host=args.bind,

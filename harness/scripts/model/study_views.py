@@ -1,4 +1,4 @@
-"""What a study shows (RFC-032 step 7): a goal's studies as its page and `evh goal-list` print them, and the study-list and
+"""What a study shows (RFC-032 step 7): a goal's studies as its page and `evh goal list` print them, and the study-list and
 study-show operations' answers, each read from the study's log through the layout in model/studies, from the project's
 data or another data root (a deployment's copy of it, which the catalog reads)."""
 
@@ -33,7 +33,7 @@ def _rows(trials: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def of_goal(goal: str, data: Path | None = None) -> list[dict[str, Any]]:
-    """A goal's studies as its page and `evh goal-list` show them: each one's state, its trials in rows, its confirms, and
+    """A goal's studies as its page and `evh goal list` show them: each one's state, its trials in rows, its confirms, and
     whether its text is hidden (a public page shows no hypothesis then). A study with no log yet (a spec nothing has
     run) is not shown."""
     out = []

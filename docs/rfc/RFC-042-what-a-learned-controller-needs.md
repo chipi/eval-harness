@@ -57,15 +57,15 @@ every reader asks it. A goal's `role` stays a label.
 - **Cross-dataset views leave its runs out and say so in one line** ("left out: 2 dataset(s) for selection only;
   `--include-selection` shows them"): `goal-leaderboard`, the goal page, the home glance and the catalog's leaderboard
   index. A selection dataset with no runs yet is left out and counted the same (fleet, 2026-12-01). Where the reader
-  named the dataset (`leaderboard <dataset>`, the dataset's own page, `pair-test`, `family-test`, `comparison-show`,
+  named the dataset (`leaderboard <dataset>`, the dataset's own page, `stats-pair`, `stats-family`, `comparison-show`,
   `round-evidence`), its runs are shown, headed "selection only: not evidence".
-- **Decisions refuse them:** `run-promote` and `round-close --promote` refuse a run on a selection
+- **Decisions refuse them:** `run-promote` and `evh round close --promote` refuse a run on a selection
   dataset (`not-allowed`, naming the dataset and the rule). Studies are unchanged: their trials already run on the
   validation side and confirm on the test side.
 - **V4** (a selection curve that is never evidence) is the dataset's own page: its runs in the order they were made,
   marked selection, with no verdicts.
-- `dataset-create --use selection` and `dataset-describe --use selection|evidence` write the mark (`use: evidence |
-  selection`, default evidence; `dataset-describe` changes a dataset's description and licence, never its items,
+- `evh dataset create --use selection` and `evh dataset set --use selection|evidence` write the mark (`use: evidence |
+  selection`, default evidence; `dataset-set` changes a dataset's description and licence, never its items,
   `ops/datasets.py:43`).
 
 **Moves a result:** yes, for a project with runs on a split's validation side: they leave the cross-dataset views and
@@ -79,19 +79,19 @@ measure of the same run (`axes.py:188-193, 243-248`), but only where `axes.decid
 `rounds.py:199` and `promote_baseline.py:113-114` read the primary measure only, so **a round can promote a run the goal
 page shows as out.** `limit: baseline` is an uncorrected paired test against the goal's promoted baseline
 (`axes.py:259-277`) and with nothing promoted does nothing (`axes.py:252-256`). A round's `baseline` is the dataset's
-promoted baseline when it opened, or the run `round-open --baseline` named (`round.schema.json:17`). Studies already
+promoted baseline when it opened, or the run `evh round open --baseline` named (`round.schema.json:17`). Studies already
 have plain limits against their baseline (`study.schema.json:52-62`, `_study.py:403-411`). No limit can name another
 dataset.
 
 **Design.**
 
-1. **One decision.** `round-evidence`, the round's suggestions, `round-close --promote` and `run-promote` call the same
+1. **One decision.** `round-evidence`, the round's suggestions, `evh round close --promote` and `run-promote` call the same
    `axes.decide` the goal page calls. An arm out on a guard is said to be out, with the guard's reason, and is not
    promoted (`not-allowed`, naming the guard) unless `--override-guard`, recorded with the promotion's own reason, as
    `override_no_evidence` is (`ops/rounds.py:66-68`).
 2. **Against the round's baseline.** Inside a round, `limit: baseline` reads the round's baseline arm; elsewhere the
    goal's promoted baseline, as today. The line says which. This changes a result only where the round's baseline is
-   not the promoted one (`round-open --baseline`), which is robotics' case.
+   not the promoted one (`evh round open --baseline`), which is robotics' case.
 3. **A plain comparison.** `compare: mean` on an axis with `limit: baseline` compares the arm's mean with the baseline's
    on the axis's `direction`, no test, as a study's limit does: "collisions not above the rules arm's". The default stays
    the paired test.
@@ -107,12 +107,12 @@ baseline` reads the round's baseline. UPGRADING names both.
 
 ## C. Progression (G1, V1)
 
-**Today.** `evh chart trend` (`charts.py:874-992`) draws promoted baseline versions and closed rounds' promoted runs;
+**Today.** `evh view chart trend` (`charts.py:874-992`) draws promoted baseline versions and closed rounds' promoted runs;
 a round closed with nothing promoted adds no point, and with no point the goal page hides the chart
 (`catalog_build.py:3028-3040`). The goal page's rounds section is one leader per round. `_rounds.load_rounds`
 (`_rounds.py:48`) and `round_view` (`model/rounds.py:62`) give each round's arms as it froze them.
 
-**Design.** `evh chart progression --goal G [--dataset D] [--measure M] [--arms ...]`:
+**Design.** `evh view chart progression --goal G [--dataset D] [--measure M] [--arms ...]`:
 
 - x: the goal's rounds in order; y: each arm's measure (the primary by default) with its interval, one series per
   system (a carried arm repeats its point), the round's baseline as its own marked line.
@@ -129,7 +129,7 @@ a round closed with nothing promoted adds no point, and with no point the goal p
 ## D. Lineage (G4, V2)
 
 **Today.** `hypothesis.against` (`system.schema.json`) is a claim ("better than X on M"), required whenever a
-hypothesis is written (`_hypothesis.py:26`), read by `run`, `pair-test` and the goals table; `system.schema.json` is
+hypothesis is written (`_hypothesis.py:26`), read by `run`, `stats-pair` and the goals table; `system.schema.json` is
 closed and has no parent. fleet keeps "parent plus one change" in ids, NOTES and `against`; robotics' changes live in the
 training run, and R5b re-deployed the same models.
 
@@ -142,8 +142,8 @@ training run, and R5b re-deployed the same models.
   latest runs on the dataset shown. A step with more than one changed part is flagged "more than one change".
 - A hypothesis may leave out `against` when the system names a parent; the parent is then the claim's `against`
   (V20 accepts it).
-- **Views:** the arm page and `evh system-show` say "parent X; changed: prompt (the statement)"; `pair-test --a S`
-  takes the parent as `--b` when `--b` is not given, and says so; `evh lineage --dataset D [--measure M]` prints the
+- **Views:** the arm page and `evh system show` say "parent X; changed: prompt (the statement)"; `evh stats pair --a S`
+  takes the parent as `--b` when `--b` is not given, and says so; `evh system lineage --dataset D [--measure M]` prints the
   chain (a tree for siblings), each step the paired difference from its parent on D with its verdict, labelled by the
   statement (V2, "what each change bought").
 
@@ -151,19 +151,19 @@ training run, and R5b re-deployed the same models.
 
 ## E. Descriptive per-item metrics on a frozen run (G5)
 
-**Today.** `import-run --scores` takes per-item metric columns and `--metric-kind name=descriptive`
+**Today.** `evh run import --scores` takes per-item metric columns and `--metric-kind name=descriptive`
 (`import_run.py:153-176`; `_`-prefixed columns are skipped, `:154`), so a new import can carry them. An existing run
 cannot gain one: `rescore` needs the harness's adapter and replaces the arm (`model/goal_views.py:92-95`), and a second
-`import-run` of the system fails V8. `--where` filters on dataset item fields only, `FIELD:VALUE | FIELD:LO..HI`
+`run-import` of the system fails V8. `--where` filters on dataset item fields only, `FIELD:VALUE | FIELD:LO..HI`
 (`_sheet.py:557-570`, `ops/inspect.py:26-29`).
 
 **Design.**
 
-- `evh metrics-add --run RUN --scores FILE --why TEXT`: per-item rows `{item_id, <metric>: number}` added to the run as
+- `evh run add-metrics --run RUN --scores FILE --why TEXT`: per-item rows `{item_id, <metric>: number}` added to the run as
   **descriptive** metrics, in their own file under the run with its hash and who added it. Refused: a name the run
   already scores, an item the run does not have, a run on a dataset whose text is hidden. The run's declared results, its
   fingerprint and its quality metrics are unchanged; an added metric never decides a goal, a round or a promotion.
-- Readers show them where descriptive metrics show (the inspector's metric list, `comparison-show --metric`, the arm
+- Readers show them where descriptive metrics show (the inspector's metric list, `evh comparison show --metric`, the arm
   page), marked "added".
 - **Items filtered by a per-item metric**, in the existing grammar: `--where metric.collisions:1..`,
   `--where metric.stand_still:1`, in `comparison-items`, `comparison-crosstab`, `sheet-show` and the inspector's chips.
@@ -173,7 +173,7 @@ cannot gain one: `rescore` needs the harness's adapter and replaces the arm (`mo
 
 ## F. Items that flipped (V3)
 
-**Today.** `comparison-crosstab --crosstab A,B` crosses two per-item scores per group and names the items off the
+**Today.** `evh comparison crosstab --crosstab A,B` crosses two per-item scores per group and names the items off the
 diagonal, and takes `--where` (`ops/inspect.py:43-53`, `catalog_views.py:1163-1230`); for a 0/1 metric that is the
 list of items that flipped. It reads one value per item and counts a failed call's row like any other.
 
@@ -188,7 +188,7 @@ The inspector's comparison page links its "only where they disagree" view to the
 **Today.** A system names one deployment; `same_measurement` (`model/runs.py:185-213`) compares data, deployment,
 settings and the scorer; the Conditions (`catalog_adapter.py:344-387`) show the declared upstream provider
 (`deployment.upstream`, from `hosted.provider_id`, `:371-373`) and leave `build.ref` out (`build` is on the run record,
-`run.py:1982`, not the fingerprint). `import-run` requires `--build-ref` (`ops/records_work.py:116`). The bundled
+`run.py:1982`, not the fingerprint). `run-import` requires `--build-ref` (`ops/records_work.py:116`). The bundled
 adapter records each call's `response_model` and upstream `provider` in the row's `_meta` (`adapter.py:213-214`);
 nothing compares them.
 
@@ -198,7 +198,7 @@ nothing compares them.
   {<provider>: n}}` into the run's record from its rows' `_meta`. The Conditions show it beside the declared upstream;
   `same_measurement` names a repeat whose served set differs from its arm's ("served by another model or provider") and
   keeps it out of the arm's pooled numbers, as it does a changed deployment (fleet's case).
-- **The build, when it was declared.** A build declared by `import-run --build-ref` or `EVAL_BUILD_REF`
+- **The build, when it was declared.** A build declared by `evh run import --build-ref` or `EVAL_BUILD_REF`
   (`build.source`, `_common.py:541-555`) joins the Conditions, and `same_measurement` names a repeat whose declared
   `build.ref` differs from its arm's (robotics' `rules_v1` at two lab commits). A build that is only the project's git
   HEAD is left out of both, for the reason H gives for `harness.commit`: it moves with every commit of the project.
@@ -227,7 +227,7 @@ changed; the remedy printed today is to import both again with one scorer (`mode
   scorer sha and are told apart by id alone. When two runs both record a scorer sha (`--scorer-file`, or a harness
   adapter's code hash) and the shas are equal, a different `scorer.id` is not a different scorer: the Conditions show
   both ids under one scorer, and `same_measurement`, the "scored by different scorers" warning and the promotion hold
-  read them as one. Without a sha on either side, the id still decides, as today. The `import-run` docs and the
+  read them as one. Without a sha on either side, the id still decides, as today. The `run-import` docs and the
   warning's remedy say to pass `--scorer-file` and to name the scorer by the commit that last changed it.
 - **No equivalence file.** A declaration was designed for runs whose scorer could not be re-run; robotics' could, and
   needs none. Its runs already imported without a sha (closed rounds r1 and r2) keep their note; re-importing them under
@@ -265,7 +265,7 @@ validation selection set, a primary and a guard dataset.
 
 ## Review (advisor, 2026-11-28)
 
-Applied: A uses `dataset-describe --use` (no new command), keeps `leaderboard <dataset>` showing what was named (headed,
+Applied: A uses `evh dataset set --use` (no new command), keeps `leaderboard <dataset>` showing what was named (headed,
 not filtered), and routes a selection dataset through the existing `decides` path; B's plain comparison is one
 `compare: mean` key matching a study's limits (no `at_most`/`at_least`), and B4 records the guard runs in the round and
 is built last; D drops a model's `parent` (a re-deployment is a child system) and takes `changed` from `compare_runs`'

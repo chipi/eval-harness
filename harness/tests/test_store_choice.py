@@ -4,7 +4,7 @@
     python tests/test_store_choice.py
 
 `evh init` without `--store files|sqlite` is `ERROR (bad-argument)` that explains both choices as equals and names
-`evh data-migrate`, and changes nothing (nothing is created, with or without EVAL_STORE set); an unknown store is refused the
+`evh data move`, and changes nothing (nothing is created, with or without EVAL_STORE set); an unknown store is refused the
 same way. With either store init writes `store: <choice>` into config.yaml, and the project works in that store with no
 EVAL_STORE: files has its datasets as files under data/, sqlite has data/project.sqlite and none. Init again with the same
 store keeps config.yaml; with the other store it is a mismatch, config.yaml unchanged; a config.yaml that names none keeps
@@ -52,7 +52,7 @@ def explains(text: str) -> bool:
             "sqlite",
             "data/project.sqlite",
             "leaves it out of git",
-            "evh data-migrate",
+            "evh data move",
         )
     )
 
@@ -107,17 +107,17 @@ try:
             and cfg.read_text(encoding="utf-8").startswith(f"store: {store}"),
             (r.returncode, r.stderr[-300:], cfg.read_text(encoding="utf-8") if cfg.is_file() else None),
         )
-        r = evh(proj, "dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+        r = evh(proj, "dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
         check(
             f"{store}: a dataset is made with no EVAL_STORE", r.returncode == 0, (r.stdout + r.stderr)[-300:]
         )
-        r = evh(proj, "data-list")
+        r = evh(proj, "data", "list")
         check(
             f"{store}: data-ls names the store",
             r.returncode == 0 and f"store: {store}" in r.stdout,
             r.stdout[:200],
         )
-        r = evh(proj, "validate")
+        r = evh(proj, "check")
         check(f"{store}: validate passes", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     check(
         "files: the dataset is a file under data/, no database",
@@ -146,10 +146,10 @@ try:
     )
     r = evh(base, "init", str(made["files"]), "--store", "sqlite")
     check(
-        "init with the other store: ERROR (mismatch), config.yaml unchanged, names data-migrate",
+        "init with the other store: ERROR (mismatch), config.yaml unchanged, names evh data move",
         r.returncode == 1
         and r.stderr.startswith("ERROR (mismatch)")
-        and "data-migrate" in r.stderr
+        and "evh data move" in r.stderr
         and (made["files"] / "config.yaml").read_text(encoding="utf-8") == before,
         (r.returncode, r.stderr[-300:]),
     )
@@ -199,7 +199,7 @@ try:
         (proj / "data").mkdir(parents=True)
         if cfgtext is not None:
             (proj / "config.yaml").write_text(cfgtext, encoding="utf-8")
-        r = evh(proj, "data-list")
+        r = evh(proj, "data", "list")
         check(
             f"a project with {label}: a data command is ERROR (not-configured) with the explanation",
             r.returncode == 1 and r.stderr.startswith("ERROR (not-configured)") and explains(r.stderr),
@@ -210,13 +210,13 @@ try:
             tree(proj) == (["config.yaml", "data"] if cfgtext else ["data"]),
             tree(proj),
         )
-        r = evh(proj, "validate")
+        r = evh(proj, "check")
         check(
             f"a project with {label}: validate refuses too",
             r.returncode != 0 and "not-configured" in r.stderr,
             (r.returncode, r.stderr[-200:]),
         )
-        r = evh(proj, "data-list", EVAL_STORE="files")
+        r = evh(proj, "data", "list", EVAL_STORE="files")
         check(
             f"a project with {label}: EVAL_STORE names the store, the command runs",
             r.returncode == 0,
@@ -224,13 +224,13 @@ try:
         )
 
     # EVAL_STORE wins over the file
-    r = evh(made["files"], "data-list", EVAL_STORE="sqlite")
+    r = evh(made["files"], "data", "list", EVAL_STORE="sqlite")
     check(
         "EVAL_STORE overrides config.yaml",
         r.returncode == 0 and "store: sqlite" in r.stdout,
         (r.stdout + r.stderr)[-300:],
     )
-    r = evh(made["files"], "data-list", EVAL_STORE="tape")
+    r = evh(made["files"], "data", "list", EVAL_STORE="tape")
     check(
         "EVAL_STORE with a name that is no store: ERROR (bad-argument)",
         r.returncode == 1 and r.stderr.startswith("ERROR (bad-argument)"),
@@ -238,7 +238,7 @@ try:
     )
     (base / "badcfg" / "data").mkdir(parents=True)
     (base / "badcfg" / "config.yaml").write_text("store: tape\n", encoding="utf-8")
-    r = evh(base / "badcfg", "dataset-list")
+    r = evh(base / "badcfg", "dataset", "list")
     check(
         "a config.yaml naming a store that is none: ERROR (invalid-file)",
         r.stderr.startswith("ERROR (invalid-file)"),
@@ -251,7 +251,10 @@ try:
     for args in (
         ("--version",),
         ("--help",),
-        ("licences",),
+        (
+            "dataset",
+            "licences",
+        ),
         ("skills", "--target", str(nowhere / "skills")),
     ):
         r = evh(nowhere, *args)
@@ -264,7 +267,7 @@ try:
         "outside a project, skills-install wrote its skills",
         (nowhere / "skills/evh-evaluate-a-system/SKILL.md").is_file(),
     )
-    r = evh(nowhere, "check-env")
+    r = evh(nowhere, "check", "--env")
     check(
         "outside a project, env-check is not refused for a store",
         "names no store" not in r.stderr,

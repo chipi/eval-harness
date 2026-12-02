@@ -72,7 +72,7 @@ which `make ci` checks this page against.
 **Browse it, or ask it.** Every arm and run below is in the catalog, on the goal's page
 [`summary_judge_summeval`](https://evals.humancopilot.eu/catalog/g/summary_judge_summeval.html), with an inspector that tests any arms against the baseline item by
 item. An agent can ask the same over MCP, read-only and without sign-in: connect
-`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp))
+`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve))
 and ask, say, "what does the `summary_judge_summeval` goal recommend, and is it significantly different from the baseline?".
 
 ## Results: the free arms
@@ -134,16 +134,16 @@ With `OPENROUTER_API_KEY` in `harness/.env`, from `harness/` (about $7 for all 2
 for a in anthropic_s anthropic_m anthropic_l openai_s openai_m openai_l \
          deepseek_s deepseek_m deepseek_l gemma_s gemma_m gemma_l glm_s glm_m glm_l \
          llama_s llama_m llama_l mistral_s mistral_m mistral_l qwen_s qwen_m qwen37max; do
-  ../examples/summeval-judging/.venv/bin/python scripts/cli.py run \
+  ../examples/summeval-judging/.venv/bin/python scripts/cli.py run create \
     --system se_${a}_n100_v1 --dataset summeval_100 --goal summary_judge_summeval; done
-make leaderboard DATASET_ID=summeval_100
+make dataset-leaderboard DATASET_ID=summeval_100
 ```
 
 The pick and pairwise validations, the same way (the `random` arms call nothing):
 
 ```bash
 for a in gemma_l qwen_s random; do for m in pick pairwise; do
-  ../examples/summeval-judging/.venv/bin/python scripts/cli.py run \
+  ../examples/summeval-judging/.venv/bin/python scripts/cli.py run create \
     --system se_${a}_n100_${m}_v1 --dataset summeval_100 --goal summary_judge_summeval; done; done
 ```
 
@@ -173,22 +173,22 @@ them.
 
 ## The same validation, by the command
 
-`evh judge-validate` ([RUNBOOK §12](../../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs)) does for any
+`evh scorer validate` ([RUNBOOK §12](../../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs)) does for any
 scorer what the arms above do by hand: one system per judge, a seeded random floor, the runs, and the scorer's
 `validation` block. It reads a rated dataset, `{"source": ..., "outputs": [...]}` with the people's ratings as the
 reference, and this example's items are its own shape (`article`, `summaries`, `references`), so
 [`rated_source.py`](rated_source.py) builds the rated copy of the same 100 articles and expert scores:
 
 ```bash
-evh dataset-create --dataset-id summeval_rated_100 \
+evh dataset create --dataset-id summeval_rated_100 \
     --source examples/summeval-judging/rated_source.py:Source --query '{"answer": "answer"}'
-evh dataset-materialize --dataset-id summeval_rated_100
-evh reference-promote --dataset-id summeval_rated_100 --labels answers --tier gold \
+evh dataset materialize --dataset-id summeval_rated_100
+evh reference promote --dataset-id summeval_rated_100 --labels answers --tier gold \
     --reason "three experts' mean scores decide, as fetch.py takes them" --by person:NAME
-evh judge-validate --scorer judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
+evh scorer validate --scorer judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
 ```
 
-The core adapter builds the message with `judging.build_message`, the same function `judge-score` calls, which is this
+The core adapter builds the message with `judging.build_message`, the same function `scorer-judge` calls, which is this
 example's message byte for byte at 16 summaries; it shows them in a blinded, seeded order of its own, so a judge's tau
 is not the committed one to the digit: `gemma_l` scores 0.5156 blinded and 0.5360 with the summaries in their original
 order (`order: original` in a hand-written system), against the committed 0.5384 (RFC-038, section 8).

@@ -6,8 +6,8 @@ the whole sweep — ~$1.45 and 80 minutes to answer "what would this look like u
 different measure". That is backwards, and it is why a scorer bug survived two sweeps:
 checking it would have cost another one.
 
-    evh rescore --dataset-id my_v1 [--match _v2]
-    evh rescore --goal my_goal --round r1 --why "what changed in the scoring, and why"
+    evh run rescore --dataset-id my_v1 [--match _v2]
+    evh run rescore --goal my_goal --round r1 --why "what changed in the scoring, and why"
 
 A re-score is a SCORE under the run it re-reads (data/runs/<run>/scores/<scorer>@<reference>/), never over the
 first one. Two reasons: that first score is the record of what was actually measured and paid for, and a re-score
@@ -249,7 +249,7 @@ def _check_references(
                 f"  or make them again:\n"
                 f"    "
                 + how(
-                    f"evh dataset-create --dataset-id {m.get('dataset_id')} --source-dir …",
+                    f"evh dataset create --dataset-id {m.get('dataset_id')} --source-dir …",
                     f"make dataset-create DATASET_ID={m.get('dataset_id')}",
                 ),
                 "not-materialized",
@@ -668,17 +668,17 @@ def body(**inputs: Any) -> int:
         print(f"  round {rnd['round_id']} of {rnd['goal']} records the scoring: {args.why}")
     for line in cut_off_lines(todo, done):
         print(line)
-    next_cmd = f"evh goal-leaderboard {rnd['goal']}" if rnd else "evh goal-list"
+    next_cmd = f"evh goal leaderboard {rnd['goal']}" if rnd else "evh goal list"
     src_ref = {m["run_id"]: _reference_of(m) for d, m in todo}
     print(
         closing_line([(src_ref.get(m["run_id"]), _reference_of(m)) for d, m in done])
-        + how(next_cmd, "make catalog")
+        + how(next_cmd, "make catalog-build")
     )
     return 0
 
 
 def cut_off_lines(todo: list[tuple[Path, dict]], done: list[tuple[Path, dict]]) -> list[str]:
-    """A warning for each re-scored run whose stored outputs stopped at max_tokens, as `evh run` gives it: a re-score
+    """A warning for each re-scored run whose stored outputs stopped at max_tokens, as `evh run create` gives it: a re-score
     reads those outputs again and scores them as if complete."""
     rescored = {m["run_id"] for _d, m in done}
     lines = []

@@ -17,7 +17,7 @@ names) in the project's own ignored `.build/`, prints each step's counts from th
 reads what an earlier one wrote, so no step can be run on the untouched data. The copy is as large as the data, on the
 project's disk, for the duration. The project itself is not written.
 
-Moving the data between files and the SQLite database is `evh data-migrate`, not a format step.
+Moving the data between files and the SQLite database is `evh data move`, not a format step.
 """
 
 from __future__ import annotations
@@ -204,7 +204,7 @@ def body(**inputs: Any) -> int:
     if _common.store() == "sqlite" and _store.held_after(30 if os.environ.get("EVH_JOB") else 0):
         _common.die(
             f"{_store.db_path().name} is open in another process (a catalog-serve, a run): stop it first, or run "
-            "the migration as a job (evh jobs-start migrate), which the server lets go of the database for",
+            "the migration as a job (evh job start migrate), which the server lets go of the database for",
             "not-allowed",
         )
     _backup(have)

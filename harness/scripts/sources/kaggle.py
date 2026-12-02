@@ -1,6 +1,6 @@
 """The kaggle source: a table file of a Kaggle dataset, at a version (PLAN_0.8.0 P3).
 
-    evh dataset-create --dataset-id D --source kaggle \\
+    evh dataset create --dataset-id D --source kaggle \\
         --query '{"ref": "uciml/iris", "version": 2, "file": "Iris.csv", "text": "Species", "fields": ["SepalLengthCm"]}'
 
 Kaggle's own API (v1) answers a public dataset without kagglehub and without credentials (checked 2026-11-05):

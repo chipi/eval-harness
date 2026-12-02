@@ -1,6 +1,6 @@
 """The sheet (RFC-023, PRD-014 FR8): one view of everything a dataset's items and arms have.
 
-    evh sheet-show prod_2026_11 --runs production_2026_11,triage_lead_v1 \\
+    evh sheet show prod_2026_11 --runs production_2026_11,triage_lead_v1 \\
         --wrong-against owner_2026_11 --new-vs triage_v1
 
 The items down, a column per arm across: what each wrote, every score it has on that item (its run's metrics, the
@@ -26,11 +26,11 @@ The signals, each a filter (given together, an item needs all of them) and the s
 - new: a field value the dataset in --new-vs has never had: its choice and yes/no fields, and its text fields with at
   most NEW_MAX values there (an alert name, a source), never a date or a number (each new day would read new);
 - unlabelled: no label in any set yet;
-- judge: a run of a judge on a validation (`evh judge-validate`) disagrees with the people's ratings on the item: its
+- judge: a run of a judge on a validation (`evh scorer validate`) disagrees with the people's ratings on the item: its
   own term of the validation figure is under its chance level (`judge_validation.agreement`).
 
 "Decided the same" is the first run's adapter's `same(a, b)` (the same text when it has none). Nothing is written:
-the view ends with the `evh pick` and `evh label-sheet` commands for the rows it shows.
+the view ends with the `evh dataset pick` and `evh label sheet` commands for the rows it shows.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def _set_named(name: str, dataset_id: str) -> None:
     """Refuse a label set no dataset has, and a bare name that two datasets' sets on this dataset's items share
     (labels follow an item by its bytes into every dataset holding it): which one the row read was a guess."""
     if not any(name in (d["set"], f"{d['dataset_id']}/{d['set']}") for d in sets()):
-        die(f"--wrong-against {name}: no such label set (evh dataset-list lists them)", "not-found")
+        die(f"--wrong-against {name}: no such label set (evh dataset list lists them)", "not-found")
     if "/" not in name:
         same = sorted(
             {

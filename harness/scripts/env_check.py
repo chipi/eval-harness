@@ -5,7 +5,7 @@ Never prints a key. Length and shape only — enough to tell "set" from "set to
 the placeholder" from "not set", which is the distinction that actually costs
 you a failed run halfway through.
 
-    make env-check
+    make check-env
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def _key_file_systems() -> list[tuple[str, dict[str, Any]]]:
         try:
             params = dict(SYSTEM.get(sid).get("params") or {})
         except Problem:
-            continue  # `evh validate` says what is wrong with a system; this command reports keys
+            continue  # `evh check` says what is wrong with a system; this command reports keys
         if params.get("key_file") is not None:
             out.append((sid, params))
     return out
@@ -80,7 +80,7 @@ def _key_file_judges() -> list[tuple[str, dict[str, Any]]]:
             sc = SCORER.get(scid)
             resolve_judges(sc)
         except Problem:
-            continue  # `evh validate` says what is wrong with a scorer
+            continue  # `evh check` says what is wrong with a scorer
         out += [
             (f"{scid}/{j.get('id')}", dict(j["params"]))
             for j in sc.get("judges") or []

@@ -1,8 +1,8 @@
 """Re-measure a frozen eval with a validated LLM judge (docs/adr/ADR-0001).
 
-    make judge-score DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1 ARGS=--dry-run
-    make judge-score DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1
-    make leaderboard DATASET_ID=cnn_dailymail_200 ARGS='--label judged/judge-summ-v1'
+    make scorer-judge DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1 ARGS=--dry-run
+    make scorer-judge DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1
+    make dataset-leaderboard DATASET_ID=cnn_dailymail_200 ARGS='--label judged/judge-summ-v1'
 
 The judging PASS: listwise, every arm, verdicts stored as a frozen record.
 
@@ -1769,7 +1769,7 @@ def body(**inputs: Any) -> int:
     """Re-measure a frozen eval with a validated LLM judge."""
     args = legacy.namespace(inputs, "scorer-judge")
     # Piped or redirected to a log, stdout is block-buffered and the progress lines came all at once at the end
-    # (as in `evh run`): a line is written when it is printed.
+    # (as in `evh run create`): a line is written when it is printed.
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
@@ -1810,7 +1810,7 @@ def body(**inputs: Any) -> int:
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
-                f"({how(f'evh dataset-materialize --dataset-id {args.dataset_id}', f'make dataset-materialize DATASET_ID={args.dataset_id}')})",
+                f"({how(f'evh dataset materialize --dataset-id {args.dataset_id}', f'make dataset-materialize DATASET_ID={args.dataset_id}')})",
                 "not-materialized",
             )
         articles[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
@@ -1908,7 +1908,7 @@ def body(**inputs: Any) -> int:
     call = None if args.no_calls else real_call
     if call and blocked:
         die(
-            "a judge cannot be called (MISSING above): nothing was sent. `evh env-check` shows what each role reads.",
+            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
             "not-configured",
         )
     # Refused before anything is written: a pass that would mix judge definitions leaves no judging set behind.
@@ -1953,12 +1953,12 @@ def body(**inputs: Any) -> int:
     print(
         "  "
         + how(
-            f"evh leaderboard {args.dataset_id} --label judged/{sc['scorer_id']}",
-            f"make leaderboard DATASET_ID={args.dataset_id} ARGS='--label judged/{sc['scorer_id']}'",
+            f"evh dataset leaderboard {args.dataset_id} --label judged/{sc['scorer_id']}",
+            f"make dataset-leaderboard DATASET_ID={args.dataset_id} ARGS='--label judged/{sc['scorer_id']}'",
         )
     )
     if explain_of(sc):
-        print(f"  the judges' reasons, the lowest scores first: evh judge-verdicts {sc['scorer_id']}")
+        print(f"  the judges' reasons, the lowest scores first: evh scorer verdicts {sc['scorer_id']}")
     if stats["aborted"]:
         return EXIT_STOPPED
     return 0

@@ -23,7 +23,7 @@ Measured on 2026-11-05:
   capped at 1,048,576, and broke file creation there for every process on the machine until they were deleted.
 - **Copies.** The committed tree has 736 run directories with outputs: 273 measured, 463 derived (283 re-scored, 89
   judged, 30 adjudicated, 29 silver, 17 repeats, 9 linux, 6 pair). Of their 94,795 output files only 28,055 are
-  distinct (item, bytes) pairs: 66,740 (70%) are copies made by `rescore`, `judge-score` and `sheet-import`, which
+  distinct (item, bytes) pairs: 66,740 (70%) are copies made by `rescore`, `scorer-judge` and `sheet-import`, which
   copy every `outputs/*.txt` of the source (rescore.py, judge_score.py, sheet_import.py). They are 89% of the 106,492
   files under `harness/data/`.
 - **The checkpoint stays.** `outputs/_rows.jsonl`, appended during a pass so `--resume` can continue, is a second copy
@@ -70,7 +70,7 @@ A derived run records `derived.from` already (RFC-002). It writes no outputs of 
 | writer | today | after |
 | --- | --- | --- |
 | `rescore` | copies `outputs/*.txt` | writes `predictions.jsonl` and `metrics.json` only |
-| `judge-score` | copies `outputs/*.txt` | the same |
+| `scorer-judge` | copies `outputs/*.txt` | the same |
 | `sheet-import` (judged runs) | copies `outputs/*.txt` | the same |
 | `label-from-run` | reads `outputs/` | reads through `output()` |
 
@@ -119,7 +119,7 @@ the fleet's), not this repository's. Not planned for any release; the reader's i
 
 - The migration on a copy of the committed tree: every V5 signature, every judging set's `outputs_sha256` and every
   output text read through `output()` equal before and after; file counts before and after.
-- `run`, `--resume` after a stop mid-pass, `rescore`, `judge-score`, `sheet-import`, `label-from-run`, the catalog,
+- `run`, `--resume` after a stop mid-pass, `rescore`, `scorer-judge`, `sheet-import`, `label-from-run`, the catalog,
   the inspector and a release, each on the new layout.
 - A test that fails when a module outside `_outputs.py` builds an `outputs/` path.
 - S1's bench again at 1,000 and 10,000 items × 50 arms: files, and the timings above.
@@ -127,7 +127,7 @@ the fleet's), not this repository's. Not planned for any release; the reader's i
 ## As built (0.8.0)
 
 - `_outputs.py` (writer, finish, output, outputs, source, signature), `run.py` writing and resuming through it, the
-  row checkpoint renamed `rows.partial.jsonl` at the run's top and deleted by `finish()`; `rescore`, `judge-score` and
+  row checkpoint renamed `rows.partial.jsonl` at the run's top and deleted by `finish()`; `rescore`, `scorer-judge` and
   `sheet-import` no longer copy outputs; label-from-run, label-sheet (the sheet and the inspector), `_labels`,
   judge-panel, silver-calibrate, the catalog adapter, `_release` and validate read through it.
 - A derived run records its source's directory, `derived.from_dir` (under the data directory), and reads that run's

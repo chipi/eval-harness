@@ -77,13 +77,13 @@ any public surface.
 - **`langfuse`** reads traces. Its keys come from the environment only, and it records a path-only URL.
 - **Reading a project's production stores is the project's own code** (the fleet's build script). The lane reads
   what that code exports.
-- **`evh importer-check`** is the contract test: ids unique and well-formed, records well-formed, times parsed,
+- **`evh capture check-importer`** is the contract test: ids unique and well-formed, records well-formed, times parsed,
   hashes stable, and the window kept (every record inside the query's `[since, until)`; with no `since`, a read
   from the middle record's time returns nothing older).
 
 ### 2. Captures
 
-- **`evh capture --importer NAME --query JSON --capture C`** writes two things:
+- **`evh capture create --importer NAME --query JSON --capture C`** writes two things:
   - `data/captures/<C>/capture.json`: the importer, its code's sha256, the query verbatim, the window, when, and
     per record its id, link, `sha256` (the whole normalised record) and `body_sha256`;
   - `records/<id>.json`.
@@ -92,15 +92,15 @@ any public surface.
   below R, as the records arrive, so a source far larger than the sample (a billion log lines a day) is never held
   at once. The importer receives the rule as its `sample` option and may sample at the source; the capture checks
   every record against the rule, records it (`sample`: rate, seed, read, kept), and a continued capture keeps it.
-- **`evh capture-scrub C --command "... {records}"`** runs the project's own scrubber, re-hashes, and records the
+- **`evh capture scrub C --command "... {records}"`** runs the project's own scrubber, re-hashes, and records the
   command and its files' hashes.
-- **`evh capture-list`** lists the captures. **V17** checks every record against its hash.
+- **`evh capture list`** lists the captures. **V17** checks every record against its hash.
 - **Commit before running.** Untracked captures and sources mark runs dirty, so they are committed before any
   billed run.
 
 ### 3. A dataset version from a capture
 
-- **The command:** `evh dataset-from-capture --capture C --dataset-id D [--from D_prev] [--where F:V] [--dedup exact|text]
+- **The command:** `evh dataset from-capture --capture C --dataset-id D [--from D_prev] [--where F:V] [--dedup exact|text]
   [--one-per F] [--fieldset FS --field F] [--tag k=v]`. It selects; it does not sample (the capture does).
 - **Only the body becomes the item**, written to `data/sources/<D>/`, so an outcome never enters an item's bytes.
 - **The dataset is written through `dataset-create`'s own functions** and records `made_from`.
@@ -116,7 +116,7 @@ any public surface.
   - the catalog;
   - the inspector's API;
   - the MCP tools;
-  - `evh dataset-items` and `evh comparison-show` under `EVH_PUBLIC`;
+  - `evh dataset items` and `evh comparison show` under `EVH_PUBLIC`;
   - and a deployment's data copy, which moves from `render.sh` into a Python module.
 - **A marker test** fails if any surface leaks.
 - **It also closes two holes.** The MCP `comparison-show --where/--by` hole on hidden fields was closed in 0.6.0's first
@@ -124,8 +124,8 @@ any public surface.
 
 ### 5. Reference sets from outcomes
 
-- **The command** (removed in 0.6.0 by RFC-023: `evh label-from-capture` reads the same rules into a `rule` label
-  set): `evh label-from-capture --dataset-id D --capture C --map rules.yaml --set S`, then `evh reference-promote`.
+- **The command** (removed in 0.6.0 by RFC-023: `evh label from-capture` reads the same rules into a `rule` label
+  set): `evh label from-capture --dataset-id D --capture C --map rules.yaml --set S`, then `evh reference promote`.
 - **The mapping** is an ordered list of rules over the **flat outcome fields** the project's importer computes.
   Each rule has `when`, `unless`, `exists`, `absent`, `range` (signed), `min_age_days`, and a `label` or `skip`.
   The first match wins; no match leaves the item unlabelled. A real mapping's time arithmetic and list logic are
@@ -143,7 +143,7 @@ any public surface.
 
 ### 6. Splits
 
-- **The command:** `evh dataset-split --dataset-id D --test 0.3 [--split-by hash|time] [--key F] --seed S` writes `D_validation` and
+- **The command:** `evh dataset split --dataset-id D --test 0.3 [--split-by hash|time] [--key F] --seed S` writes `D_validation` and
   `D_test`, ordinary datasets with lineage.
 - **By hash** of the key (item id by default, or a field, so one fingerprint never lands on both sides): stable
   across versions.
@@ -153,7 +153,7 @@ any public surface.
 
 - **The datasets page** groups and filters on tags, says where a dataset came from, and puts a version's profile
   beside its parent's.
-- **`evh capture-list`**, and the read-only MCP tool of the same name.
+- **`evh capture list`**, and the read-only MCP tool of the same name.
 - **The writing commands are not MCP tools** until 0.8.0's declarations and consent.
 
 ### 8. The triage fleet, end to end (the acceptance case)
@@ -178,7 +178,7 @@ The data, the references, the arms and the cost are in the application plan (`re
 **What round 1 showed, and did not** (2026-10-31; the numbers in `research/internal/TRIAGE_RESULTS_LIVE.md`, its
 table generated from the harness). The lane works end to end: capture, dataset, gold, every arm replayed, scored
 and compared in the catalog. The comparison decides nothing yet: on 65 decisions the paired test finds no arm
-under the ceiling significantly different from the leader (`evh goal-list` names all 39 as contenders, the always-dismiss stub among them). The
+under the ceiling significantly different from the leader (`evh goal list` names all 39 as contenders, the always-dismiss stub among them). The
 ceiling was set after the results and sits within one or two false alarms of 18 rows. 20 of the 65 gold labels are
 production's own decision, accepted by the owner after a model of the Anthropic family agreed with it. A no-decision
 replay scores as an escalation, a path production does not have. How large the gold must be, and how a no-decision
@@ -241,19 +241,19 @@ What the build changed or added beyond the third draft, each in the code and its
   refuses a release carrying untracked reference texts or run outputs.
 - **Item ids** may contain `:`, `@`, `+` and `=` (a record's id is often a fingerprint and a time).
 - **Dataset tags on the views**: the datasets page groups by tag key and names a capture-made dataset's origin;
-  `evh dataset-list --tag` filters.
+  `evh dataset list --tag` filters.
 - **A capture keeps the window it records** (found by the first live continuation, 2026-11-01: the triage
   importer ignored `since`, and a capture that said it began on 29 October held three test signals from August).
-  `evh capture` names every record outside `[since, until)` and writes nothing; `--late` keeps records older than
+  `evh capture create` names every record outside `[since, until)` and writes nothing; `--late` keeps records older than
   `since` that the earlier capture never saw, listed in `capture.json` as `late`. The triage importer now keeps to
   `since`/`until` and leaves the fleet's test signals out unless the query says `"test_signals": true`.
 - **Newer outcomes are a fresh capture, not a new mechanism.** A continued capture skips the records it holds, so
-  their outcomes stay as captured. `label-from-capture --capture` already reads any capture by item id: a
+  their outcomes stay as captured. `evh label from-capture --capture` already reads any capture by item id: a
   fresh capture of the same query gives the same items today's outcomes, under a new reference name. On the
   fleet, three days after v1, it labelled 7 more of 233 decisions and changed none.
-- **Sampling moved from the dataset to the capture** (owner, 2026-11-01): `dataset-from-capture --sample N
+- **Sampling moved from the dataset to the capture** (owner, 2026-11-01): `evh dataset from-capture --sample N
   --by F --seed S` drew from a capture that already held everything, which cannot work at a billion records a day.
-  `evh capture --sample-rate R --seed S` samples as the records are read, by a hash of each id, so the same rule
+  `evh capture create --sample-rate R --seed S` samples as the records are read, by a hash of each id, so the same rule
   draws the same records again; the importer may apply it at the source.
 - **The catalog's Captures page** (`captures.html`, under Data): each capture with its records, importer, record
   times, what it continues, and the datasets made from it; a dataset made from a capture links its origin there.
@@ -263,7 +263,7 @@ What the build changed or added beyond the third draft, each in the code and its
 
 ## Testing (as built)
 
-- **`test_capture.py`**: importers, `importer-check` and `capture` (the contract, hashes, continuing),
+- **`test_capture.py`**: importers, `capture-check-importer` and `capture` (the contract, hashes, continuing),
   `dataset-from-capture` (selection, fields, tags), `capture-scrub`, V17 (an edited record fails; records not
   fetched are named; some missing fails).
 - **`test_importers.py`**: `tsv`, `github` (close events with their comments) and `langfuse`, on offline

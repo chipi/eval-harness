@@ -278,13 +278,13 @@ def two_goals_two_baselines(proj: Path) -> None:
     b = build(proj)
     for gid, system in zip(("mutation_goal_a", "mutation_goal_b"), systems[:2], strict=False):
         b.must(
-            "goal-create", gid, "--set", f"title=Goal {gid}", "--set", "statement=An invented goal for a mutation.",
+            "goal", "create", gid, "--set", f"title=Goal {gid}", "--set", "statement=An invented goal for a mutation.",
             "--set", "decision=An invented decision.", "--set", f"success_criteria.primary.measure={measure}",
             "--set", f"success_criteria.primary.direction={direction}", "--set", f"datasets.0.dataset_id={ds}",
             "--set", "datasets.0.role=test",
         )  # fmt: skip
         b.must(
-            "run-promote", "--run", latest[system], "--goal", gid, "--reason", "An invented promotion.",
+            "run", "promote", "--run", latest[system], "--goal", gid, "--reason", "An invented promotion.",
             "--allow-dirty", "--by", "ana",
         )  # fmt: skip
 

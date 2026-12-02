@@ -3,7 +3,7 @@
 
     python tests/test_model_goals.py
 
-In a project `evh init --tutorial` makes, with a dataset, its gold reference and a run: a goal made with `evh goal-new`
+In a project `evh init --tutorial` makes, with a dataset, its gold reference and a run: a goal made with `evh goal create`
 is listed and shown by the command line and by the API alike (the same JSON); `goal-set` changes one field and keeps
 the file's comments; a field the schema refuses, or a dataset that does not exist, is refused with the field it is at
 and nothing written; each save is in the goal's history with who made it; `goal-status` says where it stands and the
@@ -29,6 +29,7 @@ HERE = HARNESS / "scripts"
 KIT = HARNESS / "tutorial"
 sys.path.insert(0, str(HARNESS))
 from evaluation_harness._check import check, summary  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _serve
 import _serve  # noqa: E402
@@ -96,28 +97,28 @@ try:
     r = evh("init", "--store", "files", "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the goal test", "--by", "t"),
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the goal test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     (proj / "data" / "systems" / "one_v1.yaml").write_text(
         "system_id: one_v1\nparams:\n  provider: echo\n  sentences: 1\n", encoding="utf-8"
     )
-    r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", "tk_v1")
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("run", "create", "--system", "one_v1", "--dataset", "tk_v1")
+    r = r if r.returncode else evh("catalog", "build")
     check(
         "setup: a project with a dataset, its gold reference, a run and its catalog",
         r.returncode == 0,
         (r.stdout + r.stderr)[-300:],
     )
 
-    made = evh("goal-create", "tickets_summary", *(x for s in SETS for x in ("--set", s)))
+    made = evh("goal", "create", "tickets_summary", *(x for s in SETS for x in ("--set", s)))
     check(
         "goal-new makes the goal", made.returncode == 0 and GOAL.is_file(), (made.stdout + made.stderr)[-300:]
     )
-    again = evh("goal-create", "tickets_summary", "--set", "title=x")
+    again = evh("goal", "create", "tickets_summary", "--set", "title=x")
     check(
         "goal-new refuses an id that is taken",
         again.returncode == 1 and "ERROR (would-overwrite)" in again.stderr,
@@ -128,7 +129,7 @@ try:
         GOAL.read_text(encoding="utf-8").replace("title:", "# what a person calls it\ntitle:", 1),
         encoding="utf-8",
     )
-    s = evh("goal-set", "tickets_summary", "--set", "status=active")
+    s = evh("goal", "set", "tickets_summary", "--set", "status=active")
     text = GOAL.read_text(encoding="utf-8")
     check(
         "goal-set changes one field and keeps the file's comments",
@@ -136,8 +137,8 @@ try:
         (s.stderr[-200:], text[:300]),
     )
     before = GOAL.read_text(encoding="utf-8")
-    bad = evh("goal-set", "tickets_summary", "--set", "datasets.0.dataset_id=nope_v1", "--json")
-    bad2 = evh("goal-set", "tickets_summary", "--set", "success_criteria.primary.direction=sideways")
+    bad = evh("goal", "set", "tickets_summary", "--set", "datasets.0.dataset_id=nope_v1", "--json")
+    bad2 = evh("goal", "set", "tickets_summary", "--set", "success_criteria.primary.direction=sideways")
     check(
         "a dataset that does not exist, or a value the schema refuses, is refused with its field; nothing written",
         bad.returncode == 1
@@ -148,7 +149,7 @@ try:
         and GOAL.read_text(encoding="utf-8") == before,
         (bad.stderr[-300:], bad2.stderr[-300:]),
     )
-    h = result(evh("history", "goal", "tickets_summary", "--json"))
+    h = result(evh("goal", "history", "tickets_summary", "--json"))
     check(
         "each save is in the goal's history, newest first, with who made it and what it was",
         [x["by"] for x in h["saves"]] == ["person:tester", "person:tester"]
@@ -156,7 +157,7 @@ try:
         and h["saves"][0]["was"]["title"] == "Ticket summaries",
         h,
     )
-    st = result(evh("goal-status", "tickets_summary", "--json"))
+    st = result(evh("goal", "status", "tickets_summary", "--json"))
     d = st["datasets"][0]
     check(
         "goal-status: the dataset made and materialized, its reference, its run, no baseline yet, and that next step",
@@ -166,8 +167,8 @@ try:
     )  # fmt: skip
 
     for role in ("validation", "test"):
-        evh("goal-set", "tickets_summary", "--set", f"datasets.0.role={role}")
-        st_role = result(evh("goal-status", "tickets_summary", "--json"))
+        evh("goal", "set", "tickets_summary", "--set", f"datasets.0.role={role}")
+        st_role = result(evh("goal", "status", "tickets_summary", "--json"))
         check(
             f"goal-status: a `role: {role}` dataset is never asked for a baseline (a study never promotes on it)",
             "promote a baseline" not in st_role["next"]["what"] and st_role["datasets"][0]["role"] == role,
@@ -179,12 +180,12 @@ try:
             == "no baseline promoted yet; to test a change, open a round with a question",
             st_role["next"],
         )
-    evh("goal-set", "tickets_summary", "--set", "datasets.0.role=pilot")
+    evh("goal", "set", "tickets_summary", "--set", "datasets.0.role=pilot")
     run_id = sorted(p.name for p in (proj / "data" / "runs").iterdir() if p.name.startswith("one_v1_"))[0]
     promoted = evh(
-        "run-promote", "--run", run_id, "--goal", "tickets_summary", "--reason", "the goal test's baseline"
+        "run", "promote", "--run", run_id, "--goal", "tickets_summary", "--reason", "the goal test's baseline"
     )
-    st_base = result(evh("goal-status", "tickets_summary", "--json"))
+    st_base = result(evh("goal", "status", "tickets_summary", "--json"))
     check(
         "goal-status: after a baseline is promoted and no round is open, the next step names where the goal stands, "
         "then the step",
@@ -214,7 +215,7 @@ try:
     srv, port = serve()
     try:
         cli = {
-            name: result(evh(name, *args, "--json"))
+            name: result(evh(*argv_for(name, list(args)), "--json"))
             for name, args in (
                 ("goal-list", ()),
                 ("goal-show", ("tickets_summary",)),
@@ -239,7 +240,7 @@ try:
             "PATCH changes the goal through the model, recorded as who sent it",
             code == 200
             and body["result"]["changed"]
-            and result(evh("history", "goal", "tickets_summary", "--json"))["saves"][0]["by"] == "person:api",
+            and result(evh("goal", "history", "tickets_summary", "--json"))["saves"][0]["by"] == "person:api",
             (code, body),
         )
         refusals = {
@@ -292,7 +293,7 @@ try:
     try:
         assert held.stdout is not None
         held.stdout.readline()
-        busy = evh("goal-set", "tickets_summary", "--set", "status=paused")
+        busy = evh("goal", "set", "tickets_summary", "--set", "status=paused")
         check(
             "a goal a job is writing is refused, naming it, not waited on",
             busy.returncode == 1 and "ERROR (not-allowed)" in busy.stderr and "job-x" in busy.stderr,
@@ -305,7 +306,7 @@ try:
     stamp = proj / "data" / "project.yaml"
     kept = stamp.read_text(encoding="utf-8")
     stamp.unlink()
-    old = evh("goal-list")
+    old = evh("goal", "list")
     stamp.write_text(kept, encoding="utf-8")
     check(
         "data in an older format is refused by the model",

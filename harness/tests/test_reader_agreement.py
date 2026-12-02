@@ -21,7 +21,7 @@ are built in the store EVAL_STORE names, and each reader is asked for the facts 
     the id is its slug, `rescored-3d3a6afd-repeats`).
 
 The readers: `evh <command> --json` (tools/facts_dump.py, the dumper the beta projects run), the same commands through
-the API of `evh catalog-serve` (local, and `--public` for the public flag), through the MCP server's read operations
+the API of `evh catalog serve` (local, and `--public` for the public flag), through the MCP server's read operations
 in a process of its own, the catalog export's pages (their `data-v` and `data-key` attributes, and the words a page
 says where it has no attribute: a metric's `better`, an arm's `scored against`, a dataset's baseline sentence) and the
 inspector's /api/compare. A fact is compared among the readers that give it; a matrix says which reader gives which.
@@ -190,7 +190,7 @@ class Http:
 
 
 def api_reader(p: Project) -> Any:
-    """The commands through a local `evh catalog-serve`, the public flag through one started `--public`."""
+    """The commands through a local `evh catalog serve`, the public flag through one started `--public`."""
     srv, port, _out = _serve.start(p.proj, p.env)
     srv2, port2, _out2 = _serve.start(p.proj, p.env, "--public", "a.example", "--rate", "1000000")
     try:
@@ -578,11 +578,12 @@ def catalog_reader(p: Project, stub: str | None = None) -> tuple[dict[str, FactM
             *(["--stub", stub] if stub else []),
             "--",
             "catalog",
+            "build",
             "--out",
             str(out),
         ]
         if stub
-        else [sys.executable, str(CLI), "catalog", "--out", str(out)]
+        else [sys.executable, str(CLI), "catalog", "build", "--out", str(out)]
     )
     r = subprocess.run(  # nosec B603 - this interpreter and the harness's own command
         cmd,

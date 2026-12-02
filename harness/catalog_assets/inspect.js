@@ -8,10 +8,10 @@
   const SHOW_ALL = 1000;
   const minOf = xs => { let m = Infinity; for (const v of xs) if (v < m) m = v; return m; };
   const maxOf = xs => { let m = -Infinity; for (const v of xs) if (v > m) m = v; return m; };
-  // Where the API answers: the page says (catalog_build --api), /api/ under evh catalog-serve.
+  // Where the API answers: the page says (catalog_build --api), /api/ under evh catalog serve.
   const API = document.body.dataset.api || '/api/';
   const ITEM = document.body.dataset.item || 'item', ITEMS = ITEM + 's';
-  const SERVE = document.body.dataset.serve || 'evh catalog-serve';
+  const SERVE = document.body.dataset.serve || 'evh catalog serve';
   const app = document.getElementById('app'), pick = document.getElementById('pick');
   const P = new URLSearchParams(location.search);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -48,7 +48,7 @@
     const { dataset, ...rest } = args;  // the sheet's dataset is a word of the command, not a flag
     const opts = Object.entries(sheet ? rest : args).flatMap(([k, v]) =>
       v === true ? [flag(k)] : (Array.isArray(v) ? v : [v]).map(x => `${flag(k)} ${x}`));
-    const cmd = sheet ? ['evh sheet-show', dataset, ...opts] : ['evh comparison-show', ...opts];
+    const cmd = sheet ? ['evh sheet show', dataset, ...opts] : ['evh comparison show', ...opts];
     if (t) t.innerHTML = `<code>${esc(cmd.filter(Boolean).join(' '))}</code>`;
     if (m) m.innerHTML = `<code>${sheet ? 'sheet-show' : 'comparison-show'}</code>` + (Object.keys(args).length ? ` with <code>${esc(JSON.stringify(args))}</code>` : '');
   })();
@@ -538,7 +538,7 @@
       g += ys.length > DOTS_MAX ? binRow(ys, x, lo, hi, y, col[a], label[a] || a)
         : Object.entries(v).map(([ep, s]) => dot(x(s), y + jit(ep, a), col[a], `${label[a] || a} · ${ep}: ${tfmt(s)}`)).join('');
       if (ys.length && LATENCY.test(d.metric)) {
-        // linear between the closest ranks, as the leaderboard's speed column and `evh chart latency` (axes.percentile)
+        // linear between the closest ranks, as the leaderboard's speed column and `evh view chart latency` (axes.percentile)
         const sorted = [...ys].sort((p, q) => p - q), at = f => { const pos = f * (sorted.length - 1), lo = Math.floor(pos), hi = Math.ceil(pos); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); };
         for (const [f, nm] of [[0.5, 'p50'], [0.95, 'p95']]) g += `<line class="ci" x1="${x(at(f))}" x2="${x(at(f))}" y1="${y - 8}" y2="${y + 8}" stroke="var(--ink)" stroke-width="2" data-tip="${esc((label[a] || a) + ' ' + nm + ' ' + tfmt(at(f)))}"/><text class="tick" x="${x(at(f))}" y="${y - 10}" text-anchor="middle" font-size="10">${nm}</text>`;
       }
@@ -754,7 +754,7 @@
   }
 
   // ── 05 sheet (RFC-023): one dataset's items down, a column per arm across: what it wrote, its scores, the labels, the winner ──
-  // The page writes nothing: the rows ticked give the evh pick and evh label-sheet commands to copy; the CSV is a read.
+  // The page writes nothing: the rows ticked give the evh dataset pick and evh label sheet commands to copy; the CSV is a read.
   const SIGNALS = ['wrong', 'disagree', 'split', 'new', 'unlabelled', 'judge'];
   // `judge` is a judge on a validation disagreeing with the people's ratings on the item (judge_validation.agreement).
   const SIGNAME = {judge: 'judge ≠ gold'};
@@ -898,8 +898,8 @@
       const items = sel.map(i => '--item ' + i).join(' ');
       const fr = document.getElementById('sfor').value.trim(), tg = document.getElementById('stags').value.trim().split(/\s+/).filter(Boolean);
       const note = document.getElementById('snote').value.trim();
-      const pk = `evh pick --dataset-id ${ds} ${items}` + (fr ? ` --for ${fr}` : '') + tg.map(x => ` --tag ${x}`).join('') + (note ? ` --note ${q(note)}` : '');
-      const sh = `evh label-sheet --dataset-id ${ds} ${items} --out sheet.csv` + (d.runs.length ? ` --runs ${d.runs.join(',')}` : '');
+      const pk = `evh dataset pick --dataset-id ${ds} ${items}` + (fr ? ` --for ${fr}` : '') + tg.map(x => ` --tag ${x}`).join('') + (note ? ` --note ${q(note)}` : '');
+      const sh = `evh label sheet --dataset-id ${ds} ${items} --out sheet.csv` + (d.runs.length ? ` --runs ${d.runs.join(',')}` : '');
       const [a, b] = app.querySelectorAll('#spanel button.copy');
       document.getElementById('spick').textContent = pk; a.dataset.copy = pk;
       document.getElementById('ssheet').textContent = sh; b.dataset.copy = sh;

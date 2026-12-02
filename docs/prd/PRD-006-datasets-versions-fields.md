@@ -51,14 +51,14 @@ defines no field, a project declares its own
 
 ## User Stories
 
-- _As a maintainer, I can make `x_v2` from `x_v1` (`evh dataset-create --dataset-id x_v2 --from x_v1 …`)
+- _As a maintainer, I can make `x_v2` from `x_v1` (`evh dataset create --dataset-id x_v2 --from x_v1 …`)
   and see on both pages what was added, removed and changed._
 - _As an engineer, I can declare my item fields once and attach their values from a CSV
   (`--fieldset ID --fields FILE`), and be refused on an undeclared column or a mistyped value._
 - _As an engineer, I can correct a field later (`--update-fields`) without changing any run's
   fingerprint._
 - _As an engineer, I can filter a comparison to the items whose field matches, or break it down
-  by a choice or yes/no field, in the inspector or with `evh comparison-show --where … --by …`._
+  by a choice or yes/no field, in the inspector or with `evh comparison show --where … --by …`._
 - _As an engineer, I can freeze items from URLs (`--manifest FILE`) and be refused when the
   bytes there are not the pinned ones._
 
@@ -66,12 +66,12 @@ defines no field, a project declares its own
 
 ### FR1: Datasets and versions
 
-- **FR1.1**: `evh dataset-create --dataset-id … --source-dir …` freezes items with their sha256;
-  `evh dataset-materialize` builds a hash-checked copy.
+- **FR1.1**: `evh dataset create --dataset-id … --source-dir …` freezes items with their sha256;
+  `evh dataset materialize` builds a hash-checked copy.
 - **FR1.2**: `--from DATASET_ID` records `derived_from`: the parent and the item ids added,
-  removed and changed. `evh validate` V2 fails a version whose parent is gone.
+  removed and changed. `evh check` V2 fails a version whose parent is gone.
 - **FR1.3**: The catalog links versions both ways with what changed, and a version no arm has run
-  on yet gets a page when it is linked to one that has. `evh dataset-show …` says the
+  on yet gets a page when it is linked to one that has. `evh dataset show …` says the
   same.
 
 ### FR2: Item fields
@@ -82,13 +82,13 @@ defines no field, a project declares its own
   `public`.
 - **FR2.2**: A dataset names one field set and each item carries values for its declared names;
   many datasets can share one field set.
-- **FR2.3**: `dataset-create --fieldset ID --fields FILE` (CSV or JSONL keyed by `item_id`)
+- **FR2.3**: `evh dataset create --fieldset ID --fields FILE` (CSV or JSONL keyed by `item_id`)
   refuses an undeclared column, a mistyped value, a value outside a choice, an unknown item and
   an empty required field; `--update-fields` replaces the values of a dataset whose items are
   unchanged.
 - **FR2.4**: Fields are not the identity: a run's fingerprint hashes item ids and bytes only, and
   the dataset records `fields_sha256` beside them.
-- **FR2.5**: `evh validate` V15 fails a field set that breaks its schema, fields with no field
+- **FR2.5**: `evh check` V15 fails a field set that breaks its schema, fields with no field
   set or an unknown one, an undeclared or mistyped value, a missing required value, and a
   `fields_sha256` that does not match.
 - **FR2.6**: The catalog's dataset page lists each field with its coverage, and summarises its
@@ -98,7 +98,7 @@ defines no field, a project declares its own
 
 ### FR3: Items at a URL
 
-- **FR3.1**: `dataset-create --manifest FILE` reads rows of `item_id`, `source_url`, an optional
+- **FR3.1**: `evh dataset create --manifest FILE` reads rows of `item_id`, `source_url`, an optional
   `source_sha256`, and field columns. With a hash the item is pinned as given; without one the
   bytes are fetched once and their hash becomes the item's identity.
 - **FR3.2**: `dataset-materialize` downloads into a gitignored cache (`.cache/items/<sha256>`),
@@ -110,14 +110,14 @@ defines no field, a project declares its own
 - **FR4.1**: A reader sees what a dataset holds without the dataset being republished: its item
   count and lengths, each gold reference's shape (labels and their counts, entries per item, a
   record's fields, words per reference), and per item its length, its gold when the gold is a
-  label, and a link to read it at its source. `evh dataset-profile` writes it where the dataset is
+  label, and a link to read it at its source. `evh dataset profile` writes it where the dataset is
   materialized (`data/profiles/<id>.json`); committed, every catalog built anywhere shows it.
 - **FR4.2**: No item text unless the repository already publishes it: `--with-text` is refused
   unless git has committed every item's file. A gold that is not labels is summarised, never listed.
 - **FR4.3**: A link comes from the dataset, never a guess: an item's `source_url`, or a rows map a
   fetch step writes, matched by the item's sha256 (an id alone may recur in another dataset). Only
   http(s) links.
-- **FR4.4**: The same in the terminal (`evh dataset-items`) and for an agent (the MCP tool).
+- **FR4.4**: The same in the terminal (`evh dataset items`) and for an agent (the MCP tool).
 
 ## Success Criteria
 

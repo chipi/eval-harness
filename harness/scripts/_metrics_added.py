@@ -1,4 +1,4 @@
-"""Descriptive per-item metrics added to a finished run (RFC-042 E): `evh metrics-add`.
+"""Descriptive per-item metrics added to a finished run (RFC-042 E): `evh run add-metrics`.
 
 A run is frozen: its record, its fingerprint and its scores say what it measured, and `rescore` is the only way a score
 changes (it needs the harness's adapter and replaces the arm in goals and rounds). A project that wants one more number per

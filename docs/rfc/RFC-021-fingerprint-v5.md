@@ -89,9 +89,9 @@ deployment:
 
 RFC-020's `builds[]` is renamed `deployments[]`, each with an `id` unique in the record (`mac`, `dgx`, `x3`,
 `openrouter-nebius`), its fingerprint fields as above, its own `onboarding` (no longer one per record), and its
-`endpoint`. An arm names one (`deployment: dgx`); `evh model-onboard --model-id <id> --deployment dgx` probes and writes that
+`endpoint`. An arm names one (`deployment: dgx`); `evh model onboard --model-id <id> --deployment dgx` probes and writes that
 one. A hosted deployment pins its route (`provider_routing`); the run records the upstream provider each call
-reported, and a call served by another host is flagged by `evh arm-smoke`.
+reported, and a call served by another host is flagged by `evh arm smoke`.
 
 ### The runner
 
@@ -124,9 +124,9 @@ reference digest, and rewriting them would move every run scored against them.
 
 - `_fingerprint.build_fingerprint` returns v5; `compare_runs`, `run-compare` and the inspector's conditions check
   read the four sub-hashes and name the part that moved ("deployment differs: dgx vs mac").
-- `evh run` resolves the arm's record and deployment (RFC-020's `resolve`), passes the deployment to the
+- `evh run create` resolves the arm's record and deployment (RFC-020's `resolve`), passes the deployment to the
   fingerprint, and records `deployment_id`.
-- `evh arm-smoke` flags a hosted call served by another upstream than the route pins.
+- `evh arm smoke` flags a hosted call served by another upstream than the route pins.
 - The catalog's arm page shows the deployment beside the conditions; the Models page shows each deployment's own
   onboarding.
 - RFC-001 is marked superseded in its host and system-under-test parts.

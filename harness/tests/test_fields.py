@@ -45,7 +45,7 @@ def out(r):
 
 
 def v15():
-    r = evh("validate")
+    r = evh("check")
     return next((ln for ln in r.stdout.splitlines() if "V15" in ln), ""), out(r)
 
 
@@ -136,7 +136,8 @@ try:
     def bad_csv(body, label, expect):
         (proj / "bad.csv").write_text(body, encoding="utf-8")
         r = evh(
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             "bad_v1",
             "--source-dir",
@@ -171,17 +172,20 @@ try:
         "a required field with no value",
         "priority",
     )
-    r = evh("dataset-create", "--dataset-id", "nofs_v1", "--source-dir", "tickets", "--fields", "fields.csv")
+    r = evh(
+        "dataset", "create", "--dataset-id", "nofs_v1", "--source-dir", "tickets", "--fields", "fields.csv"
+    )
     check(
         "create: values without --fieldset are refused",
         r.returncode != 0 and "--fieldset" in out(r),
         out(r)[-200:],
     )
-    r = evh("dataset-create", "--dataset-id", "nofs_v1", "--source-dir", "tickets", "--fieldset", "nope")
+    r = evh("dataset", "create", "--dataset-id", "nofs_v1", "--source-dir", "tickets", "--fieldset", "nope")
     check("create: a field set that does not exist is named", r.returncode != 0 and "nope.yaml" in out(r))
 
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "tk_v1",
         "--source-dir",
@@ -213,7 +217,7 @@ try:
 
     before_id, before_fields, before_at = items_digest(ds), ds["fields_sha256"], ds["created_at"]
     (proj / "fix.csv").write_text("item_id,product,priority\nt3,export,3\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "fix.csv")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "fix.csv")
     ds2 = _runstore.read_json(proj, "datasets/tk_v1.json")
     check(
         "update-fields: replaces the values",
@@ -250,7 +254,7 @@ try:
     }
     _runstore.write_text(proj, "datasets/tk_v1.json", json.dumps({**rec, **kept}))
     (proj / "fix2.csv").write_text("item_id,product,priority\nt3,export,2\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "fix2.csv")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "fix2.csv")
     ds_k = _runstore.read_json(proj, "datasets/tk_v1.json")
     check(
         "update-fields: the record's other keys (tags, text, card, made_from) are kept",
@@ -261,7 +265,7 @@ try:
         proj, "datasets/tk_v1.json", json.dumps({k: v for k, v in ds_k.items() if k not in kept})
     )
     (proj / "clear.csv").write_text("item_id,opened,priority\nt1,,1\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "clear.csv")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "clear.csv")
     ds3 = _runstore.read_json(proj, "datasets/tk_v1.json")
     t1 = {i["item_id"]: i.get("fields") for i in ds3["items"]}["t1"]
     check(
@@ -270,7 +274,7 @@ try:
         (out(r)[-200:], t1),
     )
     (proj / "clear_req.csv").write_text("item_id,priority\nt1,\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "clear_req.csv")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--update-fields", "--fields", "clear_req.csv")
     check(
         "update-fields: clearing a required field is refused",
         r.returncode != 0 and "priority" in out(r),
@@ -356,7 +360,7 @@ try:
         encoding="utf-8",
     )
     r = evh(
-        "dataset-create", "--dataset-id", "urls_v1", "--manifest", "manifest.csv", "--fieldset", "tickets"
+        "dataset", "create", "--dataset-id", "urls_v1", "--manifest", "manifest.csv", "--fieldset", "tickets"
     )
     dsu = _runstore.read_json(proj, "datasets/urls_v1.json") if r.returncode == 0 else {}
     u = {i["item_id"]: i for i in dsu.get("items", [])}
@@ -369,7 +373,7 @@ try:
         and u["ep_a"]["fields"]["product"] == "login",
         out(r)[-300:],
     )
-    r = evh("dataset-materialize", "--dataset-id", "urls_v1")
+    r = evh("dataset", "materialize", "--dataset-id", "urls_v1")
     check(
         "materialize: fetches each URL item and checks its hash",
         r.returncode == 0 and _runstore.read_bytes(proj, "materialized/urls_v1/ep_a.mp3") == b"ID3 audio a",
@@ -377,7 +381,7 @@ try:
     )
     check("materialize: the bytes are cached by their hash", (proj / ".cache" / "items" / sha_a).is_file())
     line, o = v15()
-    r_val = evh("validate")
+    r_val = evh("check")
     check(
         "validate: V4 checks the URL items' materialized copy",
         "V4 materialized copies match their frozen hashes" in r_val.stdout and r_val.returncode == 0,
@@ -386,7 +390,7 @@ try:
     (served / "b.mp3").write_bytes(b"ID3 audio b, re-encoded")
     for p in (proj / ".cache" / "items").iterdir():
         p.unlink()
-    r = evh("dataset-materialize", "--dataset-id", "urls_v1", "--force")
+    r = evh("dataset", "materialize", "--dataset-id", "urls_v1", "--force")
     check(
         "materialize: a changed file at the URL is refused, not cached",
         r.returncode != 0
@@ -397,14 +401,14 @@ try:
     (proj / "auth_manifest.csv").write_text(
         f"item_id,source_url\nep_p,{base}/private.mp3\n", encoding="utf-8"
     )
-    r = evh("dataset-create", "--dataset-id", "private_v1", "--manifest", "auth_manifest.csv")
+    r = evh("dataset", "create", "--dataset-id", "private_v1", "--manifest", "auth_manifest.csv")
     check(
         "fetch: a URL that needs a header is refused without it",
         r.returncode != 0 and "403" in out(r),
         out(r)[-200:],
     )
     env["EVAL_FETCH_HEADERS"] = json.dumps({"127.0.0.1": {"Authorization": "Bearer t0k"}})
-    r = evh("dataset-create", "--dataset-id", "private_v1", "--manifest", "auth_manifest.csv")
+    r = evh("dataset", "create", "--dataset-id", "private_v1", "--manifest", "auth_manifest.csv")
     stored = _runstore.read_text(proj, "datasets/private_v1.json") if r.returncode == 0 else ""
     check(
         "fetch: EVAL_FETCH_HEADERS sends the project's header to its host",
@@ -413,7 +417,7 @@ try:
     )
     check("fetch: the header is never written into the dataset", stored and "t0k" not in stored)
     (proj / "away_manifest.csv").write_text(f"item_id,source_url\nep_r,{base}/away.mp3\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "away_v1", "--manifest", "away_manifest.csv")
+    r = evh("dataset", "create", "--dataset-id", "away_v1", "--manifest", "away_manifest.csv")
     check(
         "fetch: a redirect to another host does not carry the header",
         r.returncode == 0 and "landed_auth" in flaky and flaky["landed_auth"] is None,
@@ -422,7 +426,7 @@ try:
     env.pop("EVAL_FETCH_HEADERS")
     env["EVAL_RETRY_MAX_DELAY"] = "0"
     (proj / "flaky_manifest.csv").write_text(f"item_id,source_url\nep_f,{base}/flaky.mp3\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "flaky_v1", "--manifest", "flaky_manifest.csv")
+    r = evh("dataset", "create", "--dataset-id", "flaky_v1", "--manifest", "flaky_manifest.csv")
     check(
         "fetch: a transient 503 is retried, then the item is pinned",
         r.returncode == 0 and "retry" in out(r) and flaky["left"] == 0,
@@ -430,7 +434,7 @@ try:
     )
     env.pop("EVAL_RETRY_MAX_DELAY")
     (proj / "bad_manifest.csv").write_text(f"item_id,source_url\nep_x,{base}/missing.mp3\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "bad_urls_v1", "--manifest", "bad_manifest.csv")
+    r = evh("dataset", "create", "--dataset-id", "bad_urls_v1", "--manifest", "bad_manifest.csv")
     check(
         "manifest: a URL that cannot be read is refused",
         r.returncode != 0 and "missing.mp3" in out(r),
@@ -439,7 +443,7 @@ try:
     secret = proj / "local_secret.txt"
     secret.write_bytes(b"not for a dataset")
     (proj / "file_manifest.csv").write_text(f"item_id,source_url\nep_l,{secret.as_uri()}\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "file_urls_v1", "--manifest", "file_manifest.csv")
+    r = evh("dataset", "create", "--dataset-id", "file_urls_v1", "--manifest", "file_manifest.csv")
     check(
         "manifest: a file:// URL is refused before anything is read",
         r.returncode != 0

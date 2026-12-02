@@ -3,7 +3,7 @@
 
     python tests/test_round_unpriced.py
 
-In a throwaway project, $0 and offline: `evh run` and `evh arm-smoke` of an arm in a budgeted round whose system
+In a throwaway project, $0 and offline: `evh run create` and `evh arm smoke` of an arm in a budgeted round whose system
 declares no usd_per_mtok_in / usd_per_mtok_out are refused before a call, naming the arm, its model and where the price
 goes; the arm runs through a project's own adapter (one that passes to the bundled echo), because a project adapter's
 provider says nothing of what it spends. A bundled provider that makes no paid call (echo) costs nothing, priced or not
@@ -56,12 +56,12 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (proj / "data" / "systems").mkdir(parents=True, exist_ok=True)
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     _runstore.write_text(
         proj, f"goals/{GOAL}.yaml", (KIT / "goals" / f"{GOAL}.yaml").read_text(encoding="utf-8")
     )
-    r = r if r.returncode else evh("round-open", "--goal", GOAL, "--dataset", "tickets_v1",
+    r = r if r.returncode else evh("round", "open", "--goal", GOAL, "--dataset", "tickets_v1",
                                    "--hypothesis", "unpriced arms", "--budget-usd", "1")  # fmt: skip
     check(
         "setup: a dataset, the goal and round r1 with a $1 budget",
@@ -75,7 +75,7 @@ try:
         encoding="utf-8",
     )
     up = system("up_v1", adapter="own_adapter.py", model="tiny-1b")
-    r = evh("run", *up)
+    r = evh("run", "create", *up)
     err = r.stderr
     check(
         "run: an arm with no price in a round with a budget is refused (not-configured), before any run is written",
@@ -97,27 +97,27 @@ try:
         err[-600:],
     )
 
-    r = evh("run", *up, "--dry-run")
+    r = evh("run", "create", *up, "--dry-run")
     check(
         "dry run: an unpriced arm in a budgeted round is costed, not refused",
         r.returncode == 0,
         r.stderr[-400:],
     )
 
-    r = evh("arm-smoke", *up)
+    r = evh("arm", "smoke", *up)
     check(
         "arm-smoke: refused the same way, before a call",
         r.returncode != 0 and "ERROR (not-configured)" in r.stderr and "--allow-unpriced" in r.stderr,
         (r.returncode, (r.stdout + r.stderr)[-500:]),
     )
 
-    r = evh("run", *up, "--allow-unpriced")
+    r = evh("run", "create", *up, "--allow-unpriced")
     check(
         "run --allow-unpriced: the arm runs",
         r.returncode == 0 and len(runs_of("up_v1")) == 1,
         (r.returncode, (r.stdout + r.stderr)[-500:]),
     )
-    shown = evh("round-show", GOAL, "r1", "--json")
+    shown = evh("round", "show", GOAL, "r1", "--json")
     doc = json.loads(shown.stdout)["result"] if shown.returncode == 0 else {}
     allowed = (doc.get("round") or {}).get("unpriced_allowed") or []
     check(
@@ -128,13 +128,13 @@ try:
         and (allowed[0].get("actor") or {}).get("name") == "test",
         (shown.returncode, shown.stdout[:200], shown.stderr[-300:]),
     )
-    said = evh("round-show", GOAL, "r1")
+    said = evh("round", "show", GOAL, "r1")
     check(
         "round-show (text): says the budget excludes the unpriced arm",
         "budget excludes up_v1 (model tiny-1b)" in said.stdout,
         said.stdout[-600:],
     )
-    ev = evh("round-evidence", GOAL, "r1")
+    ev = evh("round", "evidence", GOAL, "r1")
     check(
         "round-evidence: the budget line says it leaves the unpriced arm out",
         "up_v1" in ev.stdout and "not counted" in ev.stdout and "--allow-unpriced" in ev.stdout,
@@ -142,7 +142,7 @@ try:
     )
 
     echo = system("echo_v1", model="tiny-1b")
-    r = evh("run", *echo)
+    r = evh("run", "create", *echo)
     check(
         "run: the bundled echo provider costs nothing, so a budgeted round runs it with no price declared",
         r.returncode == 0 and len(runs_of("echo_v1")) == 1,
@@ -150,7 +150,7 @@ try:
     )
 
     free = system("free_v1", model="local-1b", usd_per_mtok_in=0, usd_per_mtok_out=0)
-    r = evh("run", *free)
+    r = evh("run", "create", *free)
     check(
         "run: a declared price of 0 is a price: the arm runs without the flag",
         r.returncode == 0 and len(runs_of("free_v1")) == 1,
@@ -158,7 +158,8 @@ try:
     )
 
     r = evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         GOAL,
         "--round",
@@ -166,12 +167,12 @@ try:
         "--conclusion",
         "the unpriced arm needed the flag and the free one did not.",
     )
-    r = r if r.returncode else evh("round-open", "--goal", GOAL, "--dataset", "tickets_v1", "--from", "r1",
+    r = r if r.returncode else evh("round", "open", "--goal", GOAL, "--dataset", "tickets_v1", "--from", "r1",
                                    "--hypothesis", "no budget")  # fmt: skip
     check("setup: round r2 with no budget", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     nb = system("nb_v1", adapter="own_adapter.py", model="tiny-1b")
     nb[-1] = "r2"
-    r = evh("run", *nb)
+    r = evh("run", "create", *nb)
     check(
         "run: a round without a budget never asks about a price",
         r.returncode == 0 and len(runs_of("nb_v1")) == 1,

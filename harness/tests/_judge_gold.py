@@ -63,7 +63,8 @@ def build(proj: Path, env: dict) -> dict[str, Any]:
     for args in (
         ("init", "--store", "files"),
         (
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             DATASET,
             "--source",
@@ -71,9 +72,10 @@ def build(proj: Path, env: dict) -> dict[str, Any]:
             "--query",
             '{"answer": "answer"}',
         ),
-        ("dataset-materialize", "--dataset-id", DATASET),
+        ("dataset", "materialize", "--dataset-id", DATASET),
         (
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             DATASET,
             "--labels",
@@ -106,7 +108,7 @@ def build(proj: Path, env: dict) -> dict[str, Any]:
         ),
         encoding="utf-8",
     )
-    r = evh(proj, env, "run", "--system", SYSTEM, "--dataset", DATASET)
+    r = evh(proj, env, "run", "create", "--system", SYSTEM, "--dataset", DATASET)
     if r.returncode:
         raise SystemExit(f"run: {r.stdout}{r.stderr}")
     return {

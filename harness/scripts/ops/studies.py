@@ -1,5 +1,5 @@
-"""The studies' reads (RFC-032 step 7): `evh study-list`, `study-show`, and the resources under
-/api/v1/goals/{goal}/studies. `evh goal-list` stays what it is (every study with its counts, or one as its log says);
+"""The studies' reads (RFC-032 step 7): `evh study list`, `study-show`, and the resources under
+/api/v1/goals/{goal}/studies. `evh goal list` stays what it is (every study with its counts, or one as its log says);
 these answer the API a goal's studies and one study as resources, read through model/study_views. Running, asking,
 telling, stopping, confirming and importing a study are the commands `study-run`, `study-ask`, `study-tell`,
 `study-stop`, `study-confirm` and `study-import`."""
@@ -48,7 +48,7 @@ def show_study(goal: str, study: str) -> dict[str, Any]:
 def say_list(r: dict[str, Any]) -> str:
     """study-list's answer as text: one study a line."""
     if not r["studies"]:
-        return f"{r['goal']} has no studies: evh study-run {r['goal']}/<id> --spec FILE"
+        return f"{r['goal']} has no studies: evh study run {r['goal']}/<id> --spec FILE"
     return "\n".join(
         f"{x['study']:<28} {x['status']:<11} {x['trials']} trial(s), {x['kept']} kept, ${x['spent_usd']:.4f}"
         + (f", {x['confirms']} confirm line(s)" if x["confirms"] else "")

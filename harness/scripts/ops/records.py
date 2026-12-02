@@ -1,4 +1,4 @@
-"""The reads of the project's records and reports as operations (RFC-032 step 9): what `evh licences`, `looks`, `picks`,
+"""The reads of the project's records and reports as operations (RFC-032 step 9): what `evh dataset licences`, `looks`, `picks`,
 `exposure` and the rest of the older view commands answered, each now one operation with its inputs, its resource and its
 structured answer; the command prints the answer as it always printed it (`say`). Nothing here writes."""
 
@@ -72,7 +72,7 @@ OPS = (
            "dataset": {"type": "string", "description": "the dataset the three runs are on"},
            "candidate": {"type": "string", "description": "the candidate: a run id, or a system id (its latest run on the dataset)"},
            "production": {"type": "string", "description": "production's recorded arm (arm-from-capture): a run id, as faithfulness takes, or a system id"},
-           "period": {"type": "integer", "description": "the code record's deployed period, by number (evh periods)"},
+           "period": {"type": "integer", "description": "the code record's deployed period, by number (evh period list)"},
            "from": {"type": "string", "description": "the period's start (ISO, with an offset)"},
            "to": {"type": "string", "description": "its end (default: now)"},
            "metric": {"type": "string", "description": "the measure (default: the metric that decides on the dataset: its goal's measure, else the replay run's primary metric)"},
@@ -111,7 +111,7 @@ OPS = (
     Op("system-deploy-sheet", "read", "what production must match to run what was measured (RFC-023): the model, its record and deployment, every setting the arm sent, what it reported per item; and whether a capture says production ran it",
        "GET", "/systems/{system}/deploy-sheet", f"{_R}:deploy_sheet", f"{_R}:say_deploy_sheet", status=f"{_R}:deploy_sheet_status",
        inputs={"capture": {"type": "string", "description": "a capture whose records say what production ran (the adapter's production_ran)"}}),
-    Op("run-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baselines)",
+    Op("run-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baseline list)",
        "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list",
        inputs={"label": {"type": "string", "description": 'the arm label to list (default: "", the plain runs; the labels present are named in the answer)'}}),
     Op("data-list", "read", "what the project keeps under data/, in either store: the overview, one folder, or the files a name matches (UXS-004)",
@@ -140,7 +140,7 @@ OPS = (
            "format": {"type": "string", "enum": ["text", "croissant", "hf-readme"], "description": "how the card is written (default text)"},
            "creator": {"type": "string", "description": "with format croissant: who made the dataset (a record has no creator)"},
        }),
-    Op("dataset-items", "read", "what is inside a dataset, without its text: its shape, then one row per item, or one item and its text when it is here (`evh dataset-profile` writes the profile)",
+    Op("dataset-items", "read", "what is inside a dataset, without its text: its shape, then one row per item, or one item and its text when it is here (`evh dataset profile` writes the profile)",
        "GET", "/datasets/{dataset}/items", f"{_R}:dataset_items", f"{_R}:say_dataset_items",
        inputs={"item": {"type": "string", "description": "one item: its id, or the start of it; its text when it is here"}},
        public_hidden=("item",)),
@@ -214,7 +214,7 @@ def say_licences(r: dict[str, Any]) -> str:
         f"{UNKNOWN:<{width}}  the source states no licence",
         f"{'LicenseRef-<name>':<{width}}  a licence of its own, described in the dataset's card",
         "",
-        "Set it: evh dataset-create … --licence ID, or on a dataset: evh dataset-describe --dataset-id D --licence ID",
+        "Set it: evh dataset create … --licence ID, or on a dataset: evh dataset set --dataset-id D --licence ID",
     ]
     return "\n".join(out)
 
@@ -304,7 +304,7 @@ def say_picks(r: dict[str, Any]) -> str:
     """picks' answer as text: per target, a line a pick."""
     rows = r["picks"]
     if not rows:
-        return "No picks waiting (evh pick --dataset-id D --item X --for V)."
+        return "No picks waiting (evh dataset pick --dataset-id D --item X --for V)."
     groups: dict[str, list] = {}
     for p in rows:
         for t in p.get("for") or [""]:
@@ -415,7 +415,7 @@ def say_baselines(r: dict[str, Any]) -> str:
     rows = r["baselines"]
     if not rows:
         return "no baselines yet: promote a run:  " + how(
-            'evh run-promote --run <id> --reason "..."', 'make run-promote RUN=<id> REASON="..."'
+            'evh run promote --run <id> --reason "..."', 'make run-promote RUN=<id> REASON="..."'
         )
     out = []
     for b in rows:
@@ -612,7 +612,7 @@ def say_runs_list(r: dict[str, Any]) -> str:
 
     if not r["runs"]:
         return "no runs yet — " + how(
-            "start with `evh run --system <id> --dataset <id>` (docs/GUIDE.md)", "try:  make demo"
+            "start with `evh run create --system <id> --dataset <id>` (docs/GUIDE.md)", "try:  make demo"
         )
     out = [f"{'run_id':44} {'dataset_id':18} {'build':14} scores"]
     for m in r["runs"]:
@@ -684,7 +684,7 @@ def say_data_ls(r: dict[str, Any]) -> str:
         o = r["overview"]
         where = f" · {o['database']} ({_size(o['database_bytes'])})" if o["database"] else ""
         out.append(f"store: {o['store']}{where}")
-        out.append("\nsettings (edit them with evh data-put; delete with evh data-rm)")
+        out.append("\nsettings (edit them with evh data set; delete with evh data delete)")
         out += [f"  {s['folder']:<16} {s['files']:>6}  {s['kind']}" for s in o["settings"]]
         out.append("\ndata (written by evh commands; read-only here)")
         out += [f"  {d['folder']:<16} {d['files']:>6}  {d['kind']}" for d in o["data"]]
@@ -759,7 +759,7 @@ def say_data_show(r: dict[str, Any]) -> str:
             for key, value in _settings_form.flat(r["values"])
         ]
         out.append(
-            f"\n{f['path']} · {f['setting_kind']} · change a field with evh data-put {f['path']} --set KEY=VALUE"
+            f"\n{f['path']} · {f['setting_kind']} · change a field with evh data set {f['path']} --set KEY=VALUE"
         )
         return "\n".join(out)
     if r.get("text_only"):
@@ -769,7 +769,7 @@ def say_data_show(r: dict[str, Any]) -> str:
     if f["editable"]:
         note = f" · {f['runs_made']} run(s) were made with this system" if "runs_made" in f else ""
         out.append(
-            f"a setting: its fields with --fields; change one with evh data-put {f['path']} --set KEY=VALUE{note}"
+            f"a setting: its fields with --fields; change one with evh data set {f['path']} --set KEY=VALUE{note}"
         )
     else:
         out.append(f"written by {f['written_by']}; not edited here")
@@ -799,7 +799,7 @@ def _card_text(record: dict) -> str:
         if k in card:
             lines.append(f"  {q}\n    {card[k]}")
     if len(card) < len(_card.QUESTIONS):
-        lines.append("  answer the rest: evh dataset-describe --card-template, then --card FILE")
+        lines.append("  answer the rest: evh dataset set --card-template, then --card FILE")
     return "\n".join(lines) + "\n"
 
 
@@ -814,7 +814,7 @@ def dataset_card(dataset: str, format: str = "text", creator: str | None = None)
     with legacy.refusing():
         f = DATASETS / f"{dataset_id_ok(dataset)}.json"
         if not _store.is_file(f):
-            raise Problem(f"no dataset {dataset!r} (evh dataset-list lists them)", "not-found")
+            raise Problem(f"no dataset {dataset!r} (evh dataset list lists them)", "not-found")
         record = read_json(f)
     missing: list[str] = []
     if format == "text":
@@ -920,11 +920,11 @@ def search(text: list[str]) -> dict[str, Any]:
 
 
 _SEE = {
-    "dataset": lambda x: f"evh dataset-show {x['t']}",
-    "arm": lambda x: f"evh comparison-show --runs {x.get('id', x['t'])}",
-    "reference": lambda x: "evh reference-show " + " ".join(x["t"].split("/", 1)),
-    "metric": lambda x: f"evh metric-show {x['t']}",
-    "goal": lambda x: f"evh goal-show {x.get('id', x['t'])}",
+    "dataset": lambda x: f"evh dataset show {x['t']}",
+    "arm": lambda x: f"evh comparison show --runs {x.get('id', x['t'])}",
+    "reference": lambda x: "evh reference show " + " ".join(x["t"].split("/", 1)),
+    "metric": lambda x: f"evh metric show {x['t']}",
+    "goal": lambda x: f"evh goal show {x.get('id', x['t'])}",
 }
 
 

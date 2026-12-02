@@ -13,11 +13,11 @@ writing nothing (a `refused:` check), or record the fact where a reader finds it
 The inventory (what each writer does with each shape) is in the commit that added this file; the checks below are the
 shapes a writer used to take silently:
 
-  - an id with a letter outside ASCII, a space or a path in it (evh run and import-run `--run-id`, import-run `--system-id`, a reference
+  - an id with a letter outside ASCII, a space or a path in it (evh run create and import-run `--run-id`, import-run `--system-id`, a reference
     promoted `--name`);
   - a repeat with no `of`, and an `of` that names another system's run (a retime or a pair as well);
   - a reference named in import-run that is not there, a tier with no reference, a tier the reference's id contradicts;
-  - a run with no goal after the project's policy says every run names one (evh run, import-run);
+  - a run with no goal after the project's policy says every run names one (evh run create, import-run);
   - a smoke test of a goal or a round that is not there;
   - a cost no item reported (unknown), one every item reported as 0 (zero), and one only some items reported;
   - a goal whose measure no run records, or whose direction is no direction, and a baseline promoted for one.
@@ -142,7 +142,7 @@ def import_args(**more: object) -> tuple:
         "scorer-id": "ext",
         **{k.replace("_", "-"): v for k, v in more.items()},
     }
-    out: list[object] = ["run-import", "--allow-subset"]
+    out: list[object] = ["run", "import", "--allow-subset"]
     for k, v in given.items():
         if v is not None:
             out += [f"--{k}", v]
@@ -152,7 +152,7 @@ def import_args(**more: object) -> tuple:
 # ── the writers refuse what no reader can read ───────────────────────────────────────────────────────────────────
 P, E = fresh()
 (P / "s.jsonl").write_text(SCORES, encoding="utf-8")
-RUN = ("run", "--system", "arm_z_v1", "--dataset", DS)
+RUN = ("run", "create", "--system", "arm_z_v1", "--dataset", DS)
 
 print("\n-- an id with a letter outside ASCII, a space or a path in it")
 for what, bad in (
@@ -161,7 +161,7 @@ for what, bad in (
     ("a slash", "a/b"),
     ("a space", "a b"),
 ):
-    refused(f"evh run --run-id with {what}", P, E, (*RUN, "--run-id", bad), "bad-argument", "--run-id")
+    refused(f"evh run create --run-id with {what}", P, E, (*RUN, "--run-id", bad), "bad-argument", "--run-id")
     refused(f"import-run --run-id with {what}", P, E, import_args(run_id=bad), "bad-argument", "--run-id")
 refused(
     "import-run --system-id with a letter outside ASCII",
@@ -178,7 +178,7 @@ for what, bad in (("a letter outside ASCII", "cafe\u0301"), ("a space", "up per"
     refused(
         f"reference-promote --name with {what}",
         P, E,
-        ("reference-promote", "--dataset-id", DS, "--labels", "g", "--tier", "silver", "--reason", REASON,
+        ("reference", "promote", "--dataset-id", DS, "--labels", "g", "--tier", "silver", "--reason", REASON,
          "--name", bad),
         "bad-argument", "--name",
     )  # fmt: skip
@@ -249,7 +249,7 @@ refused(
 )  # fmt: skip
 
 print("\n-- a smoke test names a goal and a round that are there")
-SMOKE = ("arm-smoke", "--system", "arm_z_v1", "--dataset", DS, "--no-record")
+SMOKE = ("arm", "smoke", "--system", "arm_z_v1", "--dataset", DS, "--no-record")
 refused("arm-smoke --goal that is not there", P, E, (*SMOKE, "--goal", "nope"), "not-found", "nope")
 refused("arm-smoke --round with no --goal", P, E, (*SMOKE, "--round", "r1"), "bad-argument", "--goal")
 refused(
@@ -280,7 +280,7 @@ put(
     "success_criteria:\n  primary:\n    measure: overlap_f1\n    direction: higher\n"
     "datasets:\n  - {dataset_id: nowhere_v1, role: validation}\n",
 )  # fmt: skip
-PROMOTE = ("run-promote", "--run", FIRST_Y, "--allow-dirty", "--reason", REASON)
+PROMOTE = ("run", "promote", "--run", FIRST_Y, "--allow-dirty", "--reason", REASON)
 refused(
     "run-promote for a goal on a dataset the goal does not list",
     P,
@@ -290,13 +290,13 @@ refused(
     DS,
 )
 refused("run-promote for a goal that is not there", P, E, (*PROMOTE, "--goal", "nope"), "not-found", "nope")
-refused("evh run --goal that is not there", P, E, (*RUN, "--goal", "nope"), "not-found", "nope")
-refused("evh run --labels that are not there", P, E, (*RUN, "--labels", "nope"), "not-found", "nope")
+refused("evh run create --goal that is not there", P, E, (*RUN, "--goal", "nope"), "not-found", "nope")
+refused("evh run create --labels that are not there", P, E, (*RUN, "--labels", "nope"), "not-found", "nope")
 refused(
     "rescore --reference-id that is not there",
     P,
     E,
-    ("rescore", "--dataset-id", DS, "--reference-id", "gold/nope"),
+    ("run", "rescore", "--dataset-id", DS, "--reference-id", "gold/nope"),
     "not-found",
     "nope",
 )
@@ -304,31 +304,31 @@ refused(
     "rescore --labels that are not there",
     P,
     E,
-    ("rescore", "--dataset-id", DS, "--labels", "nope"),
+    ("run", "rescore", "--dataset-id", DS, "--labels", "nope"),
     "not-found",
     "nope",
 )
 refused(
     "reference-promote of labels that are not there", P, E,
-    ("reference-promote", "--dataset-id", DS, "--labels", "nope", "--tier", "silver", "--reason", REASON),
+    ("reference", "promote", "--dataset-id", DS, "--labels", "nope", "--tier", "silver", "--reason", REASON),
     "not-found", "nope",
 )  # fmt: skip
 refused(
     "label-from-run of a run that is not there",
     P,
     E,
-    ("label-from-run", "--run", "nope", "--set", "s1"),
+    ("label", "from-run", "--run", "nope", "--set", "s1"),
     "not-found",
     "nope",
 )
 refused(
-    "label-from-run --set with a letter outside ASCII", P, E, ("label-from-run", "--run", FIRST_Y, "--set", "cafe\u0301", "--allow-dirty"),
+    "label-from-run --set with a letter outside ASCII", P, E, ("label", "from-run", "--run", FIRST_Y, "--set", "cafe\u0301", "--allow-dirty"),
     "bad-argument", "label set",
 )  # fmt: skip
 refused(
     "goal-new naming a dataset that is not there", P, E,
     (
-        "goal-create", "g_lost", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
+        "goal", "create", "g_lost", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
         "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
         "--set", 'datasets=[{"dataset_id":"ghost_v1","role":"validation"}]',
     ),
@@ -340,7 +340,7 @@ print("\n-- a run with no goal, once goals/policy.yaml says every run names one"
 P2, E2 = fresh()
 (P2 / "s.jsonl").write_text(SCORES, encoding="utf-8")
 put(P2, "goals/policy.yaml", "required_from: 2026-01-01\n")
-refused("evh run with no goal under the policy", P2, E2, RUN, "bad-argument", "--goal")
+refused("evh run create with no goal under the policy", P2, E2, RUN, "bad-argument", "--goal")
 refused("import-run with no goal under the policy", P2, E2, import_args(), "bad-argument", "--goal")
 refused("import-run --goal that is not there", P2, E2, import_args(goal="nope"), "not-found", "nope")
 refused(
@@ -351,10 +351,10 @@ refused(
     "import-run with a goal and a tier its reference contradicts",
     P2, E2, import_args(goal="triage_a", reference_id=REF, reference_tier="silver"), "mismatch", "silver",
 )  # fmt: skip
-for cmd in ("run-import", "run"):
-    helped = evh(P2, E2, cmd, "--help")
+for cmd in (("run", "import"), ("run", "create")):
+    helped = evh(P2, E2, *cmd, "--help")
     check(
-        f"evh {cmd} --help says what data/goals/policy.yaml holds: required_from, a date",
+        f"evh {' '.join(cmd)} --help says what data/goals/policy.yaml holds: required_from, a date",
         "required_from: YYYY-MM-DD" in helped.stdout + helped.stderr,
         (helped.stdout + helped.stderr)[-300:],
     )
@@ -367,7 +367,7 @@ check("recorded: import-run --goal names the goal the run answers", r.returncode
     _runstore.record_of(P2, "named_run").get("goal") == "triage_a"), (r.stdout + r.stderr)[-300:])  # fmt: skip
 r = evh(P2, E2, *RUN, "--goal", "triage_a", "--run-id", "named_evh_run")
 check(
-    "recorded: evh run --goal names the goal, and the policy accepts it",
+    "recorded: evh run create --goal names the goal, and the policy accepts it",
     r.returncode == 0 and _runstore.record_of(P2, "named_evh_run").get("goal") == "triage_a",
     (r.stdout + r.stderr)[-300:],
 )
@@ -417,7 +417,9 @@ for mode in ("zero", "none", "mixed"):
         f"systems/cost_{mode}_v1.yaml",
         f"system_id: cost_{mode}_v1\nparams:\n  provider: stub\n  model: m\n  cost_mode: {mode}\n",
     )
-    r = evh(P4, E4, "run", "--system", f"cost_{mode}_v1", "--dataset", DS, "--run-id", f"cost_{mode}")
+    r = evh(
+        P4, E4, "run", "create", "--system", f"cost_{mode}_v1", "--dataset", DS, "--run-id", f"cost_{mode}"
+    )
     check(f"cost {mode}: the run is written", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 zero, none, mixed = (score_record(P4, f"cost_{m}") for m in ("zero", "none", "mixed"))
 check(
@@ -443,7 +445,7 @@ check(
 print("\n-- a goal the runs cannot answer is said, where it is written")
 P5, E5 = fresh()
 GOAL = (
-    "goal-create", "g_prose", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
+    "goal", "create", "g_prose", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
     "--set", "success_criteria.primary.measure=Prose measure", "--set", "success_criteria.primary.direction=non_inferior",
     "--set", f'datasets=[{{"dataset_id":"{DS}","role":"validation"}}]',
 )  # fmt: skip
@@ -459,7 +461,7 @@ check(
     "non_inferior" in out and "neither lower nor higher" in out,
     out[-400:],
 )
-r = evh(P5, E5, "run-promote", "--run", FIRST_Y, "--goal", "g_prose", "--allow-dirty", "--reason", REASON)
+r = evh(P5, E5, "run", "promote", "--run", FIRST_Y, "--goal", "g_prose", "--allow-dirty", "--reason", REASON)
 out = r.stdout + r.stderr
 check(
     "recorded: run-promote names that the run records no value of the goal's primary measure",
@@ -467,7 +469,7 @@ check(
     out[-400:],
 )
 r = evh(
-    P5, E5, "goal-set", "g_prose",
+    P5, E5, "goal", "set", "g_prose",
     "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
 )  # fmt: skip
 check(
@@ -481,8 +483,8 @@ print("\n-- validate: one broken link at a time")
 
 
 def validate(proj: Path, env: dict[str, str]) -> str:
-    """`evh validate` in the project: its output."""
-    r = evh(proj, env, "validate")
+    """`evh check` in the project: its output."""
+    r = evh(proj, env, "check")
     return r.stdout + r.stderr
 
 
@@ -505,7 +507,7 @@ def broken(
     `FAIL tag`, exit 0, and a `note:` line) and names every string of `names`, and that no string of `absent` is said."""
     proj, env = fresh()
     mutate(proj, env)
-    r = evh(proj, env, "validate")
+    r = evh(proj, env, "check")
     out = r.stdout + r.stderr
     shown = (
         " ".join(line_of(out, tag))
@@ -542,7 +544,7 @@ def lose_reference(proj: Path, env: dict[str, str]) -> None:
 
 def lose_label_set(proj: Path, env: dict[str, str]) -> None:
     """The label set a re-score read, removed."""
-    evh(proj, env, "rescore", "--dataset-id", DS, "--labels", "g")
+    evh(proj, env, "run", "rescore", "--dataset-id", DS, "--labels", "g")
     _runstore.rmtree(proj, f"labels/{DS}/g")
 
 

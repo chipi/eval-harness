@@ -3,7 +3,7 @@
 
     python tests/test_judge_verdicts.py
 
-The tutorial's two fake judges, asked for their reasons, judge three echo arms; `evh judge-verdicts` reads what each
+The tutorial's two fake judges, asked for their reasons, judge three echo arms; `evh scorer verdicts` reads what each
 said of each arm and why, the lowest scores first, a page at a time, and the API answers the same; `scorer-new` makes a
 scorer that explains unless told otherwise; the local inspector's item view carries the verdicts of that item and a
 public server's does not.
@@ -103,25 +103,25 @@ try:
     sc["dataset_id"] = "tk_v1"
     _runstore.write_text(proj, "scorers/tickets-judge-v1.yaml", yaml.safe_dump(sc, sort_keys=False))
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        *(("run", "--system", f"echo_s{s}", "--dataset", "tk_v1") for s in (1, 2, 3)),
-        ("scorer-judge", "--dataset-id", "tk_v1", "--scorer", "tickets-judge-v1", "--unvalidated"),
-        ("catalog",),
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        *(("run", "create", "--system", f"echo_s{s}", "--dataset", "tk_v1") for s in (1, 2, 3)),
+        ("scorer", "judge", "--dataset-id", "tk_v1", "--scorer", "tickets-judge-v1", "--unvalidated"),
+        ("catalog", "build",),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
-        if step[0] == "scorer-judge":
+        if step[:2] == ("scorer", "judge"):
             judged = r
     check(
         "setup: three arms judged by the tutorial's fake judges, who explain; judge-score names where to read why",
         r.returncode == 0
         and sc.get("explain") is True
         and judged.returncode == 0
-        and "evh judge-verdicts tickets-judge-v1" in judged.stdout,
+        and "evh scorer verdicts tickets-judge-v1" in judged.stdout,
         (r.stdout + r.stderr)[-400:],
     )
 
-    allv = last(evh("judge-verdicts", "tickets-judge-v1", "--limit", "500", "--json"))
+    allv = last(evh("scorer", "verdicts", "tickets-judge-v1", "--limit", "500", "--json"))
     rows = allv.get("rows") or []
     saids = [x["said"] for x in rows]
     check(
@@ -131,7 +131,7 @@ try:
         and {x["arm"] for x in rows} == {"echo_s1", "echo_s2", "echo_s3"} and {x["judge"] for x in rows} == {"judge_a", "judge_b"},
         json.dumps(allv)[:600],
     )  # fmt: skip
-    page = last(evh("judge-verdicts", "tickets-judge-v1", "--limit", "5", "--offset", "5", "--json"))
+    page = last(evh("scorer", "verdicts", "tickets-judge-v1", "--limit", "5", "--offset", "5", "--json"))
     check(
         "a page: --limit rows from --offset, the total kept",
         page.get("total") == 36 and page.get("offset") == 5 and page.get("rows") == rows[5:10],
@@ -139,7 +139,8 @@ try:
     )
     one = last(
         evh(
-            "judge-verdicts",
+            "scorer",
+            "verdicts",
             "tickets-judge-v1",
             "--item",
             "t01_login",
@@ -159,7 +160,8 @@ try:
     )
     pos = last(
         evh(
-            "judge-verdicts",
+            "scorer",
+            "verdicts",
             "tickets-judge-v1",
             "--pass",
             "position",
@@ -175,36 +177,36 @@ try:
         pos.get("pass") == "position" and pos.get("total") == 18 and pos.get("order") == "item",
         json.dumps(pos)[:300],
     )
-    text = evh("judge-verdicts", "tickets-judge-v1", "--limit", "3")
+    text = evh("scorer", "verdicts", "tickets-judge-v1", "--limit", "3")
     check(
         "the command says it in words: the page, how many have a reason, and each reason under its score",
         text.returncode == 0 and "rows 1-3 of 36" in text.stdout and "36 with a reason" in text.stdout
         and text.stdout.count("why: ") == 3,
         text.stdout[-500:],
     )  # fmt: skip
-    nope = evh("judge-verdicts", "nope-v1")
+    nope = evh("scorer", "verdicts", "nope-v1")
     check(
         "a scorer that judged nothing is refused, naming the command that judges",
-        nope.returncode == 1 and "ERROR (not-found)" in nope.stderr and "evh judge-score" in nope.stderr,
+        nope.returncode == 1 and "ERROR (not-found)" in nope.stderr and "evh scorer judge" in nope.stderr,
         nope.stderr[-300:],
     )
 
-    made = evh("scorer-create", "made_v1", "--set", "dataset_id=tk_v1", "--set", "judges.0.id=ja",
+    made = evh("scorer", "create", "made_v1", "--set", "dataset_id=tk_v1", "--set", "judges.0.id=ja",
                "--set", "judges.0.params.provider=fake", "--set", "judges.0.params.model=a", "--set", "judges.0.params.family=f1",
                "--set", "judges.1.id=jb", "--set", "judges.1.params.provider=fake", "--set", "judges.1.params.model=b",
                "--set", "judges.1.params.family=f2", "--set", "prompt.file=judge_prompt.txt",
                *(f"--set=judges.{i}.params.usd_per_mtok_{d}=0" for i in (0, 1) for d in ("in", "out")),
                "--set", "protocol.outputs_per_call=3", "--set", "protocol.position_check_fraction=0.5",
                "--set", "protocol.noise_check_fraction=0.5", "--by", "t")  # fmt: skip
-    quiet = evh("scorer-create", "quiet_v1", "--set", "dataset_id=tk_v1", "--set", "explain=false", "--set", "judges.0.id=ja",
+    quiet = evh("scorer", "create", "quiet_v1", "--set", "dataset_id=tk_v1", "--set", "explain=false", "--set", "judges.0.id=ja",
                 "--set", "judges.0.params.provider=fake", "--set", "judges.0.params.model=a", "--set", "judges.0.params.family=f1",
                 "--set", "judges.1.id=jb", "--set", "judges.1.params.provider=fake", "--set", "judges.1.params.model=b",
                 "--set", "judges.1.params.family=f2", "--set", "prompt.file=judge_prompt.txt",
                *(f"--set=judges.{i}.params.usd_per_mtok_{d}=0" for i in (0, 1) for d in ("in", "out")),
                 "--set", "protocol.outputs_per_call=3", "--set", "protocol.position_check_fraction=0.5",
                 "--set", "protocol.noise_check_fraction=0.5", "--by", "t")  # fmt: skip
-    rec = last(evh("scorer-show", "made_v1", "--json")).get("record") or {}
-    rq = last(evh("scorer-show", "quiet_v1", "--json")).get("record") or {}
+    rec = last(evh("scorer", "show", "made_v1", "--json")).get("record") or {}
+    rq = last(evh("scorer", "show", "quiet_v1", "--json")).get("record") or {}
     check(
         "scorer-new makes a scorer whose judges explain, unless it is told explain=false",
         made.returncode == 0
@@ -214,7 +216,7 @@ try:
         (made.stderr[-300:], quiet.stderr[-300:], rec, rq),
     )
 
-    vd = evh("validate")
+    vd = evh("check")
     lines = [ln.strip() for ln in vd.stdout.splitlines()]
     check(
         "validate's V1 (schemas) and V12 (verdicts) pass with the reasons stored: the verdicts' why and the judging "
@@ -247,7 +249,7 @@ try:
     srv, port = serve()
     try:
         code, body = get(port, "/scorers/tickets-judge-v1/verdicts?limit=7&offset=2")
-        cli = last(evh("judge-verdicts", "tickets-judge-v1", "--limit", "7", "--offset", "2", "--json"))
+        cli = last(evh("scorer", "verdicts", "tickets-judge-v1", "--limit", "7", "--offset", "2", "--json"))
         check(
             "the API's resource gives the command line's answer",
             code == 200 and body.get("result") == cli,

@@ -271,7 +271,7 @@ def decide(
     guard_reads: (axis, arm) -> GuardRead, for an axis that names `dataset` (RFC-042 B4): the arm's scores on that
     dataset. An arm with none there is out of a limited axis, "not measured on the guard"; without it such an axis is not
     read (a view that holds one dataset's rows only).
-    added: the metrics added to the arms' runs after they were measured (`evh metrics-add`, RFC-042 E), beside those a guard
+    added: the metrics added to the arms' runs after they were measured (`evh run add-metrics`, RFC-042 E), beside those a guard
     read names (GuardRead.added). Descriptive, they decide nothing (RFC-042 E): an axis on one is shown with no limit and
     breaks no tie, and a quality measure that is one recommends no arm.
 
@@ -292,7 +292,7 @@ def decide(
         if a["measure"] in added and (k == 0 or a["limit"] is not None or a["name"] in tie_break_of(goal)):
             axes[k] = {**a, "limit": None, "added": True}
             added_first.append(
-                f"{a['name']} is an added metric ({a['measure']}, evh metrics-add): shown, it decides nothing"
+                f"{a['name']} is an added metric ({a['measure']}, evh run add-metrics): shown, it decides nothing"
                 + (" and recommends no arm." if k == 0 else ": no limit, no tie-break.")
             )
     quality = axes[0]

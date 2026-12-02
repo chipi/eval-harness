@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""A real `evh catalog-serve` reads one adapter, and it is the one a change by another process refreshes.
+"""A real `evh catalog serve` reads one adapter, and it is the one a change by another process refreshes.
 
     EVAL_STORE=files python tests/test_serve_one_adapter.py        (and EVAL_STORE=sqlite)
 
-`evh catalog-serve` runs scripts/catalog_serve.py as `__main__`; the views, the charts and the inspector's reads import
+`evh catalog serve` runs scripts/catalog_serve.py as `__main__`; the views, the charts and the inspector's reads import
 it as `evaluation_harness.catalog_serve` to find the adapter the server serves. Those were two modules, each with its own
 `A`: the server refreshed the one in `__main__` when the data changed, and an inspector read (a sheet) had set the other
 to the adapter it found, which nothing refreshed. From then on the arms, the charts and the goals' screens were read
@@ -53,9 +53,9 @@ def evh(*args: str):
 
 def gold(dataset: str) -> list[tuple[str, ...]]:
     return [
-        ("dataset-materialize", "--dataset-id", dataset),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", dataset, "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", dataset, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the one-adapter test", "--by", "t"),
+        ("dataset", "materialize", "--dataset-id", dataset),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", dataset, "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", dataset, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the one-adapter test", "--by", "t"),
     ]  # fmt: skip
 
 
@@ -67,11 +67,11 @@ try:
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
         *gold("tk_v1"),
-        ("run", "--system", "one_v1", "--dataset", "tk_v1"),
-        ("dataset-create", "--dataset-id", "rv1", "--source-dir", "tickets"),
-        ("goal-create", GOAL, "--set", "title=Rail", "--set", "statement=s.", "--set", "decision=d.",
+        ("run", "create", "--system", "one_v1", "--dataset", "tk_v1"),
+        ("dataset", "create", "--dataset-id", "rv1", "--source-dir", "tickets"),
+        ("goal", "create", GOAL, "--set", "title=Rail", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
     ):  # fmt: skip
@@ -123,9 +123,9 @@ try:
         # another process: a reference, two runs and a round on rv1
         for step in (
             *gold("rv1"),
-            ("run", "--system", "one_v1", "--dataset", "rv1"),
-            ("run", "--system", "two_v1", "--dataset", "rv1"),
-            ("round-open", "--goal", GOAL, "--dataset", "rv1", "--hypothesis", "is two better than one?", "--keep", "one_v1,two_v1"),
+            ("run", "create", "--system", "one_v1", "--dataset", "rv1"),
+            ("run", "create", "--system", "two_v1", "--dataset", "rv1"),
+            ("round", "open", "--goal", GOAL, "--dataset", "rv1", "--hypothesis", "is two better than one?", "--keep", "one_v1,two_v1"),
         ):  # fmt: skip
             r = r if r.returncode else evh(*step)
         check(

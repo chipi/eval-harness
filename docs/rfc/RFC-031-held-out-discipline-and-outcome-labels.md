@@ -64,16 +64,16 @@ fleet-eval-data, as config or hooks.
 
 ## What exists in 0.8.0 (read 2026-11-12)
 
-- `dataset-split --seal`, `dataset-unseal`, `_seal.refuse_if_sealed` (run, score, label refused on a sealed side),
+- `evh dataset split --seal`, `heldout-unseal`, `_seal.refuse_if_sealed` (run, score, label refused on a sealed side),
   `_looks` (looks counted per test set). Nothing is recorded per item; nothing about reads.
-- `label-from-capture` (rules over the same capture's record of the item), `label-coverage-show` (labelled now, skipped,
+- `label-from-capture` (rules over the same capture's record of the item), `label-coverage` (labelled now, skipped,
   not yet mature with its date, unmatched, not in the capture), `_outcome_rules` (`min_age_days` against the
   capture's time). A label set is one pass, never edited; a newer outcome is a new capture and a new set.
 - Captures and importers (`github` with state, state_reason, close events; `jsonl`, `tsv`, `langfuse`); a project's
   own importer by path. No join between captures.
 - Replay per item at the deployed version, the faithfulness gate, `replay.commit` for a candidate (RFC-030);
   production's writes joined to decisions (R4) and the shared world stand-in (R3) as an example.
-- A goal's `cluster: FIELD` and `pair-test --cluster`: related items count as one in every paired test. This already
+- A goal's `cluster: FIELD` and `evh stats pair --cluster`: related items count as one in every paired test. This already
   answers gap 7's "decisions are not independent".
 
 ## Design
@@ -83,31 +83,31 @@ fleet-eval-data, as config or hooks.
 - **The register**: `data/exposure/<dataset_id>.jsonl`, append-only, a row per read: `item_id`, `by` (the actor, as
   RFC-027 records it), `what` (free text: "decision and reason", "label in a test fixture"), `at` (when it was read),
   `recorded_at`, `recorded_by`. The dataset is the sealed side (or one sealed and later unsealed).
-- **Recorded by hand**: `evh exposure-add --dataset-id D --item ID --what TEXT [--at T]` (repeatable `--item`), or
+- **Recorded by hand**: `evh heldout add --dataset-id D --item ID --what TEXT [--at T]` (repeatable `--item`), or
   `--from FILE.tsv` (the fleet's `exposed.tsv` imports as is). A person or an agent may record; nobody may remove.
 - **Recorded by the harness**: a command that shows a person or an agent a sealed item's content, or an output or
-  label on it, records the read itself: `comparison-items --item`, `sheet-show`, `comparison-items`, `label-sheet`, the catalog
+  label on it, records the read itself: `evh comparison items --item`, `sheet-show`, `comparison-items`, `label-sheet`, the catalog
   and inspector's per-item views (served pages record the reader as "catalog-serve" with the client), a run or import
   for the items it prints. A command that prints counts only records nothing.
 - **Every score on that dataset leaves exposed items out**, not only the confirmation (the fleet: "once read, always
-  read"): `pair-test`, `family-test`, `leaderboard`, `goal-leaderboard`, `study-confirm`, the catalog and the inspector print
+  read"): `stats-pair`, `stats-family`, `leaderboard`, `goal-leaderboard`, `study-confirm`, the catalog and the inspector print
   "N left out (exposed)" beside the number. `--include-exposed` shows the full number beside it, marked; it never
   replaces it.
-- **The leak check**: `evh exposure-check --dataset-id D` scans the repos named in `config.yaml`
+- **The leak check**: `evh heldout check --dataset-id D` scans the repos named in `config.yaml`
   (`exposure: {public_repos: [...], ids: [item fields holding natural ids]}`) with `git log --all -G` over patches
   and messages, for each sealed item's `item_id` and natural ids, counting a hit only in a commit after the item's
   time. A hit not in the register exits 6 and prints the register rows to add. It says what it cannot catch:
   paraphrases, titles, ranges and ids written without their prefix. A project hook (`exposure.ids_hook`) may add
   forms, such as the fleet's "PREFIX-X, -Y" lists.
 - **Index, not name**: a command that lists sealed items for a person prints an index ("sealed item 37 of 91"); the
-  ids are printed only by `evh exposure --dataset D --ids`, which records nothing and is refused to an agent.
+  ids are printed only by `evh heldout list --dataset D --ids`, which records nothing and is refused to an agent.
 
 ### H2: counts-only reports (gap 2)
 
-- **The allow-list is fixed when the side is sealed**: `dataset-split --seal --count-by FIELD,...` writes
-  `sealed.count_by`. A person may extend it later with `evh dataset-seal-counts --dataset-id D --add FIELD --reason
+- **The allow-list is fixed when the side is sealed**: `evh dataset split --seal --count-by FIELD,...` writes
+  `sealed.count_by`. A person may extend it later with `evh heldout allow-counts --dataset-id D --add FIELD --reason
   "…"` (recorded, with who); an agent may not.
-- **`evh sealed-counts D [--by FIELD,...] [--per day]`**: counts per UTC day (the split's time key) and
+- **`evh heldout counts D [--by FIELD,...] [--per day]`**: counts per UTC day (the split's time key) and
   per allowed field, over the sealed items and, with `--capture C`, over a capture's records on the sealed side of
   the boundary (the live watch: records that arrived after the split). It refuses any field not on the list, any id
   or text field, and prints "for safety only, never to judge effect". It records no read.
@@ -116,7 +116,7 @@ fleet-eval-data, as config or hooks.
 
 ### L1: an outcome from another capture (gap 4)
 
-- `label-from-capture` and `label-coverage-show` gain `--outcomes CAPTURE --join ITEM_FIELD=RECORD_FIELD [--within
+- `label-from-capture` and `label-coverage` gain `--outcomes CAPTURE --join ITEM_FIELD=RECORD_FIELD [--within
   -1m,+15m]`: each item's outcome fields come from the other capture's records that match the key and fall in the time
   window after the item's time (the fleet's issue created within -1 to +15 minutes of the decision), named
   `<capture>.<field>` beside the item's own. More than one match: the rules see `count` and the first by time, and the
@@ -133,8 +133,8 @@ fleet-eval-data, as config or hooks.
 - **A relabel adds what matured**: `label-from-capture … --set S2 --from-set S1` writes a new set (sets stay never
   edited) holding S1's labels unchanged, the labels matured since, and, for any item whose label differs from S1's
   (a reopen, a recurrence), the new label with `changed_after_maturing: {from, at}`. It refuses an S1 label that
-  vanished without a reason. Every report on S2 (`label-set-list`, `label-coverage-show`, the catalog) counts "changed after
-  maturing", and `label-coverage-show --from-set S1` says what a relabel would add today.
+  vanished without a reason. Every report on S2 (`label-list`, `label-coverage`, the catalog) counts "changed after
+  maturing", and `evh label coverage --from-set S1` says what a relabel would add today.
 
 ### L3: decisions scored by what followed (gap 7)
 
@@ -163,18 +163,18 @@ fleet-eval-data, as config or hooks.
 
 ### P2: a baseline from a past period (gap 6)
 
-- **`evh period-compare REPLAY --dataset D --candidate CANDIDATE --from T --to T`**: on the items whose replay time falls in
+- **`evh period compare REPLAY --dataset D --candidate CANDIDATE --from T --to T`**: on the items whose replay time falls in
   the period, three columns per measure: what production recorded (`arm-from-capture`), the code that ran then
   (the replay run, which must agree with production on those items or the report says it does not count), and the
   candidate on the same items; the paired test between the last two, on the period's items only.
-- **Periods from the code record**: `evh periods RECORD` lists the record's deployed periods (RFC-030's
+- **Periods from the code record**: `evh period list RECORD` lists the record's deployed periods (RFC-030's
   `kind: code` versions) with each period's item count and faithfulness; `--period N` takes one by number. A result
   can be split at a deploy boundary.
 
 ### X1 to X3: three needs from the fleet's notes (confirmed by the fleet session, 2026-11-12)
 
 - **X1, the labeller mutation-tested.** Three of the fleet's labeller mistakes were caught only by reading results,
-  none by a test. `evh label-mutants D --capture C --map RULES [--outcomes …] --mutants FILE.py` applies
+  none by a test. `evh label mutants D --capture C --map RULES [--outcomes …] --mutants FILE.py` applies
   named mutants to the rules or the join (a project's mutants file, as RFC-030's R5 for a replay), labels again with
   each, and reports per mutant how many labels moved. A mutant that moves none is a finding: the labelled set does not
   reach that rule. The fleet's five: the recurrence definition (every ledger row instead of real recurrences: 12,635
@@ -192,7 +192,7 @@ fleet-eval-data, as config or hooks.
   reproduced, 2 "path unexplained".
 - **X3, items gone from the source, or their id reused.** A joined outside record (L1) that is gone, or whose id now
   names another object (a GlitchTip short id reused after a project is deleted: the fleet's bug of 10-17), is its own
-  class in `label-coverage-show` and the label set: "gone from the source, or its id reused", with when it was last seen;
+  class in `label-coverage` and the label set: "gone from the source, or its id reused", with when it was last seen;
   never "no outcome", never a negative label. The join checks identity, not only the id: a record whose first-seen
   differs from the item's recorded one is gone (`--outcomes … --identity FIELD`). The fleet: 17 of 93 rollup items,
   498 re-triage fingerprints.
@@ -201,14 +201,14 @@ fleet-eval-data, as config or hooks.
 
 | command | what | served |
 |---|---|---|
-| `exposure-add` | record a read (or a TSV) | job (a person or an agent, recorded) |
+| `heldout-add` | record a read (or a TSV) | job (a person or an agent, recorded) |
 | `exposure` | a sealed set's reads: counts by reader and what; `--ids` for a person only | read |
-| `exposure-check` | the leak check over the configured public repos | job (it reads repos) |
-| `sealed-counts` | counts only, by the allowed fields | read |
-| `dataset-seal-counts` | extend the allow-list | a person's command |
+| `heldout-check` | the leak check over the configured public repos | job (it reads repos) |
+| `heldout-counts` | counts only, by the allowed fields | read |
+| `heldout-allow-counts` | extend the allow-list | a person's command |
 | `periods` | a code record's periods | read |
 | `period-compare` | production, as it ran, the candidate, on a period | job |
-| `label-from-capture --outcomes … --from-set …`, `label-coverage-show --outcomes … --from-set …` | (above) | as now |
+| `evh label from-capture --outcomes … --from-set …`, `evh label coverage --outcomes … --from-set …` | (above) | as now |
 
 ## The Workbench
 
@@ -231,7 +231,7 @@ Each of these is a view the Workbench mockups gain after the build (the owner's 
 
 ## Testing
 
-Each part with a test that fails before it: H1 a read recorded by `comparison-items --item` on a sealed set, a score printing
+Each part with a test that fails before it: H1 a read recorded by `evh comparison items --item` on a sealed set, a score printing
 "N left out (exposed)", the leak check finding an id in a synthetic repo's later commit and missing it in an earlier
 one; H2 a refused field, counts per day with a capture; L1 a join in and out of the window; L2 a relabel that adds
 only matured items, keeps the old ones and counts a changed one; L3 a variant scored only where its action matches;
@@ -248,14 +248,14 @@ None: every record gains optional fields; nothing existing changes.
 Every part is built, each with a test that fails before it (`tests/test_exposure.py`, `test_outcome_labels.py`,
 `test_replay_hide.py`), the killing mutants checked by hand. Where the build differs from the design above:
 
-- **H1**: `exposure-check` writes the leaks it finds to `--out FILE.tsv` (ready for `exposure-add --from`) and prints
+- **H1**: `heldout-check` writes the leaks it finds to `--out FILE.tsv` (ready for `evh heldout add --from`) and prints
   counts, never ids. The scores leave read items out at the two places every score reads through: `_runs.per_item`
   (pair-test, family-test, the leaderboard) and the catalog adapter's `scores`, wrapped where every adapter is built
   (a project's own too); `_jsonout` says "N item(s) left out (exposed)" after any command whose scores did.
-  `--include-exposed` is on `pair-test`: the mean difference with the read items kept, marked, no test run on it
-  (a test set's look is spent on the number that counts). The dataset page, the goal page and `evh goal-list` carry a
+  `--include-exposed` is on `stats-pair`: the mean difference with the read items kept, marked, no test run on it
+  (a test set's look is spent on the number that counts). The dataset page, the goal page and `evh goal list` carry a
   held-out side's read count.
-- **H2**: `sealed-counts --no-day` gives totals; a counted field holding text (over 60 characters, or a newline)
+- **H2**: `evh heldout counts --no-day` gives totals; a counted field holding text (over 60 characters, or a newline)
   is refused. The counts hook is called with the capture's records on the held-out side and the side's items.
 - **L1, X3**: `--outcomes-as NAME` (default: the capture's id) is the prefix the rules read, so a later capture of the
   same source keeps the rules' names. `--gone-if-missing` is for a capture of the very objects the items name (a
@@ -280,7 +280,7 @@ Every part is built, each with a test that fails before it (`tests/test_exposure
   rules swapped, each `when` value replaced and the join's window moved an hour; the project's mutants file is never
   taken through the API or a tool (it is code).
 - **X2**: a replay run records each item's commit on its row (`_commit`), so a reproduction is dated whatever the
-  adapter records; `dated_by: pull | commit` on a code record's deployment, shown by `evh periods`.
+  adapter records; `dated_by: pull | commit` on a code record's deployment, shown by `evh period list`.
 
 ## Decisions (owner, 2026-11-12)
 

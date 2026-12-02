@@ -6,7 +6,7 @@
 Two goals on one dataset (the fleet fixture): triage_a promoted arm_x's run, triage_b arm_y's. `by_dataset` flagged an arm
 `baseline` when ANY goal promoted it, and a goal's view took the first flagged arm, so triage_b's goal-leaderboard said
 arm_y in its `answer` and `datasets[].baseline` and arm_x in `groups[].baseline` and on arm_x's row; its catalog page tagged
-both arms. The flag now comes from the goal being read (`goal_views.baseline_read`, the one the answer and `evh baselines`
+both arms. The flag now comes from the goal being read (`goal_views.baseline_read`, the one the answer and `evh baseline list`
 give), so each goal shows its own baseline everywhere and its page tags one arm.
 """
 
@@ -41,7 +41,7 @@ def evh(*args):
 
 def places(goal: str) -> dict:
     """The arm each place names as `goal`'s baseline on the dataset."""
-    r = json.loads(evh("goal-leaderboard", goal, "--json").stdout)["result"]
+    r = json.loads(evh("goal", "leaderboard", goal, "--json").stdout)["result"]
     d = next(x for x in r["datasets"] if x["dataset"] == DS)
     got = {
         "datasets[].baseline": (d.get("baseline") or {}).get("arm"),
@@ -49,7 +49,7 @@ def places(goal: str) -> dict:
         "groups[].baseline": sorted({g.get("baseline") for g in d["groups"]} - {None}),
         "arms[].baseline": sorted({a["arm"] for g in d["groups"] for a in g["arms"] if a.get("baseline")}),
     }
-    rows = json.loads(evh("baselines", "--goal", goal, "--json").stdout)["result"]["baselines"]
+    rows = json.loads(evh("baseline", "list", "--goal", goal, "--json").stdout)["result"]["baselines"]
     got["baselines"] = next(
         (b.get("arm") or b.get("promoted_from") for b in rows if b["dataset"] == DS), None
     )
@@ -70,7 +70,7 @@ try:
             got,
         )
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
     check("setup: the catalog builds", r.returncode == 0, r.stderr[-300:])
     for goal, arm in WANT.items():
         page = (

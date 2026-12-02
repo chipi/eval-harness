@@ -4,7 +4,7 @@
     python tests/test_sheet.py
 
 In a throwaway project built from the tutorial ($0, offline): three arms run on the six tickets, a person labels
-three of them, a smaller governed dataset stands for v1; `evh sheet-show D` then shows every row,
+three of them, a smaller governed dataset stands for v1; `evh sheet show D` then shows every row,
 and each signal (wrong, disagree, split, new, unlabelled) filters to exactly the items it should, together with
 `--where`; rows are sorted by how many signals they carry; a picked row says so; the sheet carries each arm's
 scores and the judge's, the winner per row on the chosen metric (ties named, the direction respected) and per
@@ -74,7 +74,7 @@ def blocks_of(r):
 
 def sheet_of(*args, runs=None):
     """The sheet's blocks: (the process, its rows in order each {column: value}, the footer {line: {arm: value}})."""
-    r = evh("sheet-show", D, "--runs", runs or RUNS, *args, "--json")
+    r = evh("sheet", "show", D, "--runs", runs or RUNS, *args, "--json")
     blocks = blocks_of(r)
     table = next((b for b in blocks if "columns" in b and b["columns"][0] == "item_id"), {"rows": []})
     foot = next((b for b in blocks if "columns" in b and b["columns"][0] == "per arm"), {"rows": []})
@@ -128,7 +128,8 @@ try:
     _runstore.write_bytes(proj, "fields/tickets.yaml", (KIT / "fields" / "tickets.yaml").read_bytes())
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         D,
         "--source-dir",
@@ -138,7 +139,7 @@ try:
         "--fields",
         str(KIT / "ticket_fields.csv"),
     )
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", D)
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", D)
     check("setup: the tutorial dataset, with its fields", r.returncode == 0, out(r)[-300:])
     # The governed dataset v1 stands for: three tickets, so `api`, `mobile` and `enterprise` are new to it.
     gov = [
@@ -149,7 +150,8 @@ try:
         w.writeheader()
         w.writerows(gov)
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "tickets_gov",
         "--source-dir",
@@ -201,7 +203,7 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = evh("run", "--system", f"tickets_{arm}_v1", "--dataset", D, "--goal", "tickets_summary")
+        r = evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", D, "--goal", "tickets_summary")
         check(f"setup: the {arm} arm runs", r.returncode == 0, out(r)[-300:])
         run = next(n for n in _runstore.listdir(proj, "runs") if n.startswith(f"tickets_{arm}_v1_"))
         for item, text in by_item.items():
@@ -213,12 +215,14 @@ try:
         sheet = csv.writer(f)
         sheet.writerow(["item_id", "label"])
         sheet.writerows([["t01_login", "A"], ["t02_invoice", "B"], ["t03_export", "A"]])
-    r = evh("label-import", "--sheet", "sheet.csv", "--dataset-id", D, "--set", "owner", "--by", "owner")
+    r = evh("label", "import", "--sheet", "sheet.csv", "--dataset-id", D, "--set", "owner", "--by", "owner")
     check("setup: a person labels three tickets", r.returncode == 0, out(r)[-300:])
-    r = evh("pick", "--dataset-id", D, "--item", "t04_api", "--for", "tickets_gov", "--tag", "case=api")
+    r = evh(
+        "dataset", "pick", "--dataset-id", D, "--item", "t04_api", "--for", "tickets_gov", "--tag", "case=api"
+    )
     check("setup: one ticket is picked", r.returncode == 0, out(r)[-300:])
-    r = evh("pick", "--dataset-id", D, "--item", "t05_delete")
-    r = r if r.returncode else evh("pick", "--dataset-id", D, "--item", "t05_delete", "--drop")
+    r = evh("dataset", "pick", "--dataset-id", D, "--item", "t05_delete")
+    r = r if r.returncode else evh("dataset", "pick", "--dataset-id", D, "--item", "t05_delete", "--drop")
     check("setup: another is picked, then dropped", r.returncode == 0, out(r)[-300:])
     before = snapshot()
 
@@ -278,7 +282,8 @@ try:
     with (proj / "gov.csv").open("w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows([["item_id", "label"], ["t02_invoice", "A"]])
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         "gov.csv",
         "--dataset-id",
@@ -288,7 +293,7 @@ try:
         "--by",
         "someone",
     )
-    amb = evh("sheet-show", D, "--runs", RUNS, "--wrong-against", "owner")
+    amb = evh("sheet", "show", D, "--runs", RUNS, "--wrong-against", "owner")
     r2, rs = rows("--wrong-against", f"{D}/owner")
     check(
         "--wrong-against: a bare name two datasets' sets share is refused, naming both; DATASET/SET still reads one",
@@ -303,7 +308,7 @@ try:
     (proj / "gov.csv").unlink()
     # A label accepting both answers on t02: production's A is one of them, so not wrong; the rows show both.
     (proj / "two.csv").write_text("item_id,label,also right\nt02_invoice,B,A\n", encoding="utf-8")
-    r = evh("label-import", "--sheet", "two.csv", "--dataset-id", D, "--set", "owner_two", "--by", "owner")
+    r = evh("label", "import", "--sheet", "two.csv", "--dataset-id", D, "--set", "owner_two", "--by", "owner")
     r2, rs = rows("--wrong-against", "owner_two")
     _, every_row = rows()
     t02: dict = next((x for x in every_row if x["item_id"] == "t02_invoice"), {})
@@ -336,12 +341,13 @@ try:
     check("signals and --where together: an item needs every one", ids(rs) == ["t05_delete"], out(r)[-300:])
 
     # ── the commands for what it shows, and --by ─────────────────────────────────────────────
-    r = evh("sheet-show", D, "--runs", RUNS, "--unlabelled", "--by", "area")
+    r = evh("sheet", "show", D, "--runs", RUNS, "--unlabelled", "--by", "area")
     check(
         "the view prints the pick and label-sheet commands for the rows it shows",
         r.returncode == 0
-        and f"evh pick --dataset-id {D} --item t04_api --item t06_mobile --item t05_delete" in r.stdout
-        and f"evh label-sheet --dataset-id {D} --item t04_api --item t06_mobile --item t05_delete"
+        and f"evh dataset pick --dataset-id {D} --item t04_api --item t06_mobile --item t05_delete"
+        in r.stdout
+        and f"evh label sheet --dataset-id {D} --item t04_api --item t06_mobile --item t05_delete"
         in r.stdout,
         out(r)[-600:],
     )
@@ -402,6 +408,7 @@ try:
     )
     r = evh(
         "run",
+        "create",
         "--system",
         "jsonish_v1",
         "--dataset",
@@ -424,9 +431,9 @@ try:
         wr = csv.writer(fh)
         wr.writerow(["item_id", "label"])
         wr.writerows(bare.items())
-    r2 = evh("label-import", "--sheet", "bare.csv", "--dataset-id", D, "--set", "bare", "--by", "owner")
+    r2 = evh("label", "import", "--sheet", "bare.csv", "--dataset-id", D, "--set", "bare", "--by", "owner")
     r3 = evh(
-        "sheet-show", D, "--runs", "jsonish_v1", "--wrong-against", "bare", "--json",
+        "sheet", "show", D, "--runs", "jsonish_v1", "--wrong-against", "bare", "--json",
         extra={"PYTHONPATH": str(HERE.parent)},
     )  # fmt: skip
     got = []
@@ -449,8 +456,8 @@ try:
         wr = csv.writer(fh)
         wr.writerow(["item_id", "label"])
         wr.writerow(["t01_login", whole])
-    r2 = evh("label-import", "--sheet", "whole.csv", "--dataset-id", D, "--set", "whole", "--by", "owner")
-    r3 = evh("sheet-show", D, "--runs", "jsonish_v1", "--json", extra={"PYTHONPATH": str(HERE.parent)})
+    r2 = evh("label", "import", "--sheet", "whole.csv", "--dataset-id", D, "--set", "whole", "--by", "owner")
+    r3 = evh("sheet", "show", D, "--runs", "jsonish_v1", "--json", extra={"PYTHONPATH": str(HERE.parent)})
     table = next((b for b in blocks_of(r3) if "columns" in b and b["columns"][0] == "item_id"), {"rows": []})
     cell: dict = next((x for x in table["rows"] if x["item_id"] == "t01_login"), {})
     got = [v for k, v in cell.items() if k.startswith("label: whole")]
@@ -674,7 +681,7 @@ try:
         and abs(jr.get(T["author"], 0) - 2 / 6) < 1e-9,
         json.dumps(jr) + json.dumps(by.get("t06_mobile", {}))[:300],
     )
-    r = evh("sheet-show", D, "--runs", RUNS, "--metric", "judge_score")
+    r = evh("sheet", "show", D, "--runs", RUNS, "--metric", "judge_score")
     check("refused: a metric two scorers judged, naming them", refused(r, "judge_a, judge_c"), out(r)[-300:])
     r, rs, foot = sheet_of("--metric", "judge_a/judge_score")
     check(
@@ -706,7 +713,7 @@ try:
         text = (proj / name).read_text("utf-8-sig") if (proj / name).is_file() else ""
         return list(csv.DictReader(io.StringIO(text, newline=""))), next(csv.reader(io.StringIO(text)), [])
 
-    r = evh("sheet-export", "--dataset-id", D, "--runs", RUNS, "--csv", "out.csv")
+    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "out.csv")
     raw = (proj / "out.csv").read_bytes() if (proj / "out.csv").is_file() else b""
     body, head = read_sheet("out.csv")
     items_ = [x for x in body if not x["item_id"].startswith("#")]
@@ -725,14 +732,14 @@ try:
         and items_[0][T["lead1"]],
         out(r)[-300:] + str(head),
     )
-    r = evh("sheet-export", "--dataset-id", D, "--runs", RUNS, "--csv", "out.csv")
+    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "out.csv")
     check(
         "--csv never overwrites a sheet (it may have been filled)",
         refused(r, "not overwritten"),
         out(r)[-200:],
     )
     r = evh(
-        "sheet-export", "--dataset-id", D, "--runs", RUNS, "--csv", "lab.csv", "--fill", "label",
+        "sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "lab.csv", "--fill", "label",
         "--choices", "A,B",
     )  # fmt: skip
     lab_rows, lab_head = read_sheet("lab.csv")
@@ -745,7 +752,7 @@ try:
         out(r)[-300:] + str(lab_head[-4:]),
     )
     r = evh(
-        "sheet-export", "--dataset-id", D, "--runs", RUNS, "--csv", "sc.csv", "--scores-only", "--unlabelled"
+        "sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "sc.csv", "--scores-only", "--unlabelled"
     )  # fmt: skip
     sc_rows, sc_head = read_sheet("sc.csv")
     check(
@@ -757,7 +764,7 @@ try:
         == ["t04_api", "t05_delete", "t06_mobile"],
         out(r)[-200:],
     )
-    r = evh("sheet-export", "--dataset-id", D, "--runs", RUNS, "--csv", "seed.csv", "--seed", "3")
+    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "seed.csv", "--seed", "3")
     check("refused: --seed without a blind fill", refused(r, "--fill pick or scores"), out(r)[-200:])
     for made in ("out.csv", "lab.csv", "sc.csv"):
         (proj / made).unlink(missing_ok=True)
@@ -780,9 +787,9 @@ try:
         and [x["item_id"] for x in rs2] == [x["item_id"] for x in rs],
         out(r2)[-300:],
     )
-    r2 = evh("sheet-show", D, "--runs", f"judged-judge-a/other_v1/{T['lead1']}")
+    r2 = evh("sheet", "show", D, "--runs", f"judged-judge-a/other_v1/{T['lead1']}")
     check("refused: a nested arm id on another dataset", refused(r2, f"not an arm on {D}"), out(r2)[-200:])
-    r = evh("sheet-show", D, "--runs", T["lead1"], "--label", "judged/no_such")
+    r = evh("sheet", "show", D, "--runs", T["lead1"], "--label", "judged/no_such")
     check("refused: a --label that holds no such run", refused(r, "no run of that system"), out(r)[-200:])
     # A metric an arm has on some rows only: its win rate is over the rows it was scored on, and an arm scored on
     # none has no win rate (it was never compared, not always beaten).
@@ -829,33 +836,44 @@ try:
         (["--runs", two, "--metric", "no_such_metric"], "no run in --runs records it", "an unknown --metric"),
         (["--runs", "no_such_run_v1"], "no run with that id", "a run that does not exist"),
     ):
-        r = evh("sheet-show", D, *args)
+        r = evh("sheet", "show", D, *args)
         check(f"refused: {what}", refused(r, text), out(r)[-200:])
     r = evh(
-        "sheet-export", "--dataset-id", D, "--runs", two, "--csv", "x.csv", "--fill", "scores", "--scale", "5"
+        "sheet",
+        "export",
+        "--dataset-id",
+        D,
+        "--runs",
+        two,
+        "--csv",
+        "x.csv",
+        "--fill",
+        "scores",
+        "--scale",
+        "5",
     )
     check("refused: a --scale that is no range", refused(r, "LO..HI"), out(r)[-200:])
-    r = evh("sheet-show", "--runs", two)
+    r = evh("sheet", "show", "--runs", two)
     check(
         "refused: the sheet's dataset is its argument",
         r.returncode != 0 and "dataset" in out(r),
         out(r)[-200:],
     )
-    r = evh("sheet-show", D)
+    r = evh("sheet", "show", D)
     check(
         "refused: the sheet's runs are its argument", r.returncode != 0 and "--runs" in out(r), out(r)[-200:]
     )
-    r = evh("sheet-show", D, "--runs", two, extra={"EVH_PUBLIC": "1"})
+    r = evh("sheet", "show", D, "--runs", two, extra={"EVH_PUBLIC": "1"})
     check(
         "refused publicly: the sheet carries outputs and labels",
         refused(r, "not served publicly"),
         out(r)[-200:],
     )
-    r = evh("comparison-show", "--baseline", "x")
+    r = evh("comparison", "show", "--baseline", "x")
     check("comparison-show still needs runs or a round", refused(r, "runs"), out(r)[-200:])
-    r = evh("comparison-show", "--runs", two, "--items")
+    r = evh("comparison", "show", "--runs", two, "--items")
     check("--items is gone (the sheet replaces it)", r.returncode != 0 and "--items" in out(r), out(r)[-200:])
-    r = evh("comparison-show", "--rows", "--runs", two)
+    r = evh("comparison", "show", "--rows", "--runs", two)
     check("--rows is gone (the sheet replaces it)", r.returncode != 0 and "--rows" in out(r), out(r)[-200:])
 
     # ── the decision, not the whole output (UXS-002): an adapter's decision(output) is what a row shows ───
@@ -876,6 +894,7 @@ try:
     )
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_decider_v1",
         "--dataset",
@@ -883,7 +902,7 @@ try:
         extra={"PYTHONPATH": str(HERE.parent)},
     )
     check("setup: an arm whose adapter has decision()", r.returncode == 0, out(r)[-300:])
-    r = evh("sheet-show", D, "--runs", "tickets_decider_v1,tickets_lead1_v1", "--json")
+    r = evh("sheet", "show", D, "--runs", "tickets_decider_v1,tickets_lead1_v1", "--json")
     table = next(
         (b for b in blocks_of(r) if "columns" in b and b["columns"][0] == "item_id"),
         {"rows": [], "columns": []},
@@ -898,7 +917,7 @@ try:
         and "disagree" not in str(first.get("signals")),
         out(r)[-400:] + json.dumps(table.get("columns")),
     )
-    rest = evh("sheet-show", D, "--runs", "tickets_lead1_v1,tickets_decider_v1", "--json")
+    rest = evh("sheet", "show", D, "--runs", "tickets_lead1_v1,tickets_decider_v1", "--json")
     rest_rows: list = next(
         (b for b in blocks_of(rest) if "columns" in b and b["columns"][0] == "item_id"), {"rows": []}
     )["rows"]

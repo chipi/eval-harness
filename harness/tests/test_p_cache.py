@@ -106,7 +106,7 @@ def via_evh(value: str | None) -> str | None:
         os.environ["EVH_P_CACHE"] = value
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            cli.main(["licences"])
+            cli.main(["dataset", "licences"])
         return os.environ.get("EVH_P_CACHE")
     finally:
         for k, v in saved.items():

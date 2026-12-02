@@ -176,7 +176,7 @@ def system_of(system_id: str) -> tuple[Path, dict[str, Any]]:
 
     p = system_ids().get(system_id)
     if p is None:
-        _common.die(f"no system {system_id!r} (evh system-list)", "not-found")
+        _common.die(f"no system {system_id!r} (evh system list)", "not-found")
     return p, yaml.safe_load(_store.read_text(p, encoding="utf-8")) or {}
 
 
@@ -240,11 +240,11 @@ def run_system(
     repeats: int = 1,
     items: Path | None = None,
 ) -> tuple[int, float, list[str]]:
-    """`evh run` of a system on a dataset as a child, given what is left of the cap (RFC-026): (exit, spent, run
+    """`evh run create` of a system on a dataset as a child, given what is left of the cap (RFC-026): (exit, spent, run
     ids)."""
     from evaluation_harness import _spend  # noqa: PLC0415
 
-    argv = [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "run-create", "--system", cid]
+    argv = [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "run", "create", "--system", cid]
     argv += ["--dataset", dataset, "--json"]
     argv += ["--goal", goal] if goal else []
     argv += ["--round", round_id] if round_id else []

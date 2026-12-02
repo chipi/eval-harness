@@ -35,8 +35,8 @@ What it covers:
 - **A newcomer's first loop, on both stores.** In a fresh project made with `evh init --tutorial`, on `files` and
   then on `sqlite`: a dataset from the tutorial kit, `run --dry-run` and `run` of two echo-provider systems,
   `leaderboard` and `validate`.
-- **The servers from the install.** `evh catalog-serve` answers the catalog home, `/api/v1/goals` and `/workbench/`;
-  `evh mcp --http` answers `/mcp/health` and `tools/list`; with `--no-agent-tools` every tool is read-only. Each
+- **The servers from the install.** `evh catalog serve` answers the catalog home, `/api/v1/goals` and `/workbench/`;
+  `evh mcp serve --http` answers `/mcp/health` and `tools/list`; with `--no-agent-tools` every tool is read-only. Each
   server is stopped by its PID, also when a check fails or the run is interrupted.
 - **With `--release`: the deployment.** `infra/deploy/render.sh` into a temp folder, then `smoke_release.py` (the
   inspector's and the MCP server's containers answer as compose starts them) and `headers_check.py` (one header
@@ -85,7 +85,7 @@ Pin a release tag:
 - Every run records the harness `version` and a `code_sha256` of its code, so a result
   says which harness produced it whatever the pin was.
 - To upgrade, change the pin, reinstall, run `evh self-test` and
-  `evh validate`, and re-score committed runs to see whether any number moves
+  `evh check`, and re-score committed runs to see whether any number moves
   (`docs/UPGRADING.md`).
 
 ## Cutting a release
@@ -128,7 +128,7 @@ Pin a release tag:
    **4b. Check the upgrade over an install.** `make -C harness upgrade-check` (network and an authenticated `gh`; a
    minute or two) installs the previous release's wheel in a throwaway venv, makes a `files` and a `sqlite` project on
    it, installs this tree's build over it as `docs/UPGRADING.md` says, and runs `evh --version`, `migrate --check`,
-   `migrate --dry-run`, `validate`, `runs-list` and `leaderboard` in each. It also checks UPGRADING's claim that a plain
+   `migrate --dry-run`, `validate`, `run-list` and `leaderboard` in each. It also checks UPGRADING's claim that a plain
    `pip install` of a build that reports the installed version keeps the old code. Run it on the release pull request, once
    the version is bumped; a failure is a release that breaks the project of someone who upgrades.
 

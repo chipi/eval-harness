@@ -4,7 +4,7 @@
     python tests/test_workbench_viewer_browser.py
 
 A project with a goal, a round, two arms, a model and a prompt, over a dataset marked `text: hidden` whose every text
-carries a marker word (tests/_viewer_fixture.py), behind `evh catalog-serve --public`; Chromium at 1280 and at 390 px:
+carries a marker word (tests/_viewer_fixture.py), behind `evh catalog serve --public`; Chromium at 1280 and at 390 px:
 
 - the page knows it is a viewer with no token, no cookie and no setting: the server's header says so;
 - the one-line notice is on every screen; the menu has the screens that read and none that only act;

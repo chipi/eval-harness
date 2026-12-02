@@ -6,7 +6,7 @@
 A judge whose definition names `key_file` sends that file's key on its calls (a fake OpenAI-shaped server keeps the
 bearer), its fingerprint is the same wherever its key is kept, and a key file that lacks the key is refused with nothing
 falling through to the shell. `EVAL_JUDGE_<NAME>` is no longer read (0.9.0): a judge without a `key_file` is refused
-while one is set; `evh judge-score --dry-run` says where each judge's key comes from and never shows a value.
+while one is set; `evh scorer judge --dry-run` says where each judge's key comes from and never shows a value.
 """
 
 import contextlib

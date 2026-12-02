@@ -1,8 +1,8 @@
 """The prompt operations' bodies (RFC-028; RFC-032 P3: they run as jobs, ops/study_jobs.py).
 
-(`evh prompt-list`, `prompt-show` and `prompt-diff` read them: ops/prompts.py)
-evh prompt-version --name NAME (--from-file F | --text T) [--parent ID] --note "..." [--by WHO]
-evh prompt-export --id ID --to PATH         a version's bytes written out, for a person to commit
+(`evh prompt list`, `prompt-show` and `prompt-diff` read them: ops/prompts.py)
+evh prompt create --name NAME (--from-file F | --text T) [--parent ID] --note "..." [--by WHO]
+evh prompt export --id ID --to PATH         a version's bytes written out, for a person to commit
 """
 
 from __future__ import annotations
@@ -46,13 +46,13 @@ def _version_or_die(vid: str) -> tuple[dict[str, Any], bytes]:
         name, sha16 = _prompts.split_id(vid)
         data = _prompts.text_of(vid)
     except (ValueError, FileNotFoundError):
-        die(f"no prompt version {vid!r} (evh prompt-list lists them)", "not-found")
+        die(f"no prompt version {vid!r} (evh prompt list lists them)", "not-found")
     doc = next((v for v in _prompts.versions(name) if v["sha256"].startswith(sha16)), {})
     return doc, data
 
 
 def version_body(**inputs: Any) -> int:
-    """evh prompt-version: a version recorded from a file or text, with its parent and a note."""
+    """evh prompt create: a version recorded from a file or text, with its parent and a note."""
     a = legacy.namespace(inputs, "prompt-create")
     _prompts.check_name(a.name, "prompt-version")
     if a.from_file is not None:
@@ -73,7 +73,7 @@ def version_body(**inputs: Any) -> int:
 
 
 def export_body(**inputs: Any) -> int:
-    """evh prompt-export: a version's bytes written to a path, for a person to commit."""
+    """evh prompt export: a version's bytes written to a path, for a person to commit."""
     a = legacy.namespace(inputs, "prompt-export")
     _doc, data = _version_or_die(a.id)
     target = a.to.resolve()

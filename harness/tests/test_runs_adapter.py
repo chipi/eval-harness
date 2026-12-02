@@ -431,7 +431,8 @@ with tempfile.TemporaryDirectory() as tmp:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "run-promote",
+            "run",
+            "promote",
             "--run",
             "r1",
             "--reason",
@@ -482,7 +483,8 @@ with tempfile.TemporaryDirectory() as tmp:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "run-rescore",
+            "run",
+            "rescore",
             "--dataset-id",
             "d",
             "--out",
@@ -531,7 +533,7 @@ def _stats_project(tmp: str, rec: dict) -> None:
         env = {**os.environ, "EVAL_HOME": tmp, "EVAL_DATA_DIR": "data/eval/stats"}
         env.pop("EVAL_GOALS_DIR", None)
         moved = subprocess.run(
-            [sys.executable, "-m", "evaluation_harness", "data-move", "--to", "sqlite"],
+            [sys.executable, "-m", "evaluation_harness", "data", "move", "--to", "sqlite"],
             env=env,
             capture_output=True,
             text=True,

@@ -43,8 +43,8 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (data / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     (proj / "priced_adapter.py").write_text(
         "from evaluation_harness.adapter import Result, score  # noqa: F401  (score: the bundled overlap)\n\n\n"
@@ -58,7 +58,7 @@ try:
         "system_id: priced_v1\nadapter: priced_adapter.py\nparams: {}\n",
     )
 
-    r = evh("run", "--system", "priced_v1", "--dataset", "tickets_v1", EVAL_MAX_COST_USD="0.025")
+    r = evh("run", "create", "--system", "priced_v1", "--dataset", "tickets_v1", EVAL_MAX_COST_USD="0.025")
     out = r.stdout + r.stderr
     check(
         "the cost cap stops a run after some items: exit 4",
@@ -69,24 +69,28 @@ try:
         "... and says so, keeping the partial results", "COST CAP HIT" in out and "exit 4" in out, out[-300:]
     )
 
-    r = evh("run", "--system", "priced_v1", "--dataset", "tickets_v1", EVAL_MAX_COST_USD="0")
+    r = evh("run", "create", "--system", "priced_v1", "--dataset", "tickets_v1", EVAL_MAX_COST_USD="0")
     check(
         "a cap that stops it before any item: exit 7 (nothing measured)",
         r.returncode == 7,
         f"exit {r.returncode}",
     )
 
-    r = evh("run", "--system", "priced_v1", "--dataset", "tickets_v1", EVAL_MAX_COST_USD="5")
+    r = evh("run", "create", "--system", "priced_v1", "--dataset", "tickets_v1", EVAL_MAX_COST_USD="5")
     check("under the cap: exit 0", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    r = evh("run", "--system", "priced_v1", "--dataset", "tickets_v1", "--no-such-flag")
-    check("an unknown argument: exit 2", r.returncode == 2 and "usage: evh run" in r.stderr, r.stderr[-200:])
+    r = evh("run", "create", "--system", "priced_v1", "--dataset", "tickets_v1", "--no-such-flag")
+    check(
+        "an unknown argument: exit 2",
+        r.returncode == 2 and "usage: evh run create" in r.stderr,
+        r.stderr[-200:],
+    )
 
-    r = evh("dataset-show", "no_such_dataset")
+    r = evh("dataset", "show", "no_such_dataset")
     check("a refusal: exit 1 with its ERROR line", r.returncode == 1 and "ERROR" in r.stderr, r.stderr[-200:])
 
     _runstore.write_text(proj, "datasets/tickets_v1.json", "{not json")
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate over a broken tree: exit 6, the file named, every later check still run",
         r.returncode == 6

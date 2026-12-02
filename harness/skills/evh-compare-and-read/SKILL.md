@@ -8,16 +8,16 @@ metadata:
 # Compare arms and read the results
 
 Every answer here is a command; add `--json` and stdout is one object,
-`{"command", "version", "result": ...}`. Most reads return the operation's own structured result (`result.datasets`, `result.runs`, ...); `pair-test`, `family-test`, `leaderboard`, `validate` and a few more return `result.blocks` and `result.values`: tables as columns and
+`{"command", "version", "result": ...}`. Most reads return the operation's own structured result (`result.datasets`, `result.runs`, ...); `stats-pair`, `stats-family`, `leaderboard`, `validate` and a few more return `result.blocks` and `result.values`: tables as columns and
 rows with their raw numbers, the key results as named values. You do not need the catalog or
-`evh mcp`: they show the same numbers from the same code.
+`evh mcp serve`: they show the same numbers from the same code.
 
 The blocks run as written on the tutorial kit after `evh-evaluate-a-system`.
 
 ## Which arm leads, and is the order real
 
 ```evh
-evh leaderboard tickets_v1 --json
+evh dataset leaderboard tickets_v1 --json
 ```
 
 The ranking alone is not a finding. The leaderboard's own test (Friedman, then Nemenyi's critical
@@ -26,14 +26,14 @@ difference) says which pairs are distinguishable; with few items, often none are
 ## One comparison you named in advance
 
 ```evh
-evh pair-test tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1 --json
+evh stats pair tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1 --json
 ```
 
 A paired test on the same items: the difference, its p, and the verdict at 0.05. Valid only for a
 pair chosen before you read the table; for one arm against all the others, correct for the family:
 
 ```evh
-evh family-test tickets_v1 --a tickets_lead2_v1 --against tickets_ --json
+evh stats family tickets_v1 --a tickets_lead2_v1 --against tickets_ --json
 ```
 
 ## A goal's answer
@@ -42,32 +42,32 @@ With a goal (`data/goals/<goal_id>.yaml`), one command gives the leader, the bas
 test and what the goal's strategy recommends once its limits are applied:
 
 ```evh
-evh goal-leaderboard tickets_summary --json
+evh goal leaderboard tickets_summary --json
 ```
 
-(Use `evh goal-list --json` to list all goals with their title, status, measure, datasets, systems filed, and recommended arm.)
+(Use `evh goal list --json` to list all goals with their title, status, measure, datasets, systems filed, and recommended arm.)
 
 ## Where two arms differ
 
-`evh comparison-show --runs A,B --json` tests each arm against the first (Holm across them);
+`evh comparison show --runs A,B --json` tests each arm against the first (Holm across them);
 `--disagree 1` tests only the items the arms decided differently; `--by FIELD` breaks it down by an
-item's field. `evh comparison-items --runs A,B --item ID` shows one item's outputs beside the reference.
+item's field. `evh comparison items --runs A,B --item ID` shows one item's outputs beside the reference.
 
 ```evh
-evh comparison-show --runs tickets_lead1_v1,tickets_lead2_v1 --json
+evh comparison show --runs tickets_lead1_v1,tickets_lead2_v1 --json
 ```
 
 ## Why the items flipped: the outputs together
 
-`evh comparison-items --item ID` shows one item. For many, `evh comparison-items` gives per item each
+`evh comparison items --item ID` shows one item. For many, `evh comparison items` gives per item each
 arm's decision, whole output, per-item scores and the facts the adapter recorded (`_meta`), beside the
 reference and the labels; `--disagree` keeps the items the arms decided differently from the first,
 `--where F:V` narrows by an item's field. In `--json` the texts are whole (`result.values.items_out.items`);
-in text an output is cut at `--max-chars` (default 300). The sheet (`evh sheet-show D --runs A,B`) has the
+in text an output is cut at `--max-chars` (default 300). The sheet (`evh sheet show D --runs A,B`) has the
 decisions and labels too, but cut to a cell.
 
 ```evh
-evh comparison-items --runs tickets_lead1_v1,tickets_lead2_v1 --disagree --json
+evh comparison items --runs tickets_lead1_v1,tickets_lead2_v1 --disagree --json
 ```
 
 ## How two scores relate, by a recorded fact
@@ -82,20 +82,20 @@ counts and ids. Items with no value count as `none`. Run both crosses before rep
 a save and a cost are different items.
 
 ```evh
-evh comparison-crosstab --runs tickets_lead2_v1 --crosstab overlap_f1,overlap_f1 --json
+evh comparison crosstab --runs tickets_lead2_v1 --crosstab overlap_f1,overlap_f1 --json
 ```
 
 ## A result with and without a set of items
 
-`evh pair-test D --a A --b B --items FILE` tests only the item ids in FILE (one per
+`evh stats pair D --a A --b B --items FILE` tests only the item ids in FILE (one per
 line); give the rest as a second file, or drop a dataset's items with `--exclude-dataset D2`. The
-inspector filters by an item's field, so a set marked by a field is `evh comparison-show --runs A,B --where
+inspector filters by an item's field, so a set marked by a field is `evh comparison show --runs A,B --where
 FIELD:VALUE` (and the other half with the other value). Report both halves and the whole, and say
 how the set was chosen: a set picked after reading results is a finding to confirm, not a test.
 
 ## What a new version of a dataset changed
 
-`evh pair-test D1 --a ARM_v1 --b ARM_v2 --b-dataset D2` tests one arm's runs on D1
+`evh stats pair D1 --a ARM_v1 --b ARM_v2 --b-dataset D2` tests one arm's runs on D1
 against its runs on D2, paired by item id. It refuses unless the items are in both versions and the
 reference gives the same text for each, and says it is a cross-version comparison: the difference is
 the dataset change plus the arm's run-to-run noise, so one run each cannot separate them. Repeats are

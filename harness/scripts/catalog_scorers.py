@@ -5,7 +5,7 @@
     scorers/<id>.html    one scorer: its judges and their models, its validation, the people's checks of its
                          judges, the judging sets and summaries of its passes, and the arms it judged
 
-`evh scorer-list` and `evh scorer-show` answer the same (model/scorer_views, read through the adapter's data
+`evh scorer list` and `evh scorer show` answer the same (model/scorer_views, read through the adapter's data
 directory: a deployment's copy of the data has no other). Counts only: a page never carries a judge's reply, a
 verdict or an item's text, so a judge's outputs on a dataset marked `text: hidden` are on no page, and a deployment's
 copy, which holds no verdicts of a hidden dataset and the people's checks without the judges' replies, shows what it
@@ -30,7 +30,7 @@ def scorer_page(scorer_id: str) -> str:
 
 
 def entries(A) -> list[dict]:
-    """The adapter's judge scorers, as `evh scorer-list` lists them ([] when it has none)."""
+    """The adapter's judge scorers, as `evh scorer list` lists them ([] when it has none)."""
     fn = getattr(A, "scorers", None)
     return (fn() if callable(fn) else None) or []
 
@@ -121,8 +121,8 @@ def render_scorers(A, by_ds: dict, out, nav: list) -> None:
             "filter scorers",
         )
         if rows
-        else '<p class="muted">No judge scorers yet: <code>evh scorer-new &lt;id&gt; --set dataset_id=&lt;dataset&gt; '
-        "--set judges.0.id=&lt;judge&gt; …</code>, then <code>evh judge-score</code> judges arms with it.</p>",
+        else '<p class="muted">No judge scorers yet: <code>evh scorer create &lt;id&gt; --set dataset_id=&lt;dataset&gt; '
+        "--set judges.0.id=&lt;judge&gt; …</code>, then <code>evh scorer judge</code> judges arms with it.</p>",
     )
     cb.write(
         out,
@@ -217,7 +217,7 @@ def _sets(A, v: dict, by_ds: dict) -> tuple[str, str]:
             sets,
         )
         if sets
-        else '<p class="muted">This scorer has judged no judging set yet: <code>evh judge-score</code>.</p>'
+        else '<p class="muted">This scorer has judged no judging set yet: <code>evh scorer judge</code>.</p>'
     )
     second = (
         cb.table(
@@ -276,7 +276,7 @@ def render_scorer(A, scorer_id: str, by_ds: dict, out, nav: list) -> None:
     body = cb.hero(
         "scorers",
         e(scorer_id),
-        f"A {e(entry['mode'])} judge scorer. <code>evh scorer-show {e(scorer_id)}</code> prints the same.",
+        f"A {e(entry['mode'])} judge scorer. <code>evh scorer show {e(scorer_id)}</code> prints the same.",
         f'<dl class="kv">{"".join(f"<dt>{k}</dt><dd>{x}</dd>" for k, x in facts if x)}</dl>'
         '<p class="btns"><a class="btn" href="../scorers.html">Every scorer</a></p>',
     )

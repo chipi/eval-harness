@@ -3,9 +3,9 @@
 
     python tests/test_validate_after_api.py
 
-In a throwaway tutorial project ($0, offline) behind a real `evh catalog-serve`: `evh validate` passes first; then jobs
+In a throwaway tutorial project ($0, offline) behind a real `evh catalog serve`: `evh check` passes first; then jobs
 are started through the API as the Workbench starts them (open a round, run an arm, carry one in) with a typed name, so
-every record they write says `from: api`; `evh validate` must still pass. Every schema that has the actor object also
+every record they write says `from: api`; `evh check` must still pass. Every schema that has the actor object also
 lists `api` among the places a name can come from.
 """
 
@@ -78,7 +78,7 @@ def serve():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -129,13 +129,13 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = r if r.returncode else evh(
-        "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tickets_v1", "--set", "g", "--by", "o"
+        "label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tickets_v1", "--set", "g", "--by", "o"
     )  # fmt: skip
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     for arm in ("lead1", "lead2"):
@@ -144,7 +144,11 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = r if r.returncode else evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        r = (
+            r
+            if r.returncode
+            else evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        )
     _runstore.write_text(
         proj,
         "systems/tickets_lead3_v1.yaml",
@@ -152,10 +156,10 @@ try:
         .read_text(encoding="utf-8")
         .replace("tickets_lead2_v1", "tickets_lead3_v1"),
     )  # not run yet: its run through the API is its first (two runs of one system fail V8)
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     check("setup: dataset, gold, two arms run", r.returncode == 0, (r.stdout + r.stderr)[-300:])
-    v = evh("validate")
-    check("before any API write, `evh validate` passes", v.returncode == 0, (v.stdout + v.stderr)[-600:])
+    v = evh("check")
+    check("before any API write, `evh check` passes", v.returncode == 0, (v.stdout + v.stderr)[-600:])
 
     PORT, TOKEN = serve()
     states = [
@@ -175,9 +179,9 @@ try:
         (doc.get("actor") or {}).get("from") == "api",
         doc.get("actor"),
     )
-    v = evh("validate")
+    v = evh("check")
     check(
-        "after API writes (round, run), `evh validate` passes",
+        "after API writes (round, run), `evh check` passes",
         v.returncode == 0,
         (v.stdout + v.stderr)[:1800],
     )

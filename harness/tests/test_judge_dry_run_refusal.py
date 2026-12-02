@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh judge-score --dry-run` says the real run will refuse when a stored verdict is of another judge definition.
+"""`evh scorer judge --dry-run` says the real run will refuse when a stored verdict is of another judge definition.
 
     python tests/test_judge_dry_run_refusal.py
 

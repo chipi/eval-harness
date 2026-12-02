@@ -5,7 +5,7 @@
 
 In a throwaway git project ($0, offline), in whichever store the suite runs in: a dataset with a seal and an exposure
 row for one of its items, copied by `_release.py copy-data`. With the copy as the project (files, as a deployment's
-is), `evh exposure` counts the item as read: the catalog and the inspector leave exposed items out of a sealed side's
+is), `evh heldout list` counts the item as read: the catalog and the inspector leave exposed items out of a sealed side's
 scores by this register, and the copy did not have it (a deployed catalog showed the full number). The copy's rows
 are the project's, whole: ids, who, what; on a dataset whose text is hidden, what a person wrote of the item is not
 published (its rows, ids and who stay).
@@ -62,7 +62,7 @@ try:
     )
     _runstore.write_text(proj, "exposure/held_h.jsonl", json.dumps(ROW) + "\n")
 
-    r = run(sys.executable, str(HERE / "cli.py"), "heldout-list", "--dataset", "held_v1", "--json", e=env)
+    r = run(sys.executable, str(HERE / "cli.py"), "heldout", "list", "--dataset", "held_v1", "--json", e=env)
     got = json.loads(r.stdout)["result"]["sides"][0] if r.returncode == 0 else {}
     check("setup: in the project the item is read", got.get("exposed") == 1, (r.stdout + r.stderr)[-300:])
 
@@ -99,7 +99,9 @@ try:
         hid.read_text(encoding="utf-8") if hid.is_file() else "no copy",
     )
     on_copy = dict(env, EVAL_HOME=str(dest), EVAL_STORE="files")
-    r = run(sys.executable, str(HERE / "cli.py"), "heldout-list", "--dataset", "held_v1", "--json", e=on_copy)
+    r = run(
+        sys.executable, str(HERE / "cli.py"), "heldout", "list", "--dataset", "held_v1", "--json", e=on_copy
+    )
     got = json.loads(r.stdout)["result"]["sides"][0] if r.returncode == 0 else {}
     check(
         "with the copy as the project, the exposed item is counted read (a score leaves it out)",

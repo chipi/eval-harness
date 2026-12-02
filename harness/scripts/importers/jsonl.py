@@ -1,6 +1,6 @@
 """The jsonl importer: one JSON object per line of a file. Query keys: see importers/_rows.py.
 
-evh capture --importer jsonl --query '{"path": "export.jsonl"}' --capture c1
+evh capture create --importer jsonl --query '{"path": "export.jsonl"}' --capture c1
 """
 
 from __future__ import annotations

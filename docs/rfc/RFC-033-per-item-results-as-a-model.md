@@ -78,7 +78,7 @@ Code facts this design rests on (each checked):
   (through `_outputs` too). `run.py:580` puts an adapter's `Result.meta` under `_meta`; `run.py:1487-1507` writes
   `run.json`, the first score, then the rows; `rescore.py:199` adds to `_meta`.
 - Rows are read through `_runs.item_rows` (most readers), `_outputs.rows_text` (16 call sites outside `_outputs`),
-  `_outputs.item_across` (one item across runs: only `catalog_views._items_out`, `evh comparison-items`, which is not
+  `_outputs.item_across` (one item across runs: only `catalog_views._items_out`, `evh comparison items`, which is not
   served publicly), `_outputs.lines`.
 - No stored hash covers prediction rows: the fingerprint (`_fingerprint.py`), judging sets (`judge_score.py:656`, over
   output texts), prompts, articles, manifests and ids. `family_test.py:124` hashes rows text for a cache key only.
@@ -123,7 +123,7 @@ run-setting keys, the slim function and the kept usage keys, and imports nothing
    `None` and non-dict values pass through unchanged; the function is idempotent. Expected: 53,720 objects, 31.8 → 5.6
    MiB; 11 have no `cost`: slimmed like the rest, none is invented.
 3. **Rows canonical** (already so here; the migration counts any it rewrites).
-4. **SQLite projects**: the new tables are filled from the old `rows` table by raw SQL, in the same order `data-migrate`
+4. **SQLite projects**: the new tables are filled from the old `rows` table by raw SQL, in the same order `data-move`
    uses (below); `rows` is dropped.
 5. `project.yaml` `format: 7`. `migrate --dry-run` prints each count.
 
@@ -165,7 +165,7 @@ rows_partial (run TEXT NOT NULL, n INTEGER NOT NULL, line TEXT NOT NULL, PRIMARY
 CREATE INDEX score_rows_item ON score_rows (item_id)
 ```
 
-**Ids.** `score_sets.id` = the highest id plus one (the first is 1): the order the sets are added. `data-migrate --to sqlite`
+**Ids.** `score_sets.id` = the highest id plus one (the first is 1): the order the sets are added. `evh data move --to sqlite`
 (the release's, a project's) adds them, and writes the outputs, in the order of the run's time then the key: `started_at`
 of run.json, else its `created_at`, as an instant (a zone counts; a time with none is UTC); a run with neither as an ISO
 time comes first, by its key. A score set is its run's (`runs/<run>/scores/<key>`). So a release's ids are positions
@@ -216,7 +216,7 @@ set's rows go through `score_sets.key` (a subselect); a run's `call_facts` with 
 `SqliteStore._ready` (`_outputs.py:335`) checks the new tables; `ensure_tables` stops creating `rows`; `runs()` and
 `row_runs()` read `score_sets` (superseded for `runs()`: see As built).
 
-**`data-migrate`** files ⇄ sqlite compares every score set as canonical row text (`row_line` of the assembled dicts),
+**`data-move`** files ⇄ sqlite compares every score set as canonical row text (`row_line` of the assembled dicts),
 not raw bytes; to files it writes canonical lines. The sentences that promise "byte for byte" (`data_migrate.py:6`,
 `RUNBOOK.md` §files-or-sqlite, `_outputs.py:19`) are rewritten.
 
@@ -241,7 +241,7 @@ every score set with a `metrics.json` has rows; its row count equals `n_items`; 
 
 ### The release and hidden datasets
 
-`_release.copy_data` stays a files copy followed by `data-migrate` (P1b), sealed with `VACUUM INTO` at 16 KiB pages. A
+`_release.copy_data` stays a files copy followed by `data-move` (P1b), sealed with `VACUUM INTO` at 16 KiB pages. A
 hidden dataset's rows keep the call facts and never score-level meta, `_extra` or `rest`'s non-numeric fields; its runs'
 `run.json` `call` holds settings only (checked in `plan_problems`). `test_hidden_text.py` and `test_release_store.py`
 check both stores; two renders of one commit give one sha256 (as now). Whether `CALL_META` should also name call-level
@@ -264,12 +264,12 @@ aggregation in views (the files store could not share it); modelling `outputs` o
 
 | Step | What | Proof |
 |---|---|---|
-| a | Baseline | `view_bench` both stores; dbstat per table; files `runs/` size; `cost-report` totals; `check_report_claims` 200/200; the deploy image's `sqlite3` version |
-| b | `model/results.py`; format 7 in both stores (`m0007`, frozen); `run.json` `call` (schema, `RUN_ONLY`); writes (run.py in memory, `_outputs` slim, later score sets) | `migrate --dry-run`: 14 runs / 31 score sets / 3 keys hoisted, 53,720 usage objects slimmed; every score set's rows equal before/after except those keys; `cost-report` identical; V1 passes with `call`; no `unset: ["call"]`; V5 and outputs signatures unchanged; the new check passes; files `runs/` about 42 MiB smaller |
+| a | Baseline | `view_bench` both stores; dbstat per table; files `runs/` size; `run-cost` totals; `check_report_claims` 200/200; the deploy image's `sqlite3` version |
+| b | `model/results.py`; format 7 in both stores (`m0007`, frozen); `run.json` `call` (schema, `RUN_ONLY`); writes (run.py in memory, `_outputs` slim, later score sets) | `migrate --dry-run`: 14 runs / 31 score sets / 3 keys hoisted, 53,720 usage objects slimmed; every score set's rows equal before/after except those keys; `run-cost` identical; V1 passes with `call`; no `unset: ["call"]`; V5 and outputs signatures unchanged; the new check passes; files `runs/` about 42 MiB smaller |
 | c | `_outputs` API: dicts as the primitive, `rows_text` derived, malformed lines refused (checkpoint exempt), the cache keeping dicts and text; the 15 test files (16 `put_rows_text` calls) moved to rows, the few that write malformed lines to raw-file tests | `make check`; `make stores-check`; budget-check |
-| d | SQLite tables, ids, the type rule, `facts`, deletes, `data-migrate`, `m0007`'s SQLite part; V9 in SQLite | data-migrate there and back: every score set's canonical text equal; dbstat per table (expected per-item results ~73 MiB with the wide ids, database ~150 MiB at 4 KiB pages: the review's prototype; measured 82.0 and 159.2, see As built); `view_bench` within ±10%; each type case (bool, None, NaN, ±inf, int64 bounds, -0.0, 1 vs 1.0, `_meta` absent / `{}`, `_extra` absent / `{}`) round-trips; V9 failures planted |
+| d | SQLite tables, ids, the type rule, `facts`, deletes, `data-move`, `m0007`'s SQLite part; V9 in SQLite | data-migrate there and back: every score set's canonical text equal; dbstat per table (expected per-item results ~73 MiB with the wide ids, database ~150 MiB at 4 KiB pages: the review's prototype; measured 82.0 and 159.2, see As built); `view_bench` within ±10%; each type case (bool, None, NaN, ±inf, int64 bounds, -0.0, 1 vs 1.0, `_meta` absent / `{}`, `_extra` absent / `{}`) round-trips; V9 failures planted |
 | e | Release: 16 KiB pages | P1b's proof (catalog, 2,905 comparisons, 38 MCP calls, same bytes from both stores); two renders, one sha256; rsync bytes for no change and one new run first / middle / last, against today's 219 B / 228 / 122 / 20 MB |
-| f | Fleet data repository, own PR | on a scratch copy first: `evh migrate --dry-run` with its own counts (formats 1-7 at once: it is unstamped, format 0, old layout), then the migrate; its gate is `evh validate` and `make catalog` (it has no CI); pin bumped to the pushed harness commit (pushing there needs the owner's approval) |
+| f | Fleet data repository, own PR | on a scratch copy first: `evh migrate --dry-run` with its own counts (formats 1-7 at once: it is unstamped, format 0, old layout), then the migrate; its gate is `evh check` and `make catalog-build` (it has no CI); pin bumped to the pushed harness commit (pushing there needs the owner's approval) |
 | g | Docs | RFC-025 "As built" amended; ADR-0030 (the results model); UPGRADING (format 7); RUNBOOK (tables, the read path, data-migrate's equality); `docs/DATA.md`; `harness/docs/INTEGRATION.md` (`Result.meta`: usage slimmed at write); `harness/skills/evh-compare-and-read/SKILL.md:75` (`_meta.gates`); CHANGELOG |
 
 Test fixtures: a format-6 fixture project for `m0007` (beside `tests/fixtures/formats/0`), holding each case above.
@@ -328,7 +328,7 @@ cited; the sizes in the last table are the commits' own measurements on this rep
   when the step says it is unfinished (`migrate.py:78-86`), and `evh migrate --check` and every command refuse such a
   project (`old-format`) until then (step d's commit, CHANGELOG).
 - **Score-set ids are the order of time, not a hash.** Step d built 43-bit sha256 ids with linear probing and the keys
-  inserted sorted (34ce211fb). Owner, 2026-11-16: the order of time. `data-migrate` and m0007 write the outputs, score
+  inserted sorted (34ce211fb). Owner, 2026-11-16: the order of time. `data-move` and m0007 write the outputs, score
   sets, metrics and rows in the order of the run's time (`started_at`, else `created_at`; a run with neither first), then
   the key, and a score set's id is its place in it (7c7908d39); the `Ids` paragraph above is the amended text. 304 of the
   305 committed runs hold only `created_at`. rsync as the deploy runs it, the database: a new 5-item run 86.9 MB (name

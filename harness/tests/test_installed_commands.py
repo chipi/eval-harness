@@ -38,6 +38,7 @@ import _wheel  # noqa: E402
 from evaluation_harness import _common, _store  # noqa: E402
 from evaluation_harness._check import check, store_under_test, summary  # noqa: E402
 from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 
 def put(proj: Path, rel: str, content: bytes) -> None:
@@ -108,9 +109,10 @@ def main() -> int:
                 raise SystemExit(f"setup: evh {' '.join(args)}\n{r.stdout}{r.stderr}")
 
         setup("init", "--store", store_under_test(), "--tutorial")
-        setup("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+        setup("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
         setup(
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             "tickets_pilot_v1",
             "--source-dir",
@@ -118,11 +120,12 @@ def main() -> int:
             "--limit",
             "2",
         )
-        setup("dataset-materialize", "--dataset-id", "tickets_v1")
+        setup("dataset", "materialize", "--dataset-id", "tickets_v1")
         for f in sorted((proj / "tutorial/systems").glob("tickets_*.yaml")):
             put(proj, f"systems/{f.name}", f.read_bytes())
         setup(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             "tutorial/gold",
             "--dataset-id",
@@ -133,7 +136,8 @@ def main() -> int:
             "owner",
         )
         setup(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -160,7 +164,8 @@ def main() -> int:
             encoding="utf-8",
         )
         setup(
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             "rated_v1",
             "--source",
@@ -168,10 +173,12 @@ def main() -> int:
             "--query",
             '{"answer": "answer"}',
         )
-        setup("dataset-materialize", "--dataset-id", "rated_v1")
-        setup("reference-promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "owner")  # fmt: skip
+        setup("dataset", "materialize", "--dataset-id", "rated_v1")
+        setup("reference", "promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "owner")  # fmt: skip
         for arm in ("lead1", "lead2", "lead2_noisy", "author"):
-            setup("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--repeat", "2")
+            setup(
+                "run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--repeat", "2"
+            )
         for f in sorted((proj / "tutorial/scorers").rglob("*")):
             if f.is_file():
                 put(proj, f"scorers/{f.relative_to(proj / 'tutorial/scorers').as_posix()}", f.read_bytes())
@@ -551,7 +558,7 @@ def main() -> int:
             ("arm-smoke", ["--system", "no_such_v1", "--dataset", "tickets_v1"], "no system 'no_such_v1'"),
             # Scoring that evolves (RFC-022): the flow is test_scoring_evolves.py.
             ("goal-score-preview", ["--goal", "no_such_goal"], "no goal 'no_such_goal'"),
-            ("search", ["lead2"], "ok:evh comparison-show --runs runs/tickets_v1/tickets_lead2_v1"),
+            ("search", ["lead2"], "ok:evh comparison show --runs runs/tickets_v1/tickets_lead2_v1"),
             ("search", ["no_such_thing"], "No match."),
             # lead2 against lead1 on gold: the p of tutorial 3 step 4 (3/32 = 0.09375, printed 0.0938; exact over 2^6)
             ("comparison-show", ["--runs", "tickets_lead1_v1,tickets_lead2_v1"], "ok:0.0938"),
@@ -713,7 +720,7 @@ def main() -> int:
                 log = tmp / "serve.log"
                 with open(log, "w", encoding="utf-8") as fh:
                     p = subprocess.Popen(
-                        [sys.executable, "-m", "evaluation_harness", "catalog-serve", "--port", str(port)],
+                        [sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port)],
                         cwd=proj,
                         env=env,
                         stdout=fh,
@@ -775,7 +782,7 @@ def main() -> int:
                     "catalog-serve: serves, and says where", alive and f"127.0.0.1:{port}" in out, out[-300:]
                 )
                 continue
-            r = evh(cmd, *args)
+            r = evh(*argv_for(cmd, list(args)))
             out = r.stdout + r.stderr
             clean = "Traceback" not in out
             if expect.startswith("ok"):
@@ -802,7 +809,7 @@ def main() -> int:
         def values_of(env_: dict) -> dict:
             return (env_.get("result") or {}).get("values") or {}
 
-        r, e = as_json("stats-pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
+        r, e = as_json("stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
         v = values_of(e)
         check(
             "pair-test --json: lead2 against lead1, the tutorial's p = 3/32, exact over 6 items",
@@ -811,7 +818,7 @@ def main() -> int:
             and abs(v.get("p", 0) - 3 / 32) < 1e-9,
             r.stdout[-300:] + r.stderr[-300:],
         )
-        r, e = as_json("stats-family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_")
+        r, e = as_json("stats", "family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_")
         rows: list = next(
             (b["rows"] for b in e.get("result", {}).get("blocks", []) if "opponent" in b.get("columns", [])),
             [],
@@ -821,7 +828,7 @@ def main() -> int:
             values_of(e).get("family_size") == len(rows) >= 2 and all("p_holm" in x for x in rows),
             r.stdout[-300:] + r.stderr[-300:],
         )
-        r, e = as_json("leaderboard", "tickets_v1")
+        r, e = as_json("dataset", "leaderboard", "tickets_v1")
         groups = values_of(e).get("groups") or [{}]
         check(
             "leaderboard --json: a ranking with a row per arm, and the ordering test",
@@ -829,7 +836,7 @@ def main() -> int:
             and (groups[0].get("ordering") or {}).get("global_p") is not None,
             r.stdout[-300:] + r.stderr[-300:],
         )
-        r, e = as_json("run-compare", "--baseline", base_id, "--candidate", run_id)
+        r, e = as_json("run", "compare", "--baseline", base_id, "--candidate", run_id)
         check(
             "run-compare --json: the fingerprint result, and the metrics as rows",
             values_of(e).get("fingerprint", {}).get("comparable") is True
@@ -838,7 +845,7 @@ def main() -> int:
             ),
             r.stdout[-300:] + r.stderr[-300:],
         )
-        r, e = as_json("run-list")
+        r, e = as_json("run", "list")
         listed = [x["run_id"] for x in e.get("result", {}).get("runs", [])]
         check(
             "runs-list --json: a row per run",
@@ -849,13 +856,13 @@ def main() -> int:
             ("stats-rank-stability", ["tickets_v1"], "too few"),
             ("round-list", ["no_such_goal"], "no goal 'no_such_goal'"),
         ):
-            r = evh(cmd, *args, "--json")
+            r = evh(*argv_for(cmd, list(args)), "--json")
             check(
                 f"{cmd} --json: a refusal is on stderr, nothing on stdout",
                 r.returncode != 0 and r.stdout == "" and said in r.stderr,
                 (r.stdout, r.stderr[-300:]),
             )
-        # `evh run` names the runs it wrote, and with --json says so as data, its progress on stderr.
+        # `evh run create` names the runs it wrote, and with --json says so as data, its progress on stderr.
         env_ids = env
         r = subprocess.run(
             [
@@ -863,6 +870,7 @@ def main() -> int:
                 "-m",
                 "evaluation_harness",
                 "run",
+                "create",
                 "--system",
                 "tickets_lead1_v1",
                 "--dataset",
@@ -893,6 +901,7 @@ def main() -> int:
                 "-m",
                 "evaluation_harness",
                 "run",
+                "create",
                 "--system",
                 "tickets_lead1_v1",
                 "--dataset",
@@ -922,7 +931,7 @@ def main() -> int:
 
         # From a subfolder of the project, a command finds the project (the nearest directory
         # up with data/): from the current directory it read an empty project.
-        at_root, below = evh("run-list"), evh("run-list", cwd=proj / "tutorial")
+        at_root, below = evh("run", "list"), evh("run", "list", cwd=proj / "tutorial")
         check(
             "a command run from a subfolder finds the project",
             below.returncode == 0 and "tickets_" in below.stdout and below.stdout == at_root.stdout,
@@ -942,7 +951,7 @@ def main() -> int:
         dotenv.write_text("EVAL_MAX_COST_USD=0.37\n", encoding="utf-8")
         try:
             r = subprocess.run(
-                [sys.executable, str(launcher), "check-env"],
+                [sys.executable, str(launcher), "check", "--env"],
                 cwd=proj,
                 env=env,
                 capture_output=True,

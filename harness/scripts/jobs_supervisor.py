@@ -6,7 +6,7 @@ the command holds its locks for as long as it lives, whatever happens to the sup
 group, waits, and writes how it ended: `succeeded`, `failed` (the exit code and the refusal kind), or `cancelled` when
 it was stopped. The command's envelope goes to result.json.
 
-The command of a job is `cli.py <operation> --json --inputs-file <job folder>/inputs.json` (RFC-032 P3): the command
+The command of a job is `cli.py <its line> --json --inputs-file <job folder>/inputs.json` (RFC-032 P3): the command
 line's own prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes), its log live, its inputs read from the file the job
 was given: no command line to build.
 """
@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _common, _jobs
+from evaluation_harness.ops import grammar
 
 
 def main(job_id: str) -> int:
@@ -53,7 +54,11 @@ def main(job_id: str) -> int:
         _jobs._write_json(d / "state.json", {**state, "state": "cancelled", "ended_at": _common.now()})
         return 0
     cli = str(Path(__file__).resolve().parent / "cli.py")
-    cmd = [sys.executable, cli, job["operation"], "--json", "--inputs-file", str(d / "inputs.json")]
+    cmd = [
+        sys.executable,
+        cli,
+        *grammar.argv_for(job["operation"], ["--json", "--inputs-file", str(d / "inputs.json")]),
+    ]
     # Who acted comes from the job alone (RFC-027): the server's or terminal's own EVH_ACTOR / EVH_FOR never reach it,
     # or every agent job would be recorded for whoever the server ran as.
     inherited = {k: v for k, v in os.environ.items() if k not in ("EVH_ACTOR", "EVH_FOR", "EVH_ACTOR_FROM")}

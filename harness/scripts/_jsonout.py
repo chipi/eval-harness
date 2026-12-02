@@ -13,7 +13,7 @@ retires this generic form.
 
 A command that has key results (a p-value, a verdict, the run ids it wrote) hands them over by name
 with `value(name, v)`; they sit beside the blocks as `result["values"]`, present only when a command
-gave some. `collect(..., live=sys.stderr)` is for a command that takes long (`evh run`): what it
+gave some. `collect(..., live=sys.stderr)` is for a command that takes long (`evh run create`): what it
 prints reaches the terminal as it happens, on stderr, and is collected into the blocks too.
 """
 

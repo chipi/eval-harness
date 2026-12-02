@@ -12,7 +12,7 @@
 # first-k prefix. That is the fix for what AG News found -- its first-k pilot slice was
 # nested but unrepresentative, and one arm read 0.35 there against 0.67 on the full set.
 # Prompt and parser may be tuned here; the claim is made on the 224 items the pilot slice
-# does not contain: `make holdout DATASET_ID=dbpedia_280 EXCLUDE=dbpedia_56`.
+# does not contain: `make stats-holdout DATASET_ID=dbpedia_280 EXCLUDE=dbpedia_56`.
 system_id: db_glm_m_v1
 adapter: ../adapter.py
 params:

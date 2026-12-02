@@ -65,7 +65,7 @@ site explains it: a goal, data, arms, a comparison, a choice.
 - Making a project: a project names its store at `evh init --store files|sqlite`, on the command line; the
   Workbench opens a project that exists.
 - A general YAML or file editor. The raw file can be shown; it is not the way in. The project's `config.yaml` is not
-  edited here (`data-put` writes only under `data/`; D9).
+  edited here (`data-set` writes only under `data/`; D9).
 - New evaluation capabilities: the Workbench drives the operations that exist. Where a screen needs one that does
   not, the operation is built first, for every surface.
 - A new way for agents: they keep the commands and the MCP server.
@@ -93,26 +93,26 @@ systems from the last round, clone one and change one thing — the prompt, the 
 an onboarded model), smoke them, see the cost, run them all, score them (the goal's scorers; re-scored on the current
 reference; the goal's judge when it has one), read the round's evidence (each arm against the leader, Holm), and
 decide: retire an arm (with its reason; a retire is final), promote a baseline, close the round with a conclusion.
-*Operations:* `round-open` (`from`, `keep`, `hypothesis`), `round-carry`, `system-show` and `system-new` (a clone is a
+*Operations:* `round-open` (`from`, `keep`, `hypothesis`), `round-carry`, `system-show` and `system-create` (a clone is a
 new system), `arm-smoke`, `POST /estimate`, `sweep` (the round's systems on its dataset, in the round; D2), `rescore`,
-`judge-score`, `round-evidence`, `goal-leaderboard`, `pair-test`, `round-retire`, `run-promote`, `round-close`
+`scorer-judge`, `round-evidence`, `goal-leaderboard`, `stats-pair`, `round-retire`, `run-promote`, `round-close`
 (`promote`). The open-round form is offered on the last round's tab, and lists the arms still in play in that round
 as ticks, all ticked, one by one; a carried arm is not run again, and when the new round is on another dataset each is
-read through its runs there (the rule of `round-open --keep`). A system already measured on the round's dataset is
+read through its runs there (the rule of `evh round open --keep`). A system already measured on the round's dataset is
 carried in, never run again.
 
 **W2 Review outputs, label and tag.** On a goal's dataset: the items across the arms that matter; read outputs side
 by side, say which is better, give a label, tag failure modes, leave a note; bring back a sheet filled elsewhere.
-*Operations:* `arm-list --dataset`, `sheet-export`, `sheet-import`, `label-sheet`, `label-import`, `failure-modes-list`,
-`failure-modes-show`, `failure-modes-new`. The screen reads no item through `comparison-items` or `sheet-show`: a sheet
+*Operations:* `evh arm list --dataset`, `sheet-export`, `sheet-import`, `label-sheet`, `label-import`, `failure-modes-list`,
+`failure-modes-show`, `failure-modes-create`. The screen reads no item through `comparison-items` or `sheet-show`: a sheet
 hides which arm wrote what, so a link to an arm's artifact (its trial directory) would unblind it; a finished run's item,
-with its artifact link, is read in the inspector and by `evh comparison-items --item` (UXS-005 W2 is the screen as built). The screen fills a sheet and submits it when the person is done, to the
+with its artifact link, is read in the inspector and by `evh comparison items --item` (UXS-005 W2 is the screen as built). The screen fills a sheet and submits it when the person is done, to the
 imports as they work today (not saved item by item); the blind sheet and its key are a job (`sheet-export`,
 `POST /datasets/{dataset}/sheets`).
 
 **W3 Learn from production** (once a goal is deployed): capture what the deployed system decided, evaluate it
 against labels, pick the rows where it was wrong or saw something new, and make the next dataset version from them.
-*Operations:* `capture`, `arm-from-capture`, `label-from-capture`, `label-coverage-show`, `sheet-show`, the
+*Operations:* `capture`, `arm-from-capture`, `label-from-capture`, `label-coverage`, `sheet-show`, the
 evaluation (W1's scoring), `pick`, `dataset-extend` / `dataset-from-capture`, `periods`, `faithfulness`.
 
 ### Occasionally: guided, plain, correct
@@ -121,33 +121,33 @@ evaluation (W1's scoring), `pick`, `dataset-extend` / `dataset-from-capture`, `p
 named default), its dataset (from a source: a folder, a table, Hugging Face, Croissant, Zenodo, OpenML, Kaggle, a
 capture; previewed, fields proposed, created, materialized, profiled), its reference set, and a first system run to
 see it work.
-*Operations:* `goal-new` (sent with `datasets: []`), `dataset-create`, `fieldset-propose`, `fieldset-new`,
-`dataset-materialize`, `dataset-profile`, `reference-promote`, `system-new`, `run`, `source-preview`; the
+*Operations:* `goal-create` (sent with `datasets: []`), `dataset-create`, `fieldset-propose`, `fieldset-create`,
+`dataset-materialize`, `dataset-profile`, `reference-promote`, `system-create`, `run`, `dataset-preview`; the
 dataset's own answers (`"answer": COLUMN` in the query) are written as a label set at create.
 
 **W5 Bring in a model.** A model record (what it is, its weights and licence), a deployment (where it runs, its
 endpoint and settings), onboarded (the probes, kept as dated checks); a flag that is the deployment's own nature
 accepted with why; smoked on a system: then it is a choice in W1. A model is **vetted** when every deployment's
 onboarding passed and a system on it passed its smoke: computed, never approved by hand (D4).
-*Operations:* `model-new`, `deployment-new`, `model-onboard`, `model-show`, `setting-history`,
+*Operations:* `model-create`, `deployment-create`, `model-onboard`, `model-show`, `history`,
 `deployment-accept`, `arm-smoke`.
 
 **W6 Make or change a reference.** Promote a label set to a silver or gold reference with who and why; see what the
 change moves before re-scoring the arms on it.
-*Operations:* `label-set-list`, `reference-list`, `reference-promote`, `leaderboard` (read under another label, such
-as `silver`), `score-preview` (its result per arm), `rescore`.
+*Operations:* `label-list`, `reference-list`, `reference-promote`, `leaderboard` (read under another label, such
+as `silver`), `goal-score-preview` (its result per arm), `rescore`.
 
 **W7 Set up a judge.** Judges picked from onboarded models (two families at least), the prompt, the mode; its stored
 validation against people's labels shown before it may decide. Validating a judge is a tool, not an operation, and
 stays out of the Workbench (D6).
-*Operations:* `scorer-list`, `scorer-new`, `scorer-set`, `POST /estimate`, `judge-score`, `cost-report`.
+*Operations:* `scorer-list`, `scorer-create`, `scorer-set`, `POST /estimate`, `scorer-judge`, `run-cost`.
 
 ### One-off or rare: terse forms, or the commands
 
 **W8 Govern and maintain.** The Settings screen, one row each, with its command: where the project keeps its data and
-moving it to the other store (`data-migrate`); bringing the data to this release's formats (`migrate`); checking the
+moving it to the other store (`data-move`); bringing the data to this release's formats (`migrate`); checking the
 project (`validate`, a read the page waits for with "checking…"; D1); the two policy files under `data/`
-(`validate.json` and `goals/policy.yaml`, shown as `data-show` shows them and saved as `data-put` saves them, checked
+(`validate.json` and `goals/policy.yaml`, shown as `data-show` shows them and saved as `data-set` saves them, checked
 first); budgets (a round's cap is set when it opens); publishing a dataset (`dataset-publish`). `config.yaml` stays a
 command-line edit (D9).
 
@@ -159,7 +159,7 @@ command-line edit (D9).
    do (the command it runs, built from the operation and its inputs, for the person who wants it), and runs it.
 3. **Jobs:** a step of kind *work* is a job: its cost estimate first (`POST /estimate`, the budget cap), then
    progress and the log, then its result with a link into the catalog. A job keeps running when the browser closes,
-   can be watched again, stopped, and resumed with what the stopped job left of its cap (`jobs-resume`). Locks keep
+   can be watched again, stopped, and resumed with what the stopped job left of its cap (`job-resume`). Locks keep
    two jobs off the same data; a job waiting for one is "queued", naming what it waits for.
 4. **Forms ask only what is decided at that point.** Links to other things are pickers of what exists (datasets,
    models and their deployments, systems, goals, references). What operations write (a deployment's checks, smokes,

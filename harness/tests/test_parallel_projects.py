@@ -43,7 +43,7 @@ for name in ("alpha", "beta"):
     p.mkdir()
     r = evh(p, "init", "--store", store_under_test(), "--tutorial")
     check(f"init {name}", r.returncode == 0, (r.stdout + r.stderr)[-300:])
-    r = evh(p, "catalog")
+    r = evh(p, "catalog", "build")
     check(f"catalog {name}", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     projects[name] = p
 
@@ -84,8 +84,8 @@ def port(url: str) -> int:
 
 
 # ── catalog-serve: a port each, both at once, each its own catalog ───────────────────────────────
-a, url_a = serve(projects["alpha"], "catalog-serve")
-b, url_b = serve(projects["beta"], "catalog-serve")
+a, url_a = serve(projects["alpha"], "catalog", "serve")
+b, url_b = serve(projects["beta"], "catalog", "serve")
 try:
     check(
         "catalog-serve: each project on its own port, in the catalog range",
@@ -112,11 +112,11 @@ try:
 finally:
     stop(a)
     stop(b)
-again, url_a2 = serve(projects["alpha"], "catalog-serve")
+again, url_a2 = serve(projects["alpha"], "catalog", "serve")
 stop(again)
 check("catalog-serve: the same port every time", port(url_a2) == port(url_a), f"{url_a} then {url_a2}")
-held, url_h = serve(projects["alpha"], "catalog-serve")
-other, url_o = serve(projects["alpha"], "catalog-serve")
+held, url_h = serve(projects["alpha"], "catalog", "serve")
+other, url_o = serve(projects["alpha"], "catalog", "serve")
 stop(held)
 stop(other)
 check(
@@ -126,7 +126,7 @@ check(
 )
 
 # ── mcp --http: the project's own port, in its range ───────────────────────────────────────────
-m, url_m = serve(projects["alpha"], "mcp", "--http")
+m, url_m = serve(projects["alpha"], "mcp", "serve", "--http")
 stop(m)
 check(
     "mcp --http: the project's own port, at the same offset as its catalog's",
@@ -135,13 +135,13 @@ check(
 )
 
 # ── EVAL_HOME pointing at another project ─────────────────────────────────────────────────────
-r = evh(projects["beta"], "dataset-list", extra={"EVAL_HOME": str(projects["alpha"])})
+r = evh(projects["beta"], "dataset", "list", extra={"EVAL_HOME": str(projects["alpha"])})
 check(
     "a shell's EVAL_HOME at another project is named",
     "note: EVAL_HOME is" in r.stderr and "alpha" in r.stderr and "beta" in r.stderr,
     r.stderr[-300:],
 )
-r = evh(projects["alpha"], "dataset-list", extra={"EVAL_HOME": str(projects["alpha"])})
+r = evh(projects["alpha"], "dataset", "list", extra={"EVAL_HOME": str(projects["alpha"])})
 check("no note when EVAL_HOME is the project you are in", "EVAL_HOME" not in r.stderr, r.stderr[-300:])
 
 # ── model records: locked by their own path ───────────────────────────────────────────────────

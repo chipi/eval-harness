@@ -42,7 +42,7 @@ def ds(i):
 
 
 try:
-    r = evh("dataset-set", "--card-template")
+    r = evh("dataset", "set", "--card-template")
     check(
         "--card-template: every card key with its question, needing no dataset",
         r.returncode == 0
@@ -53,13 +53,13 @@ try:
     (proj / "src").mkdir()
     for n in "ab":
         (proj / "src" / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "c_v1", "--source-dir", "src")
+    r = evh("dataset", "create", "--dataset-id", "c_v1", "--source-dir", "src")
     before = ds("c_v1")
     (proj / "card.yaml").write_text(
         "dataUseCases: Testing the card.\ndataBiases: ''\ndataLimitations: Two items only.\n",
         encoding="utf-8",
     )
-    r = evh("dataset-set", "--dataset-id", "c_v1", "--card", "card.yaml")
+    r = evh("dataset", "set", "--dataset-id", "c_v1", "--card", "card.yaml")
     after = ds("c_v1")
     check(
         "--card records the answered questions, leaves out an empty one, keeps the items and version",
@@ -70,7 +70,7 @@ try:
         (r.stdout + r.stderr)[-300:] + json.dumps(after.get("card")),
     )
     (proj / "bad.yaml").write_text("motivation: not a Croissant key\n", encoding="utf-8")
-    r = evh("dataset-set", "--dataset-id", "c_v1", "--card", "bad.yaml")
+    r = evh("dataset", "set", "--dataset-id", "c_v1", "--card", "bad.yaml")
     check(
         "a key that is not a card key is refused, and nothing is written",
         r.returncode != 0
@@ -81,7 +81,7 @@ try:
     doc = ds("c_v1")
     doc["card"]["purpose"] = "x"
     _runstore.write_text(proj, "datasets/c_v1.json", json.dumps(doc, indent=1))
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V22 refuses a card key a hand edit put there",
         r.returncode != 0 and "card.purpose" in r.stdout,

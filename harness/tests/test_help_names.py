@@ -3,7 +3,7 @@
 
     python tests/test_help_names.py
 
-43 of the 67 commands printed argparse's default, the script's file name: `evh run-promote
+43 of the 67 commands printed argparse's default, the script's file name: `evh run promote
 --help` said `usage: promote_baseline.py`, which is nothing a person or an agent can type.
 """
 
@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.ops.grammar import line_of  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _tmp
 import _tmp  # noqa: E402
@@ -29,7 +30,7 @@ env.pop("EVAL_DATA_DIR", None)
 
 def usage(name: str) -> tuple[str, int, str]:
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), name, "--help"],
+        [sys.executable, str(HERE / "cli.py"), *line_of(name).split(), "--help"],
         cwd=proj,
         env=env,
         capture_output=True,
@@ -39,14 +40,14 @@ def usage(name: str) -> tuple[str, int, str]:
         encoding="utf-8",
     )
     first = next((ln for ln in r.stdout.splitlines() if ln.strip()), "")
-    return name, r.returncode, first
+    return line_of(name), r.returncode, first
 
 
 with ThreadPoolExecutor(max_workers=8) as pool:
-    for name, code, first in pool.map(usage, COMMANDS):
+    for line, code, first in pool.map(usage, COMMANDS):
         check(
-            f"evh {name} --help: exit 0, `usage: evh {name}`",
-            code == 0 and first.startswith(f"usage: evh {name}"),
+            f"evh {line} --help: exit 0, `usage: evh {line}`",
+            code == 0 and first.startswith(f"usage: evh {line}"),
             (code, first[:100]),
         )
 

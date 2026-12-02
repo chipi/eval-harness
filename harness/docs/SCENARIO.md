@@ -30,8 +30,8 @@ has to guess.
 - **Your own key, your choice of provider.** Any provider the bundled adapter supports: OpenAI or
   any OpenAI-compatible endpoint, OpenRouter, Anthropic, or a LiteLLM proxy (tutorial 2 lists the
   variable each reads). Put the key in the project's `.env` with `EVAL_MAX_COST_USD=1`, and check
-  with `evh env-check`. Add up what each command prints it spent (`evh run`:
-  `spent $…`; `judge-score`: `spent this run $…`). What that figure is, the provider's bill
+  with `evh check --env`. Add up what each command prints it spent (`evh run create`:
+  `spent $…`; `scorer-judge`: `spent this run $…`). What that figure is, the provider's bill
   or the system's price table, depends on the provider
   ([RUNBOOK §4](RUNBOOK.md#4-point-the-harness-at-your-system)).
 - **Screenshots and logs outside the project folder.** Keep screenshots, the pip install log and the
@@ -81,13 +81,13 @@ Your answers become a person's labels, promoted to gold with why (a reference se
 purpose):
 
 ```bash
-evh dataset-create --dataset-id briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
-evh dataset-create --dataset-id intents_v1 --source-dir data/sources/messages --glob "*.txt"
-evh dataset-materialize --dataset-id briefs_v1 && evh dataset-materialize --dataset-id intents_v1
-evh label-import --sheet data/sources/briefs_gold --dataset-id briefs_v1 --set my_gold --by me
-evh label-import --sheet data/sources/messages_gold --dataset-id intents_v1 --set my_gold --by me
-evh reference-promote --dataset-id briefs_v1 --labels my_gold --tier gold --reason "my own summaries" --by me
-evh reference-promote --dataset-id intents_v1 --labels my_gold --tier gold --reason "my own intents" --by me
+evh dataset create --dataset-id briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
+evh dataset create --dataset-id intents_v1 --source-dir data/sources/messages --glob "*.txt"
+evh dataset materialize --dataset-id briefs_v1 && evh dataset materialize --dataset-id intents_v1
+evh label import --sheet data/sources/briefs_gold --dataset-id briefs_v1 --set my_gold --by me
+evh label import --sheet data/sources/messages_gold --dataset-id intents_v1 --set my_gold --by me
+evh reference promote --dataset-id briefs_v1 --labels my_gold --tier gold --reason "my own summaries" --by me
+evh reference promote --dataset-id intents_v1 --labels my_gold --tier gold --reason "my own intents" --by me
 ```
 
 ## 2 · Goals
@@ -96,7 +96,7 @@ One per eval in `data/goals/`, `brief_summary` and `intent_routing`
 ([RUNBOOK §4c](RUNBOOK.md#4c-the-goal-file-field-by-field) has every field and its allowed
 values): who uses the output, the decision ("which system runs it, given that a frontier model is
 too expensive to run on every item"), the measure that decides (`rouge_l`; `accuracy`), the
-dataset, the references. A system names no goal: every run names it (`evh run … --goal`).
+dataset, the references. A system names no goal: every run names it (`evh run create … --goal`).
 
 ## 3 · Adapters and arms
 
@@ -149,39 +149,39 @@ run's output is the harness's.
 
 ```bash
 git add -A && git commit -qm "datasets, gold, goals, adapters, systems"
-evh run --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3 --dry-run   # price it first
-evh arm-smoke --system briefs_mistral_small_v1 --dataset briefs_v1   # a few items, before the full run; prints "spent $…"
+evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3 --dry-run   # price it first
+evh arm smoke --system briefs_mistral_small_v1 --dataset briefs_v1   # a few items, before the full run; prints "spent $…"
 # exit 6 (SMOKE CHECK) is a flag, not a failure: a hosted model at temperature 0 can still answer item 1 differently
 # twice ("determinism: ... repeats will vary"). Do not chain arm-smoke with && in front of the run; read the flags.
-evh run --system <hosted id> --dataset briefs_v1 --goal brief_summary --repeat 3   # each cheap hosted arm: its measurement and its noise floor
-evh run --system <id> --dataset briefs_v1 --goal brief_summary       # each other arm, once
-evh leaderboard briefs_v1
-evh family-test briefs_v1 --a briefs_mistral_small_v1 --against briefs_ --metric rouge_l
+evh run create --system <hosted id> --dataset briefs_v1 --goal brief_summary --repeat 3   # each cheap hosted arm: its measurement and its noise floor
+evh run create --system <id> --dataset briefs_v1 --goal brief_summary       # each other arm, once
+evh dataset leaderboard briefs_v1
+evh stats family briefs_v1 --a briefs_mistral_small_v1 --against briefs_ --metric rouge_l
 ```
 
 The same for `intents_v1` (`--metric accuracy`). Then commit the runs of both, so the tree is clean before step 5:
 `git add data/runs && git commit -qm "the measured runs"`. A hosted arm is measured once, as its `--repeat 3` set: that set
 is the arm's measurement and shows its noise. A plain run and then a repeat set of the same arm would be two
-measurements of it, and `evh run` refuses the set (to measure a run's noise afterwards, repeat that run:
+measurements of it, and `evh run create` refuses the set (to measure a run's noise afterwards, repeat that run:
 `--purpose repeat --of <run_id>`). The smoke runs and the repeats print what they spent. The slow CPU arm's
 progress lines say how long it has left.
 
 ## 5 · The frontier arm's outputs become the silver reference
 
 ```bash
-evh label-from-run --run <the briefs_opus_v1 run_id> --set opus_v1
-evh reference-promote --dataset-id briefs_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
-evh label-from-run --run <the intents_opus_v1 run_id> --set opus_v1
-evh reference-promote --dataset-id intents_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
+evh label from-run --run <the briefs_opus_v1 run_id> --set opus_v1
+evh reference promote --dataset-id briefs_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
+evh label from-run --run <the intents_opus_v1 run_id> --set opus_v1
+evh reference promote --dataset-id intents_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
 git add data/labels data/references && git commit -qm "silver from the frontier arm's labels"
-evh rescore --dataset-id briefs_v1 --reference-id silver/briefs_v1
-evh rescore --dataset-id intents_v1 --reference-id silver/intents_v1
+evh run rescore --dataset-id briefs_v1 --reference-id silver/briefs_v1
+evh run rescore --dataset-id intents_v1 --reference-id silver/intents_v1
 git add data/runs && git commit -qm "the runs re-scored against silver"
-evh leaderboard briefs_v1 --label silver    # the author's row is marked
-evh silver-calibrate --dataset-id briefs_v1                              # silver authors vs your gold
+evh dataset leaderboard briefs_v1 --label silver    # the author's row is marked
+evh reference calibrate --dataset-id briefs_v1                              # silver authors vs your gold
 ```
 
-`silver-calibrate` on four arms ranks three for each author (the field less the author), so each author's rho can only be
+`reference-calibrate` on four arms ranks three for each author (the field less the author), so each author's rho can only be
 -1, -0.5, +0.5 or +1: a rho of -0.5 for three authors of four is one pair swapped, arithmetic and not a sign or pairing
 bug (checked on the 0.8.1 run's numbers). The table prints how many arms each rho is over, and says rho over fewer than 8 is
 unreliable: read its sign, not its size. It also says "CEILING not measured" until the arms are run again as a new version.
@@ -194,11 +194,11 @@ Commit before any other run: an uncommitted label set or reference makes every r
 `.gitignore` from `evh init` leaves out only `data/materialized/`, caches, `.env`, a pass's checkpoint and the
 `.build/` folder a `--scratch` pass writes to):
 
-- Step 4: `evh run` writes `data/runs/<run_id>/`; `arm-smoke` records a check on the deployment its system names, `data/deployments/`, only when the system names a `model_record`.
+- Step 4: `evh run create` writes `data/runs/<run_id>/`; `arm-smoke` records a check on the deployment its system names, `data/deployments/`, only when the system names a `model_record`.
 - This step: `label-from-run` and `reference-promote` write `data/labels/` and `data/references/`; `rescore`
   writes each run's score against silver beside its other scores, `data/runs/<run_id>/scores/<scorer>@silver.…/`.
 - Step 6: you write `data/scorers/` and each scorer's prompt file (the path its `prompt: file:` names, `prompts/` here);
-  `judge-score` writes `data/judging-sets/`, `data/judge-verdicts/`, `data/judge-summaries/` and each run's
+  `scorer-judge` writes `data/judging-sets/`, `data/judge-verdicts/`, `data/judge-summaries/` and each run's
   judged score, `data/runs/<run_id>/scores/<scorer>@…/`.
 - Step 7: `run-promote` writes `data/baselines/`.
 - Steps 8 and 9: `round-open`, `round-retire` and `round-close` write `data/rounds/`.
@@ -213,18 +213,18 @@ leaves it out of the ordering test and the frontier, and a goal page never tests
 A judge scorer per dataset in `data/scorers/` (the two judges named in step 3's table, from different vendor families, a
 `task` block, `explain: true` so each verdict says why), for the summaries' faithfulness and coverage and the
 classifier's label fit and reason quality. Its prompt has `{n}`, names each of the task's dimensions and asks for
-one JSON object with a list of `{n}` numbers per dimension, as tutorial 3's prompt does: `judge-score` refuses a
+one JSON object with a list of `{n}` numbers per dimension, as tutorial 3's prompt does: `scorer-judge` refuses a
 prompt that does not name them, before any call. Describe each dimension in the words of the items (a judge repeats
 the prompt's vocabulary in its reasons: a prompt that says "the right queue" gives reasons about a queue the message
 never mentions), and expect a reason to speak of positions ("the first answer"): the judge sees the outputs without arm
 names, in a shuffled order. They are not validated, so:
 
 ```bash
-evh judge-score --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --dry-run
-evh judge-score --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated
-evh judge-score --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --retry-unparsed
-evh leaderboard briefs_v1 --label judged/briefs-judge-v1
-evh judge-verdicts briefs-judge-v1 --limit 10     # the lowest scores first, each with its reason
+evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --dry-run
+evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated
+evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --retry-unparsed
+evh dataset leaderboard briefs_v1 --label judged/briefs-judge-v1
+evh scorer verdicts briefs-judge-v1 --limit 10     # the lowest scores first, each with its reason
 ```
 
 The same for `intents_v1` with its scorer, then commit what the judging wrote:
@@ -258,9 +258,9 @@ and in steps 8, 9 and 11 pass. So are `round-retire`, `round-close` and
 `study-confirm` (not its `--dry-run`, which decides nothing): each refuses without a named actor.
 
 ```bash
-evh run-promote --run <run_id> --reason "<what the tests showed, and what it costs against the frontier arm>" --by person:NAME
+evh run promote --run <run_id> --reason "<what the tests showed, and what it costs against the frontier arm>" --by person:NAME
 git add data/baselines && git commit -qm "baselines"
-evh baselines                                     # each goal's baseline: current, why, its evidence
+evh baseline list                                     # each goal's baseline: current, why, its evidence
 ```
 
 ## 8 · Round 1 of the summariser, after the fact
@@ -269,25 +269,25 @@ Make what you have done round 1 of `brief_summary`: carry every arm in, drop the
 evidence ruled out, and close it with what it showed.
 
 ```bash
-evh round-open --goal brief_summary --dataset briefs_v1 \
+evh round open --goal brief_summary --dataset briefs_v1 \
     --hypothesis "which of four systems, from no model to a frontier LLM, best summarises a brief in one sentence" \
     --keep briefs_lead1_v1,briefs_t5_small_v1,briefs_mistral_small_v1,briefs_opus_v1
 git add data/rounds && git commit -qm "brief_summary r1: open"
-evh round-evidence brief_summary r1             # the evidence, and the suggested decisions
-evh round-retire --goal brief_summary --round r1 --arm briefs_t5_small_v1 --reason "<what the test showed>" --by person:NAME
-evh round-close --goal brief_summary --round r1 --conclusion "<what r1 showed, and what it decided>" --by person:NAME
+evh round evidence brief_summary r1             # the evidence, and the suggested decisions
+evh round retire --goal brief_summary --round r1 --arm briefs_t5_small_v1 --reason "<what the test showed>" --by person:NAME
+evh round close --goal brief_summary --round r1 --conclusion "<what r1 showed, and what it decided>" --by person:NAME
 git add data/rounds && git commit -qm "brief_summary r1: closed"
-evh round-list brief_summary                    # the goal's rounds, a line each
+evh round list brief_summary                    # the goal's rounds, a line each
 ```
 
 The carried arms need no system change and no new run: `round-open` says so, and their runs
-already count. Use the commands `evh round-evidence` suggests (it prints each as the command that makes
-it), and check that its verdicts are `family-test`'s for the same arms against the same leader.
+already count. Use the commands `evh round evidence` suggests (it prints each as the command that makes
+it), and check that its verdicts are `stats-family`'s for the same arms against the same leader.
 
 ## 9 · Round 2: change one thing
 
 ```bash
-evh round-open --goal brief_summary --dataset briefs_v1 --from r1 \
+evh round open --goal brief_summary --dataset briefs_v1 --from r1 \
     --hypothesis "a prompt that asks for the key facts brings mistral-small closer to the hand-written summaries" \
     --change "briefs_mistral_small_v2: the prompt asks for the news and its key facts, at most 25 words, as plain text" \
     --keep briefs_mistral_small_v1,briefs_opus_v1 \
@@ -300,17 +300,17 @@ evh round-open --goal brief_summary --dataset briefs_v1 --from r1 \
 # Without the plain-text part the replies come wrapped in quotes or start with "**Summary:**", which lowers the
 # ROUGE-style score; a prompt that names a word limit can also make the model print its own word count.
 git add -A && git commit -qm "brief_summary r2: open; mistral-small v2"
-evh run --system briefs_mistral_small_v2 --dataset briefs_v1 --goal brief_summary --round r2 --repeat 3
+evh run create --system briefs_mistral_small_v2 --dataset briefs_v1 --goal brief_summary --round r2 --repeat 3
 git add data/runs data/prompts data/rounds && git commit -qm "brief_summary r2: runs"    # a run records itself in the round file
-evh prompt-list && evh prompt-show --name summary --text   # the version the runs used, and its text
-evh round-evidence brief_summary r2             # r2 against r1's best, the baseline, the budget
-evh chart gain-cost --goal brief_summary --round r2         # each arm's gain against its cost, named only when tested
-evh comparison-show --round r2 --goal brief_summary --baseline briefs_mistral_small_v1
-evh leaderboard briefs_v1 --round r2
-evh catalog && evh catalog-serve                   # screenshot the goal page's rounds now: r2's suggestions show only while it is open
-evh round-close --goal brief_summary --round r2 --conclusion "<what r2 showed>" [--promote <run_id>] --by person:NAME
+evh prompt list && evh prompt show --name summary --text   # the version the runs used, and its text
+evh round evidence brief_summary r2             # r2 against r1's best, the baseline, the budget
+evh view chart gain-cost --goal brief_summary --round r2         # each arm's gain against its cost, named only when tested
+evh comparison show --round r2 --goal brief_summary --baseline briefs_mistral_small_v1
+evh dataset leaderboard briefs_v1 --round r2
+evh catalog build && evh catalog serve                   # screenshot the goal page's rounds now: r2's suggestions show only while it is open
+evh round close --goal brief_summary --round r2 --conclusion "<what r2 showed>" [--promote <run_id>] --by person:NAME
 git add data/rounds data/baselines && git commit -qm "brief_summary r2: closed"
-evh run --system briefs_mistral_small_v2 --dataset briefs_v1 --goal brief_summary --round r2 --dry-run   # refused: r2 is closed
+evh run create --system briefs_mistral_small_v2 --dataset briefs_v1 --goal brief_summary --round r2 --dry-run   # refused: r2 is closed
 ```
 
 `--promote` only if r2 chose a new baseline; it then records the conclusion as the reason. A closed round keeps the
@@ -326,9 +326,9 @@ stay as they were frozen. The trial's `data/sources/briefs_v2/` is `briefs/` wit
 mkdir -p data/sources/briefs_v2 && cp data/sources/briefs/*.txt data/sources/briefs_v2/
 rm data/sources/briefs_v2/<one brief>.txt                       # the trial dropped b20_train
 $EDITOR data/sources/briefs_v2/<a new brief>.txt                # the trial added b21_ferry
-evh dataset-create --dataset-id briefs_v2 --source-dir data/sources/briefs_v2 --glob "*.txt" --from briefs_v1
-evh dataset-materialize --dataset-id briefs_v2
-evh dataset-show briefs_v2                # made from briefs_v1: 1 added, 1 removed, 0 changed
+evh dataset create --dataset-id briefs_v2 --source-dir data/sources/briefs_v2 --glob "*.txt" --from briefs_v1
+evh dataset materialize --dataset-id briefs_v2
+evh dataset show briefs_v2                # made from briefs_v1: 1 added, 1 removed, 0 changed
 git add data/sources data/datasets && git commit -qm "briefs_v2 from briefs_v1"
 ```
 
@@ -339,15 +339,15 @@ Research belongs on a validation set; a test set is read once, for the decision.
 both sides to `brief_summary`'s `datasets:` (`role: validation` and `role: test`):
 
 ```bash
-evh dataset-split --dataset-id briefs_v1 --test 0.5 --seed 7 --by me     # briefs_v1_validation, briefs_v1_test, their references
-evh dataset-materialize --dataset-id briefs_v1_validation && evh dataset-materialize --dataset-id briefs_v1_test
+evh dataset split --dataset-id briefs_v1 --test 0.5 --seed 7 --by me     # briefs_v1_validation, briefs_v1_test, their references
+evh dataset materialize --dataset-id briefs_v1_validation && evh dataset materialize --dataset-id briefs_v1_test
 git add -A && git commit -qm "briefs_v1 split, each side with its references"
 ```
 
 The command prints the counts it made. A hash split is approximate: each item picks its side on its own and nothing
 counts them, so `--test 0.5` on 20 items can give 10 and 10, or 12 and 8. **The test side needs at least 7 items**: the
 confirmation is one look at 1.52%, and the best p that n items can reach is 1/2^n (1/128 at 7 is under 1.52%; 1/64 at 6 is
-not). The 0.8.1 run split 20 items with `--test 0.4` and got 15 and 5: `study-confirm --dry-run` printed "these items reach p
+not). The 0.8.1 run split 20 items with `--test 0.4` and got 15 and 5: `evh study confirm --dry-run` printed "these items reach p
 0.03125 at best: they cannot show it", and the real run refused (`not-enough`, the test side not read). If your counts
 leave fewer than 7 test items, split again before anything runs on the sides (`--force` is for a split nothing cites;
 use another `--seed`), or follow the 0.8.1 run in the confirmation below: `--override-no-evidence`, a person's call that
@@ -355,7 +355,7 @@ reads the test side anyway and ends "inconclusive". The refusal costs nothing: n
 and the test side stays unread.
 
 Without `--seal` the test side stays open, and the scenario needs it open: a sealed side gets no references until
-`evh dataset-unseal`. The Workbench's "Hold some items out" seals by default. A dataset a goal declares with
+`evh heldout unseal`. The Workbench's "Hold some items out" seals by default. A dataset a goal declares with
 `role: test` is a test set whether sealed or not, so step 14's "The held-out test" shows this one as "not sealed".
 
 The study starts from a no-model arm that keeps two sentences, `briefs_lead2_v1` (a new system: the `lead` provider
@@ -376,22 +376,22 @@ space:
 
 ```bash
 git add -A && git commit -qm "briefs_lead2_v1 and the lead_length study's spec"
-evh run --system briefs_lead2_v1 --dataset briefs_v1_validation --goal brief_summary   # the study starts from it
+evh run create --system briefs_lead2_v1 --dataset briefs_v1_validation --goal brief_summary   # the study starts from it
 git add data/runs && git commit -qm "lead2 on the validation side"
-evh study-run --study brief_summary/lead_length --spec lead_study.yaml --dry-run
-evh study-run --study brief_summary/lead_length --spec lead_study.yaml    # opens round r3 of the goal on the validation set, recorded with the study
-evh study-show brief_summary lead_length
-evh chart study-progress --goal brief_summary --study lead_length
-evh study-confirm --study brief_summary/lead_length --test briefs_v1_test --rule superiority --dry-run
-evh study-confirm --study brief_summary/lead_length --test briefs_v1_test --rule superiority --by person:NAME
-evh looks                                          # the test set's looks, and the next one's level
+evh study run --study brief_summary/lead_length --spec lead_study.yaml --dry-run
+evh study run --study brief_summary/lead_length --spec lead_study.yaml    # opens round r3 of the goal on the validation set, recorded with the study
+evh study show brief_summary lead_length
+evh view chart study-progress --goal brief_summary --study lead_length
+evh study confirm --study brief_summary/lead_length --test briefs_v1_test --rule superiority --dry-run
+evh study confirm --study brief_summary/lead_length --test briefs_v1_test --rule superiority --by person:NAME
+evh heldout looks                                          # the test set's looks, and the next one's level
 git add -A && git commit -qm "brief_summary: the lead_length study, confirmed"
 ```
 
 `study-run` opens a round of the goal on the validation dataset, recorded with `study: <id>`, and closes it when the
 study ends; it does not count against the one-open-round rule, and that round becomes the goal's last round.
 
-`evh looks` shows one look only when the confirmation ran: with 7 or more fresh test items, or with `--override-no-evidence`
+`evh heldout looks` shows one look only when the confirmation ran: with 7 or more fresh test items, or with `--override-no-evidence`
 (then the outcome reads "inconclusive"). A refused confirmation leaves "0 look(s)".
 
 A study never promotes: the confirmation is one look at the test set's next level and suggests a promotion only
@@ -403,37 +403,37 @@ dropped trial, spending a look of the test set on a candidate the validation sid
 ## 12 · A job
 
 The Workbench runs its work as jobs; the terminal starts the same ones. Run the no-model arm over `briefs_v2`
-as a job and follow it. A job records who asked: `--by person:NAME` goes before the operation (`jobs-start`'s own
-flag; without it, `evh jobs-start` refuses and says so):
+as a job and follow it. A job records who asked: `--by person:NAME` goes before the operation (`job-start`'s own
+flag; without it, `evh job start` refuses and says so):
 
 ```bash
-evh jobs-start --by person:NAME run-create --arg system=briefs_lead1_v1 --arg dataset=briefs_v2 --max-cost-usd 0.01   # a free arm spends nothing under any cap
+evh job start --by person:NAME run-create --arg system=briefs_lead1_v1 --arg dataset=briefs_v2 --max-cost-usd 0.01   # a free arm spends nothing under any cap
 # briefs_v2 has no reference set (a new version's references are made for it) and the job names no goal: it starts, and
 # prints "WARNING: no reference set for briefs_v2: nothing will be scored" and "WARNING: no goal" first. That is expected here:
 # the job keeps the arm's outputs. To have it scored, promote a reference set for briefs_v2 and pass `--arg goal=<goal>`.
-evh jobs-status
-evh jobs-logs <job id> --follow
+evh job list
+evh job logs <job id> --follow
 git add data/runs && git commit -qm "lead1 on briefs_v2, as a job"
 ```
 
 ## 13 · The evidence charts
 
 ```bash
-evh chart intervals --goal brief_summary --dataset briefs_v1     # each arm against the leader, with its interval
-evh chart latency --goal brief_summary --dataset briefs_v1
-evh chart rank-stability --dataset briefs_v1
-evh chart agreement --scorer briefs-judge-v1                       # the two judges, how far they agree
-evh chart trend --goal brief_summary
-evh chart gain-cost --goal brief_summary --round r2 --svg gain-cost.svg   # outside the project folder
+evh view chart intervals --goal brief_summary --dataset briefs_v1     # each arm against the leader, with its interval
+evh view chart latency --goal brief_summary --dataset briefs_v1
+evh view chart rank-stability --dataset briefs_v1
+evh view chart agreement --scorer briefs-judge-v1                       # the two judges, how far they agree
+evh view chart trend --goal brief_summary
+evh view chart gain-cost --goal brief_summary --round r2 --svg gain-cost.svg   # outside the project folder
 ```
 
 Each prints the table it draws and its caption. Check that a quadrant such as "better and cheaper" is named only for a
-difference the tests support, and that the numbers are `family-test`'s and `round-evidence`'s for the same arms.
+difference the tests support, and that the numbers are `stats-family`'s and `round-evidence`'s for the same arms.
 
 ## 14 · The same loop in the Workbench
 
 ```bash
-evh catalog && evh catalog-serve      # open the Workbench link it prints
+evh catalog build && evh catalog serve      # open the Workbench link it prints
 ```
 
 Follow [tutorial 8](../../docs/tutorials/8-the-workbench.md). Screenshot each screen
@@ -456,14 +456,14 @@ to another dataset); choose `briefs_v1_validation` in "On" to carry the study's 
 with none and bring in `briefs_lead1_v1` with the open round's "Carry it in" (a system already measured on `briefs_v1`;
 carried arms are not run again). Run the clone in the round as a sweep under a $0.05 cap ("Run arms in it": "See the
 cost first", then "Run them"), retire one arm with why, and close the round ("Close the round"). Check that
-`evh round-evidence brief_summary <the round>` and `evh jobs-status` show what the screens did, with your name as the
+`evh round evidence brief_summary <the round>` and `evh job list` show what the screens did, with your name as the
 actor.
 
 ## 15 · Validate, then browse it
 
 ```bash
-evh validate
-evh catalog && evh catalog-serve
+evh check
+evh catalog build && evh catalog serve
 ```
 
 Screenshot: the home page (the tiles, goals at a glance, activity and spend in USD and in tokens,
@@ -476,13 +476,13 @@ closed rounds with their conclusions and retired arms; r2's suggestions were cap
 while r2 was open); each reference page; the metrics page and a metric page (what it measures, its
 kind, the goals it decides, per-dataset strip chart); for each dataset, the inspector testing every
 arm on gold against the baseline, on silver against the baseline too (the frontier arm wrote that
-reference, so against it every other arm reads as worse, as `evh comparison-show` notes), and on the
+reference, so against it every other arm reads as worse, as `evh comparison show` notes), and on the
 judge's score; one
 item opened in each (the item itself beside the reference and every output: click its row, or add `&item=ITEM_ID`
 to the comparison's address, [RUNBOOK §14](RUNBOOK.md#14-browse-the-catalog-and-the-inspector)); the inspector over r2's
 arms; and what a goal page's "test every arm against the leader" link opens. For each page, run its
-command (`evh overview-show`, `evh dataset-list`, `evh arm-list`, `evh reference-list`, `evh metric-list`,
-`evh goal-leaderboard <goal>`, `evh round-evidence …`, `evh comparison-show --runs …`, `evh comparison-items --runs …
+command (`evh view overview`, `evh dataset list`, `evh arm list`, `evh reference list`, `evh metric list`,
+`evh goal leaderboard <goal>`, `evh round evidence …`, `evh comparison show --runs …`, `evh comparison items --runs …
 --item …`) and check the numbers are the page's. Name each arm in `--runs` by its arm id,
 `runs/briefs_v1/briefs_lead1_v1`: after step 12 `briefs_lead1_v1` is measured on `briefs_v1` and `briefs_v2`, and the bare
 system id is refused as ambiguous (the message lists the arm ids).
@@ -491,8 +491,8 @@ system id is refused as ambiguous (the message lists the arm ids).
 
 - Every command either succeeds or refuses with a message that says what to do; no traceback
   from the harness.
-- The inspector's verdicts and p-values equal `pair-test`'s for the same pair, and `evh round-evidence`'s
-  equal the inspector's for the round's arms. `family-test`'s verdicts are the same; its p-values
+- The inspector's verdicts and p-values equal `stats-pair`'s for the same pair, and `evh round evidence`'s
+  equal the inspector's for the round's arms. `stats-family`'s verdicts are the same; its p-values
   are the same up to 30 items and may differ in the third decimal above that (it says "p: a
   seeded estimate").
 - No console errors on any page or screen.
@@ -501,13 +501,13 @@ system id is refused as ambiguous (the message lists the arm ids).
 - The spend stays under the cap and matches the sum of what each command printed.
 - Every Workbench screen shows its command, and that command in the terminal gives the screen's numbers;
   nothing on a screen is cut off or scrolls the page sideways at 390 px.
-- The study's trials ran on the validation side only, its confirmation read the test side once (`evh looks`:
+- The study's trials ran on the validation side only, its confirmation read the test side once (`evh heldout looks`:
   one look; with 7 or more test items, or `--override-no-evidence` and then "inconclusive"), and every judge verdict in step 6 carries a reason or says it is missing or withheld.
 - A closed round keeps the numbers it closed on: a run of its systems made after it closed (the Workbench round's)
   is named beside them, never mixed in.
 - Each goal group's recommendation follows its strategy and says why, whatever your numbers are: `evh
   goal-leaderboard`, the goal page and the home page's glance say the same.
-- `evh validate` passes at the end.
+- `evh check` passes at the end.
 
 ## Still open
 
@@ -542,14 +542,14 @@ Found by the 0.8.1 run; 0.8.2 changed them (check each still holds):
 - Step 4: the dry-run estimate says it is the most it can cost (every reply at `max_tokens`) and, after a run, adds a
   typical one; the "MEASURED none" text says what to do and a sweep prints it once per model.
 - Step 13: `chart agreement`'s columns are its caption's words (reordered τ, re-asked τ).
-- Step 15: `evh validate` names the records with no actor; the inspector and `evh comparison-show` both say "no model".
-- `evh env-check` says which files it read.
+- Step 15: `evh check` names the records with no actor; the inspector and `evh comparison show` both say "no model".
+- `evh check --env` says which files it read.
 - The Workbench reaches `networkidle`: it was not polling, its first read of `/api/v1/goals` left the response
   body unread (tests/test_workbench_idle_browser.py); a hidden tab asks the server nothing.
 
 From earlier runs:
 
-- `rank-stability` counts `briefs_mistral_small_v1` and `_v2` as two arms: they are two systems, by design.
+- `stats-rank-stability` counts `briefs_mistral_small_v1` and `_v2` as two arms: they are two systems, by design.
 - The inspector's Conditions header was reported to leave out `t5_small_v1`; a screenshot shows the header, with
   "baseline" on the next line in the plain text. Not reproduced; 0.8.3 rebuilt it with three arms (baseline,
   `t5_small_v1`, `flan_t5_small_v1`) at 1440 and 390 px: all three are in the header (at 390 px the table is stacked,

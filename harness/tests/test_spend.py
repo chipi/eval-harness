@@ -112,13 +112,14 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "pay.py").write_text(PAY, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(KIT / "gold"),
             "--dataset-id",
@@ -130,7 +131,7 @@ try:
         )
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "the kit's summaries, for the spend test", "--by", "t",
     )  # fmt: skip
     _runstore.write_text(
@@ -142,7 +143,7 @@ try:
 
     # ── run --repeat 3: one cap in all ──────────────────────────────────────────────────────────────────────────
     rep = system("rep", "rep_v1")
-    r = evh("run", *rep, "--repeat", "3", cap=0.08)
+    r = evh("run", "create", *rep, "--repeat", "3", cap=0.08)
     check(
         "run --repeat 3 with a $0.08 cap and $0.06 a pass: $0.08 in all, not $0.18 (exit 4, stopped)",
         r.returncode == _common.EXIT_STOPPED and abs(spent_of("rep_v1") - 0.08) < 1e-9,
@@ -150,7 +151,7 @@ try:
     )
 
     # ── arm-smoke stops at the cap ───────────────────────────────────────────────────────────────────────────────
-    r = evh("arm-smoke", *rep, "--items", "3", "--json", cap=0.015)
+    r = evh("arm", "smoke", *rep, "--items", "3", "--json", cap=0.015)
     env_out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
     vals = (env_out.get("result") or {}).get("values") or {}
     check(
@@ -170,7 +171,7 @@ try:
     # ── sweep: each arm what the ones before it left ─────────────────────────────────────────────────────────────
     system("swa", "swa_v1")
     system("swb", "swb_v1")
-    r = evh("sweep", "--systems", "swa_v1", "swb_v1", "--dataset", "tickets_v1", cap=0.08)
+    r = evh("run", "sweep", "--systems", "swa_v1", "swb_v1", "--dataset", "tickets_v1", cap=0.08)
     check(
         "sweep with a $0.08 cap over two $0.06 arms: the first spends $0.06, the second the $0.02 left",
         abs(spent_of("swa_v1") - 0.06) < 1e-9 and abs(spent_of("swb_v1") - 0.02) < 1e-9,
@@ -179,7 +180,7 @@ try:
 
     # ── a cap of 0 means spend nothing: a run that spends $0 is never stopped by it ──────────────────────────────
     free = system("free", "free_v1", cost=0)
-    r = evh("run", *free, cap=0)
+    r = evh("run", "create", *free, cap=0)
     check(
         "run with EVAL_MAX_COST_USD=0 of an arm that spends $0: every item scored, not stopped (exit 0)",
         r.returncode == 0 and "COST CAP HIT" not in r.stdout
@@ -190,7 +191,7 @@ try:
     # message says how to declare it free; the two prices as 0 make it known free
     _runstore.write_text(proj, "systems/unk_v1.yaml", "system_id: unk_v1\nadapter: pay.py\nparams: {}\n")
     unk = ["--system", "unk_v1", "--dataset", "tickets_v1"]
-    r = evh("run", *unk, cap=0)
+    r = evh("run", "create", *unk, cap=0)
     check(
         "run with EVAL_MAX_COST_USD=0 of an arm not known to be free: stopped before its first call (exit 7), spent "
         "nothing, told how to declare it free",
@@ -204,7 +205,7 @@ try:
         "systems/lead_v1.yaml",
         "system_id: lead_v1\nadapter: pay.py\nparams: {provider: lead, cost: 0}\n",
     )
-    r = evh("run", "--system", "lead_v1", "--dataset", "tickets_v1", cap=0)
+    r = evh("run", "create", "--system", "lead_v1", "--dataset", "tickets_v1", cap=0)
     check(
         "run with EVAL_MAX_COST_USD=0 of a project adapter's provider named lead, no prices: stopped before its first "
         "call (exit 7) with the hint",
@@ -216,7 +217,7 @@ try:
         "systems/lead_v1.yaml",
         "system_id: lead_v1\nadapter: pay.py\nparams: {provider: lead, cost: 0, usd_per_mtok_in: 0, usd_per_mtok_out: 0}\n",
     )
-    r = evh("run", "--system", "lead_v1", "--dataset", "tickets_v1", cap=0)
+    r = evh("run", "create", "--system", "lead_v1", "--dataset", "tickets_v1", cap=0)
     check(
         "... and runs once its system declares both prices as 0",
         r.returncode == 0 and any(n.startswith("lead_v1") for n in _runstore.listdir(proj, "runs")),
@@ -227,13 +228,13 @@ try:
         "systems/unk0_v1.yaml",
         "system_id: unk0_v1\nadapter: pay.py\nparams: {cost: 0, usd_per_mtok_in: 0, usd_per_mtok_out: 0}\n",
     )
-    r = evh("run", "--system", "unk0_v1", "--dataset", "tickets_v1", cap=0)
+    r = evh("run", "create", "--system", "unk0_v1", "--dataset", "tickets_v1", cap=0)
     check(
         "... and runs under a cap of 0 once its system declares both prices as 0",
         r.returncode == 0 and any(n.startswith("unk0_v1") for n in _runstore.listdir(proj, "runs")),
         (r.returncode, (r.stdout + r.stderr)[-400:]),
     )  # fmt: skip
-    r = evh("arm-smoke", *unk, "--items", "2", "--json", cap=0)
+    r = evh("arm", "smoke", *unk, "--items", "2", "--json", cap=0)
     vals0 = (
         (json.loads(r.stdout).get("result") or {}).get("values") or {}
         if r.stdout.strip().startswith("{")
@@ -246,13 +247,13 @@ try:
     )  # fmt: skip
     system("swu", "swu_v1")
     _runstore.write_text(proj, "systems/swu_v1.yaml", "system_id: swu_v1\nadapter: pay.py\nparams: {}\n")
-    r = evh("sweep", "--systems", "swu_v1", "--dataset", "tickets_v1", cap=0)
+    r = evh("run", "sweep", "--systems", "swu_v1", "--dataset", "tickets_v1", cap=0)
     check(
         "sweep with EVAL_MAX_COST_USD=0 over an arm not known to be free: not run, with the how-to",
         "NOT RUN" in r.stdout and "usd_per_mtok_in: 0" in r.stdout and spent_of("swu_v1") == 0.0,
         (r.returncode, (r.stdout + r.stderr)[-400:]),
     )  # fmt: skip
-    r = evh("arm-smoke", *free, "--items", "3", "--json", cap=0)
+    r = evh("arm", "smoke", *free, "--items", "3", "--json", cap=0)
     vals = (
         (json.loads(r.stdout).get("result") or {}).get("values") or {}
         if r.stdout.strip().startswith("{")
@@ -265,7 +266,7 @@ try:
     )  # fmt: skip
     system("swf", "swf_v1", cost=0)
     system("swg", "swg_v1", cost=0)
-    r = evh("sweep", "--systems", "swf_v1", "swg_v1", "--dataset", "tickets_v1", cap=0)
+    r = evh("run", "sweep", "--systems", "swf_v1", "swg_v1", "--dataset", "tickets_v1", cap=0)
     check(
         "sweep with EVAL_MAX_COST_USD=0 over two arms that spend $0: both run, none 'NOT RUN'",
         "NOT RUN" not in r.stdout
@@ -276,7 +277,7 @@ try:
 
     # ── a scratch sweep: a smoke that keeps no run and ranks nothing ─────────────────────────────────────────────
     system("swc", "swc_v1")
-    r = evh("sweep", "--systems", "swc_v1", "--dataset", "tickets_v1", "--scratch")
+    r = evh("run", "sweep", "--systems", "swc_v1", "--dataset", "tickets_v1", "--scratch")
     scratch = proj / ".build" / "scratch" / "runs"
     in_scratch = (
         [p.name for p in scratch.iterdir() if p.name.startswith("swc_v1")] if scratch.is_dir() else []
@@ -289,7 +290,7 @@ try:
     )
 
     # ── a round's budget ─────────────────────────────────────────────────────────────────────────────────────────
-    r = evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "the spend test",
+    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "the spend test",
             "--budget-usd", "0.1")  # fmt: skip
     check(
         "setup: round r1 of tickets_summary, with a $0.10 budget",
@@ -303,13 +304,13 @@ try:
     slow_b = system(
         "rb", "rb_v1", goal="tickets_summary", round="r1", usd_per_mtok_in=0, usd_per_mtok_out=0, sleep=1.0
     )
-    pa = evh("run", *slow, cap=0.04, background=True)
+    pa = evh("run", "create", *slow, cap=0.04, background=True)
     ledger = proj / ".build" / "rounds" / "tickets_summary" / "r1.json"
     for _ in range(100):
         if ledger.is_file() and json.loads(ledger.read_text(encoding="utf-8")).get("entries"):
             break
         time.sleep(0.1)
-    pb = evh("run", *slow_b, background=True)  # no cap of its own: what the round has left
+    pb = evh("run", "create", *slow_b, background=True)  # no cap of its own: what the round has left
     out_a, _ = pa.communicate(timeout=120)
     out_b, _ = pb.communicate(timeout=120)
     check(
@@ -320,7 +321,7 @@ try:
         and spent_of("rb_v1") <= 0.06 + 1e-9,
         (out_a[-300:], out_b[-300:], spent_of("ra_v1"), spent_of("rb_v1")),
     )
-    r = evh("run", *slow_b)
+    r = evh("run", "create", *slow_b)
     check(
         "the round's budget spent: the next run is refused before its first call (over-budget), nothing written",
         r.returncode != 0 and "ERROR (over-budget)" in r.stderr and spent_of("rb_v1") <= 0.06 + 1e-9,
@@ -328,8 +329,8 @@ try:
     )
 
     # A killed run's paid items count against the budget; its reservation is read from what it wrote.
-    r = evh("round-close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "the budget held")
-    r = r if r.returncode else evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1",
+    r = evh("round", "close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "the budget held")
+    r = r if r.returncode else evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1",
             "--hypothesis", "after the kill", "--budget-usd", "0.1")  # fmt: skip
     check("setup: round r2, a $0.10 budget", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     k = system(
@@ -338,7 +339,7 @@ try:
     log = proj / "killed.log"
     with open(log, "w", encoding="utf-8") as fh:
         e = dict(env)
-        pk = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "run-create", *k], cwd=proj, env=e,
+        pk = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "run", "create", *k], cwd=proj, env=e,
                               stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)  # fmt: skip
     # Killed once two items are paid and written (its progress line says so, in either store).
     for _ in range(600):
@@ -347,14 +348,14 @@ try:
             break
     os.killpg(pk.pid, signal.SIGKILL)
     pk.wait(timeout=30)
-    rv = evh("round-evidence", "tickets_summary", "r2")
+    rv = evh("round", "evidence", "tickets_summary", "r2")
     check(
-        "evh round-evidence names what the round has left, counting the killed run's paid items",
+        "evh round evidence names what the round has left, counting the killed run's paid items",
         "left, counting what running or stopped commands hold" in rv.stdout,
         rv.stdout[-600:],
     )
     nk = system("rn", "rn_v1", goal="tickets_summary", round="r2", usd_per_mtok_in=0, usd_per_mtok_out=0)
-    r = evh("run", *nk)
+    r = evh("run", "create", *nk)
     reserved = next((ln for ln in r.stdout.splitlines() if "of its budget reserved" in ln), "")
     left = float(reserved.split("$")[1].split()[0]) if "$" in reserved else None
     check(
@@ -365,11 +366,11 @@ try:
 
     # ── as jobs: the supervisor closes a stopped run's reservation; the estimate is the command's --dry-run ─────────
     r = evh(
-        "round-close", "--goal", "tickets_summary", "--round", "r2", "--conclusion", "the kill was counted"
+        "round", "close", "--goal", "tickets_summary", "--round", "r2", "--conclusion", "the kill was counted"
     )
-    r = r if r.returncode else evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r2",
+    r = r if r.returncode else evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r2",
                                    "--hypothesis", "as a job", "--budget-usd", "0.1")  # fmt: skip
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     check("setup: round r3 ($0.10) and the catalog", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     system(
         "rj", "rj_v1", goal="tickets_summary", round="r3", usd_per_mtok_in=0, usd_per_mtok_out=0, sleep=1.0
@@ -377,7 +378,7 @@ try:
     with socket.socket() as so:
         so.bind(("127.0.0.1", 0))
         port = so.getsockname()[1]
-    srv = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj,
+    srv = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj,
                            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)  # fmt: skip
     try:
         for _ in range(200):

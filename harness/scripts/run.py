@@ -13,8 +13,8 @@ know the arm's own run-to-run spread — otherwise you are promoting noise. A re
 example: one ASR model showed 0.058 WER spread on BYTE-IDENTICAL input, wider
 than most deltas anyone was arguing about.
 
-    evh run --system demo --dataset tickets_v1
-    evh run --system demo --dataset tickets_v1 --repeat 3 --goal tickets_summary --round r2
+    evh run create --system demo --dataset tickets_v1
+    evh run create --system demo --dataset tickets_v1 --repeat 3 --goal tickets_summary --round r2
 
 WIRING YOUR SYSTEM IN: edit `scripts/adapter.py`. Nothing in this file needs to
 change — it times the call, records what it cost, scores the output against the
@@ -332,8 +332,8 @@ def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException) -> N
         "  Fix the cause, then either resume it (items already done are not called again):\n"
         "    "
         + how(
-            f"evh run {arm} --resume {run_dir.name}",
-            f'make run {arm.replace("--system ", "SYSTEM=").replace("--dataset ", "DATASET=")} ARGS="--resume {run_dir.name}"',
+            f"evh run create {arm} --resume {run_dir.name}",
+            f'make run-create {arm.replace("--system ", "SYSTEM=").replace("--dataset ", "DATASET=")} ARGS="--resume {run_dir.name}"',
         )
         + f"\n  or delete {run_dir} (until one or the other, `validate` fails V7 on it).",
         file=sys.stderr,
@@ -438,7 +438,7 @@ def _outcome(res: Any, scored: dict[str, Any], primary: str | None, resumed: boo
 def spend_basis(
     billed_usd: float, other_usd: float, priced: bool = False, sources: Iterable[str] = ()
 ) -> str:
-    """Where a spend came from, in the words `evh run` and `evh arm-smoke` share: a Result's cost_usd is the
+    """Where a spend came from, in the words `evh run create` and `evh arm smoke` share: a Result's cost_usd is the
     provider's bill when its meta carries one (usage.cost); the rest is the adapter's own figure when its meta names
     a `cost_source` (a gateway key's spend, say), else tokens x the system's usd_per_mtok_in / _out when the call was
     priced by it (`priced`: the bundled providers mark such a call), else the adapter's own figure."""
@@ -530,7 +530,7 @@ def _refuse_unmaterialized(dataset_id: str) -> Path:
             f"{dataset_id} is not materialized.\n"
             f"  "
             + how(
-                f"evh dataset-materialize --dataset-id {dataset_id}",
+                f"evh dataset materialize --dataset-id {dataset_id}",
                 f"make dataset-materialize DATASET_ID={dataset_id}",
             ),
             "not-materialized",
@@ -942,7 +942,7 @@ def _confound(rows: list[dict[str, Any]]) -> dict[str, int] | None:
 
 
 def _smoke_cost(cfg: dict[str, Any]) -> dict[str, Any] | None:
-    """What the last `evh arm-smoke` of this system measured, from its model record: {per_item_usd, items, at,
+    """What the last `evh arm smoke` of this system measured, from its model record: {per_item_usd, items, at,
     model_record}; None when the system names no record, the record holds no smoke of it, or it priced nothing."""
     from evaluation_harness import _models  # noqa: PLC0415
 
@@ -962,7 +962,7 @@ def _smoke_cost(cfg: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _no_reference_note(dataset_id: str, adapter_id: str) -> list[str]:
-    """What `evh run` does on a dataset with no reference set, as lines to print: it is not refused. Every item's
+    """What `evh run create` does on a dataset with no reference set, as lines to print: it is not refused. Every item's
     `score(output, None)` is called, so the bundled adapter records output_words only, and a project's own adapter
     records the checks it makes without a reference. The way to a reference set is offered after that, label-from-run
     only when the dataset has a run to label from."""
@@ -983,17 +983,17 @@ def _no_reference_note(dataset_id: str, adapter_id: str) -> list[str]:
     ways = []
     if _model_runs.scored(dataset_id, label_is=None):
         ways.append(
-            "a run of the arm you trust most as a model's labels: evh label-from-run --run <run_id> --set <name>"
+            "a run of the arm you trust most as a model's labels: evh label from-run --run <run_id> --set <name>"
         )
     ways.append(
-        f"a person's labels: evh label-sheet --dataset-id {dataset_id} --out sheet.csv, then evh label-import"
+        f"a person's labels: evh label sheet --dataset-id {dataset_id} --out sheet.csv, then evh label import"
     )
     return [
         says,
         f"{lead}, make a reference set (labels you promote, RFC-023) from:",
         *(f"    {w}" for w in ways),
         (
-            f"  then: evh reference-promote --dataset-id {dataset_id} --labels <name> --tier gold|silver "
+            f"  then: evh reference promote --dataset-id {dataset_id} --labels <name> --tier gold|silver "
             '--reason "…" --by <you>'
         ),
     ]
@@ -1199,7 +1199,7 @@ def _dry_run(
         where = f" --system {cfg['system_id']} --dataset {cfg['dataset_id']}"
         if cfg.get("model_record"):
             print(f"  MEASURED    none for {cfg['system_id']}: no arm-smoke of it is recorded")
-            print(f"              run `evh arm-smoke{where}` and set a cap from what it measures")
+            print(f"              run `evh arm smoke{where}` and set a cap from what it measures")
         else:
             # A smoke is kept on a model's deployment (RFC-032): with no model record there is nowhere to keep it. A
             # sweep's dry run says this once for a model (the systems of one model say the same).
@@ -1211,7 +1211,7 @@ def _dry_run(
             ):
                 print(
                     f"  MEASURED    none for {cfg['system_id']}: it names no model record either, as for {told} above"
-                    f" (also {first}); run `evh arm-smoke{where}` and set a cap from that"
+                    f" (also {first}); run `evh arm smoke{where}` and set a cap from that"
                 )
             else:
                 print(
@@ -1220,10 +1220,10 @@ def _dry_run(
                 )
                 print(
                     "              (a smoke is kept on a model's record: name one in the system with model_record: <id>;"
-                    " `evh model-new` makes it)"
+                    " `evh model create` makes it)"
                 )
                 print(
-                    f"              Without one, run `evh arm-smoke{where}` for what 3 items cost (its `full run:` line)"
+                    f"              Without one, run `evh arm smoke{where}` for what 3 items cost (its `full run:` line)"
                     " and set a cap from that"
                 )
     cap = env_float("EVAL_MAX_COST_USD")
@@ -1295,8 +1295,8 @@ def _faithfulness_gate(
     if not args.unfaithful:
         die(
             f"{_faith.said(state)}.\n  A replay is scored against a reference only once it reproduces production "
-            f"(RFC-030): evh faithfulness --system {args.system} --production <production's arm>, then name each "
-            f"disagreement whose cause is outside the system (evh faithfulness-name --model {plan.model_id} --item "
+            f"(RFC-030): evh faithfulness measure --system {args.system} --production <production's arm>, then name each "
+            f"disagreement whose cause is outside the system (evh faithfulness name --model {plan.model_id} --item "
             "ITEM --cause ...), or score it anyway as a person with --unfaithful.",
             "not-allowed",
         )
@@ -1503,12 +1503,12 @@ def _refuse_repeat_beside_run(system_id: str, dataset_id: str, repeat: int) -> N
         f"{system_id} already has a measured run on {dataset_id}: {', '.join(have)}. A --repeat {repeat} set beside it "
         "would be a second measurement of the same arm: every reader averages them, and validate fails V8 once they "
         "are committed.\n"
-        f"  To measure its noise, repeat the run it has, once per repeat: evh run --system {system_id} --dataset "
+        f"  To measure its noise, repeat the run it has, once per repeat: evh run create --system {system_id} --dataset "
         f"{dataset_id} --purpose repeat --of {last}\n"
         "  Run as that run was run (the same data, deployment, settings and adapter), each repeat joins its arm: the arm is "
         "then read as one measurement over all its runs. A repeat that differs in any of them is read under `repeats`, as "
         "another measurement.\n"
-        f"  To measure it as a set from the start, delete that run first: evh data-rm --path runs/{last}",
+        f"  To measure it as a set from the start, delete that run first: evh data delete --path runs/{last}",
         "would-overwrite",
     )
 
@@ -1529,7 +1529,7 @@ def _resume_source(
     #
     # `--resume` took a run id and read its outputs. Nothing compared that
     # run's arm to the one being launched, so
-    #   make run CONFIG=arm_glm_s.yaml ARGS="--resume <a qwen_s run>"
+    #   make run-create CONFIG=arm_glm_s.yaml ARGS="--resume <a qwen_s run>"
     # replayed qwen_s's answers, scored them, and recorded the whole thing as glm_s --
     # a fabricated result with a valid fingerprint. One mistyped run id in a recovery
     # command, which is exactly when the operator is rushed. Found by external review.
@@ -1540,7 +1540,7 @@ def _resume_source(
     # WHAT ARM DID THESE OUTPUTS COME FROM? A crashed run has no metrics.json --
     # it is written after the pass returns -- so the previous version of this check
     # could only WARN, and
-    #     make run CONFIG=arm_a.yaml ARGS="--resume <crashed arm_b run>"
+    #     make run-create CONFIG=arm_a.yaml ARGS="--resume <crashed arm_b run>"
     # exited 0 having recorded arm_a with arm_b's answers. The guard covered the
     # tidy case and not the crash, which is the only case resume exists for.
     #
@@ -1663,7 +1663,7 @@ def _run(args: argparse.Namespace) -> int:
     if not cfg.get("goal") and not args.scratch and (since := goal_required_from()):
         die(
             f"goals are required from {since} (data/goals/policy.yaml): name the goal this run answers with --goal "
-            "(evh goal-list)",
+            "(evh goal list)",
             "bad-argument",
         )
     # A run may name a round of its goal (ADR-0004, optional): refused before a cent is spent
@@ -2196,7 +2196,7 @@ def _run(args: argparse.Namespace) -> int:
             if joined is None:
                 print(
                     f"  note: {rnd['round_id']} reads {cfg['system_id']} under a re-score this run is not yet: it is "
-                    f"read in the round once re-scored (evh rescore --goal {rnd['goal']} --round {rnd['round_id']})"
+                    f"read in the round once re-scored (evh run rescore --goal {rnd['goal']} --round {rnd['round_id']})"
                 )
         written.append(
             {
@@ -2234,8 +2234,8 @@ def _run(args: argparse.Namespace) -> int:
                 f"  Partial results kept. Raise the cap and resume without paying twice:\n"
                 f"    "
                 + how(
-                    f"evh run --system {args.system} --dataset {args.dataset} --resume {run_id}",
-                    f'make run SYSTEM={args.system} DATASET={args.dataset} ARGS="--resume {run_id}"',
+                    f"evh run create --system {args.system} --dataset {args.dataset} --resume {run_id}",
+                    f'make run-create SYSTEM={args.system} DATASET={args.dataset} ARGS="--resume {run_id}"',
                 )
             )
             break

@@ -1,13 +1,13 @@
-"""SummEval as a rated dataset, for `evh judge-validate`: the same 100 articles and expert scores `fetch.py` writes.
+"""SummEval as a rated dataset, for `evh scorer validate`: the same 100 articles and expert scores `fetch.py` writes.
 
-    evh dataset-create --dataset-id summeval_rated_100 \\
+    evh dataset create --dataset-id summeval_rated_100 \\
         --source examples/summeval-judging/rated_source.py:Source --query '{"answer": "answer"}'
-    evh dataset-materialize --dataset-id summeval_rated_100
-    evh reference-promote --dataset-id summeval_rated_100 --labels answers --tier gold --reason "..." --by person:NAME
-    evh judge-validate --scorer judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
+    evh dataset materialize --dataset-id summeval_rated_100
+    evh reference promote --dataset-id summeval_rated_100 --labels answers --tier gold --reason "..." --by person:NAME
+    evh scorer validate --scorer judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
 
 `summeval_100`'s items are this example's own shape (an article, its 16 summaries and the human references), which its
-adapter reads. `evh judge-validate` reads the rated shape: an item is {"source": the article, "outputs": the 16
+adapter reads. `evh scorer validate` reads the rated shape: an item is {"source": the article, "outputs": the 16
 summaries} and its reference is {"ratings": {dimension: [16 numbers]}}, the mean of three experts per dimension
 (Fabbri et al. 2021), as `fetch.py` takes them as gold. The judges are never shown the human references: they are not
 in the item. Read through the Hub's parquet conversion at one pinned commit, as `fetch.py` reads it.
@@ -52,7 +52,7 @@ class Source:
             "licence": "MIT",
             "description": (
                 "SummEval (Fabbri et al. 2021): 100 CNN/DailyMail articles, 16 machine summaries each, the mean of three "
-                "experts' scores on coherence, consistency, fluency and relevance, as a rated dataset for evh judge-validate."
+                "experts' scores on coherence, consistency, fluency and relevance, as a rated dataset for evh scorer validate."
             ),
         }
 

@@ -538,7 +538,7 @@ def warmup(params: Dict[str, Any]) -> None:
 def score(output: str, reference: Optional[str], source: Optional[str] = None) -> Dict[str, float]:
     """Set F1 against the gold entities, typed and untyped.
 
-    The output is re-parsed here rather than taken from `meta`, so `make rescore` can
+    The output is re-parsed here rather than taken from `meta`, so `make run-rescore` can
     recompute every number from the stored text after a scorer change -- the same
     property the summarisation example relies on.
     """

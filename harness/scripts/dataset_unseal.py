@@ -1,6 +1,6 @@
 """Open a sealed side of a split to one candidate, named in advance (the fleet's feedback 29).
 
-    evh dataset-unseal --dataset-id triage_v1_test --system candidate_test_v1 --reason "the tuned filter, frozen on validation"
+    evh heldout unseal --dataset-id triage_v1_test --system candidate_test_v1 --reason "the tuned filter, frozen on validation"
 
 The system must carry a hypothesis (ADR-0025) committed before now: the candidate and what it is compared with are
 named before anything is read from the held-out side. The unseal opens the dataset to that system and to the system
@@ -42,7 +42,7 @@ def body(**inputs: Any) -> int:
     ids = _hypothesis.system_ids()
     path = ids.get(args.system)
     if path is None:
-        die(f"--system {args.system}: no system with that id (evh system-list)", "not-found")
+        die(f"--system {args.system}: no system with that id (evh system list)", "not-found")
     cfg = yaml.safe_load(_store.read_text(path, encoding="utf-8")) or {}
     hyp = _hypothesis.of(cfg)
     if not hyp:
@@ -90,7 +90,7 @@ def body(**inputs: Any) -> int:
         doc["unsealed"] = [*(doc.get("unsealed") or []), entry]
         write_json(DATASETS / f"{ds_id}.json", doc)
     n = taken["number"]
-    print(f"  look {n}: decisions on it are tested one-sided at {taken['level']:.4%} (evh looks)")
+    print(f"  look {n}: decisions on it are tested one-sided at {taken['level']:.4%} (evh heldout looks)")
     print(
         f"data/datasets/{ds_id}.json  unsealed for {args.system} against {hyp['against']} "
         + (

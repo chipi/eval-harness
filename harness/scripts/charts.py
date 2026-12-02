@@ -1,6 +1,6 @@
 """The evidence charts (RFC-034): one function per kind, each answering what it draws (`rows`, with every number a
 reader needs to check it, under `columns`), a title and a caption that say what the marks claim, and the drawing
-(`svg`, made by catalog_charts). `evh chart`, the API's `/charts/{kind}`, the catalog's pages and the Workbench all
+(`svg`, made by catalog_charts). `evh view chart`, the API's `/charts/{kind}`, the catalog's pages and the Workbench all
 call `chart` here, so a picture and its table never disagree.
 
     gain-cost       a round's arms or a study's trials against their baseline: the difference in quality (better up,
@@ -853,7 +853,7 @@ def _judge_agreement(scorer: str) -> dict:
             sums.append((sid, json.loads(_store.read_text(f, encoding="utf-8"))))
     if not sums:
         raise Problem(
-            f"scorer {scorer} has no judging summary yet: evh judge-score --scorer {scorer}", "not-enough"
+            f"scorer {scorer} has no judging summary yet: evh scorer judge --scorer {scorer}", "not-enough"
         )
     sid, s = sums[-1]
     cols = ["reordered τ", "re-asked τ", "length ρ"]
@@ -1221,7 +1221,7 @@ def progression(
         "that retired it. The dashed line is the round's baseline. "
         + (
             "▲ ▼: the round's leader is significantly better or worse than the baseline the round started from, as "
-            "`evh round-evidence` says (read from it, no other arm is tested against the baseline). "
+            "`evh round evidence` says (read from it, no other arm is tested against the baseline). "
             if metric == prim.get("measure")
             else f"No marks: round-evidence tests {prim.get('measure')}, not {metric}. "
         )
@@ -1243,7 +1243,7 @@ def progression(
             p["series"] = {k: v for k, v in p["series"].items() if k in keep}
         caption += (
             f" {cut} other system{'s' if cut != 1 else ''} left out of the drawing (each round's leader and baseline "
-            f"are drawn; the table holds every row); all of them: evh chart progression --goal {goal}"
+            f"are drawn; the table holds every row); all of them: evh view chart progression --goal {goal}"
             + "".join(f" --{k} {v}" for k, v in (("dataset", dataset), ("measure", measure)) if v)
             + " --arms all."
         )
@@ -1285,7 +1285,7 @@ def progression(
     ]
     return _out(
         "progression", f"{goal}: its rounds", caption, cols, rows, svg,
-        command=f"evh chart progression --goal {goal}{flags}",
+        command=f"evh view chart progression --goal {goal}{flags}",
         rounds=rounds_out,
         **({"selection_only": True} if every_selection else {}),
     )  # fmt: skip
@@ -1320,7 +1320,7 @@ def _faith_trend(model: str) -> dict:
             names[float(n)] = f.isoformat()[:10]
     if not line:
         raise Problem(
-            f"code record {model}: no deployed period has a faithfulness record yet (evh faithfulness)",
+            f"code record {model}: no deployed period has a faithfulness record yet (evh faithfulness measure)",
             "not-enough",
         )
     caption = (

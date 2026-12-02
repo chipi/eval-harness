@@ -1,7 +1,7 @@
 """Where a goal stands, decided once (RFC-032 step 8): the arms on each of its datasets that record its measure, grouped
 by what they are scored against, each group's leader, contenders and recommended arm (axes.decide), the promoted
-baseline's facts, and the leader against the baseline. The goal pages, `evh goal-list`, the overview, the arms page,
-`evh leaderboard` and `GET /goals/{goal}/leaderboard` all read these functions; the catalog only renders them.
+baseline's facts, and the leader against the baseline. The goal pages, `evh goal list`, the overview, the arms page,
+`evh dataset leaderboard` and `GET /goals/{goal}/leaderboard` all read these functions; the catalog only renders them.
 
 Everything here reads the adapter it is given (the catalog's), never a global: `by_dataset(A)` is what the arms, the
 references and the baselines say, and the decision is made from that."""
@@ -92,7 +92,7 @@ def by_dataset(A, datasets: set[str] | None = None) -> dict:
 
 
 def _mark_superseded(by_ds: dict) -> None:
-    """An arm every run of which was re-scored (`evh rescore`) against the same reference gets
+    """An arm every run of which was re-scored (`evh run rescore`) against the same reference gets
     "superseded_by": the arm holding the latest re-score. A scorer that changes after runs were measured
     leaves their scores stale, and the re-score is the same outputs read by the current scorer; showing
     both ranks one arm twice (and an old score may lack the goal's measure entirely). The goal pages read
@@ -278,7 +278,7 @@ def unrecorded(goal: dict, by_ds: dict, ds: str) -> list[str] | None:
 def _goal_rows(goal: dict, by_ds: dict) -> list:
     """[(dataset, role, notes, rows)]: the arms on each of the goal's datasets that record its
     measure, each with its mean, items, whether it names the goal, and its flags. A goal with no measure (a dataset
-    read without a goal, `evh leaderboard`) reads each arm on its own headline."""
+    read without a goal, `evh dataset leaderboard`) reads each arm on its own headline."""
     crit = goal.get("success_criteria") or {}
     measure = (crit.get("primary") or {}).get("measure", "")
     out = []
@@ -328,7 +328,7 @@ def _goal_rows(goal: dict, by_ds: dict) -> list:
         if seen is not None:
             notes = (notes.rstrip(". ") + ". " if notes else "") + (
                 f"No arm records {measure!r}, which this goal reads; the arms record {', '.join(seen)}. "
-                "`evh validate` warns about it (V14); the goal needs a measure the runs record."
+                "`evh check` warns about it (V14); the goal needs a measure the runs record."
             )
         out.append((ds, d.get("role", ""), notes, rows))
     return out
@@ -776,7 +776,7 @@ def _mean(v: dict, arm: str, measure: str):
 
 def dataset_groups(A, by_ds: dict, ds: str, goal: dict | None = None) -> list[dict]:
     """The groups of one dataset as the goal reads them (`decided`: each with its decision), or, with no goal, every arm
-    on its own headline grouped by what it is scored against (no decision): the tables of `evh leaderboard`."""
+    on its own headline grouped by what it is scored against (no decision): the tables of `evh dataset leaderboard`."""
     if goal is None:
         answers = goal_answers({"goal_id": "", "datasets": [{"dataset_id": ds}]}, by_ds, A)
     else:

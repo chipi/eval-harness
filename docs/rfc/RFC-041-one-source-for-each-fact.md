@@ -36,7 +36,7 @@ checked from the code.
 **Today.** `_runs.lower_is_better_on` takes a goal's `direction` only through `goal_direction`, which counts only the
 goals the runs name (`m["goal"]`). Two more derivations ignore goals entirely:
 
-- `_common.verdict_for`, used by `evh run-compare` (`compare_runs.py:232`), reads the name table only.
+- `_common.verdict_for`, used by `evh run compare` (`compare_runs.py:232`), reads the name table only.
 - `_study.lower_is_better` reads the goal only (callers add the study's own `direction`). It knows neither the adapter
   nor the name table, so a study on `cost_usd` keeps the trial that costs more.
 
@@ -61,7 +61,7 @@ Checked: a goal saying `der` is lower gives lower = False when the runs name no 
    metric page) is decided by any goal that declares it, a goal with `datasets: []` included.
    Goals that disagree on one dataset are a V14 failure, so a project never has two answers: two goals that both list the
    dataset, or two that list none. A goal with `datasets: []` beside a goal that lists a dataset does not clash with it.
-2. What the runs record (`metric_directions`: the adapter's `METRIC_DIRECTIONS`, `import-run --asc`), then their
+2. What the runs record (`metric_directions`: the adapter's `METRIC_DIRECTIONS`, `evh run import --asc`), then their
    declared kinds (`metric_kinds`: descriptive is neutral).
 3. The name table (`_common`: cost, speed, tokens; descriptive keys; error rates `wer`, `cer`, `der` lower).
 4. The default: a measure nothing declares and no name says is read as higher (`_runs.ASSUMED`, "the default (nothing
@@ -76,7 +76,7 @@ the same arms.
 **Validation (V14).**
 
 - **Fails** when two goals declare opposite directions for one measure on one dataset.
-- **Notes, and does not fail** (`evh validate` prints `note: V14 goal <id>: ...`; `goal-new` and `goal-set` say the same
+- **Notes, and does not fail** (`evh check` prints `note: V14 goal <id>: ...`; `goal-create` and `goal-set` say the same
   words when they save the goal), when a goal's `direction` is neither `lower` nor `higher`. The podcast project's
   `regression_detection` says `non_inferior`, which is a decision rule, not a direction: it counts as no declaration, and
   the measure is read as the runs and the name table say.
@@ -107,13 +107,13 @@ run recorded:
   measurement taken again: the same system and dataset, and equal fingerprint parts for the data, the deployment and
   the settings, an equal adapter, an equal declared build where both declare one, and the same served models and
   providers where both record them. Each run's own fingerprint is read (a rescored or judged score's fingerprint has
-  no hash). Otherwise it stays under `repeats`, and the part that differs is named. `evh run --purpose repeat` says
+  no hash). Otherwise it stays under `repeats`, and the part that differs is named. `evh run create --purpose repeat` says
   which, before its first call and in its last line.
   - **Not the whole `hash` (owner, 2026-11-23).** The hash's instrument part covers the harness's own code
     (`harness_code_sha256`), so every run made on 0.8.1 has a new hash, and a repeat of a 0.8.0 run would never join.
     And the hash is not unique to an arm: in one beta project, 13 imported systems share one hash on one dataset.
     A different harness build joins, and is named where the arm's runs are listed.
-  - **`of` names a run of the same system and dataset,** or `evh run` refuses it, and validate fails it once
+  - **`of` names a run of the same system and dataset,** or `evh run create` refuses it, and validate fails it once
     committed (V29, for a `retime` and a `pair` run as well as a repeat).
   - **A repeat of a repeat** follows `of` to the root, with a cycle guard. A missing link, or a link that did not join,
     leaves it under `repeats`, with the reason; validate notes a missing link (V29, with the file that holds it) and
@@ -123,7 +123,7 @@ run recorded:
     "since then". A round that recorded such a repeat under `repeats` (a 0.8.0 round) reads it there; V29 notes it and
     does not fail it (owner, 2026-11-23). In an open round, a repeat of a retired arm's run is refused: today `add_run` brings the arm back
     without a word.
-- **A repeat with no `of`:** refused at write time (owner, 2026-11-23): `evh run --purpose repeat` without `--of` stops
+- **A repeat with no `of`:** refused at write time (owner, 2026-11-23): `evh run create --purpose repeat` without `--of` stops
   with `bad-argument`, since a run that names nothing is joined to no arm. A throwaway `--scratch` pass is exempt. A
   repeat with no `of` that is already recorded is read as before, under `repeats`.
 - **`retime` and `pair`:** under their own labels, as today. Another machine and another configuration really are
@@ -154,7 +154,7 @@ The cap was one case. The same shape elsewhere:
 
 | Where | Today | The rule |
 | --- | --- | --- |
-| `_common.py:514` `build.dirty = bool(dirt)` | git failing records `false`: clean | `null` when git cannot say, as `_fingerprint` already does, recorded so it can be told apart from a run with no tree (`EVAL_BUILD_REF`, `import-run`, which also record `null`); only "git was asked and could not say" counts as not proven clean (promotion refuses it); `runs-list` shows `?` for every `null` |
+| `_common.py:514` `build.dirty = bool(dirt)` | git failing records `false`: clean | `null` when git cannot say, as `_fingerprint` already does, recorded so it can be told apart from a run with no tree (`EVAL_BUILD_REF`, `run-import`, which also record `null`); only "git was asked and could not say" counts as not proven clean (promotion refuses it); `run-list` shows `?` for every `null` |
 | `catalog_arms.py:418`, `catalog_views.py:87,711` cost cells | a recorded cost of 0 shows `—`, as "not recorded" | zero shows `$0`, as `axes.fmt_usd` writes every amount (`$0` for none, two significant digits under a cent, four places up to a dollar, two above); `—` only when not recorded, as `catalog_build.py:2931` already does |
 | `workbench/live.js` trial costs | unknown shows `$0.0000` | unknown shows `—` |
 | `_study.py:128` `stop.usd and stop.wall_h` | `usd: 0` refused as no stop rule, and a stop with one bound (`usd` alone) refused | any one bound is a stop (`trials`, `usd` or `wall_h`, tested `is not None`), as `open_study` reads it (owner, 2026-11-23) |
@@ -188,10 +188,10 @@ The cell names the baseline per goal, as the goal pages do.
 One source per fact is half the answer: a reader can only read what a writer recorded. Today the writers accept
 shapes the readers then assume away:
 
-- `evh run --of` checks only that the run exists (`run.py:1375`).
+- `evh run create --of` checks only that the run exists (`run.py:1375`).
 - `--run-id foo_r1` is accepted, and was read as a set.
 - `build.dirty` is written `false` when git cannot say.
-- `import-run` writes `purpose: run` and `dirty: null` whatever happened (`import_run.py:182,200`).
+- `run-import` writes `purpose: run` and `dirty: null` whatever happened (`import_run.py:182,200`).
 
 **The rule.** Each writer records the fact explicitly or refuses what it cannot know, and validate checks the link
 the readers rely on:
@@ -202,11 +202,11 @@ the readers rely on:
 - `dirty: null` comes with how the build was given.
 - A goal's measure is recorded by some run on its datasets (a note).
 - Declared directions are `lower` or `higher` (a note).
-- A score is a finite number, or the item failed. `evh run` records an item whose score is NaN, an infinity or None as a
-  failed item, scored as a failed item is (0 on most measures, or the adapter's `score_failure`); `rescore`, `judge-score`,
-  `sheet-import` and `import-run` refuse such a score by name. `rescore` and `judge-score` refuse it through
+- A score is a finite number, or the item failed. `evh run create` records an item whose score is NaN, an infinity or None as a
+  failed item, scored as a failed item is (0 on most measures, or the adapter's `score_failure`); `rescore`, `scorer-judge`,
+  `sheet-import` and `run-import` refuse such a score by name. `rescore` and `scorer-judge` refuse it through
   `_record.aggregate_scores` (each row through `non_number`, before anything is written) and a run-level `score_run()`
-  value through `run_level_scores`; `import-run` and `metrics-add` call `non_number` themselves; `sheet-import` parses a
+  value through `run_level_scores`; `run-import` and `run-add-metrics` call `non_number` themselves; `sheet-import` parses a
   cell and asks `_number.is_number`, so a "nan" cell is "not a number", not "outside the scale". A run recorded before this can hold one, and every reader
   reads it the same way: as a failed item scored 0, on read as on write (owner, 2026-11-23). The tests used to leave such an
   item out and say how many (`non_finite`), so the verdict on old data with such a score can move.
@@ -216,10 +216,10 @@ the readers rely on:
 - `run-promote` refuses a build recorded with `dirty: null` and no `source` (a run from before 0.8.0 recorded no
   telling) as it refuses one git could not read, as `label-from-run` does: `--allow-dirty` overrides (owner,
   2026-11-23).
-- `evh leaderboard --goal G` where no run records the goal's measure refuses with exit 7 (it measured nothing), naming
+- `evh dataset leaderboard --goal G` where no run records the goal's measure refuses with exit 7 (it measured nothing), naming
   what the runs record; without `--goal` it ranks each arm on its own headline with one `NOTE`.
 
-`evh run` and `import-run` refuse at write time what validate would fail.
+`evh run create` and `run-import` refuse at write time what validate would fail.
 
 ## What moves
 
@@ -254,8 +254,8 @@ Each fact gets a failing test before its fix:
 
 - **Its rule** on an input that shows the bug.
 - **Its consistency:** every reader gives the same answer on one fixture (the goal page, the leaderboard,
-  `run-compare`, the inspector, `metric-list` and the study on F1; the catalog arm, the leaderboard, `pair-test`,
-  `runs-list` and the round on F2).
+  `run-compare`, the inspector, `metric-list` and the study on F1; the catalog arm, the leaderboard, `stats-pair`,
+  `run-list` and the round on F2).
 - **A source check, where the shape can be found in the code:** no reader tests a cap's truth (built);
   `date.today()` only in `_common.today`; `lower_is_better(` and `is_neutral(` only through `_runs.direction`; the `_rN`
   suffix read only in `model.runs`.
@@ -302,7 +302,7 @@ fix:
 - **F3:** the period tables printed "—" for a period whose runs recorded a cost of $0 (`catalog_views._pcells`,
   `period.js`): "$0" now, "—" only when no cost was recorded (`test_catalog.py`).
 - **F7:** sheet-import said a "nan" cell was "outside the scale"; it is "not a number" now (`test_sheet_import.py`). The
-  review's finding that `rescore` and `judge-score` write a NaN score did not hold: both refuse it before writing
+  review's finding that `rescore` and `scorer-judge` write a NaN score did not hold: both refuse it before writing
   (above).
 - This section, the status line, the Code line and F2's rule (the declared build and the served models were missing).
 

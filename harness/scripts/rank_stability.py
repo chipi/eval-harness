@@ -1,6 +1,6 @@
 """How many items before a leaderboard stops moving? Measured, not assumed. $0.
 
-    evh rank-stability cnn_dailymail_200 [--metric coverage]
+    evh stats rank-stability cnn_dailymail_200 [--metric coverage]
 
 WHY
   "Is n big enough?" is normally answered from a power table, which needs an effect size

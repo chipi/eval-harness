@@ -97,9 +97,9 @@ try:
     )
     (proj / "src.py").write_text(SOURCE_PY, encoding="utf-8")
     write_records()
-    r = r if r.returncode else evh("dataset-create", "--dataset-id", "goyal2022_cnn_v1", "--source", "src.py:Source", "--query", '{"answer": "answer"}')  # fmt: skip
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "goyal2022_cnn_v1")
-    r = r if r.returncode else evh("reference-promote", "--dataset-id", "goyal2022_cnn_v1", "--labels", "answers", "--tier", "gold", "--reason", "the fixture's ranks decide", "--by", "tester")  # fmt: skip
+    r = r if r.returncode else evh("dataset", "create", "--dataset-id", "goyal2022_cnn_v1", "--source", "src.py:Source", "--query", '{"answer": "answer"}')  # fmt: skip
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "goyal2022_cnn_v1")
+    r = r if r.returncode else evh("reference", "promote", "--dataset-id", "goyal2022_cnn_v1", "--labels", "answers", "--tier", "gold", "--reason", "the fixture's ranks decide", "--by", "tester")  # fmt: skip
     check(
         "setup: a scratch project with a rated dataset, a scorer and a judge's stored records",
         r.returncode == 0,

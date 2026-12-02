@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy the harness's agent skills into a project, for an agent harness to load.
 
-    evh skills-install [--target DIR] [--force]
+    evh skills [--target DIR] [--force]
 
 Each skill is a folder with a SKILL.md (the Agent Skills format: a name, a description that says
 when to use it, the procedure). The default target is .claude/skills/ in the current directory;

@@ -137,7 +137,7 @@ What a scenario's run records, in the run's rows (RFC-033's model), one row per 
   under-report: the fleet measured pi at about half), never a figure without saying which.
 
 036 adds the actions and the stations. The transcript's schema is the harness's (`transcript.schema.json`, versioned);
-a runner writes it, and `evh validate` checks it.
+a runner writes it, and `evh check` checks it.
 
 A transcript is a new kind of output beside the ones the views already draw (`text`, `insights`, `nodes`, `entities`):
 the inspector, the sheet and the Workbench gain one renderer, step by step, two side by side.

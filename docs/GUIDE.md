@@ -19,7 +19,7 @@ like a model without needing one. A real model, local or hosted, is the
  sources/ ──dataset-create──▶ datasets/<id>.json ──dataset-materialize──▶ materialized/<id>/
  (your items)                 (item list + sha256)                         (hash-checked copy)
 
- systems/<id>.yaml ──evh run──▶ runs/<run_id>/   outputs, per-item scores, cost, speed,
+ systems/<id>.yaml ──evh run create──▶ runs/<run_id>/   outputs, per-item scores, cost, speed,
  (what you evaluate)   (on a dataset)             fingerprint: data + code + model + build
                                               │
     label-from-run ──▶ labels/<id>/<set>/ ──reference-promote──▶ references/silver/<id>/   (optional)
@@ -53,7 +53,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9.0#subdirectory=harness"
 ```
 
-Then the project's folders and the tutorial kit, under version control from the start. `--store` is required and has no default: `files` keeps every run, label and score as a file under `data/`, in git; `sqlite` keeps the data in one database file, `data/project.sqlite`, out of git. They are equal choices (this guide uses `files`; `evh data-migrate` switches later).
+Then the project's folders and the tutorial kit, under version control from the start. `--store` is required and has no default: `files` keeps every run, label and score as a file under `data/`, in git; `sqlite` keeps the data in one database file, `data/project.sqlite`, out of git. They are equal choices (this guide uses `files`; `evh data move` switches later).
 
 ```bash
 evh init --store files --tutorial
@@ -73,7 +73,7 @@ particular to yours. Every command from here runs from this folder.
 ## 1 · Create a dataset
 
 ```bash
-evh dataset-create --dataset-id tickets_v1 --source-dir tutorial/tickets
+evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets
 ```
 ```text
 data/datasets/tickets_v1.json  (6 item(s))
@@ -93,7 +93,7 @@ them: the dataset's hashes are the record either way). An untracked input makes 
 ## 2 · Materialize
 
 ```bash
-evh dataset-materialize --dataset-id tickets_v1
+evh dataset materialize --dataset-id tickets_v1
 ```
 ```text
 data/materialized/tickets_v1  (6 item(s), all hashes verified)
@@ -121,7 +121,7 @@ cp tutorial/systems/tickets_*.yaml data/systems/
 ```
 
 In a `--store sqlite` project `data/` holds only `project.sqlite`, so `cp` has no folder to copy
-into. Put each file with `evh data-put --path systems/<file> --file tutorial/systems/<file>`,
+into. Put each file with `evh data set --path systems/<file> --file tutorial/systems/<file>`,
 which works in both stores (for the goal below: `--path goals/tickets_summary.yaml`).
 
 The four systems: `lead1` (one sentence), `lead2` (two), `lead2_noisy` (two, with random word
@@ -151,7 +151,7 @@ git add -A && git commit -qm "tickets_v1: dataset, systems, goal"
 A dry run calls nothing and shows what a pass will cost:
 
 ```bash
-evh run --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary --dry-run
+evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary --dry-run
 ```
 ```text
   system      tickets_author_v1  (echo)
@@ -169,12 +169,12 @@ would not run in production, and let its outputs be the answers the others are m
 against:
 
 ```bash
-evh run --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary
+evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary
 ```
 ```text
   note: no reference set for tickets_v1; the run is not refused for it. It is scored without one: the bundled adapter records output_words only, and no quality score (overlap_f1 compares an output with a reference).
   To get a quality score, make a reference set (labels you promote, RFC-023) from:
-    a person's labels: evh label-sheet --dataset-id tickets_v1 --out sheet.csv, then evh label-import
+    a person's labels: evh label sheet --dataset-id tickets_v1 --out sheet.csv, then evh label import
   ...
 wrote 1 run(s) to .../my-evals/data/runs
 ```
@@ -189,24 +189,24 @@ A **label** says what is right for one item, and who said it: a person, a model 
 author arm's outputs become a model's labels, and you promote them:
 
 ```bash
-evh label-from-run --run <the tickets_author_v1 run_id> --set author_v1
-evh reference-promote --dataset-id tickets_v1 --labels author_v1 --tier silver \
+evh label from-run --run <the tickets_author_v1 run_id> --set author_v1
+evh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver \
     --reason "The author arm's summaries rank the others until a person writes gold." --by me
 git add data/labels data/references && git commit -qm "silver/tickets_v1: the author arm's labels, promoted"
 ```
 ```text
 data/labels/tickets_v1/author_v1: 6 label(s), source model · tickets_author_v1_...
-  every set on it: evh label-set-list tickets_v1
+  every set on it: evh label list tickets_v1
 .../my-evals/data/references/silver/tickets_v1: 6 of 6 item(s), silver, promoted from tickets_v1/author_v1 (model · tickets_author_v1_...)
   commit it before the next run: an untracked reference marks every run scored against it dirty
 ```
 
-`evh runs-list` prints the run ids. `label-from-run` copies the run's outputs and calls nothing,
+`evh run list` prints the run ids. `label-from-run` copies the run's outputs and calls nothing,
 and the labels record the run, its system and its fingerprint. Promoted as **silver**, they are
 consistent, cheap, and *not correct*: they encode the author's opinion, mistakes included, good
 enough to rank the other arms by how close they come to it, and every run scored against them
 says so. The step is optional: if you already have answers a person wrote (**gold**), import
-them as a person's labels (`evh label-import`) and promote them at gold instead
+them as a person's labels (`evh label import`) and promote them at gold instead
 ([tutorial 3](tutorials/3-frontier-reference-and-judging.md) adds gold to this project and shows
 what silver got wrong).
 
@@ -214,7 +214,7 @@ what silver got wrong).
 
 ```bash
 for a in lead1 lead2 lead2_noisy; do
-  evh run --system tickets_${a}_v1 --dataset tickets_v1 --goal tickets_summary --repeat 3
+  evh run create --system tickets_${a}_v1 --dataset tickets_v1 --goal tickets_summary --repeat 3
 done
 ```
 <!-- guide-check: varies treat -->
@@ -244,7 +244,7 @@ metric`. A run that spent money prints `spent $…` after them.)
 **All arms at once:**
 
 ```bash
-evh leaderboard tickets_v1
+evh dataset leaderboard tickets_v1
 ```
 <!-- guide-check: varies lead2_noisy global distinguishable -->
 ```text
@@ -277,7 +277,7 @@ score, so it is not ranked. The table also carries each arm's cost and speed (al
 **One pair you named in advance**, tested item by item:
 
 ```bash
-evh pair-test tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1
+evh stats pair tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1
 ```
 ```text
     items A wins       6/6
@@ -288,11 +288,11 @@ evh pair-test tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1
 
 **A winner claim.** "lead2 is the best" means *significantly better than every other arm*, with the
 correction for testing several at once. If you picked the pair *after* looking at the
-leaderboard, the `pair-test` p-value above is wrong; `family-test` corrects for every
+leaderboard, the `stats-pair` p-value above is wrong; `stats-family` corrects for every
 comparison you could have made:
 
 ```bash
-evh family-test tickets_v1 --a tickets_lead2_v1 --against tickets_
+evh stats family tickets_v1 --a tickets_lead2_v1 --against tickets_
 ```
 <!-- guide-check: varies lead2_noisy ahead -->
 ```text
@@ -314,7 +314,7 @@ must beat 0.025. Up to 30 items the p is exact, and every command prints the sam
 that it is a seeded estimate, and from 10,000 items the permutation distribution's normal limit. The line under the header says which
 ([RUNBOOK §7b](../harness/docs/RUNBOOK.md#7b-the-analysis-tools)). Six items
 are enough to learn the loop, not to pick a winner. `run-compare` diffs two runs' fingerprints
-and scores (`evh run-compare --baseline <run_id> --candidate <run_id> --noise <spread>`).
+and scores (`evh run compare --baseline <run_id> --candidate <run_id> --noise <spread>`).
 
 ## 8 · Choose
 
@@ -322,9 +322,9 @@ A baseline is the run future changes are measured against: a **decision**, recor
 reason. The reason has to say what the tests showed, not what you hoped:
 
 ```bash
-evh run-promote --run <the tickets_lead2_v1 run_id> \
+evh run promote --run <the tickets_lead2_v1 run_id> \
   --reason "lead2 is closest to the author's silver on all six tickets but differs significantly from neither arm at n=6; working baseline until the dataset grows"
-evh baselines
+evh baseline list
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
 ```
 ```text
@@ -345,13 +345,13 @@ repeat and their mean under `repeats`, the number the catalog, the inspector and
 Refused if the run came from a dirty tree, if its build is unknown, or if the reason is under
 three words: six months from now, "why is this the baseline?" must have an answer. The baseline
 is the goal's (`tickets_summary`), version 1; the next promotion writes version 2 beside it, with
-the paired test of the new arm against this one frozen in, and `evh baseline-rollback` goes back.
+the paired test of the new arm against this one frozen in, and `evh baseline rollback` goes back.
 
 Last, check that everything recorded still holds together. Run it in CI; it exits non-zero:
 
 ```bash
 git add data/baselines && git commit -qm "tickets_v1: baseline"
-evh validate
+evh check
 ```
 ```text
   ok   V2 every run's dataset_id resolves (1 dataset(s) known)
@@ -388,9 +388,9 @@ command, flag, environment variable and exit code), [CONCEPTS](../harness/docs/C
 (why each refusal exists).
 
 And for an agent: `evh init` wrote `AGENTS.md`, its rules and this loop in brief. An agent with a
-shell runs the commands above itself and reads them with `--json` (`evh runs-list --json`,
-`evh leaderboard --json`, `evh pair-test --json`, `evh goal-list --json`); it needs neither the
-catalog nor MCP. `evh mcp` serves the same read commands as tools to an agent that cannot run
+shell runs the commands above itself and reads them with `--json` (`evh run list --json`,
+`evh dataset leaderboard --json`, `evh stats pair --json`, `evh goal list --json`); it needs neither the
+catalog nor MCP. `evh mcp serve` serves the same read commands as tools to an agent that cannot run
 them, Claude, ChatGPT, the OpenAI API, Gemini or any MCP client, on your project or for a team;
 this repository's own evals answer at `https://evals.humancopilot.eu/mcp`, without sign-in
-([INTEGRATION](../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp)).
+([INTEGRATION](../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve)).

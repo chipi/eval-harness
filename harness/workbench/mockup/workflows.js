@@ -44,7 +44,7 @@
         ${jobs.map((j) => `<tr><td class="mono">${esc(j.name)}</td><td><span class="verdict ${j.status === "done" ? "v-lead" : "v-ns"}">${esc(j.status)}</span></td><td class="num">${esc(j.started)}</td>
           <td class="num">${j.n} / ${j.total} ${esc(j.unit)}</td><td>${j.status === "running" ? '<button class="btn" type="button" disabled>Stop</button>' : j.resumable ? '<button class="btn" type="button" disabled>Resume</button>' : ""}</td></tr>`).join("")}</tbody></table></div>`
         : '<p class="muted">No jobs yet in this walk-through. They appear here as you fetch, check arms, run and score.</p>'}
-      ${note("these are the walk-through's pretend jobs. A real one keeps its log on the server; Stop and Resume (evh run --resume) act on it.")}</div>`;
+      ${note("these are the walk-through's pretend jobs. A real one keeps its log on the server; Stop and Resume (evh run create --resume) act on it.")}</div>`;
   }
 
   // ── step 2 from the other sources: the same four parts ────────────────────
@@ -87,7 +87,7 @@
       ${part("d", "dataset.name", "Name it", flds, `<div class="field"><div class="name">Id</div><div><input type="text" id="srcid" value="${esc(h.id ?? `${kind}_${h.limit ?? 200}`)}"></div></div>
         <div class="actions" style="margin-top:0"><button class="btn primary" id="srcmake" type="button">Make the dataset</button></div><div id="srcjob"></div>`)}
       <div class="actions"><a class="btn" href="#dataset">Other sources</a></div>
-      ${cmd(`evh dataset-create --source ${kind} --dataset-id ${h.id ?? `${kind}_${h.limit ?? 200}`} \\\n  --query '${JSON.stringify({ ...query, ...(got && got.query && got.query.fields ? { fields: got.query.fields } : {}), limit: Number(h.limit ?? 200) })}'`)}
+      ${cmd(`evh dataset create --source ${kind} --dataset-id ${h.id ?? `${kind}_${h.limit ?? 200}`} \\\n  --query '${JSON.stringify({ ...query, ...(got && got.query && got.query.fields ? { fields: got.query.fields } : {}), limit: Number(h.limit ?? 200) })}'`)}
     </div>`;
   }
   function wireSource(kind) {
@@ -119,7 +119,7 @@
         ${note(`this project's capture, from its deployed triage goal; the CNN goal is not deployed, so it has none.`)}`)}
       ${part("b", "dataset.columns", "What's in it", false, "")}${part("c", "dataset.fields", "Its fields", false, "")}${part("d", "dataset.name", "Name it", false, "")}
       <div class="actions"><a class="btn" href="#dataset">Other sources</a></div>
-      ${cmd(`evh dataset-from-capture --capture ${p.capture} --dataset-id <id> --one-per <field>`)}</div>`;
+      ${cmd(`evh dataset from-capture --capture ${p.capture} --dataset-id <id> --one-per <field>`)}</div>`;
   }
 
   // ── W5: bring in a model ─────────────────────────────────────────────────
@@ -155,7 +155,7 @@
           <div class="field"><div class="name">Why</div><div><input type="text" id="nmwhy" placeholder="e.g. the probes passed; reasoning off for this task"></div></div>
           <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="vet">Approve</button><span class="muted" style="font-size:13px">then smoke it on an arm in step 4</span></div>`, nm.vetted ? "vetted" : "")}
       <div class="actions">${back("#models", "Back to the models")}</div>
-      ${cmd(`# the model's record (data/models/<id>.yaml), then\nevh model-onboard --model-id ${rec.id} --deployment ${dep.id}\nevh arm-smoke --config <an arm on it> --items 3`)}
+      ${cmd(`# the model's record (data/models/<id>.yaml), then\nevh model onboard --model-id ${rec.id} --deployment ${dep.id}\nevh arm smoke --config <an arm on it> --items 3`)}
     </div>`;
   }
   function wireModelNew() {
@@ -182,14 +182,14 @@
         <div class="part"><div class="parthead"><span class="letter">2</span><h3>Bring it back</h3></div><div class="body"><p style="margin:0">Drop the filled sheet here, or choose it. It is checked before anything is kept: its columns, each item id, an answer per row.</p>
           <label class="dropzone" id="dropzone">drop a .csv here, or <u>choose one</u><input type="file" id="sheetfile" accept=".csv,text/csv" hidden></label>
           <div id="sheetcheck">${s.sheetCheck ? sheetReport(s.sheetCheck) : ""}</div></div></div>
-        ${note("the sheet is the one `evh label-sheet --dataset-id cnn_dailymail_200 --items all` writes; a dropped sheet is checked here in the page, the way label-import checks it.")}
-        ${cmd(`evh label-sheet --dataset-id ${dsid()} --out sheet.csv --items unlabelled\nevh label-import --sheet sheet.csv --dataset-id ${dsid()} --set <name> --by you`)}`
+        ${note("the sheet is the one `evh label sheet --dataset-id cnn_dailymail_200 --items all` writes; a dropped sheet is checked here in the page, the way label-import checks it.")}
+        ${cmd(`evh label sheet --dataset-id ${dsid()} --out sheet.csv --items unlabelled\nevh label import --sheet sheet.csv --dataset-id ${dsid()} --set <name> --by you`)}`
       : `<div class="pager" style="margin:12px 0"><button type="button" data-lat="-1" aria-label="previous">‹</button><span>item ${at + 1} of ${M.items.length} shown · row ${it.row}</span><button type="button" data-lat="1" aria-label="next">›</button><span class="grow"></span><span>${n} labelled</span></div>
         <div class="reader"><div class="pane"><div class="kicker">${w("item", "the item")} · the article (first 600 characters)</div>${esc(it.article)}…</div>
           <div class="pane"><div class="kicker">your answer: its summary</div><textarea id="lab" rows="8" placeholder="2-3 short sentences: the story's main points">${esc(ans)}</textarea>
             <div class="inline" style="margin-top:8px"><button class="btn" type="button" id="labhl">Start from its highlights</button><button class="btn primary" type="button" id="labnext">Save and next</button></div></div></div>
         ${note(`the dataset has ${M.profile.n} items; the mockup shows the first ${M.items.length}.`)}
-        ${cmd(`# each answer is kept as it is saved, in a label set of yours\nevh label-import --sheet <answers> --dataset-id ${dsid()} --set ${dsid()}_mine --by you`)}`}
+        ${cmd(`# each answer is kept as it is saved, in a label set of yours\nevh label import --sheet <answers> --dataset-id ${dsid()} --set ${dsid()}_mine --by you`)}`}
       <div class="actions">${n ? `<a class="btn primary" href="#reference">Promote ${n} label${n === 1 ? "" : "s"} to a reference set →</a>` : ""}${back("#prepare", "Back to prepare")}</div>
     </div>`;
   }
@@ -277,7 +277,7 @@
         <div class="field"><div class="name">A note</div><div><input type="text" id="rvnote" value="${esc(mk.note || "")}" placeholder="anything a number would miss"></div></div>
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="rvnext">Save and next</button></div></div></div>
       ${note(`the outputs are the arms' real summaries of the first ${M.items.length - 1} items; the failure modes are the CNN adapter's checks (narration, label, markdown, bullets, paragraphs, overlong, truncated).`)}
-      ${cmd(`# the same sheet, to fill elsewhere, and read back\nevh sheet-export --dataset-id ${dsid()} --runs ${A.config_id},${B.config_id} --csv sheet.csv --fill pick\nevh sheet-import --sheet sheet.csv --dataset-id ${dsid()} --by you --kind person --set <name>`)}
+      ${cmd(`# the same sheet, to fill elsewhere, and read back\nevh sheet export --dataset-id ${dsid()} --runs ${A.config_id},${B.config_id} --csv sheet.csv --fill pick\nevh sheet import --sheet sheet.csv --dataset-id ${dsid()} --by you --kind person --set <name>`)}
     </div>`;
   }
   function wireReview() {
@@ -310,13 +310,13 @@
           ${rows.map((r) => { const g = rankOf(r.arm), mv = g ? g - r.rank : 0; return `<tr><td class="num">${r.rank}</td><td class="mono">${esc(r.arm)}${r.arm.split("_")[0] === sv.authored_by.split("_")[0] ? ' <span class="tag new">author\'s family</span>' : ""}</td><td class="num">${r.coverage.toFixed(3)}</td>
             <td><span class="verdict ${r.verdict === "leader" ? "v-lead" : r.verdict === "not significant" ? "v-ns" : "v-worse"}">${esc(r.verdict)}</span>${r.p ? ` <small class="muted">p ${esc(r.p)}</small>` : ""}</td><td class="num">${g ?? "—"}</td><td class="num ${mv > 0 ? "v-lead" : mv < 0 ? "v-worse" : ""}">${mv > 0 ? `↑ ${mv}` : mv < 0 ? `↓ ${-mv}` : "—"}</td></tr>`; }).join("")}</tbody></table></div>
         <div class="note">On gold, bart_l leads and deepseek_m is not significantly different. On this silver set, ${esc(sv.rows[0].arm)} leads and deepseek_m is significantly worse (p ${esc(sv.rows[1].p)}). The two arms that rise most are the author's own family: read that before promoting it.</div>
-        ${note(`both orders are the harness's real scores on the same 200 items (evh goal-leaderboard ${M.goal.goal_id}); the first 12 of ${sv.rows.length} shown.`)}`)}
+        ${note(`both orders are the harness's real scores on the same 200 items (evh goal leaderboard ${M.goal.goal_id}); the first 12 of ${sv.rows.length} shown.`)}`)}
       ${part("c", null, "Promote it", true, s.newRef ? `<div class="note"><span class="tag">silver</span> promoted by ${esc(s.newRef.by)}: “${esc(s.newRef.why)}”. Re-scoring the arms is a job: <a href="#jobs">jobs →</a></div>`
         : `<div class="field"><div class="name">Who</div><div><input type="text" id="refby2" value="you"></div></div>
           <div class="field"><div class="name">Why</div><div><input type="text" id="refwhy2" placeholder="why these answers are the yardstick"></div></div>
           <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="promref">Promote and re-score</button><span class="muted" style="font-size:13px">re-scoring reads stored outputs: no calls, $0</span></div><div id="rescorejob"></div>`)}
       <div class="actions">${back("#prepare", "Back to prepare")}</div>
-      ${cmd(`evh score-preview --goal ${M.goal.goal_id}\nevh reference-promote --dataset-id ${dsid()} --labels <set> --tier silver --by you --reason "<why>"\nevh rescore --goal ${M.goal.goal_id} --why "<why>"`)}
+      ${cmd(`evh goal score-preview --goal ${M.goal.goal_id}\nevh reference promote --dataset-id ${dsid()} --labels <set> --tier silver --by you --reason "<why>"\nevh run rescore --goal ${M.goal.goal_id} --why "<why>"`)}
     </div>`;
   }
   function wireReference() {
@@ -348,7 +348,7 @@
         : `<div class="actions" style="margin-top:0"><button class="btn" type="button" id="jdry">Dry run: the cost first</button><button class="btn primary" type="button" id="jrun" ${s.jdry ? "" : "disabled"}>Judge ${M.arms.length} arms</button></div>
           <div id="jout">${s.jdry ? `<div class="note">Dry run: at most $${J.cost_cap_usd.toFixed(2)}, counting verdicts already stored.</div>` : ""}</div>`)}
       <div class="actions">${back("#eval", "Back to the eval")}</div>
-      ${cmd(`evh judge-score --dataset-id ${dsid()} --scorer ${J.id} --dry-run\nevh judge-score --dataset-id ${dsid()} --scorer ${J.id}`)}
+      ${cmd(`evh scorer judge --dataset-id ${dsid()} --scorer ${J.id} --dry-run\nevh scorer judge --dataset-id ${dsid()} --scorer ${J.id}`)}
     </div>`;
   }
   function wireJudge() {
@@ -379,7 +379,7 @@
       ${part("2", null, "Against people's labels", true, `<div class="tablewrap"><table class="cmp"><thead><tr><th>arm</th><th class="num">triage_cost</th><th>vs the leader</th><th class="num">per decision</th></tr></thead><tbody>
           ${p.rows.map((r) => `<tr><td class="mono">${esc(r.arm)}${r === base ? ' <span class="tag gold">production\'s model</span>' : ""}${r === lead ? ' <span class="tag new">recommended</span>' : ""}</td><td class="num">${r.triage_cost.toFixed(3)}</td><td>${esc(r.vs)}</td><td class="num">${esc(r.usd_per_item)}</td></tr>`).join("")}</tbody></table></div>
         <div class="note">${esc(p.decides)}. Production's own model costs ${base ? base.triage_cost.toFixed(3) : "—"} against ${lead.triage_cost.toFixed(3)} for the recommended prompt (${esc(baseVs)}); ${nItems} items are too few to show a tie, so the goal names no contenders.</div>
-        ${note("the arms and numbers are the triage goal's real comparison on its v2 dataset (evh goal-leaderboard triage_orrery).")}`)}
+        ${note("the arms and numbers are the triage goal's real comparison on its v2 dataset (evh goal leaderboard triage_orrery).")}`)}
       ${part("3", null, "Pick the rows for the next version", true, `<p style="margin:0">Rows where production was wrong, or saw something the dataset does not have yet. Each pick has a reason; picks wait until a new version is made.</p>
         <div class="choices row"><label class="choice"><input type="radio" name="pf" checked> wrong against the labels</label><label class="choice"><input type="radio" name="pf"> new since ${esc(p.dataset)}</label><label class="choice"><input type="radio" name="pf"> not labelled yet</label></div>
         <div class="tablewrap"><table><thead><tr><th></th><th>decision</th><th>production decided</th><th>people decided</th><th class="num">its cost</th><th>stage</th></tr></thead><tbody>
@@ -387,13 +387,13 @@
         ${pr.all ? "" : `<button class="linkbtn" type="button" id="wrongall">all ${M.wrong.length} wrong decisions</button>`}
         ${pr.picked ? `<div class="note">${pr.picked} rows picked (“${esc(pr.why)}”), waiting for the next version.</div>`
           : `<div class="inline"><input type="text" id="pickwhy" placeholder="why these rows, recorded with each pick" style="width:340px"><button class="btn primary" type="button" id="pickrows">Pick the checked rows</button></div>`}
-        ${note(`the ${M.wrong.length} decisions where production's model disagreed with the owner's labels, as evh sheet-show --wrong-against finds them.`)}`, pr.picked ? `${pr.picked} picked` : "")}
+        ${note(`the ${M.wrong.length} decisions where production's model disagreed with the owner's labels, as evh sheet show --wrong-against finds them.`)}`, pr.picked ? `${pr.picked} picked` : "")}
       <div class="steps" style="margin-top:18px">
         <div class="row"><span class="dot">·</span><div><h3>Labels from what happened later</h3><p>outcomes joined from another system, labels that mature, and a test of the labeller itself</p></div><a class="btn" href="#production-labels">Open</a></div>
         <div class="row"><span class="dot">·</span><div><h3>Replay the code that ran</h3><p>production's own code over its history, proved faithful, then a candidate compared period by period</p></div><a class="btn" href="#production-replay">Open</a></div></div>
       ${part("4", null, "The next dataset version", !!pr.picked, pr.extended ? `<div class="note">${esc(p.dataset)} + ${pr.picked} picks → the next version, recorded as made from it.</div>` : `<div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="extend">Make the next version</button></div>`)}
       <div class="actions">${back("#home", "Home")}</div>
-      ${cmd(`evh capture … (the deployment's importer)\nevh arm-from-capture --dataset-id ${p.dataset} --capture ${p.capture} --as production_<date>_v1\nevh label-from-capture --dataset-id ${p.dataset} --capture ${p.capture} --map rules.yaml --set outcomes\nevh sheet-show ${p.dataset} --runs <the production arm>,<a candidate> --wrong-against gold_${p.dataset}\nevh pick --dataset-id ${p.dataset} --item ${(pr.ids || [])[0] || "<id>"} --note "${pr.why || "<why>"}"\nevh dataset-extend --dataset ${p.dataset} --dataset-id <next> --picks`)}
+      ${cmd(`evh capture create … (the deployment's importer)\nevh arm from-capture --dataset-id ${p.dataset} --capture ${p.capture} --as production_<date>_v1\nevh label from-capture --dataset-id ${p.dataset} --capture ${p.capture} --map rules.yaml --set outcomes\nevh sheet show ${p.dataset} --runs <the production arm>,<a candidate> --wrong-against gold_${p.dataset}\nevh dataset pick --dataset-id ${p.dataset} --item ${(pr.ids || [])[0] || "<id>"} --note "${pr.why || "<why>"}"\nevh dataset extend --dataset ${p.dataset} --dataset-id <next> --picks`)}
     </div>`;
   }
   function wireProductionLive() {
@@ -412,14 +412,14 @@
   // ── W8: settings, terse ──────────────────────────────────────────────────
   function screenSettings() {
     const rows = [
-      ["Where the project keeps its data", "files (data/ in git) or one SQLite database; moving keeps everything", "evh data-migrate --to sqlite --dry-run"],
+      ["Where the project keeps its data", "files (data/ in git) or one SQLite database; moving keeps everything", "evh data move --to sqlite --dry-run"],
       ["Bring the data to this release's formats", "after upgrading the harness: runs, datasets, records and fingerprints, once; a second run changes nothing", "evh migrate --dry-run"],
-      ["Public repos a held-out side must not leak into", "config.yaml's exposure: the repos and the item fields that hold an item's own ids", "evh exposure-check --dataset-id <held-out side>"],
-      ["Check the project", "the integrity checks over every dataset, run and reference; a job, not a Save button", "evh validate"],
-      ["Committed runs and their floors", "which run folders the checks hold to their numbers", "evh data-put validate.json …"],
-      ["The goal policy", "what every goal must have before a round closes", "evh data-put goals/policy.yaml …"],
-      ["Budgets", "a round's spending cap, checked before a run starts", "evh round-open … --budget-usd 5"],
-      ["Publish a dataset", "to a new Hugging Face repo, read back to check it", "evh dataset-publish --dataset-id <id> --to huggingface --query '{\"repo\": \"owner/name\"}'"],
+      ["Public repos a held-out side must not leak into", "config.yaml's exposure: the repos and the item fields that hold an item's own ids", "evh heldout check --dataset-id <held-out side>"],
+      ["Check the project", "the integrity checks over every dataset, run and reference; a job, not a Save button", "evh check"],
+      ["Committed runs and their floors", "which run folders the checks hold to their numbers", "evh data set validate.json …"],
+      ["The goal policy", "what every goal must have before a round closes", "evh data set goals/policy.yaml …"],
+      ["Budgets", "a round's spending cap, checked before a run starts", "evh round open … --budget-usd 5"],
+      ["Publish a dataset", "to a new Hugging Face repo, read back to check it", "evh dataset publish --dataset-id <id> --to huggingface --query '{\"repo\": \"owner/name\"}'"],
     ];
     return `<div class="screen wide">${head("Settings", "Govern and maintain", "Rare, so terse: each is one form or one command.", null)}
       <div class="tablewrap"><table><thead><tr><th>what</th><th>why</th><th>the command</th></tr></thead><tbody>${rows.map(([a, b, c]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td class="mono" style="font-size:12px">${esc(c)}</td></tr>`).join("")}</tbody></table></div>

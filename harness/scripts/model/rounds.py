@@ -2,7 +2,7 @@
 
 A round (data/rounds/<goal>/<r>.yaml) keeps its arms: each a system read under one label (the arm's id is
 `<label prefix>/<dataset>/<system>`, model/runs.arm_of), the runs it is read through, how and when it entered, and its
-retirement. `evidence(goal, round)` is what every view of a round reads: `evh round-list`, the goal page, the inspector's
+retirement. `evidence(goal, round)` is what every view of a round reads: `evh round list`, the goal page, the inspector's
 `--round`, pair-test's and family-test's `--round` and the API (owner, 2026-11-13). Its leader is read as a goal
 decides: among the gold-scored arms where there are any, never a judged arm, never the arm that wrote the reference it
 is scored against."""
@@ -143,7 +143,7 @@ def add_run(
     back in play: a run made after the retirement brings the system back. Not a repeat that `joined` its original's
     arm: a repeat of a retired arm's run is refused (`retired_arm`), never a way to revive it. None, and nothing
     changed, when the round reads the system under a re-score and the run is not one yet: it is read in the round once
-    the round's runs are re-scored (`evh rescore --goal G --round R`)."""
+    the round's runs are re-scored (`evh run rescore --goal G --round R`)."""
     same = [a for a in arms(rnd) if a["system"] == system and str(a.get("label") or "") == label]
     rescored = [
         a for a in in_play(rnd) if a["system"] == system and str(a.get("label") or "").startswith("rescored ")
@@ -390,7 +390,7 @@ def _promote_hold(
         shown = ", ".join(tied[:5]) + (f" and {len(tied) - 5} more" if len(tied) > 5 else "")
         return (
             f"not separated from {shown} (not significantly different after Holm): the goal's tie-break picks among "
-            "them, and `evh goal-leaderboard` names the arm it recommends"
+            "them, and `evh goal leaderboard` names the arm it recommends"
         )
     return ""
 
@@ -569,7 +569,7 @@ def _evidence(
     if not leader:
         out["notes"].append(
             _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
-            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
+            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run create --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
         )
         return out
     level: list[str] = []  # the arms the leader is not separated from, after Holm
@@ -617,7 +617,7 @@ def _evidence(
                 out["suggest"].append(
                     (
                         f"retire {cid}",
-                        f'evh round-retire --goal {goal} --round {rnd["round_id"]} --arm {cid} --reason "{reason}"',
+                        f'evh round retire --goal {goal} --round {rnd["round_id"]} --arm {cid} --reason "{reason}"',
                     )
                 )
         near = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
@@ -625,7 +625,7 @@ def _evidence(
             out["suggest"].append(
                 (
                     f"{len(near)} arm(s) not significantly different from the {first} ({', '.join(near)}): more items may tell them apart",
-                    f"evh rank-stability {ds}",
+                    f"evh stats rank-stability {ds}",
                 )
             )
         # Whether the leader is separated from the rest decides a promotion, whatever the rows are read against.
@@ -700,7 +700,7 @@ def _evidence(
                 if promote and guarded
                 else ""
             ),
-            f'evh round-close --goal {goal} --round {rnd["round_id"]} --conclusion "..."'
+            f'evh round close --goal {goal} --round {rnd["round_id"]} --conclusion "..."'
             + (f" --promote {lead_run}" if promote else ""),
         )
     )

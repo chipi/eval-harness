@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""What `evh arm-smoke` and `evh run` tell about money, time and replies (0.7.1 newcomer findings).
+"""What `evh arm smoke` and `evh run create` tell about money, time and replies (0.7.1 newcomer findings).
 
     python tests/test_arm_smoke_report.py
 
 In a throwaway project ($0, offline, stand-in adapters): arm-smoke says what it spent and on what basis (the
 provider's bill or the system's price table), in its text and its --json values, counting the determinism
 re-call; it prints each reply (an excerpt, all with --replies); a call's time is the call's real time for an
-adapter that does not time itself; `evh run` says whether "spent" is the bill or the price table, and prints a
+adapter that does not time itself; `evh run create` says whether "spent" is the bill or the price table, and prints a
 warm-up only when something was warmed; the dry run counts the system's prompt, or says it counts the item text only.
 """
 
@@ -90,13 +90,14 @@ try:
         "deployments": [{"id": "here", "where": "here"}],
     }
     put(proj, MREC)
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
     # arm-smoke: spend. 3 items + the determinism re-call of item 1 = 4 calls of $0.002.
     r = evh(
-        "arm-smoke",
+        "arm",
+        "smoke",
         "--system",
         system("priced", record="mrec", sleep=0.2, table=True, usd_per_mtok_in=0.5, usd_per_mtok_out=1.5),
         "--dataset",
@@ -110,7 +111,8 @@ try:
         out[-900:],
     )
     r = evh(
-        "arm-smoke",
+        "arm",
+        "smoke",
         "--system",
         system("billed", record="mrec", sleep=0.2, billed=True),
         "--dataset",
@@ -123,7 +125,8 @@ try:
         r.stdout[-900:],
     )
     r = evh(
-        "arm-smoke",
+        "arm",
+        "smoke",
         "--system",
         system("billed2", record="mrec", sleep=0.2, billed=True),
         "--dataset",
@@ -150,7 +153,7 @@ try:
         checks,
     )
     put(proj, {**MREC, "deployments": [{"id": "here", "where": "here"}, {"id": "there", "where": "there"}]})
-    r = evh("arm-smoke", "--system", system("twodeps", record="mrec"), "--dataset", "tickets_v1")
+    r = evh("arm", "smoke", "--system", system("twodeps", record="mrec"), "--dataset", "tickets_v1")
     check(
         "arm-smoke: with two deployments and a config naming none, the smoke is not recorded, and it says why",
         "not recorded: mrec has 2 deployment(s) and the system names none" in r.stdout
@@ -163,7 +166,7 @@ try:
         "systems/named_v1.yaml",
         "system_id: named_v1\nadapter: smoke_adapter.py\nmodel_record: mrec\ndeployment: there\nparams: {}\n",
     )
-    r = evh("arm-smoke", "--system", "named_v1", "--dataset", "tickets_v1")
+    r = evh("arm", "smoke", "--system", "named_v1", "--dataset", "tickets_v1")
     check(
         "arm-smoke: a config naming a deployment records the smoke on that deployment only",
         [c.get("system") for c in deployment(proj, "mrec", "there").get("checks") or []] == ["named_v1"]
@@ -173,7 +176,7 @@ try:
     )
 
     # arm-smoke: replies
-    r = evh("arm-smoke", "--system", system("rep", sleep=0.0), "--dataset", "tickets_v1", "--no-record")
+    r = evh("arm", "smoke", "--system", system("rep", sleep=0.0), "--dataset", "tickets_v1", "--no-record")
     check(
         "arm-smoke: prints each item's reply, an excerpt of 300 characters, and says how to see all",
         r.stdout.count("reply:") == 3
@@ -183,11 +186,11 @@ try:
         and "--replies" in r.stdout,
         r.stdout[-1200:],
     )
-    r = evh("arm-smoke", "--system", "rep_v1", "--dataset", "tickets_v1", "--no-record", "--replies")
+    r = evh("arm", "smoke", "--system", "rep_v1", "--dataset", "tickets_v1", "--no-record", "--replies")
     check("arm-smoke --replies: the whole reply", "A" * 350 + "END" in r.stdout, r.stdout[-1200:])
 
     # arm-smoke: the call's own time. The item took >= 0.4 s; the call line must not say 0.0
-    r = evh("arm-smoke", "--system", system("slow", sleep=0.4), "--dataset", "tickets_v1", "--no-record")
+    r = evh("arm", "smoke", "--system", system("slow", sleep=0.4), "--dataset", "tickets_v1", "--no-record")
     calls = re.findall(r"call\s+(\d+\.\d+) s", r.stdout)
     check(
         "arm-smoke: a call line shows the call's real time for an adapter that does not time itself",
@@ -195,9 +198,10 @@ try:
         r.stdout[-1200:],
     )
 
-    # evh run: spent says its basis; warm-up only when something was warmed
+    # evh run create: spent says its basis; warm-up only when something was warmed
     r = evh(
         "run",
+        "create",
         "--system",
         system("run_priced", sleep=0.0, table=True, usd_per_mtok_in=0.5, usd_per_mtok_out=1.5),
         "--dataset",
@@ -212,6 +216,7 @@ try:
     # table was never applied to it.
     r = evh(
         "run",
+        "create",
         "--system",
         system("run_own_priced", sleep=0.0, usd_per_mtok_in=0.5, usd_per_mtok_out=1.5),
         "--dataset",
@@ -224,7 +229,8 @@ try:
         r.stdout[-500:],
     )
     r = evh(
-        "arm-smoke",
+        "arm",
+        "smoke",
         "--system",
         system("smoke_own_priced", sleep=0.0, usd_per_mtok_in=0.5, usd_per_mtok_out=1.5),
         "--dataset",
@@ -239,14 +245,21 @@ try:
     )
     # G1 (fleet, 2026-11-18): a system with no prices whose adapter reports its own cost was labelled the
     # price table's
-    r = evh("run", "--system", system("run_own", sleep=0.0), "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", system("run_own", sleep=0.0), "--dataset", "tickets_v1")
     check(
         "run: 'spent' says the adapter's own figure when the system declares no prices and no bill came",
         "spent $0.012000 (the adapter's own figure, the provider sent no bill)" in r.stdout
         and "price table" not in r.stdout,
         r.stdout[-500:],
     )
-    r = evh("run", "--system", system("run_gateway", sleep=0.0, source="gateway"), "--dataset", "tickets_v1")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        system("run_gateway", sleep=0.0, source="gateway"),
+        "--dataset",
+        "tickets_v1",
+    )
     check(
         "run: 'spent' names the cost_source the adapter's rows carry",
         "spent $0.012000 (the adapter's own figure, cost_source gateway, the provider sent no bill)"
@@ -257,6 +270,7 @@ try:
     # was still called the price table's
     r = evh(
         "run",
+        "create",
         "--system",
         system("run_gw_priced", sleep=0.0, source="gateway", usd_per_mtok_in=0.5, usd_per_mtok_out=1.5),
         "--dataset",
@@ -269,7 +283,8 @@ try:
         r.stdout[-500:],
     )
     r = evh(
-        "arm-smoke",
+        "arm",
+        "smoke",
         "--system",
         system("smoke_gateway", sleep=0.0, source="gateway"),
         "--dataset",
@@ -281,7 +296,9 @@ try:
         "(the adapter's own figure, cost_source gateway, the provider sent no bill)" in r.stdout,
         r.stdout[-900:],
     )
-    r = evh("run", "--system", system("run_billed", sleep=0.0, billed=True), "--dataset", "tickets_v1")
+    r = evh(
+        "run", "create", "--system", system("run_billed", sleep=0.0, billed=True), "--dataset", "tickets_v1"
+    )
     check(
         "run: 'spent' says the provider's bill when the items carry one",
         "spent $0.012000 (the provider's bill)" in r.stdout,
@@ -292,7 +309,7 @@ try:
         "warmed up in" not in r.stdout and "warm-up: nothing to load" in r.stdout,
         r.stdout[-900:],
     )
-    r = evh("run", "--system", system("run_warm", sleep=0.0, warm=0.2), "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", system("run_warm", sleep=0.0, warm=0.2), "--dataset", "tickets_v1")
     check(
         "run: a warm-up that took time is printed with its time",
         (w := re.search(r"warmed up in (\d+)ms", r.stdout)) is not None and int(w.group(1)) >= 150,
@@ -300,9 +317,12 @@ try:
     )
 
     # the dry run: the prompt the config gives is counted, else the line says it counts the item text only
-    r0 = evh("run", "--system", system("dry_plain"), "--dataset", "tickets_v1", "--dry-run", "--json")
+    r0 = evh(
+        "run", "create", "--system", system("dry_plain"), "--dataset", "tickets_v1", "--dry-run", "--json"
+    )
     r1 = evh(
         "run",
+        "create",
         "--system",
         system("dry_prompt", prompt="P" * 398),
         "--dataset",
@@ -347,9 +367,9 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: two_adapter.py\nparams:\n  sleep: 0\n",
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "tickets_v1")
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1")
         check(f"setup: {name} ran", r.returncode == 0, r.stderr[-400:])
-    r = evh("comparison-show", "--runs", "two_a_v1,two_b_v1", "--json")
+    r = evh("comparison", "show", "--runs", "two_a_v1,two_b_v1", "--json")
     got = json.loads(r.stdout or "{}").get("result") or {}
     check(
         "comparison-show: with no metric named, the compared arms' own primary metric, not the project's most common",
@@ -362,7 +382,7 @@ try:
     # another metric in silence. Here the primary `late` is scored only against a reference.
     shutil.copytree(KIT / "gold", proj / "tutorial" / "gold")
     r = evh(
-        "label-import", "--sheet", "tutorial/gold", "--dataset-id", "tickets_v1", "--set", "g", "--by", "t"
+        "label", "import", "--sheet", "tutorial/gold", "--dataset-id", "tickets_v1", "--set", "g", "--by", "t"
     )
     check("setup: a label set to score against", r.returncode == 0, r.stderr[-400:])
     (proj / "late_adapter.py").write_text(
@@ -378,11 +398,11 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: late_adapter.py\nparams:\n  sleep: 0\n",
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "tickets_v1")
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1")
         check(f"setup: {name} ran", r.returncode == 0, r.stderr[-400:])
 
     def said() -> str:
-        c = evh("comparison-show", "--runs", "late_a_v1,late_b_v1", "--json")
+        c = evh("comparison", "show", "--runs", "late_a_v1,late_b_v1", "--json")
         return (
             " ".join((json.loads(c.stdout or "{}").get("result") or {}).get("warnings") or [])
             + c.stderr[-300:]
@@ -394,10 +414,10 @@ try:
         "primary metric, late, has no score per item" in note
         and "compared on words instead" in note
         and "not scored for late_a_v1, late_b_v1 in any reading" in note
-        and "no reference scores it (evh rescore" in note,
+        and "no reference scores it (evh run rescore" in note,
         note,
     )
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--labels", "g", "--match", "late_a", "--by", "t")
+    r = evh("run", "rescore", "--dataset-id", "tickets_v1", "--labels", "g", "--match", "late_a", "--by", "t")
     note = said()
     check(
         "comparison-show: and where another reading scores it (--label), and which arm has it nowhere",
@@ -406,7 +426,7 @@ try:
         and "not scored for late_b_v1 in any reading" in note,
         (r.stderr[-300:], note),
     )
-    c = evh("comparison-show", "--runs", "late_a_v1", "--label", "labels-tickets_v1-g", "--json")
+    c = evh("comparison", "show", "--runs", "late_a_v1", "--label", "labels-tickets_v1-g", "--json")
     got = json.loads(c.stdout or "{}").get("result") or {}
     check(
         "comparison-show: the label the note names reads the primary when passed back",

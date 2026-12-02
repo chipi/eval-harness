@@ -1,6 +1,6 @@
 """Import per-item scores produced OUTSIDE the harness, as a run the harness can test.
 
-    evh import-run --dataset-id my_v1 --system-id arm_a \\
+    evh run import --dataset-id my_v1 --system-id arm_a \\
         --scores scores.jsonl --primary-metric wer --asc \\
         --build-ref <commit of the system that produced the outputs> \\
         --source path/to/original/run --scorer-id my_scorer --scorer-file path/to/scorer.py
@@ -109,7 +109,7 @@ def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
 
 def _goal_named(goal: str | None) -> None:
     """The goal the import answers is one of the project's; with none named, the project's goal policy (data/goals/
-    policy.yaml) must not require one yet, as `evh run` is held to it."""
+    policy.yaml) must not require one yet, as `evh run create` is held to it."""
     if goal:
         if goal not in load_goals():
             die(
@@ -119,7 +119,7 @@ def _goal_named(goal: str | None) -> None:
     elif since := goal_required_from():
         die(
             f"goals are required from {since} (data/goals/policy.yaml): name the goal this run answers with --goal "
-            "(evh goal-list)",
+            "(evh goal list)",
             "bad-argument",
         )
 
@@ -138,7 +138,7 @@ def body(**inputs: Any) -> int:
     if not _store.is_file(ds_file):
         die(
             f"dataset {args.dataset_id} is not frozen: {ds_file} does not exist. "
-            f"Freeze the items first (evh dataset-create).",
+            f"Freeze the items first (evh dataset create).",
             "not-found",
         )
     dataset = read_json(ds_file)

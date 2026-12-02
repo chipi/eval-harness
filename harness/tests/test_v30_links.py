@@ -43,8 +43,8 @@ GONE = "never_imported_v1"
 
 
 def validate() -> tuple[int, str]:
-    """`evh validate` in the project: its exit code and output."""
-    r = _cli.run(proj, env, "validate")
+    """`evh check` in the project: its exit code and output."""
+    r = _cli.run(proj, env, "check")
     return r.returncode, r.stdout + r.stderr
 
 

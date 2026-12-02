@@ -54,7 +54,8 @@ try:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "stats-family",
+            "stats",
+            "family",
             "ds",
             "--a",
             "arm_a",

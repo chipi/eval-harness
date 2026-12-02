@@ -115,7 +115,7 @@ _ABSENT = object()
 def score_of(row: dict, metric: str) -> float | None:
     """The row's value for `metric`, None where the row holds none (the item was not scored for it: no field, or a boolean
     or text in it). A value that is not a number (a NaN, an infinity or a None, as a run recorded before RFC-041 F7 can
-    hold) is a failed item's score, 0 (`_number.counted`), as `evh run` records one now. The item id and the `_` fields
+    hold) is a failed item's score, 0 (`_number.counted`), as `evh run create` records one now. The item id and the `_` fields
     are no scores."""
     if metric == "item_id" or metric.startswith("_"):
         return None
@@ -493,13 +493,13 @@ def mixed_versions(system_ids: Iterable[str]) -> dict[str, list[str]]:
 
 
 #: What to do about runs averaged into one row that nothing tells apart: said with the commands that do it (the 0.8.0
-#: newcomer run was told to edit run.json by hand). A second plain run of a system is refused (evh run); these are
+#: newcomer run was told to edit run.json by hand). A second plain run of a system is refused (evh run create); these are
 #: runs made before that, or copied in.
 AMBIGUOUS_HOW = (
     "           They are averaged together below, and validate fails V8 once they are committed. Keep one measurement:\n"
-    "           delete the others (evh data-rm --path runs/<run_id>), or allow the pair in validate.json's duplicate_ok\n"
+    "           delete the others (evh data delete --path runs/<run_id>), or allow the pair in validate.json's duplicate_ok\n"
     "           when they are one on purpose. To measure an arm again, repeat its run as it was run:\n"
-    "           evh run ... --purpose repeat --of <run_id> joins the arm when nothing it measures differs; a repeat that\n"
+    "           evh run create ... --purpose repeat --of <run_id> joins the arm when nothing it measures differs; a repeat that\n"
     "           differs in its data, deployment, settings or adapter is read under `repeats`, as another measurement."
 )
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What evh run reports about a pass, with a project's own adapter.
+"""What evh run create reports about a pass, with a project's own adapter.
 
     python tests/test_run_reports.py
 
@@ -89,11 +89,11 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
-    r = evh("run", *system("plain"))
+    r = evh("run", "create", *system("plain"))
     run = run_dir("plain_v1")
     rows = _runview.rows_of(proj, run.name) if run else []
     rows_plain = rows
@@ -103,14 +103,14 @@ try:
         (r.stderr[-300:], rows[:1]),
     )
 
-    r = evh("run", *system("capped", max_tokens=12))
+    r = evh("run", "create", *system("capped", max_tokens=12))
     check(
         "outputs that stop at max_tokens are named in a warning",
         r.returncode == 0 and "stopped at max_tokens=12" in r.stdout,
         r.stdout[-400:],
     )
 
-    r = evh("run", *system("spent", max_tokens=12, spend_all=True))
+    r = evh("run", "create", *system("spent", max_tokens=12, spend_all=True))
     flat = " ".join(r.stdout.split())
     check(
         "an EMPTY reply at max_tokens says the budget was spent before any answer, and names the fix",
@@ -134,7 +134,7 @@ try:
     )
 
     flag = proj / "provider-back"
-    r = evh("run", *system("flaky", fail_on="export", flag=str(flag)))
+    r = evh("run", "create", *system("flaky", fail_on="export", flag=str(flag)))
     stopped = run_dir("flaky_v1")
     out = r.stdout + r.stderr
     check(
@@ -162,7 +162,14 @@ try:
     )
     flag.write_text("1", encoding="utf-8")
     r = evh(
-        "run", "--system", "flaky_v1", "--dataset", "tickets_v1", "--resume", stopped.name if stopped else ""
+        "run",
+        "create",
+        "--system",
+        "flaky_v1",
+        "--dataset",
+        "tickets_v1",
+        "--resume",
+        stopped.name if stopped else "",
     )
     check("resuming it finishes the run", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
@@ -170,13 +177,13 @@ try:
     # empty outputs.jsonl in the files store, and `--resume` refuses it the same way in both (a resume is a run of its
     # own, so there is nothing to carry).
     nothing = proj / "never-back"
-    evh("run", *system("nothing", fail_on="Login", flag=str(nothing)))
+    evh("run", "create", *system("nothing", fail_on="Login", flag=str(nothing)))
     zero = run_dir("nothing_v1")
     with _runstore._InProject(proj):
         _outputs.finish(zero, {}, [])
         zero_own = _outputs.own(zero)
     runs_before = _runstore.listdir(proj, "runs")
-    r = evh("run", "--system", "nothing_v1", "--dataset", "tickets_v1", "--resume", zero.name)
+    r = evh("run", "create", "--system", "nothing_v1", "--dataset", "tickets_v1", "--resume", zero.name)
     out = r.stdout + r.stderr
     check(
         "a run that wrote no output holds none: no empty outputs.jsonl, and --resume refuses it (not-found), "
@@ -190,7 +197,7 @@ try:
     )
 
     back = proj / "server-back"
-    r = evh("run", *system("refused", refuse_on="export", flag=str(back)))
+    r = evh("run", "create", *system("refused", refuse_on="export", flag=str(back)))
     gone = run_dir("refused_v1")
     out = r.stdout + r.stderr
     with _runstore._InProject(proj):
@@ -208,7 +215,16 @@ try:
         out[-600:],
     )
     back.write_text("1", encoding="utf-8")
-    r = evh("run", "--system", "refused_v1", "--dataset", "tickets_v1", "--resume", gone.name if gone else "")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "refused_v1",
+        "--dataset",
+        "tickets_v1",
+        "--resume",
+        gone.name if gone else "",
+    )
     # A resume is a run of its own (config id and the time it started), unless both start in the same second:
     # read the newest run of the arm, never assume it is the stopped one's directory.
     resumed = run_dir("refused_v1")
@@ -223,7 +239,7 @@ try:
         and len(answers) == len(rows_plain),
         ((r.stdout + r.stderr)[-300:], len(rows), len(rows_plain)),
     )
-    r = evh("run", *system("broken", model_error=True))
+    r = evh("run", "create", *system("broken", model_error=True))
     run = run_dir("broken_v1")
     check(
         "a model's own failed calls (not an unreachable server) are a measurement: the run completes",

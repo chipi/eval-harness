@@ -18,7 +18,7 @@ four projects unchanged, is read the same way. Of each copy it asks:
   - every read command (the CLI, the catalog build, `validate`): no traceback, and exit 0 or a refusal that names its kind;
   - every reader of R3 (the CLI, the API, the MCP reads, the export, the inspector): no traceback, and they agree;
   - the facts the files say (`_mutations.oracle`): each arm's cost state, the UTC day of its latest run, each run's `dirty`;
-  - `evh validate` names the mutation (a FAIL or a note that mentions it) where the data is wrong, and says nothing new where
+  - `evh check` names the mutation (a FAIL or a note that mentions it) where the data is wrong, and says nothing new where
     it is legal data (a run that names no goal): the same failing checks as the control, no traceback;
   - what the mutation is about, by hand (`HAND`): three plain runs are one arm of
     three runs, two goals promote two baselines, a public environment shows no text of a hidden dataset.
@@ -71,11 +71,11 @@ class Mutation:
     what: str
     data: str | None = None
     env: dict[str, str] = field(default_factory=dict)
-    #: a regex `evh validate`'s output must match: the check or note that names the mutation, for every project or for the
+    #: a regex `evh check`'s output must match: the check or note that names the mutation, for every project or for the
     #: projects it lists. Where it is None the data is legal, and validate must fail the same checks as on the control and
     #: print no traceback.
     names: str | dict[str, str] | None = None
-    #: what `evh validate` says of it (RUNBOOK exit codes): exit 6 and a `FAIL <check>` line, or exit 0 and no new FAIL
+    #: what `evh check` says of it (RUNBOOK exit codes): exit 6 and a `FAIL <check>` line, or exit 0 and no new FAIL
     #: line (the `names` match is a `note:`; the bakeoff control fails V5 on its own), for every project or for the projects
     #: it lists. None: either exit is taken (no document says which).
     verdict: tuple[int, str] | dict[str, tuple[int, str]] | None = None
@@ -247,7 +247,7 @@ def inventory(c: Copy, o: Outcome) -> dict[str, Any]:
     arms = sorted({k[1][0] for k in cli if k[0] == "n_runs"})
     metrics = sorted({k[1][1] for k in cli if k[0] == "direction"})
     goals: list[str] = []
-    r = evh(c, "goal-list", "--json")
+    r = evh(c, "goal", "list", "--json")
     if r.returncode == 0:
         goals = [g["goal"] for g in (json.loads(r.stdout).get("result") or {}).get("goals") or []]
     return {
@@ -263,9 +263,9 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
     """Every read command, with the arguments this copy gives it: the global ones, then one per dataset, metric, goal,
     system and arm (the first few of each, so the project of 64 arms does not take a minute a mutation)."""
     cmds: list[list[str]] = [
-        ["run-list"], ["arm-list"], ["arm-list", "--systems", "1"], ["metric-list"], ["goal-list"], ["view-overview"],
-        ["baselines"], ["run-cost"], ["dataset-list"], ["system-list"], ["model-list"], ["view-activity"],
-        ["reference-list"], ["picks"], ["looks"], ["prompt-list"], ["scorer-list"], ["check-env"], ["migrate", "--check"],
+        ["run", "list"], ["arm", "list"], ["arm", "list", "--systems", "1"], ["metric", "list"], ["goal", "list"], ["view", "overview"],
+        ["baseline", "list"], ["run", "cost"], ["dataset", "list"], ["system", "list"], ["model", "list"], ["view", "activity"],
+        ["reference", "list"], ["dataset", "picks"], ["heldout", "looks"], ["prompt", "list"], ["scorer", "list"], ["check", "--env"], ["migrate", "--check"],
     ]  # fmt: skip
     datasets = inv["datasets"]
     if datasets:
@@ -274,39 +274,39 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
     runs = oracle["runs"]
     for ds in datasets:
         cmds += [
-            ["leaderboard", ds], ["dataset-show", ds], ["dataset-items", ds], ["arm-list", "--dataset", ds],
-            ["run-cost", "--dataset-id", ds], ["dataset-card", ds], ["label-list", ds],
+            ["dataset", "leaderboard", ds], ["dataset", "show", ds], ["dataset", "items", ds], ["arm", "list", "--dataset", ds],
+            ["run", "cost", "--dataset-id", ds], ["dataset", "card", ds], ["label", "list", ds],
         ]  # fmt: skip
         if first_items.get(ds):
-            cmds.append(["dataset-items", ds, "--item", first_items[ds]])
+            cmds.append(["dataset", "items", ds, "--item", first_items[ds]])
         systems = sorted({r["system"] for r in runs.values() if r["dataset"] == ds})
         if len(systems) > 1:
-            cmds.append(["stats-pair", ds, "--a", systems[0], "--b", systems[1], "--json"])
+            cmds.append(["stats", "pair", ds, "--a", systems[0], "--b", systems[1], "--json"])
         ids = sorted(i for i, r in runs.items() if r["dataset"] == ds)
         if len(ids) > 1:
-            cmds.append(["run-compare", "--baseline", ids[0], "--candidate", ids[-1]])
+            cmds.append(["run", "compare", "--baseline", ids[0], "--candidate", ids[-1]])
         on = [a for a in inv["arms"] if f"/{ds}/" in a][:2]
         for a in on:
             label, _d, system = FD.split_arm(a, set(datasets))
-            cmds.append(["arm-show", label or "runs", ds, system])
+            cmds.append(["arm", "show", label or "runs", ds, system])
             if first_items.get(ds):
-                cmds.append(["comparison-items", "--runs", a, "--item", first_items[ds]])
+                cmds.append(["comparison", "items", "--runs", a, "--item", first_items[ds]])
         if on:
-            cmds.append(["sheet-show", ds, "--runs", on[0]])
+            cmds.append(["sheet", "show", ds, "--runs", on[0]])
             cmds.append(
-                ["comparison-show", "--runs", ",".join(on)]
+                ["comparison", "show", "--runs", ",".join(on)]
                 + (["--metric", inv["metrics"][0]] if inv["metrics"] else [])
             )
-    cmds += [["metric-show", m] for m in inv["metrics"][:8]]
+    cmds += [["metric", "show", m] for m in inv["metrics"][:8]]
     for g in inv["goals"]:
         cmds += [
-            ["goal-show", g],
-            ["goal-status", g],
-            ["goal-leaderboard", g],
-            ["history", "goal", g],
-            ["round-list", g],
+            ["goal", "show", g],
+            ["goal", "status", g],
+            ["goal", "leaderboard", g],
+            ["goal", "history", g],
+            ["round", "list", g],
         ]
-    cmds += [["system-show", s] for s in inv["systems"][:6]]
+    cmds += [["system", "show", s] for s in inv["systems"][:6]]
     return [(" ".join(c), c) for c in cmds]
 
 
@@ -385,9 +385,9 @@ def public_pass(c: Copy, o: Outcome) -> dict[str, Any]:
             arms = [k[1][0] for k in cli if k[0] == "n_runs" and f"/{ds}/" in k[1][0]]
             outputs: list[str] = []
             for args in (
-                ["dataset-items", ds, "--item", item],
-                ["comparison-items", "--runs", ",".join(arms[:1]), "--item", item],
-                ["sheet-show", ds, "--runs", ",".join(arms[:1])],
+                ["dataset", "items", ds, "--item", item],
+                ["comparison", "items", "--runs", ",".join(arms[:1]), "--item", item],
+                ["sheet", "show", ds, "--runs", ",".join(arms[:1])],
             ):
                 if "--runs" in args and not arms:
                     continue
@@ -401,7 +401,7 @@ def public_pass(c: Copy, o: Outcome) -> dict[str, Any]:
             )
             outputs.append(json.dumps(body, ensure_ascii=False))
             leaks[ds] = [s for s in items.values() if any(s in text for text in outputs)]
-            local = evh(c, "dataset-items", ds, "--item", item, "--json", public=False)
+            local = evh(c, "dataset", "items", ds, "--item", item, "--json", public=False)
             leaks["seen"][ds] = sentinel in local.stdout
     finally:
         srv.terminate()
@@ -426,9 +426,9 @@ def process(mutation: Mutation, base: RA.Project) -> Outcome:
         RA.SPENT[c.name]["readers"] = time.time() - t_read
         inv = inventory(c, o)
         o.reads = run_reads(c, read_commands(inv, o.oracle))
-        r = evh(c, "validate")
+        r = evh(c, "check")
         o.validate, o.validate_exit = r.stdout + r.stderr, r.returncode
-        r = evh(c, "run-list", "--json")
+        r = evh(c, "run", "list", "--json")
         o.runs_json = (json.loads(r.stdout).get("result") or {}).get("runs", []) if r.returncode == 0 else []
         if "EVH_PUBLIC" in mutation.env:
             o.extra["leaks"] = public_pass(c, o)
@@ -622,7 +622,7 @@ HAND: dict[str, Callable[[Outcome], list[tuple[str, bool, Any]]]] = {
 
 # ── the checks ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def fail_labels(text: str) -> list[str]:
-    """The checks `evh validate` failed, by their V-number."""
+    """The checks `evh check` failed, by their V-number."""
     return sorted(re.findall(r"^  FAIL (V\d+)", text, re.M))
 
 

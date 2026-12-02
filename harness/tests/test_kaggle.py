@@ -93,7 +93,7 @@ def ds(i):
 
 try:
     q = {"ref": "ada/notes", "text": "Note", "id": "Id"}
-    r = evh("dataset-create", "--dataset-id", "k_v1", "--source", "kaggle", "--query", json.dumps(q))
+    r = evh("dataset", "create", "--dataset-id", "k_v1", "--source", "kaggle", "--query", json.dumps(q))
     d = ds("k_v1") if r.returncode == 0 else {}
     check(
         "the current version read and recorded; the one readable table chosen; the licence name mapped",
@@ -106,7 +106,8 @@ try:
     )
     STATE["licence"] = "Other (specified in description)"
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "k_v2",
         "--source",
@@ -122,7 +123,7 @@ try:
         (r.stdout + r.stderr)[-400:],
     )  # fmt: skip
     STATE["two"] = True
-    r = evh("dataset-create", "--dataset-id", "k_v3", "--source", "kaggle", "--query", json.dumps(q))
+    r = evh("dataset", "create", "--dataset-id", "k_v3", "--source", "kaggle", "--query", json.dumps(q))
     check(
         'two tables in the zip need "file", naming them',
         r.returncode == 1 and 'with "file"' in r.stderr and "More.csv" in r.stderr,

@@ -98,9 +98,7 @@ def say_list(r: dict[str, Any]) -> str:
     """system-list's answer as text: one system a line."""
     rows = r["systems"]
     if not rows:
-        return (
-            "no systems yet: evh system-new <id> --set params.provider=<provider> --set params.model=<model>"
-        )
+        return "no systems yet: evh system create <id> --set params.provider=<provider> --set params.model=<model>"
     w = max(len(str(s["system"])) for s in rows)
     return "\n".join(
         f"{s['system']:<{w}}  {s.get('model') or '':<28} {s.get('deployment') or '':<10} {s['file']}"
@@ -134,7 +132,7 @@ def say_lineage(r: dict[str, Any]) -> str:
     from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
 
     if not r["rows"]:
-        return 'no system has a parent yet: evh system-set <id> --set parent.system=<id> --set parent.change="<one sentence>"'
+        return 'no system has a parent yet: evh system set <id> --set parent.system=<id> --set parent.change="<one sentence>"'
     out = [f"lineage on {r['dataset']}, {r['measure']}"]
     if r.get("selection_only"):
         out.insert(0, SELECTION_NOTE)

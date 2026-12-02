@@ -1,10 +1,10 @@
-"""The MCP server's observability: this deployment's layer over `evh mcp --hooks`, on the box (prod) or on a
+"""The MCP server's observability: this deployment's layer over `evh mcp serve --hooks`, on the box (prod) or on a
 workstation (dev, `make mcp-dev`; hooks_env.py says which and how they differ).
 
     mcp_server.py --http ... --hooks /srv/evals/current/inspector/mcp_hooks.py
 
 The harness calls start, request (after every tool call) and error, and serves `routes`; what they
-do is this file's business, not the harness's (`evh mcp` on a laptop uses none of it):
+do is this file's business, not the harness's (`evh mcp serve` on a laptop uses none of it):
 
   - errors to GlitchTip, through the Sentry SDK, environment prod or dev (dev: tag worktree), release sha-<7>, the
     service a tag: in prod the MCP server's own project (MCP_SENTRY_DSN), in dev the one dev project (SENTRY_DSN);

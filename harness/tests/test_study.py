@@ -64,8 +64,8 @@ def evh(*args, extra=None):
 
 
 def study_of(goal, study):
-    """The study as `evh study-show` gives it (its trials, its outcome), {} when there is none."""
-    return result_of(evh("study-show", goal, study, "--json"))
+    """The study as `evh study show` gives it (its trials, its outcome), {} when there is none."""
+    return result_of(evh("study", "show", goal, study, "--json"))
 
 
 def result_of(r):
@@ -110,10 +110,10 @@ try:
     r = None
     for ds, side in (("tk_val", "val"), ("tk_test", "test")):
         for argv in (
-            ("dataset-create", "--dataset-id", ds, "--source-dir", f"src_{side}"),
-            ("dataset-materialize", "--dataset-id", ds),
-            ("label-import", "--sheet", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "t"),
-            ("reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason", "the first two sentences", "--by", "t"),
+            ("dataset", "create", "--dataset-id", ds, "--source-dir", f"src_{side}"),
+            ("dataset", "materialize", "--dataset-id", ds),
+            ("label", "import", "--sheet", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "t"),
+            ("reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason", "the first two sentences", "--by", "t"),
         ):  # fmt: skip
             r = evh(*argv)
             if r.returncode:
@@ -125,7 +125,7 @@ try:
         "datasets:\n  - {dataset_id: tk_val, role: validation}\n  - {dataset_id: tk_test, role: test}\n",
     )  # fmt: skip
     system("one_v1", 1)
-    rb = evh("run", "--system", "one_v1", "--dataset", "tk_val", "--goal", "g")
+    rb = evh("run", "create", "--system", "one_v1", "--dataset", "tk_val", "--goal", "g")
     check("setup: validation and test sets of 12, their gold, a goal, the one-sentence arm run",
           r is not None and r.returncode == 0 and rb.returncode == 0, ((r.stderr if r else "") + rb.stderr)[-400:])  # fmt: skip
 
@@ -134,15 +134,15 @@ try:
     nb = spec("norun", "dataset: tk_val\nbaseline: {system: unrun_v1}\nmeasure: overlap_f1\nsampler: grid\n"
               "accept: {point: {min_gain: 0}}\nstop: {trials: 5}\n"
               "space:\n  groups:\n    - {name: length, reason: how much to keep, params: {sentences: [2, 3]}}\n")  # fmt: skip
-    nd = evh("study-run", "--study", "g/s0", "--spec", nb, "--dry-run")
-    nr = evh("study-run", "--study", "g/s0", "--spec", nb)
+    nd = evh("study", "run", "--study", "g/s0", "--spec", nb, "--dry-run")
+    nr = evh("study", "run", "--study", "g/s0", "--spec", nb)
     check(
         "a study whose baseline has no run on its dataset is refused, its dry run too, saying to run it first; nothing "
         "written, nothing run (each trial was dropped as compared with nothing)",
         nd.returncode == 1
         and nr.returncode == 1
         and "unrun_v1 has no run on tk_val" in nd.stderr
-        and "evh run --system unrun_v1 --dataset tk_val" in nr.stderr
+        and "evh run create --system unrun_v1 --dataset tk_val" in nr.stderr
         and not _runstore.exists(proj, "studies/g/s0.yaml"),
         (nd.stderr[-300:], nr.stderr[-300:]),
     )
@@ -151,9 +151,9 @@ try:
     grid = spec("grid", "dataset: tk_val\nbaseline: {system: one_v1}\nmeasure: overlap_f1\nsampler: grid\n"
                 "accept: {point: {min_gain: 0}}\nstop: {trials: 5}\n"
                 "space:\n  groups:\n    - {name: length, reason: how much to keep, params: {sentences: [2, 3, 4]}}\n")  # fmt: skip
-    dry = evh("study-run", "--study", "g/s1", "--spec", grid, "--dry-run")
+    dry = evh("study", "run", "--study", "g/s1", "--spec", grid, "--dry-run")
     dry_wrote = _runstore.exists(proj, "studies/g/s1.yaml")
-    r = evh("study-run", "--study", "g/s1", "--spec", grid, "--json")
+    r = evh("study", "run", "--study", "g/s1", "--spec", grid, "--json")
     st = study_of("g", "s1")
     outs = {t["change"]["params"]["sentences"]: t["outcome"] for t in st.get("trials", [])}
     rounds = [
@@ -197,12 +197,13 @@ try:
     # ── an agent study ────────────────────────────────────────────────────────────────────────────────────────────
     agent = spec("agent", "dataset: tk_val\nbaseline: {system: one_v1}\nmeasure: overlap_f1\nsampler: agent\n"
                  "accept: {point: {min_gain: 0}}\nstop: {trials: 10}\ndirections: keep what a reader needs\n")  # fmt: skip
-    r = evh("study-run", "--study", "g/s2", "--spec", agent)
-    a1 = values(evh("study-ask", "--study", "g/s2", "--json")).get("ask_id")
-    t1 = evh("study-tell", "--study", "g/s2", "--ask", str(a1), "--proposal-json",
+    r = evh("study", "run", "--study", "g/s2", "--spec", agent)
+    a1 = values(evh("study", "ask", "--study", "g/s2", "--json")).get("ask_id")
+    t1 = evh("study", "tell", "--study", "g/s2", "--ask", str(a1), "--proposal-json",
              json.dumps({"params": {"sentences": 2}, "hypothesis": "two sentences cover the gold"}), "--json")  # fmt: skip
     again = evh(
-        "study-tell",
+        "study",
+        "tell",
         "--study",
         "g/s2",
         "--ask",
@@ -210,8 +211,8 @@ try:
         "--proposal-json",
         json.dumps({"params": {"sentences": 3}}),
     )
-    a2 = values(evh("study-ask", "--study", "g/s2", "--json")).get("ask_id")
-    t2 = evh("study-tell", "--study", "g/s2", "--ask", str(a2), "--proposal-json",
+    a2 = values(evh("study", "ask", "--study", "g/s2", "--json")).get("ask_id")
+    t2 = evh("study", "tell", "--study", "g/s2", "--ask", str(a2), "--proposal-json",
              json.dumps({"params": {"note": "a knob the system does not read"}, "hypothesis": "nothing"}), "--json")  # fmt: skip
     check(
         "the agent sampler: ask, tell (kept), the same ask again refused, a change the system does not read: no effect",
@@ -220,15 +221,29 @@ try:
         and (values(t2).get("trial") or {}).get("outcome") == "no effect",
         (r.stderr[-200:], t1.stderr[-300:], again.stderr[-200:], t2.stdout[-300:], t2.stderr[-300:]),
     )  # fmt: skip
-    v = evh("validate")
+    v = evh("check")
     check("V5 notes the no-effect trial as the study's finding, not a copied result",
           "V5 study" in v.stdout and "g/s2" in v.stdout and "no effect" in v.stdout and "FAIL V5" not in v.stdout, v.stdout[-600:])  # fmt: skip
     plain = evh(
-        "round-open", "--goal", "g", "--dataset", "tk_val", "--hypothesis", "a plain round beside the study"
+        "round",
+        "open",
+        "--goal",
+        "g",
+        "--dataset",
+        "tk_val",
+        "--hypothesis",
+        "a plain round beside the study",
     )
     st2 = study_of("g", "s2")
     by_hand = evh(
-        "round-close", "--goal", "g", "--round", str(st2.get("round")), "--conclusion", "closed by hand here"
+        "round",
+        "close",
+        "--goal",
+        "g",
+        "--round",
+        str(st2.get("round")),
+        "--conclusion",
+        "closed by hand here",
     )
     check(
         "a study's round holds no plain round back, and is not closed by hand",
@@ -239,7 +254,7 @@ try:
     _runstore.write_text(
         proj, "studies/g/s2.yaml", _runstore.read_text(proj, "studies/g/s2.yaml") + "# edited\n"
     )
-    stopped = evh("study-ask", "--study", "g/s2")
+    stopped = evh("study", "ask", "--study", "g/s2")
     st2 = study_of("g", "s2")
     check("a spec changed mid-study stops it, with the reason",
           stopped.returncode != 0 and st2.get("status") == "ended" and "changed" in str(st2.get("end")),
@@ -251,12 +266,12 @@ try:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    r = evh("study-run", "--study", "g/s5", "--spec", agent)
+    r = evh("study", "run", "--study", "g/s5", "--spec", agent)
     agent_env = {**env, "EVH_ACTOR": "agent:helper", "EVH_FOR": "person:test"}
 
     async def over_mcp():
         params = StdioServerParameters(
-            command=sys.executable, args=[str(HERE / "cli.py"), "mcp-serve"], cwd=str(proj), env=agent_env
+            command=sys.executable, args=[str(HERE / "cli.py"), "mcp", "serve"], cwd=str(proj), env=agent_env
         )
         async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as sess:
             await sess.initialize()
@@ -284,7 +299,7 @@ try:
     )  # fmt: skip
     cmd = spec("cmd", "dataset: tk_val\nbaseline: {system: one_v1}\nmeasure: overlap_f1\n"
                f"sampler: {{command: '{sys.executable} sampler.py'}}\naccept: {{point: {{min_gain: 0}}}}\nstop: {{trials: 4}}\n")  # fmt: skip
-    r = evh("study-run", "--study", "g/s3", "--spec", cmd)
+    r = evh("study", "run", "--study", "g/s3", "--spec", cmd)
     st3 = study_of("g", "s3")
     check(
         "a command sampler speaking ask/tell: its one proposal kept, then it stops the study",
@@ -296,7 +311,7 @@ try:
     up = proj / ".build" / "uploads" / ("0" * 64) / "cmd.yaml"
     up.parent.mkdir(parents=True, exist_ok=True)
     up.write_text(Path(cmd).read_text(encoding="utf-8"), encoding="utf-8")
-    r = evh("study-run", "--study", "g/s9", "--spec", str(up.relative_to(proj)), "--dry-run")
+    r = evh("study", "run", "--study", "g/s9", "--spec", str(up.relative_to(proj)), "--dry-run")
     check(
         "a spec sent with a call (an upload) that names a command sampler is refused, and nothing is written",
         r.returncode != 0 and "ERROR (not-allowed)" in r.stderr and "command sampler" in r.stderr
@@ -305,12 +320,13 @@ try:
     )  # fmt: skip
 
     # ── the confirmation ──────────────────────────────────────────────────────────────────────────────────────────
-    d = evh("study-confirm", "--study", "g/s1", "--test", "tk_test", "--rule", "superiority", "--dry-run")
+    d = evh("study", "confirm", "--study", "g/s1", "--test", "tk_test", "--rule", "superiority", "--dry-run")
     nobody = {k: v for k, v in env.items() if k != "EVH_ACTOR"}
     dn = _cli.run(
         proj,
         nobody,
-        "study-confirm",
+        "study",
+        "confirm",
         "--study",
         "g/s1",
         "--test",
@@ -327,22 +343,22 @@ try:
         (dn.returncode, dn.stderr[-300:]),
     )
     rn = _cli.run(
-        proj, nobody, "study-confirm", "--study", "g/s1", "--test", "tk_test", "--rule", "superiority"
+        proj, nobody, "study", "confirm", "--study", "g/s1", "--test", "tk_test", "--rule", "superiority"
     )
     check(
         "study-confirm without --dry-run is a decision: it needs who made it",
         rn.returncode != 0 and "study-confirm is a decision and needs who made it" in rn.stderr,
         (rn.returncode, rn.stderr[-300:]),
     )
-    c = evh("study-confirm", "--study", "g/s1", "--test", "tk_test", "--rule", "superiority", "--json")
+    c = evh("study", "confirm", "--study", "g/s1", "--test", "tk_test", "--rule", "superiority", "--json")
     conf = values(c).get("confirm") or {}
-    looks = (result_of(evh("looks", "--dataset", "tk_test", "--json")).get("sets") or [{}])[0]
+    looks = (result_of(evh("heldout", "looks", "--dataset", "tk_test", "--json")).get("sets") or [{}])[0]
     check(
         "study-confirm: the dry run runs nothing; then one look at 1.52% on the 12 test items, the trial better, "
         "promotion suggested",
         d.returncode == 0 and "look 1" in d.stdout and "12 test item(s)" in d.stdout
         and c.returncode == 0 and conf.get("outcome") == "better" and (conf.get("look") or {}).get("number") == 1
-        and looks.get("next") == 2 and "run-promote" in c.stderr,
+        and looks.get("next") == 2 and "run promote" in c.stderr,
         (d.stdout[-300:], c.stderr[-500:], conf, looks.get("next")),
     )  # fmt: skip
     said_delta = re.search(r"; (\S+) on validation, where it was chosen", c.stderr)
@@ -351,7 +367,7 @@ try:
         said_delta is not None and len(said_delta.group(1).lstrip("+-")) <= 7,
         c.stderr[-500:],
     )
-    lk = evh("looks", "--dataset", "tk_test")
+    lk = evh("heldout", "looks", "--dataset", "tk_test")
     rows = [ln for ln in lk.stdout.splitlines() if ln.startswith("  look ")]
     check(
         "looks: one look is one row, with the records it has (study-confirm writes two), not two rows numbered 1",
@@ -363,7 +379,9 @@ try:
     evs = [json.loads(x) for x in _runstore.read_text(proj, "studies/g/s5.events.jsonl").splitlines()]
     ask_ev = next(e for e in evs if e.get("event") == "ask")
     tr_ev = next(e for e in evs if e.get("event") == "trial")
-    st_seen = values(evh("study-ask", "--study", "g/s3", "--json"))  # an ended study: refused, nothing shown
+    st_seen = values(
+        evh("study", "ask", "--study", "g/s3", "--json")
+    )  # an ended study: refused, nothing shown
     shown_state = json.loads(asked.content[0].text)["result"]["values"]["state"]
     check(
         "the agent is shown the best's 5 weakest validation items (their text); the ask and its trial record them",
@@ -379,12 +397,12 @@ try:
     (lib / "a.txt").write_text("fixed\n", encoding="utf-8")
     _runstore.write_text(proj, "systems/root_v1.yaml", "system_id: root_v1\n"
                          "prompt_root: {name: lib, path: lib, vary: [sub/b.txt]}\nparams:\n  provider: echo\n  sentences: 1\n")  # fmt: skip
-    rr = evh("run", "--system", "root_v1", "--dataset", "tk_val", "--goal", "g")
+    rr = evh("run", "create", "--system", "root_v1", "--dataset", "tk_val", "--goal", "g")
     rspec = spec("rootspec", "dataset: tk_val\nbaseline: {system: root_v1}\nmeasure: overlap_f1\nsampler: agent\n"
                  "accept: {point: {min_gain: -1}}\nstop: {trials: 3}\n")  # fmt: skip
-    evh("study-run", "--study", "g/s6", "--spec", rspec)
-    a6 = values(evh("study-ask", "--study", "g/s6", "--json")).get("ask_id")
-    t6 = evh("study-tell", "--study", "g/s6", "--ask", str(a6), "--proposal-json",
+    evh("study", "run", "--study", "g/s6", "--spec", rspec)
+    a6 = values(evh("study", "ask", "--study", "g/s6", "--json")).get("ask_id")
+    t6 = evh("study", "tell", "--study", "g/s6", "--ask", str(a6), "--proposal-json",
              json.dumps({"prompts": {"lib/sub/b.txt": "system v2\n"}, "hypothesis": "a new system prompt"}), "--json")  # fmt: skip
     import yaml
 
@@ -412,14 +430,14 @@ try:
     )  # fmt: skip
     _runstore.write_text(proj, "systems/wrap_v1.yaml", "system_id: wrap_v1\nadapter: wrap.py\n"
                          "params:\n  provider: echo\n  sentences: 1\n")  # fmt: skip
-    evh("run", "--system", "wrap_v1", "--dataset", "tk_val", "--goal", "g")
+    evh("run", "create", "--system", "wrap_v1", "--dataset", "tk_val", "--goal", "g")
     wspec = spec("wrapspec", "dataset: tk_val\nbaseline: {system: wrap_v1}\nmeasure: overlap_f1\nsampler: agent\n"
                  "accept: {point: {min_gain: 0}}\nstop: {trials: 3}\n")  # fmt: skip
-    evh("study-run", "--study", "g/s7", "--spec", wspec)
+    evh("study", "run", "--study", "g/s7", "--spec", wspec)
     (proj / "wrap.py").write_text(
         (proj / "wrap.py").read_text(encoding="utf-8") + "LIMIT = 3\n", encoding="utf-8"
     )
-    sc = evh("study-ask", "--study", "g/s7")
+    sc = evh("study", "ask", "--study", "g/s7")
     st7 = study_of("g", "s7")
     check("the scoring code changed mid-study (the baseline's adapter): the study stops, saying so",
           sc.returncode != 0 and "scoring code changed" in str(st7.get("end")), (sc.stderr[-300:], st7.get("end")))  # fmt: skip
@@ -430,13 +448,13 @@ try:
 
     _runstore.write_text(proj, "systems/slow_v1.yaml", "system_id: slow_v1\nadapter: wrap.py\n"
                          "params:\n  provider: echo\n  sentences: 1\n  sleep: 0.4\n")  # fmt: skip
-    evh("run", "--system", "slow_v1", "--dataset", "tk_val", "--goal", "g")
+    evh("run", "create", "--system", "slow_v1", "--dataset", "tk_val", "--goal", "g")
     kspec = spec("killspec", "dataset: tk_val\nbaseline: {system: slow_v1}\nmeasure: overlap_f1\nsampler: grid\n"
                  "accept: {point: {min_gain: 0}}\nstop: {trials: 3}\n"
                  "space:\n  groups:\n    - {name: length, reason: how much, params: {sentences: [2, 3]}}\n")  # fmt: skip
     log = proj / "s8.log"
     with open(log, "w", encoding="utf-8") as fh:
-        pk = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "study-run", "--study", "g/s8", "--spec", kspec], cwd=proj, env=env,
+        pk = subprocess.Popen([sys.executable, str(HERE / "cli.py"), "study", "run", "--study", "g/s8", "--spec", kspec], cwd=proj, env=env,
                               stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)  # fmt: skip
     for _ in range(300):
         time.sleep(0.1)
@@ -446,7 +464,7 @@ try:
             break
     os.killpg(pk.pid, signal.SIGKILL)
     pk.wait(timeout=30)
-    res = evh("study-run", "--study", "g/s8", "--resume")
+    res = evh("study", "run", "--study", "g/s8", "--resume")
     st8 = study_of("g", "s8")
     outs8 = [(t.get("k"), t.get("outcome")) for t in st8.get("trials", [])]
     check(
@@ -456,16 +474,16 @@ try:
         (res.stdout[-400:], res.stderr[-300:], outs8),
     )  # fmt: skip
 
-    # ── the goal's page and evh goal-list show the studies ────────────────────────────────────────────────────────────
-    gv = evh("goal-leaderboard", "g")
-    cat = evh("catalog")
+    # ── the goal's page and evh goal list show the studies ────────────────────────────────────────────────────────────
+    gv = evh("goal", "leaderboard", "g")
+    cat = evh("catalog", "build")
     page = (
         (proj / ".build" / "catalog" / "g" / "g.html").read_text(encoding="utf-8")
         if cat.returncode == 0
         else ""
     )
     check(
-        "the goal's page: each study's trials (change, hypothesis, outcome, why), its confirmation; evh goal-list too",
+        "the goal's page: each study's trials (change, hypothesis, outcome, why), its confirmation; evh goal list too",
         "studies: research, then one confirmation" in page and "sentences = 2" in page and "confirmed on tk_test" in page
         and "study s1: ended" in gv.stdout and "confirmed on tk_test: better" in gv.stdout,
         (cat.stderr[-300:], gv.stdout[-600:]),
@@ -476,16 +494,16 @@ try:
         "commit\tval_bpb\tmemory_gb\tstatus\tdescription\n"
         "a1b2c3d\t0.997\t44.0\tkeep\tbaseline\nb2c3d4e\t0.993\t44.2\tkeep\tbigger lr\nc3d4e5f\t1.005\t44.0\tdiscard\tswiglu\n", encoding="utf-8"
     )  # fmt: skip
-    imp = evh("study-import", "--file", "results.tsv", "--goal", "g", "--study", "karpathy")
+    imp = evh("study", "import", "--file", "results.tsv", "--goal", "g", "--study", "karpathy")
     st4 = study_of("g", "karpathy")
-    ls = [x for g in result_of(evh("goal-list", "--json")).get("goals") or [] for x in g["studies"]]
+    ls = [x for g in result_of(evh("goal", "list", "--json")).get("goals") or [] for x in g["studies"]]
     check(
         "results.tsv: a closed study of 3 trials (2 kept, 1 dropped), listed with the others",
         imp.returncode == 0 and [t["outcome"] for t in st4.get("trials", [])] == ["kept", "kept", "dropped"]
         and st4.get("status") == "ended" and len(ls) == 8,
         (imp.stderr[-300:], len(ls)),
     )  # fmt: skip
-    imp2 = evh("study-import", "--file", "results.tsv", "--goal", "g", "--study", "g/karpathy2")
+    imp2 = evh("study", "import", "--file", "results.tsv", "--goal", "g", "--study", "g/karpathy2")
     check(
         "study-import takes the id to give as study-list prints it (<goal>/<id>) too",
         imp2.returncode == 0 and len(study_of("g", "karpathy2").get("trials", [])) == 3,

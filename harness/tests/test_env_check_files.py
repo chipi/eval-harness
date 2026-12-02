@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh env-check` says which file it read, and never prints a key.
+"""`evh check --env` says which file it read, and never prints a key.
 
 python tests/test_env_check_files.py
 """
@@ -22,7 +22,7 @@ SECRET = "sk-test-not-printed"
 env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and k != "EVAL_MAX_COST_USD"}
 env.update(EVH_ACTOR="person:test", EVAL_HOME=str(proj))
 r = subprocess.run(
-    [sys.executable, str(HARNESS / "scripts" / "cli.py"), "check-env"],
+    [sys.executable, str(HARNESS / "scripts" / "cli.py"), "check", "--env"],
     cwd=proj,
     env=env,
     capture_output=True,

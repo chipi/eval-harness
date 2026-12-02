@@ -22,7 +22,7 @@ Getting started ran three arms against the author's silver. Make that round 1 af
 carry those arms in with `--keep` (they are not run again) and say what the round asks.
 
 ```bash
-evh round-open --goal tickets_summary --dataset tickets_v1 \
+evh round open --goal tickets_summary --dataset tickets_v1 \
     --hypothesis "how many leading sentences make the best one-line summary" \
     --keep tickets_lead1_v1,tickets_lead2_v1,tickets_lead2_noisy_v1
 git add data/rounds && git commit -qm "tickets_summary r1: open"
@@ -30,7 +30,7 @@ git add data/rounds && git commit -qm "tickets_summary r1: open"
 ```text
 data/rounds/tickets_summary/r1.yaml: round r1 of tickets_summary, open
   Carried in as they are, their runs already count: tickets_lead1_v1, tickets_lead2_v1, tickets_lead2_noisy_v1 (they need not run again).
-  A NEW system joins it by running in it: evh run --system <id> --dataset tickets_v1 --goal tickets_summary --round r1; then: evh round-evidence tickets_summary r1
+  A NEW system joins it by running in it: evh run create --system <id> --dataset tickets_v1 --goal tickets_summary --round r1; then: evh round evidence tickets_summary r1
   Commit the round file before the runs: an uncommitted file makes them dirty.
 ```
 
@@ -39,7 +39,7 @@ round runs in it, naming it with `--round` (step 4).
 
 `round-open` also prints "On harness 0.8.0 (code 3076a3525f0e, …)": the harness version the round opened on and
 the first 12 characters of a hash of the harness code that can change a measurement. It is not your project's
-commit; it changes only when that code does. `evh round-evidence` names any run of the round made on other harness
+commit; it changes only when that code does. `evh round evidence` names any run of the round made on other harness
 code ([RUNBOOK §13](../../harness/docs/RUNBOOK.md#13-rounds-of-an-eval-optional)).
 
 A round belongs to a goal and one dataset, and is a file beside the goal,
@@ -48,9 +48,9 @@ A round belongs to a goal and one dataset, and is a file beside the goal,
 ## 2. Read the evidence
 
 ```bash
-evh round-list tickets_summary
-evh round-show tickets_summary r1
-evh round-evidence tickets_summary r1
+evh round list tickets_summary
+evh round show tickets_summary r1
+evh round evidence tickets_summary r1
 ```
 <!-- guide-check: varies lead2_noisy -->
 ```text
@@ -62,14 +62,14 @@ r1 on overlap_f1: 3 arm(s) in play, leader tickets_lead2_v1
   tickets_lead2_noisy_v1           not significant    delta -0.1011  p 0.0312
   NOTE: cost per item, the leader's and of the arms it is read against above: tickets_lead2_v1 $0.000000
   next: 2 arm(s) not significantly different from the leader (tickets_lead1_v1, tickets_lead2_noisy_v1): more items may tell them apart
-        evh rank-stability tickets_v1
+        evh stats rank-stability tickets_v1
   next: close the round with what it showed (tickets_lead2_v1 is already the baseline)
-        evh round-close --goal tickets_summary --round r1 --conclusion "..."
+        evh round close --goal tickets_summary --round r1 --conclusion "..."
 ```
 
-`evh round-evidence` reads the evidence the way the inspector does (every arm in play against the
+`evh round evidence` reads the evidence the way the inspector does (every arm in play against the
 round's leader, Holm-corrected) and suggests the next decision, each as the command that makes
-it; `evh round-list` lists the rounds and `evh round-show` gives one round as it is recorded. It decides nothing: you do, with the commands. Here every arm is behind `lead2` on every
+it; `evh round list` lists the rounds and `evh round show` gives one round as it is recorded. It decides nothing: you do, with the commands. Here every arm is behind `lead2` on every
 ticket and none is significantly different at six items, so the honest decisions are about wording, not
 winners.
 
@@ -79,9 +79,9 @@ winners.
 the round with what it showed:
 
 ```bash
-evh round-retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 \
+evh round retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 \
     --reason "one sentence is behind two on every ticket"
-evh round-close --goal tickets_summary --round r1 \
+evh round close --goal tickets_summary --round r1 \
     --conclusion "lead2 is ahead of lead1 and lead2_noisy on all six tickets, not significantly at n=6; lead2 stays the baseline"
 git add data/rounds && git commit -qm "tickets_summary r1: closed"
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
@@ -92,9 +92,9 @@ round r1 of tickets_summary closed
 ```
 
 `--promote <run_id>` on `round-close` would also promote that run to the goal's baseline, with
-the conclusion as its reason; `lead2` already is the baseline, so `evh round-evidence` suggests closing
+the conclusion as its reason; `lead2` already is the baseline, so `evh round evidence` suggests closing
 without it. If the goal limits an axis and the run breaks the limit, `round-evidence` says it is out
-and `round-close --promote` refuses it; `--override-guard` promotes it anyway and records that you did.
+and `evh round close --promote` refuses it; `--override-guard` promotes it anyway and records that you did.
 A `limit: baseline` is read against the round's baseline here.
 A closed round refuses new runs.
 
@@ -102,10 +102,10 @@ A closed round refuses new runs.
 
 Round 2 continues round 1 (`--from r1`): it carries `lead2` in unchanged, drops `lead2_noisy` for
 a new version of it, and records the change and what the round sets out to learn. `--budget-usd`
-is what the round may spend; `evh round-evidence` sets its spend against it.
+is what the round may spend; `evh round evidence` sets its spend against it.
 
 ```bash
-evh round-open --goal tickets_summary --dataset tickets_v1 --from r1 \
+evh round open --goal tickets_summary --dataset tickets_v1 --from r1 \
     --hypothesis "a noisy summariser that drops fewer words comes closer to lead2" \
     --change "tickets_lead2_noisy_v2: drops 5% of words instead of 20%" \
     --keep tickets_lead2_v1 \
@@ -115,7 +115,7 @@ evh round-open --goal tickets_summary --dataset tickets_v1 --from r1 \
 ```text
 data/rounds/tickets_summary/r2.yaml: round r2 of tickets_summary, open
   Carried in as they are, their runs already count: tickets_lead2_v1 (they need not run again).
-  A NEW system joins it by running in it: evh run --system <id> --dataset tickets_v1 --goal tickets_summary --round r2; then: evh round-evidence tickets_summary r2
+  A NEW system joins it by running in it: evh run create --system <id> --dataset tickets_v1 --goal tickets_summary --round r2; then: evh round evidence tickets_summary r2
 ```
 
 A new system joins a round by running in it, naming the round and its goal:
@@ -129,7 +129,7 @@ params:
   noise: 0.05
 EOF
 git add -A && git commit -qm "tickets_summary r2: open; lead2_noisy v2"
-evh run --system tickets_lead2_noisy_v2 --dataset tickets_v1 --goal tickets_summary --round r2 --repeat 3
+evh run create --system tickets_lead2_noisy_v2 --dataset tickets_v1 --goal tickets_summary --round r2 --repeat 3
 ```
 <!-- guide-check: varies spread -->
 ```text
@@ -143,9 +143,9 @@ Every run records the round it ran in.
 ## 5. Read round 2, then close it
 
 ```bash
-evh round-list tickets_summary
-evh round-show tickets_summary r2
-evh round-evidence tickets_summary r2
+evh round list tickets_summary
+evh round show tickets_summary r2
+evh round evidence tickets_summary r2
 ```
 <!-- guide-check: varies tickets_lead2_noisy_v2 retire signifi -->
 ```text
@@ -160,7 +160,7 @@ r2 on overlap_f1: 2 arm(s) in play, leader tickets_lead2_v1
   NOTE: spent $0.0000 of $0.01
   NOTE: cost per item, the leader's and of the arms it is read against above: tickets_lead2_v1 $0.000000
   next: retire tickets_lead2_noisy_v2
-        evh round-retire --goal tickets_summary --round r2 --arm tickets_lead2_noisy_v2 --reason "significantly worse than tickets_lead2_v1 on overlap_f1 after Holm (p 0.0312)"
+        evh round retire --goal tickets_summary --round r2 --arm tickets_lead2_noisy_v2 --reason "significantly worse than tickets_lead2_v1 on overlap_f1 after Holm (p 0.0312)"
   next: close the round with what it showed (tickets_lead2_v1 is already the baseline)
   ...
 ```
@@ -170,8 +170,8 @@ is not significant, and the first suggestion goes. The same comparison, as the i
 it, and the round's leaderboard:
 
 ```bash
-evh comparison-show --round r2
-evh leaderboard tickets_v1 --round r2
+evh comparison show --round r2
+evh dataset leaderboard tickets_v1 --round r2
 ```
 <!-- guide-check: varies tickets_lead2_noisy_v2 -->
 ```text
@@ -182,14 +182,14 @@ Same conditions: all ... recorded fields match (machine, libraries, harness, sco
   tickets_lead2_v1            3      0.9001       28.5000  0.000000         0.0        0.000000
 ```
 
-`comparison-show --round` reads the round on the goal's measure, against the round's leader; `--metric` and
-`--baseline` choose otherwise. One pair you named before reading the table is a `pair-test` within
+`evh comparison show --round` reads the round on the goal's measure, against the round's leader; `--metric` and
+`--baseline` choose otherwise. One pair you named before reading the table is a `stats-pair` within
 the round: A defaults to its leader and B to the baseline the round started from. Here they are the
 same arm, so name B. A leader the tool picked was chosen from the table, so the test corrects for the
 choice (Bonferroni over the other candidates); with two arms there is nothing to correct:
 
 ```bash
-evh pair-test tickets_v1 --round r2 --b tickets_lead2_noisy_v2
+evh stats pair tickets_v1 --round r2 --b tickets_lead2_noisy_v2
 ```
 <!-- guide-check: varies delta wins sign-flip verdict -->
 ```text
@@ -208,7 +208,7 @@ refused.
 Then close it, with what it showed:
 
 ```bash
-evh round-close --goal tickets_summary --round r2 \
+evh round close --goal tickets_summary --round r2 \
     --conclusion "dropping 5% of words instead of 20% still trails lead2 on every ticket; lead2 stays the baseline"
 git add data/rounds && git commit -qm "tickets_summary r2: closed"
 ```
@@ -220,18 +220,18 @@ A run naming a closed round is refused before it calls anything, so a round's ev
 grow after its conclusion:
 
 ```bash
-evh run --system tickets_lead2_noisy_v2 --dataset tickets_v1 --goal tickets_summary --round r2
+evh run create --system tickets_lead2_noisy_v2 --dataset tickets_v1 --goal tickets_summary --round r2
 ```
 ```text
-ERROR (not-allowed): --round r2: round r2 of tickets_summary is closed; open the next one (evh round-open --from r2)
+ERROR (not-allowed): --round r2: round r2 of tickets_summary is closed; open the next one (evh round open --from r2)
 ```
 
-`evh validate` (V14) checks the round files; `evh family-test --round r2` tests the round's leader
-against every other arm in play, as `pair-test --round` picks its pair. The catalog's goal page shows the rounds, newest
-first, with the open round's suggestions ([tutorial 5](5-catalog-and-inspector.md)); `evh goal-list
+`evh check` (V14) checks the round files; `evh stats family --round r2` tests the round's leader
+against every other arm in play, as `evh stats pair --round` picks its pair. The catalog's goal page shows the rounds, newest
+first, with the open round's suggestions ([tutorial 5](5-catalog-and-inspector.md)); `evh goal list
 --goal tickets_summary` lists them too, one line each, and marks the arms they retired.
 
-`evh chart progression --goal tickets_summary` draws the rounds side by side: each arm's mean with its interval, a
+`evh view chart progression --goal tickets_summary` draws the rounds side by side: each arm's mean with its interval, a
 carried arm repeating its point, the baseline each round started from as a dashed line, and a round closed with
 nothing promoted as a point like the others. A point carries a mark only where `round-evidence` gives one (the
 round's leader against its baseline); `--json` prints the table the drawing holds.
@@ -245,7 +245,7 @@ removes and changes.
 ```bash
 mkdir -p data/sources/tickets && cp tutorial/tickets/*.txt data/sources/tickets/
 printf 'The export to CSV button on the reports page does nothing. I tried Firefox and Chrome. We need the monthly report for an audit on Friday.\n' > data/sources/tickets/t07_reports.txt
-evh dataset-create --dataset-id tickets_v2 --source-dir data/sources/tickets --from tickets_v1
+evh dataset create --dataset-id tickets_v2 --source-dir data/sources/tickets --from tickets_v1
 ```
 ```text
 data/datasets/tickets_v2.json  (7 item(s))
@@ -253,8 +253,8 @@ data/datasets/tickets_v2.json  (7 item(s))
 ```
 
 ```bash
-evh dataset-list
-evh dataset-show tickets_v2
+evh dataset list
+evh dataset show tickets_v2
 ```
 ```text
   dataset     version  items  arms  systems  reference sets     made from   tags  here
@@ -267,15 +267,15 @@ tickets_v2  v1.1  7 items  (data/datasets/tickets_v2.json)
 
 The version number is computed from what changed, not from the id: a version that only adds items is its parent's
 MAJOR with MINOR + 1 (`v1.0` to `v1.1`, as here); one that removes or changes any item is the next MAJOR (`v1.0` to
-`v2.0`). Had `tickets_v2` also dropped a ticket, `evh dataset-show` would print `v2.0`
+`v2.0`). Had `tickets_v2` also dropped a ticket, `evh dataset show` would print `v2.0`
 ([RUNBOOK §2](../../harness/docs/RUNBOOK.md#2-freeze-a-selection): "The version number").
 
 Nothing measured on `tickets_v1` moves: its runs, references and baseline stay its own. An arm
 measured on `tickets_v2` is a run with `--dataset tickets_v2` (the same systems), and needs a reference for
 `tickets_v2`. Labels follow an item by its bytes, so v1's six tickets already carry the author's labels in
-`tickets_v2`: `evh reference-promote --dataset-id tickets_v2 --labels tickets_v1/author_v1 --tier silver
---reason "…" --by me` promotes them for it, and the new ticket waits for a label of its own (`evh label-sheet
---dataset-id tickets_v2 --items unlabelled`). `evh validate` (V2) fails a
+`tickets_v2`: `evh reference promote --dataset-id tickets_v2 --labels tickets_v1/author_v1 --tier silver
+--reason "…" --by me` promotes them for it, and the new ticket waits for a label of its own (`evh label sheet
+--dataset-id tickets_v2 --items unlabelled`). `evh check` (V2) fails a
 version whose parent dataset is gone, and the catalog links the versions both ways with what
 changed.
 
@@ -292,23 +292,23 @@ counted. The outputs are stored, so changing the rule costs no run. Preview firs
 directory and writes nothing:
 
 ```bash
-evh score-preview --goal tickets_summary
+evh goal score-preview --goal tickets_summary
 ```
 ```text
 score-preview: tickets_summary, ... re-scored in a temporary directory by ...; nothing written
   tickets_lead2_v1        0.900  0.900  +0.0000  in
   leader       tickets_lead2_v1
   recommended  tickets_lead2_v1
-Apply it: evh rescore --goal G --round rN --why "..." (re-score a round), or evh round-open --from rN --scoring "..." (adopt it from the next round).
+Apply it: evh run rescore --goal G --round rN --why "..." (re-score a round), or evh round open --from rN --scoring "..." (adopt it from the next round).
 ```
 
 With the scorer unchanged nothing moves: every arm reads `+0.0000`, and the leader and the recommendation are the
 same. After you change `score()` in your adapter, the preview shows each arm before and after, and whether the
 decision moves. Then apply the change one of two ways:
 
-- **Re-score a round**: `evh rescore --goal tickets_summary --round r2 --why "what was wrong"` re-scores the round's
+- **Re-score a round**: `evh run rescore --goal tickets_summary --round r2 --why "what was wrong"` re-scores the round's
   arms at $0 (a score under each run, read under `rescored <scorer>`), and the round records the scorer it is now judged by, and why.
-- **Adopt it from the next round**: `evh round-open --goal tickets_summary --dataset tickets_v1 --from r2 --scoring
+- **Adopt it from the next round**: `evh round open --goal tickets_summary --dataset tickets_v1 --from r2 --scoring
   "what was wrong"` opens round 3 judged by the new scorer, re-scoring every arm it carries in first.
 
 The goals, the rounds and the catalog read an arm from its latest re-score, so the evidence of a round is always

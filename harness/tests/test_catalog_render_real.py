@@ -9,7 +9,7 @@ and models' pages. Every page is rendered on its own from a fresh model, in a sh
 rendered before it), and must be the exported file byte for byte; every exported file's group is the one its path
 names. RFC-040 test 2, here where the p's are many: that holds with the p-value cache on and full (the export's), off
 (every p drawn), and on and empty (every p drawn and written); and a sample of pages fetched over HTTP from a real
-`evh catalog-serve` process, with the cache off and with it on, are the export's, but for the footer's time (another
+`evh catalog serve` process, with the cache off and with it on, are the export's, but for the footer's time (another
 process's clock). $0 and offline: it reads the committed runs.
 """
 
@@ -63,12 +63,7 @@ try:
         sorted({g.partition(":")[0] for g in wrote.values()}),
     )
 
-    fresh = cb.prepare(load_catalog_adapter(None), built=BUILT)
-    misowned = sorted((p, g, fresh.owner(p)) for p, g in wrote.items() if fresh.owner(p) != g)
-    check("every exported page's group is the one its path names", not misowned, misowned[:5])
-
-    order = sorted(exported)
-    random.Random(40).shuffle(order)
+    # Counted from the model's preparation on: it reads the records its arms' rows need, and the pages after it keep them.
     reads: Counter = Counter()
     read = _models._read
 
@@ -77,8 +72,14 @@ try:
         return read(f)
 
     _models._read = counted
-    t = time.monotonic()
     try:
+        fresh = cb.prepare(load_catalog_adapter(None), built=BUILT)
+        misowned = sorted((p, g, fresh.owner(p)) for p, g in wrote.items() if fresh.owner(p) != g)
+        check("every exported page's group is the one its path names", not misowned, misowned[:5])
+
+        order = sorted(exported)
+        random.Random(40).shuffle(order)
+        t = time.monotonic()
         differ = [p for p in order if fresh.page(p) != exported[p]]
     finally:
         _models._read = read

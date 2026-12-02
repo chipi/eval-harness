@@ -9,7 +9,7 @@ A source is a class `Source(options)` with
     names the expected answer's column (`"answer": COLUMN`; dataset-create writes those as a label set of source
     `dataset`, to promote to a reference);
   - optionally `publish(record, items_dir, query)`: put a dataset back where it came from (P).
-`evh dataset-create --source NAME --query JSON` reads one; `--source-dir` and `--manifest` stay its shortcuts for the
+`evh dataset create --source NAME --query JSON` reads one; `--source-dir` and `--manifest` stay its shortcuts for the
 two built-in sources, `folder` and `manifest`.
 
 Where a source comes from, by name, as the capture importers do:

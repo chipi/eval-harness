@@ -13,9 +13,9 @@ Three things are refused, because each produces a baseline nobody can act on:
     has no answer, and the number gets cargo-culted
   * a run on a selection-only dataset (RFC-042 A): its runs choose, they never decide
 
-    evh run-promote --run <run_id> --reason "beat prev by 4% on n=40"
-    evh run-promote --run <run_id> --reason "..." --goal G      # another of the dataset's goals
-    evh run-promote --run <run_id> --reason "..." --no-goal     # the dataset's own baselines
+    evh run promote --run <run_id> --reason "beat prev by 4% on n=40"
+    evh run promote --run <run_id> --reason "..." --goal G      # another of the dataset's goals
+    evh run promote --run <run_id> --reason "..." --no-goal     # the dataset's own baselines
 """
 
 from __future__ import annotations
@@ -260,7 +260,7 @@ def body(
         die(
             f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
             "setting and is never a baseline.\n"
-            f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset-describe "
+            f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset set "
             f"--dataset-id {m['dataset_id']} --use evidence (not for the validation side of a split).",
             "not-allowed",
         )
@@ -274,7 +274,7 @@ def body(
             "REFUSED — this run does not identify its build.\n"
             "  A baseline whose build is unknown cannot be attributed to any code.\n"
             "  Declare it and re-run:  EVAL_BUILD_REF=<version|digest|sha> "
-            + how("evh run ...", "make run ...")
+            + how("evh run create ...", "make run-create ...")
             + "\n"
             "  (--allow-unknown-build overrides, but then the baseline names no system.)",
             "not-configured",
@@ -449,7 +449,7 @@ def body(
 
 
 def repeats_lines(shown: dict[str, Any], repeats: dict[str, Any]) -> list[str]:
-    """A score a line: this run's, then the mean of its repeats, both as `evh baselines` prints a score."""
+    """A score a line: this run's, then the mean of its repeats, both as `evh baseline list` prints a score."""
     from evaluation_harness.ops.records import _num  # noqa: PLC0415
 
     w0 = max([len(k) for k in shown] + [6])

@@ -10,7 +10,7 @@ whether the package works in its environment, so here it runs, $0 and offline:
 
   - the paired test's own suite (test_stats.py), shipped in the package;
   - the tutorial end to end in a scratch folder, never in your project: init, a dataset with
-    fields, materialize, two arms with repeats, pair-test on the recorded primary metric,
+    fields, materialize, two arms with repeats, stats pair on the recorded primary metric,
     rescore against gold, validate, catalog.
 
 Every step must finish without a traceback. Exit 0 when all pass.
@@ -104,12 +104,13 @@ def main() -> int:
                 if "noisy" not in f.name
             ]
             for key, src in puts:
-                step(f"data-put {key}", [*evh, "data-set", "--path", key, "--file", src], tmp, env)
+                step(f"data set {key}", [*evh, "data", "set", "--path", key, "--file", src], tmp, env)
             steps = [
                 (
-                    "dataset-create with fields",
+                    "dataset create with fields",
                     [
-                        "dataset-create",
+                        "dataset",
+                        "create",
                         "--dataset-id",
                         "tickets_v1",
                         "--source-dir",
@@ -120,11 +121,12 @@ def main() -> int:
                         "tutorial/ticket_fields.csv",
                     ],
                 ),
-                ("dataset-materialize", ["dataset-materialize", "--dataset-id", "tickets_v1"]),
+                ("dataset materialize", ["dataset", "materialize", "--dataset-id", "tickets_v1"]),
                 (
-                    "label-import: the tutorial's hand-written summaries, a person's labels",
+                    "label import: the tutorial's hand-written summaries, a person's labels",
                     [
-                        "label-import",
+                        "label",
+                        "import",
                         "--sheet",
                         "tutorial/gold",
                         "--dataset-id",
@@ -136,9 +138,10 @@ def main() -> int:
                     ],
                 ),
                 (
-                    "reference-promote: those labels, promoted to gold",
+                    "reference promote: those labels, promoted to gold",
                     [
-                        "reference-promote",
+                        "reference",
+                        "promote",
                         "--dataset-id",
                         "tickets_v1",
                         "--labels",
@@ -153,16 +156,35 @@ def main() -> int:
                 ),
                 (
                     "run lead1, twice",
-                    ["run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--repeat", "2"],
+                    [
+                        "run",
+                        "create",
+                        "--system",
+                        "tickets_lead1_v1",
+                        "--dataset",
+                        "tickets_v1",
+                        "--repeat",
+                        "2",
+                    ],
                 ),
                 (
                     "run lead2, twice",
-                    ["run", "--system", "tickets_lead2_v1", "--dataset", "tickets_v1", "--repeat", "2"],
+                    [
+                        "run",
+                        "create",
+                        "--system",
+                        "tickets_lead2_v1",
+                        "--dataset",
+                        "tickets_v1",
+                        "--repeat",
+                        "2",
+                    ],
                 ),
                 (
-                    "pair-test on the recorded primary metric",
+                    "stats pair on the recorded primary metric",
                     [
-                        "pair-test",
+                        "stats",
+                        "pair",
                         "tickets_v1",
                         "--a",
                         "tickets_lead2_v1",
@@ -173,6 +195,7 @@ def main() -> int:
                 (
                     "rescore against gold",
                     [
+                        "run",
                         "rescore",
                         "--dataset-id",
                         "tickets_v1",
@@ -180,8 +203,8 @@ def main() -> int:
                         "gold/tickets_v1",
                     ],
                 ),
-                ("validate", ["validate"]),
-                ("catalog", ["catalog"]),
+                ("check", ["check"]),
+                ("catalog build", ["catalog", "build"]),
             ]
             for label, args in steps:
                 if not step(label, evh + args, tmp, env):

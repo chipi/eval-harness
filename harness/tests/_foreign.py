@@ -5,11 +5,11 @@ many arms, how a goal's measure is written).
     import _foreign
     facts = _foreign.imported(proj, env)     # or fleet(...), bakeoff(...)
 
-  - `imported`: runs written by `evh import-run`, none naming a goal; free-text build refs with `dirty: null`; no
+  - `imported`: runs written by `evh run import`, none naming a goal; free-text build refs with `dirty: null`; no
     reference; 64 arms on one dataset, a few on others; goals whose measures are prose and one `non_inferior`; `wer`
     with no declared direction on two datasets and declared lower on a third; 3 to 6 items (shape of the podcast
     eval-data project).
-  - `fleet`: made by `evh run` on the echo provider ($0, offline): a `--repeat 3` set with one pass deleted, then a
+  - `fleet`: made by `evh run create` on the echo provider ($0, offline): a `--repeat 3` set with one pass deleted, then a
     `--purpose repeat --of` run of the same config; a repeat with `of` on a changed setting; runs with no goal; two
     goals on one dataset with different baselines; a round with arms (shape of the fleet eval-data project).
   - `bakeoff`: a custom adapter.py declaring METRIC_KINDS and no METRIC_DIRECTIONS; zero-price systems; datasets of 3
@@ -70,8 +70,8 @@ class Build:
         d.mkdir(parents=True)
         for name, text in items.items():
             (d / f"{name}.txt").write_text(text + "\n", encoding="utf-8")
-        self.must("dataset-create", "--dataset-id", dataset_id, "--source-dir", d)
-        self.must("dataset-materialize", "--dataset-id", dataset_id)
+        self.must("dataset", "create", "--dataset-id", dataset_id, "--source-dir", d)
+        self.must("dataset", "materialize", "--dataset-id", dataset_id)
 
 
 def _goal(gid: str, measure: str, direction: str, datasets: list[str], axes: str = "") -> str:
@@ -129,7 +129,7 @@ def imported(proj: Path, env: dict[str, str]) -> dict[str, Any]:
             cli
         ):  # the command itself; the rest go through its operation in one process (a process each took 0.8 s)
             b.must(
-                "run-import", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "wer",
+                "run", "import", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "wer",
                 *(["--asc"] if asc else []), "--build-ref", spec["build_ref"], "--source", spec["source"],
                 "--scorer-id", spec["scorer_id"], "--run-id", run_id,
             )  # fmt: skip
@@ -208,13 +208,13 @@ def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     ):
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    b.must("dataset-create", "--dataset-id", FLEET_DS, "--source-dir", "tickets")
-    b.must("dataset-materialize", "--dataset-id", FLEET_DS)
+    b.must("dataset", "create", "--dataset-id", FLEET_DS, "--source-dir", "tickets")
+    b.must("dataset", "materialize", "--dataset-id", FLEET_DS)
     b.must(
-        "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", FLEET_DS, "--set", "g", "--by", "ana"
+        "label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", FLEET_DS, "--set", "g", "--by", "ana"
     )
     b.must(
-        "reference-promote", "--dataset-id", FLEET_DS, "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", FLEET_DS, "--labels", "g", "--tier", "gold",
         "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
     )  # fmt: skip
     for gid in ("triage_a", "triage_b"):
@@ -228,33 +228,45 @@ def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     x = _fleet_system(b, "arm_x", 2)
     base = "arm_x_v1_20261110T100000Z"
     b.must(
-        "run", "--system", x, "--dataset", FLEET_DS, "--goal", "triage_a", "--repeat", "3", "--run-id", base
+        "run",
+        "create",
+        "--system",
+        x,
+        "--dataset",
+        FLEET_DS,
+        "--goal",
+        "triage_a",
+        "--repeat",
+        "3",
+        "--run-id",
+        base,
     )
     lost = f"{base}_r2"
     _runstore.rmtree(proj, f"runs/{lost}")
     joined = "arm_x_v1_20261110T110000Z"
     b.must(
-        "run", "--system", x, "--dataset", FLEET_DS, "--goal", "triage_a", "--purpose", "repeat",
+        "run", "create", "--system", x, "--dataset", FLEET_DS, "--goal", "triage_a", "--purpose", "repeat",
         "--of", f"{base}_r1", "--run-id", joined,
     )  # fmt: skip
 
     y = _fleet_system(b, "arm_y", 1)
     y_first = "arm_y_v1_20261110T120000Z"
-    b.must("run", "--system", y, "--dataset", FLEET_DS, "--goal", "triage_a", "--run-id", y_first)
+    b.must("run", "create", "--system", y, "--dataset", FLEET_DS, "--goal", "triage_a", "--run-id", y_first)
     _fleet_system(b, "arm_y", 3)  # the setting changes, then the "repeat"
     y_changed = "arm_y_v1_20261110T130000Z"
     changed = b.evh(
-        "run", "--system", y, "--dataset", FLEET_DS, "--goal", "triage_a", "--purpose", "repeat",
+        "run", "create", "--system", y, "--dataset", FLEET_DS, "--goal", "triage_a", "--purpose", "repeat",
         "--of", y_first, "--run-id", y_changed,
     )  # fmt: skip
     _fleet_system(b, "arm_y", 1)
 
     z = _fleet_system(b, "arm_z", 3)
     no_goal = "arm_z_v1_20261110T140000Z"
-    b.must("run", "--system", z, "--dataset", FLEET_DS, "--run-id", no_goal)
+    b.must("run", "create", "--system", z, "--dataset", FLEET_DS, "--run-id", no_goal)
 
     b.must(
-        "run-promote",
+        "run",
+        "promote",
         "--run",
         f"{base}_r1",
         "--goal",
@@ -266,7 +278,8 @@ def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
         "ana",
     )
     b.must(
-        "run-promote",
+        "run",
+        "promote",
         "--run",
         y_first,
         "--goal",
@@ -279,7 +292,7 @@ def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     )
 
     b.must(
-        "round-open", "--goal", "triage_a", "--dataset", FLEET_DS, "--hypothesis", "two sentences or one",
+        "round", "open", "--goal", "triage_a", "--dataset", FLEET_DS, "--hypothesis", "two sentences or one",
         "--keep", "arm_x_v1,arm_y_v1",
     )  # fmt: skip
     return {
@@ -360,7 +373,7 @@ def bakeoff(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     runs = []
     for i, (sysid, ds) in enumerate((("local_alpha", BAKEOFF_SMALL), ("local_beta", BAKEOFF_BIG))):
         rid = f"{sysid}_20261120T1{i}0000Z"
-        b.must("run", "--system", sysid, "--dataset", ds, "--run-id", rid)
+        b.must("run", "create", "--system", sysid, "--dataset", ds, "--run-id", rid)
         runs.append(rid)
     return {
         "runs": runs,

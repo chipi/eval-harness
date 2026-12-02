@@ -92,8 +92,8 @@ START_HERE = (
 def resolve(argv: list[str]) -> tuple[str, list[str], str] | None:
     """The command a line names, its arguments and the line as typed (RFC-043); None when the words name none.
 
-    A shared verb (`history`) hands its one operation the domain as its first argument. The names of 0.9.0 run too, until
-    the docs and tests are rewritten to the new lines (RFC-043 step 5)."""
+    A shared verb (`history`) hands its one operation the domain as its first argument. Only a line names a command: an
+    id (`dataset-create`) is what the other surfaces call it."""
     lines = _grammar.lines()
     word, rest = argv[0], argv[1:]
     if word == "check" and "--env" in rest:
@@ -105,12 +105,6 @@ def resolve(argv: list[str]) -> tuple[str, list[str], str] | None:
         line = f"{word} {rest[0]}"
         name = lines[line]
         return name, ([word, *rest[1:]] if name in _grammar.SHARED else rest[1:]), line
-    if word in _grammar.domains() and rest and rest[0][:1].islower():
-        return None
-    if word in COMMANDS:
-        return word, rest, word
-    if word in _grammar.RENAMED:
-        return _grammar.RENAMED[word], rest, word
     return None
 
 
@@ -179,11 +173,7 @@ def main(argv: list[str] | None = None) -> int:
 
         print(__version__)
         return 0
-    if (
-        argv[0] in _grammar.domains()
-        and argv[0] not in _grammar.RENAMED
-        and argv[1:2] in ([], ["-h"], ["--help"])
-    ):
+    if argv[0] in _grammar.domains() and argv[1:2] in ([], ["-h"], ["--help"]):
         print(_domain_usage(argv[0]))
         return 0
     found = resolve(argv)
@@ -203,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if note := stray_home():
         print(note, file=sys.stderr)
-    # Every estimated p kept in the project's ignored .cache/, as `evh mcp` keeps them: each command is a new
+    # Every estimated p kept in the project's ignored .cache/, as `evh mcp serve` keeps them: each command is a new
     # process, and without it `goals` right after `catalog` drew every test again (PLAN_0.8.0 S1, 142 s at 1,000
     # items). EVH_P_CACHE names another file; an empty value turns it off.
     use_p_cache()

@@ -2,7 +2,7 @@
 
 - **Status**: Built for 0.6.0 (2026-10-31), from its third draft. The owner's decisions of 2026-10-31: a model is
   onboarded once for the project and reused by every eval; records live in `data/models/`; one general
-  command checks an arm on its own task, `evh arm-smoke`, with an LLM layer on top; the catalog gets a Models
+  command checks an arm on its own task, `evh arm smoke`, with an LLM layer on top; the catalog gets a Models
   page; it ships in 0.6.0.
 - **Authors**: Marko Dragoljevic
 - **Related**: [PRD-015](../prd/PRD-015-models-onboarded-once.md), [ADR-0021](../adr/ADR-0021-a-deployment-is-vetted.md); [RFC-019](RFC-019-datasets-from-production.md) (its triage example is where the gap showed);
@@ -14,11 +14,11 @@ An arm is a model *and how it is run*: its build, where it runs, its settings. L
 server, a provider or a library chooses it, differently for each model, and the eval then compares those
 choices as much as the models. This RFC makes setting a model up a project's own, reusable step, in two levels:
 
-1. **Onboard a model, once.** `evh model-onboard` writes its **model record** (`data/models/<id>.yaml`): the
+1. **Onboard a model, once.** `evh model onboard` writes its **model record** (`data/models/<id>.yaml`): the
    build on every machine that runs it, what it can do, the settings chosen for it, and a task-independent smoke
    behind them. The model is then ready for any eval, and listed on the catalog's **Models** page.
 2. **Use it in an eval.** An arm names the record and inherits its build and settings, overriding only what
-   its task needs; **`evh arm-smoke`** checks the arm on its own task's items (valid output for its scorer, time,
+   its task needs; **`evh arm smoke`** checks the arm on its own task's items (valid output for its scorer, time,
    a projection of the full run) before the run spends anything.
 
 Both are optional: a project that onboards nothing and smokes nothing sees no change.
@@ -79,7 +79,7 @@ records (`weights`, `licence`, and `aliases`: the ids runs record for the model,
 `gemma4:31b` alike), the file and its schema go, and the weights filter reads the records. No second file and no
 shim: the committed data is migrated (0.6.0's rule for formats nobody depends on yet).
 
-### 2. Onboarding: `evh model-onboard --model-id <model_id> --deployment <id>`
+### 2. Onboarding: `evh model onboard --model-id <model_id> --deployment <id>`
 
 Task-independent, once per deployment, and again when its build changes. It probes the model through that
 deployment's endpoint with a few fixed requests of its kind and writes the result into the deployment (an ML
@@ -92,7 +92,7 @@ model or a baseline is onboarded through an arm that runs it, `--config <arm.yam
 | reasoning (LLM) | whether it reasons by default; whether the record's setting turns it off; a loop or an unbounded reply is flagged |
 | format (LLM) | whether JSON mode returns valid JSON |
 | determinism | the same request twice gives the same output, or not (repeats on that machine measure nothing, or something) |
-| cut off | the probe's reply against the probe's own 1024-token cap; a task's caps and call limits are its arms', checked by `evh arm-smoke` (long, slow, cut off) |
+| cut off | the probe's reply against the probe's own 1024-token cap; a task's caps and call limits are its arms', checked by `evh arm smoke` (long, slow, cut off) |
 
 `ONBOARD PASS` or `ONBOARD CHECK` with the flags. A hosted model is onboarded the same way, through its gateway.
 
@@ -103,9 +103,9 @@ the record's settings, override what the task must, and add its own (its reply c
 records `model_record` and `deployment_id`, and its fingerprint's deployment part comes from that deployment
 (RFC-021), so a result can always be traced to the build and the machine it ran on.
 
-### 4. `evh arm-smoke --system <id> --dataset <id> [--items 3]`
+### 4. `evh arm smoke --system <id> --dataset <id> [--items 3]`
 
-Task-specific, once per arm before its first full run: runs the arm's first items the way `evh run`
+Task-specific, once per arm before its first full run: runs the arm's first items the way `evh run create`
 would and writes no run. Every arm gets the general checks, from what every run already produces (the `Result`):
 
 | check | flags when |
@@ -133,7 +133,7 @@ are printed, and load time is kept apart from per-item time in the projection.
 
 `SMOKE PASS` or `SMOKE CHECK` with the flags; exit 0 or 1. One command, no setup: an arm gets the sections that
 apply to it. The inspector shows the latest smoke on the arm's page (CLI parity). The triage example's
-`smoke.py` was the first, adapter-side version of the LLM section; `evh arm-smoke` replaced it.
+`smoke.py` was the first, adapter-side version of the LLM section; `evh arm smoke` replaced it.
 
 The report is written into the record's `smokes`, by the arm's config id, so the Models page can show which
 arms were smoked, and a model counts as vetted once one of them passed.
@@ -151,7 +151,7 @@ arms were smoked, and a model counts as vetted once one of them passed.
   onboarding report; the settings' history (`at`, `what`, `from`, `to`, `why`); its arms, each with its arm smoke.
 - **The arms page** gets a badge per arm that has a record: its record and deployment, and "smoked", "smoke:
   check" or "not smoked".
-- **CLI parity**: `evh model-list [--kind] [--where] [--status]` lists the same; `evh model-show <id>` shows one.
+- **CLI parity**: `evh model list [--kind] [--where] [--status]` lists the same; `evh model show <id>` shows one.
 
 *Added while onboarding the triage models (2026-10-31):* a record's `accepted` names flag kinds a person accepted
 as the model's own nature, with why (gpt-oss cannot stop reasoning; `low` is the least it takes): onboarding and arm
@@ -171,7 +171,7 @@ whose settings differ from its record's: an arm overriding a record is allowed, 
 
 ### 7. Repeats
 
-`evh run --repeat` on an arm whose record found its model deterministic on that machine says the passes
+`evh run create --repeat` on an arm whose record found its model deterministic on that machine says the passes
 will be identical there, and points at other machines or builds for spread.
 
 ## Not in scope

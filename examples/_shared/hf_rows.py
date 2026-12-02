@@ -13,7 +13,7 @@ checked against the frozen dataset's hashes.
 Each row remembers where it came from (`row.row_idx`, the split's own row number) without that changing its
 content: a `Row` is a dict, and serialises as one. `Sources` collects the item ids a fetcher writes with their rows
 and writes `data/sources/<dataset_id>.rows.json` (the source block, with the commit read as its revision), which
-`evh dataset-create` reads into the dataset record. The text stays at the source; only row numbers are recorded.
+`evh dataset create` reads into the dataset record. The text stays at the source; only row numbers are recorded.
 """
 
 from __future__ import annotations

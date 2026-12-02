@@ -2,7 +2,7 @@
 
 A dataset's `licence` is optional. When given it is one of these ids, `unknown` (the source states none, as Hugging
 Face's `license: unknown`), or a `LicenseRef-<name>` for a licence of its own (SPDX's form for one not on its list),
-which the card then describes. The list ships with the package, so `evh licences` works offline; it is a picker, not
+which the card then describes. The list ships with the package, so `evh dataset licences` works offline; it is a picker, not
 legal advice: each line says what the licence lets a user do, and the text at its URL is what binds.
 """
 
@@ -60,7 +60,7 @@ def problem(given: str) -> str | None:
         return None
     near = [i for i, _ in LICENCES if given and given.lower().split("-")[0] in i.lower()][:5]
     return (
-        f"licence {given!r} is not on the list (evh licences shows it)"
+        f"licence {given!r} is not on the list (evh dataset licences shows it)"
         + (f"; did you mean {', '.join(near)}?" if near else "")
         + f"; `{UNKNOWN}` when the source states none, LicenseRef-<name> for a licence of its own"
     )

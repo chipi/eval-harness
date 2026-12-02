@@ -67,9 +67,9 @@ cp ../../harness/.env.example ../../harness/.env      # OPENROUTER_API_KEY, or y
 cd ../../harness
 
 make run-dry-run SYSTEM=cnn_qwen_s_v2 DATASET_ID=cnn_dailymail_200
-make sweep SYSTEMS="$(ls ../examples/summarization-cnn-dailymail/systems | sed 's/\.yaml$//' | tr '\n' ' ')" \
+make run-sweep SYSTEMS="$(ls ../examples/summarization-cnn-dailymail/systems | sed 's/\.yaml$//' | tr '\n' ' ')" \
   DATASET_ID=cnn_dailymail_200 REPEAT=1
-make leaderboard DATASET_ID=cnn_dailymail_200
+make dataset-leaderboard DATASET_ID=cnn_dailymail_200
 ```
 
 `systems/` holds all 29 systems, the five local ones included (those need `uv sync --extra
@@ -79,15 +79,15 @@ pilot slice and the DailyMail slice, and a sweep runs them all on the one datase
 Dry-run first; it costs nothing and tells you what the sweep will. The committed result is
 one pass per arm: 24 hosted arms × 200 articles = 4,800 calls, **$5.74 billed**. The
 earlier 20-article pilot, three repeats, was 1,440 calls, $1.45 and 80 minutes; its runs are
-not committed. Run scores are written at 10 decimals, so no `make rescore` step is needed
-(`make rescore` exists for runs written at lower precision; `make leaderboard` warns when
+not committed. Run scores are written at 10 decimals, so no `make run-rescore` step is needed
+(`make run-rescore` exists for runs written at lower precision; `make dataset-leaderboard` warns when
 it sees them).
 
 Validating a change rather than measuring something? Use four cheap arms in a scratch
 sweep, so a smoke pass cannot add a second measurement to a real sweep's arms:
 
 ```bash
-make sweep REPEAT=1 DATASET_ID=cnn_dailymail_20 ARGS=--scratch \
+make run-sweep REPEAT=1 DATASET_ID=cnn_dailymail_20 ARGS=--scratch \
   SYSTEMS="cnn_qwen_s_v2 cnn_glm_s_v2 cnn_gemma_m_v2 cnn_mistral_s_v2"
 ```
 
@@ -179,7 +179,7 @@ model wrote its reasoning out in the open.
 **Browse it, or ask it.** Every arm and run below is in the catalog, on the goal's page
 [`news_summary_cnn`](https://evals.humancopilot.eu/catalog/g/news_summary_cnn.html), with an inspector that tests any arms against the baseline item by
 item. An agent can ask the same over MCP, read-only and without sign-in: connect
-`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp))
+`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve))
 and ask, say, "what does the `news_summary_cnn` goal recommend, and is it significantly different from the baseline?".
 
 ## What 200 articles showed
@@ -222,7 +222,7 @@ rank candidates against those. Here gold exists, so the proxy can be *measured*,
 the stored outputs (REPORT_SUMMARIZATION §3.5):
 
 ```bash
-evh silver-calibrate --dataset-id cnn_dailymail_200 --ref-match cnn_ --arm-match cnn_
+evh reference calibrate --dataset-id cnn_dailymail_200 --ref-match cnn_ --arm-match cnn_
 ```
 
 It costs nothing: "author silver with model X using the same prompt and settings as the
@@ -265,8 +265,8 @@ manifest is committed: they are that run's outputs byte for byte, and the manife
 A new silver made the same way is a model's labels, promoted, its texts kept out of git:
 
 ```bash
-evh label-from-run --run <the author's run> --set author_silver --not-redistributed
-evh reference-promote --dataset-id cnn_dailymail_200 --labels author_silver --tier silver --name cnn_dailymail_200_v2 \
+evh label from-run --run <the author's run> --set author_silver --not-redistributed
+evh reference promote --dataset-id cnn_dailymail_200 --labels author_silver --tier silver --name cnn_dailymail_200_v2 \
     --reason "The frontier arm ranks the others where no gold exists." --by <you>
 ```
 
@@ -299,8 +299,8 @@ evh reference-promote --dataset-id cnn_dailymail_200 --labels author_silver --ti
   upstream provider. It is a property of your setup, not of the model — which is
   deliberate: the same eval measures how fast *your* machine is at *this* task.
   The local arms were recorded on two machines (a 12-core Mac and a 4-core Linux box that
-  ran `bart_l` 1.7× faster); five re-timing runs (`evh run --purpose retime`, read under the label `linux`:
-  `evh leaderboard cnn_dailymail_200 --label linux`) time all five on one.
+  ran `bart_l` 1.7× faster); five re-timing runs (`evh run create --purpose retime`, read under the label `linux`:
+  `evh dataset leaderboard cnn_dailymail_200 --label linux`) time all five on one.
 - **Local arms.** `bart_l` (BART fine-tuned on this corpus, 1.6 GB) is not significantly different from
   the best hosted arm (gap 0.0001, p = 0.99). `lead3` ran too. Three more local arms need
   torch ≥ 2.6: two distillations, `bart_m` 0.3367 (not significantly different from `bart_l`) and

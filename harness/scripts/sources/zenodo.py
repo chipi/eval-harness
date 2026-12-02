@@ -1,13 +1,13 @@
 """The zenodo source: a table file of a Zenodo record (PLAN_0.8.0 P2).
 
-    evh dataset-create --dataset-id D --source zenodo \\
+    evh dataset create --dataset-id D --source zenodo \\
         --query '{"record": 10157504, "file": "sts_gold_tweet.csv", "text": "tweet", "id": "id", "fields": ["polarity"], "limit": 200}'
 
 Query: `record` (the record id: Zenodo gives each version its own); `file` (its key; may be left out when the record
 has one readable file); `text`, `id`, `fields`, `offset`, `limit` as the other table sources. It reads one parquet,
 CSV, JSON or JSON-lines file, checked against the md5 Zenodo lists for it. It records the source block (provider
 zenodo, ref the concept record that spans the versions, the record id as `revision`, the DOI's address, the sha256 of
-the description), the licence when `evh licences` knows Zenodo's id, and the title as the description. The API is
+the description), the licence when `evh dataset licences` knows Zenodo's id, and the title as the description. The API is
 `ZENODO_ENDPOINT` (default https://zenodo.org).
 """
 

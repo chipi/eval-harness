@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""evh arm-smoke (RFC-020): the calls it reads, the projection, and every flag.
+"""evh arm smoke (RFC-020): the calls it reads, the projection, and every flag.
 
 python tests/test_arm_smoke.py
 """

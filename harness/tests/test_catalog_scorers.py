@@ -96,7 +96,7 @@ def in_page(text: str, *needles: str) -> bool:
 try:
     r = evh("init", "--store", store_under_test())
     shutil.copy(HARNESS / "tutorial" / "judge_prompt.txt", proj / "judge_prompt.txt")
-    r = r if r.returncode else evh("scorer-create", "s_v1", *NEW)
+    r = r if r.returncode else evh("scorer", "create", "s_v1", *NEW)
     check("setup: a project and a scorer", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     judged("s_v1", "run_a", sha_of("s_v1"))
     judged("s_v1", "run_b", SHA)  # made with another version of the scorer
@@ -116,7 +116,8 @@ try:
     for j in ("ja", "jb"):
         put(f"{base}/goyal/{j}/a.json", {"article_id": "1", "output": REPLY, "judge_fp": "0" * 16})
     r = evh(
-        "scorer-create",
+        "scorer",
+        "create",
         "s_v2",
         *NEW,
         "--set",
@@ -149,7 +150,7 @@ try:
         }),
     )  # fmt: skip
     _runstore.write_text(proj, "scorers/s_bad.yaml", "scorer_id: s_bad\nkind: [oops\n")
-    r = evh("catalog")
+    r = evh("catalog", "build")
     check(
         "setup: the catalog builds with a scorer that does not read",
         r.returncode == 0,
@@ -280,7 +281,7 @@ try:
     (rel / "data").mkdir(parents=True)
     counts = _release.copy_data(proj / "data", rel / "data")
     shutil.copy(proj / "judge_prompt.txt", rel / "judge_prompt.txt")
-    r = evh("catalog", "--out", str(rel / "catalog"), home=rel)
+    r = evh("catalog", "build", "--out", str(rel / "catalog"), home=rel)
     rp = pages(rel / "catalog")
     check(
         "the catalog builds from the copy",

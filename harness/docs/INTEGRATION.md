@@ -23,7 +23,7 @@ evh init --store files   # config.yaml, data/sources, data/systems, data/goals, 
 ```
 
 That one install is everything: the hosted-model clients (`openai`, `anthropic`), the judges, the
-catalog, the inspector and the MCP server for an agent ([below](#for-an-agent-evh-mcp)). There is
+catalog, the inspector and the MCP server for an agent ([below](#for-an-agent-evh-mcp-serve)). There is
 no extra to add. It needs Python 3.10 or later.
 
 Keep `data/materialized/` out of git (derived; the `.gitignore` `evh init` writes already
@@ -64,7 +64,7 @@ def call_system(text: str, params: dict) -> Result:
 A call that failed (the provider could not be reached, a transport error) is reported by raising:
 let the exception out of `call_system`, or wrap it keeping its text: `raise RuntimeError(f"provider call failed: {exc}")
 from exc`. `Result` has no error field, and a returned output, `Result(output="call failed")` included, is scored as the
-model's answer, so `pair-test` and every mean would count a transport failure as a decision the model made. What the
+model's answer, so `stats-pair` and every mean would count a transport failure as a decision the model made. What the
 run does with a raised exception depends on its type name and message: one the harness reads as transient (a 429 or
 5xx status, a timeout, a connection error) is retried (`EVAL_MAX_RETRIES`), and if it still fails the run stops there,
 so `--resume` calls the item again later; any other makes a failed item, listed in `failed_items` and scored as an
@@ -82,7 +82,7 @@ optional. If your system cannot report token counts, leave them out; the
 harness records what arrives and skips what does not.
 
 **`Result.meta`** is free-form: a dict of what you want kept about the call (the provider's `usage`, `finish_reason`, the
-model that answered), which `evh run` stores under the row's `_meta`. Two things happen to it when it is written
+model that answered), which `evh run create` stores under the row's `_meta`. Two things happen to it when it is written
 (RFC-033, format 7), and what you return does not change:
 
 - `usage` is cut to `cost`, `prompt_tokens`, `completion_tokens` and, when nonzero, `cached_tokens` and
@@ -96,17 +96,17 @@ Everything else in `meta` (a parser's `predicted`, `ranking`, `gates`, ...) stay
 
 **An artifact: something a person should open.** One key of `meta` is the harness's own: `artifact`, a path to a directory
 or a file inside the project (an agent's trial directory, a rendered report): `meta["artifact"] = "artifacts/<system>/<trial>"`.
-`evh run` keeps it as a clean POSIX path relative to the project (an absolute path inside the project is made relative, a
+`evh run create` keeps it as a clean POSIX path relative to the project (an absolute path inside the project is made relative, a
 symlink is followed). A value that does not name a place inside the project (a `..`, an absolute path elsewhere, a symlink
 that leads out, not a string) is dropped, with `meta["artifact_refused"]` saying why; the run prints it once and the item
 is not failed, since its answer is good. Write what you leave under `artifacts/` at the project root: the inspector serves
 that directory read-only without configuration (anything else needs `served_dirs`, below). The item's view then carries a link
-(the inspector, `evh comparison-items --item`, `evh arm-smoke`, the Workbench's check on three items). A link is never public: a
+(the inspector, `evh comparison items --item`, `evh arm smoke`, the Workbench's check on three items). A link is never public: a
 public server shows no artifact, and a release leaves out a hidden dataset's.
 
 **Where a cost came from.** A `Result`'s `cost_usd` is the provider's bill when `meta["usage"]["cost"]` carries one.
 An adapter that measures the cost itself (a gateway key's spend before and after the call, say) puts the figure in
-`cost_usd` and names its source in `meta["cost_source"]` (`"gateway"`, for instance): `evh run` and `evh arm-smoke`
+`cost_usd` and names its source in `meta["cost_source"]` (`"gateway"`, for instance): `evh run create` and `evh arm smoke`
 then say "the adapter's own figure, cost_source gateway", whatever prices the system declares. With neither, the run
 records what your `cost_usd` is: the harness never prices a custom adapter's tokens. The price table
 (`usd_per_mtok_in` / `_out` times the tokens) is applied by the bundled providers (`openai`, `anthropic`, `litellm`,
@@ -141,19 +141,19 @@ like any arm; seven things are different.
   the body.
 - **One run is enough.** Deterministic code gives the same output every time, so k=1: `--repeat` adds
   nothing. (A temperature-0 model is not deterministic enough to skip repeats, but its repeats are not
-  independent either: read the distinct items, not the item-runs; `run --repeat` and `pair-test` say how many
+  independent either: read the distinct items, not the item-runs; `run --repeat` and `stats-pair` say how many
   items the repeats scored the same.)
 - **Two goals, two questions.** *Is it right?* is a goal against gold (labels from outcomes, below).
   *Did it change?* is a regression guard: the same dataset scored against a silver reference made from the
-  current code's own run (`evh label-from-run`, `evh reference-promote --tier silver`), and the changed items
-  read with `evh comparison-items --runs A,B --disagree`. An arm that must give exactly what another gives
-  (the same code at a newer commit) says `expect_identical_to: <system_id>` in its system, and `evh validate`
+  current code's own run (`evh label from-run`, `evh reference promote --tier silver`), and the changed items
+  read with `evh comparison items --runs A,B --disagree`. An arm that must give exactly what another gives
+  (the same code at a newer commit) says `expect_identical_to: <system_id>` in its system, and `evh check`
   fails it when it does not (RUNBOOK §4). [`examples/signal-fleet-dedup/`](../../examples/signal-fleet-dedup/README.md)
   is one, on the fleet's real signals.
 - **The item is the unit judged.** `score()` sees one item, and a run's metric is the mean of its items'. A
   decision that depends on the ones before it (filing a signal into an issue opened by an earlier one) is
   one item whose body is the whole history, replayed in order, so the order effects are inside the item.
-- **Links between items go into an outcome.** `evh label-from-capture` labels an item from its own record, so
+- **Links between items go into an outcome.** `evh label from-capture` labels an item from its own record, so
   "A is a duplicate of B" is written into the item's outcome (B's id, or the group it joined), not as a label
   spanning two items.
 - **Outcomes are joined by time and order, not by a key the outcome may not carry.** Match what production
@@ -163,9 +163,9 @@ like any arm; seven things are different.
 - **The code is a record of its own.** `data/models/<id>.yaml` with `kind: code` holds its `repo` and its
   `versions`: each a `commit`, when it was `deployed` (`from`, `to`), and the `faithfulness` a replay measured
   (`agreed` of `items`, the named `exceptions`). It needs no `aliases`; an arm names it with `model_record` like
-  any record, and its Models page and `evh model-show <id>` list the versions instead of an onboarding. A replay
+  any record, and its Models page and `evh model show <id>` list the versions instead of an onboarding. A replay
   (`replay:` in the system, RFC-030) runs each item at the version deployed then, read from `checkout` (a local clone)
-  or `repo` when it is a path; `evh faithfulness` writes each version's `faithfulness` (RUNBOOK §15c).
+  or `repo` when it is a path; `evh faithfulness measure` writes each version's `faithfulness` (RUNBOOK §15c).
 
 ---
 
@@ -183,7 +183,7 @@ def score(output: str, reference: str | None) -> dict[str, float]:
 It is called with `reference=None` when no ground truth exists yet, so the same
 adapter works before and after you have references. Return only what you can compute without a
 reference then (an output's length, a format check), or `{}`: the run still records its outputs,
-cost and latency, and `evh rescore` scores them once references exist.
+cost and latency, and `evh run rescore` scores them once references exist.
 
 When more than one answer is right for an item, its reference accepts each of them, written
 `{"accept": ["escalate", "file"]}`. Read a reference with `answers(reference)` (from
@@ -206,20 +206,20 @@ speed columns and its frontier; `{"parse_ok": "descriptive", "cost_usd": "cost"}
 or `{"summary": "one line", "details": "how it is computed and read"}`). Every run records
 them; the metrics page shows the summary and each metric's own page the details. A description
 is documentation: the catalog reads it from the adapter as it is today, over what a run recorded,
-so describing a metric later needs no new run and moves no fingerprint (`evh rescore` refreshes
+so describing a metric later needs no new run and moves no fingerprint (`evh run rescore` refreshes
 the record too, for $0). One metric name is described once across a project, so adapters that
 share a name share its sentence.
 
 An adapter that calls the system several times for one item (a probing conversation, a retry loop, a
 judge after the answer) may say how many: `CALLS_PER_ITEM = 4`, or `calls_per_item(params)` returning the
-number for an arm's `params`. Only `evh run --dry-run` reads it, to count the calls and multiply its
+number for an arm's `params`. Only `evh run create --dry-run` reads it, to count the calls and multiply its
 estimate; without it the dry run counts one per item, and says so. It does not make the estimate a bound
-(a conversation that grows costs more than four first calls), so set a cost cap from what `evh arm-smoke`
+(a conversation that grows costs more than four first calls), so set a cost cap from what `evh arm smoke`
 measured. The adapter file is hashed into a run's fingerprint: adding the line is an edit like any other.
 
 **An adapter whose call has an effect** (an agent that spends money, a container, a deploy, a message sent) must not be
 retried: a retry repeats the effect. Declare it, beside `CALLS_PER_ITEM`: `CALL_ONCE = True`, or `call_once(params)`
-returning it per system from its params (the function wins over the constant). `evh run` then calls each item once, with no
+returning it per system from its params (the function wins over the constant). `evh run create` then calls each item once, with no
 retry (the core's retry of a transient failure, `EVAL_MAX_RETRIES`, is not used for it, and a failure of any kind, a
 timeout included, is a failed item and not exit 75); the adapter must not retry inside `call_system` either. It is a fact of
 the adapter's code, hashed into the fingerprint with it: a system file cannot turn it off, and no environment variable turns
@@ -227,8 +227,8 @@ it on. The warm-up is still retried (it makes no item's effect). A failed item k
 `meta` (a trial's `artifact`) and `cost_usd` on the exception as attributes and the row has them. `--resume` of a call-once
 run never repeats what may have happened: an item with an output is read and scored again, an item never attempted is
 called, and an item that was called and has no output (its row says `failed`, or the process died during its call: a start
-mark and no row) is listed and not called, until `evh run --resume RUN --recall-failed` names them (once each, recorded as
-`recalled` in the run). `evh arm-smoke` calls item 1 once and does not check determinism; `evh env-check` says so.
+mark and no row) is listed and not called, until `evh run create --resume RUN --recall-failed` names them (once each, recorded as
+`recalled` in the run). `evh arm smoke` calls item 1 once and does not check determinism; `evh check --env` says so.
 
 **A metric of the whole run**, which no mean of per-item scores can be (precision and recall over the pairs a
 grouping makes, a calibration error, a coverage of distinct answers): define `score_run(items)` beside `score()`.
@@ -244,8 +244,8 @@ def score_run(items: list[dict]) -> dict[str, float]:
 They go into the run's `scores` beside the means, and the record names them in `run_metrics`. A name must be its
 own (not one `score()` returns), every value a finite number; a `score_run` that raises fails the run. `METRIC_KINDS`,
 `METRIC_DIRECTIONS` and `METRIC_DESCRIPTIONS` describe them like any metric. The leaderboard shows them, with
-their spread over an arm's runs; `evh rescore` computes them again from the stored outputs; `comparison-show` and the
-comparison show each arm's recorded value but never test one, and `pair-test` and `family-test` refuse them by
+their spread over an arm's runs; `evh run rescore` computes them again from the stored outputs; `comparison-show` and the
+comparison show each arm's recorded value but never test one, and `stats-pair` and `stats-family` refuse them by
 name: with one number per run there is no item to pair. To test an arm against another on one, run each arm
 several times and read the spread.
 
@@ -256,9 +256,9 @@ in the same file:
 |---|---|---|
 | `decision(output)` | the decision in one output (a disposition, a label), without the reasons and traces around it | the sheet shows it per arm; with no `same`, two outputs agree when their decisions do |
 | `title(item)` | a line that names an item (an alert's name, a ticket's subject) | the sheet shows it as the item's start, else the item's own first characters |
-| `same(a, b)` | whether two outputs are one decision | agreement: `comparison-show --disagree 1`, the sheet's disagree and split, `label-sheet --items disagree` (default: the same decision, else the same text) |
+| `same(a, b)` | whether two outputs are one decision | agreement: `evh comparison show --disagree 1`, the sheet's disagree and split, `evh label sheet --items disagree` (default: the same decision, else the same text) |
 | `recorded_output(record)` | production's own decision, from a capture's record | `arm-from-capture` (else `--field`) |
-| `production_ran(record)` | what production ran for a record, under the keys a run's items report (`_meta`) | `deploy-sheet --capture` |
+| `production_ran(record)` | what production ran for a record, under the keys a run's items report (`_meta`) | `evh system deploy-sheet --capture` |
 
 ---
 
@@ -279,10 +279,10 @@ params:
 ```
 
 Quote a `prompt:` that contains `: ` (a colon and a space), as the one above is quoted: unquoted, the
-file is not YAML and `evh run` refuses it (`invalid-file`, naming the file and the line).
+file is not YAML and `evh run create` refuses it (`invalid-file`, naming the file and the line).
 
 Four models to compare is four of these files, each run on the same dataset
-(`evh run --system sonnet_v1 --dataset my_corpus_v1`). The knobs live in the system so it is
+(`evh run create --system sonnet_v1 --dataset my_corpus_v1`). The knobs live in the system so it is
 reproducible and diffable; keeping them in code means "which settings produced this number?" has
 no answer. A system run on a dataset is an arm; placed in a round, it is one of the round's arms.
 
@@ -298,13 +298,13 @@ formats: [RUNBOOK §4c](RUNBOOK.md#4c-the-goal-file-field-by-field)), `hypothesi
 should do against which system, committed before the run so a test of it counts as named in advance:
 [RUNBOOK §4](RUNBOOK.md#4-point-the-harness-at-your-system); checked by V20), `prompts` (prompt versions
 by name), `prompt_root`, `code`, `replay`, and `expect_identical_to` (the system whose output this run
-must match exactly); the schema is `schemas/system.schema.json`, and any other key is refused by `evh validate` (V1). What a system is
+must match exactly); the schema is `schemas/system.schema.json`, and any other key is refused by `evh check` (V1). What a system is
 run for is the run's: `--dataset`, `--goal` (what the evaluation is for, `data/goals/<goal_id>.yaml`)
 and `--round` (an eval round of that goal, `rN`). To make `--goal` required, write `required_from: YYYY-MM-DD` in
 `data/goals/policy.yaml` ([RUNBOOK §4c](RUNBOOK.md#4c-the-goal-file-field-by-field)); without that file it is optional.
 
 `adapter:` names a file, or one of the package's own adapters by the id a run records: the bundled
-`scripts/adapter.py`, and `scripts/judge_validation.py`, the adapter of `evh judge-validate`. The
+`scripts/adapter.py`, and `scripts/judge_validation.py`, the adapter of `evh scorer validate`. The
 second measures a judge against people's ratings: its system's `params` are the judge's plus the
 scorer's mode, prompt and protocol, its items are `{"source": text, "outputs": [text, ...]}`, its
 reference is `{"ratings": {dimension: [one number per output]}}` (RUNBOOK §12, "Validating a judge");
@@ -323,7 +323,7 @@ with `key_file` in its params (first of the three; [RUNBOOK](RUNBOOK.md#environm
 An adapter of yours that calls `_providers.complete` with the system's params gets the key file too; one that
 reads `os.environ` itself does not.
 **Which variable each provider reads, and what goes in the system's `params`:
-[tutorial 2](../../docs/tutorials/2-hosted-llm.md#1-choose-a-provider).** `evh env-check`
+[tutorial 2](../../docs/tutorials/2-hosted-llm.md#1-choose-a-provider).** `evh check --env`
 reports which are set. Judges use the same providers: each judge's `provider:` in the scorer
 decides where its calls go. A judge with its own `key_file` uses that file's key, otherwise it shares the arms'
 credentials (`<VAR>`; `EVAL_JUDGE_<VAR>` is no longer read, removed in 0.9.0), so you can run judges on separate budgets or the same one
@@ -338,18 +338,18 @@ Most projects do not have it. The sequence that works:
 1. **Run your best model as a system**, usually an expensive one you would not run in
    production, read its results, take its outputs as a model's labels, and promote them:
    ```bash
-   evh run --system frontier_v1 --dataset my_v1
-   evh label-from-run --run <that run_id> --set frontier_v1
-   evh reference-promote --dataset-id my_v1 --labels frontier_v1 --tier silver --reason "…" --by <you>
+   evh run create --system frontier_v1 --dataset my_v1
+   evh label from-run --run <that run_id> --set frontier_v1
+   evh reference promote --dataset-id my_v1 --labels frontier_v1 --tier silver --reason "…" --by <you>
    ```
    Promoted as **silver**: a model's answers, not correct but *consistent*, which is enough to
    rank other arms against it: the cheaper arms are measured by how close they come to the
    expensive one. It calls nothing, and the labels name the run they came from.
 
-2. **Review a few by hand.** Label the items you would sign in a sheet (`evh label-sheet
+2. **Review a few by hand.** Label the items you would sign in a sheet (`evh label sheet
    --dataset-id <dataset_id> --items all --propose frontier_v1 --out sheet.csv`: `yes` takes the model's
-   answer), import it as a person's labels (`evh label-import`) and promote them at gold. Gold
-   outranks silver for every new run; `evh rescore --reference-id gold/<dataset_id>` re-scores
+   answer), import it as a person's labels (`evh label import`) and promote them at gold. Gold
+   outranks silver for every new run; `evh run rescore --reference-id gold/<dataset_id>` re-scores
    the runs you have, for $0.
 
 3. **Never let the distinction blur.** A run records which tier it scored
@@ -357,12 +357,12 @@ Most projects do not have it. The sequence that works:
    ranking arms against each other; they are not a claim about correctness, and
    publishing them as one is how eval loses credibility internally.
 
-Cost control: make the dataset small first (`evh dataset-create --limit 10`; `run` has no
+Cost control: make the dataset small first (`evh dataset create --limit 10`; `run` has no
 `--limit`). Ten references is enough to rank four arms, and you can extend later without
 re-authoring what you have.
 
 4. **Or score without references at all**, with LLM judges that read each item and rate
-   every arm's output (`evh judge-score`, optional). A judge is a model's opinion too, so
+   every arm's output (`evh scorer judge`, optional). A judge is a model's opinion too, so
    the harness refuses one until runs show it agrees with human ratings on outputs like
    yours; until then it runs only as `--unvalidated`, labelled. The judge's task (what an
    item is, what the outputs are, which dimensions, which scale) is declared in the scorer,
@@ -379,11 +379,11 @@ re-authoring what you have.
 | noise floor | `--repeat 3` reports the arm's own spread, so you stop promoting jitter |
 | cost and speed | per item and totalled, alongside quality |
 | refusals | cross-dataset comparisons, dirty-tree promotions and unreasoned baselines are blocked, not warned about |
-| integrity | `evh validate` fails CI on a tree that has drifted |
+| integrity | `evh check` fails CI on a tree that has drifted |
 | re-measurement | stored outputs scored again for a new reference or scorer at $0, or by validated LLM judges, without re-running an arm |
-| goals | what each evaluation is for, named by each run (`evh run --goal`) and checked by `evh validate` |
+| goals | what each evaluation is for, named by each run (`evh run create --goal`) and checked by `evh check` |
 | eval rounds (optional) | round on round: what each round tried, what it kept and dropped and why, what it concluded ([tutorial 4](../../docs/tutorials/4-rounds-and-versions.md)) |
-| item fields | the facts you know about each item (typed, declared once in a field set), checked by `evh validate`; items fetched from a pinned URL |
+| item fields | the facts you know about each item (typed, declared once in a field set), checked by `evh check`; items fetched from a pinned URL |
 | a catalog and an inspector | pages over your runs, and a local server that tests any arms against a baseline and shows outputs beside references; every view is also an `evh` command |
 | labels and references | what is right for an item and who said it (a person, a model, a rule), in sets that follow an item by its bytes; a reference set is only ever labels promoted on purpose, with a reason |
 | production, evaluated | what your system did, kept as a capture; its decisions scored as an arm against labels; the rows where it was wrong picked for the next version of a dataset you govern ([tutorial 6](../../docs/tutorials/6-datasets-from-production.md)); the deploy sheet says what production must match to run what you promoted |
@@ -392,19 +392,19 @@ re-authoring what you have.
 
 ## The catalog and the inspector
 
-`evh catalog` builds static pages over your runs: one per dataset and per goal,
+`evh catalog build` builds static pages over your runs: one per dataset and per goal,
 one per reference (the label set it was promoted from, by whom and why, every arm scored against it),
 the label sets and the captures, and a metrics page (what each metric measures, which way is better,
 where it is recorded). Every arm's row says what it is scored against, and rows scored against silver,
 by a judge, against a label set, or against the reference the arm wrote itself are tinted apart from
 those scored against gold.
-`evh catalog-serve` serves them with the run inspector on 127.0.0.1. Both only ask an
+`evh catalog serve` serves them with the run inspector on 127.0.0.1. Both only ask an
 **adapter** questions: which arms exist, what each scored per item, which way is better,
 which references exist, what one arm wrote for one item.
 
 - **On the harness's layout, there is nothing to write.** The built-in `HarnessAdapter`
   reads `data/runs/`, `data/references/`, `data/datasets/` and `data/goals/`, and its arm is
-  one system on one dataset with its repeats averaged per item, exactly as `pair-test` reads
+  one system on one dataset with its repeats averaged per item, exactly as `stats-pair` reads
   them, so the inspector gives the same p.
 - **With your own layout, write one adapter** and name it in your project's `config.yaml`:
 
@@ -434,34 +434,34 @@ which references exist, what one arm wrote for one item.
   | what a row is scored against (optional keys) | `describe(arm)`: `"reference"`, `"judge"`, `"wrote_reference"`; `references()`: `"items"`, `"author"`, `"from_run"`, `"model"`, `"created_at"` |
   | what an arm was measured under (optional) | `conditions(arm)`: `{"machine.platform": …, "library.torch": …, "deployment.machine": …, "harness.version": …, "scorer.sha256": …, "data.items_sha256": …, "reference.sha256": …}` (`machine.*` and `library.*` are the runner, where `evh` ran; `deployment.*` is where the system under test ran; both come from the run's fingerprint, v5); the inspector lists what differs between the arms it compares, and warns when it is the scorer, the reference or, for latency, the machine |
   | dataset versions (optional) | `datasets()`: every dataset id, run or not; `dataset_lineage(dataset)`: `{"dataset_id", "added", "removed", "changed"}` or None; the dataset pages link versions both ways; `dataset_created(dataset)`: when it was frozen (ISO), the day the home page counts it new (else its first run) |
-  | what is inside a dataset (optional) | `dataset_profile(dataset)`: the profile `evh dataset-profile` writes (`schemas/profile.schema.json`: `dataset_id`, `items_sha256`, `items`, `references`, `rows`, and `source` when known), plus `"stale": True` when the items changed since; the dataset page's "what's inside" shows it. The harness's own adapter reads `data/profiles/<dataset>.json` |
-  | rounds: a config's arm id (optional) | `arm_of(dataset, system_id)`: `evh round-evidence` and `comparison-show --round` use it; `runs/<dataset>/<system_id>` when absent |
+  | what is inside a dataset (optional) | `dataset_profile(dataset)`: the profile `evh dataset profile` writes (`schemas/profile.schema.json`: `dataset_id`, `items_sha256`, `items`, `references`, `rows`, and `source` when known), plus `"stale": True` when the items changed since; the dataset page's "what's inside" shows it. The harness's own adapter reads `data/profiles/<dataset>.json` |
+  | rounds: a config's arm id (optional) | `arm_of(dataset, system_id)`: `evh round evidence` and `evh comparison show --round` use it; `runs/<dataset>/<system_id>` when absent |
   | arm page: runs and details (optional) | `arm_runs(arm)`: `[{"run_id", "created_at", "items", "cost_usd", "derived"}]`; `arm_config(arm)`: `{"system_id", "params" (credentials removed), "adapter", "deployment" (the model-record deployment its config named, "" for none)}`; an arm page shows them when present |
-  | spend in USD and tokens (optional) | `spend()`: `[{"at", "usd", "tokens", "kind": "arm"\|"judge", "dataset", "what", "arm"}]` (usd or tokens None when unknown; measured runs and judging per set and day; `arm`, optional, names a measured run's arm); the home page's spend, the activity page and the arms page's spend columns, and `evh overview-show` and `evh activity-show` use it |
-  | what each model's weights are (optional) | `model_facts()`: `{model: {"weights": "open" \| "proprietary", "licence": …}}`, keyed by the model a run records (`params.model`); the arms page's open-weights and proprietary filters and `evh arm-list --weights` read it. The harness's own adapter reads the model records, `data/models/<model_id>.yaml` (`schemas/model.schema.json`, validate V1: `aliases` are the ids runs record, `weights`, `licence`, and `deployments`, each place the model runs with its own onboarding); a model not listed is in neither |
+  | spend in USD and tokens (optional) | `spend()`: `[{"at", "usd", "tokens", "kind": "arm"\|"judge", "dataset", "what", "arm"}]` (usd or tokens None when unknown; measured runs and judging per set and day; `arm`, optional, names a measured run's arm); the home page's spend, the activity page and the arms page's spend columns, and `evh view overview` and `evh view activity` use it |
+  | what each model's weights are (optional) | `model_facts()`: `{model: {"weights": "open" \| "proprietary", "licence": …}}`, keyed by the model a run records (`params.model`); the arms page's open-weights and proprietary filters and `evh arm list --weights` read it. The harness's own adapter reads the model records, `data/models/<model_id>.yaml` (`schemas/model.schema.json`, validate V1: `aliases` are the ids runs record, `weights`, `licence`, and `deployments`, each place the model runs with its own onboarding); a model not listed is in neither |
   | metrics that need no reference (optional) | `reference_free(metric)`: True when the metric is measured off the bill or the clock, so arms scored against different references can still be compared on it; when absent, a metric whose name contains cost, latency or tokens |
   | labels (optional, RFC-023) | `label_sets()`: every set, `{dataset, set, id, source, n_items, guideline, created_at, items}`; `label_coverage(dataset)`: the sets covering a dataset's items (by their sha256) and how often two agree; `item_labels(dataset, item)`: every label one item has, with its source; the Labels page, a dataset page's labels and the inspector's item view read them. `describe(arm)` may add `"labels_source"` (an arm scored against a label set) and `references()` `"promoted_from"`, `"reason"`, `"promoted_by"` |
-  | production (optional, RFC-019, RFC-023) | `captures()`: every capture, as `evh capture-list` lists them (the Captures page); `dataset_meta(dataset)`: its tags and where it came from (a capture, or the version it was derived from); `describe(arm)["recorded"]`: the capture a recorded arm read production's decisions from; `same_output(arm)`: whether two outputs are one decision (the adapter's `same(a, b)`), for agreement and the sheet |
+  | production (optional, RFC-019, RFC-023) | `captures()`: every capture, as `evh capture list` lists them (the Captures page); `dataset_meta(dataset)`: its tags and where it came from (a capture, or the version it was derived from); `describe(arm)["recorded"]`: the capture a recorded arm read production's decisions from; `same_output(arm)`: whether two outputs are one decision (the adapter's `same(a, b)`), for agreement and the sheet |
   | picks and the deploy sheet (optional, ADR-0023) | `picks_waiting(dataset)`: the picks naming a dataset as their target; `deploy_sheet(arm)`: what production must match to run a promoted arm, and what each capture says it ran |
   | the inspector's view kinds | `item_view` returns `{"kind": "text", "text"}`, `{"kind": "none", "note"}`, or a structured `insights` (`items` of `{text, grounded}`, `quotes`), `nodes` (`groups`) or `entities` (`items`); any may carry `info`, and `artifact`: `{"path", "kind" (`dir`, `file`, `missing`, `refused`), "url"}` (the url only when the path lies under a served prefix), which the inspector draws as a link (the harness's own adapter reads it off the row's `meta["artifact"]`) |
 
   Every page and comparison is also a command that asks the same adapter the same questions:
-  `evh dataset-list`, `evh reference-list`, `evh metric-list`, `evh goal-list`, `evh round-list`, `evh search` and
-  `evh comparison-show --runs …` (`--analysis`, `--item`) and `evh sheet-show … --runs …`. The
+  `evh dataset list`, `evh reference list`, `evh metric list`, `evh goal list`, `evh round list`, `evh search` and
+  `evh comparison show --runs …` (`--analysis`, `--item`) and `evh sheet show … --runs …`. The
   pages are a comfort; [tutorial 5](../../docs/tutorials/5-catalog-and-inspector.md#3-every-page-and-its-command)
   maps each page to its command.
 
   Item text is only ever returned by `item_view` and `reference_view`, and the static pages
   never carry it, whatever the adapter, but for what the repository already publishes (a profile
-  written `evh dataset-profile --with-text`, refused unless git has committed every item's file). The local inspector shows all of it. A public deployment
-  (`catalog-serve --public`) serves numbers, plus an arm's outputs or a reference's text only
+  written `evh dataset profile --with-text`, refused unless git has committed every item's file). The local inspector shows all of it. A public deployment
+  (`evh catalog serve --public`) serves numbers, plus an arm's outputs or a reference's text only
   when it names them (`--publish outputs`, `--publish references`, or both), and never the item
   itself. An output can quote its input (an extractive arm returns the article's own sentences),
   and a reference can be text a project may not redistribute, so a public deployment publishes
   neither until it says so. A system's `params.prompt` and a recorded prompt file's text are prompts: they are shown only with `--publish prompts` (public MCP and catalog: `catalog: {publish: [prompts]}`); a reference's promotion reason and a prompt version's note are public (owner, 2026-11-23).
 
   A private deployment for a team behind its own proxy (a tailnet's Caddy, a VPN) is the local
-  inspector, not a public one: `evh catalog-serve --behind-proxy HOST[,HOST] --bind 0.0.0.0` in a
+  inspector, not a public one: `evh catalog serve --behind-proxy HOST[,HOST] --bind 0.0.0.0` in a
   container serves the pages, the data tree and every item, output and reference, to requests
   whose Host is one it names (and to this machine's, for a health check), with no rate limit and
   nothing withheld. Everyone who can reach the proxy reads everything, so put it behind what
@@ -470,13 +470,13 @@ which references exist, what one arm wrote for one item.
   `item_fields` is optional: without it the pages show no fields. With it, the dataset page
   lists each field and its coverage, and summarises the values of a field marked `public`
   only; the local inspector shows every value, filters a comparison by a field and breaks it
-  down by a `choice` or `boolean` one. A public deployment (`catalog-serve --public`) answers
+  down by a `choice` or `boolean` one. A public deployment (`evh catalog serve --public`) answers
   with public fields only (ADR-0003). To read a project's field set, use
   `from evaluation_harness.catalog_adapter import load_fieldset, fieldset_problems`, not the private `_fields`.
 
 - **Observing a served inspector (optional): `--hooks`.** The harness reports to nothing and
   depends on no error tracker, tracer or metrics library. A deployment that wants them passes
-  `evh catalog-serve --hooks path/to/hooks.py` (or `module`, either with `:NAME`), an object or
+  `evh catalog serve --hooks path/to/hooks.py` (or `module`, either with `:NAME`), an object or
   module with any of:
 
   | part | called | with |
@@ -494,15 +494,15 @@ which references exist, what one arm wrote for one item.
 
 ---
 
-## For an agent: `evh mcp`
+## For an agent: `evh mcp serve`
 
 **An agent with a shell does not need it.** It runs `evh` as you do, reads every view, the
 ranking and the paired tests with `--json`, and follows the `AGENTS.md` that `evh init` writes into the
 project (the rules, the loop, what it may do: [CONCEPTS](CONCEPTS.md#an-agent-works-when-asked-a-person-owns-the-decision)).
-`evh mcp` is for an agent that cannot run commands (a chat client, a hosted assistant) and for
+`evh mcp serve` is for an agent that cannot run commands (a chat client, a hosted assistant) and for
 a team sharing one project.
 
-`evh mcp` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
+`evh mcp serve` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
 operation, named as the operation, the command and the API's resource are (`goal-list`, `dataset-show`,
 `comparison-show`, `dataset-leaderboard`, `stats-pair`, `stats-family`, `stats-rank-stability`, `run-compare`, `check`, `data-list`,
 `search`, ...; `evh mcp serve --help` and the tool list name them all): 73 on your machine, 61 on a public server. On
@@ -512,16 +512,16 @@ the same operation the command and the API are made from, so the agent sees the 
 the operation's result, structured (the `result` of the command's `--json`), and the tool's inputs are the
 operation's own, typed. No other tool writes project data, spends or runs a model: running arms, promoting a baseline and
 closing a round stay commands. (What a call does write is computed answers in the project's ignored `.cache/`: the
-paired tests' p values and `family-test`'s results.) The design is
+paired tests' p values and `stats-family`'s results.) The design is
 [RFC-018](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-018-read-only-mcp-server.md).
 
 **On your machine, against your project** (stdio: the agent starts it):
 
 ```bash
-claude mcp add evh -- evh mcp          # Claude Code, in the project
+claude mcp add evh -- evh mcp serve          # Claude Code, in the project
 ```
 
-Any other MCP client takes the command `evh mcp --project /absolute/path/to/project`. A desktop
+Any other MCP client takes the command `evh mcp serve --project /absolute/path/to/project`. A desktop
 client starts it from its own directory, not your project's, so give `--project`; and it starts it
 with its own `PATH`, so if `evh` is in a virtualenv, give the full path to that `evh`.
 
@@ -549,17 +549,17 @@ the catalog shows.
 **For a team**: serve a checkout of the project over HTTP behind the team's proxy:
 
 ```bash
-evh mcp --http --bind 0.0.0.0 --port 8766 --allowed-host evals.team.example [--public]
+evh mcp serve --http --bind 0.0.0.0 --port 8766 --allowed-host evals.team.example [--public]
 ```
 
-**Read-only, with the text**: `evh mcp --no-agent-tools` (stdio or `--http`, an always-on server over a shared project)
+**Read-only, with the text**: `evh mcp serve --no-agent-tools` (stdio or `--http`, an always-on server over a shared project)
 serves everything a local server reads, the text of items and outputs included (`--public` leaves those out), and leaves
 out `study-ask` and `study-tell`, the only tools that write or run a trial: `tools/list` then holds no tool that is not
 annotated read-only, and a call to either is refused as an unknown tool. On a `--public` server the flag changes nothing.
 
 `--allowed-host` is required beyond the loopback (the server checks the Host against DNS
 rebinding); `--public` leaves out the tools that answer with an item's text, an output or a label, or read the project's files
-(`comparison-items`, `sheet-show`, `validate`, `data-ls`, `data-show` and the like: the 11 of the 73 reads), and the inputs that
+(`comparison-items`, `sheet-show`, `validate`, `data-list`, `data-show` and the like: the 11 of the 73 reads), and the inputs that
 would (`group` of `comparison-crosstab`, `item` of `dataset-items`) and the ones that set how long a test runs (`permutations`, `draws`); `--rate` (per
 caller), `--rate-total` (everyone together), `--concurrent` and `--timeout` bound the load, and a
 caller has one call running at a time; `--client-header` names the header your proxy sets for the
@@ -579,20 +579,20 @@ evh init --store files                        # folders, config.yaml, .gitignore
 export EVAL_MAX_COST_USD=2                    # a run stops when it has spent this; with none, no cap
 
 cp some/real/items/* data/sources/            # your data
-evh dataset-create --dataset-id pilot_v1 --limit 10
-evh dataset-materialize --dataset-id pilot_v1
-evh dataset-profile --dataset-id pilot_v1              # what is inside, for its catalog page
+evh dataset create --dataset-id pilot_v1 --limit 10
+evh dataset materialize --dataset-id pilot_v1
+evh dataset profile --dataset-id pilot_v1              # what is inside, for its catalog page
 
 $EDITOR adapter.py                            # call_system() -> your code
 git add -A && git commit -m "pilot_v1, adapter, systems"   # a run from a dirty tree cannot become a reference
-evh run --system best_model_v1 --dataset pilot_v1
-evh label-from-run --run <that run_id> --set best_v1
-evh reference-promote --dataset-id pilot_v1 --labels best_v1 --tier silver --reason "…" --by <you>
+evh run create --system best_model_v1 --dataset pilot_v1
+evh label from-run --run <that run_id> --set best_v1
+evh reference promote --dataset-id pilot_v1 --labels best_v1 --tier silver --reason "…" --by <you>
 git add data/labels data/references && git commit -m "pilot_v1: silver, best_model's labels"
 
-evh run --system arm_a_v1 --dataset pilot_v1 --repeat 3   # + the noise floor
-evh run --system arm_b_v1 --dataset pilot_v1
-evh run-compare --baseline <a> --candidate <b> --noise <the spread you just measured>
+evh run create --system arm_a_v1 --dataset pilot_v1 --repeat 3   # + the noise floor
+evh run create --system arm_b_v1 --dataset pilot_v1
+evh run compare --baseline <a> --candidate <b> --noise <the spread you just measured>
 ```
 
 Ten items keeps the first pass cheap. Widen the dataset once the loop works —

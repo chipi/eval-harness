@@ -31,13 +31,13 @@ tasks' image is `ubuntu:24.04`; the first run pulls it.
 In a project that has this example at `examples/harbor` (copy it, or link it):
 
 ```bash
-evh data-put --new --path validate.json --set 'systems=["examples/harbor/systems/harbor_*_v1.yaml"]'
-evh data-put --new --path fields/harbor_tasks.yaml --file examples/harbor/fields.yaml
-evh dataset-create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \
+evh data set --new --path validate.json --set 'systems=["examples/harbor/systems/harbor_*_v1.yaml"]'
+evh data set --new --path fields/harbor_tasks.yaml --file examples/harbor/fields.yaml
+evh dataset create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \
     --query '{"path": "examples/harbor/tasks"}' --fieldset harbor_tasks
-evh dataset-materialize --dataset-id harbor_tasks_v1
-evh run --system harbor_oracle_v1 --dataset harbor_tasks_v1
-evh run --system harbor_nop_v1 --dataset harbor_tasks_v1
+evh dataset materialize --dataset-id harbor_tasks_v1
+evh run create --system harbor_oracle_v1 --dataset harbor_tasks_v1
+evh run create --system harbor_nop_v1 --dataset harbor_tasks_v1
 ```
 
 What this printed, on the machine that made the fixtures (Harbor 0.26.0, Docker; 51 s a run, 17 s a trial, most of it
@@ -61,7 +61,7 @@ The run prints a note first: "no reference set … the run is not refused for it
 scores a trial, so there is no reference to promote. `pass` is the primary metric, 1 when the verifier's reward is 1.0;
 `reward` and `tests_passed_frac` (from the verifier's `ctrf.json`, when it writes one) are beside it.
 
-Open a trial: `evh comparison-items --runs harbor_oracle_v1 --item write-greeting` prints
+Open a trial: `evh comparison items --runs harbor_oracle_v1 --item write-greeting` prints
 
 ```text
 == harbor_oracle_v1  (baseline)
@@ -69,7 +69,7 @@ Open a trial: `evh comparison-items --runs harbor_oracle_v1 --item write-greetin
 {"answered": true, "exception": null, "pass": true, "reward": 1.0, "task": "write-greeting", "tests": {...}, "trial": "write-greeting__oYFJTeo"}
 ```
 
-and the inspector (`evh catalog-serve`) draws that path as a link to the directory, served read-only with `nosniff` and
+and the inspector (`evh catalog serve`) draws that path as a link to the directory, served read-only with `nosniff` and
 `sandbox`: Harbor's `result.json`, the verifier's `ctrf.json` and `test-stdout.txt`, and, for an agent with a model, its
 `agent/` folder and trajectory. The harness reads none of it; the link is how a person does.
 
@@ -97,11 +97,11 @@ Harbor for the task with `-d NAME@VERSION -i TASK`.
 ## A recorded arm: job directories already on disk
 
 ```bash
-evh capture --importer examples/harbor/importer.py:Importer \
+evh capture create --importer examples/harbor/importer.py:Importer \
     --query '{"jobs_dir": "artifacts/harbor_oracle_v1"}' --capture harbor_oracle_jobs
-evh dataset-from-capture --capture harbor_oracle_jobs --dataset-id harbor_hist_v1
-evh dataset-materialize --dataset-id harbor_hist_v1
-evh arm-from-capture --dataset-id harbor_hist_v1 --capture harbor_oracle_jobs --as harbor_recorded_v1 --like harbor_oracle_v1
+evh dataset from-capture --capture harbor_oracle_jobs --dataset-id harbor_hist_v1
+evh dataset materialize --dataset-id harbor_hist_v1
+evh arm from-capture --dataset-id harbor_hist_v1 --capture harbor_oracle_jobs --as harbor_recorded_v1 --like harbor_oracle_v1
 ```
 
 One record per trial directory (its id is the trial's name), scored by the same `score` as a live trial, at cost 0. The
@@ -111,8 +111,8 @@ trials is several items; `"pick": "first"` or `"last"` in the query keeps one pe
 ## A model-backed agent
 
 `systems/harbor_agent_template.yaml.example` is a template, not a system, and nothing here runs it: an agent with a model costs
-money and needs a key. Copy it to `data/systems/<id>.yaml` (the `.example` suffix keeps `evh validate` from reading a file that is no system), fill it in, put the key in the environment file Harbor reads (`env_file`), set
-`EVAL_MAX_COST_USD`, and check one task with `evh arm-smoke` first. `evh run --dry-run` cannot estimate a trial's cost: it is
+money and needs a key. Copy it to `data/systems/<id>.yaml` (the `.example` suffix keeps `evh check` from reading a file that is no system), fill it in, put the key in the environment file Harbor reads (`env_file`), set
+`EVAL_MAX_COST_USD`, and check one task with `evh arm smoke` first. `evh run create --dry-run` cannot estimate a trial's cost: it is
 the agent's own, known after the run.
 
 ## The tests, and what they are made of

@@ -14,9 +14,9 @@ measure that decides and which way is better, the output formats it accepts, and
 it is measured on. A run names its goal, baselines carry it, `validate` checks it, and the
 catalog gives each goal a page that leads with its answer so far. On top of goals,
 **rounds** are optional: a round records what it sets out to learn, what changed, which arms it
-carries in, drops (with the reason) or adds, and what it concluded. `evh round-evidence G rN` reads the
-evidence and suggests the next decision as the command that makes it; `evh round-list` gives a line per
-round and `evh round-show` the round as recorded. A project that never opens a round sees none of it.
+carries in, drops (with the reason) or adds, and what it concluded. `evh round evidence G rN` reads the
+evidence and suggests the next decision as the command that makes it; `evh round list` gives a line per
+round and `evh round show` the round as recorded. A project that never opens a round sees none of it.
 
 ## Background & Context
 
@@ -56,11 +56,11 @@ A round records it.
 - _As a team lead, I can open a goal and read the answer first: the baseline promoted for it on
   each dataset and the reason._
 - _As an engineer, I can open a round with a hypothesis, carry in the arms worth keeping and drop
-  the rest with a reason (`evh round-open --goal … --dataset … --keep … --retire … --reason "…"`)._
-- _As an engineer, I can ask what the evidence suggests (`evh round-evidence G rN`) and get each
+  the rest with a reason (`evh round open --goal … --dataset … --keep … --retire … --reason "…"`)._
+- _As an engineer, I can ask what the evidence suggests (`evh round evidence G rN`) and get each
   suggestion as the command that acts on it._
 - _As an engineer, I can close a round with its conclusion and promote the run it chose in one
-  step (`evh round-close … --conclusion "…" --promote <run_id>`)._
+  step (`evh round close … --conclusion "…" --promote <run_id>`)._
 - _As a newcomer, I can ignore rounds entirely and nothing changes._
 
 ## Functional Requirements
@@ -73,17 +73,17 @@ A round records it.
   `datasets` (each with an optional role: validation, test, ...; empty for a goal checked by a gate
   rather than measured on a dataset). Optional: `context` (its audience), `output_contract`,
   `references`, `measures`, `min_items` (in `success_criteria`), `links` (shown on the goal
-  page and by `evh goal-leaderboard`: a web address as a link, a project path as text), `status`.
-- **FR1.2**: A run names its goal (`evh run --goal G`); a system has none, and may declare its `format`.
-  `evh run` refuses an unknown goal before it spends anything. The run records both outside the
+  page and by `evh goal leaderboard`: a web address as a link, a project path as text), `status`.
+- **FR1.2**: A run names its goal (`evh run create --goal G`); a system has none, and may declare its `format`.
+  `evh run create` refuses an unknown goal before it spends anything. The run records both outside the
   fingerprint; `run-promote` carries both onto the baseline.
-- **FR1.3**: `evh validate` V14 fails a goal that breaks its schema or whose `goal_id` is not its
+- **FR1.3**: `evh check` V14 fails a goal that breaks its schema or whose `goal_id` is not its
   file name, a run or baseline naming a goal that does not exist or a format the goal
   does not accept, and a goal whose direction contradicts its runs; a dataset smaller than
   `min_items` gets a note.
 - **FR1.4**: `required_from: YYYY-MM-DD` in `data/goals/policy.yaml` makes every run created
   from that date name a goal. Without it, nothing is required.
-- **FR1.5**: The goal page and `evh goal-leaderboard …` give: the answer so far per dataset; the
+- **FR1.5**: The goal page and `evh goal leaderboard …` give: the answer so far per dataset; the
   rounds, when there are any; what the goal is for; and on each dataset its references and its
   arms grouped by what they are scored against (gold, silver, a judge), ranked within a group.
   An arm with fewer items than `min_items`, a format the goal does not accept, or that wrote the
@@ -108,50 +108,50 @@ A round records it.
   started from, its arms, an optional budget, status and conclusion. A round's arms are one list:
   each a system, the runs it is read through, how it entered (`ran` in the round, or `carried`) and,
   when dropped, its retirement with reason, date and who.
-- **FR2.2**: `evh round-open --goal G --dataset D` opens the next round; it refuses while
+- **FR2.2**: `evh round open --goal G --dataset D` opens the next round; it refuses while
   another round of the goal is open (a study's round does not count). `--from rN`, `--hypothesis`,
   `--change` (repeatable), `--keep` (carried in, not run again), `--retire … --reason "…"`, `--budget-usd`.
   A carried system that was an arm of the `--from` round, when that round ran on the same dataset,
   keeps that round's runs; any other system is read through its own plain runs on the dataset
   (an earlier round's runs on another dataset are never read), and is refused when it has none. A
   measured system is carried in, never run again.
-- **FR2.3**: An arm joins a round by running in it (`evh run --round rN`, with `--goal`);
-  `evh run` refuses a round that does not exist, is closed, or is on another dataset.
-  `evh round-carry --goal G --round rN --arm S [--from rM]` carries a system into the open round
+- **FR2.3**: An arm joins a round by running in it (`evh run create --round rN`, with `--goal`);
+  `evh run create` refuses a round that does not exist, is closed, or is on another dataset.
+  `evh round carry --goal G --round rN --arm S [--from rM]` carries a system into the open round
   as `--keep` does; it refuses a closed round and a system already in play.
-- **FR2.4**: `evh round-evidence G rN` reads a round's evidence: for the open one, the
+- **FR2.4**: `evh round evidence G rN` reads a round's evidence: for the open one, the
   arms against its leader, its leader against the previous round's best, the baseline it started
   from and the arm that wrote a silver reference of the dataset, its spend against the budget and
   the cost per item, all read against the reference most of its arms use (gold before silver on
   a tie; arms scored against another are named, not compared), and suggestions (never to retire
   the arm that wrote the silver reference): retire an arm significantly worse than the leader
-  (`evh round-retire …`), more items where arms are not significantly different from the leader (`evh rank-stability …`), change course when the round's best
-  is not significantly better than the previous round's, and close (`evh round-close …`).
+  (`evh round retire …`), more items where arms are not significantly different from the leader (`evh stats rank-stability …`), change course when the round's best
+  is not significantly better than the previous round's, and close (`evh round close …`).
   Every view of a round reads the runs the round recorded; a later run of an arm is named as
-  "since then", never read into it. `evh round-list G` gives a line per round and
-  `evh round-show G rN` the round as recorded.
-- **FR2.5**: `evh round-retire --goal G --round rN --arm S --reason "…"` and
-  `evh round-close --goal G --round rN --conclusion "…" [--promote RUN_ID]` record decisions;
+  "since then", never read into it. `evh round list G` gives a line per round and
+  `evh round show G rN` the round as recorded.
+- **FR2.5**: `evh round retire --goal G --round rN --arm S --reason "…"` and
+  `evh round close --goal G --round rN --conclusion "…" [--promote RUN_ID]` record decisions;
   a reason or conclusion must be a sentence. If the promotion is refused, the round stays open.
   `round-close`, `run-promote` and `round-carry` refuse an unknown actor: off a terminal, give
   `--by person:NAME` or set `EVH_ACTOR`.
-- **FR2.6**: `evh leaderboard`, `evh family-test`, `evh pair-test` and `evh comparison-show` take
-  `--round` to scope to a round's arms in play; `comparison-show --round` and `pair-test --round` default
-  to the goal's measure and the round's leader (`pair-test`'s B: the baseline the round started
+- **FR2.6**: `evh dataset leaderboard`, `evh stats family`, `evh stats pair` and `evh comparison show` take
+  `--round` to scope to a round's arms in play; `evh comparison show --round` and `evh stats pair --round` default
+  to the goal's measure and the round's leader (`stats-pair`'s B: the baseline the round started
   from).
-- **FR2.7**: `evh validate` (V14) checks round records: schema, file name, goal and dataset
+- **FR2.7**: `evh check` (V14) checks round records: schema, file name, goal and dataset
   resolve, `from` exists, a closed round has a conclusion, every run naming a round names one
   that exists.
 
 ### FR3: The deploy sheet
 
-- **FR3.1**: `evh deploy-sheet ARM` prints what production must match to run what was measured: the model
+- **FR3.1**: `evh system deploy-sheet ARM` prints what production must match to run what was measured: the model
   and its build (the model record's deployment: tag, digest, server and its settings), every setting the arm
   sends, the prompt and its hash, the adapter and its version, and the dataset and reference it was promoted on.
   It reads the run the arm was promoted with (the latest baseline whose run is the arm's), else the arm's latest
   run, and says which; it notes a model record's setting the arm did not send. The promoted arm's page and the
   goal page beside its baseline (folded) show the same, with what each capture says production ran.
-- **FR3.2**: `evh deploy-sheet ARM --capture C` checks a capture whose records say what production ran (for
+- **FR3.2**: `evh system deploy-sheet ARM --capture C` checks a capture whose records say what production ran (for
   triage: the ledger's `model`, `prompt_ver`, `prompt_sha`, through the adapter): "every captured decision was made
   by the promoted model and prompt", or what differs and on how many records. Each record's account comes from
   the adapter's `production_ran(record)`; a key is matched against what the run's own items reported (`_meta`), the

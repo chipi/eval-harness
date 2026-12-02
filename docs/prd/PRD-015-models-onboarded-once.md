@@ -60,13 +60,13 @@ really ran.
 
 ## User Stories
 
-- _As the person running the evals, I onboard a model once (`evh model-onboard --model-id <id> --deployment <d>`), so that every arm of
+- _As the person running the evals, I onboard a model once (`evh model onboard --model-id <id> --deployment <d>`), so that every arm of
   it inherits settings that were checked._
-- _As the person running the evals, I smoke an arm before its full run (`evh arm-smoke --system <id> --dataset <id>`), so that I know it
+- _As the person running the evals, I smoke an arm before its full run (`evh arm smoke --system <id> --dataset <id>`), so that I know it
   runs, how long it will take and what it will cost before it spends any of it._
 - _As a reviewer, I see on the Models page which models are vetted, where each runs and with what, and on an
   arm's page which deployment its runs used._
-- _As a reviewer, `evh run-compare` tells me whether the deployment, the settings, the data or the instrument
+- _As a reviewer, `evh run compare` tells me whether the deployment, the settings, the data or the instrument
   moved between two runs, and the runner never counts as one of them._
 - _As the next person, I read a model record's settings and their reasons, and its history of changes._
 
@@ -76,13 +76,13 @@ really ran.
   aliases, weights and licence, capabilities, settings with `settings_why`, history, and deployments, each with
   an id, where, server and settings or device and backend, the build (digest, revision or hash; quantization),
   for a hosted one its provider id and route, an endpoint, and its own onboarding.
-- **FR2 Onboarding.** `evh model-onboard --model-id <id> --deployment <d>` probes an LLM through the deployment's endpoint:
+- **FR2 Onboarding.** `evh model onboard --model-id <id> --deployment <d>` probes an LLM through the deployment's endpoint:
   the digest its server reports against the record's, reasoning at the default and with the record's settings,
   JSON, determinism, speed (the last two written to the deployment, not the record), and a probe reply cut off.
   A build the server serves differently is flagged, and the record takes it with a history entry for the one
   replaced. An ML model or a baseline is onboarded through an arm (`--system S --dataset D`). `ONBOARD PASS` or `ONBOARD
   CHECK`; the record's settings are never changed by it.
-- **FR3 Arm smoke.** `evh arm-smoke --system <id> --dataset <id>` runs any arm's first items and writes no run: runs, valid
+- **FR3 Arm smoke.** `evh arm smoke --system <id> --dataset <id>` runs any arm's first items and writes no run: runs, valid
   output for the scorer, a projection of the full run, build pinned, determinism, cost; for an LLM, each model
   call (a provider's `_meta`, or an adapter's `meta["calls"]`): reasoning, slow, long, cut off, no answer, and a
   hosted call served off its pinned route. Written into the record.
@@ -90,10 +90,10 @@ really ran.
   whatever the task: reasoning, an ML model's device and precision) under the system's params, which add the
   task's own (its reply cap, its call limit); the run records both.
 - **FR5 Fingerprint v5.** `instrument`, `data`, `deployment`, `settings`, each hashed, `hash` over the four; the
-  runner outside the hash; `evh run-compare` names the part that moved; the inspector's speed warning tells a
+  runner outside the hash; `evh run compare` names the part that moved; the inspector's speed warning tells a
   deployment from a runner. `evh migrate` of eval-harness 0.8.x-0.9.0 brought a project's fingerprints to v5.
 - **FR6 The catalog.** The Models page, a page per model with its deployments and their onboarding, a smoke badge
-  on the arms page, a models tile; `evh model-list` the same (and over `evh mcp`). A model is *vetted* only when an
+  on the arms page, a models tile; `evh model list` the same (and over `evh mcp serve`). A model is *vetted* only when an
   arm that names it passed its smoke; its onboarding alone makes it *onboarded*.
 - **FR7 Advice, not refusal.** `validate` notes an arm never smoked, a reasoning model with no `max_tokens`, and a
   tag that is a different build on two deployments; `--repeat` notes when a deployment's passes will be identical.
@@ -102,11 +102,11 @@ really ran.
 
 - A run of a system that names a model record and a deployment records that deployment in its fingerprint with
   `source: record`.
-- `evh run-compare` names which part of the fingerprint moved between two runs.
+- `evh run compare` names which part of the fingerprint moved between two runs.
 
 ## Limits (known, as built)
 
-- **An ML model is onboarded through an arm**, not probed through an endpoint: `model-onboard --system S --dataset D`
+- **An ML model is onboarded through an arm**, not probed through an endpoint: `evh model onboard --system S --dataset D`
   runs the arm's first items.
 - **A hosted route is checked, not enforced.** `arm-smoke` flags a call served by an upstream the pinned route does
   not allow; a run does not refuse one.

@@ -1,7 +1,7 @@
 """A field set proposed from a dataset source's features, for a person to read and accept (PLAN_0.8.0 E8).
 
-    evh fieldset-propose --source croissant --query '{"path": "croissant.json", "text": "text"}' --fieldset-id notes
-    evh fieldset-propose … --write          write data/fields/<id>.yaml (never over one that exists)
+    evh fieldset propose --source croissant --query '{"path": "croissant.json", "text": "text"}' --fieldset-id notes
+    evh fieldset propose … --write          write data/fields/<id>.yaml (never over one that exists)
 
 Each feature the source describes (`describe(query)["features"]`, {name: type}) becomes a field: its type mapped to
 the field set's (schema.org's sc:Integer is integer, sc:Text text, …); a text feature whose sampled values are few

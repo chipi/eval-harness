@@ -1,6 +1,6 @@
-"""The judge scorers' operations (RFC-032 step 7): `evh scorer-list`, `scorer-show`, `scorer-new`, `scorer-set`, and the
+"""The judge scorers' operations (RFC-032 step 7): `evh scorer list`, `scorer-show`, `scorer-new`, `scorer-set`, and the
 resources under /api/v1/scorers. A scorer that has made judged scores is not changed (a new version is a new scorer, a
-new id with `supersedes`); `scorer-set` refuses it, as `data-put` does. The judging itself is `evh judge-score`."""
+new id with `supersedes`); `scorer-set` refuses it, as `data-put` does. The judging itself is `evh scorer judge`."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ OPS = (
        "POST", "/scorers/{scorer}/validation", "evaluation_harness.judge_validate:body", "",
        locks=(("scorer:{scorer}", True), ("dataset:{dataset}", False)), spends=True, required=("scorer", "dataset",),
        exclusive=(("floor", "floor_run"),), inputs={
-           "scorer": {"type": "string", "description": "the judge scorer whose judges are validated: its id (evh scorer-list)"},
+           "scorer": {"type": "string", "description": "the judge scorer whose judges are validated: its id (evh scorer list)"},
            "dataset": {"type": "string", "description": "the rated dataset: items {source, outputs}, each with the people's ratings as its reference ({ratings: {dimension: [one number per output]}}, optionally raters), over the scorer's dimensions"},
            "judges": {"type": "string", "description": "comma-separated judge ids: validate only these (default: every judge of the scorer; --fill needs every one)"},
            "floor": {"enum": ["random"], "description": "the floor a judge must beat: seeded random verdicts, at no cost (the default)"},
@@ -131,7 +131,7 @@ def set_scorer(
 def say_scorers(r: dict[str, Any]) -> str:
     """scorer-list's answer as text: one scorer a line."""
     if not r["scorers"]:
-        return "no judge scorers yet: evh scorer-new <id> --set dataset_id=<dataset> --set judges.0.id=<judge> ..."
+        return "no judge scorers yet: evh scorer create <id> --set dataset_id=<dataset> --set judges.0.id=<judge> ..."
     rows: list[tuple[str, ...]] = []
     for s in r["scorers"]:
         if "judged_scores" not in s:
@@ -181,7 +181,7 @@ def say_scorer(r: dict[str, Any]) -> str:
         lines += [f"    {d}: not validated on {x['dataset']}" for d in x.get("not_validated") or []]
     if r.get("rated_datasets"):
         lines.append(
-            f"  rated datasets  {', '.join(r['rated_datasets'])}  (evh judge-validate --scorer {r['scorer']} --dataset <one>)"
+            f"  rated datasets  {', '.join(r['rated_datasets'])}  (evh scorer validate --scorer {r['scorer']} --dataset <one>)"
         )
     for s in r["judging_sets"]:
         summ = s["summary"]

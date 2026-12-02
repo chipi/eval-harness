@@ -14,7 +14,7 @@ JOB_KINDS = ("decision", "work")
 
 @dataclass(frozen=True)
 class Op:
-    """One operation: `name` is its command (`evh goal-show`); `route` its resource, `{goal}` a part of the path and a
+    """One operation: `name` is its command (`evh goal show`); `route` its resource, `{goal}` a part of the path and a
     positional of the command; `inputs` the rest, as JSON Schema properties; `run` a dotted `module:function` taking
     the inputs (and `by`, for a write), loaded only when called; `text` how the command prints its answer; `output`,
     when declared, the result's JSON Schema, which the API's description gives as the 200's.

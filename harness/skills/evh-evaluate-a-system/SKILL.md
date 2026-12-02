@@ -12,7 +12,7 @@ under `data/` that are frozen once written; a change is a new id. The project's 
 (written by `evh init`) holds the rules; read it first. This skill is the procedure.
 
 A project keeps `data/` as files, or in one database (`store: sqlite`, RFC-025). Put a setting in
-with `evh data-put --path <path under data/> --file <file>` and read one with `evh data-show --text <path>`, never
+with `evh data set --path <path under data/> --file <file>` and read one with `evh data show --text <path>`, never
 with `cp` or `cat` on `data/`: those work in both stores, and they check a setting before it is
 kept. Edit a copy outside `data/` (here in a fresh temporary folder, `$D`), then put it in.
 
@@ -33,32 +33,32 @@ offline arms); use your own names in a real project. Every command takes `--help
 From files (one item per file):
 
 ```evh
-evh dataset-create --dataset-id tickets_v1 --source-dir tutorial/tickets
-evh dataset-materialize --dataset-id tickets_v1
+evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets
+evh dataset materialize --dataset-id tickets_v1
 ```
 
 From production records (a JSON-lines export; also `tsv`, `github`, `langfuse` importers):
 
 ```evh
-evh capture --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' --capture desk_c1
-evh dataset-from-capture --capture desk_c1 --dataset-id tickets_desk_v1
-evh dataset-materialize --dataset-id tickets_desk_v1
+evh capture create --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' --capture desk_c1
+evh dataset from-capture --capture desk_c1 --dataset-id tickets_desk_v1
+evh dataset materialize --dataset-id tickets_desk_v1
 ```
 
-`evh dataset-create --limit 10` keeps a first pass cheap. Ten items is a smoke test, not evidence.
+`evh dataset create --limit 10` keeps a first pass cheap. Ten items is a smoke test, not evidence.
 
 ## 2. Systems, committed
 
 A system is one version of what you evaluate: a YAML file in `data/systems/`, named by its unique
 `system_id`, naming the provider (or your `adapter.py`), the model, the prompt and the settings. It
-names no dataset: a run puts it on one (`evh run --system ID --dataset D`). One change, one new
+names no dataset: a run puts it on one (`evh run create --system ID --dataset D`). One change, one new
 `system_id`; never edit a system that has runs.
 
 A system that is a change you expect to matter carries its prediction: a `hypothesis:` block in it
 (`against` the system it is compared with, the `measure`, the `direction` better, worse or no-worse,
 and a `statement`), written before the run and committed with it. The run records it and whether it
-was committed first, and `pair-test` then reports "named in advance: yes". `evh validate` and
-`evh run` refuse a block that names no such system or measure. "Named in advance" is told from
+was committed first, and `stats-pair` then reports "named in advance: yes". `evh check` and
+`evh run create` refuse a block that names no such system or measure. "Named in advance" is told from
 git, so it needs a project that keeps its data as files in git: in the database store a setting is
 not in git, and the run records it as not determinable.
 
@@ -75,7 +75,7 @@ hypothesis:
   direction: better
   statement: "two leading sentences recover more of a ticket's gold summary than one"
 EOF
-for f in "$D"/tickets_*.yaml; do evh data-put --path "systems/$(basename "$f")" --file "$f"; done
+for f in "$D"/tickets_*.yaml; do evh data set --path "systems/$(basename "$f")" --file "$f"; done
 rm -r "$D"
 git add -A && git commit -qm "tickets_v1: dataset and systems" --allow-empty
 ```
@@ -88,46 +88,46 @@ keeps the step the same there.)
 
 What each item is scored against. In order of strength:
 
-- **gold**: a person's labels (`evh label-sheet` for them to fill, `evh label-import` to read it).
+- **gold**: a person's labels (`evh label sheet` for them to fill, `evh label import` to read it).
   Never import labels you made as a person's.
-- **production's outcomes**: `evh label-from-capture --dataset-id D --capture C --map rules.yaml --set S`.
+- **production's outcomes**: `evh label from-capture --dataset-id D --capture C --map rules.yaml --set S`.
 - **silver**: the best system's outputs, as a model's labels: good for ranking the rest, not for
   claiming correctness.
 
 ```evh
-RUN=$(evh run --system tickets_author_v1 --dataset tickets_v1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["values"]["runs"][0]["run_id"])')
-evh label-from-run --run "$RUN" --set author_v1
+RUN=$(evh run create --system tickets_author_v1 --dataset tickets_v1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["values"]["runs"][0]["run_id"])')
+evh label from-run --run "$RUN" --set author_v1
 export EVH_ACTOR=agent:assistant EVH_FOR=person:operator
-evh reference-promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason "the author arm ranks the others until a person writes gold"
+evh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason "the author arm ranks the others until a person writes gold"
 git add -A && git commit -qm "silver/tickets_v1" --allow-empty
 ```
 
 ## 4. Run each system
 
-Cost first (`--dry-run`: one call per item, not an upper bound), a few items next (`evh arm-smoke
+Cost first (`--dry-run`: one call per item, not an upper bound), a few items next (`evh arm smoke
 --system S --dataset D`, and read the replies; the dry run then shows its `MEASURED` cost (only when the system names a `model_record`), the number
 to cap from), then the full run. `--repeat 3` measures a system's own noise. A run names the goal it
 is for with `--goal G`.
 
-Working in rounds (one line of investigation each: `evh round-open --goal G --dataset D --hypothesis
+Working in rounds (one line of investigation each: `evh round open --goal G --dataset D --hypothesis
 "..."`)? Open the round **before** its systems run: a new one runs in it (`--goal G --round rN`); one
-already run joins through `--keep SYSTEM_ID` when the round opens or through `evh round-carry` into an open round.
+already run joins through `--keep SYSTEM_ID` when the round opens or through `evh round carry` into an open round.
 
 ```evh
-evh run --system tickets_lead1_v1 --dataset tickets_v1 --dry-run
-evh run --system tickets_lead1_v1 --dataset tickets_v1 --repeat 3
-evh run --system tickets_lead2_v1 --dataset tickets_v1 --repeat 3
+evh run create --system tickets_lead1_v1 --dataset tickets_v1 --dry-run
+evh run create --system tickets_lead1_v1 --dataset tickets_v1 --repeat 3
+evh run create --system tickets_lead2_v1 --dataset tickets_v1 --repeat 3
 git add -A && git commit -qm "tickets_v1: runs" --allow-empty
 ```
 
 ## 5. Compare, then decide
 
-Use the skill `evh-compare-and-read`: the leaderboard says whether any order is real; `pair-test`
-answers one comparison named in advance; `family-test` one arm against several, corrected.
+Use the skill `evh-compare-and-read`: the leaderboard says whether any order is real; `stats-pair`
+answers one comparison named in advance; `stats-family` one arm against several, corrected.
 
 ```evh
-evh leaderboard tickets_v1 --json
-evh pair-test tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1 --json
+evh dataset leaderboard tickets_v1 --json
+evh stats pair tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1 --json
 ```
 
 `values.hypothesis` says whether the pair was named in advance (the `hypothesis:` of step 2, committed
@@ -139,8 +139,8 @@ or from evidence that gave the answer away. List the items the two arms decided 
 a few:
 
 ```evh
-evh comparison-show --runs tickets_lead1_v1,tickets_lead2_v1 --disagree 1 --json
-evh comparison-items --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login
+evh comparison show --runs tickets_lead1_v1,tickets_lead2_v1 --disagree 1 --json
+evh comparison items --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login
 ```
 
 Check that the frozen evidence holds only what the system could see when it decided. Evidence
@@ -148,7 +148,7 @@ rebuilt afterwards that states the present instead of the past (a status as it i
 that includes what happened later) is hindsight: it makes the arm look good for a reason it did
 not have in production. Stop and say so; the dataset needs rebuilding as `_v2`.
 
-Then `evh-promote-with-evidence` to record the choice, and `evh validate` before you report.
+Then `evh-promote-with-evidence` to record the choice, and `evh check` before you report.
 
 ## Measure one change against an existing baseline
 
@@ -156,23 +156,23 @@ The project already has a baseline and you changed one thing. Read the baseline 
 the system under a new `system_id` with the change and a hypothesis, commit, then measure it the way
 the baseline was measured (the same dataset, reference and repeats) and test it against the baseline.
 
-1. `evh goal-leaderboard G --json`: `answer[].baseline.arm` is the baseline arm of each dataset (`baseline` is null with none); `evh arm-show LABEL DATASET <that arm> --json`
+1. `evh goal leaderboard G --json`: `answer[].baseline.arm` is the baseline arm of each dataset (`baseline` is null with none); `evh arm show LABEL DATASET <that arm> --json`
    gives its system and how many repeats it has.
-2. Copy that system (`evh data-show --text systems/<it>.yaml` into a draft), give it a new
+2. Copy that system (`evh data show --text systems/<it>.yaml` into a draft), give it a new
    `system_id` (and the file its name), make the one change, add the `hypothesis:` block (`against`
-   the baseline's `system_id`), and put it in with `evh data-put`. Commit.
-3. `evh run --system S --dataset D --dry-run`, then `evh arm-smoke --system S --dataset D` and read the
-   replies, then `evh run --system S --dataset D --goal G --repeat N` with the baseline's number of
+   the baseline's `system_id`), and put it in with `evh data set`. Commit.
+3. `evh run create --system S --dataset D --dry-run`, then `evh arm smoke --system S --dataset D` and read the
+   replies, then `evh run create --system S --dataset D --goal G --repeat N` with the baseline's number of
    repeats.
-4. `evh pair-test D --a NEW --b BASELINE --json`, and read the items (step 5).
+4. `evh stats pair D --a NEW --b BASELINE --json`, and read the items (step 5).
 
 The same on the tutorial kit, with `tickets_lead1_v1` standing as the baseline:
 
 ```evh
-evh data-put --path goals/tickets_summary.yaml --file tutorial/goals/tickets_summary.yaml
-evh goal-leaderboard tickets_summary --json
+evh data set --path goals/tickets_summary.yaml --file tutorial/goals/tickets_summary.yaml
+evh goal leaderboard tickets_summary --json
 D=$(mktemp -d)
-evh data-show --text systems/tickets_lead1_v1.yaml | sed -e 's/tickets_lead1_v1/tickets_lead3_v1/' -e 's/sentences: 1/sentences: 3/' > "$D"/tickets_lead3_v1.yaml
+evh data show --text systems/tickets_lead1_v1.yaml | sed -e 's/tickets_lead1_v1/tickets_lead3_v1/' -e 's/sentences: 1/sentences: 3/' > "$D"/tickets_lead3_v1.yaml
 cat >> "$D"/tickets_lead3_v1.yaml <<'EOF'
 hypothesis:
   against: tickets_lead1_v1
@@ -180,13 +180,13 @@ hypothesis:
   direction: better
   statement: "three leading sentences recover more of the gold summary than one"
 EOF
-evh data-put --path systems/tickets_lead3_v1.yaml --file "$D"/tickets_lead3_v1.yaml && rm -r "$D"
+evh data set --path systems/tickets_lead3_v1.yaml --file "$D"/tickets_lead3_v1.yaml && rm -r "$D"
 git add -A && git commit -qm "tickets_lead3_v1: one change against lead1, its hypothesis" --allow-empty
-evh run --system tickets_lead3_v1 --dataset tickets_v1 --dry-run
-evh arm-smoke --system tickets_lead3_v1 --dataset tickets_v1
-evh run --system tickets_lead3_v1 --dataset tickets_v1 --goal tickets_summary --repeat 3
+evh run create --system tickets_lead3_v1 --dataset tickets_v1 --dry-run
+evh arm smoke --system tickets_lead3_v1 --dataset tickets_v1
+evh run create --system tickets_lead3_v1 --dataset tickets_v1 --goal tickets_summary --repeat 3
 git add -A && git commit -qm "tickets_lead3_v1: runs" --allow-empty
-evh pair-test tickets_v1 --a tickets_lead3_v1 --b tickets_lead1_v1 --json
+evh stats pair tickets_v1 --a tickets_lead3_v1 --b tickets_lead1_v1 --json
 ```
 
 ## When to stop and ask

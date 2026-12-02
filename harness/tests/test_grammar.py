@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The command line's grammar as data (RFC-043 step 1): contexts, domains, standard verbs, root verbs, and the map from
-each command to its command lines.
+"""The command line's grammar as data (RFC-043 step 1): contexts, domains, standard verbs, root verbs, and each
+command's lines, keyed by its id.
 
     python tests/test_grammar.py
 
@@ -31,15 +31,6 @@ check(
     sorted(set(COMMANDS) ^ set(grammar.COMMAND_LINES))[:12],
 )
 check(
-    "each name of 0.9.0 has its new id",
-    grammar.RENAMED["leaderboard"] == "dataset-leaderboard"
-    and grammar.RENAMED["setting-history"] == "history"
-    and grammar.RENAMED["env-check"] == "check-env"
-    and grammar.RENAMED["dataset-create"] == "dataset-create"
-    and set(grammar.RENAMED.values()) == set(COMMANDS),
-    [grammar.RENAMED.get(c) for c in ("leaderboard", "history", "check-env")],
-)
-check(
     "the six contexts of RFC-043, 30 domains, each in one context",
     len(grammar.CONTEXTS) == 6
     and len(grammar.domains()) == 30
@@ -47,23 +38,23 @@ check(
     (len(grammar.CONTEXTS), len(grammar.domains())),
 )
 check(
-    "162 commands become 167 lines: history in seven domains, validate and env-check one check",
-    len(grammar.MAP) == 162
-    and len({line.split(" --")[0] for lines in grammar.MAP.values() for line in lines}) == 167,
-    len(grammar.MAP),
+    "162 commands become 167 lines: history in seven domains, check and check --env one root verb",
+    len(grammar.COMMAND_LINES) == 162
+    and len({line.split(" --")[0] for lines in grammar.COMMAND_LINES.values() for line in lines}) == 167,
+    len(grammar.COMMAND_LINES),
 )
 check(
     "each setting's history is its domain's history",
-    grammar.MAP["setting-history"] == tuple(f"{kind} history" for kind in _HISTORY),
-    grammar.MAP["setting-history"],
+    grammar.COMMAND_LINES["history"] == tuple(f"{kind} history" for kind in _HISTORY),
+    grammar.COMMAND_LINES["history"],
 )
 check(
     "the decisions the owner made: run create, the project's verbs at the root, one view domain",
-    grammar.MAP["run"] == ("run create",)
-    and grammar.MAP["validate"] == ("check",)
-    and grammar.MAP["env-check"] == ("check --env",)
-    and grammar.MAP["chart"] == ("view chart",),
-    [grammar.MAP[c] for c in ("run", "validate", "env-check", "chart")],
+    grammar.COMMAND_LINES["run-create"] == ("run create",)
+    and grammar.COMMAND_LINES["check"] == ("check",)
+    and grammar.COMMAND_LINES["check-env"] == ("check --env",)
+    and grammar.COMMAND_LINES["view-chart"] == ("view chart",),
+    [grammar.COMMAND_LINES[c] for c in ("run-create", "check", "check-env", "view-chart")],
 )
 
 

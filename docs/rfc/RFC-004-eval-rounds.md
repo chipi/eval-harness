@@ -53,27 +53,27 @@ diff shows what a command changed:
 
 `arms_of(round)` = the configs whose runs on the round's dataset record `round: rN` and the
 round's goal, plus `carried`, minus `retired`. A config's `round:` needs `goal:` beside it.
-`evh run` checks it before spending anything (`config_round`): the round must exist, be
+`evh run create` checks it before spending anything (`config_round`): the round must exist, be
 open and be on the config's dataset.
 
 ### Commands
 
-- `evh round-open --goal G --dataset D [--from rN] [--hypothesis …] [--change …]… [--keep a,b]
+- `evh round open --goal G --dataset D [--from rN] [--hypothesis …] [--change …]… [--keep a,b]
   [--retire c --reason "…"] [--budget-usd N]`: refuses an unknown goal or dataset, a second open
   round of the goal, a `--from` that does not exist, and `--retire` without a reason of three
   words or more.
-- `evh round-retire --goal G --round rN --arm C --reason "…"`: refuses a closed round, a reason
+- `evh round retire --goal G --round rN --arm C --reason "…"`: refuses a closed round, a reason
   under three words, an arm not in play.
-- `evh round-close --goal G --round rN --conclusion "…" [--promote RUN_ID]`: refuses a closed
+- `evh round close --goal G --round rN --conclusion "…" [--promote RUN_ID]`: refuses a closed
   round and a conclusion under three words; `--promote` runs `run-promote` with the conclusion
   as the reason, and a refused promotion leaves the round open.
-- `evh round-show G rN`: every round, then one (the open one, else the last) in
+- `evh round show G rN`: every round, then one (the open one, else the last) in
   full with its evidence and suggestions.
-- `--round` (with `--goal` when several goals have that round) on `evh leaderboard`,
-  `evh family-test` (opponents in play), `evh pair-test` and `evh comparison-show` scopes to the arms in
-  play. `evh comparison-show --round` reads the goal's measure against the round's leader (`--metric`,
+- `--round` (with `--goal` when several goals have that round) on `evh dataset leaderboard`,
+  `evh stats family` (opponents in play), `evh stats pair` and `evh comparison show` scopes to the arms in
+  play. `evh comparison show --round` reads the goal's measure against the round's leader (`--metric`,
   `--baseline` override) and names the arms with no score on it, leaving them out.
-  `evh pair-test --round` defaults A to the round's leader, B to the baseline it started from and
+  `evh stats pair --round` defaults A to the round's leader, B to the baseline it started from and
   the metric to the goal's measure, and refuses an arm not in play.
 
 ### The evidence (`rounds.evidence`)
@@ -100,10 +100,10 @@ Suggestions, each a sentence and a command:
 
 | when | suggestion | command |
 | --- | --- | --- |
-| an arm is `significant: worse` against the leader after Holm, and did not write a silver reference | retire it, with the test as the reason | `evh round-retire … --reason "significantly worse than <leader> on <measure> after Holm (p …)"` |
-| arms are `not significant` against the leader | more items may tell them apart | `evh rank-stability D` |
+| an arm is `significant: worse` against the leader after Holm, and did not write a silver reference | retire it, with the test as the reason | `evh round retire … --reason "significantly worse than <leader> on <measure> after Holm (p …)"` |
+| arms are `not significant` against the leader | more items may tell them apart | `evh stats rank-stability D` |
 | the round's best is not significantly better than the previous round's | change course, or close | (none) |
-| always | close the round with what it showed | `evh round-close … --conclusion "..."`, with `--promote <leader's run>` only for a leader significantly better than the baseline (corrected for its selection from the round's arms), separated from the other arms and measured by the same scorer (amended 2026-11-04) |
+| always | close the round with what it showed | `evh round close … --conclusion "..."`, with `--promote <leader's run>` only for a leader significantly better than the baseline (corrected for its selection from the round's arms), separated from the other arms and measured by the same scorer (amended 2026-11-04) |
 
 ### Pages
 
@@ -111,13 +111,13 @@ The goal page shows the rounds newest first, and, for the open round, the sugges
 commands, each with a copy button ([UXS-001](../uxs/UXS-001-catalog.md#the-goal-page)).
 Suggestions are computed only when the catalog is built with `HarnessAdapter` over the project's
 data. Each round with a leader and two or more arms has an **inspect** button that opens the
-inspector on its arms against its leader, on the goal's measure (`evh comparison-show --round`). Arms
+inspector on its arms against its leader, on the goal's measure (`evh comparison show --round`). Arms
 retired in a round carry a "retired in rN" label in the goal's tables, and their rows are greyed
 out.
 
 ### Validation
 
-`evh validate` V14 reports rounds: a record that does not parse or breaks the schema, a
+`evh check` V14 reports rounds: a record that does not parse or breaks the schema, a
 `round_id` or goal that is not its file name and folder, a goal or dataset that does not exist, a
 `from` that does not exist, a closed round with no conclusion, and a run naming a round that does
 not exist.
@@ -125,15 +125,15 @@ not exist.
 ## Proposed in ADR-0004, not built in 0.4.0
 
 The proposal (2026-10-24) went further than the first build; most of it is now in 0.4.0:
-`pair-test --round`, the leader against the arm that wrote the silver reference, the cost per
+`evh stats pair --round`, the leader against the arm that wrote the silver reference, the cost per
 item, retired arms greyed out on the goal page, a copy button on each suggested command, and a
 way into the inspector for a round. Not in 0.4.0:
 
 - a round picker inside the web inspector (`round=`). The way in is the goal page's **inspect**
   button on each round, which opens the inspector on that round's arms; the terminal has
-  `evh comparison-show --round`;
+  `evh comparison show --round`;
 - a progress line per round in the rounds overview (the cost per item is printed only with the
-  open round's evidence, by `evh round-list` and on the goal page).
+  open round's evidence, by `evh round list` and on the goal page).
 
 ## Alternatives Considered
 

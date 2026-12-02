@@ -1,10 +1,10 @@
 """What a dataset source holds, before a dataset is made from it (the Workbench's step 2a/2b; owner, 2026-11-17).
 
-    evh source-preview --source huggingface --query '{"ref": "abisee/cnn_dailymail", "config": "3.0.0", "split": "test"}'
+    evh dataset preview --source huggingface --query '{"ref": "abisee/cnn_dailymail", "config": "3.0.0", "split": "test"}'
 
 The source's own description (`describe`: where it is pinned, its licence, card, features) and its first items as the
 source gives them (`items`: the id, the text cut to a few hundred characters, or the file or URL it points at, the
-row and the fields), the same reading `evh dataset-create --source` does, with nothing written under data/. An
+row and the fields), the same reading `evh dataset create --source` does, with nothing written under data/. An
 operation run as a job (`POST /api/v1/source-previews`): a public source is read over the network.
 """
 

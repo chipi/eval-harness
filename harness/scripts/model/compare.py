@@ -1,5 +1,5 @@
 """The comparison of arms (RFC-032 step 8): the paired test of every arm against a baseline on one metric, the
-yardstick chosen, what could not be compared said in words. The inspector's `/api/compare`, `evh comparison-show`, a round's
+yardstick chosen, what could not be compared said in words. The inspector's `/api/compare`, `evh comparison show`, a round's
 evidence (model/rounds) and the API's comparison all read it; catalog_serve answers the route by calling it.
 
 It reads one adapter, set by `set_adapter` (the server's, or the one a view builds): the arms, their scores and what
@@ -269,7 +269,7 @@ def _primary_not_read(arms: list, metric: str, per_arm: dict) -> str | None:
     said += "".join(f" It is scored for {', '.join(xs)} under --label {lb}." for lb, xs in where.items())
     if nowhere and callable(read_as):
         said += (
-            f" It is not scored for {', '.join(nowhere)} in any reading: no reference scores it (evh rescore "
+            f" It is not scored for {', '.join(nowhere)} in any reading: no reference scores it (evh run rescore "
             "scores the runs against one that does)."
         )
     return said
@@ -410,7 +410,7 @@ def _field_list(decl: dict) -> list:
 
 
 def _added(arms) -> set[str]:
-    """The metrics added to any of these arms' runs (`evh metrics-add`, RFC-042 E): marked "added" wherever they are listed."""
+    """The metrics added to any of these arms' runs (`evh run add-metrics`, RFC-042 E): marked "added" wherever they are listed."""
     fn = getattr(A, "added_metrics", None)
     return {k for a in arms for k in (fn(a) if callable(fn) else ())}
 
@@ -435,7 +435,7 @@ def _metric_fields(per_arm: dict, arms) -> list:
 
 def _flips(metric: str, baseline: str, series: dict, per_arm: dict) -> dict | None:
     """The crosstab that lists the items that flipped between the baseline and each other arm on `metric` (RFC-042 F), for a
-    0/1 metric every arm compared records: the commands, as the terminal takes them (`evh comparison-crosstab`)."""
+    0/1 metric every arm compared records: the commands, as the terminal takes them (`evh comparison crosstab`)."""
     others = [a for a in series if a != baseline]
 
     def zero_one(a: str) -> bool:
@@ -445,7 +445,7 @@ def _flips(metric: str, baseline: str, series: dict, per_arm: dict) -> dict | No
 
     if not others or " vs " in metric or not all(zero_one(a) for a in (baseline, *others)):
         return None
-    cmds = [f"evh comparison-crosstab --runs {baseline},{a} --crosstab {metric}" for a in others]
+    cmds = [f"evh comparison crosstab --runs {baseline},{a} --crosstab {metric}" for a in others]
     return {"command": cmds[0], "commands": cmds}
 
 
@@ -791,16 +791,16 @@ def _conditions(arms: list, metric: str) -> dict | None:
     scorers_differ, no_sha = _scorer_split(arms, got)
     if scorers_differ:
         imported = [a for a in arms if "imported:" in str(got[a].get("scorer.id", ""))]
-        # `evh rescore` needs the harness's adapter, which an imported run does not have: it is imported again instead.
+        # `evh run rescore` needs the harness's adapter, which an imported run does not have: it is imported again instead.
         if len(imported) == len(arms):
-            how = "Import them again, scored by one scorer (evh import-run), before reading the test."
+            how = "Import them again, scored by one scorer (evh run import), before reading the test."
         elif imported:
             how = (
-                "Re-score the runs the harness scored with one adapter (evh rescore), and import the imported ones "
-                f"({', '.join(imported)}) again, scored by that scorer (evh import-run), before reading the test."
+                "Re-score the runs the harness scored with one adapter (evh run rescore), and import the imported ones "
+                f"({', '.join(imported)}) again, scored by that scorer (evh run import), before reading the test."
             )
         else:
-            how = "Re-score them with one adapter (evh rescore) before reading the test."
+            how = "Re-score them with one adapter (evh run rescore) before reading the test."
         if no_sha:
             shown = ", ".join(a.rsplit("/", 1)[-1] for a in no_sha)
             how = (

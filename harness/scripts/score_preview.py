@@ -1,12 +1,12 @@
 """What a scoring change would move, before anything is written (RFC-022).
 
-    evh score-preview --goal <goal_id> [--round rN] [--json]
+    evh goal score-preview --goal <goal_id> [--round rN] [--json]
 
 Re-scores, in a temporary directory, every measured run the goal reads (or the round's arms), with the scorer in
 this tree, and prints per arm its deciding measure as the goal reads it now and as it would read it, whether it is
 still within the goal's limits, and then the decision before and after: the quality leader, how many contenders
 with it, the recommendation. Nothing is written to the project and nothing is spent: the tool for developing a
-scoring. Then `evh rescore --goal G --round rN --why "..."` applies it to a round, or `evh round-open --from rN
+scoring. Then `evh run rescore --goal G --round rN --why "..."` applies it to a round, or `evh round open --from rN
 --scoring "..."` adopts it from the next one.
 """
 
@@ -30,7 +30,7 @@ from evaluation_harness.ops import legacy
 
 def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
     """{dataset: {"rows": {system_id: {"arm", "label", "mean", "out"}}, "leader", "contenders", "recommended"}}: the
-    goal's decision on each dataset's gold group (else its first group), as `evh goal-list` reads it."""
+    goal's decision on each dataset's gold group (else its first group), as `evh goal list` reads it."""
     by_ds = cb.collect(A)
     retired_in = gv.retired_in_of(A, goal)
     out: dict[str, dict[str, Any]] = {}
@@ -64,7 +64,7 @@ def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
             "measure": gm,
             "rows": rows,
             "leader": label.get(dec.get("leader") or "", ""),
-            # the contenders beside the leader, as `evh goal-list` counts them: the leader is not one of them
+            # the contenders beside the leader, as `evh goal list` counts them: the leader is not one of them
             "contenders": sorted(
                 label.get(a, a) for a in dec.get("contenders") or [] if a != dec.get("leader")
             ),
@@ -200,6 +200,6 @@ def _print(goal: str, scorer: str, n: int, before: dict, after: dict, per_ds: di
     if not n:
         return
     print(
-        'Apply it: evh rescore --goal G --round rN --why "..." (re-score a round), or evh round-open --from rN '
+        'Apply it: evh run rescore --goal G --round rN --why "..." (re-score a round), or evh round open --from rN '
         '--scoring "..." (adopt it from the next round).'
     )

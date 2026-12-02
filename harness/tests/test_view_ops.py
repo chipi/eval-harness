@@ -53,6 +53,7 @@ from evaluation_harness.cli import COMMANDS  # noqa: E402
 from evaluation_harness.model.entity import Problem  # noqa: E402
 from evaluation_harness.ops import cli as ops_cli  # noqa: E402
 from evaluation_harness.ops import legacy, registry, views  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 _outcomes_items = legacy.OUTCOMES["items"]
 
@@ -176,16 +177,16 @@ try:
     # -- the text is the command's, the data is the view -------------------------------------------------------
     def same_text(op: str, kwargs: dict, argv: list[str]) -> bool:
         """The operation's text is what its command prints."""
-        r = evh(op, *argv)
+        r = evh(*argv_for(op, list(argv)))
         return r.returncode == 0 and NEW[op].say(NEW[op].call(**kwargs)) == r.stdout.rstrip("\n")
 
     check(
-        "overview-show says what `evh overview-show` prints, for the default period and for all time",
+        "overview-show says what `evh view overview` prints, for the default period and for all time",
         same_text("view-overview", {}, [])
         and same_text("view-overview", {"period": "all"}, ["--period", "all"]),
     )
     check(
-        "activity-show says what `evh activity-show` prints, with its period and its arms",
+        "activity-show says what `evh view activity` prints, with its period and its arms",
         same_text("view-activity", {"period": "30d", "arms": "1"}, ["--period", "30d", "--arms", "1"]),
     )
     check(
@@ -208,7 +209,7 @@ try:
         ),
     )
     check(
-        "comparison-show says what `evh comparison-show --runs` prints",
+        "comparison-show says what `evh comparison show --runs` prints",
         same_text(
             "comparison-show",
             {"runs": "runs/ds1/arm_a,runs/ds1/arm_b", "baseline": "runs/ds1/arm_a"},
@@ -349,7 +350,14 @@ try:
     ]
     (proj / "dec.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     made = evh(
-        "capture", "--importer", "jsonl", "--query", json.dumps({"path": "dec.jsonl"}), "--capture", "dec"
+        "capture",
+        "create",
+        "--importer",
+        "jsonl",
+        "--query",
+        json.dumps({"path": "dec.jsonl"}),
+        "--capture",
+        "dec",
     )
     check("setup: a capture of three decisions", made.returncode == 0, (made.stdout + made.stderr)[-300:])
     (proj / "rules.yaml").write_text(
@@ -366,9 +374,9 @@ try:
         and cov["map"] == "rules.yaml",
         cov["counts"],
     )
-    cmd = evh("label-coverage", "dec_v1", "--capture", "dec", "--map", "rules.yaml")
+    cmd = evh("label", "coverage", "dec_v1", "--capture", "dec", "--map", "rules.yaml")
     check(
-        "label-coverage-show: says what `evh label-coverage-show` prints",
+        "label-coverage-show: says what `evh label coverage` prints",
         cmd.returncode == 0 and lc.say(cov) == cmd.stdout.rstrip("\n"),
         (lc.say(cov), cmd.stdout),
     )

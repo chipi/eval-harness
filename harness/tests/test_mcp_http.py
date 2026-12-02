@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for `evh mcp --http` (RFC-018), through the official SDK's streamable HTTP client.
+"""Assertions for `evh mcp serve --http` (RFC-018), through the official SDK's streamable HTTP client.
 
     python tests/test_mcp_http.py
 
@@ -67,7 +67,8 @@ env.pop("EVAL_DATA_DIR", None)
 cmd = [
     sys.executable,
     str(HERE / "cli.py"),
-    "mcp-serve",
+    "mcp",
+    "serve",
     "--http",
     "--port",
     str(port),
@@ -215,7 +216,8 @@ with socket.socket() as s:
 cmd2 = [
     sys.executable,
     str(HERE / "cli.py"),
-    "mcp-serve",
+    "mcp",
+    "serve",
     "--http",
     "--port",
     str(port2),
@@ -339,7 +341,7 @@ finally:
     srv2.wait(timeout=10)
 
 r = subprocess.run(
-    [sys.executable, str(HERE / "cli.py"), "mcp-serve", "--http", "--bind", "0.0.0.0"],  # noqa: S104  # nosec B104 -- refused, never bound
+    [sys.executable, str(HERE / "cli.py"), "mcp", "serve", "--http", "--bind", "0.0.0.0"],  # noqa: S104  # nosec B104 -- refused, never bound
     cwd=tmp,
     env=env,
     capture_output=True,

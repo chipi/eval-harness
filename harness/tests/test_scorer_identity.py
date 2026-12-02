@@ -67,10 +67,10 @@ try:
     src.mkdir(parents=True)
     for i in range(1, 9):
         (src / f"i{i}.txt").write_text(f"item {i}\n", encoding="utf-8")
-    evh("dataset-create", "--dataset-id", "d_v1", "--source-dir", str(src))
-    evh("dataset-materialize", "--dataset-id", "d_v1")
+    evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", str(src))
+    evh("dataset", "materialize", "--dataset-id", "d_v1")
     r = evh(
-        "goal-create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
+        "goal", "create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
         "--set", "success_criteria.primary.measure=score", "--set", "success_criteria.primary.direction=higher",
         "--set", "datasets.0.dataset_id=d_v1",
     )  # fmt: skip
@@ -85,7 +85,7 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "run-import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run", "import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
             "--scorer-id", scorer_id, "--goal", "g", "--run-id", f"{arm}_20261101T000000Z",
             *(["--scorer-file", str(proj / file)] if file else []),
@@ -107,8 +107,8 @@ try:
 
     def compare(*arms: str):
         """(the words comparison-show prints, its JSON result)"""
-        res = values(evh("comparison-show", "--runs", ",".join(arms), "--json"))
-        return out(evh("comparison-show", "--runs", ",".join(arms))), res
+        res = values(evh("comparison", "show", "--runs", ",".join(arms), "--json"))
+        return out(evh("comparison", "show", "--runs", ",".join(arms))), res
 
     # -- one script at four commits is one scorer --------------------------------------------------------------------
     text, res = compare("same_1", "same_2", "same_3", "same_4")
@@ -165,17 +165,18 @@ try:
 
     # -- the round's promotion hold reads the same ---------------------------------------------------------------------
     r = evh(
-        "round-open", "--goal", "g", "--dataset", "d_v1", "--keep", "same_1,same_2,same_3,same_4", "--hypothesis", "h"
+        "round", "open", "--goal", "g", "--dataset", "d_v1", "--keep", "same_1,same_2,same_3,same_4", "--hypothesis", "h"
     )  # fmt: skip
     check("setup: a round of the four arms of one scorer", r.returncode == 0, out(r)[-300:])
-    r = evh("round-evidence", "g", "r1")
+    r = evh("round", "evidence", "g", "r1")
     check(
         "round-evidence: arms of one scorer file under four ids are not held for 'different scorers'",
         r.returncode == 0 and "different scorers" not in out(r),
         out(r)[-600:],
     )
     r = evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         "g",
         "--round",
@@ -185,7 +186,8 @@ try:
     )
     check("setup: the first round closed", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         "g",
         "--dataset",
@@ -198,7 +200,7 @@ try:
         "h2",
     )
     check("setup: a round of an arm on each script", r.returncode == 0, out(r)[-300:])
-    r = evh("round-evidence", "g", "r2")
+    r = evh("round", "evidence", "g", "r2")
     check(
         "round-evidence: one arm on another script is held, as before",
         "measured by different scorers" in out(r),

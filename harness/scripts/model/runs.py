@@ -56,7 +56,7 @@ SCORE_KEYS = (
 
 
 def root(scratch: bool = False, data: Path | None = None) -> Path:
-    """data/runs; .build/scratch/runs for a throwaway pass (`evh run --scratch`), which nothing that reads runs sees.
+    """data/runs; .build/scratch/runs for a throwaway pass (`evh run create --scratch`), which nothing that reads runs sees.
     `data`: another data directory than the project's (a deployment's copy of it, which the catalog reads)."""
     if scratch:
         return _common.SCRATCH_RUNS
@@ -159,7 +159,7 @@ def record(score_dir: Path) -> dict[str, Any] | None:
 def _means_counted(score_dir: Path, scores: dict[str, Any]) -> dict[str, Any]:
     """A run's means with every one that is not a number (a run recorded before RFC-041 F7, whose mean over an item with
     no number in it is NaN) worked again over its items, each item's score as `_number.counted` reads it (a failed
-    item's 0), as `evh run` records the mean now. A mean that no item row carries (a run-level metric, `score_run`,
+    item's 0), as `evh run create` records the mean now. A mean that no item row carries (a run-level metric, `score_run`,
     whose mean is NaN) is left out and read as unknown: there are no items to count as failed, and `aggregate_scores`
     refuses such a mean at write time. No "nan" in a table."""
     from evaluation_harness import _outputs  # noqa: PLC0415
@@ -452,7 +452,7 @@ def pooled_mean(values: Iterable[float]) -> float | None:
     """An arm's value on a metric: the mean over its items of each item's score, where an item's score is already the
     mean of its repeats' (`HarnessAdapter.scores`); None for no item. The one place that says it: `arm-show`,
     `metric-show`, the goal views and the leaderboard read it, so runs that score different item counts give one number
-    (a mean of the runs' means is another). Rounded to 6 places, as `evh run` records a mean and `record` recomputes one,
+    (a mean of the runs' means is another). Rounded to 6 places, as `evh run create` records a mean and `record` recomputes one,
     so an arm of one run reads the number its run recorded."""
     xs = list(values)
     return round(statistics.fmean(xs), 6) if xs else None
@@ -502,7 +502,7 @@ def read_arms(
 
 
 def set_of(runs: Iterable[tuple[Path, dict[str, Any]]]) -> list[tuple[Path, dict[str, Any]]]:
-    """The runs of one arm that make up its repeat set: those whose record has `repeat_index` (`evh run --repeat N`),
+    """The runs of one arm that make up its repeat set: those whose record has `repeat_index` (`evh run create --repeat N`),
     those that join the run they repeat (`joins`), and the runs those name. What the run is called says nothing: a
     user's `--run-id foo_r1` and `foo_r2` are two plain runs. A `repeat_index` that two runs of the arm both carry
     (two `r1`) comes from two `--repeat` invocations, which are two sets and not one: none of the arm's `repeat_index`
@@ -531,7 +531,7 @@ def is_set(runs: Iterable[tuple[Path, dict[str, Any]]]) -> bool:
 
 
 def run_ids(data: Path | None = None, base: Path | None = None) -> list[str]:
-    """Every run's id, sorted. `base`: a directory of runs beside the project's data (`evh score-preview` reads the
+    """Every run's id, sorted. `base`: a directory of runs beside the project's data (`evh goal score-preview` reads the
     re-scores it made in a temporary one)."""
     base = Path(base) if base else root(data=data)
     if not _store.is_dir(base):

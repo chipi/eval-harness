@@ -24,7 +24,7 @@ def arm_on(arm: str, dataset: str) -> str | None:
 
 
 def added_in(adapter: Any, arms: Any) -> frozenset[str]:
-    """The metrics added to any of the arms' runs (`evh metrics-add`, RFC-042 E): what `axes.decide` takes as `added`, so
+    """The metrics added to any of the arms' runs (`evh run add-metrics`, RFC-042 E): what `axes.decide` takes as `added`, so
     a limit or a tie-break on one decides nothing. Empty for an adapter that cannot say (a project's own)."""
     of = getattr(adapter, "added_metrics", None)
     return frozenset(k for a in arms for k in of(a)) if callable(of) else frozenset()

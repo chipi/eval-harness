@@ -109,7 +109,7 @@ def _values_in(sc: dict) -> int:
 
 def scores_once(adapter, held: bool = False):
     """The adapter, its `scores` read once per arm from now on: for a process that answers once and exits (a view,
-    a build). `evh goal-list` read 1,054 arms' scores for 686 arms (the collect, the goals' groups and the adapter's own
+    a build). `evh goal list` read 1,054 arms' scores for 686 arms (the collect, the goals' groups and the adapter's own
     `describe` asking again): 79% of its CPU. Set on the instance, so the adapter's own `self.scores` reads it too.
     Callers only read what `scores` returns (every caller gets the same dict).
     `held`: for a process that answers again and again (catalog-serve, the MCP server, a notebook): the scores are
@@ -274,7 +274,7 @@ class Adapter(Protocol):
     # [{"version", "dataset", "run", "arm", "reason", "promoted_at", "tier", "goal", "actor", "evidence"}], oldest
     # promotion first; the pages lead with them, the answer so far.
     # def baselines(self) -> list[dict]: ...
-    # Optional: the arm id of a system on a dataset (`evh round-list`, `evh comparison-show --round` and the
+    # Optional: the arm id of a system on a dataset (`evh round list`, `evh comparison show --round` and the
     # round pages build arm ids with it): `runs/<dataset>/<system_id>` when absent.
     # def arm_of(self, dataset: str, system_id: str) -> str: ...
     # Optional: whether a metric needs no reference (the bill, the clock, token counts), so arms
@@ -305,7 +305,7 @@ class Adapter(Protocol):
     # Optional: a dataset's own labels and origin, {"tags": {key: value}, "origin": "..."}: the
     # datasets page groups and filters by its tags (RFC-019) and says where it came from.
     # def dataset_meta(self, dataset: str) -> dict: ...
-    # Optional: what is inside a dataset, without its text (`evh dataset-profile` writes it to
+    # Optional: what is inside a dataset, without its text (`evh dataset profile` writes it to
     # data/profiles/<dataset>.json): {"items": {"n", "kind", "words"}, "references": [...],
     # "rows": [{"item_id", "words", "reference", "source_url"?, "text"?}], "source", "items_sha256"},
     # or None; the dataset page shows it.
@@ -443,18 +443,18 @@ class HarnessAdapter:
     _only: dict[str, set[str]] | None = None
 
     def captures(self) -> list[dict]:
-        """Every capture in the data tree, as `evh capture-list` lists them (RFC-019): the Captures page reads these."""
+        """Every capture in the data tree, as `evh capture list` lists them (RFC-019): the Captures page reads these."""
         return model_dataset_views.capture_views(self.data_dir, check_format=False)
 
     @_memo
     def scorers(self) -> list[dict]:
-        """Every judge scorer in the data tree, as `evh scorer-list` lists them (RFC-032 step 7), whatever its format (the
+        """Every judge scorer in the data tree, as `evh scorer list` lists them (RFC-032 step 7), whatever its format (the
         catalog reads copies): the Scorers page reads these."""
         return model_scorer_views.list_scorers(self.data_dir, check_format=False)
 
     @_memo
     def scorer(self, scorer_id: str) -> dict:
-        """One judge scorer, as `evh scorer-show` shows it: its judges, validation, checks, judging sets and the judged
+        """One judge scorer, as `evh scorer show` shows it: its judges, validation, checks, judging sets and the judged
         scores it made."""
         return model_scorer_views.show_scorer(scorer_id, self.data_dir, check_format=False)
 
@@ -463,7 +463,7 @@ class HarnessAdapter:
         # The project's goals (EVAL_GOALS_DIR when set) unless a data directory is named.
         self.goals_dir = _common.GOALS if data_dir is None else model_goals.GOAL.under(self.data_dir).base()
         # Where the runs are read from: the data directory's runs, or another directory of runs beside the project's
-        # references and goals (evh score-preview reads re-scores it made in a temporary directory, RFC-022).
+        # references and goals (evh goal score-preview reads re-scores it made in a temporary directory, RFC-022).
         self.runs_root = Path(runs_root) if runs_root else model_runs.root(data=self.data_dir)
 
     # The dataset-family files are read through model/datasets, under this adapter's data directory (the project's,
@@ -630,7 +630,7 @@ class HarnessAdapter:
         return list(self._dirs(arm))
 
     def added_metrics(self, arm: str) -> dict[str, dict]:
-        """{metric: {by, at, why, sha256}} of the metrics added to the arm's runs (`evh metrics-add`, RFC-042 E), the arm's
+        """{metric: {by, at, why, sha256}} of the metrics added to the arm's runs (`evh run add-metrics`, RFC-042 E), the arm's
         latest run's word first."""
         out: dict[str, dict] = {}
         for d in sorted(self._dirs(arm), key=lambda d: model_runs.latest_key(self._record(d)), reverse=True):
@@ -916,7 +916,7 @@ class HarnessAdapter:
         return out
 
     def deploy_sheet(self, arm: str) -> dict | None:
-        """What production must match to run this arm (RFC-023, `evh deploy-sheet`), with a check against each capture
+        """What production must match to run this arm (RFC-023, `evh system deploy-sheet`), with a check against each capture
         whose records say what production ran (the arm's adapter's `production_ran`); None when the arm's system was
         never promoted, or its sheet cannot be read here."""
         from collections import Counter  # noqa: PLC0415
@@ -982,7 +982,7 @@ class HarnessAdapter:
         """{"sets": [{set..., "covers": [item ids]}], "agreement": [{"a", "b", **_label_sets.compare(...)}]}: the label
         sets covering this dataset's items, matched by the item's sha256 (labels follow the item), and how two compare
         on the items both label (where the label texts are here; a release keeps only labels.json). One decision with
-        `evh dataset-list` (_label_sets.coverage, agreement)."""
+        `evh dataset list` (_label_sets.coverage, agreement)."""
         by_key = {(ls["dataset"], ls["set"]): ls for ls in self.label_sets()}
         sets = []
         for c in _label_sets.coverage(dataset, self.data_dir, texts=False):
@@ -1061,7 +1061,7 @@ class HarnessAdapter:
                     for k, v in sorted(self.scores(arm).items()):
                         if k.startswith("judge_") and item in v["values"]:
                             info[k.removeprefix("judge_")] = f"{v['values'][item]:.3g}"
-                # A judge on a validation (evh judge-validate): whether it agreed with the people on this item.
+                # A judge on a validation (evh scorer validate): whether it agreed with the people on this item.
                 from evaluation_harness import judge_validation as jva  # noqa: PLC0415
 
                 if jva.is_validation(self._metrics(arm).get("adapter")):
@@ -1125,7 +1125,7 @@ class HarnessAdapter:
             return {"kind": "text", "text": _store.read_text(f, encoding="utf-8", errors="replace")}
         return {
             "kind": "none",
-            "note": f"Not on this machine: evh dataset-materialize --dataset-id {dataset}",
+            "note": f"Not on this machine: evh dataset materialize --dataset-id {dataset}",
         }
 
     # -- goals --------------------------------------------------------------------------
@@ -1288,7 +1288,7 @@ class HarnessAdapter:
         }
 
     def dataset_profile(self, dataset: str) -> dict | None:
-        """data/profiles/<dataset>.json (`evh dataset-profile`), with "stale": True when the dataset's
+        """data/profiles/<dataset>.json (`evh dataset profile`), with "stale": True when the dataset's
         items no longer match the version it was computed on; None without one."""
         p = _json(model_datasets.profile_file(dataset, self.data_dir))
         if not isinstance(p, dict) or not p.get("rows"):
@@ -1353,7 +1353,7 @@ class HarnessAdapter:
     def spend(self) -> list[dict]:
         """What was spent and when, in USD and in tokens: every measured run, once, by the score it made when it
         ran (a re-score reads stored outputs and calls nothing), and the judges' calls per judging set and day, from the
-        stored verdicts (model.spend: what `evh cost-report` counts; `usd` is what the provider billed, `estimated_usd`
+        stored verdicts (model.spend: what `evh run cost` counts; `usd` is what the provider billed, `estimated_usd`
         what the scorer's price table says of the calls it did not bill). Either may be None: a local model bills
         nothing but still counts tokens when its adapter reports them; an unpriced call has tokens and no USD."""
         self._index()

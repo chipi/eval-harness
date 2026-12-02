@@ -6,7 +6,7 @@
 check_commands.py checks the docs. A person also meets commands in the code: the Workbench's "the command this runs"
 (workbench/*.js), the catalog and inspector pages (catalog_*.py, catalog_assets/*.js), and the CLI's own messages
 (refusals, `next:` lines, NOTE and HINT lines, --help epilogs: strings in scripts/**/*.py). A command one of them
-showed with a flag it never had (`evh prompt-diff --a X --b Y`: the ids are positional) stayed there until a reader
+showed with a flag it never had (`evh prompt diff --a X --b Y`: the ids are positional) stayed there until a reader
 ran it. For each `evh <command> …` found in those files this checks, with check_commands.check_line:
 
   - the command exists (evaluation_harness.cli.COMMANDS) and every literal --flag is one its --help lists;
@@ -31,8 +31,8 @@ What it does not check, and why:
   - A placeholder is a value, not a flag: `${…}`, `{x}`, `<id>`, `$VAR`, `[NAME]` (an optional argument), `…` and
     `...` (more of the same: the count can then only be too high). A flag that is built (`--${k}`) is skipped. A positional that is `${…}` or `{…}` can
     expand to any number of words, so the count is not checked then.
-  - A command shown with no argument at all (`evh round-list`, `evh chart --svg F`) is a command's name, as often as a
-    recipe ("`evh chart` draws it"): its flags are checked, its missing positional is not.
+  - A command shown with no argument at all (`evh round list`, `evh view chart --svg F`) is a command's name, as often as a
+    recipe ("`evh view chart` draws it"): its flags are checked, its missing positional is not.
   - A command whose usage has sub-commands: its flags are checked, its positional count is not.
   - A line that says it is history (`was`, `removed`, `renamed`, `no longer`, `used to`, `gone`, `dropped`,
     `replaced`): a command that does not exist now is the point of the line.
@@ -51,7 +51,7 @@ from functools import cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_commands import COMMANDS, HARNESS, REPO, check_line, resolve
+from check_commands import COMMANDS, HARNESS, REPO, check_line, line_of, resolve
 
 SURFACES = [
     *sorted((HARNESS / "workbench").glob("*.js")),
@@ -70,7 +70,7 @@ STOP = {"|", "||", "&&", ";", ">", "#"}
 def _usage(name: str) -> tuple[dict, list, bool]:
     """({flag: 'none'|'one'|'many'}, [(positional, required, variadic)], complex) from `evh <name> --help`."""
     r = subprocess.run(
-        [sys.executable, str(HARNESS / "scripts" / "cli.py"), name, "--help"],
+        [sys.executable, str(HARNESS / "scripts" / "cli.py"), *line_of(name).split(), "--help"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -279,37 +279,37 @@ def problems_of(cmd: str, strength: int) -> list:
 def self_check() -> list:
     """Each rule fires on a string that breaks it and stays quiet on one that does not."""
     cases = [
-        ("WB.cmd(`evh prompt-diff --a <id> --b <id>`)", True),
-        ("WB.cmd(`evh prompt-diff ${a} ${b}`)", False),
-        ("WB.cmd(`evh prompt-diff <a> <b>`)", False),
-        ("WB.cmd(`evh prompt-show --name ${name} --text\\nevh prompt-diff --a X --b Y`)", True),
-        ("WB.cmd(`evh prompt-show --name ${name} --text\\nevh prompt-diff ${a} ${b}`)", False),
-        ("'evh prompt-diff --a X --b Y'", True),
-        ("'evh prompt-diff A'", True),
-        ('print("next: evh prompt-diff A")', False),
-        ('print("next: evh prompt-diff A B")', False),
-        ('print("next: `evh prompt-diff A B C`")', True),
+        ("WB.cmd(`evh prompt diff --a <id> --b <id>`)", True),
+        ("WB.cmd(`evh prompt diff ${a} ${b}`)", False),
+        ("WB.cmd(`evh prompt diff <a> <b>`)", False),
+        ("WB.cmd(`evh prompt show --name ${name} --text\\nevh prompt diff --a X --b Y`)", True),
+        ("WB.cmd(`evh prompt show --name ${name} --text\\nevh prompt diff ${a} ${b}`)", False),
+        ("'evh prompt diff --a X --b Y'", True),
+        ("'evh prompt diff A'", True),
+        ('print("next: evh prompt diff A")', False),
+        ('print("next: evh prompt diff A B")', False),
+        ('print("next: `evh prompt diff A B C`")', True),
         ('print("next: evh nosuch-command x")', True),
-        ("<code>evh leaderboard my_v1 --sort overlap_f1</code>", False),
-        ("<code>evh leaderboard my_v1 --nope</code>", True),
-        ("`evh leaderboard`", False),
-        ("`evh leaderboard --wide`", False),
-        ("`evh leaderboard a b`", True),
+        ("<code>evh dataset leaderboard my_v1 --sort overlap_f1</code>", False),
+        ("<code>evh dataset leaderboard my_v1 --nope</code>", True),
+        ("`evh dataset leaderboard`", False),
+        ("`evh dataset leaderboard --wide`", False),
+        ("`evh dataset leaderboard a b`", True),
         ("`evh dataset leaderboard a b`", True),
         ("`evh dataset leaderboard my_v1 --sort overlap_f1`", False),
         ("`evh dataset leaderboard my_v1 --nope`", True),
         ("`evh check --env`", False),
-        ("`evh round-open --goal G --dataset D --budget-usd 5`", False),
-        ("`evh round-open G --budget-usd 5`", True),
-        ("`evh run ${arm} --resume ${id}`", False),
-        ("and then evh prompt-diff shows the text", False),
-        ('"evh prompt-diff shows the text of two versions"', False),
-        ("the old evh prompt-diff --a was removed", False),
-        ('`evh prompt-version --name ${n} --text "use --foo" --parent ${p}`', False),
-        ("`evh prompt-diff --${k} x`", False),
+        ("`evh round open --goal G --dataset D --budget-usd 5`", False),
+        ("`evh round open G --budget-usd 5`", True),
+        ("`evh run create ${arm} --resume ${id}`", False),
+        ("and then evh prompt diff shows the text", False),
+        ('"evh prompt diff shows the text of two versions"', False),
+        ("the old evh prompt diff --a was removed", False),
+        ('`evh prompt create --name ${n} --text "use --foo" --parent ${p}`', False),
+        ("`evh prompt diff --${k} x`", False),
         ("`evh data-*` and `evh goal-<verb>`", False),
-        ('"evh rescore --goal G --round rN (re-score), or evh round-open --from rN"', False),
-        ("`evh prompt-diff A B | less`", False),
+        ('"evh run rescore --goal G --round rN (re-score), or evh round open --from rN"', False),
+        ("`evh prompt diff A B | less`", False),
     ]
     bad = []
     for line, want in cases:

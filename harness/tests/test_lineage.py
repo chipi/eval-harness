@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for dataset lineage: `dataset-create --from`, validate V2, the catalog's versions.
+"""Assertions for dataset lineage: `evh dataset create --from`, validate V2, the catalog's versions.
 
     python tests/test_lineage.py
 
@@ -48,20 +48,26 @@ try:
     (v2_src / "t01_login.txt").write_text(
         (v1_src / "t01_login.txt").read_text(encoding="utf-8") + " Edited.\n", encoding="utf-8"
     )  # changed
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "src_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "src_v1")
     check("setup: v1 is frozen", r.returncode == 0, r.stderr[-300:])
 
-    r = evh("dataset-create", "--dataset-id", "tickets_v2", "--source-dir", "src_v2", "--from", "tickets_v9")
+    r = evh(
+        "dataset", "create", "--dataset-id", "tickets_v2", "--source-dir", "src_v2", "--from", "tickets_v9"
+    )
     check(
         "--from a dataset that does not exist is refused",
         r.returncode != 0 and "no dataset" in r.stdout + r.stderr,
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v2", "--source-dir", "src_v2", "--from", "tickets_v2")
+    r = evh(
+        "dataset", "create", "--dataset-id", "tickets_v2", "--source-dir", "src_v2", "--from", "tickets_v2"
+    )
     check(
         "--from itself is refused", r.returncode != 0 and "cannot be made from itself" in r.stdout + r.stderr
     )
 
-    r = evh("dataset-create", "--dataset-id", "tickets_v2", "--source-dir", "src_v2", "--from", "tickets_v1")
+    r = evh(
+        "dataset", "create", "--dataset-id", "tickets_v2", "--source-dir", "src_v2", "--from", "tickets_v1"
+    )
     doc = _runstore.read_json(proj, "datasets/tickets_v2.json") if r.returncode == 0 else {}
     check(
         "--from records the parent and the item ids added, removed and changed",
@@ -76,7 +82,7 @@ try:
     )
     check("--from says so", "derived from tickets_v1: 1 added, 1 removed, 1 changed" in r.stdout, r.stdout)
 
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: V1 accepts derived_from, V2 resolves it",
         "FAIL V1" not in r.stdout and "FAIL V2" not in r.stdout,
@@ -88,19 +94,19 @@ try:
         "systems/tickets_lead1_v1.yaml",
         (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8"),
     )
-    evh("dataset-materialize", "--dataset-id", "tickets_v1")
-    r = evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1")
+    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1")
     check("setup: an arm runs on v1", r.returncode == 0, r.stderr[-300:])
-    evh("dataset-materialize", "--dataset-id", "tickets_v2")
-    r = evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v2")
+    evh("dataset", "materialize", "--dataset-id", "tickets_v2")
+    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v2")
     check("setup: the same arm runs on v2", r.returncode == 0, r.stderr[-300:])
-    r = evh("dataset-show", "tickets_v2")
+    r = evh("dataset", "show", "tickets_v2")
     check(
         "dataset-show: the origin line names the parent, not 'made from version of tickets_v1'",
         "made from tickets_v1\n" in r.stdout and "version of" not in r.stdout,
         r.stdout,
     )
-    r = evh("catalog")
+    r = evh("catalog", "build")
     out = proj / ".build" / "catalog"
     v1 = (
         (out / "d/tickets_v1.html").read_text(encoding="utf-8")
@@ -127,7 +133,7 @@ try:
     )
 
     _runstore.unlink(proj, "datasets/tickets_v1.json")
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: V2 fails a dataset whose parent is gone",
         "derived from tickets_v1, which does not exist" in r.stdout,

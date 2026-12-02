@@ -6,15 +6,15 @@ ruamel.yaml>=0.18
 jsonschema>=4.0
 # `litellm`, `openrouter` and `openai` providers all go through this client.
 openai>=1.0
-# The official MCP SDK: `evh mcp` (RFC-018). Needs Python 3.10.
+# The official MCP SDK: `evh mcp serve` (RFC-018). Needs Python 3.10.
 mcp>=2.3,<3
 # Needed by the summarisation scorer, which `self_test` spawns for the two corpus
 # tests. Without it they skip, and the setup note claimed `fetch.py` alone was
 # enough to un-skip them -- it is not. Pure Python, small. Found by review.
 rouge-score
-# Reads parquet record sets in a Croissant description (evh dataset-create --source croissant): Hugging Face's
+# Reads parquet record sets in a Croissant description (evh dataset create --source croissant): Hugging Face's
 # and Kaggle's data is parquet. Owner yes, 2026-11-05.
 pyarrow>=15
-# Publishes a dataset to the Hugging Face Hub (evh dataset-publish --to huggingface): repos, LFS uploads, read-back.
+# Publishes a dataset to the Hugging Face Hub (evh dataset publish --to huggingface): repos, LFS uploads, read-back.
 # Owner yes, 2026-11-05.
 huggingface_hub>=0.26

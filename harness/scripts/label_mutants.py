@@ -1,6 +1,6 @@
 """Mutation-test a labeller (RFC-031 X1): each named change to the rules or the join must move some labels.
 
-    evh label-mutants triage_v1 --capture decisions --map outcomes.yaml \\
+    evh label mutants triage_v1 --capture decisions --map outcomes.yaml \\
         [--outcomes issues --join fp=fp --within -1m,+15m] [--mutants my_mutants.py]
 
 Three of the triage fleet's labeller mistakes (a recurrence counted from every ledger row, "closed as duplicate" read as

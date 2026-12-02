@@ -59,15 +59,15 @@ CHECKS = {
     "3": (
         "newcomer path, per store",
         (
-            "in a fresh project, files then sqlite: evh init --tutorial, dataset-create, dataset-materialize, "
-            "data-put, run --dry-run, run, leaderboard, validate (the echo provider)"
+            "in a fresh project, files then sqlite: evh init --tutorial, dataset create, dataset materialize, "
+            "data put, run create --dry-run, run create, dataset leaderboard, check (the echo provider)"
         ),
     ),
     "4": (
         "servers from the install",
         (
-            "evh catalog-serve (home, /api/v1/goals, /workbench/), evh mcp --http (health, tools/list), "
-            "evh mcp --http --no-agent-tools (no tool that is not read-only)"
+            "evh catalog serve (home, /api/v1/goals, /workbench/), evh mcp serve --http (health, tools/list), "
+            "evh mcp serve --http --no-agent-tools (no tool that is not read-only)"
         ),
     ),
     "5": (
@@ -370,7 +370,8 @@ def check_project(tmp: Path, venv: Path, env: dict, store: str) -> Path | None:
         go("git commit (a clean tree, as the GUIDE has it)", "commit", "-qm", "the tutorial kit", prog="git"),
         go(
             "dataset-create",
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             "tickets_v1",
             "--source-dir",
@@ -378,7 +379,8 @@ def check_project(tmp: Path, venv: Path, env: dict, store: str) -> Path | None:
         ),
         go(
             "dataset-materialize",
-            "dataset-materialize",
+            "dataset",
+            "materialize",
             "--dataset-id",
             "tickets_v1",
             want="all hashes verified",
@@ -388,7 +390,8 @@ def check_project(tmp: Path, venv: Path, env: dict, store: str) -> Path | None:
         steps.append(
             go(
                 f"data-put {s}",
-                "data-put",
+                "data",
+                "set",
                 "--path",
                 f"systems/{s}.yaml",
                 "--file",
@@ -399,10 +402,10 @@ def check_project(tmp: Path, venv: Path, env: dict, store: str) -> Path | None:
     if not all(steps):
         return None
     for s in SYSTEMS:
-        go(f"run --dry-run {s}", "run", "--system", s, "--dataset", "tickets_v1", "--dry-run")
-        go(f"run {s}", "run", "--system", s, "--dataset", "tickets_v1")
-    go("leaderboard", "leaderboard", "tickets_v1", want=SYSTEMS[-1])
-    go("validate", "validate", want="VALIDATION PASSED")
+        go(f"run --dry-run {s}", "run", "create", "--system", s, "--dataset", "tickets_v1", "--dry-run")
+        go(f"run {s}", "run", "create", "--system", s, "--dataset", "tickets_v1")
+    go("dataset leaderboard", "dataset", "leaderboard", "tickets_v1", want=SYSTEMS[-1])
+    go("check", "check", want="VALIDATION PASSED")
     return proj
 
 
@@ -413,9 +416,9 @@ def check_servers(tmp: Path, venv: Path, env: dict, proj: Path) -> None:
     """Group 4: the catalog and the MCP server (twice) on free loopback ports, each stopped by its PID."""
     evh = venv / "bin/evh"
     port = smoke_release.free_port()
-    cmd = [evh, "catalog-serve", "--port", port]
+    cmd = [evh, "catalog", "serve", "--port", port]
     proc, why = start_server(cmd, proj, env, tmp / "catalog.log", port, "/")
-    record(not why, f"4 evh catalog-serve answers on 127.0.0.1:{port}", shown(cmd, tmp), why)
+    record(not why, f"4 evh catalog serve answers on 127.0.0.1:{port}", shown(cmd, tmp), why)
     if not why:
         for path, text in (("/", "<"), ("/api/v1/goals", '"result"'), ("/workbench/", "<header")):
             tokenfile = proj / ".build/api-token"
@@ -432,13 +435,13 @@ def check_servers(tmp: Path, venv: Path, env: dict, proj: Path) -> None:
                 f"{code} {body[:200]!r}",
             )
     stop_all()
-    record(proc.poll() is not None, f"4 catalog-serve (pid {proc.pid}) stopped", f"kill {proc.pid}")
+    record(proc.poll() is not None, f"4 catalog serve (pid {proc.pid}) stopped", f"kill {proc.pid}")
 
     for flags in ((), ("--no-agent-tools",)):
         port = smoke_release.free_port()
-        cmd = [evh, "mcp", "--http", "--port", port, *flags]
+        cmd = [evh, "mcp", "serve", "--http", "--port", port, *flags]
         proc, why = start_server(cmd, proj, env, tmp / f"mcp{len(flags)}.log", port, "/mcp/health")
-        name = " ".join(["evh mcp --http", *flags])
+        name = " ".join(["evh mcp serve --http", *flags])
         record(not why, f"4 {name} answers on 127.0.0.1:{port}", shown(cmd, tmp), why)
         if not why:
             code, body, _ = fetch(port, "/mcp/health")

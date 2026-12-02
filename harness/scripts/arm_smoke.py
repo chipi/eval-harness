@@ -1,6 +1,6 @@
-"""Smoke a system on a dataset before its full run (RFC-020): a few items, the way evh run would run them.
+"""Smoke a system on a dataset before its full run (RFC-020): a few items, the way evh run create would run them.
 
-    evh arm-smoke --system <id> --dataset <id> [--items 3] [--replies] [--json]
+    evh arm smoke --system <id> --dataset <id> [--items 3] [--replies] [--json]
 
 Writes no run. For any arm (an LLM, an ML model, a baseline) it checks, from what every run already
 produces: that each item runs and its output is valid for the scorer; the time per item and a projection
@@ -182,7 +182,7 @@ def spend_line(
     priced: bool = False,
     sources: frozenset[str] = frozenset(),
 ) -> str:
-    """What the smoke spent and on what basis: the same words `evh run` uses for its own spend."""
+    """What the smoke spent and on what basis: the same words `evh run create` uses for its own spend."""
     from evaluation_harness.run import spend_basis  # noqa: PLC0415
 
     if unpriced == calls:
@@ -382,7 +382,7 @@ def _smoke(args: argparse.Namespace) -> int:
             scored = score(res.output, ref, text) if score_wants_source(score) else score(res.output, ref)
             if (
                 bad := non_number(scored)
-            ) is not None:  # RFC-041 F7: the smoke says so, as evh run fails the item
+            ) is not None:  # RFC-041 F7: the smoke says so, as evh run create fails the item
                 row.update(scored=False, score_error=bad)
             else:
                 row["scored"] = bool(scored)

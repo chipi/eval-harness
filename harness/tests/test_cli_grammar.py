@@ -23,6 +23,7 @@ def evh(*args):
         [sys.executable, str(HARNESS / "scripts" / "cli.py"), *args],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
     )
     return p.returncode, p.stdout, p.stderr
@@ -91,5 +92,33 @@ check(
 )
 code, out, err = evh("zzzz")
 check("a word near nothing exits 2 and says how to list them", code == 2 and "evh --help" in err, (code, err))
+
+found = {
+    argv[0]: (cli.resolve(argv), evh(*argv)[0])
+    for argv in (["leaderboard"], ["dataset-leaderboard"], ["run"])
+}
+check(
+    "only a line names a command: a name of 0.9.0 and a bare id are unknown (exit 2), a domain alone is its verbs",
+    found == {"leaderboard": (None, 2), "dataset-leaderboard": (None, 2), "run": (None, 0)},
+    found,
+)
+check(
+    "the grammar keeps no name of 0.9.0",
+    not hasattr(cli._grammar, "RENAMED") and not hasattr(cli._grammar, "MAP"),
+)
+check(
+    "a command run by its id (a job, the Workbench) is run by its line: the shared verb after its domain, --env",
+    hasattr(cli._grammar, "argv_for")
+    and [
+        cli._grammar.argv_for(c, a)
+        for c, a in (
+            ("dataset-create", ["d1"]),
+            ("history", ["goal", "G"]),
+            ("check-env", ["--json"]),
+            ("init", []),
+        )
+    ]
+    == [["dataset", "create", "d1"], ["goal", "history", "G"], ["check", "--env", "--json"], ["init"]],
+)
 
 sys.exit(summary())

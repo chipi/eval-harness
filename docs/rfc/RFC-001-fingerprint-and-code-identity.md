@@ -65,7 +65,7 @@ item ids and their `source_sha256` only ([RFC-006](RFC-006-item-fields-and-url-i
   run-writing commands (`run.py`, `rescore.py`, `judge_score.py`, `import_run.py`,
   `reference_create.py`, `adapter.py`) and every module beside them they import, at any depth,
   found by reading their imports. Editing a test or a read-only command does not move it.
-- **`import-run --scorer-file`**: the harness hashes the given scoring code by the same rule
+- **`evh run import --scorer-file`**: the harness hashes the given scoring code by the same rule
   (several files in a fixed order are hashed together), and the hash is the run's
   `instrument.adapter.sha256`, inside the fingerprint. It replaced `--scorer-sha256`, which sat
   only in `imported`, outside the hash.
@@ -76,8 +76,8 @@ item ids and their `source_sha256` only ([RFC-006](RFC-006-item-fields-and-url-i
 
 ### Who reads it
 
-- `evh run-compare` names every differing dotted path (`differing_paths`).
-- The inspector and `evh comparison-show` flatten each arm's fingerprints into conditions (`machine.*`,
+- `evh run compare` names every differing dotted path (`differing_paths`).
+- The inspector and `evh comparison show` flatten each arm's fingerprints into conditions (`machine.*`,
   `library.*`, `harness.version`, `harness.code_sha256`, `scorer.id`, `scorer.sha256`,
   `data.items_sha256`, `reference.sha256`, `fingerprint.version`) and warn on a different scorer,
   different reference bytes, different item bytes, or latency across machines
@@ -104,4 +104,4 @@ from (git history, unreachable objects included) and recomputed; no score change
 
 - `harness/tests/test_codeid.py`: code identity, documentation never moves a hash.
 - `harness/tests/test_code_hashes.py`: the scoring-code hashes the runs record.
-- `evh validate` V10: a derived run naming a scorer that is not the code in this tree.
+- `evh check` V10: a derived run naming a scorer that is not the code in this tree.

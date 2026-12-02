@@ -8,9 +8,9 @@
 --promote` and `run-promote` are asked about the same arms:
 
 - an arm out on a limit is said to be out in round-evidence (its notes, its `out`), is not suggested for promotion, and
-  `round-close --promote` / `run-promote` refuse it with `not-allowed`, naming the axis and its limit; `--override-guard`
+  `evh round close --promote` / `run-promote` refuse it with `not-allowed`, naming the axis and its limit; `--override-guard`
   promotes it and the baseline records what was overridden, with the promotion's own reason;
-- `limit: baseline` inside a round reads the round's baseline (`round-open --baseline`), on the goal page the goal's
+- `limit: baseline` inside a round reads the round's baseline (`evh round open --baseline`), on the goal page the goal's
   promoted baseline; each says which one it read.
 """
 
@@ -70,15 +70,15 @@ def baseline_doc(goal, version):
 
 def promote(goal, system, *extra):
     return evh(
-        "run-promote", "--run", RUN[system], "--goal", goal, "--reason",
+        "run", "promote", "--run", RUN[system], "--goal", goal, "--reason",
         f"{system} is the baseline of {goal} for this fixture.", "--allow-dirty", "--by", "ana", *extra,
     )  # fmt: skip
 
 
 def board(goal):
     """The goal page's group decision: (its `why` lines, the whole text)."""
-    r = result(evh("goal-leaderboard", goal, "--json"))
-    return r["datasets"][0]["groups"][0]["why"], evh("goal-leaderboard", goal).stdout
+    r = result(evh("goal", "leaderboard", goal, "--json"))
+    return r["datasets"][0]["groups"][0]["why"], evh("goal", "leaderboard", goal).stdout
 
 
 def part(fn):
@@ -97,13 +97,22 @@ try:
     ):  # fmt: skip
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
-    b.must("dataset-create", "--dataset-id", EV, "--source-dir", "tickets")
-    b.must("dataset-materialize", "--dataset-id", EV)
+    b.must("dataset", "create", "--dataset-id", EV, "--source-dir", "tickets")
+    b.must("dataset", "materialize", "--dataset-id", EV)
     b.must(
-        "label-import", "--sheet", str(_foreign.KIT / "gold"), "--dataset-id", EV, "--set", "g", "--by", "ana"
+        "label",
+        "import",
+        "--sheet",
+        str(_foreign.KIT / "gold"),
+        "--dataset-id",
+        EV,
+        "--set",
+        "g",
+        "--by",
+        "ana",
     )
     b.must(
-        "reference-promote", "--dataset-id", EV, "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", EV, "--labels", "g", "--tier", "gold",
         "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
     )  # fmt: skip
     b.put(
@@ -123,6 +132,7 @@ try:
         RUN[f"{name}_v1"] = f"{name}_v1_20261110T100000Z"
         b.must(
             "run",
+            "create",
             "--system",
             f"{name}_v1",
             "--dataset",
@@ -150,7 +160,8 @@ try:
     @part
     def round_evidence_says_out():
         b.must(
-            "round-open",
+            "round",
+            "open",
             "--goal",
             "g_guard",
             "--dataset",
@@ -160,8 +171,8 @@ try:
             "--keep",
             "arm_s0_v1,arm_x_v1",
         )
-        ev = result(evh("round-evidence", "g_guard", "r1", "--json"))
-        text = evh("round-evidence", "g_guard", "r1").stdout
+        ev = result(evh("round", "evidence", "g_guard", "r1", "--json"))
+        text = evh("round", "evidence", "g_guard", "r1").stdout
         cmds = [s["command"] or "" for s in ev["suggest"]]
         check(
             "round-evidence: the leader out on the goal's limit is said to be out, with the guard's reason (text, notes, `out`)",
@@ -173,7 +184,7 @@ try:
         )
         check(
             "round-evidence: an arm out on a limit is not suggested for promotion; the close says why",
-            any("round-close" in c for c in cmds)
+            any("round close" in c for c in cmds)
             and not any("--promote" in c for c in cmds)
             and any("out" in s["what"] and "length" in s["what"] for s in ev["suggest"]),
             [(s["what"], s["command"]) for s in ev["suggest"]],
@@ -182,11 +193,11 @@ try:
     @part
     def round_close_refuses():
         r = evh(
-            "round-close", "--goal", "g_guard", "--round", "r1", "--conclusion", "Two sentences lead on overlap",
+            "round", "close", "--goal", "g_guard", "--round", "r1", "--conclusion", "Two sentences lead on overlap",
             "--promote", RUN["arm_x_v1"],
         )  # fmt: skip
         out = said(r)
-        rounds = result(evh("round-list", "g_guard", "--json"))["rounds"]
+        rounds = result(evh("round", "list", "g_guard", "--json"))["rounds"]
         check(
             "round-close --promote of an arm out on a limit: refused `not-allowed`, naming the axis and its limit; the round stays open",
             r.returncode != 0
@@ -202,7 +213,7 @@ try:
             not _runstore.exists(proj, f"baselines/g_guard/{EV}/2.json"),
         )
         r = evh(
-            "round-close", "--goal", "g_guard", "--round", "r1", "--conclusion", "Two sentences lead on overlap",
+            "round", "close", "--goal", "g_guard", "--round", "r1", "--conclusion", "Two sentences lead on overlap",
             "--promote", RUN["arm_x_v1"], "--override-guard",
         )  # fmt: skip
         check(
@@ -290,7 +301,8 @@ try:
             why,
         )
         b.must(
-            "round-open",
+            "round",
+            "open",
             "--goal",
             "g_a",
             "--dataset",
@@ -302,7 +314,7 @@ try:
             "--baseline",
             RUN["arm_z_v1"],
         )
-        ev = result(evh("round-evidence", "g_a", "r1", "--json"))
+        ev = result(evh("round", "evidence", "g_a", "r1", "--json"))
         notes = " ".join(ev["notes"])
         check(
             "round-evidence: `limit: baseline` reads the round's baseline (arm_z): arm_x is within, and the line says which baseline it read",
@@ -325,7 +337,8 @@ try:
             why,
         )
         b.must(
-            "round-open",
+            "round",
+            "open",
             "--goal",
             "g_b",
             "--dataset",
@@ -337,7 +350,7 @@ try:
             "--baseline",
             RUN["arm_s0_v1"],
         )
-        ev = result(evh("round-evidence", "g_b", "r1", "--json"))
+        ev = result(evh("round", "evidence", "g_b", "r1", "--json"))
         notes = " ".join(ev["notes"])
         check(
             "round-evidence: arm_x is out against the round's baseline (arm_s0), said so; the goal page reads another",
@@ -347,7 +360,7 @@ try:
             {"notes": ev["notes"], "out": ev.get("out")},
         )
         r = evh(
-            "round-close", "--goal", "g_b", "--round", "r1", "--conclusion", "More words than the short arm",
+            "round", "close", "--goal", "g_b", "--round", "r1", "--conclusion", "More words than the short arm",
             "--promote", RUN["arm_x_v1"],
         )  # fmt: skip
         out = said(r)

@@ -43,7 +43,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 
 
 def cli_main(argv: list[str]) -> int:
-    """`evh judge-score` on this line, in this process (the exit code the command gives)."""
+    """`evh scorer judge` on this line, in this process (the exit code the command gives)."""
     from evaluation_harness import ops  # noqa: PLC0415
     from evaluation_harness.ops import cli as ops_cli  # noqa: PLC0415
 
@@ -917,7 +917,8 @@ with tempfile.TemporaryDirectory() as tmp:
             [
                 sys.executable,
                 str(HERE / "cli.py"),
-                "dataset-leaderboard",
+                "dataset",
+                "leaderboard",
                 "ds",
                 "--label",
                 f"judged/{sc['scorer_id']}",
@@ -3061,7 +3062,8 @@ with tempfile.TemporaryDirectory() as tmp:
             [
                 sys.executable,
                 str(HERE / "cli.py"),
-                "dataset-leaderboard",
+                "dataset",
+                "leaderboard",
                 "ds",
                 "--label",
                 f"judged/{sc['scorer_id']}",
@@ -3363,7 +3365,7 @@ check(
 from evaluation_harness.run import _unreachable  # noqa: E402
 
 # The first paid pairwise validation (2026-11-02) stopped before its first item: the merged result's
-# meta["calls"] was the number of calls, and `evh run` reads that key as a list of call records.
+# meta["calls"] was the number of calls, and `evh run create` reads that key as a list of call records.
 check(
     "adapter judge, pairwise: meta follows the run's contract (calls a list of records, finish_reason a string)",
     isinstance(res_pair.meta["calls"], list)

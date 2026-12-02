@@ -1,14 +1,14 @@
 """Pick production items for the next version of governed datasets (RFC-023, ADR-0023), or drop a pick.
 
-    evh pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for orrery_triage_v1_labelled \\
+    evh dataset pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for orrery_triage_v1_labelled \\
         --tag case=missed-regression --note "dismissed a real regression; v1 has no case like it" --by owner
-    evh pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for other_dataset_v1   # retarget
-    evh pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --drop
+    evh dataset pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for other_dataset_v1   # retarget
+    evh dataset pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --drop
 
 Every pick is a line of the project's one list, data/picks.jsonl, which is never rewritten: the latest line for an
 item wins, so picking it again retargets or retags it, and a drop takes it off the waiting list with its history
-kept. A pick may name several target datasets (--for, repeatable) or none yet. `evh picks` lists what waits;
-`evh dataset-extend` makes a version of a governed dataset from the picks you choose.
+kept. A pick may name several target datasets (--for, repeatable) or none yet. `evh dataset picks` lists what waits;
+`evh dataset extend` makes a version of a governed dataset from the picks you choose.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def body(**inputs: Any) -> int:
             i for i in args.item if (now_state.get((args.dataset_id, i)) or {}).get("action") != "pick"
         ]
         if missing:
-            die(f"not waiting, so nothing to drop: {', '.join(missing[:8])} (evh picks)", "not-found")
+            die(f"not waiting, so nothing to drop: {', '.join(missing[:8])} (evh dataset picks)", "not-found")
         append(
             [
                 {
@@ -80,5 +80,5 @@ def body(**inputs: Any) -> int:
         ]
     )
     where = f" for {', '.join(sorted(set(args.targets)))}" if args.targets else " (no target yet)"
-    print(f"picked {len(args.item)} item(s) of {args.dataset_id}{where}; evh picks lists what waits")
+    print(f"picked {len(args.item)} item(s) of {args.dataset_id}{where}; evh dataset picks lists what waits")
     return 0

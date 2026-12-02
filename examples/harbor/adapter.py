@@ -1,8 +1,8 @@
 """Harbor trials as a system: one `harbor run` trial per item, called once.
 
-    evh dataset-create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \\
+    evh dataset create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \\
         --query '{"path": "examples/harbor/tasks"}'
-    evh run --system harbor_oracle_v1 --dataset harbor_tasks_v1
+    evh run create --system harbor_oracle_v1 --dataset harbor_tasks_v1
 
 An item is a Harbor task (`source.py`): `{"task", "path" or "dataset", "instruction"}`. The adapter runs
 
@@ -130,7 +130,7 @@ def verdict(task: str, trial: str, rs: dict[str, float], exception: str | None, 
 
 
 def recorded_output(record: dict[str, Any]) -> str:
-    """A captured trial's output (`evh arm-from-capture`): what a live call of it gives, read from the importer's record."""
+    """A captured trial's output (`evh arm from-capture`): what a live call of it gives, read from the importer's record."""
     out = record.get("outcome") or {}
     return verdict(
         str((record.get("fields") or {}).get("task") or (record.get("body") or {}).get("task") or ""),

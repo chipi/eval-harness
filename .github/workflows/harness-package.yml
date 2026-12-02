@@ -67,8 +67,8 @@ jobs:
           mkdir -p /tmp/proj/data/sources/ci_v1 && cd /tmp/proj
           git init -q && git -c user.email=ci@ci -c user.name=ci commit -q --allow-empty -m init
           for n in 1 2 3; do echo "item $n" > data/sources/ci_v1/item_$n.txt; done
-          /tmp/clean/bin/evh dataset-create --dataset-id ci_v1
-          /tmp/clean/bin/evh validate
+          /tmp/clean/bin/evh dataset create --dataset-id ci_v1
+          /tmp/clean/bin/evh check
           # In a project, self-test checks the installed package: its paired-test suite and the
           # tutorial end to end (fields, runs, pair-test, rescore, validate, catalog).
           /tmp/clean/bin/evh self-test

@@ -1,8 +1,8 @@
 """How far an outcome rule set labels a dataset now, and what it waits for (the fleet's feedback 31).
 
-    evh label-coverage-show triage_v1 --capture fleet_2026_11 --map outcomes.yaml
+    evh label coverage triage_v1 --capture fleet_2026_11 --map outcomes.yaml
 
-The same rules `evh label-from-capture` applies, read without writing anything: each item is labelled now, skipped
+The same rules `evh label from-capture` applies, read without writing anything: each item is labelled now, skipped
 by design, not yet mature (a rule fits it but for `min_age_days`: the date it matures is named), matched by no rule
 (with the outcome fields those items lack), or not in the capture. Per rule, the items it takes now and the ones it
 will take when they mature. A rule that fits all but its age comes before the one that labels the item today, so

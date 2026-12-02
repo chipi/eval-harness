@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The capture lane's first steps (RFC-019): importers, `evh importer-check`, `evh capture`.
+"""The capture lane's first steps (RFC-019): importers, `evh capture check-importer`, `evh capture create`.
 
 In a throwaway project, offline: the jsonl importer's mapping, filter and window; the contract
 check going red on each kind of bad record; a capture's files and hashes; no overwrite without
@@ -99,13 +99,13 @@ check(
 )
 
 # ── importer-check ──────────────────────────────────────────────────────────────────────────
-r = evh("capture-check-importer", "--importer", "jsonl", "--query", json.dumps({"path": "rows.jsonl"}))
+r = evh("capture", "check-importer", "--importer", "jsonl", "--query", json.dumps({"path": "rows.jsonl"}))
 check("importer-check: a good file passes", r.returncode == 0 and r.stdout.rstrip().endswith("PASS"), out(r))
 
 
 def bad_file(name, lines):
     (proj / name).write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
-    return evh("capture-check-importer", "--importer", "jsonl", "--query", json.dumps({"path": name}))
+    return evh("capture", "check-importer", "--importer", "jsonl", "--query", json.dumps({"path": name}))
 
 
 for label, lines, says in (
@@ -126,13 +126,13 @@ for label, lines, says in (
     "        yield {'id': 'f', 'body': str(random.random())}\n",
     encoding="utf-8",
 )
-r = evh("capture-check-importer", "--importer", "flaky.py:Importer", "--query", "{}")
+r = evh("capture", "check-importer", "--importer", "flaky.py:Importer", "--query", "{}")
 check(
     "importer-check: red when two reads differ",
     r.returncode == 6 and "FAIL two reads" in out(r),
     out(r)[-300:],
 )
-r = evh("capture-check-importer", "--importer", "../escape", "--query", "{}")
+r = evh("capture", "check-importer", "--importer", "../escape", "--query", "{}")
 check(
     "importer-check: a name that would leave data/ is refused",
     r.returncode != 0 and "lowercase" in out(r),
@@ -141,7 +141,7 @@ check(
 
 # ── capture ─────────────────────────────────────────────────────────────────────────────────
 q = json.dumps({"path": "rows.jsonl", "until": "2026-10-06"})
-r = evh("capture", "--importer", "jsonl", "--query", q, "--capture", "c1")
+r = evh("capture", "create", "--importer", "jsonl", "--query", q, "--capture", "c1")
 _common.project_root.cache_clear()  # the importers above resolved this process's project; _runstore aims by EVAL_HOME
 doc = (
     _runstore.read_json(proj, "captures/c1/capture.json")
@@ -168,10 +168,11 @@ check(
     "capture: each record's sha256 is the record on disk",
     doc and {x["id"]: x["sha256"] for x in doc["records"]}["a1"] == _importers.record_sha256(rec),
 )
-r = evh("capture", "--importer", "jsonl", "--query", q, "--capture", "c1")
+r = evh("capture", "create", "--importer", "jsonl", "--query", q, "--capture", "c1")
 check("capture: never overwritten without --force", r.returncode != 0 and "--force" in out(r), out(r))
 r = evh(
     "capture",
+    "create",
     "--importer",
     "jsonl",
     "--query",
@@ -189,7 +190,16 @@ check(
     and doc2.get("continues") == "c1",
     out(r) + json.dumps(doc2)[:300],
 )
-r = evh("capture", "--importer", "jsonl", "--query", json.dumps({"path": "bad.jsonl"}), "--capture", "c3")
+r = evh(
+    "capture",
+    "create",
+    "--importer",
+    "jsonl",
+    "--query",
+    json.dumps({"path": "bad.jsonl"}),
+    "--capture",
+    "c3",
+)
 check(
     "capture: malformed records write nothing",
     r.returncode != 0 and not _runstore.exists(proj, "captures/c3"),
@@ -207,14 +217,19 @@ check(
     "            yield {'id': i, 'body': i, 'created_at': t}\n",
     encoding="utf-8",
 )
-r = evh("capture-check-importer", "--importer", "deaf.py:Importer", "--query", "{}")
+r = evh("capture", "check-importer", "--importer", "deaf.py:Importer", "--query", "{}")
 check(
     "importer-check: red on an importer that ignores since",
     r.returncode == 6 and "FAIL it keeps to since" in out(r),
     out(r)[-300:],
 )
 r = evh(
-    "capture-check-importer", "--importer", "deaf.py:Importer", "--query", json.dumps({"since": "2026-10-04"})
+    "capture",
+    "check-importer",
+    "--importer",
+    "deaf.py:Importer",
+    "--query",
+    json.dumps({"since": "2026-10-04"}),
 )
 check(
     "importer-check: red when a record falls outside the query's own window",
@@ -222,7 +237,16 @@ check(
     out(r)[-300:],
 )
 r = evh(
-    "capture", "--importer", "deaf.py:Importer", "--query", "{}", "--capture", "c4", "--since-capture", "c1"
+    "capture",
+    "create",
+    "--importer",
+    "deaf.py:Importer",
+    "--query",
+    "{}",
+    "--capture",
+    "c4",
+    "--since-capture",
+    "c1",
 )
 check(
     "capture: a record outside the window is named and nothing is written",
@@ -234,6 +258,7 @@ check(
 )
 r = evh(
     "capture",
+    "create",
     "--importer",
     "deaf.py:Importer",
     "--query",
@@ -256,7 +281,16 @@ _runstore.rmtree(proj, "captures/c4")
 more = [{"id": f"m{i}", "body": f"Same  text {i % 3}", "kind": "abc"[i % 3]} for i in range(12)]
 more.append({"id": "m_dup", "body": "same text 0", "kind": "a"})
 (proj / "more.jsonl").write_text("".join(json.dumps(x) + "\n" for x in more), encoding="utf-8")
-evh("capture", "--importer", "jsonl", "--query", json.dumps({"path": "more.jsonl"}), "--capture", "m")
+evh(
+    "capture",
+    "create",
+    "--importer",
+    "jsonl",
+    "--query",
+    json.dumps({"path": "more.jsonl"}),
+    "--capture",
+    "m",
+)
 (proj / "data" / "fields").mkdir(exist_ok=True)
 _runstore.write_text(
     proj,
@@ -270,7 +304,7 @@ def ds(name):
     return _runstore.read_json(proj, f"datasets/{name}.json")
 
 
-r = evh("dataset-from-capture", "--capture", "c1", "--dataset-id", "cap_v1")
+r = evh("dataset", "from-capture", "--capture", "c1", "--dataset-id", "cap_v1")
 d = ds("cap_v1") if r.returncode == 0 else {}
 cap1 = _runstore.read_json(proj, "captures/c1/capture.json")
 check(
@@ -295,18 +329,18 @@ check(
     and d["made_from"].get("records") == 2,
     d.get("made_from"),
 )
-r = evh("dataset-materialize", "--dataset-id", "cap_v1")
+r = evh("dataset", "materialize", "--dataset-id", "cap_v1")
 check("from-capture: the dataset materializes, hashes checked", r.returncode == 0, out(r)[-300:])
-r = evh("validate")
+r = evh("check")
 check("from-capture: validate passes (V1 schema, V2, V4)", r.returncode == 0, out(r)[-400:])
 
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_where", "--where", "kind:b")
+r = evh("dataset", "from-capture", "--capture", "m", "--dataset-id", "m_where", "--where", "kind:b")
 check(
     "from-capture --where on a field",
     r.returncode == 0 and {it["item_id"] for it in ds("m_where")["items"]} == {"m1", "m4", "m7", "m10"},
     out(r)[-200:],
 )
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_text", "--dedup", "text")
+r = evh("dataset", "from-capture", "--capture", "m", "--dataset-id", "m_text", "--dedup", "text")
 check(
     "from-capture --dedup text: case and whitespace folded, the first kept",
     r.returncode == 0
@@ -314,12 +348,12 @@ check(
     and "m_dup" not in {it["item_id"] for it in ds("m_text")["items"]},
     out(r)[-200:],
 )
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_exact", "--dedup", "exact")
+r = evh("dataset", "from-capture", "--capture", "m", "--dataset-id", "m_exact", "--dedup", "exact")
 check(
     "from-capture --dedup exact: only identical bodies",
     r.returncode == 0 and len(ds("m_exact")["items"]) == 4,
 )
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_nos", "--sample", "3")
+r = evh("dataset", "from-capture", "--capture", "m", "--dataset-id", "m_nos", "--sample", "3")
 check(
     "from-capture no longer samples: the capture does",
     r.returncode != 0 and "--sample" in out(r),
@@ -328,7 +362,7 @@ check(
 # The fleet's beta (2026-11-12): the folder a dataset's items go in held the capture's own export, and it was deleted
 # without a word. A file the harness did not write there is refused, and stays.
 _runstore.write_text(proj, "sources/m_own/export.jsonl", '{"id": "x"}\n')
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_own")
+r = evh("dataset", "from-capture", "--capture", "m", "--dataset-id", "m_own")
 check(
     "from-capture: a folder holding a file the harness did not write is refused, the file kept",
     r.returncode != 0
@@ -337,10 +371,14 @@ check(
     and not _runstore.exists(proj, "datasets/m_own.json"),
     out(r)[-300:],
 )
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_where", "--where", "kind:b", "--force")
+r = evh(
+    "dataset", "from-capture", "--capture", "m", "--dataset-id", "m_where", "--where", "kind:b", "--force"
+)
 check("from-capture --force: the dataset's own items are replaced", r.returncode == 0, out(r)[-300:])
 _runstore.write_text(proj, "sources/m_where/notes.txt", "mine\n")
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_where", "--where", "kind:b", "--force")
+r = evh(
+    "dataset", "from-capture", "--capture", "m", "--dataset-id", "m_where", "--where", "kind:b", "--force"
+)
 check(
     "from-capture --force: a file beside the dataset's items that it did not write is refused, kept",
     r.returncode != 0 and "notes.txt" in out(r) and _runstore.exists(proj, "sources/m_where/notes.txt"),
@@ -363,10 +401,34 @@ def capture_ids(cid):
 
 
 r = evh(
-    "capture", "--importer", "jsonl", "--query", lq, "--capture", "s1", "--sample-rate", "0.1", "--seed", "7"
+    "capture",
+    "create",
+    "--importer",
+    "jsonl",
+    "--query",
+    lq,
+    "--capture",
+    "s1",
+    "--sample-rate",
+    "0.1",
+    "--seed",
+    "7",
 )
 d1, got1 = capture_ids("s1") if r.returncode == 0 else ({}, [])
-evh("capture", "--importer", "jsonl", "--query", lq, "--capture", "s2", "--sample-rate", "0.1", "--seed", "7")
+evh(
+    "capture",
+    "create",
+    "--importer",
+    "jsonl",
+    "--query",
+    lq,
+    "--capture",
+    "s2",
+    "--sample-rate",
+    "0.1",
+    "--seed",
+    "7",
+)
 check(
     "capture --sample-rate --seed: the records whose seeded id hash falls below the rate, the same draw again",
     got1 == want
@@ -391,6 +453,7 @@ check(
 )
 r = evh(
     "capture",
+    "create",
     "--importer",
     "pushdown.py:Importer",
     "--query",
@@ -414,10 +477,12 @@ for bad_args, says in (
     (["--sample-rate", "1.5", "--seed", "7"], "share"),
     (["--seed", "7"], "--sample-rate"),
 ):
-    r = evh("capture", "--importer", "jsonl", "--query", lq, "--capture", "s_bad", *bad_args)
+    r = evh("capture", "create", "--importer", "jsonl", "--query", lq, "--capture", "s_bad", *bad_args)
     check(f"capture {' '.join(bad_args)}: refused", r.returncode != 0 and says in out(r), out(r)[-200:])
 allq = json.dumps({"path": "logs.jsonl"})
-r = evh("capture", "--importer", "jsonl", "--query", allq, "--capture", "s4", "--since-capture", "s1")
+r = evh(
+    "capture", "create", "--importer", "jsonl", "--query", allq, "--capture", "s4", "--since-capture", "s1"
+)
 d4, got4 = capture_ids("s4") if r.returncode == 0 else ({}, [])
 check(
     "capture --since-capture keeps the earlier capture's sample rule",
@@ -430,6 +495,7 @@ check(
 )
 r = evh(
     "capture",
+    "create",
     "--importer",
     "jsonl",
     "--query",
@@ -448,12 +514,13 @@ check(
     r.returncode != 0 and "keeps it" in out(r),
     out(r)[-200:],
 )
-r = evh("capture-show", "s1")
+r = evh("capture", "show", "s1")
 check("captures: names the sample", "a sample: rate 0.1, seed 7" in out(r), out(r)[-300:])
 for c in ("s1", "s2", "s3", "s4"):
     _runstore.rmtree(proj, f"captures/{c}")
 r = evh(
-    "dataset-from-capture",
+    "dataset",
+    "from-capture",
     "--capture",
     "m",
     "--dataset-id",
@@ -470,7 +537,7 @@ check(
     r.returncode == 0 and all(it.get("fields") == {"kind": "a"} for it in ds("m_f")["items"]),
     out(r)[-300:],
 )
-r = evh("dataset-from-capture", "--capture", "c2", "--dataset-id", "cap_v2", "--from", "cap_v1")
+r = evh("dataset", "from-capture", "--capture", "c2", "--dataset-id", "cap_v2", "--from", "cap_v1")
 lin = ds("cap_v2").get("derived_from", {}) if r.returncode == 0 else {}
 check(
     "from-capture --from: the earlier version's items stay, the new are added, lineage recorded",
@@ -485,8 +552,17 @@ check(
 (proj / "fix.jsonl").write_text(
     json.dumps({"id": "a1", "body": "The corrected body of a1."}) + "\n", encoding="utf-8"
 )
-evh("capture", "--importer", "jsonl", "--query", json.dumps({"path": "fix.jsonl"}), "--capture", "c_fix")
-r = evh("dataset-from-capture", "--capture", "c_fix", "--dataset-id", "cap_fixed", "--from", "cap_v1")
+evh(
+    "capture",
+    "create",
+    "--importer",
+    "jsonl",
+    "--query",
+    json.dumps({"path": "fix.jsonl"}),
+    "--capture",
+    "c_fix",
+)
+r = evh("dataset", "from-capture", "--capture", "c_fix", "--dataset-id", "cap_fixed", "--from", "cap_v1")
 lin = ds("cap_fixed").get("derived_from", {}) if r.returncode == 0 else {}
 a1: dict = (
     next(
@@ -507,7 +583,8 @@ check(
 )
 # and a field set alone keeps the fields it declares (it kept none, silently)
 r = evh(
-    "dataset-from-capture",
+    "dataset",
+    "from-capture",
     "--capture",
     "m",
     "--dataset-id",
@@ -524,7 +601,7 @@ check(
     and all(it.get("fields") == {"kind": "b"} for it in ds("m_fs")["items"]),
     out(r)[-300:],
 )
-r = evh("dataset-from-capture", "--capture", "c1", "--dataset-id", "cap_v1")
+r = evh("dataset", "from-capture", "--capture", "c1", "--dataset-id", "cap_v1")
 check(
     "from-capture: a dataset is never overwritten without --force", r.returncode != 0 and "frozen" in out(r)
 )
@@ -532,7 +609,7 @@ REC = "captures/c1/records"
 rec_doc = _runstore.read_json(proj, f"{REC}/a1.json")
 rec_doc["outcome"] = {"verdict": "noise"}
 _runstore.write_text(proj, f"{REC}/a1.json", json.dumps(rec_doc))
-r = evh("dataset-from-capture", "--capture", "c1", "--dataset-id", "cap_tampered")
+r = evh("dataset", "from-capture", "--capture", "c1", "--dataset-id", "cap_tampered")
 check(
     "from-capture: a record edited since the capture is refused",
     r.returncode != 0 and "does not match the hash" in out(r),
@@ -540,7 +617,7 @@ check(
 )
 
 # ── V17: validate catches the edited record ────────────────────────────────────────────────
-r = evh("validate")
+r = evh("check")
 check(
     "V17: validate fails on a capture whose record was edited (its outcome only)",
     r.returncode != 0 and "FAIL V17" in out(r) and "c1/a1" in out(r),
@@ -560,14 +637,14 @@ def put_record(name, content):
 # ── V17: a capture whose records are not fetched is named, not failed; a partial one fails ─────
 aside = {n: _runstore.read_bytes(proj, f"{REC}/{n}") for n in _runstore.listdir(proj, REC)}
 _runstore.rmtree(proj, REC)
-r = evh("validate")
+r = evh("check")
 check(
     "V17: a capture with no record files (not fetched) is named, not failed",
     "not fetched here" in out(r) and "c1" in out(r) and "FAIL V17" not in out(r),
     out(r)[-400:],
 )
 put_record("a2.json", aside["a2.json"])
-r = evh("validate")
+r = evh("check")
 check(
     "V17: a capture with some records missing still fails",
     r.returncode != 0 and "FAIL V17" in out(r) and "record file missing" in out(r),
@@ -589,7 +666,7 @@ for name, content in aside.items():
     encoding="utf-8",
 )
 before = _runstore.read_json(proj, "captures/m/capture.json")
-r = evh("capture-scrub", "m", "--command", f"{sys.executable} scrub.py {{records}}")
+r = evh("capture", "scrub", "m", "--command", f"{sys.executable} scrub.py {{records}}")
 after = _runstore.read_json(proj, "captures/m/capture.json")
 changed = [e for e in after["records"] if "sha256_before_scrub" in e]
 check(
@@ -605,7 +682,7 @@ check(
     and not any(k.startswith("/") for k in after["scrubbed"]["files_sha256"]),
     out(r)[-300:],
 )
-r = evh("validate")
+r = evh("check")
 check("capture-scrub: V17 passes on the scrubbed capture", r.returncode == 0, out(r)[-300:])
 (proj / "bad_scrub.py").write_text(
     "import pathlib, sys\nfor f in pathlib.Path(sys.argv[1]).glob('*.json'):\n    f.write_text('not json')\n",
@@ -615,7 +692,7 @@ snap = {
     n: _runstore.read_text(proj, f"captures/m/records/{n}")
     for n in _runstore.listdir(proj, "captures/m/records")
 }
-r = evh("capture-scrub", "m", "--command", f"{sys.executable} bad_scrub.py {{records}}")
+r = evh("capture", "scrub", "m", "--command", f"{sys.executable} bad_scrub.py {{records}}")
 check(
     "capture-scrub: a scrubber that breaks the records is undone, nothing recorded",
     r.returncode != 0
@@ -627,11 +704,11 @@ check(
     },
     out(r)[-300:],
 )
-r = evh("capture-scrub", "m", "--command", "true")
+r = evh("capture", "scrub", "m", "--command", "true")
 check("capture-scrub: a command without {records} is refused", r.returncode != 0 and "{records}" in out(r))
 
-# ── evh capture-list ───────────────────────────────────────────────────────────────────────────
-r = evh("capture-list", "--json")
+# ── evh capture list ───────────────────────────────────────────────────────────────────────────
+r = evh("capture", "list", "--json")
 caps = {c["capture"]: c for c in json.loads(r.stdout)["result"]["captures"]} if r.returncode == 0 else {}
 check(
     "captures: each capture, its importer, scrubbed or not, and the datasets made from it",
@@ -642,11 +719,11 @@ check(
     and caps["c2"]["continues"] == "c1",
     r.stdout[-400:],
 )
-r = evh("capture-show", "../x")
+r = evh("capture", "show", "../x")
 check("captures: a path as the id is refused", r.returncode != 0)
 
 # ── --one-per, --where !=, --tag ───────────────────────────────────────────────────────────
-r = evh("dataset-from-capture", "--capture", "m", "--dataset-id", "m_one", "--one-per", "kind")
+r = evh("dataset", "from-capture", "--capture", "m", "--dataset-id", "m_one", "--one-per", "kind")
 check(
     "--one-per: one record per value of the field, the newest (by time, then id)",
     r.returncode == 0
@@ -655,7 +732,8 @@ check(
     out(r)[-300:],
 )
 r = evh(
-    "dataset-from-capture",
+    "dataset",
+    "from-capture",
     "--capture",
     "m",
     "--dataset-id",
@@ -671,7 +749,8 @@ check(
     out(r)[-300:],
 )
 r = evh(
-    "dataset-from-capture",
+    "dataset",
+    "from-capture",
     "--capture",
     "c1",
     "--dataset-id",
@@ -686,9 +765,9 @@ check(
     r.returncode == 0 and ds("cap_tagged").get("tags") == {"source": "fleet", "environment": "prod"},
     out(r)[-300:],
 )
-r = evh("dataset-from-capture", "--capture", "c1", "--dataset-id", "cap_badtag", "--tag", "noequals")
+r = evh("dataset", "from-capture", "--capture", "c1", "--dataset-id", "cap_badtag", "--tag", "noequals")
 check("--tag without KEY=VALUE is refused", r.returncode != 0 and "KEY=VALUE" in out(r))
-r = evh("validate")
+r = evh("check")
 check("validate passes with tags and one_per (V1)", r.returncode == 0, out(r)[-300:])
 
 # ── the catalog's Captures page ────────────────────────────────────────────────────────────
@@ -705,7 +784,7 @@ check(
     and "continues c1" in page
     and 'cap_v1 <small class="muted">no runs yet</small>' in page
     and 'href="d/cap_v1.html"' not in page
-    and "evh capture-list" in page
+    and "evh capture list" in page
     and 'href="captures.html"' in (site / "index.html").read_text(encoding="utf-8"),
     page[-600:],
 )
@@ -740,9 +819,9 @@ import _runfix  # noqa: E402
 for d in ("cap_v1", "cap_v2"):
     _runfix.put_run(proj / "data", {"run_id": f"{d}_run", "system_id": "sys_a", "dataset_id": d, "scores": {"acc": 1.0},
                                     "primary_metric": "acc"}, [{"item_id": "i1", "acc": 1.0}])  # fmt: skip
-said = {d: evh("dataset-show", d) for d in ("cap_v1", "cap_v2")}
+said = {d: evh("dataset", "show", d) for d in ("cap_v1", "cap_v2")}
 check(
-    "evh dataset-show: a capture-made dataset says its capture; one made from a version and a capture says both",
+    "evh dataset show: a capture-made dataset says its capture; one made from a version and a capture says both",
     all(r.returncode == 0 for r in said.values())
     and "made from capture c1" in said["cap_v1"].stdout and "derived from cap_v1:" in said["cap_v2"].stdout
     and "from capture c2" in said["cap_v2"].stdout,
@@ -764,7 +843,8 @@ r = subprocess.run(
     [
         sys.executable,
         str(HERE / "cli.py"),
-        "capture-check-importer",
+        "capture",
+        "check-importer",
         "--importer",
         "tools/imp.py:Importer",
         "--query",

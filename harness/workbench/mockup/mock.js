@@ -3799,7 +3799,7 @@ window.MOCK = {
    "sealed_at": "2026-11-12T14:49:29Z"
   },
   "unseal": [
-   "  look 1: decisions on it are tested one-sided at 1.5198% (evh looks)",
+   "  look 1: decisions on it are tested one-sided at 1.5198% (evh heldout looks)",
    "data/datasets/sup_v1_test.json  unsealed for sup_cand_v1 against sup_base_v1 (look 1 at this held-out side; hypothesis committed 36c30151)",
    "  now open to: sup_base_v1, sup_cand_v1"
   ],
