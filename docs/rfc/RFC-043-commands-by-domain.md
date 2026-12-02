@@ -1,7 +1,9 @@
 # RFC-043: Commands by domain, with standard verbs
 
 - **Status**: Draft (owner, 2026-12-02: "domain-specific commands, and each one should have domain-specific
-  subcommands, and subcommands should also be standardized ... that should be the first thing on round 2").
+  subcommands, and subcommands should also be standardized ... that should be the first thing on round 2"; the
+  approach "Both": the domains by domain-driven design, the grammar by the practice of domain-specific languages;
+  "All of this is part of 0.9").
 - **Authors**: Marko Dragoljevic
 - **Related RFCs**: [RFC-026](RFC-026-an-api-for-every-command.md) (an API for every command),
   [RFC-032](RFC-032-one-model-two-surfaces.md) (one model, the command line and the API as its surfaces),
@@ -12,17 +14,23 @@
   `harness/tests/check_commands.py`
 
 Paths are relative to `harness/scripts` unless they start with `harness/` or `docs/`. Read 2026-12-02 on branch
-`091-simplify-r1` (0.9.0 and round 1 of the simplification: 162 commands).
+`091-simplify-r1` (0.9.0 and round 1 of the simplification: 162 commands, 283 option names).
 
 ## Abstract
 
 `evh` has 162 commands in one flat list, named in four shapes: noun then verb (`dataset-create`, `goal-show`), verb then
 noun (`import-run`, `label-from-run`), a lone noun or verb (`leaderboard`, `run`, `picks`, `exposure`) and a tool's name
-(`pair-test`, `self-test`). The same act has several verbs (`-new`, `-create`, `-version`, `-put` all make something),
-and the same entity several option names (`--dataset` and `--dataset-id`). This RFC gives every command one shape,
-`evh <domain> <verb> [ID] [--options]`: 35 domains, a small set of standard verbs that mean the same thing in every
-domain, and one rule for arguments. It is a rename: no behaviour changes, no command is added or merged, the API's
-routes stay as they are.
+(`pair-test`, `self-test`). The same act has several verbs, the same thing several words, and the same option several
+names. This RFC fixes it in two layers:
+
+- **The domain model** (domain-driven design): 34 domains in six contexts, one word for each concept on every surface,
+  taken from the glossaries the docs already keep.
+- **The grammar** (the command line as a small language): one sentence shape, `evh <domain> <verb> [ID ...]
+  [--options]`; a closed set of standard verbs; one vocabulary of options; one set of conventions for help, errors,
+  exit codes and output. A test holds every command to it.
+
+It is a rename: no command changes what it does, the API's routes stay. Two small additions come with it: `--json` on
+the five commands that end with a result and lack it, and a "did you mean" on a word `evh` does not know.
 
 ## Problem
 
@@ -31,28 +39,82 @@ routes stay as they are.
   `licences`.
 - **One act, several verbs.** Making a record is `goal-new`, `dataset-create`, `prompt-version`, `capture` or
   `data-put`; listing is `-list`, `runs-list`, `baselines`, `picks`, `exposure` or `periods`.
-- **One entity, several option names.** `dataset` and `dataset_id`, `system` and `system_id`, `model` and `model_id`,
-  `run` and `run_id`, `scorer` and `scorer_id` are all inputs today (`dataset-materialize --dataset-id D`,
-  `arm-smoke --dataset D`).
+- **One concept, several words.** A judge is a scorer (`scorer-new` makes one) but its commands are `judge-*`; a test
+  set's guard is `exposure`, `sealed-counts`, `unseal` and `looks`; a reference's calibration is `silver-calibrate`.
+- **One option, several names.** Another domain's thing is `--dataset` in 20 commands and `--dataset-id` in 28 (also
+  `system`/`system_id`, `model`/`model_id`, `run`/`run_id`, `scorer`/`scorer_id`); how many is `--limit`, `--top` or
+  `--rows`; the file written is `--out`, `--csv`, `--svg` or `--to`; why is `--reason` in 9 commands and `--why` in 3.
 - **Positionals by kind, not by meaning.** A read or an edit takes the route's parts as positionals (`evh round-show G
   r3`); a decision or a job takes them as options (`evh round-close --goal G --round r3`), so the same goal and round
   are given two ways (`ops/cli.py:1-10`).
 
 ## Design
 
-### 1. One shape
+### 1. The domain model
+
+#### Contexts
+
+A context is a part of the work with its own words. The 34 domains fall in six; `evh --help` lists the domains under
+these headings, and the RUNBOOK's "Every command" tables follow them.
+
+| context | what it is about | domains |
+| --- | --- | --- |
+| Data | what is measured on: items, their labels and the guard on test sets | `dataset`, `label`, `reference`, `heldout`, `capture`, `sheet`, `tag`, `fieldset`, `failure-modes`, `data` |
+| Systems | what is measured | `system`, `model`, `deployment`, `prompt` |
+| Measurement | how it is measured and what the numbers say | `run`, `scorer`, `metric`, `comparison`, `stats`, `faithfulness` |
+| Decisions | the loop's choices: what to try, what won, what ships | `goal`, `round`, `arm`, `study`, `baseline`, `period` |
+| Views | pages over all of it | `overview`, `activity`, `chart`, `catalog` |
+| The tool | the project, the installed harness and its servers | `project`, `harness`, `job`, `mcp` |
+
+#### One word per concept
+
+The words are the ones GUIDE.md ("The loop in one picture") and REFERENCE.md (the glossary and the table of other
+tools' words) already define. A concept's word is the domain's name, the option's name, the API's path segment and the
+word in the docs; the words in the last column leave command and option names (prose may still explain them).
+
+| concept | the word | words that go |
+| --- | --- | --- |
+| the items a system is measured on | dataset | `--dataset-id`; `source-` for a dataset's preview (a source is where a dataset's items come from) |
+| one system over one dataset | run | `--run-id`, `runs-` |
+| what is evaluated | system | `--system-id` |
+| a provider's model; where it is served | model; deployment | `--model-id` |
+| what turns outputs into numbers, a judge included | scorer | `judge-` as a command's first word, `--scorer-id` |
+| a set of labels on a dataset's items | label set (domain `label`) | `label-set-` |
+| the label set a dataset is measured against | reference | `silver-` |
+| the guard on a test set | held-out (domain `heldout`) | `exposure`, `sealed-` as command words |
+| a statistical test | stats | `-test` as a command's last word |
+| what a goal asks for, its round, its contenders | goal, round, arm | |
+| the run a goal measures against | baseline | `baselines` as a command |
+
+#### Ownership
+
+A thing that belongs to another is named with its owner: a round is a goal's (`round close G r3`), an arm is a goal's
+round's (`arm show LABEL D S`, as its route), a faithfulness record is a model's (`faithfulness show M 3`). A thing
+that only refers to another names it by option: a run is made of a system and a dataset but is addressed alone
+(`/runs/{run}`), so it is `run create --system S --dataset D`, not `system run S`.
+
+A standard verb whose work is the same in several domains is one operation underneath: `history` is the history of a
+goal, model, deployment, system, scorer, fieldset or failure-mode list, all read by `setting-history` today
+(`ops/records.py:26`). On the command line it is each domain's verb (`evh goal history G`); on the other surfaces it is
+one operation, `history`, with the domain as its `kind`.
+
+### 2. The grammar
+
+#### The sentence
 
 ```text
 evh <domain> <verb> [ID ...] [--option value ...]
 ```
 
-- `evh` alone, or `evh --help`, lists the domains, one line each.
-- `evh <domain>` or `evh <domain> --help` lists that domain's verbs, each with its one-line description.
+- `evh` alone, or `evh --help`, lists the domains under their contexts, one line each.
+- `evh <domain>` or `evh <domain> --help` lists that domain's verbs: the standard ones first in the order of the
+  table below, then the domain's own, each with its one-line description.
 - `evh <domain> <verb> --help` gives the command's arguments, as today.
 - The operation's id, which every other surface names, is `<domain>-<verb>` (`dataset-create`, `run-create`): the make
-  target, the MCP tool, a job's operation and the registry key. Only the command line splits it in two.
+  target, the MCP tool, a job's operation, the registry key. Only the command line splits it in two. The one exception
+  is a shared standard verb (`history`, section 1), whose id is the verb.
 
-### 2. Standard verbs
+#### Standard verbs
 
 A verb in this table means the same in every domain that has it; a domain uses it whenever its command does that, and
 no other verb for it.
@@ -64,31 +126,77 @@ no other verb for it.
 | `create` | make one: a record from its fields, or a thing made from a source (a dataset, a run, a capture) | edit or work |
 | `set` | change an existing one's fields, without a new version | edit or work |
 | `delete` | remove one | work |
+| `history` | one thing's saves, newest first | read |
 | `import` | take in what was made outside the project (a sheet, labels, a run, a study) | work |
 | `export` | write one out of the project (a sheet, a prompt version) | work |
 | `check` | test something and report what is wrong; writes nothing | read or work |
-| `history` | one thing's saves, newest first | read |
 
 Every other verb is the domain's own (`round open`, `round close`, `study ask`, `dataset materialize`,
-`reference promote`). A domain verb is one word where English allows it; a compound keeps a hyphen
+`reference promote`), declared with the domain. A verb is one word where English allows it; a compound keeps a hyphen
 (`from-capture`, `rank-stability`).
 
-### 3. Arguments
+#### Arguments
 
-- **The domain's own thing is positional, for every kind.** `evh dataset materialize D`, `evh round close G r3
-  --conclusion ...`, `evh goal set G --set K=V`. A route's parts are the positionals, in the route's order, for a read,
-  an edit, a decision and a job alike. `ops/cli.py` maps them to the inputs the job's `--inputs-file` already carries,
-  so the supervisor is unchanged.
+- **Positionals are the parts of the thing's own id**, its owner's first (section 1, "Ownership"), for a read, an
+  edit, a decision and a job alike: `evh dataset materialize D`, `evh round close G r3 --conclusion ...`, `evh data
+  delete PATH`. Where `create` lets the caller name the new thing, its id is an optional positional (`evh run create
+  [RUN] --system S --dataset D`). `ops/cli.py` maps positionals to the inputs the job's `--inputs-file` already
+  carries, so the job supervisor is unchanged.
 - **Any other thing is an option named for its domain**, with no `-id`: `--dataset`, `--system`, `--model`, `--run`,
-  `--scorer`, `--goal`, `--round`, `--capture`. `--dataset-id`, `--system-id`, `--model-id`, `--run-id` and
-  `--scorer-id` go; where today's input means something else (`import-run --scorer-id`, the name given to a scorer made
-  elsewhere), it gets a name that says so.
-- **The flags every command shares keep their names:** `--json`, `--by`, `--dry-run`, `--resume`, `--period`.
+  `--scorer`, `--goal`, `--round`, `--capture`. An option that relates rather than names keeps its own word (`--of RUN`,
+  `--resume RUN`, `--promote RUN`).
 
-### 4. The map
+#### One vocabulary of options
 
-Every command, by its new domain. A verb in parentheses is the old name where it is not `<domain>-<verb>` already;
-checked against `cli.COMMANDS`: 162 commands, each once, no new name twice.
+| concept | the option | names that go |
+| --- | --- | --- |
+| another domain's thing | `--dataset`, `--system`, `--model`, `--run`, `--scorer` | `--dataset-id`, `--system-id`, `--model-id`, `--run-id`, `--scorer-id` |
+| the scoring code of a run made elsewhere (not a scorer here) | `--scored-by` | `run import --scorer-id` |
+| how many rows | `--limit N` | `--top` (`goal leaderboard`), `--rows` (`dataset preview`) |
+| what to sort by | `--sort KEY` | `--order` (`scorer verdicts`) |
+| which way is better | `--asc`, `--desc` | |
+| the file written | `--out FILE` | `--csv` (`sheet export`), `--svg` (`chart show`), `--to` (`prompt export`) |
+| where to, when it is not a file | `--to` (a store, a source, a baseline, a period's end) | |
+| why, recorded | `--reason` | `--why` (`deployment accept`, `run add-metrics`, `run rescore`) |
+| who, recorded | `--by` | |
+| replace what is there | `--force` | |
+| a record's number | a positional (section "Arguments") | `--n` (`faithfulness show`, `faithfulness name`) |
+| the result as data; cost it first; go on after a stop; a time window | `--json`, `--dry-run`, `--resume`, `--period` | |
+
+`--max-*` stay: each caps a different budget (`--max-cost-usd`, `--max-arms`, `--max-chars`) and the noun says which.
+
+#### Conventions
+
+- **Output.** The result goes to stdout; notes, warnings and errors go to stderr (as `cli.py` does today). Every command
+  whose result is data takes `--json`; five lack it today and gain it: `project check` (`env-check`), `project init`,
+  `harness test` (`self-test`), `capture scrub` and `harness skills` (`skills-install`). The two servers, `job logs` (a
+  stream), `harness docs` and `harness openapi` (a document) do not.
+- **Exit codes** stay as `_common.py:1049-1059` sets them: 0 done, 1 refused, 2 usage, 3 an unvalidated judge, 4
+  stopped early, 5 partly failed, 6 checks found problems, 7 measured nothing, 70 an uncaught error, 130 interrupted.
+  Every refusal this RFC adds is a usage error, 2.
+- **A word `evh` does not know** is refused with the nearest one, by `difflib` (the standard library): `evh dataset
+  creat` says "did you mean `evh dataset create`?"; `evh nosuch` lists the domains.
+- **An option that went** is refused with its new name: `--dataset-id` says "`--dataset-id` is now `--dataset`".
+
+#### The grammar test
+
+One test, beside `test_op_declarations`, reads the registry and `COMMANDS` and fails when:
+
+- a command is not two words, or its domain is not in the domain list, or its context is missing;
+- a verb is neither standard nor declared by its domain, or a domain uses an own verb for a standard act (one that
+  lists, shows, creates, sets, deletes, imports, exports, checks or reads history);
+- a standard verb's kind is not the table's;
+- an option is in the "names that go" column, or names another domain's thing with `-id`;
+- a command whose result is data lacks `--json`;
+- an operation id is not `<domain>-<verb>` or a shared standard verb.
+
+`check_commands` keeps refusing the old command names in the docs (`REMOVED`) and adds the options that went.
+
+### 3. The map
+
+Every command, by its new domain. A verb in parentheses is the old name where it is not `<domain>-<verb>` already.
+Checked against `cli.COMMANDS`: 162 commands, each once; 168 command lines, since `setting-history` is the `history`
+verb of seven domains; no new name twice.
 
 | domain | verbs (old name) |
 | --- | --- |
@@ -101,18 +209,18 @@ checked against `cli.COMMANDS`: 162 commands, each once, no new name twice.
 | `comparison` | `crosstab`, `items`, `show` |
 | `data` | `delete` (`data-rm`), `list` (`data-ls`), `move` (`data-migrate`), `set` (`data-put`), `show` |
 | `dataset` | `card`, `create`, `extend`, `from-capture`, `items`, `leaderboard` (`leaderboard`), `licences` (`licences`), `list`, `materialize`, `pick` (`pick`), `picks` (`picks`), `preview` (`source-preview`), `profile`, `publish`, `set` (`dataset-describe`), `show`, `split` |
-| `deployment` | `accept`, `create` (`deployment-new`), `set`, `show` |
-| `failure-modes` | `create` (`failure-modes-new`), `list`, `set`, `show` |
+| `deployment` | `accept`, `create` (`deployment-new`), `history` (`setting-history`), `set`, `show` |
+| `failure-modes` | `create` (`failure-modes-new`), `history` (`setting-history`), `list`, `set`, `show` |
 | `faithfulness` | `measure` (`faithfulness`), `name`, `show` |
-| `fieldset` | `create` (`fieldset-new`), `list`, `propose`, `set`, `show` |
-| `goal` | `create` (`goal-new`), `leaderboard`, `list`, `score-preview` (`score-preview`), `set`, `show`, `status` |
+| `fieldset` | `create` (`fieldset-new`), `history` (`setting-history`), `list`, `propose`, `set`, `show` |
+| `goal` | `create` (`goal-new`), `history` (`setting-history`), `leaderboard`, `list`, `score-preview` (`score-preview`), `set`, `show`, `status` |
 | `harness` | `docs` (`docs`), `openapi` (`openapi`), `skills` (`skills-install`), `test` (`self-test`) |
 | `heldout` | `add` (`exposure-add`), `allow-counts` (`dataset-seal-counts`), `check` (`exposure-check`), `counts` (`sealed-counts`), `list` (`exposure`), `looks` (`looks`), `unseal` (`dataset-unseal`) |
 | `job` | `list` (`jobs-status`), `logs` (`jobs-logs`), `resume` (`jobs-resume`), `start` (`jobs-start`), `stop` (`jobs-stop`) |
 | `label` | `coverage` (`label-coverage-show`), `from-capture`, `from-run`, `import`, `list` (`label-set-list`), `mutants`, `sheet`, `show` (`label-set-show`) |
 | `mcp` | `serve` (`mcp`) |
 | `metric` | `list`, `show` |
-| `model` | `create` (`model-new`), `list`, `onboard`, `set`, `show` |
+| `model` | `create` (`model-new`), `history` (`setting-history`), `list`, `onboard`, `set`, `show` |
 | `overview` | `show` |
 | `period` | `compare`, `list` (`periods`) |
 | `project` | `check` (`env-check`), `init` (`init`), `migrate` (`migrate`), `search` (`search`), `validate` (`validate`) |
@@ -120,12 +228,11 @@ checked against `cli.COMMANDS`: 162 commands, each once, no new name twice.
 | `reference` | `calibrate` (`silver-calibrate`), `list`, `manifest`, `promote`, `show` |
 | `round` | `carry`, `close`, `evidence`, `list`, `open`, `retire`, `show` |
 | `run` | `add-metrics` (`metrics-add`), `compare`, `cost` (`cost-report`), `create` (`run`), `import` (`import-run`), `list` (`runs-list`), `promote`, `rescore` (`rescore`), `sweep` (`sweep`) |
-| `scorer` | `create` (`scorer-new`), `judge` (`judge-score`), `list`, `set`, `show`, `validate` (`judge-validate`), `verdicts` (`judge-verdicts`) |
-| `setting` | `history` |
+| `scorer` | `create` (`scorer-new`), `history` (`setting-history`), `judge` (`judge-score`), `list`, `set`, `show`, `validate` (`judge-validate`), `verdicts` (`judge-verdicts`) |
 | `sheet` | `export`, `import`, `show` |
 | `stats` | `bootstrap` (`bootstrap-test`), `family` (`family-test`), `holdout` (`holdout`), `pair` (`pair-test`), `rank-stability` (`rank-stability`) |
 | `study` | `ask`, `confirm`, `import`, `list`, `run`, `show`, `stop`, `tell` |
-| `system` | `create` (`system-new`), `deploy-sheet` (`deploy-sheet`), `lineage` (`lineage`), `list`, `set`, `show` |
+| `system` | `create` (`system-new`), `deploy-sheet` (`deploy-sheet`), `history` (`setting-history`), `lineage` (`lineage`), `list`, `set`, `show` |
 | `tag` | `list` (`tag-set-list`), `show` (`tag-set-show`) |
 
 What moved, and why, where it is not the old name split in two:
@@ -134,40 +241,42 @@ What moved, and why, where it is not the old name split in two:
   `dataset-seal-counts`, `dataset-unseal` and `looks` all guard a test set (RFC-029, RFC-031).
 - **A dataset's own reads and acts are under `dataset`**: `leaderboard` (per dataset), `licences`, `source-preview`
   (a source before its dataset), `pick` and `picks` (items for its next version).
-- **A run is `run`**: `run` is `run create` (it makes a run, `POST /systems/{system}/runs`), `sweep`, `runs-list`,
-  `import-run`, `rescore`, `metrics-add` and `cost-report` join it.
+- **A run is `run`**: `run` is `run create --system S --dataset D` (it makes a run; a run is addressed alone,
+  section 1); `sweep`, `runs-list`, `import-run`, `rescore`, `metrics-add` and `cost-report` join it.
 - **Judges are their scorer's**: `judge-score`, `judge-validate` and `judge-verdicts` are `scorer judge`, `scorer
   validate` and `scorer verdicts` (their routes are `/scorers/{scorer}/...`).
 - **Statistics are `stats`**: `pair-test`, `family-test`, `bootstrap-test`, `rank-stability`, `holdout`. `lineage`
   is `system lineage` (what each system bought over its parent).
+- **A setting's history is its domain's `history`**: `setting-history goal G` is `goal history G`, and so for model,
+  deployment, system, scorer, fieldset and failure-modes; there is no `setting` domain.
 - **The project and the installed harness**: `init`, `env-check`, `validate`, `migrate` and `search` are `project`;
   `self-test`, `docs`, `skills-install` and `openapi` are `harness`; the two servers are `catalog serve` and `mcp
   serve`.
 - **Every `-new` is `create`; `dataset-describe` and `data-put` are `set`; `data-rm` is `delete`; `data-ls` is
   `list`.** `prompt-version` is `prompt create` (it records a new version).
 
-### 5. What each surface does
+### 4. What each surface does
 
 | surface | change |
 | --- | --- |
-| `evh` | the dispatcher reads two words; `evh <domain>` lists its verbs; the parser takes the route's parts as positionals for every kind (section 3) |
-| the API (`/api/v1`) | none: the routes are resources already and name no command |
-| the MCP server | each tool is named for the operation's new id (`dataset-show`); its arguments follow section 3's names |
+| `evh` | the dispatcher reads two words; `evh <domain>` lists its verbs; the parser takes positionals by section 2 for every kind |
+| the API (`/api/v1`) | none: the routes are resources already and name no command; an input renamed in section 2 keeps its route part |
+| the MCP server | each tool is named for the operation's new id (`dataset-show`, `history`); its arguments follow section 2's names |
 | jobs | `evh job start <operation>` takes the new id; a job recorded under an old id (`.build/jobs/<id>/job.json`) is refused by `job resume` with the new id to use |
 | the Workbench | its calls are routes, unchanged; the job list's operation filter shows the new ids |
 | `make` in a checkout | each target is the operation's id (`make dataset-create`), as today for most |
-| docs, skills, examples, tests | every command line rewritten from the map by a script, then read; `check_commands` refuses the old names (`REMOVED`) and an option no command takes |
+| docs, skills, examples, tests | every command line rewritten from the map by a script, then read; the RUNBOOK's "Every command" tables regrouped by context and domain |
 
-### 6. The old names
+### 5. The old names
 
-`evh dataset-create` and every other old name are refused (exit 2) with the new command, for one release:
+`evh dataset-create` and every other old command name are refused (exit 2) with the new command:
 
 ```text
-evh: `dataset-create` is now `evh dataset create` (0.10.0, RFC-043)
+evh: `dataset-create` is now `evh dataset create` (RFC-043)
 ```
 
 No old name runs: a script that still calls one stops at once and says what to write instead, rather than working
-until the old names go.
+until the old names go. The same holds for the options that went (section 2).
 
 ## Alternatives considered
 
@@ -176,45 +285,49 @@ until the old names go.
   reader the question of which name is current.
 - **Verb first (`evh create dataset`).** Groups by act, so `evh show` would list 24 things; the subject is what a
   reader knows first.
-- **Only the shape, no standard verbs.** Splitting today's names in two would leave `goal new` beside `dataset create`
-  and `prompt version`, which is the problem.
-- **Fewer domains (records under one `setting` domain).** `evh setting create goal G` is one word longer for every
-  record and hides the domain the reader asked for.
+- **Only the shape, no standard verbs or option vocabulary.** Splitting today's names in two would leave `goal new`
+  beside `dataset create` and `--dataset-id` beside `--dataset`, which is the problem.
+- **A `setting` domain for the records (`evh setting history KIND ID`).** One operation, as now, but `setting` is a
+  word of the storage, not of the glossaries, and the domain the reader asked for becomes an argument. The verb in
+  each domain keeps the one operation underneath (section 1).
+- **`system run S --dataset D`.** Reads well and matches the route (`/systems/{system}/runs`), but a run is addressed
+  alone (`/runs/{run}`) and every other run command is under `run`.
+- **Contexts as a third word (`evh data dataset create`).** Longer for every command; the contexts order the help and
+  the docs, which is where a reader meets them.
 - **Change the API's routes to match.** They name resources, not commands, and the Workbench and the public deploy
   call them; nothing a reader meets is wrong there.
 
 ## Build order and tests
 
-1. The map as data: one table in `ops/` (old id, new id), read by the dispatcher's refusal and by `check_commands`.
-   Test: every command is in it once, every new id is `<domain>-<verb>` with `<domain>` in the domain list.
-2. The dispatcher and the help: `evh`, `evh <domain>`, `evh <domain> <verb>`; the refusal for an old name. Tests:
-   `evh dataset` lists its verbs; `evh dataset-create` exits 2 with the line above; `evh nosuch` and `evh dataset
-   nosuch` are refused naming what exists.
-3. The registry renamed: each `Op` takes its new id; the 14 commands that are not operations (`init`, `jobs-*`,
-   `catalog-serve`, ...) renamed in `COMMANDS`. Tests: `test_op_declarations`, `test_installed_commands`,
-   `test_mcp_server` (tool names), the job tests.
-4. Arguments (section 3): positionals for the route's parts of every kind, the `-id` options renamed. Tests: one per
-   kind (`round close G r3`, `dataset materialize D`) and a refusal of `--dataset-id` naming `--dataset`.
-5. Every doc, skill, example and test rewritten from the map, then `check_commands`, `check_shown_commands`,
-   `make docs` and the covering tests; the RUNBOOK's "Every command" tables regrouped by domain.
-6. Release notes and UPGRADING: the map as a table, old to new.
+Each step lands with its tests failing first.
+
+1. **The model as data**: one table in `ops/` (old id, new id; domain, context; each domain's own verbs; the options
+   that went). Test: every command is in it once; every new id is `<domain>-<verb>` with the domain in the list.
+2. **The dispatcher and the help**: `evh`, `evh <domain>`, `evh <domain> <verb>`; the refusals and "did you mean".
+   Tests: `evh dataset` lists its verbs in order; `evh dataset-create` exits 2 with the line above; `evh nosuch` and
+   `evh dataset creat` are refused naming what exists.
+3. **The registry renamed**: each `Op` takes its new id; `setting-history` becomes `history`, reached from seven
+   domains; the 14 commands that are not operations (`init`, `jobs-*`, `catalog-serve`, ...) renamed in `COMMANDS`.
+   Tests: `test_op_declarations`, `test_installed_commands`, `test_mcp_server` (tool names), the job tests.
+4. **Arguments and options** (section 2): positionals by the thing's id for every kind, the options renamed, `--json`
+   on the five. Tests: one per kind (`round close G r3`, `dataset materialize D`, `run create --system S --dataset
+   D`), a refusal of `--dataset-id` naming `--dataset`, and the grammar test.
+5. **Every doc, skill, example and test** rewritten from the map, then `check_commands`, `check_shown_commands`,
+   `make docs` and the covering tests.
+6. **Release notes and UPGRADING**: the map and the options as tables, old to new, in the 0.9 notes.
 
 ## Open questions
 
-1. **`setting history KIND ID` or a `history` verb in each domain** (`evh goal history G`, `evh model history M`)?
-   The second fits section 2 better and needs seven operations over one function (merged into one in round 1, step 2).
-2. **`run create` or `system run`** for measuring a system on a dataset? `run create` keeps every run command under
-   `run`; `system run S --dataset D` reads better and matches the route (`/systems/{system}/runs`).
-3. **The one-command domains** (`overview show`, `activity show`, `chart show`, `setting history`, `mcp serve`):
-   keep them, or one `view` domain for the three pages (`view overview`, `view activity`, `view chart KIND`)?
-4. **How long the refusal of an old name stays**: one release, or until a later clean-up.
-5. **The version**: 0.10.0, as a change that stops every script.
+1. **The one-command domains** (`overview show`, `activity show`, `chart show`, `mcp serve`): keep them, or one
+   `view` domain for the three pages (`view overview`, `view activity`, `view chart KIND`)?
+2. **How long the refusal of an old name stays**: through 0.9, or until a later clean-up.
 
 ## Not covered
 
-- Which options each command takes beyond the entity names in section 3; a review of every command's flags is a
-  later step of round 2.
+- Help examples in each command's `--help`; the RUNBOOK keeps them.
+- Whether `delete` asks before it deletes: `data delete` keeps today's behaviour (`--dry-run` shows what would go).
 - Shell completion (UXS-003 lists it as a non-goal).
-- The MCP tools' descriptions and the `about` lines; they are reworded only where they name a command.
+- The code's modules and the store's layout: they keep their names; only what a reader types and reads is renamed.
+- The MCP tools' descriptions and the `about` lines; they are reworded only where they name a command or an option.
 - Merging commands: this RFC renames only. Round 1 merged the duplicates it found (`dataset-arm-list`,
   `goal-history`, `deployment-history`, `comparison-item`).
