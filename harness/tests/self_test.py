@@ -1167,6 +1167,10 @@ def test_example_scorer_suites_pass() -> None:
             "what a decision or a work operation declares (RFC-032 step 9 P3): locks, route, why, a word on every file input, no two routes alike, each rule failing on its planted defect; the command line made from the schema, a positional refused, the old parsers' parity",
         ),
         (
+            "test_grammar.py",
+            "the command line's grammar as data (RFC-043 step 1): every command in the map once, as a root verb or <domain> <verb>; standard verbs of their kinds; each rule failing on its planted defect",
+        ),
+        (
             "test_job_operations.py",
             "a job names an operation and its typed inputs (P3): the record, locks, files, resume; cost-report and round-close through their routes, POST /jobs and jobs-start, refusals before a job exists, the OpenAPI document",
         ),
