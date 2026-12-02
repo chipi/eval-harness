@@ -195,7 +195,7 @@ def print_goal(r: dict) -> None:
         elif a.get("selection"):
             print(f"  {a['dataset']}: selection only, no decision")
         else:
-            print(f'  {a["dataset"]}: no decision yet (evh run promote --run <run_id> --reason "...")')
+            print(f'  {a["dataset"]}: no decision yet (evh run promote <run_id> --reason "...")')
     for d in r["datasets"]:
         print(
             f"\n{d['dataset']}"
@@ -269,7 +269,7 @@ def print_goal(r: dict) -> None:
                     f"  {g['arms_shown']} of {g['arms_total']} arms shown, {g['arms_left_out']} left out by "
                     + " ".join(
                         [f"--arms {p}" for p in f["arms"]]
-                        + ([f"--top {f['top']}"] if f["top"] is not None else [])
+                        + ([f"--limit {f['top']}"] if f["top"] is not None else [])
                     )
                     + " (the baseline, the leader and the recommended arm are always shown)"
                 )
@@ -472,7 +472,7 @@ def print_model(d: dict) -> None:
             onb = dep.get("onboarding") or {}
             if not onb:
                 print(
-                    f"  {dep['id']}: not onboarded: evh model onboard --model-id {d['model']} --deployment {dep['id']}"
+                    f"  {dep['id']}: not onboarded: evh model onboard {d['model']} --deployment {dep['id']}"
                 )
                 continue
             print(
@@ -484,7 +484,7 @@ def print_model(d: dict) -> None:
             for f in onb.get("flags") or []:
                 print(f"    flag: {f}")
     else:
-        print(f"  not onboarded: evh model onboard --model-id {d['model']}")
+        print(f"  not onboarded: evh model onboard {d['model']}")
     print("\nsettings history:")
     if c["history"]:
         _table(
@@ -1064,7 +1064,7 @@ def sheet_view(A, args) -> int:
     if _visibility.public():
         die("--sheet shows the items' outputs and labels: not served publicly", "not-public")
     if not args.dataset_id:
-        die("--sheet: name the dataset with --dataset-id", "bad-argument")
+        die("--sheet: name the dataset", "bad-argument")
     runs = [t.strip() for t in (args.runs or "").split(",") if t.strip()]
     for flag, n, on in (
         ("--disagree", 2, args.disagree),
@@ -1159,11 +1159,9 @@ def sheet_view(A, args) -> int:
         )
     if shown:
         items = " ".join(f"--item {r['item']}" for r in shown)
+        print(f'\npick them:  evh dataset pick {args.dataset_id} {items} [--for V] [--tag k=v] [--note "…"]')
         print(
-            f'\npick them:  evh dataset pick --dataset-id {args.dataset_id} {items} [--for V] [--tag k=v] [--note "…"]'
-        )
-        print(
-            f"label them: evh label sheet --dataset-id {args.dataset_id} {items} --out sheet.csv"
+            f"label them: evh label sheet {args.dataset_id} {items} --out sheet.csv"
             + (f" --runs {','.join(runs)}" if runs else "")
         )
     return 0

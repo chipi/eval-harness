@@ -81,19 +81,19 @@ cd your-project
 python3 -m venv .venv && . .venv/bin/activate
 pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9.0#subdirectory=harness"
 evh init --store files                                  # folders, config.yaml, .gitignore, AGENTS.md; --store sqlite is its equal
-evh dataset create --dataset-id my_v1 --source-dir data/sources/my_v1
-evh dataset materialize --dataset-id my_v1
+evh dataset create my_v1 --source-dir data/sources/my_v1
+evh dataset materialize my_v1
 # write adapter.py at the project root -> call_system() talks to YOUR system
 git add -A && git commit -m "dataset and systems"        # a run records the commit it ran from
 evh run create --system best_model_v1 --dataset my_v1          # the best system you have (data/systems/best_model_v1.yaml)
-evh label from-run --run <its run_id> --set best_v1                  # optional: its outputs as a model's labels
-evh reference promote --dataset-id my_v1 --labels best_v1 --tier silver \
+evh label from-run best_v1 --run <its run_id>                  # optional: its outputs as a model's labels
+evh reference promote my_v1 --labels best_v1 --tier silver \
     --reason "the best system we have ranks the rest" --by me           # ...promoted: the reference set (from terminal; use --by person:NAME or EVH_ACTOR if no terminal)
 evh run create --system S --dataset my_v1 --purpose repeat --of <run_id>  # measure the best system's noise by repeating its run
 evh run create --system <id> --dataset my_v1 --repeat 3         # each other system
 evh dataset leaderboard my_v1                                  # the ranking, and whether it is real
 evh stats family my_v1 --a arm_a_v1 --against arm_      # does the winner differ significantly?
-evh run promote --run <run_id> --reason "what the tests showed"     # the choice, recorded with why
+evh run promote <run_id> --reason "what the tests showed"     # the choice, recorded with why
 ```
 
 **[Getting started](docs/GUIDE.md)** walks it once on a six-ticket kit (`evh init --store files --tutorial`),
@@ -116,12 +116,12 @@ offline, with the real output of every command. The tutorials take it further:
 | --- | --- |
 | `evh dataset leaderboard my_v1` | rank arms on quality, cost and speed, and whether the order is real |
 | `evh stats pair my_v1 --a … --b …` | one comparison you named in advance, without paying the multiplicity price for 275 you didn't |
-| `evh stats holdout --dataset-id my_v1 --exclude-dataset …` | the same test minus items a smaller dataset already contained |
+| `evh stats holdout my_v1 --exclude-dataset …` | the same test minus items a smaller dataset already contained |
 | `evh stats rank-stability my_v1` | how many items before the ordering stops moving: measured, not assumed |
-| `evh reference calibrate --dataset-id my_v1` | is a silver reference usable? How far it drifts from gold, read against the ceiling it prints |
-| `evh run rescore --dataset-id my_v1` | recompute scores from stored outputs, no API calls |
-| `evh scorer judge --dataset-id my_v1 --scorer …` | optional: re-measure stored outputs with LLM judges that grade each output, pick the best or compare two (the scorer's `mode`), refused until they are validated against people in that mode ([tutorial 3](docs/tutorials/3-frontier-reference-and-judging.md)) |
-| `evh sheet export --dataset-id my_v1 --runs … --csv FILE [--fill label\|pick\|scores\|tags]` | one sheet: every item, what each arm wrote and its scores, the labels, the winner and a footer per arm; written to FILE for a person or a tool to fill, `evh sheet import` to read it back; `evh sheet show` prints it in the terminal |
+| `evh reference calibrate my_v1` | is a silver reference usable? How far it drifts from gold, read against the ceiling it prints |
+| `evh run rescore --dataset my_v1` | recompute scores from stored outputs, no API calls |
+| `evh scorer judge … --dataset my_v1` | optional: re-measure stored outputs with LLM judges that grade each output, pick the best or compare two (the scorer's `mode`), refused until they are validated against people in that mode ([tutorial 3](docs/tutorials/3-frontier-reference-and-judging.md)) |
+| `evh sheet export my_v1 --runs … --out FILE [--fill label\|pick\|scores\|tags]` | one sheet: every item, what each arm wrote and its scores, the labels, the winner and a footer per arm; written to FILE for a person or a tool to fill, `evh sheet import` to read it back; `evh sheet show` prints it in the terminal |
 | `evh catalog serve` | browse every run and test any arms against a baseline, item by item; every view is also a command ([tutorial 5](docs/tutorials/5-catalog-and-inspector.md)) |
 
 `evh --help` lists every verb. **The catalog and MCP are optional.** `evh catalog build` and

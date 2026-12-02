@@ -97,15 +97,15 @@ try:
         )
         rid = f"{system}_20261201T10{n:02d}00Z"
         b.must(
-            "run", "import", "--dataset-id", DS, "--system-id", system, "--scores", path, "--primary-metric", "reached",
-            "--scorer-id", "fixture", "--run-id", rid, "--build-ref", "fixture build", "--source", f"scores/{system}",
+            "run", "import", rid, "--dataset", DS, "--system", system, "--scores", path, "--primary-metric", "reached",
+            "--scored-by", "fixture", "--build-ref", "fixture build", "--source", f"scores/{system}",
         )  # fmt: skip
         RUN[system] = rid
     b.put("goals/g_base.yaml", goal("g_base", "  compare_to: baseline\n  controls: [zero_v1]\n"))
     b.put("goals/g_lead.yaml", goal("g_lead", "  controls: [zero_v1]\n"))
     for g in ("g_base", "g_lead"):
         b.must(
-            "run", "promote", "--run", RUN["base_v1"], "--goal", g, "--reason",
+            "run", "promote", RUN["base_v1"], "--goal", g, "--reason",
             "The policy in use is the baseline of this fixture.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
 
@@ -221,7 +221,7 @@ try:
     def rounds():
         for g in ("g_base", "g_lead"):
             b.must(
-                "round", "open", "--goal", g, "--dataset", DS, "--hypothesis", "a fixture's round",
+                "round", "open", g, "--dataset", DS, "--hypothesis", "a fixture's round",
                 "--keep", "base_v1,better_v1,same_v1,zero_v1",
             )  # fmt: skip
         ev = result(evh("round", "evidence", "g_base", "r1", "--json"))
@@ -254,9 +254,7 @@ try:
             and not any("zero_v1" in x for x in retire),
             retire,
         )
-        bad = evh(
-            "round", "open", "--goal", "g_base", "--dataset", DS, "--from", "r1", "--compare-to", "leader"
-        )
+        bad = evh("round", "open", "g_base", "--dataset", DS, "--from", "r1", "--compare-to", "leader")
         check(
             "a round follows the goal: round-open has no option to compare otherwise",
             bad.returncode != 0 and "--compare-to" in (bad.stdout + bad.stderr),

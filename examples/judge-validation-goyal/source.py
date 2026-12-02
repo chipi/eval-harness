@@ -1,10 +1,10 @@
 """Goyal, Li & Durrett (2022) as a rated dataset: modern news summaries, three annotators' best and worst.
 
-    evh dataset create --dataset-id goyal2022_cnn_v1 --source examples/judge-validation-goyal/source.py:Source \\
+    evh dataset create goyal2022_cnn_v1 --source examples/judge-validation-goyal/source.py:Source \\
         --query '{"answer": "ratings"}'
-    evh dataset materialize --dataset-id goyal2022_cnn_v1
-    evh reference promote --dataset-id goyal2022_cnn_v1 --labels answers --tier gold --reason "..." --by person:NAME
-    evh scorer validate --scorer judge-summ-v1 --dataset goyal2022_cnn_v1 --dry-run
+    evh dataset materialize goyal2022_cnn_v1
+    evh reference promote goyal2022_cnn_v1 --labels answers --tier gold --reason "..." --by person:NAME
+    evh scorer validate judge-summ-v1 --dataset goyal2022_cnn_v1 --dry-run
 
 For 100 CNN articles of 2022, "News Summarization and Evaluation in the Era of GPT-3" (Goyal, Li & Durrett, CC BY 4.0)
 released summaries by GPT-3 (text-davinci-002), BRIO (a BART fine-tune) and T0, each set judged best and worst by three

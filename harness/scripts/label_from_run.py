@@ -1,7 +1,7 @@
 """A finished run's outputs as a model's label set (RFC-023): what that model said each item's answer is.
 
-    evh label from-run --run tickets_author_v1_20261101T101500 --set author_v1
-    evh label from-run --run … --set author_v1 --guideline prompts/author.txt
+    evh label from-run author_v1 --run tickets_author_v1_20261101T101500
+    evh label from-run author_v1 --run … --guideline prompts/author.txt
 
 It calls nothing: the outputs are the run's, so the labels are exactly what you read. It refuses what
 `run-promote` refuses (an unknown build, a dirty tree), an unfinished, derived or partial run, an empty output,
@@ -204,7 +204,7 @@ def body(**inputs: Any) -> int:
         return 0
     source = {"kind": "model", **meta["from_run"], "model": meta.get("model")}
     rebuild = (
-        f"evh label from-run --run {args.run} --set {args.name} --not-redistributed"
+        f"evh label from-run {args.name} --run {args.run} --not-redistributed"
         if args.not_redistributed
         else None
     )

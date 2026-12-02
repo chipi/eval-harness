@@ -125,10 +125,8 @@ try:
     (proj / "src").mkdir()
     for n in "ab":
         (proj / "src" / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
-    evh("dataset", "create", "--dataset-id", "p_v1", "--source-dir", "src")
-    r = evh(
-        "dataset", "publish", "--dataset-id", "p_v1", "--to", "huggingface", "--query", '{"repo": "ada/x"}'
-    )
+    evh("dataset", "create", "p_v1", "--source-dir", "src")
+    r = evh("dataset", "publish", "p_v1", "--to", "huggingface", "--query", '{"repo": "ada/x"}')
     check(
         "items not materialized here are refused, naming the fix",
         r.returncode == 1 and "not-materialized" in r.stderr and "dataset materialize" in r.stderr,
@@ -138,14 +136,12 @@ try:
     _common.project_root.cache_clear()
     doc = _runstore.read_json(proj, "datasets/p_v1.json")
     _runstore.write_text(proj, "datasets/p_v1.json", json.dumps({**doc, "text": "hidden"}, indent=1))
-    r = evh(
-        "dataset", "publish", "--dataset-id", "p_v1", "--to", "huggingface", "--query", '{"repo": "ada/x"}'
-    )
+    r = evh("dataset", "publish", "p_v1", "--to", "huggingface", "--query", '{"repo": "ada/x"}')
     check(
         "a hidden dataset is never published", r.returncode == 1 and "not-public" in r.stderr, r.stderr[-300:]
     )
     _runstore.write_text(proj, "datasets/p_v1.json", json.dumps(doc, indent=1))
-    r = evh("dataset", "publish", "--dataset-id", "p_v1", "--to", "folder", "--query", "{}")
+    r = evh("dataset", "publish", "p_v1", "--to", "folder", "--query", "{}")
     check(
         "a source that cannot publish is refused",
         r.returncode == 1 and "cannot publish" in r.stderr,

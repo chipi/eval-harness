@@ -202,15 +202,15 @@ try:
         "system_id: one_v1\nparams:\n  provider: echo\n  sentences: 1\n", encoding="utf-8"
     )
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1"),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
+        ("label", "import", "tk_v1", "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
         ("run", "create", "--system", "one_v1", "--dataset", "tk_v1"),
         ("goal", "create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1", "--set", "datasets.0.role=pilot"),
-        ("dataset", "create", "--dataset-id", "rv1", "--source-dir", "tickets"),
+        ("dataset", "create", "rv1", "--source-dir", "tickets"),
         ("goal", "create", "rail_a", "--set", "title=Rail without a dataset", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets=[]"),
@@ -221,10 +221,10 @@ try:
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
         # a system filed for another goal: measured only on that goal's dataset (scenario 080b N12)
-        ("dataset", "create", "--dataset-id", "ev1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "ev1"),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "ev1", "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", "ev1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
+        ("dataset", "create", "ev1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "ev1"),
+        ("label", "import", "ev1", "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", "ev1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
         ("goal", "create", "other_goal", "--set", "title=Another goal", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=ev1", "--set", "datasets.0.role=validation"),
@@ -887,8 +887,8 @@ try:
             )
             # a dataset of its own: the run's failed item must not meet the re-scores of the goal's dataset below
             made = [
-                evh("dataset", "create", "--dataset-id", "tk_once_v1", "--source-dir", "tickets"),
-                evh("dataset", "materialize", "--dataset-id", "tk_once_v1"),
+                evh("dataset", "create", "tk_once_v1", "--source-dir", "tickets"),
+                evh("dataset", "materialize", "tk_once_v1"),
             ]
             check(
                 "setup: a dataset for the call-once run",
@@ -1350,7 +1350,6 @@ try:
             r = evh(
                 "run",
                 "promote",
-                "--run",
                 fake_run,
                 "--goal",
                 "tickets_summary",
@@ -1570,12 +1569,10 @@ try:
             lr = evh(
                 "label",
                 "import",
+                "prod_v1",
+                "truth",
                 "--sheet",
                 "prod_labels",
-                "--dataset-id",
-                "prod_v1",
-                "--set",
-                "truth",
                 "--by",
                 "t",
             )
@@ -1736,12 +1733,10 @@ try:
             r = evh(
                 "label",
                 "import",
+                "tk_v1",
+                "short",
                 "--sheet",
                 str(short),
-                "--dataset-id",
-                "tk_v1",
-                "--set",
-                "short",
                 "--by",
                 "t",
             )
@@ -1791,7 +1786,7 @@ try:
             man = proj / "data" / "references" / "silver" / "tk_v1"
             silver_scored = sorted(x.name for x in (proj / "data" / "runs").glob("*/scores/*@silver.tk_v1"))
             check(
-                "Promote it: reference-promote with who and why, then the arms re-scored against it (rescore --reference-id)",
+                "Promote it: reference-promote with who and why, then the arms re-scored against it (run rescore --reference)",
                 man.is_dir() and bool(silver_scored) and "rescored" in page.locator("#rp6-out").inner_text(),
                 (
                     sorted(x.name for x in man.iterdir()) if man.is_dir() else None,
@@ -1856,15 +1851,14 @@ try:
             made = evh(
                 "dataset",
                 "create",
-                "--dataset-id",
                 "rated_v1",
                 "--source",
                 "rated_source.py:Source",
                 "--query",
                 '{"answer": "answer"}',
             )
-            made = made if made.returncode else evh("dataset", "materialize", "--dataset-id", "rated_v1")
-            made = made if made.returncode else evh("reference", "promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "tester")  # fmt: skip
+            made = made if made.returncode else evh("dataset", "materialize", "rated_v1")
+            made = made if made.returncode else evh("reference", "promote", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "tester")  # fmt: skip
             check(
                 "setup: a rated dataset for the judge screen", made.returncode == 0, made.stdout + made.stderr
             )
@@ -1875,9 +1869,9 @@ try:
                 .replace("for d in ('accuracy', 'usefulness')", "for d in ('accuracy',)"),
                 encoding="utf-8",
             )
-            sub = evh("dataset", "create", "--dataset-id", "rated_sub_v1", "--source", "rated_sub_source.py:Source", "--query", '{"answer": "answer"}')  # fmt: skip
-            sub = sub if sub.returncode else evh("dataset", "materialize", "--dataset-id", "rated_sub_v1")
-            sub = sub if sub.returncode else evh("reference", "promote", "--dataset-id", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated accuracy", "--by", "tester")  # fmt: skip
+            sub = evh("dataset", "create", "rated_sub_v1", "--source", "rated_sub_source.py:Source", "--query", '{"answer": "answer"}')  # fmt: skip
+            sub = sub if sub.returncode else evh("dataset", "materialize", "rated_sub_v1")
+            sub = sub if sub.returncode else evh("reference", "promote", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated accuracy", "--by", "tester")  # fmt: skip
             check("setup: a dataset rated on one dimension", sub.returncode == 0, sub.stdout + sub.stderr)
             page.goto(f"http://127.0.0.1:{port}/workbench/#eval/tickets_summary/r2")
             page.click("text=A judge for this goal")
@@ -2058,7 +2052,7 @@ try:
                 "the judge screen points an installed user at what installs: no repo tool (tools/validate_judge_*.py) is named, "
                 "the validation runs are listed and the commands that make them are printed",
                 "tools/validate_judge" not in judge_text
-                and "evh scorer validate --scorer tickets-judge-v1" in cmd_text
+                and "evh scorer validate tickets-judge-v1" in cmd_text
                 and "Its judges on rated datasets" in judge_text
                 and "usefulness: not validated on rated_sub_v1" in judge_text
                 and "tickets-judge-v1__judge_a__validation" in judge_text,
@@ -2547,9 +2541,7 @@ try:
                 evh(
                     "round",
                     "close",
-                    "--goal",
                     "tickets_summary",
-                    "--round",
                     rid,
                     "--conclusion",
                     "closed for the test",
@@ -2676,7 +2668,7 @@ try:
                 and "rv1" in page.locator("#rail .railds").inner_text(),
                 lacks(r_b),
             )
-            evh("dataset", "materialize", "--dataset-id", "rv1")
+            evh("dataset", "materialize", "rv1")
             r_c = rail_of(page, "prepare/rv1")
             check(
                 "fetched, with no reference set, Prepare is not done (and, on its own screen, the rail is found by the dataset)",
@@ -2694,19 +2686,16 @@ try:
             evh(
                 "label",
                 "import",
+                "rv1",
+                "g",
                 "--sheet",
                 str(KIT / "gold"),
-                "--dataset-id",
-                "rv1",
-                "--set",
-                "g",
                 "--by",
                 "t",
             )
             evh(
                 "reference",
                 "promote",
-                "--dataset-id",
                 "rv1",
                 "--labels",
                 "g",
@@ -2742,7 +2731,6 @@ try:
             evh(
                 "round",
                 "open",
-                "--goal",
                 "rail_b",
                 "--dataset",
                 "rv1",
@@ -2761,9 +2749,7 @@ try:
             closed = evh(
                 "round",
                 "close",
-                "--goal",
                 "rail_b",
-                "--round",
                 rid,
                 "--conclusion",
                 "one is enough",
@@ -2779,7 +2765,7 @@ try:
             check("a closed round: no step says it lacks anything", lacks(r_f) == {}, lacks(r_f))
 
             # a goal with two deciding datasets: the rail follows the dataset the screen is on, and names it
-            evh("dataset", "create", "--dataset-id", "rv2", "--source-dir", "tickets")
+            evh("dataset", "create", "rv2", "--source-dir", "tickets")
             evh("goal", "create", "rail_c", "--set", "title=Rail with two datasets", "--set", "statement=s.", "--set", "decision=d.",
                 "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
                 "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation",
@@ -2803,12 +2789,8 @@ try:
                 (ds_goal, ds_one, ds_two, lacks(c_two)),
             )
 
-            promoted = evh(
-                "run", "promote", "--run", leader, "--goal", "rail_b", "--reason", "for the trend test"
-            )
-            promoted_t = evh(
-                "run", "promote", "--run", leader, "--goal", "rail_t", "--reason", "for the trend test"
-            )
+            promoted = evh("run", "promote", leader, "--goal", "rail_b", "--reason", "for the trend test")
+            promoted_t = evh("run", "promote", leader, "--goal", "rail_t", "--reason", "for the trend test")
             check(
                 "setup: one baseline version on a goal with no round, the trend's one point",
                 promoted.returncode == 0 and promoted_t.returncode == 0,
@@ -2871,7 +2853,6 @@ try:
             evh(
                 "round",
                 "open",
-                "--goal",
                 "other_goal",
                 "--dataset",
                 "ev1",
@@ -2880,7 +2861,7 @@ try:
                 "--keep",
                 "elsewhere_v1,elsewhere2_v1",
             )
-            evh("round", "close", "--goal", "other_goal", "--round", "r1", "--conclusion", "both measured")
+            evh("round", "close", "other_goal", "r1", "--conclusion", "both measured")
             page.goto(f"{base_url}#goal/other_goal")
             page.reload()
             try:

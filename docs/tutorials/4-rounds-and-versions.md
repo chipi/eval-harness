@@ -22,7 +22,7 @@ Getting started ran three arms against the author's silver. Make that round 1 af
 carry those arms in with `--keep` (they are not run again) and say what the round asks.
 
 ```bash
-evh round open --goal tickets_summary --dataset tickets_v1 \
+evh round open tickets_summary --dataset tickets_v1 \
     --hypothesis "how many leading sentences make the best one-line summary" \
     --keep tickets_lead1_v1,tickets_lead2_v1,tickets_lead2_noisy_v1
 git add data/rounds && git commit -qm "tickets_summary r1: open"
@@ -64,7 +64,7 @@ r1 on overlap_f1: 3 arm(s) in play, leader tickets_lead2_v1
   next: 2 arm(s) not significantly different from the leader (tickets_lead1_v1, tickets_lead2_noisy_v1): more items may tell them apart
         evh stats rank-stability tickets_v1
   next: close the round with what it showed (tickets_lead2_v1 is already the baseline)
-        evh round close --goal tickets_summary --round r1 --conclusion "..."
+        evh round close tickets_summary r1 --conclusion "..."
 ```
 
 `evh round evidence` reads the evidence the way the inspector does (every arm in play against the
@@ -79,9 +79,9 @@ winners.
 the round with what it showed:
 
 ```bash
-evh round retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 \
+evh round retire tickets_summary r1 --arm tickets_lead1_v1 \
     --reason "one sentence is behind two on every ticket"
-evh round close --goal tickets_summary --round r1 \
+evh round close tickets_summary r1 \
     --conclusion "lead2 is ahead of lead1 and lead2_noisy on all six tickets, not significantly at n=6; lead2 stays the baseline"
 git add data/rounds && git commit -qm "tickets_summary r1: closed"
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
@@ -105,7 +105,7 @@ a new version of it, and records the change and what the round sets out to learn
 is what the round may spend; `evh round evidence` sets its spend against it.
 
 ```bash
-evh round open --goal tickets_summary --dataset tickets_v1 --from r1 \
+evh round open tickets_summary --dataset tickets_v1 --from r1 \
     --hypothesis "a noisy summariser that drops fewer words comes closer to lead2" \
     --change "tickets_lead2_noisy_v2: drops 5% of words instead of 20%" \
     --keep tickets_lead2_v1 \
@@ -160,7 +160,7 @@ r2 on overlap_f1: 2 arm(s) in play, leader tickets_lead2_v1
   NOTE: spent $0.0000 of $0.01
   NOTE: cost per item, the leader's and of the arms it is read against above: tickets_lead2_v1 $0.000000
   next: retire tickets_lead2_noisy_v2
-        evh round retire --goal tickets_summary --round r2 --arm tickets_lead2_noisy_v2 --reason "significantly worse than tickets_lead2_v1 on overlap_f1 after Holm (p 0.0312)"
+        evh round retire tickets_summary r2 --arm tickets_lead2_noisy_v2 --reason "significantly worse than tickets_lead2_v1 on overlap_f1 after Holm (p 0.0312)"
   next: close the round with what it showed (tickets_lead2_v1 is already the baseline)
   ...
 ```
@@ -208,7 +208,7 @@ refused.
 Then close it, with what it showed:
 
 ```bash
-evh round close --goal tickets_summary --round r2 \
+evh round close tickets_summary r2 \
     --conclusion "dropping 5% of words instead of 20% still trails lead2 on every ticket; lead2 stays the baseline"
 git add data/rounds && git commit -qm "tickets_summary r2: closed"
 ```
@@ -245,7 +245,7 @@ removes and changes.
 ```bash
 mkdir -p data/sources/tickets && cp tutorial/tickets/*.txt data/sources/tickets/
 printf 'The export to CSV button on the reports page does nothing. I tried Firefox and Chrome. We need the monthly report for an audit on Friday.\n' > data/sources/tickets/t07_reports.txt
-evh dataset create --dataset-id tickets_v2 --source-dir data/sources/tickets --from tickets_v1
+evh dataset create tickets_v2 --source-dir data/sources/tickets --from tickets_v1
 ```
 ```text
 data/datasets/tickets_v2.json  (7 item(s))
@@ -273,9 +273,9 @@ MAJOR with MINOR + 1 (`v1.0` to `v1.1`, as here); one that removes or changes an
 Nothing measured on `tickets_v1` moves: its runs, references and baseline stay its own. An arm
 measured on `tickets_v2` is a run with `--dataset tickets_v2` (the same systems), and needs a reference for
 `tickets_v2`. Labels follow an item by its bytes, so v1's six tickets already carry the author's labels in
-`tickets_v2`: `evh reference promote --dataset-id tickets_v2 --labels tickets_v1/author_v1 --tier silver
+`tickets_v2`: `evh reference promote tickets_v2 --labels tickets_v1/author_v1 --tier silver
 --reason "…" --by me` promotes them for it, and the new ticket waits for a label of its own (`evh label sheet
---dataset-id tickets_v2 --items unlabelled`). `evh check` (V2) fails a
+tickets_v2 --items unlabelled`). `evh check` (V2) fails a
 version whose parent dataset is gone, and the catalog links the versions both ways with what
 changed.
 
@@ -292,23 +292,23 @@ counted. The outputs are stored, so changing the rule costs no run. Preview firs
 directory and writes nothing:
 
 ```bash
-evh goal score-preview --goal tickets_summary
+evh goal score-preview tickets_summary
 ```
 ```text
 score-preview: tickets_summary, ... re-scored in a temporary directory by ...; nothing written
   tickets_lead2_v1        0.900  0.900  +0.0000  in
   leader       tickets_lead2_v1
   recommended  tickets_lead2_v1
-Apply it: evh run rescore --goal G --round rN --why "..." (re-score a round), or evh round open --from rN --scoring "..." (adopt it from the next round).
+Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN --scoring "..." (adopt it from the next round).
 ```
 
 With the scorer unchanged nothing moves: every arm reads `+0.0000`, and the leader and the recommendation are the
 same. After you change `score()` in your adapter, the preview shows each arm before and after, and whether the
 decision moves. Then apply the change one of two ways:
 
-- **Re-score a round**: `evh run rescore --goal tickets_summary --round r2 --why "what was wrong"` re-scores the round's
+- **Re-score a round**: `evh run rescore --goal tickets_summary --round r2 --reason "what was wrong"` re-scores the round's
   arms at $0 (a score under each run, read under `rescored <scorer>`), and the round records the scorer it is now judged by, and why.
-- **Adopt it from the next round**: `evh round open --goal tickets_summary --dataset tickets_v1 --from r2 --scoring
+- **Adopt it from the next round**: `evh round open tickets_summary --dataset tickets_v1 --from r2 --scoring
   "what was wrong"` opens round 3 judged by the new scorer, re-scoring every arm it carries in first.
 
 The goals, the rounds and the catalog read an arm from its latest re-score, so the evidence of a round is always

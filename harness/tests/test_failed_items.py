@@ -67,20 +67,18 @@ try:
     if not _runstore.sqlite():
         (data / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "owner",
         )
@@ -91,7 +89,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "g",

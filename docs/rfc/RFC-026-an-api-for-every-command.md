@@ -46,7 +46,7 @@ does not, or miss what it adds; every command it serves answers `--json`.
   (`mcp_server.NOT_TOOLS`: it writes, spends, or reaches outside the project). Its `parser_of(command)` reads a
   command's argparse parser without running it, and its tools' schemas are made from those parsers, leaving out the
   options a read must not have (`HIDDEN`: `--adapter`, which loads code; `TOOL_HIDDEN`: per command, the options that
-  write a file or read outside the project, e.g. `evh sheet export --csv`, `--fill`, `stats-pair --runs-dir`).
+  write a file or read outside the project, e.g. `evh sheet export --out`, `--fill`, `stats-pair --runs-dir`).
   `mcp_server.run_command` runs each call in its own process group, stdin closed, with a timeout, adding `--json`
   for the tools listed in `JSON`. 27 of the 29 read commands have `--json`; `validate` and `dataset-card` answer
   text. (`JSON` lists 24: `data-list`, `data-show` and `label-coverage` have `--json` and are added to it in step 2.)

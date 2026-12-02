@@ -74,7 +74,7 @@ params: {words: 12, usd_per_mtok_in: 3.0, usd_per_mtok_out: 15.0}
 EOF
 ```
 
-(In a `--store sqlite` project put the files with `evh data set --path systems/<file> --file <file>`, as Getting
+(In a `--store sqlite` project put the files with `evh data set systems/<file> --file <file>`, as Getting
 started does.)
 
 ## 3 · A dataset, and a goal that says which way is better
@@ -82,8 +82,8 @@ started does.)
 The six tickets of the kit, frozen as a dataset of their own:
 
 ```bash
-evh dataset create --dataset-id headlines_v1 --source-dir tutorial/tickets
-evh dataset materialize --dataset-id headlines_v1
+evh dataset create headlines_v1 --source-dir tutorial/tickets
+evh dataset materialize headlines_v1
 ```
 ```text
 data/datasets/headlines_v1.json  (6 item(s))

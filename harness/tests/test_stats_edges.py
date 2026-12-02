@@ -121,9 +121,9 @@ def make(name: str) -> None:
         encoding="utf-8",
     )
     for step in (
-        ("dataset", "create", "--dataset-id", f"e_{name}", "--source-dir", f"src_{name}", "--fieldset", "edge",
+        ("dataset", "create", f"e_{name}", "--source-dir", f"src_{name}", "--fieldset", "edge",
          "--fields", f"{name}.csv"),
-        ("dataset", "materialize", "--dataset-id", f"e_{name}"),
+        ("dataset", "materialize", f"e_{name}"),
     ):  # fmt: skip
         r = evh(*step)
         assert r.returncode == 0, f"{step}: {(r.stdout + r.stderr)[-400:]}"
@@ -490,8 +490,8 @@ try:
         '{"item_id": "i01", "q": NaN}\n{"item_id": "i02", "q": 0.5}\n{"item_id": "i03", "q": 0.5}\n',
         encoding="utf-8",
     )
-    r = evh("run", "import", "--dataset-id", "e_three_items", "--system-id", "imp_nan", "--scores", "nan.jsonl",
-            "--primary-metric", "q", "--build-ref", "abc123", "--source", "here", "--scorer-id", "imp")  # fmt: skip
+    r = evh("run", "import", "--dataset", "e_three_items", "--system", "imp_nan", "--scores", "nan.jsonl",
+            "--primary-metric", "q", "--build-ref", "abc123", "--source", "here", "--scored-by", "imp")  # fmt: skip
     check(
         "import-run: a nan score is refused by name",
         r.returncode == 1 and "Traceback" not in r.stderr and "ERROR (" in r.stderr,

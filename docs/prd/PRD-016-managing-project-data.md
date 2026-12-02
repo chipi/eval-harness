@@ -46,10 +46,10 @@ either store, with the same checks and the same words.
 ## User Stories
 
 - As an owner whose project is in a database, I change a goal's margin with
-  `evh data set --path goals/<goal>.yaml --set …`, see the check pass, and `evh goal list` uses the new margin.
-- As an owner, I add a system with `evh data set --path systems/<id>.yaml --file … --new`, and
+  `evh data set goals/<goal>.yaml --set …`, see the check pass, and `evh goal list` uses the new margin.
+- As an owner, I add a system with `evh data set systems/<id>.yaml --file … --new`, and
   `evh run create --system <id> --dataset <id>` runs it.
-- As an owner, I see what deleting a mistaken run removes (`evh data delete --path runs/<run_id> --dry-run`), then delete
+- As an owner, I see what deleting a mistaken run removes (`evh data delete runs/<run_id> --dry-run`), then delete
   it, and it is gone from the catalog's next build.
 - As an agent, I do each of these with the four commands and read the same answers.
 
@@ -60,13 +60,13 @@ either store, with the same checks and the same words.
    time, 500 entries a page, `--offset` for the next), or the files whose path holds TEXT.
 2. `evh data show PATH [--text] [--fields]` shows one file's size, date and sha256 and its text; `--fields` a setting's
    fields, one `KEY: value` a line; `--text` its text only.
-3. `evh data set --path PATH [--by WHO]` creates or changes a setting (a system, a goal, a fieldset, a judge scorer, a
+3. `evh data set PATH [--by WHO]` creates or changes a setting (a system, a goal, a fieldset, a judge scorer, a
    model record, a failure-mode list or the validate policy), checked first: with `--file FILE` (`-` reads standard
    input) the whole text, or `--set KEY=VALUE` and `--unset KEY` for single fields (a dotted key, the value read as
    YAML), which keep the file's comments and the rest of its values. The check is that it parses, matches its schema
    and its id is its file name; nothing is saved on a problem. `--check` only checks; `--new` refuses a name already
    taken.
-4. `evh data delete --path PATH [--dry-run] [--by WHO]` deletes a setting, or a whole run (`runs/<run_id>`: its record,
+4. `evh data delete PATH [--dry-run] [--by WHO]` deletes a setting, or a whole run (`runs/<run_id>`: its record,
    outputs, scores and rows); `--dry-run` says what would go. A delete cannot be undone.
 5. Anything else under `data/` is written by the harness's own commands and is refused by `data-set` and `data-delete`.
 6. The Workbench's Settings screen shows and saves the policy files through the same operations

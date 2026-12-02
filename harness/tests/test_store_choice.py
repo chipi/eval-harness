@@ -107,7 +107,7 @@ try:
             and cfg.read_text(encoding="utf-8").startswith(f"store: {store}"),
             (r.returncode, r.stderr[-300:], cfg.read_text(encoding="utf-8") if cfg.is_file() else None),
         )
-        r = evh(proj, "dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+        r = evh(proj, "dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
         check(
             f"{store}: a dataset is made with no EVAL_STORE", r.returncode == 0, (r.stdout + r.stderr)[-300:]
         )

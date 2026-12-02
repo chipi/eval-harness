@@ -13,9 +13,9 @@ Three things are refused, because each produces a baseline nobody can act on:
     has no answer, and the number gets cargo-culted
   * a run on a selection-only dataset (RFC-042 A): its runs choose, they never decide
 
-    evh run promote --run <run_id> --reason "beat prev by 4% on n=40"
-    evh run promote --run <run_id> --reason "..." --goal G      # another of the dataset's goals
-    evh run promote --run <run_id> --reason "..." --no-goal     # the dataset's own baselines
+    evh run promote <run_id> --reason "beat prev by 4% on n=40"
+    evh run promote <run_id> --reason "..." --goal G      # another of the dataset's goals
+    evh run promote <run_id> --reason "..." --no-goal     # the dataset's own baselines
 """
 
 from __future__ import annotations
@@ -261,7 +261,7 @@ def body(
             f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
             "setting and is never a baseline.\n"
             f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset set "
-            f"--dataset-id {m['dataset_id']} --use evidence (not for the validation side of a split).",
+            f"{m['dataset_id']} --use evidence (not for the validation side of a split).",
             "not-allowed",
         )
     from evaluation_harness import _faith  # noqa: PLC0415

@@ -28,16 +28,16 @@ Create a dataset, materialize it, run your arms, make a reference if you have no
 the best arm's run), compare, choose:
 
 ```bash
-evh dataset create --dataset-id my_v1 --source-dir data/sources/my_v1
-evh dataset materialize --dataset-id my_v1
+evh dataset create my_v1 --source-dir data/sources/my_v1
+evh dataset materialize my_v1
 evh run create --system best_model_v1 --dataset my_v1          # the system that writes the reference
-evh label from-run --run <its run_id> --set best_v1                 # optional: its outputs as a model's labels
-evh reference promote --dataset-id my_v1 --labels best_v1 --tier silver \
+evh label from-run best_v1 --run <its run_id>                 # optional: its outputs as a model's labels
+evh reference promote my_v1 --labels best_v1 --tier silver \
     --reason "the best system we have ranks the rest" --by me          # ...promoted to silver
 evh run create --system <id> --dataset my_v1 --repeat 3        # + its own noise
 evh dataset leaderboard my_v1                                 # the ranking, and whether it is real
 evh stats family my_v1 --a arm_a_v1 --against arm_     # is the winner significantly better?
-evh run promote --run <run_id> --reason "what the tests showed"    # the choice, with why
+evh run promote <run_id> --reason "what the tests showed"    # the choice, with why
 ```
 
 **[Getting started](../docs/GUIDE.md)** walks it once, offline, in about fifteen minutes; the
@@ -188,9 +188,9 @@ Scores are arithmetic over outputs, and outputs are the expensive part. So a met
 should not cost a sweep:
 
 ```
-evh goal score-preview --goal my_goal                                 # what a scoring change would move; writes nothing
-evh run rescore --goal my_goal --round r2 --why "the rule I fixed"   # a round's arms, at $0, the why recorded
-evh run rescore --dataset-id my_v1 --match _v2                       # or any runs of a dataset
+evh goal score-preview my_goal                                 # what a scoring change would move; writes nothing
+evh run rescore --goal my_goal --round r2 --reason "the rule I fixed"   # a round's arms, at $0, the why recorded
+evh run rescore --dataset my_v1 --match _v2                       # or any runs of a dataset
 ```
 
 A re-score is a score under the run it re-read (`data/runs/<run_id>/scores/<scorer>@<reference>/`), read under
@@ -209,7 +209,7 @@ The same frozen outputs can be measured again in three ways, and none of them is
 
 | kind | what changes | cost | command |
 | --- | --- | --- | --- |
-| new reference | what an output is scored against (gold a person adjudicated) | $0 | `evh run rescore --reference-id gold/<id>` |
+| new reference | what an output is scored against (gold a person adjudicated) | $0 | `evh run rescore --reference gold/<id>` |
 | new code scorer | the metric, as code | $0 | `evh run rescore` |
 | judge scorer | the metric, delivered by LLM judges validated against people | billed, capped | `evh scorer judge` |
 
@@ -233,7 +233,7 @@ once, in a record (`data/models/<id>.yaml`) with a deployment per place it runs,
 eval uses it:
 
 ```bash
-evh model onboard --model-id my-model --deployment laptop   # its build, whether it reasons, JSON, determinism, speed
+evh model onboard my-model --deployment laptop   # its build, whether it reasons, JSON, determinism, speed
 evh arm smoke --system my_system_v1 --dataset my_v1   # a few items with the system's own settings, before the full run
 evh model list                                       # which models are onboarded, vetted, and where they run
 ```
@@ -251,12 +251,12 @@ weights, server and machine from it. Walkthrough: [tutorial 7](../docs/tutorials
 What a system did in production is the most realistic test there is, and what happened afterwards can label it:
 
 ```bash
-evh capture create --importer jsonl --query '{"path": "export.jsonl"}' --capture prod_2026_10   # the records, hashed
-evh dataset from-capture --capture prod_2026_10 --dataset-id prod_v1 --tag source=prod             # a frozen selection
-evh label from-capture --dataset-id prod_v1 --capture prod_2026_10 \
-    --map outcomes.yaml --set prod_outcomes                                              # labels from what happened
-evh dataset split --dataset-id prod_v1 --test 0.3 --seed 7                                         # validation and test
-evh capture create --importer jsonl --query '{"path": "export.jsonl"}' --capture prod_2026_11 \
+evh capture create prod_2026_10 --importer jsonl --query '{"path": "export.jsonl"}'   # the records, hashed
+evh dataset from-capture prod_v1 --capture prod_2026_10 --tag source=prod             # a frozen selection
+evh label from-capture prod_outcomes --dataset prod_v1 --capture prod_2026_10 \
+    --map outcomes.yaml                                              # labels from what happened
+evh dataset split prod_v1 --test 0.3 --seed 7                                         # validation and test
+evh capture create prod_2026_11 --importer jsonl --query '{"path": "export.jsonl"}' \
     --since-capture prod_2026_10                                                         # later: what came since
 ```
 
@@ -281,7 +281,7 @@ you rank candidates against those. This asks whether that ranking matches the on
 ground truth would have given:
 
 ```
-evh reference calibrate --dataset-id my_v1 --ref-match _v1 --arm-match _v2
+evh reference calibrate my_v1 --ref-match _v1 --arm-match _v2
 ```
 
 It costs nothing, because "author silver with model X using the same prompt and settings as

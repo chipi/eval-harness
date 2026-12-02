@@ -81,13 +81,13 @@ Your answers become a person's labels, promoted to gold with why (a reference se
 purpose):
 
 ```bash
-evh dataset create --dataset-id briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
-evh dataset create --dataset-id intents_v1 --source-dir data/sources/messages --glob "*.txt"
-evh dataset materialize --dataset-id briefs_v1 && evh dataset materialize --dataset-id intents_v1
-evh label import --sheet data/sources/briefs_gold --dataset-id briefs_v1 --set my_gold --by me
-evh label import --sheet data/sources/messages_gold --dataset-id intents_v1 --set my_gold --by me
-evh reference promote --dataset-id briefs_v1 --labels my_gold --tier gold --reason "my own summaries" --by me
-evh reference promote --dataset-id intents_v1 --labels my_gold --tier gold --reason "my own intents" --by me
+evh dataset create briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
+evh dataset create intents_v1 --source-dir data/sources/messages --glob "*.txt"
+evh dataset materialize briefs_v1 && evh dataset materialize intents_v1
+evh label import briefs_v1 my_gold --sheet data/sources/briefs_gold --by me
+evh label import intents_v1 my_gold --sheet data/sources/messages_gold --by me
+evh reference promote briefs_v1 --labels my_gold --tier gold --reason "my own summaries" --by me
+evh reference promote intents_v1 --labels my_gold --tier gold --reason "my own intents" --by me
 ```
 
 ## 2 · Goals
@@ -169,16 +169,16 @@ progress lines say how long it has left.
 ## 5 · The frontier arm's outputs become the silver reference
 
 ```bash
-evh label from-run --run <the briefs_opus_v1 run_id> --set opus_v1
-evh reference promote --dataset-id briefs_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
-evh label from-run --run <the intents_opus_v1 run_id> --set opus_v1
-evh reference promote --dataset-id intents_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
+evh label from-run opus_v1 --run <the briefs_opus_v1 run_id>
+evh reference promote briefs_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
+evh label from-run opus_v1 --run <the intents_opus_v1 run_id>
+evh reference promote intents_v1 --labels opus_v1 --tier silver --reason "The frontier arm ranks the rest." --by me
 git add data/labels data/references && git commit -qm "silver from the frontier arm's labels"
-evh run rescore --dataset-id briefs_v1 --reference-id silver/briefs_v1
-evh run rescore --dataset-id intents_v1 --reference-id silver/intents_v1
+evh run rescore --dataset briefs_v1 --reference silver/briefs_v1
+evh run rescore --dataset intents_v1 --reference silver/intents_v1
 git add data/runs && git commit -qm "the runs re-scored against silver"
 evh dataset leaderboard briefs_v1 --label silver    # the author's row is marked
-evh reference calibrate --dataset-id briefs_v1                              # silver authors vs your gold
+evh reference calibrate briefs_v1                              # silver authors vs your gold
 ```
 
 `reference-calibrate` on four arms ranks three for each author (the field less the author), so each author's rho can only be
@@ -220,9 +220,9 @@ never mentions), and expect a reason to speak of positions ("the first answer"):
 names, in a shuffled order. They are not validated, so:
 
 ```bash
-evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --dry-run
-evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated
-evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --retry-unparsed
+evh scorer judge briefs-judge-v1 --dataset briefs_v1 --unvalidated --dry-run
+evh scorer judge briefs-judge-v1 --dataset briefs_v1 --unvalidated
+evh scorer judge briefs-judge-v1 --dataset briefs_v1 --unvalidated --retry-unparsed
 evh dataset leaderboard briefs_v1 --label judged/briefs-judge-v1
 evh scorer verdicts briefs-judge-v1 --limit 10     # the lowest scores first, each with its reason
 ```
@@ -258,7 +258,7 @@ and in steps 8, 9 and 11 pass. So are `round-retire`, `round-close` and
 `study-confirm` (not its `--dry-run`, which decides nothing): each refuses without a named actor.
 
 ```bash
-evh run promote --run <run_id> --reason "<what the tests showed, and what it costs against the frontier arm>" --by person:NAME
+evh run promote <run_id> --reason "<what the tests showed, and what it costs against the frontier arm>" --by person:NAME
 git add data/baselines && git commit -qm "baselines"
 evh baseline list                                     # each goal's baseline: current, why, its evidence
 ```
@@ -269,13 +269,13 @@ Make what you have done round 1 of `brief_summary`: carry every arm in, drop the
 evidence ruled out, and close it with what it showed.
 
 ```bash
-evh round open --goal brief_summary --dataset briefs_v1 \
+evh round open brief_summary --dataset briefs_v1 \
     --hypothesis "which of four systems, from no model to a frontier LLM, best summarises a brief in one sentence" \
     --keep briefs_lead1_v1,briefs_t5_small_v1,briefs_mistral_small_v1,briefs_opus_v1
 git add data/rounds && git commit -qm "brief_summary r1: open"
 evh round evidence brief_summary r1             # the evidence, and the suggested decisions
-evh round retire --goal brief_summary --round r1 --arm briefs_t5_small_v1 --reason "<what the test showed>" --by person:NAME
-evh round close --goal brief_summary --round r1 --conclusion "<what r1 showed, and what it decided>" --by person:NAME
+evh round retire brief_summary r1 --arm briefs_t5_small_v1 --reason "<what the test showed>" --by person:NAME
+evh round close brief_summary r1 --conclusion "<what r1 showed, and what it decided>" --by person:NAME
 git add data/rounds && git commit -qm "brief_summary r1: closed"
 evh round list brief_summary                    # the goal's rounds, a line each
 ```
@@ -287,7 +287,7 @@ it), and check that its verdicts are `stats-family`'s for the same arms against 
 ## 9 · Round 2: change one thing
 
 ```bash
-evh round open --goal brief_summary --dataset briefs_v1 --from r1 \
+evh round open brief_summary --dataset briefs_v1 --from r1 \
     --hypothesis "a prompt that asks for the key facts brings mistral-small closer to the hand-written summaries" \
     --change "briefs_mistral_small_v2: the prompt asks for the news and its key facts, at most 25 words, as plain text" \
     --keep briefs_mistral_small_v1,briefs_opus_v1 \
@@ -308,7 +308,7 @@ evh view chart gain-cost --goal brief_summary --round r2         # each arm's ga
 evh comparison show --round r2 --goal brief_summary --baseline briefs_mistral_small_v1
 evh dataset leaderboard briefs_v1 --round r2
 evh catalog build && evh catalog serve                   # screenshot the goal page's rounds now: r2's suggestions show only while it is open
-evh round close --goal brief_summary --round r2 --conclusion "<what r2 showed>" [--promote <run_id>] --by person:NAME
+evh round close brief_summary r2 --conclusion "<what r2 showed>" [--promote <run_id>] --by person:NAME
 git add data/rounds data/baselines && git commit -qm "brief_summary r2: closed"
 evh run create --system briefs_mistral_small_v2 --dataset briefs_v1 --goal brief_summary --round r2 --dry-run   # refused: r2 is closed
 ```
@@ -326,8 +326,8 @@ stay as they were frozen. The trial's `data/sources/briefs_v2/` is `briefs/` wit
 mkdir -p data/sources/briefs_v2 && cp data/sources/briefs/*.txt data/sources/briefs_v2/
 rm data/sources/briefs_v2/<one brief>.txt                       # the trial dropped b20_train
 $EDITOR data/sources/briefs_v2/<a new brief>.txt                # the trial added b21_ferry
-evh dataset create --dataset-id briefs_v2 --source-dir data/sources/briefs_v2 --glob "*.txt" --from briefs_v1
-evh dataset materialize --dataset-id briefs_v2
+evh dataset create briefs_v2 --source-dir data/sources/briefs_v2 --glob "*.txt" --from briefs_v1
+evh dataset materialize briefs_v2
 evh dataset show briefs_v2                # made from briefs_v1: 1 added, 1 removed, 0 changed
 git add data/sources data/datasets && git commit -qm "briefs_v2 from briefs_v1"
 ```
@@ -339,8 +339,8 @@ Research belongs on a validation set; a test set is read once, for the decision.
 both sides to `brief_summary`'s `datasets:` (`role: validation` and `role: test`):
 
 ```bash
-evh dataset split --dataset-id briefs_v1 --test 0.5 --seed 7 --by me     # briefs_v1_validation, briefs_v1_test, their references
-evh dataset materialize --dataset-id briefs_v1_validation && evh dataset materialize --dataset-id briefs_v1_test
+evh dataset split briefs_v1 --test 0.5 --seed 7 --by me     # briefs_v1_validation, briefs_v1_test, their references
+evh dataset materialize briefs_v1_validation && evh dataset materialize briefs_v1_test
 git add -A && git commit -qm "briefs_v1 split, each side with its references"
 ```
 
@@ -378,12 +378,12 @@ space:
 git add -A && git commit -qm "briefs_lead2_v1 and the lead_length study's spec"
 evh run create --system briefs_lead2_v1 --dataset briefs_v1_validation --goal brief_summary   # the study starts from it
 git add data/runs && git commit -qm "lead2 on the validation side"
-evh study run --study brief_summary/lead_length --spec lead_study.yaml --dry-run
-evh study run --study brief_summary/lead_length --spec lead_study.yaml    # opens round r3 of the goal on the validation set, recorded with the study
+evh study run brief_summary/lead_length --spec lead_study.yaml --dry-run
+evh study run brief_summary/lead_length --spec lead_study.yaml    # opens round r3 of the goal on the validation set, recorded with the study
 evh study show brief_summary lead_length
 evh view chart study-progress --goal brief_summary --study lead_length
-evh study confirm --study brief_summary/lead_length --test briefs_v1_test --rule superiority --dry-run
-evh study confirm --study brief_summary/lead_length --test briefs_v1_test --rule superiority --by person:NAME
+evh study confirm brief_summary/lead_length --test briefs_v1_test --rule superiority --dry-run
+evh study confirm brief_summary/lead_length --test briefs_v1_test --rule superiority --by person:NAME
 evh heldout looks                                          # the test set's looks, and the next one's level
 git add -A && git commit -qm "brief_summary: the lead_length study, confirmed"
 ```
@@ -424,7 +424,7 @@ evh view chart latency --goal brief_summary --dataset briefs_v1
 evh view chart rank-stability --dataset briefs_v1
 evh view chart agreement --scorer briefs-judge-v1                       # the two judges, how far they agree
 evh view chart trend --goal brief_summary
-evh view chart gain-cost --goal brief_summary --round r2 --svg gain-cost.svg   # outside the project folder
+evh view chart gain-cost --goal brief_summary --round r2 --out gain-cost.svg   # outside the project folder
 ```
 
 Each prints the table it draws and its caption. Check that a quadrant such as "better and cheaper" is named only for a

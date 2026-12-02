@@ -88,7 +88,6 @@ with tempfile.TemporaryDirectory() as td:
             str(HERE / "scripts" / "cli.py"),
             "model",
             "onboard",
-            "--model-id",
             "fake-1b",
             "--deployment",
             "here",
@@ -147,7 +146,7 @@ with tempfile.TemporaryDirectory() as td:
 
     acc_run = subprocess.run(
         [sys.executable, str(HERE / "scripts" / "cli.py"), "deployment", "accept", "fake-1b", "here",
-         "--flag", "determinism", "--why", "it is checked again on every onboarding"],
+         "--flag", "determinism", "--reason", "it is checked again on every onboarding"],
         capture_output=True, text=True, env={**env, "EVH_ACTOR": "person:tester"}, encoding="utf-8",
     )  # fmt: skip
     check(
@@ -165,7 +164,6 @@ with tempfile.TemporaryDirectory() as td:
             str(HERE / "scripts" / "cli.py"),
             "model",
             "onboard",
-            "--model-id",
             "fake-1b",
             "--deployment",
             "here",
@@ -189,7 +187,6 @@ with tempfile.TemporaryDirectory() as td:
             str(HERE / "scripts" / "cli.py"),
             "model",
             "onboard",
-            "--model-id",
             "fake-1b",
             "--deployment",
             "here",
@@ -219,7 +216,6 @@ with tempfile.TemporaryDirectory() as td:
             str(HERE / "scripts" / "cli.py"),
             "model",
             "onboard",
-            "--model-id",
             "fake-1b",
             "--deployment",
             "here",
@@ -249,7 +245,7 @@ with tempfile.TemporaryDirectory() as td:
     other = {**rec["deployments"][0], "id": "there", "where": "there"}
     put(td, {**rec, "deployments": [rec["deployments"][0], other]})
     run = subprocess.run(
-        [sys.executable, str(HERE / "scripts" / "cli.py"), "model", "onboard", "--model-id", "fake-1b"],
+        [sys.executable, str(HERE / "scripts" / "cli.py"), "model", "onboard", "fake-1b"],
         capture_output=True,
         text=True,
         env=env,
@@ -266,7 +262,6 @@ with tempfile.TemporaryDirectory() as td:
             str(HERE / "scripts" / "cli.py"),
             "model",
             "onboard",
-            "--model-id",
             "fake-1b",
             "--deployment",
             "there",

@@ -2,7 +2,7 @@
 """Bring back the texts of `goyal2022_cnn_v1` and of its gold reference, which the repository does not redistribute.
 
     python examples/judge-validation-goyal/fetch.py [--dataset-id goyal2022_cnn_v1]
-    evh dataset materialize --dataset-id goyal2022_cnn_v1
+    evh dataset materialize goyal2022_cnn_v1
 
 The dataset's record, its reference's manifest (the checksum of each text) and the runs are committed; the articles and
 summaries (CNN's, via Goyal, Li & Durrett 2022, CC BY 4.0) and the annotators' ranks are not. This reads the archive
@@ -49,9 +49,7 @@ def main() -> int:
             golds / f"{it['item_id']}.txt", it["answer"] + "\n", encoding="utf-8"
         )  # as reference-promote writes it
         n += 1
-    print(
-        f"{n} items written: {sources}\n  gold {golds}\nNext: evh dataset materialize --dataset-id {args.dataset_id}"
-    )
+    print(f"{n} items written: {sources}\n  gold {golds}\nNext: evh dataset materialize {args.dataset_id}")
     return 0
 
 

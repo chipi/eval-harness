@@ -21,10 +21,10 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 |---|---|
 | start a project | `evh init --store files\|sqlite [--tutorial]` |
 | what is configured | `evh check --env` |
-| freeze | `evh dataset create --dataset-id … --source-dir … [--licence ID]` |
-| materialize | `evh dataset materialize --dataset-id …` |
-| a person's labels | `evh label sheet --dataset-id … --out sheet.csv` · `evh label import --sheet sheet.csv --dataset-id … --set … --by …` (or a folder of `<item_id>.txt`) |
-| a reference (labels you promote) | `evh reference promote --dataset-id … --labels … --tier gold\|silver --reason "…" --by …` |
+| freeze | `evh dataset create … --source-dir … [--licence ID]` |
+| materialize | `evh dataset materialize …` |
+| a person's labels | `evh label sheet … --out sheet.csv` · `evh label import … … --sheet sheet.csv --by …` (or a folder of `<item_id>.txt`) |
+| a reference (labels you promote) | `evh reference promote … --labels … --tier gold\|silver --reason "…" --by …` |
 | cost before spending | `evh run create --system … --dataset … --dry-run` |
 | measure (+ own noise) | `evh run create --system … --dataset … [--goal G] --repeat 3` |
 | many systems | `evh run sweep --systems A B … --dataset …` |
@@ -35,7 +35,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | a winner claim | `evh system lineage --dataset D [--measure M]` | what each change bought: the systems made from one another (`parent:`), each step the paired difference from its parent on D (`stats-pair`, one pair), its verdict, the parts that changed (`run-compare`'s) and the statement; a tree where a system has siblings |
 | `evh stats family … --a … --against …` |
 | what it is for | `data/goals/<goal_id>.yaml` (every field: [§4c](#4c-the-goal-file-field-by-field)); a run names it with `evh run create --goal <goal_id>` |
-| baseline | `evh run promote --run … --reason "…"` · `evh baseline list` · `evh baseline rollback --goal G --dataset D --to N --reason "…"` |
+| baseline | `evh run promote … --reason "…"` · `evh baseline list` · `evh baseline rollback --goal G --dataset D --to N --reason "…"` |
 | browse and inspect | `evh catalog build` · `evh catalog serve` · `evh dataset profile` · `evh dataset items` |
 | consistency | `evh check` |
 | does the installed harness work here | `evh self-test` |
@@ -44,50 +44,50 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 
 | step | command |
 |---|---|
-| a licence, a description (no new version) | `evh dataset licences` · `evh dataset set --dataset-id … --licence …` |
+| a licence, a description (no new version) | `evh dataset licences` · `evh dataset set … --licence …` |
 | the card; as Croissant 1.1 | `evh dataset card …` · `… --format croissant --creator … > card.json` (it prints; redirect it) |
-| a new version | `evh dataset create --dataset-id …_v2 --source-dir … --from …_v1` |
-| fields on an existing dataset | `evh dataset create --dataset-id … --update-fields --fieldset … --fields …` |
+| a new version | `evh dataset create …_v2 --source-dir … --from …_v1` |
+| fields on an existing dataset | `evh dataset create … --update-fields --fieldset … --fields …` |
 | validation and test | `evh dataset split … --test 0.3 --seed 7 [--key F]` · the split rule is `--split-by hash\|time` (hash is the default, and the seed applies to hash; the hash split's share is approximate, each item picking its side on its own: `--test 0.4` on 20 items gave 15 and 5 in the 0.8.1 newcomer run, and can give 10 and 10; read the counts it prints, since a held-out look needs at least 7 test items at its first look, and `evh study confirm` names the fewest) |
-| a dataset for choosing, never evidence | `evh dataset create … --use selection`, or `evh dataset set --dataset-id D --use selection\|evidence` (a mark on the record, no new version). The validation side of a split is one without a mark. A goal never decides on it (no recommendation, out of the home page's glance) and `run-promote` and `evh round close --promote` refuse a run on it (`not-allowed`). `goal-leaderboard`, the goal page, the glance and the arms page leave its runs out and say so in one line (`left out: N dataset(s) for selection only`; `evh goal leaderboard G --include-selection` shows them, marked `selection`); a view that names the dataset (`leaderboard D`, `stats-pair`, `stats-family`, `comparison-show`, `round-evidence`, its catalog page) shows its runs headed `selection only: not evidence`, with `selection_only: true` in `--json` |
+| a dataset for choosing, never evidence | `evh dataset create … --use selection`, or `evh dataset set D --use selection\|evidence` (a mark on the record, no new version). The validation side of a split is one without a mark. A goal never decides on it (no recommendation, out of the home page's glance) and `run-promote` and `evh round close --promote` refuse a run on it (`not-allowed`). `goal-leaderboard`, the goal page, the glance and the arms page leave its runs out and say so in one line (`left out: N dataset(s) for selection only`; `evh goal leaderboard G --include-selection` shows them, marked `selection`); a view that names the dataset (`leaderboard D`, `stats-pair`, `stats-family`, `comparison-show`, `round-evidence`, its catalog page) shows its runs headed `selection only: not evidence`, with `selection_only: true` in `--json` |
 | a sealed held-out side | `evh dataset split … --split-by time --key F --at T --seal [--count-by F,…]` · Each side gets the parent's references on its own items, promoted from the same label set at the same tier, recorded with who split it; an existing reference is kept; the sealed test side gets none and the command to run after unsealing is printed. A parent with references needs `--by` or `EVH_ACTOR` (bad-argument otherwise). `evh heldout unseal …_test --system S --reason "…"` |
-| who read a held-out item; counts only | `evh heldout add --dataset-id …_test --item ID --what "…"` · `evh heldout list` · `evh heldout check --dataset-id …_test` · `evh heldout counts …_test` · `evh heldout allow-counts --dataset-id …_test --add F --reason "…"` |
-| pick for the next version | `evh dataset pick --dataset-id … --item … --for V` · `evh dataset picks [--for V]` |
-| the next version of a dataset | `evh dataset extend --dataset V1 --dataset-id V2 --picks` (or `--pick ITEM …`) |
-| what a source holds, before a dataset is made from it | `evh dataset preview --source NAME [--rows N]` · `evh fieldset propose --source NAME --fieldset-id … [--write]` |
-| one dataset; published | `evh dataset show <id>` · `evh dataset publish --dataset-id … --to SOURCE` (private first, read back and checked) |
+| who read a held-out item; counts only | `evh heldout add …_test --item ID --what "…"` · `evh heldout list` · `evh heldout check --dataset …_test` · `evh heldout counts …_test` · `evh heldout allow-counts …_test --add F --reason "…"` |
+| pick for the next version | `evh dataset pick … --item … --for V` · `evh dataset picks [--for V]` |
+| the next version of a dataset | `evh dataset extend V1 --as V2 --picks` (or `--pick ITEM …`) |
+| what a source holds, before a dataset is made from it | `evh dataset preview --source NAME [--limit N]` · `evh fieldset propose … --source NAME [--write]` |
+| one dataset; published | `evh dataset show <id>` · `evh dataset publish … --to SOURCE` (private first, read back and checked) |
 | the looks each test set allows | `evh heldout looks [--dataset D]` |
 
 ### Labels, references and scoring
 
 | step | command |
 |---|---|
-| a model's labels (a run's outputs) | `evh label from-run --run <run_id> --set … [--not-redistributed]` |
+| a model's labels (a run's outputs) | `evh label from-run … --run <run_id> [--not-redistributed]` |
 | the label sets | `evh label list …` |
-| how arms fail (failure modes) | `evh sheet export --dataset-id … --runs A,B --csv tags.csv --fill tags --modes …` · `evh sheet import --sheet tags.csv --dataset-id … --by … --tags … --modes …` · `evh tag list …` |
-| gold a script builds, promoted | `evh reference manifest --reference-id gold/… --source … --labelled-by … --reason "…" --by …` |
-| score against labels | `evh run rescore --dataset-id … --labels …` · `evh run create --system … --dataset … --labels …` |
-| re-score, $0 | `evh run rescore --dataset-id … [--reference-id gold/…]` |
-| re-measure with a judge (optional) | `evh scorer judge --dataset-id … --scorer … [--dry-run]` |
+| how arms fail (failure modes) | `evh sheet export … --runs A,B --out tags.csv --fill tags --modes …` · `evh sheet import … --sheet tags.csv --by … --tags … --modes …` · `evh tag list …` |
+| gold a script builds, promoted | `evh reference manifest gold/… --source … --labelled-by … --reason "…" --by …` |
+| score against labels | `evh run rescore --dataset … --labels …` · `evh run create --system … --dataset … --labels …` |
+| re-score, $0 | `evh run rescore --dataset … [--reference gold/…]` |
+| re-measure with a judge (optional) | `evh scorer judge … --dataset … [--dry-run]` |
 | read the judged runs | `evh dataset leaderboard … --label judged/<scorer>` |
-| is silver good enough | `evh reference calibrate --dataset-id …` |
-| scores made elsewhere | `evh run import --dataset-id … --system-id … --scores … --scorer-file …` ([a scorer is its code](#scores-made-elsewhere-a-scorer-is-its-code-not-its-label)) |
-| a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh run add-metrics --run <run_id> --scores FILE --why "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-run-add-metrics)) |
+| is silver good enough | `evh reference calibrate …` |
+| scores made elsewhere | `evh run import --dataset … --system … --scores … --scorer-file …` ([a scorer is its code](#scores-made-elsewhere-a-scorer-is-its-code-not-its-label)) |
+| a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh run add-metrics <run_id> --scores FILE --reason "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-run-add-metrics)) |
 | billed cost | `evh run cost` |
 | one label set, one reference, one tag set | `evh label show DATASET SET [--items]` · `evh reference show …` · `evh tag show …` |
 | what each judge said, and why | `evh scorer verdicts … [--item ID] [--arm A]` |
-| a judge validated against people's ratings | `evh scorer validate --scorer … --dataset … [--dry-run]` |
-| what a scoring change would move, before anything is written | `evh goal score-preview --goal G [--round rN]` |
+| a judge validated against people's ratings | `evh scorer validate … --dataset … [--dry-run]` |
+| what a scoring change would move, before anything is written | `evh goal score-preview G [--round rN]` |
 
 ### Statistics beyond the pair
 
 | step | command |
 |---|---|
 | how many items | `evh stats rank-stability …` |
-| pilot-slice-free result | `evh stats holdout --dataset-id … --exclude-dataset …` |
+| pilot-slice-free result | `evh stats holdout … --exclude-dataset …` |
 | rounds (optional) | `evh round open` · `evh round retire` · `evh round close` · `evh round list …` · `evh round evidence …` |
-| a round as stored; an arm carried into the open round | `evh round show <goal> rN` · `evh round carry --goal G --round rN --arm A` |
-| corpus-level intervals | `evh stats bootstrap --dataset-id … --a A --against B [--metric M]` |
+| a round as stored; an arm carried into the open round | `evh round show <goal> rN` · `evh round carry G rN --arm A` |
+| corpus-level intervals | `evh stats bootstrap … --a A --against B [--metric M]` |
 | a result with and without a set of items | `evh stats pair … --items FILE` (only the ids in the file, one per line; the rest is a second file, or `--exclude-dataset D` when the set is a dataset) · `evh comparison show --runs A,B --where F:V` (the items with that field value; a boolean or choice field marking the set) |
 
 ### Reading results
@@ -99,11 +99,11 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | where arms decided differently | `evh comparison show --runs A,B --disagree` |
 | where a goal stands, and the next step | `evh goal status <goal>` |
 | what each metric measures | `evh metric list [--dataset D]` |
-| the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet export --dataset-id … --runs A,B --csv FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) |
+| the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet export … --runs A,B --out FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) |
 | how two per-item scores relate, by a recorded field (a gate that saved a false dismissal, one that cost a false alarm) | `evh comparison crosstab --runs A --crosstab M1,M2 [--group _meta.gates [--group-match REGEX]] [--where F:V]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | the items that flipped between two arms on a 0/1 metric, each side's k of n over its repeats | `evh comparison crosstab --runs PARENT,CHILD --crosstab M [--where metric.M:1]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | why items flipped: each run's whole output beside the reference, many items at once | `evh comparison items --runs A,B [--disagree] [--where F:V] [--max-chars N] --json` ([§14](#14-browse-the-catalog-and-the-inspector)) |
-| a sheet filled elsewhere, read back | `evh sheet import --sheet sheet.csv --dataset-id … --by WHO [--set S \| --scorer S] [--key K \| --export-job JOB]` (`--export-job`: the key the sheet-export job kept, never served) |
+| a sheet filled elsewhere, read back | `evh sheet import … --sheet sheet.csv --by WHO [--set S \| --scorer S] [--key K \| --export-job JOB]` (`--export-job`: the key the sheet-export job kept, never served) |
 
 ### Production
 
@@ -111,20 +111,20 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 
 | step | command |
 |---|---|
-| keep a production system's records | `evh capture create --importer jsonl --query '{"path": "export.jsonl"}' --capture c1` · `evh capture list` ([§15](#15-datasets-from-production-the-capture-lane)) |
+| keep a production system's records | `evh capture create c1 --importer jsonl --query '{"path": "export.jsonl"}'` · `evh capture list` ([§15](#15-datasets-from-production-the-capture-lane)) |
 | test an importer | `evh capture check-importer --importer path/to/importer.py:Importer --query …` |
 | one capture, and what was made from it | `evh capture show ID` |
 | scrub a capture | `evh capture scrub c1 --command "python scrub.py {records}"` |
-| a capture's records again (a fresh clone) | `evh capture restore --capture c1 [--query path=…]` |
-| a dataset from a capture | `evh dataset from-capture --capture c1 --dataset-id … [--where F:V] [--one-per F] [--tag K=V]` |
-| labels from what happened afterwards | `evh label from-capture --dataset-id … --capture c1 --map rules.yaml --set …` |
+| a capture's records again (a fresh clone) | `evh capture restore c1 [--query path=…]` |
+| a dataset from a capture | `evh dataset from-capture … --capture c1 [--where F:V] [--one-per F] [--tag K=V]` |
+| labels from what happened afterwards | `evh label from-capture … --dataset … --capture c1 --map rules.yaml` |
 | how far outcome rules label a dataset now | `evh label coverage … --capture c1 --map rules.yaml` |
 | an outcome from another system; relabels that only add | `evh label from-capture … --outcomes C2 --join F=F --within -1m,+15m` · `… --set s2 --from-set s1` · `evh label coverage … --from-set s1` |
 | the labeller tested; labels where production is reproduced | `evh label mutants … --capture c1 --map rules.yaml` · `evh label from-capture … --reproduced-by REPLAY_RUN --production RUN` |
-| production's own decisions as an arm | `evh arm from-capture --dataset-id … --capture c1 --as production_v1 [--like SYSTEM]` ([§15b](#15b-evaluating-what-production-did)) |
+| production's own decisions as an arm | `evh arm from-capture --dataset … --capture c1 --as production_v1 [--like SYSTEM]` ([§15b](#15b-evaluating-what-production-did)) |
 | what production must match | `evh system deploy-sheet S [--capture C]` |
 | replay the code that ran, item by item | `evh run create --system REPLAY --dataset …` (a system with `replay:` and `model_record:` a `kind: code` record) · `evh model show …` ([§15c](#15c-replaying-the-code-that-ran)) |
-| is the replay faithful to production | `evh faithfulness measure --system REPLAY --dataset … --production RUN` · `evh faithfulness show …` · `evh faithfulness name --model … --item … --cause "…"` |
+| is the replay faithful to production | `evh faithfulness measure --system REPLAY --dataset … --production RUN` · `evh faithfulness show …` · `evh faithfulness name … --item … --cause "…"` |
 | a past period at its own code, beside a candidate | `evh period list …` · `evh period compare REPLAY --dataset … --candidate C --production P --period N` |
 
 ### Settings: goals, systems, models, scorers, fieldsets, failure modes
@@ -138,20 +138,20 @@ Each kind is listed, shown, made (checked against its schema) and changed (its c
 | make one | `evh goal create` · `evh system create` · `evh model create` · `evh deployment create` · `evh scorer create` · `evh fieldset create` · `evh failure-modes create`, each with `--set K=V` |
 | change one | `evh goal set` · `evh system set` · `evh model set` · `evh deployment set` · `evh scorer set` · `evh fieldset set` · `evh failure-modes set`, each with the id, `--set K=V` and `--unset K` |
 | a setting's saves | `evh goal history G` (or model, deployment, system, scorer, fieldset, failure-modes) |
-| a model onboarded once; an arm smoked; a flag accepted | `evh model onboard --model-id … [--deployment D]` · `evh arm smoke --system … --dataset …` · `evh deployment accept MODEL DEPLOYMENT --flag F --why "…"` ([§16](#16-set-up-a-model-before-you-test-it)) |
+| a model onboarded once; an arm smoked; a flag accepted | `evh model onboard … [--deployment D]` · `evh arm smoke --system … --dataset …` · `evh deployment accept MODEL DEPLOYMENT --flag F --reason "…"` ([§16](#16-set-up-a-model-before-you-test-it)) |
 
 ### Prompts and studies
 
 | step | command |
 |---|---|
-| prompt versions (RFC-028) | `evh prompt create --name N --from-file F --note "…"` · `evh prompt list` · `evh prompt show --name N [--text]` · `evh prompt diff A B` · `evh prompt export --id ID --to PATH` |
-| a study: research on validation items, never evidence (RFC-029) | `evh study run --study S [--dry-run]` · `evh study ask --study S` · `evh study tell --study S --ask A` · `evh study stop --study S` · `evh study import --file F --goal G --study S` · `evh study list GOAL` · `evh study show GOAL STUDY` |
+| prompt versions (RFC-028) | `evh prompt create --name N --from-file F --note "…"` · `evh prompt list` · `evh prompt show --name N [--text]` · `evh prompt diff A B` · `evh prompt export --id ID --out PATH` |
+| a study: research on validation items, never evidence (RFC-029) | `evh study run S [--dry-run]` · `evh study ask S` · `evh study tell S --ask A` · `evh study stop S` · `evh study import G S --file F` · `evh study list GOAL` · `evh study show GOAL STUDY` |
 
 ### The project's data, and the tools
 
 | step | command |
 |---|---|
-| the project's data, in either store | `evh data list [PATH] [--find TEXT]` · `evh data show PATH [--fields]` · `evh data set --path PATH --set K=V` · `evh data delete --path PATH [--dry-run]` |
+| the project's data, in either store | `evh data list [PATH] [--find TEXT]` · `evh data show PATH [--fields]` · `evh data set PATH --set K=V` · `evh data delete PATH [--dry-run]` |
 | the store; the data's format | `evh data move --to sqlite [--dry-run]` · `evh migrate [--check]` ([the data's format](#the-datas-format-and-migrating-it)) |
 | the docs, the API's description, the agent skills | `evh docs` · `evh openapi` · `evh skills` |
 
@@ -193,8 +193,8 @@ nothing will tell you.
 ## 2. Freeze a selection
 
 ```bash
-evh dataset create --dataset-id my_v1 --source-dir data/sources/my_v1
-evh dataset create --dataset-id my_smoke_v1 --source-dir data/sources/my_v1 --limit 5   # a fast cut
+evh dataset create my_v1 --source-dir data/sources/my_v1
+evh dataset create my_smoke_v1 --source-dir data/sources/my_v1 --limit 5   # a fast cut
 ```
 
 This writes `data/datasets/my_v1.json`: the item list plus a **sha256 per item**. `--glob` picks the files and
@@ -213,7 +213,7 @@ and `validate` V2 fails a version whose parent is gone. "What did the new versio
 arm?" is `evh stats pair my_v1 --a ARM_v1 --b ARM_v2 --b-dataset my_v2`: the arm's runs
 on each version, paired by item id (below, under `stats-pair`).
 A version made without `--from`, and already cited by runs, gains the link afterwards:
-`evh dataset create --dataset-id my_v2 --from my_v1 --lineage-only` records the parent and what changed, and
+`evh dataset create my_v2 --from my_v1 --lineage-only` records the parent and what changed, and
 recomputes the version from it; the items, `created_at` and the rest of the record are untouched, so no run moves.
 It refuses a dataset that already names another parent, a split side (its split is its lineage) and a loop.
 
@@ -225,7 +225,7 @@ new dataset at 1.0 and names its parent's version (`split.from_version`). A lice
 new version. `validate` (V22) recomputes the number.
 A source's own version (a Hub revision) is never this number.
 
-**A licence** is optional: `--licence ID` on `dataset-create`, or `evh dataset set --dataset-id D --licence ID`
+**A licence** is optional: `--licence ID` on `dataset-create`, or `evh dataset set D --licence ID`
 on a dataset that exists (no new version: the items are the same). `evh dataset licences` lists the ids, SPDX's, a line
 each on what the licence allows (`--search`, `--json`); `unknown` when the source states none, `LicenseRef-<name>`
 for a licence of its own. A split side and an extended version keep their parent's.
@@ -239,7 +239,7 @@ and per item its row and sha256, as `examples/_shared/hf_rows.py` does); `datase
 a row only for an item whose bytes are the ones written, and the profile and catalog link each item from it.
 Splits and extensions keep the parent's block.
 
-**A dataset source** reads items from anywhere through one interface: `evh dataset create --dataset-id D --source
+**A dataset source** reads items from anywhere through one interface: `evh dataset create D --source
 NAME --query '{…}'`. A source is a class `Source(options)` with `describe(query)` (its `source` block, and when it
 knows them `licence`, `description`, `card`, `features`) and `items(query)` (per item its `item_id` and `text`,
 `file` or `source_url`, with `row` and `fields`); the items are written to `data/sources/D/`, which is refused when
@@ -275,7 +275,7 @@ types. `ZENODO_ENDPOINT` and `OPENML_ENDPOINT` name other servers.
 takes them in `EVAL_FETCH_HEADERS`). Kaggle lists no checksum; each item is frozen by its sha256. Its licence name
 is mapped to SPDX when it is one of Kaggle's picker's.
 
-**Publishing to the Hub**: `evh dataset publish --dataset-id D --to huggingface --query '{"repo": "owner/name"}'`
+**Publishing to the Hub**: `evh dataset publish D --to huggingface --query '{"repo": "owner/name"}'`
 writes a new repo, private unless `"public": true`: the items as `data/test.parquet` (item_id, text,
 source_sha256, each field), the record as `evh/D.json` and the card as README.md, in one commit; it reads every
 file back at that commit and checks its sha256, and each item's text against its own, and records the publish on
@@ -283,17 +283,17 @@ the dataset (`published`: repo, revision, url, private, when, each file's sha256
 repo that exists, items not materialized here, and a dataset whose text is hidden. The token is huggingface_hub's
 (`HF_TOKEN`, or `hf auth login`).
 
-**A source before a dataset**: `evh dataset preview --source NAME --query '{…}' [--rows N]` prints what the source
+**A source before a dataset**: `evh dataset preview --source NAME --query '{…}' [--limit N]` prints what the source
 describes and its first items (the start of each text, its answer when the query names one), writing nothing under
 data/; the API's `POST /api/v1/source-previews` runs it as a job.
 
 **The dataset's own answers**: a source's query may name the expected answer's column, `"answer": COLUMN` (the
 huggingface, croissant, kaggle, openml and zenodo sources read it). `dataset-create` then writes those answers as a label set,
 `answers` by default (`--answer-set NAME`), of source `dataset` (the provider, the column, the pinned revision), frozen
-as every label set; `evh reference promote --dataset-id D --labels answers --tier gold --reason "…"` makes it the
+as every label set; `evh reference promote D --labels answers --tier gold --reason "…"` makes it the
 reference. A dataset made again with `--force` is refused while that set exists: name another with --answer-set.
 
-**A field set from a source's features**: `evh fieldset propose --source NAME --query '{…}' --fieldset-id ID`
+**A field set from a source's features**: `evh fieldset propose ID --source NAME --query '{…}'`
 prints a field set from what the source describes: each feature's type as the field set's (schema.org's, Hugging
 Face's and Python's spellings), a text feature with at most `--max-choices` distinct values among `--sample` items
 as a choice of them, the items' text and id left out. Read it; `--write` writes `data/fields/ID.yaml` (never over
@@ -302,7 +302,7 @@ one that exists), and `evh dataset create --fieldset ID` uses it as it is.
 **The card** answers the datasheet questions (what the dataset is for, how it was collected and labelled, its
 biases and limits, who maintains it) under Croissant RAI 1.0's property names, so an export writes them as they
 are: `evh dataset set --card-template > card.yaml` prints each key with its question, `evh dataset set
---dataset-id D --card card.yaml` records the answered ones (it replaces the card; no new version). All optional;
+D --card card.yaml` records the answered ones (it replaces the card; no new version). All optional;
 `validate` (V22) refuses a key that is not one of them. `evh dataset card D` prints the card (what
 the dataset is, where it came from, each answered question); `--format croissant [--creator NAME] [--out F]`
 writes it as Croissant 1.1 JSON-LD: the record (licence as its SPDX page, the card as `rai:` properties, the parent
@@ -321,8 +321,8 @@ a type for each (`text`, `number`, `integer`, `boolean`, `date`, `duration`, `ur
 one row per `item_id`, from a CSV or JSONL:
 
 ```bash
-evh dataset create --dataset-id my_v1 --source-dir data/sources/my_v1 --fieldset tickets --fields fields.csv
-evh dataset create --dataset-id my_v1 --update-fields --fields fixes.csv     # later
+evh dataset create my_v1 --source-dir data/sources/my_v1 --fieldset tickets --fields fields.csv
+evh dataset create my_v1 --update-fields --fields fixes.csv     # later
 ```
 
 **When the items are JSON objects, the values are in them:** `--fieldset avoidance --fields-from-item` reads each
@@ -359,7 +359,7 @@ so a local row with no hash is refused at create naming the row. `dataset-materi
 hash; `validate` (V4) fails a file whose bytes changed and notes one that is not there:
 
 ```bash
-evh dataset create --dataset-id episodes_v1 --manifest items.csv --fieldset episodes
+evh dataset create episodes_v1 --manifest items.csv --fieldset episodes
 ```
 
 `evh dataset materialize` downloads each one into `.cache/items/` and refuses bytes
@@ -374,7 +374,7 @@ redirect to another host does not, and it is never written into a dataset.
 ## 3. Materialize
 
 ```bash
-evh dataset materialize --dataset-id my_v1
+evh dataset materialize my_v1
 ```
 
 Copies the items into `data/materialized/<dataset_id>/` and **re-verifies every
@@ -528,8 +528,8 @@ and promote them:
 
 ```bash
 evh run create --system best_model_v1 --dataset my_v1
-evh label from-run --run <that run_id> --set best_v1
-evh reference promote --dataset-id my_v1 --labels best_v1 --tier silver \
+evh label from-run best_v1 --run <that run_id>
+evh reference promote my_v1 --labels best_v1 --tier silver \
     --reason "The best system we have ranks the rest until a person writes gold." --by <you>
 ```
 
@@ -548,7 +548,7 @@ command writes the texts from the run again, checks them against the set's check
 writing nothing, if the run's outputs changed since). A reference promoted from it is kept out of git
 too, and the same promotion rebuilds its texts from the set.
 
-Arms can be scored against a label set without promoting it, `evh run rescore --dataset-id my_v1 --labels
+Arms can be scored against a label set without promoting it, `evh run rescore --dataset my_v1 --labels
 best_v1` (or `evh run create --labels`): the scores land under the runs, read under the label
 `labels-<dataset>-<set>`, and every view names the set by its source, never with a tier.
 
@@ -559,18 +559,18 @@ contender. The others are measured by how close they come to it, the usual way t
 cheaper system: pay for the expensive one once, then chase it.
 
 **Gold** is a person's labels promoted at gold: label the items in a sheet (`evh label sheet
---dataset-id my_v1 --out sheet.csv`, `--propose best_v1 --items all` to start from the model's
+my_v1 --out sheet.csv`, `--propose best_v1 --items all` to start from the model's
 answers, `yes` taking one; where more than one answer is right, the others go in `also right`, separated by `|`),
 or write one `<item_id>.txt` per item in a folder (`{"accept": ["escalate", "file"]}` for several), then `evh label import`
 it as a person's set and promote it with `--tier gold`. The sheet is CSV that Excel opens as it is (UTF-8 with
 the mark Excel needs); save it back as CSV, `,` or `;` both read. `--choices file,dismiss,escalate` writes the
 allowed answers into the label column's header, and the import refuses any other, naming its rows. Gold always wins over silver for new runs. Runs made before the gold set existed are re-scored against it for $0:
-`evh run rescore --dataset-id my_v1 --reference-id gold/my_v1`.
+`evh run rescore --dataset my_v1 --reference gold/my_v1`.
 
 Gold that a script builds (a dataset's own labels, fetched from where it is published) is promoted where the
 script puts it, its manifest recording the promotion as `reference-promote` does: whose labels they are, how they
 are built, why and who said so, and the checksum of every item's text:
-`evh reference manifest --reference-id gold/my_v1 --source scripts/fetch.py --labelled-by "the dataset's authors"
+`evh reference manifest gold/my_v1 --source scripts/fetch.py --labelled-by "the dataset's authors"
 --reason "…" --by <you>` (`--kind model` or `rule` when they are not a person's). Commit the
 manifest even when the texts may not be redistributed (`--not-redistributed`): `evh check`
 (V16) then checks any rebuilt copy against it, and the catalog lists the reference as fetched.
@@ -697,7 +697,7 @@ The last line is per item: `per item, on overlap_f1: 3 runs, the same score on 3
 that score nearly every item the same are one observation, not three: count items, never item-runs. `stats-pair` does: an arm's repeats are averaged per item,
 and its `repeats` line (JSON `repeats`) names each arm's runs and how many items they agree on.
 
-`--repeat N` is refused (`would-overwrite`) when the system already has a measured run on the dataset (a previous repeat set counts too). To measure the arm's noise, repeat the run it has: `evh run create --system S --dataset D --purpose repeat --of <run_id>` once per repeat (the refusal names the system's latest run), or delete it first with `evh data delete --path runs/<run_id>`. A repeat run as that run was run (the same data, deployment, settings and adapter in the two fingerprints; a later build of the harness does not matter, and is named) joins that run's arm, which is then read as one measurement over all its runs. `evh run create` says before its first call, and in its last line, whether the repeat joins, and what differs when it does not: that run is read under `repeats`, as another measurement. `--purpose repeat` with no `--of` is refused (`bad-argument`; `--scratch` excepted), and so is an `--of` that names another system's or dataset's run (`mismatch`). Not refused: `--resume`, `--scratch`, `--labels`, another `--purpose`, a pair listed in validate.json `duplicate_ok`.
+`--repeat N` is refused (`would-overwrite`) when the system already has a measured run on the dataset (a previous repeat set counts too). To measure the arm's noise, repeat the run it has: `evh run create --system S --dataset D --purpose repeat --of <run_id>` once per repeat (the refusal names the system's latest run), or delete it first with `evh data delete runs/<run_id>`. A repeat run as that run was run (the same data, deployment, settings and adapter in the two fingerprints; a later build of the harness does not matter, and is named) joins that run's arm, which is then read as one measurement over all its runs. `evh run create` says before its first call, and in its last line, whether the repeat joins, and what differs when it does not: that run is read under `repeats`, as another measurement. `--purpose repeat` with no `--of` is refused (`bad-argument`; `--scratch` excepted), and so is an `--of` that names another system's or dataset's run (`mismatch`). Not refused: `--resume`, `--scratch`, `--labels`, another `--purpose`, a pair listed in validate.json `duplicate_ok`.
 
 When the command spent anything it prints the total over every run it wrote, so nobody adds
 up `total_cost_usd` by hand across repeats (§4 says where the number comes from). The basis is one of: "(the provider's bill)", "(the system's price table: tokens x usd_per_mtok_in / usd_per_mtok_out, the provider sent no bill)", "$x the provider's bill, $y…", or the adapter's own figure:
@@ -750,7 +750,7 @@ code: {path: ../podcast_scraper}  # the system's own checkout
   read.
 - `evh prompt list [NAME]` (versions, lineage, the runs that used each), `evh prompt diff A B`, `evh prompt create --name NAME
   --from-file F --parent ID --note "..."` (a version with its lineage: record it before a run does, since a version is
-  written once), `evh prompt export --id ID --to PATH`. The catalog's Prompts page shows names and versions; their text
+  written once), `evh prompt export --id ID --out PATH`. The catalog's Prompts page shows names and versions; their text
   only with `catalog: {publish: [prompts]}` in `config.yaml`. `validate` V24 checks every version against its bytes.
 
 **Test sets and their looks** (RFC-029). A test set is a goal's dataset with `role: test`, or a split's sealed side.
@@ -782,16 +782,16 @@ space:
 
 `stop` needs one bound: `trials`, `usd` or `wall_h`; the study ends at the first rule that fires (those, or `patience`).
 
-`evh study run --study <goal>/<id> --spec spec.yaml` writes the spec, opens the study's round (it holds no other round back
+`evh study run <goal>/<id> --spec spec.yaml` writes the spec, opens the study's round (it holds no other round back
 and closes with the study) and runs the loop: each trial is the best so far with one change, run on the validation
 set, kept or dropped by the rule (its p values nominal: this is research), its limits checked against the baseline so
-concessions cannot add up. With `sampler: agent` the agent asks and tells: `evh study ask --study <study>` gives the state and an
-ask id, `evh study tell --study <study> --ask ID --proposal-json '{"params": {...}, "prompts": {...}, "hypothesis": "..."}'`
+concessions cannot add up. With `sampler: agent` the agent asks and tells: `evh study ask <study>` gives the state and an
+ask id, `evh study tell <study> --ask ID --proposal-json '{"params": {...}, "prompts": {...}, "hypothesis": "..."}'`
 runs it (both also MCP tools, for an agent with `EVH_ACTOR=agent:NAME` and `EVH_FOR=person:NAME`). `evh study show`,
-`evh goal list`, `evh study stop`. A study never promotes: `evh study confirm --study <study> --test <test set> --rule superiority`
+`evh goal list`, `evh study stop`. A study never promotes: `evh study confirm <study> --test <test set> --rule superiority`
 runs the best trial and the baseline once on the test items no study saw, as one look at the set's next level, and
 suggests the promotion only when the outcome meets the rule. It is a decision and needs a named actor (`--by`), except
-under `--dry-run`, which prints the look and decides nothing. `evh study import --file results.tsv --goal G --study ID` brings
+under `--dry-run`, which prints the look and decides nothing. `evh study import G ID --file results.tsv` brings
 a past autoresearch loop in, closed and not confirmable.
 
 **Where runs go.** Every run goes in `data/runs/<run_id>/`, on every machine, so a run made on a
@@ -884,10 +884,10 @@ is the one kind of data `data-delete` deletes, whole:
 evh data list [PATH] [--find TEXT]          # the overview, a folder, or every file whose path holds TEXT
 evh data show goals/x.yaml                # one file: its text, size, sha256, and who writes it
 evh data show systems/x_v1.yaml --fields  # a setting's fields, one dotted key a line
-evh data set --path systems/x_v1.yaml --set params.sentences=2 --unset params.noise   # the form's Save, a field at a time
-evh data set --path goals/x.yaml --file x.yaml --check  # a whole file: the check alone
-evh data set --path goals/x.yaml --file x.yaml [--new]  # a whole file saved (--file - reads stdin); --new refuses a name taken
-evh data delete --path runs/<run> --dry-run          # what would go; without --dry-run, a setting or a whole run
+evh data set systems/x_v1.yaml --set params.sentences=2 --unset params.noise   # the form's Save, a field at a time
+evh data set goals/x.yaml --file x.yaml --check  # a whole file: the check alone
+evh data set goals/x.yaml --file x.yaml [--new]  # a whole file saved (--file - reads stdin); --new refuses a name taken
+evh data delete runs/<run> --dry-run          # what would go; without --dry-run, a setting or a whole run
 ```
 
 `evh run create` prints a `WARNING` when it writes to `data/runs` and that directory is ignored by git.
@@ -898,10 +898,10 @@ catalog see: a throwaway pass (`evh run create --scratch`, under `.build/`, or `
 **When the scoring changes** (RFC-022), develop it, then apply it one of two ways:
 
 ```bash
-evh goal score-preview --goal my_goal                                    # what it would move; writes nothing
-evh run rescore --goal my_goal --round r1 --why "what changed, and why"  # re-score a round with it, $0
-evh round open --goal my_goal --dataset my_v1 --from r1 --keep all \
-  --scoring "what changed, and why"                                  # or adopt it from the next round
+evh goal score-preview my_goal                                    # what it would move; writes nothing
+evh run rescore --goal my_goal --round r1 --reason "what changed, and why"  # re-score a round with it, $0
+evh round open my_goal --dataset my_v1 --from r1 --keep all \
+    --scoring "what changed, and why"                                  # or adopt it from the next round
 ```
 
 A re-score is a score under the run it re-read (`data/runs/<run_id>/scores/<scorer>@<reference>/`), so a new
@@ -910,7 +910,7 @@ pages, `evh goal list`, the rounds and the recommendation read one row per arm, 
 same reference, and say how many arms they read that way. The measured run keeps its own page, and says there, on
 the arms page and in `evh arm list` that the goals read its re-score. A round records the scorer it is judged by, and
 `evh round show` shows it with each scoring change. A goal whose first round was run as plain runs gets one with
-`evh round open --goal G --dataset D --adopt`.
+`evh round open G --dataset D --adopt`.
 
 **The dry run and the run's output.** `evh run create --system S --dataset D --dry-run` calls nothing. Its `ESTIMATE` says what it is:
 "at most ~$X, if every reply used `max_tokens` N". It counts one call per item (or the adapter's declared
@@ -987,7 +987,7 @@ retries, or a server that cannot be reached, exit `75` (resume later); and more 
 evh run create --system arm_a_v1 --dataset smoke_v1 --resume arm_a_v1_20260929T101500Z
 ```
 
-The run id is the directory under `data/runs/`. It is the system id and the start time to the second; a run never writes into an existing run's directory, so a second run started in the same second takes the next second's id, and a `--run-id` that exists is refused. A run that stops, whatever the cause, prints
+The run id is the directory under `data/runs/`. It is the system id and the start time to the second; a run never writes into an existing run's directory, so a second run started in the same second takes the next second's id, and a run id named (`run create RUN`) that exists is refused. A run that stops, whatever the cause, prints
 which run it was, after how many items, and the exact `--resume` command; or delete the
 directory (until one or the other, `validate` fails V7 on it). A resumed pass **re-reads every finished output and scores
 it again**, rather than skipping it — so the new run is complete, not a fragment — and
@@ -999,14 +999,14 @@ An item whose score is not a number (NaN, an infinity, None; the adapter's `scor
 item was not scored. A run recorded before this can hold such a score; every reader reads it the same way, as a failed item
 scored 0, on read as on write, so the verdict on old data with one can move.
 
-A writer records a fact a reader will follow, or refuses it by name (RFC-041 F7), before it spends or writes: a `--run-id` (and
-import-run's `--system-id`, and reference-promote's `--name`) is a plain name: ASCII letters and digits, `.`, `_`, `-` (any other letter is refused, naming the rule), never a path, a space or a
+A writer records a fact a reader will follow, or refuses it by name (RFC-041 F7), before it spends or writes: a run's id (and
+run import's `--system`, and reference-promote's `--name`) is a plain name: ASCII letters and digits, `.`, `_`, `-` (any other letter is refused, naming the rule), never a path, a space or a
 control character (`bad-argument`); a hand-edited id with a letter outside ASCII is refused the same way by every command that reads it, and `evh check` fails it (V1); `--purpose repeat` names its run with `--of` (`bad-argument`), and an `--of` of any purpose
-names a run of the same system and dataset (`mismatch`); import-run's `--reference-id` is free-form and may be kept outside `data/references/` (it
+names a run of the same system and dataset (`mismatch`); run import's `--reference` is free-form and may be kept outside `data/references/` (it
 imports, with a note on stderr that the harness cannot find it; a project that keeps references in other folders names
 them in its `config.yaml`, `references: {roots: [records/references]}`, each holding `<tier>/<name>` as `data/references/` does:
 an id found in `data/references/` or a root is accepted without the note, `validate` (V16) checks the root's folders
-against their manifests, `rescore --reference-id` reads them, and an id found in none is refused (`not-found`) naming the folders
+against their manifests, `run rescore --reference` reads them, and an id found in none is refused (`not-found`) naming the folders
 searched, and a label-set id (`labels/<dataset>/<set>`) is held to the same against the project's label sets, refused naming `data/labels`; with no `references:` key nothing changes), its tier is the one given, else the id's (`gold/x` is gold; a
 `--reference-tier` that contradicts a `gold/` or `silver/` id is `mismatch`, one with no reference is `bad-argument`), and `--goal` names the goal the run answers, which `evh run create` and import-run both require from the
 date `data/goals/policy.yaml` gives as `required_from` (`bad-argument` without one); `arm-smoke` refuses a `--goal` or `--round`
@@ -1062,8 +1062,8 @@ replaces the arm in goals and rounds, and a second `run-import` of the system is
 per-item numbers on a run that is there, as **descriptive** metrics (RFC-042 E):
 
 ```bash
-evh run add-metrics --run robotics_m2_20261102T100000Z --scores collision.jsonl \
-    --why "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
+evh run add-metrics robotics_m2_20261102T100000Z --scores collision.jsonl \
+    --reason "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
 ```
 
 `--scores` is the JSONL `evh run import --scores` reads (`{"item_id": "w01", "collision": 0}`; a key starting with `_` is skipped, and a file
@@ -1086,7 +1086,7 @@ It refuses, writing nothing, with the kind of the [Refusals](#refusals) table:
 | a run that is not there, or has no score | `not-found` |
 | a run on a dataset whose text is hidden (`text: hidden`: a release copies a run's files whole) | `not-public` |
 | a value that is not a finite number (a boolean too), an item twice | `invalid-file` |
-| no `--why`, a file that adds no metric, a name with a colon, slash or space (`--where metric.NAME:VALUE` could not write it) | `bad-argument` |
+| no `--reason`, a file that adds no metric, a name with a colon, slash or space (`--where metric.NAME:VALUE` could not write it) | `bad-argument` |
 
 **A scorer's failure kinds as descriptive 0/1 metrics.** A scorer that tells why an item failed (a collision, a timeout, a stand-still, a
 wrong format) writes one 0/1 column a kind, and `--metric-kind collision=descriptive` at import says each is descriptive:
@@ -1109,12 +1109,12 @@ is `bad-argument`. Every `--where` given is held at once.
 
 ### Scores made elsewhere: a scorer is its code, not its label
 
-`evh run import` records the scorer under the `--scorer-id` you name; pass `--scorer-file` as well (repeatable) and it also
+`evh run import` records the scorer under the `--scored-by` you name; pass `--scorer-file` as well (repeatable) and it also
 records the hash of that code, by what the code does, docstrings and comments not counted. When two runs both record a
 scorer hash and the hashes are equal they were scored by one scorer, whatever their ids: `comparison-show`, the round's
 promotion hold ("measured by different scorers") and a repeat's `same_measurement` read them as one, and the Conditions
 still list each run's own id. Another script is another scorer. Name the scorer by the commit that last changed it
-(`--scorer-id batch_scores@54defc1`, the commit of the script, not of the project: the project's HEAD moves with every
+(`--scored-by batch_scores@54defc1`, the commit of the script, not of the project: the project's HEAD moves with every
 commit and was the label that told one script at four commits apart). There is no file of declared equivalences.
 
 Without `--scorer-file` on either run the id still decides, as before. With it on one only, the comparison warns of different
@@ -1154,12 +1154,12 @@ into a *finding* is a separate verb: these are the tools behind the numbers in `
 | `evh stats pair … --a … --b … --margin M` | **is A no worse than B by more than M** (in the metric's units): the contender test goals use ([ADR-0026](../../docs/adr/ADR-0026-contenders-by-non-inferiority.md)), for one pair and uncorrected: Tango for 0/1 scores, the bootstrap-t from 100 items or equal clusters (250 effective when they differ), "too few" below; with `--cluster` by clusters. JSON `noninferior` (verdict, method, p, level, units) |
 | `evh stats pair … --reduce majority` | how an arm's repeats make one score per item: `mean` (the default), `majority` or `at_least_K` for 0/1 scores (`at_least_1`: did any of the repeats get it right). With `--round`, the goal's `primary.reduce` is the default; `stats-family` takes it too |
 | `evh stats pair … --cluster FIELD` | items that share a value of FIELD count as one: one sign per cluster (and `--margin` by clusters). With `--round`, the goal's `cluster:` is the default |
-| `evh stats holdout --dataset-id … --exclude-dataset …` | does the result survive on the items the pilot slice never contained |
+| `evh stats holdout … --exclude-dataset …` | does the result survive on the items the pilot slice never contained |
 | `evh stats rank-stability …` | how many items before the ordering stops moving — measured, not assumed from a power table: two disjoint halves of 10, 20, 50 and 100 items where the dataset has them, plus halves of 5 and of half the dataset, so 20 items give a line (5, 10), not one point; "saturated" is read from halves of 10 up, where ties mean something |
-| `evh stats bootstrap --dataset-id … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value |
-| `evh run rescore --dataset-id …` | recompute every score from stored outputs under the current scorer — or, with `--reference-id gold/…`, against a reference set that arrived later. **$0, no API calls** |
+| `evh stats bootstrap … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value |
+| `evh run rescore --dataset …` | recompute every score from stored outputs under the current scorer — or, with `--reference gold/…`, against a reference set that arrived later. **$0, no API calls** |
 | `evh run cost` | what each arm actually cost, from the provider's bill (`_meta.usage.cost` in its predictions) against the cost the run recorded; runs with no bill there are listed apart (§4); then what judging cost, per scorer, judging set and judge, from the verdicts' own cost |
-| `evh reference calibrate --dataset-id …` | does a model-authored reference rank arms the way the trusted one does |
+| `evh reference calibrate …` | does a model-authored reference rank arms the way the trusted one does |
 
 `stats-pair` and `stats-family` count the exact p over all 2^n sign patterns when a pair shares 30
 items or fewer, estimate it from 20,000 permutations above that, and from 10,000 items (or clusters)
@@ -1232,7 +1232,7 @@ Two that are easy to reach for and wrong:
 ## 8. Promote — a decision, not a copy
 
 ```bash
-evh run promote --run <run_id> --reason "beat prev baseline by 6% on my_v1 n=40, spread 0.004"
+evh run promote <run_id> --reason "beat prev baseline by 6% on my_v1 n=40, spread 0.004"
 ```
 
 Refused if the run came from a dirty tree, if its build is unknown, if its build records `dirty: null` with no `source` (a run
@@ -1377,7 +1377,7 @@ $0:
 
    ```bash
    python examples/_shared/adjudicate.py examples/<eval>/adjudication.json
-   evh run rescore --dataset-id <id> --reference-id gold/<id>_adj1 --label adjudicated
+   evh run rescore --dataset <id> --reference gold/<id>_adj1 --label adjudicated
    evh dataset leaderboard <id> --label adjudicated
    ```
 
@@ -1401,8 +1401,8 @@ harness needs it, and it never changes a committed run. To see the whole pass of
 for $0 first, run [tutorial 3, step 5](../../docs/tutorials/3-frontier-reference-and-judging.md#5-re-measure-with-an-llm-judge-optional).
 
 ```bash
-evh scorer judge --dataset-id my_v1 --scorer my-judge-v1 --dry-run   # free
-evh scorer judge --dataset-id my_v1 --scorer my-judge-v1
+evh scorer judge my-judge-v1 --dataset my_v1 --dry-run   # free
+evh scorer judge my-judge-v1 --dataset my_v1
 evh dataset leaderboard my_v1 --label judged/my-judge-v1
 ```
 
@@ -1537,8 +1537,8 @@ This repository's two, `judge-summ-pick-v1` and `judge-summ-pairwise-v1`, use
 `judge-summ-v1`'s judges (`gemma_l`, `qwen_s`), each validated in its mode on SummEval:
 
 ```bash
-evh scorer judge --dataset-id cnn_dailymail_200 --scorer judge-summ-pick-v1 --dry-run   # free
-evh scorer judge --dataset-id cnn_dailymail_200 --scorer judge-summ-pick-v1
+evh scorer judge judge-summ-pick-v1 --dataset cnn_dailymail_200 --dry-run   # free
+evh scorer judge judge-summ-pick-v1 --dataset cnn_dailymail_200
 evh sheet show cnn_dailymail_200 --runs … --metric judge-summ-pick-v1/judge_won
 ```
 
@@ -1552,7 +1552,7 @@ as a withheld reply is), and one that is missing is marked so (`why_missing`); t
 
 ```bash
 evh scorer verdicts <scorer> --limit 10              # the lowest scores first, each with its reason
-evh scorer verdicts <scorer> --item <id> --order item # one item, every arm and judge
+evh scorer verdicts <scorer> --item <id> --sort item # one item, every arm and judge
 ```
 
 A judge asked for its reason is a different judge (its message changes), so the gate compares `explain` with its
@@ -1577,9 +1577,9 @@ hands the ratings on as the dataset's own answers (`evh dataset create --query '
 `examples/judge-validation-zhang/` are worked ones.
 
 ```bash
-evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1 --dry-run     # the calls, the estimate and the cap; free
-evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1               # the runs, and the block they make
-evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1 --fill --reason "..." --by person:ana
+evh scorer validate my-judge-v1 --dataset my_rated_v1 --dry-run     # the calls, the estimate and the cap; free
+evh scorer validate my-judge-v1 --dataset my_rated_v1               # the runs, and the block they make
+evh scorer validate my-judge-v1 --dataset my_rated_v1 --fill --reason "..." --by person:ana
 ```
 
 It writes one system per judge, `data/systems/<scorer>__<judge>__validation.yaml` (its params the
@@ -1700,18 +1700,18 @@ commands are its only writers, and a project that never opens one sees none of i
 [tutorial 4](../../docs/tutorials/4-rounds-and-versions.md).
 
 ```bash
-evh round open --goal my_goal --dataset my_v1 --hypothesis "what this round sets out to learn" \
+evh round open my_goal --dataset my_v1 --hypothesis "what this round sets out to learn" \
     --keep arm_a_v1,arm_b_v1 --baseline arm_a_v1   # round 1: carry in arms already run, one as the baseline
 evh round evidence my_goal r1                   # the evidence, and the next decisions as commands
 evh round list my_goal                          # the goal's rounds, a line each
 evh round show my_goal r1                       # the stored round: hypothesis, changes, harness, scorer, scoring changes, each arm with its runs, how it entered and its retirement
-evh round carry --goal my_goal --round r2 --arm arm_a_v1  # carry an arm of the round before, or a system measured on the round's dataset, into the open round
-evh round retire --goal my_goal --round r1 --arm arm_b_v1 --reason "why it is dropped"   # a decision, like round-close: it names who made it (at a terminal your login; a script --by person:NAME)
-evh round retire --goal my_goal --round r1 --arm arm_b_v1 --label linux --reason "..."  # only the arm under that label
-evh round close --goal my_goal --round r1 --conclusion "what it showed" [--promote <run_id>]
-evh round open --goal my_goal --dataset my_v1 --from r1 --change "what changed and why" \
+evh round carry my_goal r2 --arm arm_a_v1  # carry an arm of the round before, or a system measured on the round's dataset, into the open round
+evh round retire my_goal r1 --arm arm_b_v1 --reason "why it is dropped"   # a decision, like round-close: it names who made it (at a terminal your login; a script --by person:NAME)
+evh round retire my_goal r1 --arm arm_b_v1 --label linux --reason "..."  # only the arm under that label
+evh round close my_goal r1 --conclusion "what it showed" [--promote <run_id>]
+evh round open my_goal --dataset my_v1 --from r1 --change "what changed and why" \
     --keep arm_a_v1 --retire arm_c_v1 --reason "why" --budget-usd 0.50  # --keep all: every arm of --from (needs --from)
-# a goal's first round: evh round open --goal my_goal --dataset my_v1 --adopt (refused once the goal has rounds)
+# a goal's first round: evh round open my_goal --dataset my_v1 --adopt (refused once the goal has rounds)
 ```
 
 - **A new arm joins a round** by running in it, `evh run create --goal G --round r2`; every run
@@ -1772,7 +1772,7 @@ evh round open --goal my_goal --dataset my_v1 --from r1 --change "what changed a
 evh catalog build                                             # build static pages into .build/catalog/
 evh catalog serve [--port N] [--brand NAME]            # the catalog and inspector on 127.0.0.1, a port of the project's own; takes evh catalog build's page options
 evh catalog serve --public catalog.example.com --publish outputs --client-header X-Real-IP  # public deployment
-evh dataset profile --dataset-id my_v1 [--with-text]   # what is inside a dataset, for its page (text: committed items only)
+evh dataset profile my_v1 [--with-text]   # what is inside a dataset, for its page (text: committed items only)
 evh dataset items my_v1 [--item ID]       # the same in the terminal
 evh mcp serve                                                 # the read commands as MCP tools, over stdio
 evh mcp serve --http --bind 0.0.0.0 --allowed-host evals.team.example --public  # a shared MCP server
@@ -1980,7 +1980,7 @@ file for any of the dataset's items, and warns when only some items have one. Th
 `reference_coverage` (`{items_with_reference, items}`) and the leaderboard prints a NOTE for
 it: its quality columns are means over the items that have a reference.
 
-**Dataset profiles.** `evh dataset profile --dataset-id D` writes `data/profiles/D.json`
+**Dataset profiles.** `evh dataset profile D` writes `data/profiles/D.json`
 (`schemas/profile.schema.json`); `--with-text` adds each item's text and is refused unless git has
 committed every item's file; `--json` prints what it wrote, in the views' envelope. An item links
 to its source by its own `source_url`, else by `data/sources/<dataset_id>.rows.json` (`{"source":
@@ -2025,21 +2025,20 @@ that never captures sees none of it. Design: [RFC-019](../../docs/rfc/RFC-019-da
 `examples/triage-fleet/`.
 
 ```bash
-evh capture create --importer jsonl --query '{"path": "decisions.jsonl"}' --capture prod_2026_10   # or tsv, github, langfuse, path.py:Class
+evh capture create prod_2026_10 --importer jsonl --query '{"path": "decisions.jsonl"}'   # or tsv, github, langfuse, path.py:Class
 evh capture show prod_2026_10                                    # what was read, when, the hashes
 evh capture scrub prod_2026_10 --command "python scrub.py {records}"   # your scrubber; changed records re-hashed
-evh dataset from-capture --capture prod_2026_10 --dataset-id prod_v1 --one-per fingerprint --tag source=prod
-evh dataset materialize --dataset-id prod_v1
-evh label from-capture --dataset-id prod_v1 --capture prod_2026_10 --map rules.yaml \
-    --set prod_outcomes                                                # a rule set: what happened afterwards
+evh dataset from-capture prod_v1 --capture prod_2026_10 --one-per fingerprint --tag source=prod
+evh dataset materialize prod_v1
+evh label from-capture prod_outcomes --dataset prod_v1 --capture prod_2026_10 --map rules.yaml \                                                # a rule set: what happened afterwards
 evh label coverage prod_v1 --capture prod_2026_10 --map rules.yaml   # how far the rules label it now
-evh dataset split --dataset-id prod_v1 --test 0.3 --seed 7 --key fingerprint     # prod_v1_validation, prod_v1_test
+evh dataset split prod_v1 --test 0.3 --seed 7 --key fingerprint     # prod_v1_validation, prod_v1_test
 ```
 
 - **A capture** is `data/captures/<id>/capture.json` (each record's id and hashes) and `records/` (the
   records). V17 checks them. A project may keep `records/` out of git and fetch them from where it
   publishes them; a capture without its records is then named "not fetched", not failed.
-  `evh capture restore --capture <id>` reads them again from the source the recorded query names
+  `evh capture restore <id>` reads them again from the source the recorded query names
   (`--query KEY=VALUE` replaces one key, e.g. the same files in a download folder), runs a recorded
   scrubber again, and writes the item files of every dataset made from the capture. Every record and
   item is checked against its recorded sha256 first: one that differs is named and nothing is written.
@@ -2118,11 +2117,11 @@ evh dataset split --dataset-id prod_v1 --test 0.3 --seed 7 --key fingerprint    
   read it beside a person's labels; promoted, it is a reference like any (ADR-0022).
 - **`text: hidden`** (`evh dataset from-capture --hide-text`) keeps a dataset's text, and every text derived
   from it, off every public surface, for data a project may measure but not publish.
-- **A held-out side, sealed.** `evh dataset split --dataset-id prod_v1 --split-by time --key opened --at 2026-11-07T00:00:00Z
+- **A held-out side, sealed.** `evh dataset split prod_v1 --split-by time --key opened --at 2026-11-07T00:00:00Z
   --seal` puts every item at or after the boundary on the test side and seals it: no run, label, label sheet,
   reference, rescore or judging is written onto it, refused before anything is called. Tune on the validation
   side; when one candidate is ready, give its system a hypothesis (`against`, `measure`, `direction`, `statement`,
-  ADR-0025), commit it, and `evh heldout unseal --dataset-id prod_v1_test --system cand_v1 --reason "..."`: the side opens to
+  ADR-0025), commit it, and `evh heldout unseal prod_v1_test --system cand_v1 --reason "..."`: the side opens to
   that system and the one its hypothesis is against, and the look is recorded (when, why, the hypothesis, the
   commit). Every other system is still refused; each unseal is one more look.
   `validate` (V22) fails when the validation side's items changed after the seal, or a run on the sealed side has
@@ -2130,14 +2129,14 @@ evh dataset split --dataset-id prod_v1 --test 0.3 --seed 7 --key fingerprint    
   before any run it allows, is the naming in advance, and the look records the commit as not determinable.
 - **A read of a held-out item is recorded, and the item counts in no score after it**
   ([RFC-031](../../docs/rfc/RFC-031-held-out-discipline-and-outcome-labels.md) H1). A seal refuses runs and labels;
-  a read is neither. `evh heldout add --dataset-id prod_v1_test --item ID --what "decision and reason"
+  a read is neither. `evh heldout add prod_v1_test --item ID --what "decision and reason"
   [--read-by agent:NAME] [--at T]` (or `--from reads.tsv`: `item_id`, `what`, and optionally `by`, `at`) records a
   read; the harness records its own when it shows a held-out item's text, an output or a label on it
   (`sheet-show`, `comparison-items`, `label-sheet`, `evh dataset items --item`, the inspector). Every score on the side
   (`stats-pair`, `stats-family`, the leaderboard, goals, the catalog and the inspector) leaves the read items out and
   says "<dataset>: N item(s) left out (exposed: read on the held-out side; RFC-031)"; `evh stats pair --include-exposed` shows the full number beside it, marked as not
   the one that counts. `evh heldout list --dataset prod_v1_test` counts the reads (`--ids`, a person only, lists
-  them). `evh heldout check --dataset-id prod_v1_test [--out leaks.tsv]` searches the public repos `config.yaml`
+  them). `evh heldout check --dataset prod_v1_test [--out leaks.tsv]` searches the public repos `config.yaml`
   names (`exposure: {public_repos: [...], ids: [fields], ids_hook: file.py:fn}`) for each item's ids in commits made
   after its time, exits 6 on one the register lacks, and says what it cannot catch (a paraphrase, a title, a list
   written without the ids' prefix).
@@ -2145,7 +2144,7 @@ evh dataset split --dataset-id prod_v1 --test 0.3 --seed 7 --key fingerprint    
   the fields its counts may be grouped by; `evh heldout counts prod_v1_test [--by kind] [--capture
   live]` counts per day by them (with `--capture`, also a capture's records on the held-out side of the boundary:
   the live watch), prints no id or text, and records no read. A person widens the list with `evh
-  dataset-seal-counts --dataset-id prod_v1_test --add F --reason "..."` (recorded); an agent cannot.
+  evh heldout allow-counts prod_v1_test --add F --reason "..."` (recorded); an agent cannot.
 
 ## 15b. Evaluating what production did
 
@@ -2154,16 +2153,16 @@ loop, on any project ([RFC-023](../../docs/rfc/RFC-023-labels-and-references.md)
 fleet in `examples/triage-fleet/`):
 
 ```bash
-evh arm from-capture --dataset-id prod_v1 --capture prod_2026_11 --as production_v1 \
+evh arm from-capture --dataset prod_v1 --capture prod_2026_11 --as production_v1 \
     --like deployed_v1                                                 # production's decisions, as a system
 evh run create --system deployed_v1 --dataset prod_v1              # the deployed system, run again
-evh label sheet --dataset-id prod_v1 --items disagree --runs production_v1,deployed_v1 --out sheet.csv
-evh label import --sheet sheet.csv --dataset-id prod_v1 --set owner_2026_11 --by <you>
-evh run rescore --dataset-id prod_v1 --labels owner_2026_11                # every arm, against your labels
+evh label sheet prod_v1 --items disagree --runs production_v1,deployed_v1 --out sheet.csv
+evh label import prod_v1 owner_2026_11 --sheet sheet.csv --by <you>
+evh run rescore --dataset prod_v1 --labels owner_2026_11                # every arm, against your labels
 evh sheet show prod_v1 --runs production_v1,deployed_v1 \
     --wrong-against owner_2026_11 --new-vs governed_v1                  # where production was wrong on something new
-evh dataset pick --dataset-id prod_v1 --item … --for governed_v1 --tag case=…  # worth keeping
-evh dataset extend --dataset governed_v1 --dataset-id governed_v2 --picks        # the next version, from the picks
+evh dataset pick prod_v1 --item … --for governed_v1 --tag case=…  # worth keeping
+evh dataset extend governed_v1 --as governed_v2 --picks        # the next version, from the picks
 evh system deploy-sheet deployed_v1 --capture prod_2026_11           # did production run what you promoted?
 ```
 
@@ -2183,11 +2182,11 @@ evh system deploy-sheet deployed_v1 --capture prod_2026_11           # did produ
 - **Failure modes: how an arm fails, not only how often** (`evh dataset list`). A mean says an arm is wrong on 12% of the
   items; the tags say how. Name the ways once, `data/failure-modes/<id>.yaml` (`failure_modes_id`, then `modes`:
   each an `id`, and a `description` a tagger reads first; write it after reading some outputs with open notes, so
-  the modes are the ones that happen). `evh sheet export … --csv tags.csv --fill tags --modes <id>` writes a
+  the modes are the ones that happen). `evh sheet export … --out tags.csv --fill tags --modes <id>` writes a
   sheet with each arm's output and a `failure_modes: <arm>` cell beside it (not blind: a tag is about whose output
   it is), its first row listing the modes, and a key beside it. Fill a cell with modes (`too-long|misses-ask` for
   several), `ok` for an output read and found fine, or leave it blank (not read, so an unfinished sheet never reads
-  as fine). `evh sheet import --sheet tags.csv --dataset-id D --by <who> --tags <name> --modes <id>` checks the key (an
+  as fine). `evh sheet import D --sheet tags.csv --by <who> --tags <name> --modes <id>` checks the key (an
   edited output, a mode not in the list, a name already used are refused) and writes the tag set,
   `data/tags/<dataset>/<name>/tags.json`, never edited after. `evh tag list D` and the goal page count per
   arm the outputs read, how many had a failure and each mode; the sheet (`evh sheet show`, its CSV) shows each
@@ -2206,15 +2205,15 @@ evh system deploy-sheet deployed_v1 --capture prod_2026_11           # did produ
   against the leader). The signals: **wrong** (the first run against a label set, `--wrong-against`),
   **disagree**, **split** (the candidates among themselves), **new** (a field value the dataset in `--new-vs` never
   had), **unlabelled**, **judge** (a judge on a validation, `evh scorer validate`, whose term of the validation figure on the item is under chance: it disagrees with the people). Each is a filter (`--disagree`, `--split`, `--unlabelled`, `--judge-disagrees`, beside `--where` and `--by`);
-  the sheet ends with the `evh dataset pick` and `evh label sheet` commands for its rows. `--csv FILE` writes it (UTF-8
+  the sheet ends with the `evh dataset pick` and `evh label sheet` commands for its rows. `--out FILE` writes it (UTF-8
   with the mark Excel needs). The inspector shows the same (the dataset page's "Open its sheet"), with downloads
   of the CSV for the rows shown or ticked (the local inspector only; the page writes nothing).
-- **A sheet filled elsewhere.** `--csv sheet.csv --fill label` adds the empty `label`, `also right` and `note`
+- **A sheet filled elsewhere.** `--out sheet.csv --fill label` adds the empty `label`, `also right` and `note`
   columns (`--choices a,b,c` puts the allowed answers in the label's header); `--fill pick` or `--fill scores`
   writes the arms' outputs as blind columns A, B, C… shuffled per row (`--seed`, default 0), a `pick` column or a
   `score: X` column per output (`--scale LO..HI`, default 1..5), the rubric as the first row (`#rubric`;
   `--rubric FILE`, else a plain one) and the key beside the sheet (`sheet.key.json`: which letter was which arm,
-  the rubric and its sha256). A person or any AI tool fills it; `evh sheet import --sheet sheet.csv --dataset-id D --by
+  the rubric and its sha256). A person or any AI tool fills it; `evh sheet import D --sheet sheet.csv --by
   WHO` reads it back: a `label` column as a label set (`--set S`; `--kind model` when a tool filled it), a `pick`
   (`A|B` for a tie) or `score:` columns as judged scores under each arm's run, read as `judged/<scorer>` (`--scorer S`), one per
   arm, with `judge_won_unvalidated` or `judge_score_unvalidated` per item: unvalidated until the same judge is
@@ -2263,7 +2262,7 @@ each item at the commit that ran it, and scores the replay only once it is shown
 - **The gate**: a replay, or a candidate made from it, is scored against a reference or label set (`run`, `rescore`,
   `run-promote`) only when the newest faithfulness record made with its adapter and support modules agrees on every
   item, on the same items and deployments. A disagreement whose cause is outside the system is named with
-  `evh faithfulness name --model ID --item I --cause "…"` (a person's decision, kept beside the record). Otherwise a
+  `evh faithfulness name ID --item I --cause "…"` (a person's decision, kept beside the record). Otherwise a
   person may pass `--unfaithful`: the run, its re-scores and baselines say "unfaithful replay" and who chose it, and
   the catalog marks the arm. An agent is refused both.
 - **Not covered by the gate**: the system's `params` (a system's own setting a candidate may vary) and any data the
@@ -2303,7 +2302,7 @@ defaults as much as the models. Settle them before the full run, on purpose, and
 ```bash
 evh model create gemma4-12b --set kind=llm --set aliases.0=gemma4:12b   # the model's own facts
 evh deployment create gemma4-12b mac --set where=mac --set tag=gemma4:12b # one per place it runs
-evh model onboard --model-id gemma4-12b --deployment mac   # once per deployment: build, reasoning, JSON, determinism
+evh model onboard gemma4-12b --deployment mac   # once per deployment: build, reasoning, JSON, determinism
 evh arm smoke --system my_system_v1 --dataset my_v1   # once per system, on its own task, before its full run
 evh model list                                       # what is onboarded, vetted (an arm smoke passed), where it runs
 ```
@@ -2312,7 +2311,7 @@ evh model list                                       # what is onboarded, vetted
    (`data/deployments/<model>/<deployment>.yaml`, `evh deployment create` / `deployment-set`), one per place the
    model runs (`mac`, `dgx`, `x3`, a hosted route with its `provider_routing`). One tag name can name different builds on different
    machines (an MLX build on a Mac, an older pull on another host): compare digests across every deployment
-   that will run the arm, and against the registry, before the first run. `evh model onboard --model-id <model>
+   that will run the arm, and against the registry, before the first run. `evh model onboard <model>
    --deployment dgx` probes one deployment and writes its onboarding. A system names the record and the
    deployment (`model_record: gem`, `deployment: dgx`); its run's fingerprint then takes the weights, server
    and hardware from that entry (`source: record`), and `metrics.json` records `deployment_id`.
@@ -2354,7 +2353,7 @@ evh model list                                       # what is onboarded, vetted
      (gpt-oss: `none` and `low` both reason; a hosted route answers "Reasoning is mandatory"): set the least they
      take and accept the flag in the record, `accepted: {reasoning: "<why>"}`. Onboarding and arm smokes then
      report it as accepted, with the why, and do not count it against the status. What one deployment always
-     raises goes on that deployment: `evh deployment accept <model> <deployment> --flag "where it ran" --why "<a
+     raises goes on that deployment: `evh deployment accept <model> <deployment> --flag "where it ran" --reason "<a
      sentence>"` keeps it under its `accepted` and the decision in its checks. A hosted gateway has no build to pin (`where it ran`)
      and its repeats vary (`determinism`); another deployment of the same model is still checked.
    - Several machines may be onboarded at once: each command adds its check to its own deployment's record,
@@ -2576,7 +2575,7 @@ In order, because each is cheaper than the next:
 4. Same `dataset_id` on both sides? (`run-compare` refuses, but check the ids)
 5. Scored against **silver**? A run's `metrics.json` records `reference_tier` — silver
    ranks arms, it does not establish correctness.
-6. Did a source change? `evh dataset materialize --dataset-id ... --force`
+6. Did a source change? `evh dataset materialize ... --force`
    re-verifies every hash.
 7. Do the runs share their conditions? `evh run compare` names the fingerprint part that moved
    (instrument, data, deployment, settings); `evh comparison show --runs a,b` names every condition that differs

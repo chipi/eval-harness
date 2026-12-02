@@ -439,10 +439,10 @@ try:
         (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, "fields/harbor_tasks.yaml", (HERE / "fields.yaml").read_text(encoding="utf-8"))
     r = evh(
-        "dataset", "create", "--dataset-id", "harbor_tasks_v1", "--source", f"{HERE / 'source.py'}:Source",
+        "dataset", "create", "harbor_tasks_v1", "--source", f"{HERE / 'source.py'}:Source",
         "--query", json.dumps({"path": str(TASKS)}), "--fieldset", "harbor_tasks",
     )  # fmt: skip
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "harbor_tasks_v1")
+    r = r if r.returncode else evh("dataset", "materialize", "harbor_tasks_v1")
     check(
         "setup: the three tasks as a dataset, through the source",
         r.returncode == 0,
@@ -451,9 +451,7 @@ try:
     system("harbor_oracle_v1", {"agent": "oracle", "jobs_dir": "artifacts/harbor_oracle_v1"})
     system("harbor_nop_v1", {"agent": "nop", "jobs_dir": "artifacts/harbor_nop_v1"})
 
-    r = evh(
-        "run", "create", "--system", "harbor_oracle_v1", "--dataset", "harbor_tasks_v1", "--run-id", "oracle1"
-    )
+    r = evh("run", "create", "oracle1", "--system", "harbor_oracle_v1", "--dataset", "harbor_tasks_v1")
     m = record("oracle1")
     rs = rows("oracle1")
     check(
@@ -498,12 +496,11 @@ try:
     r = evh(
         "run",
         "create",
+        "nop1",
         "--system",
         "harbor_nop_v1",
         "--dataset",
         "harbor_tasks_v1",
-        "--run-id",
-        "nop1",
         FAKE_HARBOR_MODE="fail",
     )
     check(
@@ -519,12 +516,11 @@ try:
     r = evh(
         "run",
         "create",
+        "exc1",
         "--system",
         "harbor_exc_v1",
         "--dataset",
         "harbor_tasks_v1",
-        "--run-id",
-        "exc1",
         FAKE_HARBOR_MODE="exception",
         FAKE_HARBOR_ONLY="write-greeting",
     )
@@ -552,7 +548,7 @@ try:
     reset()
     system("harbor_timeout_v1", {"agent": "oracle", "jobs_dir": "artifacts/harbor_timeout_v1"})
     r = evh(
-        "run", "create", "--system", "harbor_timeout_v1", "--dataset", "harbor_tasks_v1", "--run-id", "timeout1",
+        "run", "create", "timeout1", "--system", "harbor_timeout_v1", "--dataset", "harbor_tasks_v1",
         FAKE_HARBOR_MODE="timeout", FAKE_HARBOR_ONLY="write-greeting",
     )  # fmt: skip
     bad = next((x for x in rows("timeout1") if x["item_id"] == "write-greeting"), {})
@@ -578,12 +574,11 @@ try:
         r = evh(
             "run",
             "create",
+            f"{mode}1",
             "--system",
             sid,
             "--dataset",
             "harbor_tasks_v1",
-            "--run-id",
-            f"{mode}1",
             FAKE_HARBOR_MODE=mode,
             FAKE_HARBOR_ONLY="write-greeting",
         )
@@ -599,12 +594,11 @@ try:
     r = evh(
         "run",
         "create",
+        "crash2",
         "--system",
         "harbor_crash_v1",
         "--dataset",
         "harbor_tasks_v1",
-        "--run-id",
-        "crash2",
         "--resume",
         "crash1",
         FAKE_HARBOR_MODE="crash",
@@ -619,12 +613,11 @@ try:
     r = evh(
         "run",
         "create",
+        "crash3",
         "--system",
         "harbor_crash_v1",
         "--dataset",
         "harbor_tasks_v1",
-        "--run-id",
-        "crash3",
         "--resume",
         "crash2",
         "--recall-failed",
@@ -648,12 +641,11 @@ try:
         r = evh(
             "run",
             "create",
+            f"{mode}1",
             "--system",
             sid,
             "--dataset",
             "harbor_tasks_v1",
-            "--run-id",
-            f"{mode}1",
             FAKE_HARBOR_MODE=mode,
             FAKE_HARBOR_ONLY="write-greeting",
         )
@@ -705,26 +697,21 @@ try:
     r = evh(
         "capture",
         "create",
+        "harbor_fx",
         "--importer",
         f"{HERE / 'importer.py'}:Importer",
         "--query",
         json.dumps({"jobs_dir": str(FIXTURES)}),
-        "--capture",
-        "harbor_fx",
     )
-    r = (
-        r
-        if r.returncode
-        else evh("dataset", "from-capture", "--capture", "harbor_fx", "--dataset-id", "harbor_hist_v1")
-    )
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "harbor_hist_v1")
+    r = r if r.returncode else evh("dataset", "from-capture", "harbor_hist_v1", "--capture", "harbor_fx")
+    r = r if r.returncode else evh("dataset", "materialize", "harbor_hist_v1")
     r = (
         r
         if r.returncode
         else evh(
             "arm",
             "from-capture",
-            "--dataset-id",
+            "--dataset",
             "harbor_hist_v1",
             "--capture",
             "harbor_fx",
@@ -842,11 +829,11 @@ try:
         return _cli.run(vproj, venv, *a, timeout=600)
 
     steps = [
-        ("data", "set", "--new", "--path", "validate.json", "--set", 'systems=["examples/harbor/systems/harbor_*_v1.yaml"]'),
-        ("data", "set", "--new", "--path", "fields/harbor_tasks.yaml", "--file", "examples/harbor/fields.yaml"),
-        ("dataset", "create", "--dataset-id", "harbor_tasks_v1", "--source", "examples/harbor/source.py:Source",
+        ("data", "set", "validate.json", "--new", "--set", 'systems=["examples/harbor/systems/harbor_*_v1.yaml"]'),
+        ("data", "set", "fields/harbor_tasks.yaml", "--new", "--file", "examples/harbor/fields.yaml"),
+        ("dataset", "create", "harbor_tasks_v1", "--source", "examples/harbor/source.py:Source",
          "--query", '{"path": "examples/harbor/tasks"}', "--fieldset", "harbor_tasks"),
-        ("dataset", "materialize", "--dataset-id", "harbor_tasks_v1"),
+        ("dataset", "materialize", "harbor_tasks_v1"),
     ]  # fmt: skip
     done = [vevh(*s) for s in steps]
     check(

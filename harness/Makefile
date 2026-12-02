@@ -43,8 +43,8 @@ help:
 	@echo "  3. make dataset-create  DATASET_ID=my_v1"
 	@echo "  4. make dataset-materialize DATASET_ID=my_v1"
 	@echo "  5. write adapter.py           call_system() -> YOUR system (copy scripts/adapter.py)"
-	@echo "  6. evh label from-run --run <run_id of your best arm> --set best_v1"
-	@echo "     evh reference promote --dataset-id my_v1 --labels best_v1 --tier silver --reason \"…\" --by <you>"
+	@echo "  6. evh label from-run best_v1" --run <run_id of your best arm>
+	@echo "     evh reference promote my_v1 --labels best_v1 --tier silver --reason \"…\" --by <you>"
 	@echo ""
 	@echo "MEASURE  (dry-run first — it costs nothing and tells you what the sweep will)"
 	@echo "  make run-dry-run SYSTEM=arm_a_v1 DATASET_ID=smoke_v1"
@@ -202,15 +202,15 @@ demo:
 
 # ── data lifecycle ──────────────────────────────────────────────────────────
 dataset-create:
-	$(PYTHON) scripts/cli.py dataset create --dataset-id $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset create $(DATASET_ID) $(ARGS)
 
 dataset-materialize:
-	$(PYTHON) scripts/cli.py dataset materialize --dataset-id $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset materialize $(DATASET_ID) $(ARGS)
 
 # What is inside a dataset, without its text (data/profiles/<id>.json): written where it is
 # materialized, committed, read by the dataset page and dataset-items.
 dataset-profile:
-	$(PYTHON) scripts/cli.py dataset profile --dataset-id $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset profile $(DATASET_ID) $(ARGS)
 
 dataset-items:
 	$(PYTHON) scripts/cli.py dataset items $(DATASET_ID) $(ARGS)
@@ -329,13 +329,13 @@ run-list:
 # same prompt and settings" is exactly what X produced. Read the result against the
 # CEILING it prints -- two runs against the same gold do not agree perfectly either.
 reference-calibrate:
-	$(PYTHON) scripts/cli.py reference calibrate --dataset-id $(DATASET_ID) \
-	  $(if $(REF_MATCH),--ref-match $(REF_MATCH),) $(if $(ARM_MATCH),--arm-match $(ARM_MATCH),) \
-	  $(if $(METRIC),--metric $(METRIC),) $(if $(GROUP_BY),--group-by $(GROUP_BY),)
+	$(PYTHON) scripts/cli.py reference calibrate $(DATASET_ID) \
+    $(if $(REF_MATCH),--ref-match $(REF_MATCH),) $(if $(ARM_MATCH),--arm-match $(ARM_MATCH),) \
+    $(if $(METRIC),--metric $(METRIC),) $(if $(GROUP_BY),--group-by $(GROUP_BY),)
 
 # Without OUT the re-scores land where the tool designates (data/runs-rescored/<scorer>/<source>/, RFC-022).
 run-rescore:
-	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --why "$(WHY)",--dataset-id $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference-id $(REFERENCE),)
+	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --reason "$(WHY)",--dataset $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference-id $(REFERENCE),)
 
 # What each arm actually cost, from `_meta.usage.cost` rather than the price table in
 # its yaml. Added because RUNBOOK §7b documented this verb before it existed.
@@ -363,9 +363,9 @@ dataset-leaderboard:
 # re-measured on a set that still holds the items that chose them, so "it replicated" can
 # only be read on the rest.
 stats-holdout:
-	$(PYTHON) scripts/cli.py stats holdout --dataset-id $(DATASET_ID) \
-	  $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) $(if $(METRIC),--metric $(METRIC),) \
-	  $(if $(MATCH),--match $(MATCH),)
+	$(PYTHON) scripts/cli.py stats holdout $(DATASET_ID) \
+    $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) $(if $(METRIC),--metric $(METRIC),) \
+    $(if $(MATCH),--match $(MATCH),)
 
 # How many items does a ranking actually need? Two DISJOINT halves of n items, ranked
 # independently, correlated against each other — neither treated as truth. Free: it reads
@@ -391,9 +391,9 @@ stats-pair:
 # test (11 vs 8 separations on the same data) -- read the interval, not the p-value.
 stats-bootstrap:
 	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<config_id> AGAINST=<substring> are required'; exit 1; }
-	$(PYTHON) scripts/cli.py stats bootstrap --dataset-id $(DATASET_ID) --a $(A) --against $(AGAINST) \
-	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
-	  $(if $(ITEMS),--items $(ITEMS),) $(if $(DRAWS),--draws $(DRAWS),)
+	$(PYTHON) scripts/cli.py stats bootstrap $(DATASET_ID) --a $(A) --against $(AGAINST) \
+    $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
+    $(if $(ITEMS),--items $(ITEMS),) $(if $(DRAWS),--draws $(DRAWS),)
 
 # ONE arm against a DECLARED family of opponents, with the real Holm step-down rather than
 # Bonferroni -- this has every p-value at once, so it can afford the looser later steps and
@@ -426,7 +426,7 @@ run-promote: export EVAL_PROMOTE_REASON = $(REASON)
 run-promote:
 	@test -n "$(RUN)" || { echo "RUN=<run_id> is required (see: make run-list)"; exit 1; }
 	@test -n "$$EVAL_PROMOTE_REASON" || { echo 'REASON="why this run earned it" is required'; exit 1; }
-	$(PYTHON) scripts/cli.py run promote --run $(RUN) --reason "$$EVAL_PROMOTE_REASON" $(ARGS)
+	$(PYTHON) scripts/cli.py run promote $(RUN) --reason "$$EVAL_PROMOTE_REASON" $(ARGS)
 
 # ── gates ───────────────────────────────────────────────────────────────────
 # The data is in the format this release reads (RFC-032): the deploy's gate (render.sh), met here first.
@@ -478,16 +478,16 @@ search:
 # make round-open GOAL=g DATASET_ID=d ARGS='--from r1 --hypothesis "..." --keep a,b --retire c --reason "..."'
 round-open:
 	@test -n "$(GOAL)" -a -n "$(DATASET_ID)" || { echo "GOAL=<goal_id> DATASET_ID=<dataset> are required"; exit 1; }
-	$(PYTHON) scripts/cli.py round open --goal $(GOAL) --dataset $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py round open $(GOAL) --dataset $(DATASET_ID) $(ARGS)
 
 round-carry:
-	$(PYTHON) scripts/cli.py round carry --goal $(GOAL) --round $(ROUND) $(ARGS)
+	$(PYTHON) scripts/cli.py round carry $(GOAL) $(ROUND) $(ARGS)
 
 round-retire:
-	$(PYTHON) scripts/cli.py round retire --goal $(GOAL) --round $(ROUND) $(ARGS)
+	$(PYTHON) scripts/cli.py round retire $(GOAL) $(ROUND) $(ARGS)
 
 round-close:
-	$(PYTHON) scripts/cli.py round close --goal $(GOAL) --round $(ROUND) $(ARGS)
+	$(PYTHON) scripts/cli.py round close $(GOAL) $(ROUND) $(ARGS)
 
 
 # MATERIALIZE THE DEMO DATASET FIRST, or eleven assertions silently skip.
@@ -501,12 +501,12 @@ round-close:
 #
 # `-` so a machine that cannot materialize still runs the rest of the suite.
 smoke-fixture:
-	@test -d data/materialized/smoke_v1 || $(PYTHON) scripts/cli.py dataset materialize --dataset-id smoke_v1 >/dev/null 2>&1 || true
+	@test -d data/materialized/smoke_v1 || $(PYTHON) scripts/cli.py dataset materialize smoke_v1 >/dev/null 2>&1 || true
 # ...and the summarisation slice when its sources are present, because the two
 # corpus tests need it materialized as well as fetched. The setup note said
 # `fetch.py` was enough; it is not. Found by external review.
 	@test ! -d data/sources/cnn_dailymail_200 || test -d data/materialized/cnn_dailymail_200 || \
-	  $(PYTHON) scripts/cli.py dataset materialize --dataset-id cnn_dailymail_200 >/dev/null 2>&1 || true
+	  $(PYTHON) scripts/cli.py dataset materialize cnn_dailymail_200 >/dev/null 2>&1 || true
 
 test: smoke-fixture
 	$(PYTHON) tests/self_test.py
@@ -546,7 +546,7 @@ ci: check catalog-render-check site-check
 # anything; ARGS=--no-calls re-reads stored verdicts for $0.
 scorer-judge:
 	@test -n "$(SCORER)" || { echo 'SCORER=<id in data/scorers/> is required'; exit 1; }
-	$(PYTHON) scripts/cli.py scorer judge --dataset-id $(DATASET_ID) --scorer $(SCORER) $(ARGS)
+	$(PYTHON) scripts/cli.py scorer judge $(SCORER) --dataset $(DATASET_ID) $(ARGS)
 
 # ── housekeeping ────────────────────────────────────────────────────────────
 clean:

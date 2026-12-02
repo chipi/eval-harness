@@ -1,6 +1,6 @@
 """Add a field a held-out side's counts may be grouped by (RFC-031 H2): a person's decision, recorded.
 
-    evh heldout allow-counts --dataset-id triage_v1_test --add gate --reason "the safety watch needs which gate fired"
+    evh heldout allow-counts triage_v1_test --add gate --reason "the safety watch needs which gate fired"
 
 The fields were fixed when the side was sealed (`evh dataset split --seal --count-by`), so whoever reads the counts does
 not choose what they show. Adding one is a person's command with a reason, kept on the record beside who and when;

@@ -61,13 +61,13 @@ try:
     src.mkdir()
     for n in "abc":
         (src / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "l_v1", "--source-dir", "src", "--licence", "cc-by-4.0")
+    r = evh("dataset", "create", "l_v1", "--source-dir", "src", "--licence", "cc-by-4.0")
     check(
         "dataset-create --licence records it in SPDX's spelling",
         r.returncode == 0 and ds("l_v1").get("licence") == "CC-BY-4.0",
         r.stderr[-300:],
     )
-    r = evh("dataset", "create", "--dataset-id", "l_v2", "--source-dir", "src", "--licence", "CC-BY-SA-5.0")
+    r = evh("dataset", "create", "l_v2", "--source-dir", "src", "--licence", "CC-BY-SA-5.0")
     check(
         "a licence not on the list is refused, naming the near ones, and nothing is written",
         r.returncode != 0
@@ -76,7 +76,7 @@ try:
         and not _runstore.exists(proj, "datasets/l_v2.json"),
         r.stderr[-300:],
     )
-    r = evh("dataset", "create", "--dataset-id", "l_v3", "--source-dir", "src")
+    r = evh("dataset", "create", "l_v3", "--source-dir", "src")
     check(
         "without --licence the dataset has none (it is optional)",
         r.returncode == 0 and "licence" not in ds("l_v3"),
@@ -86,7 +86,6 @@ try:
     r = evh(
         "dataset",
         "set",
-        "--dataset-id",
         "l_v1",
         "--licence",
         "LicenseRef-our-terms",
@@ -103,7 +102,7 @@ try:
         and after["version"] == before["version"] == "1.0",
         r.stdout[-300:] + r.stderr[-300:],
     )
-    r = evh("dataset", "set", "--dataset-id", "l_v1", "--licence", "none")
+    r = evh("dataset", "set", "l_v1", "--licence", "none")
     check("--licence none takes it off", r.returncode == 0 and "licence" not in ds("l_v1"), r.stdout[-200:])
     doc = ds("l_v3")
     doc["licence"] = "free-ish"

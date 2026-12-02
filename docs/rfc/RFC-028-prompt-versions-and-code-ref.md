@@ -135,7 +135,7 @@ code: {path: ../podcast_scraper}                # the system's checkout, read at
 | `evh prompt show --name NAME [--text]` | one prompt's versions, each with its parent, note, who made it and its runs; `--text` each version's text (the Workbench's Prompts screen) | read |
 | `evh prompt diff A B` | a unified diff, and the runs of each | read |
 | `evh prompt create --name NAME (--from-file F \| --text T) [--parent ID] --note "…" [--by]` | records a version; a hash already recorded is named, not duplicated | job, `--from-file` an upload |
-| `evh prompt export --id ID --to PATH` | writes a version's bytes; refuses a path inside an installed package and a tracked file with uncommitted changes | job, `--to` an artifact (a download) |
+| `evh prompt export --id ID --out PATH` | writes a version's bytes; refuses a path inside an installed package and a tracked file with uncommitted changes | job, `--to` an artifact (a download) |
 
 ### The catalog
 

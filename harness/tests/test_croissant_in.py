@@ -115,7 +115,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "c_v1",
         "--source",
         "croissant",
@@ -146,7 +145,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "c_v2",
         "--source",
         "croissant",
@@ -158,7 +156,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "c_v3",
         "--source",
         "croissant",
@@ -190,7 +187,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "c_v4",
         "--source",
         "croissant",
@@ -219,7 +215,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "c_v6",
         "--source",
         "croissant",
@@ -235,7 +230,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "c_v5",
         "--source",
         "croissant",

@@ -1,8 +1,8 @@
 """Record reads of a held-out side's items in its exposure register (RFC-031 H1).
 
-    evh heldout add --dataset-id triage_v1_test --item 2026-11-08T18-45-12Z --what "decision and reason" \\
+    evh heldout add triage_v1_test --item 2026-11-08T18-45-12Z --what "decision and reason" \\
         --read-by agent:homelab --at 2026-11-11T09:00:00Z
-    evh heldout add --dataset-id triage_v1_test --from exposed.tsv
+    evh heldout add triage_v1_test --from exposed.tsv
 
 A read is anything that showed a person or an agent an item's content, or the system's output or a label on it: an
 inspection, a sheet, a page, a file opened, a fixture written. Each read item is left out of every later score on that

@@ -59,7 +59,7 @@ def ids(ds):
 
 
 def create(ds, *more, src="avoid"):
-    return evh("dataset", "create", "--dataset-id", ds, "--source-dir", src, *more)
+    return evh("dataset", "create", ds, "--source-dir", src, *more)
 
 
 def refused(label, ds, expect, *more, src="avoid"):
@@ -293,7 +293,6 @@ check("update-fields: a dataset frozen without values", r.returncode == 0, out(r
 r = evh(
     "dataset",
     "create",
-    "--dataset-id",
     "up_v1",
     "--update-fields",
     "--fieldset",
@@ -304,16 +303,14 @@ r = evh(
 via_file = record("up_v1") if r.returncode == 0 else b""
 check("update-fields: the --fields file's record taken", r.returncode == 0 and bool(via_file), out(r)[-300:])
 create("up_v1", *bare, "--force")
-r = evh(
-    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
-)
+r = evh("dataset", "create", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item")
 check(
     "update-fields --fields-from-item: byte-equal to the record the equivalent --fields file writes",
     r.returncode == 0 and bool(via_file) and record("up_v1") == via_file,
     out(r)[-300:],
 )
 refused_up = evh(
-    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item",
+    "dataset", "create", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item",
     "--fields", "upfix.jsonl",
 )  # fmt: skip
 check(
@@ -321,7 +318,7 @@ check(
     refused_up.returncode != 0 and "--fields-from-item" in out(refused_up) and "--fields" in out(refused_up),
     out(refused_up)[-300:],
 )
-r = evh("dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up")
+r = evh("dataset", "create", "up_v1", "--update-fields", "--fieldset", "up")
 check(
     "update-fields: neither --fields nor --fields-from-item is refused, naming both",
     r.returncode != 0 and "--fields-from-item" in out(r) and "--fields" in out(r),
@@ -330,7 +327,6 @@ check(
 r = evh(
     "dataset",
     "create",
-    "--dataset-id",
     "nope_v1",
     "--update-fields",
     "--fieldset",
@@ -345,7 +341,6 @@ check(
 r = evh(
     "dataset",
     "create",
-    "--dataset-id",
     "up_v1",
     "--update-fields",
     "--fields-from-item",
@@ -360,7 +355,6 @@ put("upkeep.jsonl", '{"item_id": "a-s2", "speed": 9.5}\n')
 evh(
     "dataset",
     "create",
-    "--dataset-id",
     "up_v1",
     "--update-fields",
     "--fieldset",
@@ -368,9 +362,7 @@ evh(
     "--fields",
     "upkeep.jsonl",
 )
-r = evh(
-    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
-)
+r = evh("dataset", "create", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item")
 kept = {i["item_id"]: i.get("fields") for i in json.loads(record("up_v1"))["items"]}
 check(
     "update-fields --fields-from-item: a field the item does not hold keeps its value",
@@ -380,20 +372,16 @@ check(
 
 # the frozen bytes, not the folder: a source file changed since is refused; the materialized copy still answers
 put("avoid/a-s2.json", json.dumps({**ITEMS["a-s2"], "scene": "changed"}))
-r = evh(
-    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
-)
+r = evh("dataset", "create", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item")
 check(
     "update-fields --fields-from-item: an item changed since it was frozen is refused, naming it",
     r.returncode != 0 and "a-s2" in out(r) and "dataset materialize" in out(r),
     out(r)[-300:],
 )
 put("avoid/a-s2.json", json.dumps(ITEMS["a-s2"]))
-r = evh("dataset", "materialize", "--dataset-id", "up_v1")
+r = evh("dataset", "materialize", "up_v1")
 put("avoid/a-s2.json", json.dumps({**ITEMS["a-s2"], "scene": "changed"}))
-r2 = evh(
-    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
-)
+r2 = evh("dataset", "create", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item")
 check(
     "update-fields --fields-from-item: reads the materialized copy, hash-checked, whatever the folder holds now",
     r.returncode == 0

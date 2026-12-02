@@ -530,7 +530,7 @@ def _refuse_unmaterialized(dataset_id: str) -> Path:
             f"{dataset_id} is not materialized.\n"
             f"  "
             + how(
-                f"evh dataset materialize --dataset-id {dataset_id}",
+                f"evh dataset materialize {dataset_id}",
                 f"make dataset-materialize DATASET_ID={dataset_id}",
             ),
             "not-materialized",
@@ -983,17 +983,15 @@ def _no_reference_note(dataset_id: str, adapter_id: str) -> list[str]:
     ways = []
     if _model_runs.scored(dataset_id, label_is=None):
         ways.append(
-            "a run of the arm you trust most as a model's labels: evh label from-run --run <run_id> --set <name>"
+            "a run of the arm you trust most as a model's labels: evh label from-run <name> --run <run_id>"
         )
-    ways.append(
-        f"a person's labels: evh label sheet --dataset-id {dataset_id} --out sheet.csv, then evh label import"
-    )
+    ways.append(f"a person's labels: evh label sheet {dataset_id} --out sheet.csv, then evh label import")
     return [
         says,
         f"{lead}, make a reference set (labels you promote, RFC-023) from:",
         *(f"    {w}" for w in ways),
         (
-            f"  then: evh reference promote --dataset-id {dataset_id} --labels <name> --tier gold|silver "
+            f"  then: evh reference promote {dataset_id} --labels <name> --tier gold|silver "
             '--reason "…" --by <you>'
         ),
     ]
@@ -1296,7 +1294,7 @@ def _faithfulness_gate(
         die(
             f"{_faith.said(state)}.\n  A replay is scored against a reference only once it reproduces production "
             f"(RFC-030): evh faithfulness measure --system {args.system} --production <production's arm>, then name each "
-            f"disagreement whose cause is outside the system (evh faithfulness name --model {plan.model_id} --item "
+            f"disagreement whose cause is outside the system (evh faithfulness name {plan.model_id} --item "
             "ITEM --cause ...), or score it anyway as a person with --unfaithful.",
             "not-allowed",
         )
@@ -1508,7 +1506,7 @@ def _refuse_repeat_beside_run(system_id: str, dataset_id: str, repeat: int) -> N
         "  Run as that run was run (the same data, deployment, settings and adapter), each repeat joins its arm: the arm is "
         "then read as one measurement over all its runs. A repeat that differs in any of them is read under `repeats`, as "
         "another measurement.\n"
-        f"  To measure it as a set from the start, delete that run first: evh data delete --path runs/{last}",
+        f"  To measure it as a set from the start, delete that run first: evh data delete runs/{last}",
         "would-overwrite",
     )
 
@@ -1620,7 +1618,7 @@ def _run(args: argparse.Namespace) -> int:
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
     if args.run_id:
-        plain_id_ok(args.run_id, "--run-id")
+        plain_id_ok(args.run_id, "RUN")
 
     cfg, args.config = arm_of(args.system, args.dataset, args.goal, args.round)
     # A system may name a model record (RFC-020, optional): its settings come from the record, under the
@@ -1977,7 +1975,7 @@ def _run(args: argparse.Namespace) -> int:
 
     # A run is never written into another run's directory. The id is the system and the start to the second, so two
     # runs of one system started in the same second shared a directory, and the second wrote over the first, a
-    # committed run included (2026-11-04). An id already taken: the next second's stamp; a --run-id taken: refused.
+    # committed run included (2026-11-04). An id already taken: the next second's stamp; a RUN named and taken: refused.
     def taken(base: str) -> bool:
         return _store.exists(runs / base) or any(
             _store.exists(runs / f"{base}_r{i + 1}") for i in range(args.repeat)
@@ -1986,7 +1984,7 @@ def _run(args: argparse.Namespace) -> int:
     if args.run_id:
         if taken(base_id):
             die(
-                f"--run-id {base_id}: {runs / base_id} exists: a run is never written into another; name a new id",
+                f"RUN {base_id}: {runs / base_id} exists: a run is never written into another; name a new id",
                 "would-overwrite",
             )
     else:

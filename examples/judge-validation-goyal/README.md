@@ -14,12 +14,12 @@ authors. Its items are CNN articles, so CNN/DailyMail's terms apply to them too.
 From the project's directory, with the harness installed (the source is this one file; `--source` takes its path):
 
 ```bash
-evh dataset create --dataset-id goyal2022_cnn_v1 \
+evh dataset create goyal2022_cnn_v1 \
     --source examples/judge-validation-goyal/source.py:Source --query '{"answer": "ratings"}'
-evh dataset materialize --dataset-id goyal2022_cnn_v1
-evh reference promote --dataset-id goyal2022_cnn_v1 --labels answers --tier gold \
+evh dataset materialize goyal2022_cnn_v1
+evh reference promote goyal2022_cnn_v1 --labels answers --tier gold \
     --reason "three annotators ranked each article's summaries" --by person:NAME
-evh scorer validate --scorer my-judge-v1 --dataset goyal2022_cnn_v1 --dry-run
+evh scorer validate my-judge-v1 --dataset goyal2022_cnn_v1 --dry-run
 ```
 
 The download (327 KB) is pinned by its sha256 and kept in the project's item cache; the source reads the same bytes

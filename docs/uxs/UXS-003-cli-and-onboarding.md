@@ -46,14 +46,14 @@ on every change, comparing each quoted output. Its order is the order a newcomer
 | step | what the user does | commands |
 | --- | --- | --- |
 | 0 | set up a project with the tutorial kit | `pip install …`, `evh init --store files --tutorial` |
-| 1 | freeze a dataset | `evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets` |
-| 2 | materialize | `evh dataset materialize --dataset-id tickets_v1` |
+| 1 | freeze a dataset | `evh dataset create tickets_v1 --source-dir tutorial/tickets` |
+| 2 | materialize | `evh dataset materialize tickets_v1` |
 | 3 | describe the arms, say what the evaluation is for, commit | `cp tutorial/systems/tickets_*.yaml data/systems/`, `cp tutorial/goals/tickets_summary.yaml data/goals/` |
 | 4 | run the best arm first (a dry run prices it); the run names its goal | `evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary [--dry-run]` |
-| 5 | optional: make its outputs the reference (its outputs become a model's labels, which you promote) | `evh label from-run --run <run_id> --set author_v1`, then `evh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason "…" --by <you>` |
+| 5 | optional: make its outputs the reference (its outputs become a model's labels, which you promote) | `evh label from-run author_v1 --run <run_id>`, then `evh reference promote tickets_v1 --labels author_v1 --tier silver --reason "…" --by <you>` |
 | 6 | run the other arms, three times each (a system that already has a plain run on the dataset refuses `--repeat`; it repeats the run it has) | `evh run create --system … --dataset … --goal … --repeat 3`; for the system that has a run: `evh run create --system … --dataset … --purpose repeat --of <run_id>` (`--of` is required; a repeat made as that run was made joins its arm) |
 | 7 | compare | `evh dataset leaderboard`, `evh stats pair`, `evh stats family` |
-| 8 | choose: promote a baseline, then validate | `evh run promote --run … --reason "…"`, `evh baseline list`, `evh check` |
+| 8 | choose: promote a baseline, then validate | `evh run promote … --reason "…"`, `evh baseline list`, `evh check` |
 
 The [tutorials](../tutorials/1-local-model.md) take it on from there: a local model and its own
 adapter (1), a hosted model with the user's own key (2), gold, `reference-calibrate` and an LLM judge
@@ -81,7 +81,7 @@ models).
   `EVH_FOR=person:NAME`); the default is `EVH_ACTOR`, else the terminal's user, and `unknown` with
   no terminal. A decision (promote, roll back, close a round, unseal) refuses `unknown`.
 - **Hints:** a command that creates something ends with `Next: <command>`, e.g. after
-  `dataset-create`: `Next: evh dataset materialize --dataset-id tickets_v1`. Through `evh` the
+  `dataset-create`: `Next: evh dataset materialize tickets_v1`. Through `evh` the
   hint names an evh command; in a checkout, a make target.
 - **Notes:** caveats the user must read before the numbers are printed as `NOTE: …` lines (a
   filtered comparison, a spend against a budget, a rounding warning).
@@ -117,24 +117,24 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | an arm page: metrics, cost and speed, runs, system, conditions, rounds | `evh arm show LABEL DATASET <arm id or system id>` | |
 | the models page: every model record, its deployments, settings, onboarding, arms | `evh model list [--kind K] [--where self-hosted\|hosted] [--status vetted\|onboarded\|check\|none]` | |
 | a model page: its deployments and their onboarding, settings history, arms | `evh model show <id>` | |
-| (no page action) onboarding a model's deployment, smoking an arm before its run | `evh model onboard --model-id <id> --deployment <d>`, `evh arm smoke --system <id> --dataset <id>` | |
+| (no page action) onboarding a model's deployment, smoking an arm before its run | `evh model onboard <id> --deployment <d>`, `evh arm smoke --system <id> --dataset <id>` | |
 | (no page action) resuming an arm that calls each item once (its adapter's `CALL_ONCE`): what may already have had its effect is listed and not called; calling those again, once each | `evh run create --system <id> --dataset <id> --resume <run>`, then `… --resume <run> --recall-failed` | |
 | reference set pages | `evh reference show <tier> <name>` | |
 | the Captures page | `evh capture show ID [--json]` | |
 | (no page) the project's data: the overview, a folder, find | `evh data list [PATH] [--find TEXT]` | |
 | (no page) a file; a setting's fields | `evh data show PATH [--fields]` | |
-| (no page) saving or creating a setting | `evh data set --path PATH --set KEY=VALUE … [--unset KEY …] [--new] [--check]`, or a whole file: `evh data set --path PATH --file FILE` | |
-| (no page) deleting a setting, or a whole run | `evh data delete --path PATH [--dry-run]` | |
+| (no page) saving or creating a setting | `evh data set PATH --set KEY=VALUE … [--unset KEY …] [--new] [--check]`, or a whole file: `evh data set PATH --file FILE` | |
+| (no page) deleting a setting, or a whole run | `evh data delete PATH [--dry-run]` | |
 | the Labels page; a dataset page's labels | `evh label list D` | |
 | a dataset's failure modes (they are kept per dataset): the tag sets and how often each mode was tagged per arm | `evh tag list D` | |
-| (no page action) labelling: a sheet to fill, then its import | `evh label sheet --dataset-id D --out sheet.csv [--items …] [--item ID …]`, `evh label import --sheet sheet.csv --dataset-id D --set S --by NAME` | |
-| (no page action) a run's outputs, or outcome rules, as labels | `evh label from-run --run R --set S`, `evh label from-capture --dataset-id D --capture C --map rules.yaml --set S` | |
-| a reference's "promoted from" | `evh reference promote --dataset-id D --labels S [--items …] --tier gold\|silver --reason "…"` | |
+| (no page action) labelling: a sheet to fill, then its import | `evh label sheet D --out sheet.csv [--items …] [--item ID …]`, `evh label import D S --sheet sheet.csv --by NAME` | |
+| (no page action) a run's outputs, or outcome rules, as labels | `evh label from-run S --run R`, `evh label from-capture S --dataset D --capture C --map rules.yaml` | |
+| a reference's "promoted from" | `evh reference promote D --labels S [--items …] --tier gold\|silver --reason "…"` | |
 | scored against a label set | `evh run rescore --labels D/S`, `evh run create --labels D/S` | |
-| a recorded arm's badge | `evh arm from-capture --dataset-id D --capture C --as NAME` | |
-| the inspector's sheet, its downloads; its selection's commands | `evh sheet export --dataset-id D --runs A,B … [--csv FILE [--fill label\|pick\|scores]]`; `evh dataset pick --dataset-id D --item … [--for V] [--tag k=v] [--note "…"]` | |
-| (no page action) a sheet filled elsewhere, read back | `evh sheet import --sheet sheet.csv --dataset-id D --by WHO [--kind person\|model] [--set S] [--scorer S]` | `make sheet-import ARGS="--sheet …"` |
-| a dataset page's picks waiting; its selection's command | `evh dataset picks [--for V] [--tag k=v]`, `evh dataset pick --dataset-id D --item ITEM --drop`; `evh dataset extend --dataset V1 --dataset-id V2 --picks`, `evh dataset extend --dataset V1 --dataset-id V2 --pick ITEM` | |
+| a recorded arm's badge | `evh arm from-capture --dataset D --capture C --as NAME` | |
+| the inspector's sheet, its downloads; its selection's commands | `evh sheet export D --runs A,B … [--csv FILE [--fill label\|pick\|scores]]`; `evh dataset pick D --item … [--for V] [--tag k=v] [--note "…"]` | |
+| (no page action) a sheet filled elsewhere, read back | `evh sheet import D --sheet sheet.csv --by WHO [--kind person\|model] [--set S] [--scorer S]` | `make sheet-import ARGS="--sheet …"` |
+| a dataset page's picks waiting; its selection's command | `evh dataset picks [--for V] [--tag k=v]`, `evh dataset pick D --item ITEM --drop`; `evh dataset extend V1 --as V2 --picks`, `evh dataset extend V1 --as V2 --pick ITEM` | |
 | a promoted arm's deploy sheet | `evh system deploy-sheet ARM [--capture C]` | |
 | the metrics page | `evh metric list [--dataset <id>]` | |
 | a metric page: summary, details, goals, per-dataset strip chart and arms | `evh metric show <metric> [--dataset <id>]` | |
@@ -149,13 +149,13 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | inspector: the per-item table | `evh sheet show D --runs …` (the sheet; `--scores-only`) | |
 | inspector: the analysis charts, as numbers | `evh comparison show --runs … --analysis [--x <metric>]` | |
 | the catalog's global search | `evh search <text>` | |
-| "promote its run" (a goal page with no decision) | `evh run promote --run <run_id> --reason "…"` | `make run-promote` |
-| a suggested retirement | `evh round retire --goal g --round rN --arm <system> --reason "…"` | `make round-retire` |
-| a suggested close | `evh round close --goal g --round rN --conclusion "…" [--promote <run_id>]` | `make round-close` |
-| (no page action) opening a round | `evh round open --goal g --dataset d … [--adopt] [--keep all] [--scoring "…"]` | `make round-open` |
+| "promote its run" (a goal page with no decision) | `evh run promote <run_id> --reason "…"` | `make run-promote` |
+| a suggested retirement | `evh round retire g rN --arm <system> --reason "…"` | `make round-retire` |
+| a suggested close | `evh round close g rN --conclusion "…" [--promote <run_id>]` | `make round-close` |
+| (no page action) opening a round | `evh round open g --dataset d … [--adopt] [--keep all] [--scoring "…"]` | `make round-open` |
 | a round's scorer and its scoring changes (the goal page's round section) | `evh round show g rN` | |
-| (no page action) what a scoring change would move | `evh goal score-preview --goal g [--round rN]` | |
-| (no page action) re-scoring a round | `evh run rescore --goal g --round rN --why "…"` | `make run-rescore` |
+| (no page action) what a scoring change would move | `evh goal score-preview g [--round rN]` | |
+| (no page action) re-scoring a round | `evh run rescore --goal g --round rN --reason "…"` | `make run-rescore` |
 | building and serving the pages | `evh catalog build`, `evh catalog serve` | `make catalog-build`, `make catalog-serve` |
 
 Every row has a command. Adding a view means adding its command in the same change.
@@ -175,15 +175,15 @@ Rounds are optional ([PRD-005](../prd/PRD-005-goals-and-rounds.md)). The command
 a round goes:
 
 ```bash
-evh round open --goal tickets_summary --dataset tickets_v1 \
+evh round open tickets_summary --dataset tickets_v1 \
     --hypothesis "how many leading sentences summarise a ticket best" \
     --keep tickets_lead1_v1,tickets_lead2_v1 --budget-usd 1
 # commit the round file, then run each new system in it: evh run create --system <id> --dataset tickets_v1 --goal tickets_summary --round r1
 evh round list tickets_summary
 evh round show tickets_summary r1
 evh round evidence tickets_summary r1
-evh round retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 --reason "…"
-evh round close --goal tickets_summary --round r1 --conclusion "…" --promote <run_id>
+evh round retire tickets_summary r1 --arm tickets_lead1_v1 --reason "…"
+evh round close tickets_summary r1 --conclusion "…" --promote <run_id>
 ```
 
 - `round-open` prints the round file it wrote and "round rN of G, open", then "It starts from X."

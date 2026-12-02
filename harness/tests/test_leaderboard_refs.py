@@ -48,8 +48,8 @@ try:
     (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     for arm in ("lead1", "author"):
         _runstore.write_bytes(
@@ -59,23 +59,21 @@ try:
         r = evh(
             "run",
             "create",
+            f"tickets_{cfg}_v1_none",
             "--system",
             f"tickets_{cfg}_v1",
             "--dataset",
             "tickets_v1",
-            "--run-id",
-            f"tickets_{cfg}_v1_none",
         )
         check(f"setup: {cfg} runs with no reference", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     author = next(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_author_v1_"))
-    r = evh("label", "from-run", "--run", author, "--set", "author_labels")
+    r = evh("label", "from-run", "author_labels", "--run", author)
     r = (
         r
         if r.returncode
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "author_labels",
@@ -92,35 +90,31 @@ try:
     r = evh(
         "run",
         "create",
+        "tickets_lead1_v1_silver",
         "--system",
         "tickets_lead1_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "tickets_lead1_v1_silver",
     )
     check("setup: lead1 runs against silver", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     time.sleep(1.1)
     r = evh(
         "run",
         "create",
+        "tickets_author_v1_silver",
         "--system",
         "tickets_author_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "tickets_author_v1_silver",
     )
     check("setup: the author runs against its own silver", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -130,7 +124,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -147,12 +140,11 @@ try:
     r = evh(
         "run",
         "create",
+        "tickets_lead1_v1_gold",
         "--system",
         "tickets_lead1_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "tickets_lead1_v1_gold",
     )
     check("setup: lead1 runs against gold", r.returncode == 0, (r.stdout + r.stderr)[-400:])
 
@@ -204,7 +196,7 @@ try:
         proj, "goals/tickets_summary.yaml", (KIT / "goals" / "tickets_summary.yaml").read_bytes()
     )
     r = evh(
-        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "tickets_summary", "--dataset", "tickets_v1",
         "--hypothesis", "mixed references", "--keep", "tickets_lead1_v1,tickets_author_v1",
     )  # fmt: skip
     rs = evh("round", "evidence", "tickets_summary", "r1")

@@ -64,7 +64,7 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
 ## User Stories
 
 - _As an engineer, I run a frontier model as an arm, read its results, and take that run's outputs as a label set
-  (`evh label from-run --run … --set …`), so the labels are exactly what I read._
+  (`evh label from-run … --run …`), so the labels are exactly what I read._
 - _As an annotator, I get a sheet of the items to label (`evh label sheet`), fill the `label` column, and import it
   as my set (`evh label import … --by me`)._
 - _As an engineer, I promote the labels I trust into a reference (`evh reference promote … --tier gold --reason …`),
@@ -94,11 +94,11 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
   filled rows. The sheet is CSV that Excel opens and saves (UTF-8 with its mark; `,` or `;`); `--choices`
   writes the allowed answers into the label column's header and the import refuses any other; a workbook
   (.xlsx) is refused, saying how to save it as CSV. The local inspector downloads the same sheet.
-- **FR2.3b**: The sheet of `evh sheet export … --csv FILE --fill label` is filled the same way, and
-  `evh sheet import --sheet FILE --dataset-id D --by WHO --set S` makes its `label` column a set: `person`, or `model` with
+- **FR2.3b**: The sheet of `evh sheet export … --out FILE --fill label` is filled the same way, and
+  `evh sheet import D --sheet FILE --by WHO --set S` makes its `label` column a set: `person`, or `model` with
   `--kind model` when a tool filled it. A filled `pick` or `score:` column is a judgement, not a label: it becomes
   unvalidated judged runs (`--scorer`, PRD-003), never a label set.
-- **FR2.4**: `evh label from-run --run R --set S` makes a `model` set of a finished run's outputs and calls nothing;
+- **FR2.4**: `evh label from-run S --run R` makes a `model` set of a finished run's outputs and calls nothing;
   it refuses what `run-promote` refuses (a dirty tree, an unknown build), an unfinished, derived or other-dataset
   run, an empty output and outputs that stopped at `max_tokens` (`--allow-cut-off`).
 - **FR2.5**: `evh label from-capture` makes a `rule` set from a capture's recorded outcomes (PRD-014).
@@ -117,7 +117,7 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
 
 ### FR3: Promotion
 
-- **FR3.1**: `evh reference promote --dataset-id D --labels S [--items …] --tier gold|silver --by WHO --reason "…"`
+- **FR3.1**: `evh reference promote D --labels S [--items …] --tier gold|silver --by WHO --reason "…"`
   copies the chosen labels (the set on this dataset, or `DATASET/SET` on another with the same items) into
   `references/<tier>/<name>/` (`--name`, default the dataset's id); the manifest records `promoted_from` (the set, its dataset, its source), the reason,
   who and when, and for a `model` set who authored the texts (its system, model and run). A reason must be a
@@ -133,16 +133,16 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
 
 ### FR5: Changing the reference
 
-- **FR5.1**: `evh run rescore --dataset-id … --reference-id gold/…` re-scores every run's stored
+- **FR5.1**: `evh run rescore --dataset … --reference gold/…` re-scores every run's stored
   outputs against another reference, $0; the originals are never touched (RFC-002).
 - **FR5.2**: A re-scored run records the reference it was first measured against (`reference_id_at_measurement`).
-- **FR5.3**: `evh reference calibrate --dataset-id …` reports how far silver references drift from gold.
+- **FR5.3**: `evh reference calibrate …` reports how far silver references drift from gold.
 - **FR5.4**: The inspector, on a metric scored against a reference, does not test an arm scored against another
   reference than the baseline's; it names it and says why ([UXS-002](../uxs/UXS-002-inspector.md)).
 
 ### FR6: Scoring against labels
 
-- **FR6.1**: `evh run rescore --dataset-id D --labels SET` and `evh run create --system S --dataset D --labels SET` score against
+- **FR6.1**: `evh run rescore --dataset D --labels SET` and `evh run create --system S --dataset D --labels SET` score against
   a label set of the run's own dataset without promoting it (a set on another dataset is refused: promote it, or
   label this one). The run records `reference_id: labels/<dataset>/<set>` and `reference_tier: labels`, and its
   fingerprint hashes the set's files. A run scored against a set, measured or re-scored, is a score under the run

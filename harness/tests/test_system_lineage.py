@@ -100,22 +100,20 @@ try:
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
     for ds in (EV, DEV):
-        b.must("dataset", "create", "--dataset-id", ds, "--source-dir", "tickets")
-        b.must("dataset", "materialize", "--dataset-id", ds)
+        b.must("dataset", "create", ds, "--source-dir", "tickets")
+        b.must("dataset", "materialize", ds)
         b.must(
             "label",
             "import",
+            ds,
+            "g",
             "--sheet",
             str(_foreign.KIT / "gold"),
-            "--dataset-id",
-            ds,
-            "--set",
-            "g",
             "--by",
             "ana",
         )
         b.must(
-            "reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
     b.put(f"systems/{RULES}.yaml", f"system_id: {RULES}\nparams:\n  provider: echo\n  sentences: 0\n")
@@ -134,9 +132,9 @@ try:
         )  # fmt: skip
     for day, name in enumerate((RULES, *CHAIN)):
         RUN[(EV, name)] = f"{name}_2026111{day}T100000Z"
-        b.must("run", "create", "--system", name, "--dataset", EV, "--run-id", RUN[(EV, name)])
+        b.must("run", "create", RUN[(EV, name)], "--system", name, "--dataset", EV)
     RUN[(DEV, M1)] = f"{M1}_20261119T100000Z"
-    b.must("run", "create", "--system", M1, "--dataset", DEV, "--run-id", RUN[(DEV, M1)])
+    b.must("run", "create", RUN[(DEV, M1)], "--system", M1, "--dataset", DEV)
 
     # -- the parent is a field of the system, and a record that is checked ----------------------------------------------
     @part

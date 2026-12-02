@@ -120,8 +120,8 @@ try:
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8").replace("overlap_f1", "words"),
     )
     for ds in (DS, "tickets_v2"):
-        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", ds)
         check(f"setup: dataset {ds}", r.returncode == 0, out(r)[-300:])
     system("fleet_v1")
     system("other_v1", n=20)
@@ -131,7 +131,7 @@ try:
     first = sorted(run_ids("fleet_v1"))
     check("setup: a --repeat 3 set", r.returncode == 0 and len(first) == 3, out(r)[-300:])
     r1, r3 = first[0], first[2]
-    r = evh("data", "delete", "--path", f"runs/{r3}")
+    r = evh("data", "delete", f"runs/{r3}")
     check("setup: the third pass is lost", r.returncode == 0 and len(run_ids("fleet_v1")) == 2, out(r)[-300:])
     r = evh("run", "create", "--system", "fleet_v1", "--dataset", DS, "--purpose", "repeat", "--of", r1)
     ran = run_ids("fleet_v1")
@@ -173,7 +173,7 @@ try:
         [(a["arm"], a["n_runs"]) for a in lrows] == [("runs/tickets_v1/fleet_v1", 3)],
         lrows and [(a["arm"], a["n_runs"]) for a in lrows],
     )
-    cr = evh("run", "cost", "--dataset-id", DS, "--json")
+    cr = evh("run", "cost", "--dataset", DS, "--json")
     check(
         "cost-report lists the three runs of the arm, each its own row",
         sorted(set(re.findall(r"fleet_v1 r(\d)", out(cr)))) == ["1", "2", "3"],
@@ -211,7 +211,7 @@ try:
 
     # -- a round: a repeat made in it joins the arm of the run it repeats
     system("round_v1")
-    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", DS)
+    r = evh("round", "open", "tickets_summary", "--dataset", DS)
     check("setup: a round", r.returncode == 0, out(r)[-300:])
     rn = ("--goal", "tickets_summary", "--round", "r1")
     r = evh("run", "create", "--system", "round_v1", "--dataset", DS, "--repeat", "2", *rn)
@@ -238,8 +238,7 @@ try:
     r = evh(
         "round",
         "retire",
-        *rn[:2],
-        "--round",
+        "tickets_summary",
         "r1",
         "--arm",
         "ret_v1",
@@ -272,8 +271,7 @@ try:
     closing = evh(
         "round",
         "close",
-        *rn[:2],
-        "--round",
+        "tickets_summary",
         "r1",
         "--conclusion",
         "closed to repeat a run after it in the test",
@@ -543,7 +541,7 @@ try:
     (z0,) = run_ids("gone_v1")
     evh("run", "create", "--system", "gone_v1", "--dataset", DS, "--purpose", "repeat", "--of", z0)
     f0 = next(x for x in run_ids("gone_v1") if x != z0)
-    evh("data", "delete", "--path", f"runs/{z0}")
+    evh("data", "delete", f"runs/{z0}")
     arms = arms_of("gone_v1")
     gone_why = R.repeat_reading(z0, {"dataset_id": DS, "system_id": "gone_v1", "fingerprint": {}})["why"]
     ok, text = v8()
@@ -660,7 +658,7 @@ try:
     # -- a user's run ids ending _r1 and _r2 are two plain runs, not a set (validate fails V8, as for any two)
     system("plain_v1")
     for n in ("foo_r1", "foo_r2"):
-        r = evh("run", "create", "--system", "plain_v1", "--dataset", DS, "--run-id", n)
+        r = evh("run", "create", n, "--system", "plain_v1", "--dataset", DS)
     check("setup: two plain runs named foo_r1 and foo_r2", len(run_ids("plain_v1")) == 2, out(r)[-300:])
     ok, text = v8()
     named = [ln for ln in text.splitlines() if "runs claim" in ln]
@@ -683,12 +681,10 @@ try:
         "many_v1"
     )  # `evh run create` refuses a second --repeat set beside a measured run unless the project allows the pair
     ran = [
-        evh(
-            "run", "create", "--system", "many_v1", "--dataset", DS, "--repeat", n, "--run-id", f"many_v1_{x}"
-        )
+        evh("run", "create", f"many_v1_{x}", "--system", "many_v1", "--dataset", DS, "--repeat", n)
         for x, n in (("A", "2"), ("B", "2"), ("C", "3"))
     ]
-    evh("data", "delete", "--path", "runs/many_v1_A_r2")
+    evh("data", "delete", "runs/many_v1_A_r2")
     allow()
     many = [(sd, rec) for sd, rec, _a in scores_of("many_v1")]
     check(
@@ -725,17 +721,15 @@ try:
     r = evh(
         "label",
         "import",
+        "tickets_v2",
+        "g",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v2",
-        "--set",
-        "g",
         "--by",
         "owner",
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tickets_v2", "--labels", "g", "--tier", "gold", "--reason", "The kit's hand-written summaries decide.", "--by", "owner"
+        "reference", "promote", "tickets_v2", "--labels", "g", "--tier", "gold", "--reason", "The kit's hand-written summaries decide.", "--by", "owner"
     )  # fmt: skip
     check("setup: a gold reference on tickets_v2", r.returncode == 0, out(r)[-300:])
     evh("run", "create", "--system", "mixed_v1", "--dataset", "tickets_v2")
@@ -802,14 +796,14 @@ try:
     # lists is shown by `arm-show`, and a reader that groups runs by arm (runs-list, metric-show) names the id arm-list
     # does, through the CLI, the API and the MCP server's reads (RFC-041 F2: the id is `model.runs.arm_of`'s alone)
     system("resc_v1")
-    evh("run", "create", "--system", "resc_v1", "--dataset", DS, "--repeat", "2", "--run-id", "resc_v1_A")
+    evh("run", "create", "resc_v1_A", "--system", "resc_v1", "--dataset", DS, "--repeat", "2")
     _store.close()
     for n in ("resc_v1_A_r1", "resc_v1_A_r2"):
         R.write_run(n, {**(R.run(n) or {}), "purpose": "repeat"})
     (proj / "a.py").write_text(
         ADAPTER.replace("float(len(output.split()))", "float(len(output.split())) + 1"), encoding="utf-8"
     )
-    r = evh("run", "rescore", "--dataset-id", DS, "--match", "resc_v1", "--label", "rescored 3d3a6afd")
+    r = evh("run", "rescore", "--dataset", DS, "--match", "resc_v1", "--label", "rescored 3d3a6afd")
     resc = arms_of("resc_v1")
     check(
         "setup: a rescored repeat set is read as `rescored 3d3a6afd, repeats`, under a slug that is not the label",
@@ -944,7 +938,7 @@ PRIMARY_METRIC = "words"
             "systems/val_v1.yaml",
             f"system_id: val_v1\nadapter: p_{tag}.py\nparams:\n  provider: echo\n",
         )
-        r = evh("run", "create", "--system", "val_v1", "--dataset", DS, "--run-id", f"val_v1_{tag}")
+        r = evh("run", "create", f"val_v1_{tag}", "--system", "val_v1", "--dataset", DS)
     vruns = [(sd, rec) for sd, rec, _a in scores_of("val_v1")]
     run_means: list[float] = sorted((rec.get("scores") or {}).get("partial", -1.0) for _sd, rec in vruns)
     check(

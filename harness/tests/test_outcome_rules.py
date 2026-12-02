@@ -74,17 +74,15 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (data / "goals").mkdir()
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "tickets_v1")
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -94,7 +92,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -128,12 +125,11 @@ try:
     evh(
         "capture",
         "create",
+        "oc",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "out.jsonl"}),
-        "--capture",
-        "oc",
     )
     (proj / "map.yaml").write_text(
         "- {when: {verdict: open}, skip: true}\n- {when: {verdict: fixed}, label: file}\n- {when: {verdict: noise}, label: dismiss}\n",
@@ -142,14 +138,13 @@ try:
     r = evh(
         "label",
         "from-capture",
-        "--dataset-id",
+        "outcomes",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "oc",
         "--map",
         "map.yaml",
-        "--set",
-        "outcomes",
     )
     lab = "labels/tickets_v1/outcomes"
     doc = (
@@ -183,14 +178,13 @@ try:
     r = evh(
         "label",
         "from-capture",
-        "--dataset-id",
+        "outcomes_two",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "oc",
         "--map",
         "map_two.yaml",
-        "--set",
-        "outcomes_two",
     )
     two = "labels/tickets_v1/outcomes_two"
     check(
@@ -211,14 +205,13 @@ try:
     r = evh(
         "label",
         "from-capture",
-        "--dataset-id",
+        "outcomes_empty",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "oc",
         "--map",
         "map_empty.yaml",
-        "--set",
-        "outcomes_empty",
     )
     check(
         "a rule's empty label list is refused", r.returncode != 0 and "label list" in said(r), said(r)[-300:]
@@ -243,12 +236,11 @@ try:
     evh(
         "capture",
         "create",
+        "oc2",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "out2.jsonl"}),
-        "--capture",
-        "oc2",
     )
     (proj / "map_age.yaml").write_text(
         "- {when: {verdict: open}, skip: true}\n- {when: {verdict: fixed}, min_age_days: 14, label: file}\n"
@@ -289,7 +281,6 @@ try:
     r = evh(
         "reference",
         "promote",
-        "--dataset-id",
         "tickets_v1",
         "--labels",
         "outcomes",
@@ -317,9 +308,9 @@ try:
     r = evh(
         "run",
         "rescore",
-        "--dataset-id",
+        "--dataset",
         "tickets_v1",
-        "--reference-id",
+        "--reference",
         f"silver/{name}",
     )
     check("the runs rescore against it", r.returncode == 0, said(r)[-300:])

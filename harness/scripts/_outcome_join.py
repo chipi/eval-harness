@@ -1,6 +1,6 @@
 """An item's outcome from another capture (RFC-031 L1, X3): what an outside system recorded later about a decision.
 
-    evh label from-capture --dataset-id triage_v1 --capture decisions --map outcomes.yaml --set s \\
+    evh label from-capture s --dataset triage_v1 --capture decisions --map outcomes.yaml \\
         --outcomes issues_2026_11 --join fingerprint=fingerprint --within -1m,+15m \\
         [--identity first_seen=first_seen] [--gone-if-missing]
 

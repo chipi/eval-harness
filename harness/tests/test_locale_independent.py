@@ -86,9 +86,9 @@ try:
     (proj / "src").mkdir()
     (proj / "src" / "a.txt").write_text(TEXT, encoding="utf-8")
     (proj / "src" / "b.txt").write_text("second é\n", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", "src")
+    r = evh("dataset", "create", "d_v1", "--source-dir", "src")
     check("a dataset of non-ASCII text is created", clean(r), r.stdout[-300:] + r.stderr[-600:])
-    r = evh("dataset", "materialize", "--dataset-id", "d_v1")
+    r = evh("dataset", "materialize", "d_v1")
     check(
         "and materialized, its hashes verified",
         clean(r) and "all hashes verified" in r.stdout,

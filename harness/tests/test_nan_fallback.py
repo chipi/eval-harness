@@ -54,13 +54,13 @@ try:
         (proj / "data" / "models").mkdir()
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tickets")
     (proj / "nan_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = _cli.run(proj, env, "dataset", "create", "--dataset-id", "t_v1", "--source-dir", "tickets")
-    r = r if r.returncode else _cli.run(proj, env, "dataset", "materialize", "--dataset-id", "t_v1")
+    r = _cli.run(proj, env, "dataset", "create", "t_v1", "--source-dir", "tickets")
+    r = r if r.returncode else _cli.run(proj, env, "dataset", "materialize", "t_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     _runstore.write_text(
         proj, "systems/nan_v1.yaml", "system_id: nan_v1\nadapter: nan_adapter.py\nparams:\n  provider: echo\n"
     )
-    r = _cli.run(proj, env, "run", "create", "--system", "nan_v1", "--dataset", "t_v1", "--run-id", "nanrun")
+    r = _cli.run(proj, env, "run", "create", "nanrun", "--system", "nan_v1", "--dataset", "t_v1")
     rec = _runstore.record_of(proj, "nanrun")
     n = int(rec.get("n_items") or 0)
     failed = rec.get("failed_items") or []

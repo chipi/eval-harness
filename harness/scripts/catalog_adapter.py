@@ -1125,7 +1125,7 @@ class HarnessAdapter:
             return {"kind": "text", "text": _store.read_text(f, encoding="utf-8", errors="replace")}
         return {
             "kind": "none",
-            "note": f"Not on this machine: evh dataset materialize --dataset-id {dataset}",
+            "note": f"Not on this machine: evh dataset materialize {dataset}",
         }
 
     # -- goals --------------------------------------------------------------------------

@@ -70,7 +70,7 @@ def baseline_doc(goal, version):
 
 def promote(goal, system, *extra):
     return evh(
-        "run", "promote", "--run", RUN[system], "--goal", goal, "--reason",
+        "run", "promote", RUN[system], "--goal", goal, "--reason",
         f"{system} is the baseline of {goal} for this fixture.", "--allow-dirty", "--by", "ana", *extra,
     )  # fmt: skip
 
@@ -97,22 +97,20 @@ try:
     ):  # fmt: skip
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
-    b.must("dataset", "create", "--dataset-id", EV, "--source-dir", "tickets")
-    b.must("dataset", "materialize", "--dataset-id", EV)
+    b.must("dataset", "create", EV, "--source-dir", "tickets")
+    b.must("dataset", "materialize", EV)
     b.must(
         "label",
         "import",
+        EV,
+        "g",
         "--sheet",
         str(_foreign.KIT / "gold"),
-        "--dataset-id",
-        EV,
-        "--set",
-        "g",
         "--by",
         "ana",
     )
     b.must(
-        "reference", "promote", "--dataset-id", EV, "--labels", "g", "--tier", "gold",
+        "reference", "promote", EV, "--labels", "g", "--tier", "gold",
         "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
     )  # fmt: skip
     b.put(
@@ -133,14 +131,13 @@ try:
         b.must(
             "run",
             "create",
+            RUN[f"{name}_v1"],
             "--system",
             f"{name}_v1",
             "--dataset",
             EV,
             "--goal",
             "g_guard",
-            "--run-id",
-            RUN[f"{name}_v1"],
         )
 
     # -- B1: a numeric limit ---------------------------------------------------------------------------------------------
@@ -162,7 +159,6 @@ try:
         b.must(
             "round",
             "open",
-            "--goal",
             "g_guard",
             "--dataset",
             EV,
@@ -193,7 +189,7 @@ try:
     @part
     def round_close_refuses():
         r = evh(
-            "round", "close", "--goal", "g_guard", "--round", "r1", "--conclusion", "Two sentences lead on overlap",
+            "round", "close", "g_guard", "r1", "--conclusion", "Two sentences lead on overlap",
             "--promote", RUN["arm_x_v1"],
         )  # fmt: skip
         out = said(r)
@@ -213,7 +209,7 @@ try:
             not _runstore.exists(proj, f"baselines/g_guard/{EV}/2.json"),
         )
         r = evh(
-            "round", "close", "--goal", "g_guard", "--round", "r1", "--conclusion", "Two sentences lead on overlap",
+            "round", "close", "g_guard", "r1", "--conclusion", "Two sentences lead on overlap",
             "--promote", RUN["arm_x_v1"], "--override-guard",
         )  # fmt: skip
         check(
@@ -303,7 +299,6 @@ try:
         b.must(
             "round",
             "open",
-            "--goal",
             "g_a",
             "--dataset",
             EV,
@@ -339,7 +334,6 @@ try:
         b.must(
             "round",
             "open",
-            "--goal",
             "g_b",
             "--dataset",
             EV,
@@ -360,7 +354,7 @@ try:
             {"notes": ev["notes"], "out": ev.get("out")},
         )
         r = evh(
-            "round", "close", "--goal", "g_b", "--round", "r1", "--conclusion", "More words than the short arm",
+            "round", "close", "g_b", "r1", "--conclusion", "More words than the short arm",
             "--promote", RUN["arm_x_v1"],
         )  # fmt: skip
         out = said(r)

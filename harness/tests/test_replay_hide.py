@@ -75,12 +75,12 @@ try:
         capture_output=True, text=True, encoding="utf-8",
     )  # fmt: skip
     steps = [
-        ("capture", "create", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
-        ("dataset", "from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+        ("capture", "create", "filing_prod", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"})),
+        ("dataset", "from-capture", "filing_history_v1", "--capture", "filing_prod", "--fieldset", "filing",
          "--field", "ts", "--field", "started", "--field", "production_issue"),
-        ("dataset", "materialize", "--dataset-id", "filing_history_v1"),
-        ("label", "import", "--sheet", "replay-filing/gold", "--dataset-id", "filing_history_v1", "--set", "gold", "--by", "person:t"),
-        ("reference", "promote", "--dataset-id", "filing_history_v1", "--labels", "gold", "--tier", "gold",
+        ("dataset", "materialize", "filing_history_v1"),
+        ("label", "import", "filing_history_v1", "gold", "--sheet", "replay-filing/gold", "--by", "person:t"),
+        ("reference", "promote", "filing_history_v1", "--labels", "gold", "--tier", "gold",
          "--reason", "what each decision should have done", "--by", "person:t"),
     ]  # fmt: skip
     r = None
@@ -349,14 +349,14 @@ try:
     LAB = [
         "label",
         "from-capture",
-        "--dataset-id",
+        "--dataset",
         "filing_history_v1",
         "--capture",
         "filing_prod",
         "--map",
         "lab.yaml",
     ]
-    x = evh(*LAB, "--set", "lab_hidden", "--reproduced-by", run_id(hid), "--production", prod_id)
+    x = evh(*LAB[:2], "lab_hidden", *LAB[2:], "--reproduced-by", run_id(hid), "--production", prod_id)
     doc = (
         _runstore.read_json(proj, "labels/filing_history_v1/lab_hidden/labels.json")
         if x.returncode == 0
@@ -372,7 +372,7 @@ try:
         and kinds == ["approximate", "yes"],
         said(x)[-500:] + json.dumps(rb),
     )
-    x2 = evh(*LAB, "--set", "lab_cand", "--reproduced-by", cid, "--production", prod_id)
+    x2 = evh(*LAB[:2], "lab_cand", *LAB[2:], "--reproduced-by", cid, "--production", prod_id)
     doc2 = (
         _runstore.read_json(proj, "labels/filing_history_v1/lab_cand/labels.json")
         if x2.returncode == 0

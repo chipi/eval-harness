@@ -1,6 +1,6 @@
 """The manifest source: a .csv or .jsonl of items at web addresses (what `evh dataset create --manifest` reads).
 
-    evh dataset create --dataset-id D --source manifest --query '{"path": "items.csv"}'
+    evh dataset create D --source manifest --query '{"path": "items.csv"}'
 
 Query: `path` (required). Each row has `item_id` and `source_url`, optionally `source_sha256` (pins it; without one the
 bytes are fetched when the dataset is made) and `row`; other columns are field values (they need `--fieldset`).

@@ -97,10 +97,10 @@ try:
     r = evh("init", "--store", "files", "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1"),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the goal test", "--by", "t"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
+        ("label", "import", "tk_v1", "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the goal test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     (proj / "data" / "systems" / "one_v1.yaml").write_text(
@@ -183,7 +183,7 @@ try:
     evh("goal", "set", "tickets_summary", "--set", "datasets.0.role=pilot")
     run_id = sorted(p.name for p in (proj / "data" / "runs").iterdir() if p.name.startswith("one_v1_"))[0]
     promoted = evh(
-        "run", "promote", "--run", run_id, "--goal", "tickets_summary", "--reason", "the goal test's baseline"
+        "run", "promote", run_id, "--goal", "tickets_summary", "--reason", "the goal test's baseline"
     )
     st_base = result(evh("goal", "status", "tickets_summary", "--json"))
     check(

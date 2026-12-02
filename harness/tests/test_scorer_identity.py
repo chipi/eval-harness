@@ -67,8 +67,8 @@ try:
     src.mkdir(parents=True)
     for i in range(1, 9):
         (src / f"i{i}.txt").write_text(f"item {i}\n", encoding="utf-8")
-    evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", str(src))
-    evh("dataset", "materialize", "--dataset-id", "d_v1")
+    evh("dataset", "create", "d_v1", "--source-dir", str(src))
+    evh("dataset", "materialize", "d_v1")
     r = evh(
         "goal", "create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
         "--set", "success_criteria.primary.measure=score", "--set", "success_criteria.primary.direction=higher",
@@ -85,9 +85,9 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "run", "import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run", "import", f"{arm}_20261101T000000Z", "--dataset", "d_v1", "--system", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
-            "--scorer-id", scorer_id, "--goal", "g", "--run-id", f"{arm}_20261101T000000Z",
+            "--scored-by", scorer_id, "--goal", "g",
             *(["--scorer-file", str(proj / file)] if file else []),
         )  # fmt: skip
         check(f"setup: {arm} imported as {scorer_id}", r.returncode == 0, out(r)[-300:])
@@ -165,7 +165,7 @@ try:
 
     # -- the round's promotion hold reads the same ---------------------------------------------------------------------
     r = evh(
-        "round", "open", "--goal", "g", "--dataset", "d_v1", "--keep", "same_1,same_2,same_3,same_4", "--hypothesis", "h"
+        "round", "open", "g", "--dataset", "d_v1", "--keep", "same_1,same_2,same_3,same_4", "--hypothesis", "h"
     )  # fmt: skip
     check("setup: a round of the four arms of one scorer", r.returncode == 0, out(r)[-300:])
     r = evh("round", "evidence", "g", "r1")
@@ -177,9 +177,7 @@ try:
     r = evh(
         "round",
         "close",
-        "--goal",
         "g",
-        "--round",
         "r1",
         "--conclusion",
         "Nothing promoted: the arms share one scorer file.",
@@ -188,7 +186,6 @@ try:
     r = evh(
         "round",
         "open",
-        "--goal",
         "g",
         "--dataset",
         "d_v1",

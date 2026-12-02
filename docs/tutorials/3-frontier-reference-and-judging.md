@@ -34,8 +34,8 @@ params:
 ```bash
 evh run create --system briefs_opus_v1 --dataset briefs_v1 --goal brief_summary --dry-run     # price it first
 evh run create --system briefs_opus_v1 --dataset briefs_v1 --goal brief_summary
-evh label from-run --run <the briefs_opus_v1 run_id> --set opus_v1
-evh reference promote --dataset-id briefs_v1 --labels opus_v1 --tier silver \
+evh label from-run opus_v1 --run <the briefs_opus_v1 run_id>
+evh reference promote briefs_v1 --labels opus_v1 --tier silver \
     --reason "The frontier arm's summaries rank the cheaper arms." --by me
 git add data/labels data/references && git commit -qm "silver/briefs_v1: the frontier arm's labels, promoted"
 ```
@@ -65,8 +65,8 @@ Gold is a person's labels, promoted at gold. Write them in a sheet (`evh label s
 those you would sign. The kit has six, written by hand:
 
 ```bash
-evh label import --sheet tutorial/gold --dataset-id tickets_v1 --set owner_gold --by owner
-evh reference promote --dataset-id tickets_v1 --labels owner_gold --tier gold \
+evh label import tickets_v1 owner_gold --sheet tutorial/gold --by owner
+evh reference promote tickets_v1 --labels owner_gold --tier gold \
     --reason "The owner's own summaries are what the arms are judged by." --by owner
 git add data/labels data/references && git commit -qm "tickets_v1: gold, the owner's labels"
 ```
@@ -79,7 +79,7 @@ wins over silver, and the run records which it used). The runs you already have 
 paid for again: their outputs are stored, so re-scoring is arithmetic.
 
 ```bash
-evh run rescore --dataset-id tickets_v1 --reference-id gold/tickets_v1 --label gold
+evh run rescore --dataset tickets_v1 --reference gold/tickets_v1 --label gold
 evh dataset leaderboard tickets_v1 --label gold
 ```
 <!-- guide-check: varies lead2_noisy author global distinguishable sorted ordering -->
@@ -108,7 +108,7 @@ one it is scored against now.
 gold's:
 
 ```bash
-evh reference calibrate --dataset-id tickets_v1
+evh reference calibrate tickets_v1
 ```
 <!-- guide-check: varies author lead1 lead2 -->
 ```text
@@ -236,7 +236,7 @@ sent to the judge as it is, so change its dimensions and scale to the scorer's `
 
 ```bash
 mkdir -p data/scorers && cp tutorial/scorers/tickets-judge-v1.yaml data/scorers/
-evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1
+evh scorer judge tickets-judge-v1 --dataset tickets_v1
 ```
 ```text
 REFUSED: judge scorer tickets-judge-v1 is not validated:
@@ -252,7 +252,7 @@ To try the pass anyway, say so, and every number is labelled. Price it first; `-
 nothing:
 
 ```bash
-evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated --dry-run
+evh scorer judge tickets-judge-v1 --dataset tickets_v1 --unvalidated --dry-run
 ```
 <!-- guide-check: varies 4arms judge_a judge_b TOTAL -->
 ```text
@@ -273,7 +273,7 @@ once, plus a second shuffle on half the tickets (the **position** check: does or
 verdict?) and a repeat on half (the **noise** check: does the judge agree with itself?). Then:
 
 ```bash
-evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated
+evh scorer judge tickets-judge-v1 --dataset tickets_v1 --unvalidated
 evh dataset leaderboard tickets_v1 --label "judged/tickets-judge-v1" --wide
 ```
 <!-- guide-check: varies tickets_ global FRONTIER agree reshuffled -->
@@ -381,9 +381,9 @@ removed in 0.9.0, and a judge is refused while one is set). A judge's own `base_
 
 <!-- guide-check: skip -->
 ```bash
-evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --dry-run
-evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated
-evh scorer judge --dataset-id briefs_v1 --scorer briefs-judge-v1 --unvalidated --retry-unparsed
+evh scorer judge briefs-judge-v1 --dataset briefs_v1 --unvalidated --dry-run
+evh scorer judge briefs-judge-v1 --dataset briefs_v1 --unvalidated
+evh scorer judge briefs-judge-v1 --dataset briefs_v1 --unvalidated --retry-unparsed
 evh dataset leaderboard briefs_v1 --label judged/briefs-judge-v1
 ```
 

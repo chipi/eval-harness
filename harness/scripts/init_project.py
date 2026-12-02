@@ -111,6 +111,11 @@ def main() -> int:
     ap.add_argument("dir", nargs="?", default=".", help="the project directory (default: here)")
     ap.add_argument("--store", help="where the project's data lives: files or sqlite (required, no default)")
     ap.add_argument("--tutorial", action="store_true", help="add the GUIDE's kit under tutorial/")
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="the answer as one JSON object (the envelope every --json command gives)",
+    )
     args = ap.parse_args()
     if args.store is None:
         die(f"--store is required.\n{_common.STORE_CHOICE}", "bad-argument")
@@ -225,4 +230,6 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    sys.exit(main())
+    from evaluation_harness import _jsonout
+
+    sys.exit(_jsonout.run_main("init", main))

@@ -385,11 +385,11 @@ PRIMARY_METRIC = "words"
         (proj / "data" / "systems").mkdir(parents=True, exist_ok=True)
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "res_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
-    r = evh("run", "create", *system("const", provider="echo"), "--run-id", "const_run", "--json")
+    r = evh("run", "create", "const_run", *system("const", provider="echo"), "--json")
     check(
         "evh run create: an adapter that reports the settings and a full billing object runs",
         r.returncode == 0,
@@ -436,7 +436,7 @@ PRIMARY_METRIC = "words"
         (score_meta, [e.message for e in validator.iter_errors(merged)][:2]),
     )
 
-    r = evh("run", "create", *system("vary", provider="echo", vary=True), "--run-id", "vary_run", "--json")
+    r = evh("run", "create", "vary_run", *system("vary", provider="echo", vary=True), "--json")
     with _runstore._InProject(proj):
         vrun = model_runs.run(runs / "vary_run") or {}
         vsd = model_runs.first_score(runs / "vary_run")

@@ -53,9 +53,9 @@ def evh(*args: str):
 
 def gold(dataset: str) -> list[tuple[str, ...]]:
     return [
-        ("dataset", "materialize", "--dataset-id", dataset),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", dataset, "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", dataset, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the one-adapter test", "--by", "t"),
+        ("dataset", "materialize", dataset),
+        ("label", "import", dataset, "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", dataset, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the one-adapter test", "--by", "t"),
     ]  # fmt: skip
 
 
@@ -67,10 +67,10 @@ try:
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
         *gold("tk_v1"),
         ("run", "create", "--system", "one_v1", "--dataset", "tk_v1"),
-        ("dataset", "create", "--dataset-id", "rv1", "--source-dir", "tickets"),
+        ("dataset", "create", "rv1", "--source-dir", "tickets"),
         ("goal", "create", GOAL, "--set", "title=Rail", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
@@ -125,7 +125,7 @@ try:
             *gold("rv1"),
             ("run", "create", "--system", "one_v1", "--dataset", "rv1"),
             ("run", "create", "--system", "two_v1", "--dataset", "rv1"),
-            ("round", "open", "--goal", GOAL, "--dataset", "rv1", "--hypothesis", "is two better than one?", "--keep", "one_v1,two_v1"),
+            ("round", "open", GOAL, "--dataset", "rv1", "--hypothesis", "is two better than one?", "--keep", "one_v1,two_v1"),
         ):  # fmt: skip
             r = r if r.returncode else evh(*step)
         check(

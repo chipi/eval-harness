@@ -204,7 +204,7 @@ def _frozen_reader(record: dict) -> Callable[[dict], bytes]:
         die(
             f"--fields-from-item: item {it['item_id']} is "
             + ("changed since the dataset was frozen" if seen else "not found")
-            + f"; `evh dataset materialize --dataset-id {record['dataset_id']}` says which items and why",
+            + f"; `evh dataset materialize {record['dataset_id']}` says which items and why",
             "not-materialized",
         )
 
@@ -402,7 +402,7 @@ def _write_answers(dataset_id: str, name: str, answers: dict[str, str], block: d
     doc = _label_sets.write_set(dataset_id, name, answers, source)
     print(
         f"data/labels/{dataset_id}/{name}: the dataset's own answers ({doc['n_items']} item(s), column {column}), a label "
-        f"set; promote it: evh reference promote --dataset-id {dataset_id} --labels {name} --tier gold|silver "
+        f"set; promote it: evh reference promote {dataset_id} --labels {name} --tier gold|silver "
         '--reason "..."'
     )
     _jsonout.value("answers", {"set": name, "n_items": doc["n_items"], "column": column})
@@ -732,7 +732,7 @@ def body(**inputs: Any) -> int:
         print(
             "Next: "
             + how(
-                f"evh dataset materialize --dataset-id {args.dataset_id}",
+                f"evh dataset materialize {args.dataset_id}",
                 f"make dataset-materialize DATASET_ID={args.dataset_id}",
             )
         )
@@ -768,7 +768,7 @@ def body(**inputs: Any) -> int:
         print(
             "Next: "
             + how(
-                f"evh dataset materialize --dataset-id {args.dataset_id}",
+                f"evh dataset materialize {args.dataset_id}",
                 f"make dataset-materialize DATASET_ID={args.dataset_id}",
             )
         )
@@ -841,7 +841,7 @@ def body(**inputs: Any) -> int:
     print(
         "Next: "
         + how(
-            f"evh dataset materialize --dataset-id {args.dataset_id}",
+            f"evh dataset materialize {args.dataset_id}",
             f"make dataset-materialize DATASET_ID={args.dataset_id}",
         )
     )

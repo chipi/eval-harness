@@ -222,7 +222,7 @@ rank candidates against those. Here gold exists, so the proxy can be *measured*,
 the stored outputs (REPORT_SUMMARIZATION §3.5):
 
 ```bash
-evh reference calibrate --dataset-id cnn_dailymail_200 --ref-match cnn_ --arm-match cnn_
+evh reference calibrate cnn_dailymail_200 --ref-match cnn_ --arm-match cnn_
 ```
 
 It costs nothing: "author silver with model X using the same prompt and settings as the
@@ -265,8 +265,8 @@ manifest is committed: they are that run's outputs byte for byte, and the manife
 A new silver made the same way is a model's labels, promoted, its texts kept out of git:
 
 ```bash
-evh label from-run --run <the author's run> --set author_silver --not-redistributed
-evh reference promote --dataset-id cnn_dailymail_200 --labels author_silver --tier silver --name cnn_dailymail_200_v2 \
+evh label from-run author_silver --run <the author's run> --not-redistributed
+evh reference promote cnn_dailymail_200 --labels author_silver --tier silver --name cnn_dailymail_200_v2 \
     --reason "The frontier arm ranks the others where no gold exists." --by <you>
 ```
 

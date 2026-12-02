@@ -50,23 +50,21 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, out(r)[-300:])
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the kit's gold, promoted", r.returncode == 0, out(r)[-300:])
@@ -79,7 +77,7 @@ try:
         r = evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
         check(f"setup: {arm} ran", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "how many sentences",
+        "round", "open", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "how many sentences",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1",
     )  # fmt: skip
     check("setup: r1 open", r.returncode == 0, out(r)[-300:])
@@ -87,14 +85,13 @@ try:
     run_id = next((x["run_id"] for x in listed if x["system_id"] == "tickets_lead2_v1"), "")
     check("setup: the lead2 run is listed", bool(run_id), listed)
     r = evh(
-        "round", "close", "--goal", "tickets_summary", "--round", "r1",
+        "round", "close", "tickets_summary", "r1",
         "--conclusion", "two sentences lead on the tutorial's six tickets", "--promote", run_id,
     )  # fmt: skip
     check("setup: r1 closed, the lead2 run promoted", r.returncode == 0, out(r)[-300:])
     r = evh(
         "round",
         "open",
-        "--goal",
         "tickets_summary",
         "--dataset",
         "tickets_v1",
@@ -105,7 +102,7 @@ try:
     )
     check("setup: r2 open with the baseline arm kept", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "round", "retire", "--goal", "tickets_summary", "--round", "r2", "--arm", "tickets_lead2_v1",
+        "round", "retire", "tickets_summary", "r2", "--arm", "tickets_lead2_v1",
         "--reason", "the next round tries three sentences instead",
     )  # fmt: skip
     check("setup: r2 retires the baseline arm", r.returncode == 0, out(r)[-300:])

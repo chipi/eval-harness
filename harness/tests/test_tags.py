@@ -56,8 +56,8 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (data / "failure-modes").mkdir()
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     for arm in ("lead1", "lead2"):
         _runstore.write_text(
             proj,
@@ -82,11 +82,10 @@ try:
     r = evh(
         "sheet",
         "export",
-        "--dataset-id",
         "tickets_v1",
         "--runs",
         "tickets_lead1_v1,tickets_lead2_v1",
-        "--csv",
+        "--out",
         str(sheet),
         "--fill",
         "tags",
@@ -120,10 +119,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        "tickets_v1",
         "--sheet",
         str(filled),
-        "--dataset-id",
-        "tickets_v1",
         "--by",
         "owner",
         "--tags",
@@ -153,11 +151,10 @@ try:
     r = evh(
         "sheet",
         "export",
-        "--dataset-id",
         "tickets_v1",
         "--runs",
         "tickets_lead1_v1,tickets_lead2_v1",
-        "--csv",
+        "--out",
         str(shown),
     )
     srows = read(shown) if shown.is_file() else []
@@ -176,10 +173,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        "tickets_v1",
         "--sheet",
         str(filled),
-        "--dataset-id",
-        "tickets_v1",
         "--by",
         "owner",
         "--tags",
@@ -199,10 +195,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        "tickets_v1",
         "--sheet",
         str(proj / "bad.csv"),
-        "--dataset-id",
-        "tickets_v1",
         "--by",
         "owner",
         "--tags",
@@ -224,10 +219,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        "tickets_v1",
         "--sheet",
         str(proj / "edited.csv"),
-        "--dataset-id",
-        "tickets_v1",
         "--by",
         "owner",
         "--tags",

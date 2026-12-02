@@ -31,11 +31,11 @@ tasks' image is `ubuntu:24.04`; the first run pulls it.
 In a project that has this example at `examples/harbor` (copy it, or link it):
 
 ```bash
-evh data set --new --path validate.json --set 'systems=["examples/harbor/systems/harbor_*_v1.yaml"]'
-evh data set --new --path fields/harbor_tasks.yaml --file examples/harbor/fields.yaml
-evh dataset create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \
+evh data set validate.json --new --set 'systems=["examples/harbor/systems/harbor_*_v1.yaml"]'
+evh data set fields/harbor_tasks.yaml --new --file examples/harbor/fields.yaml
+evh dataset create harbor_tasks_v1 --source examples/harbor/source.py:Source \
     --query '{"path": "examples/harbor/tasks"}' --fieldset harbor_tasks
-evh dataset materialize --dataset-id harbor_tasks_v1
+evh dataset materialize harbor_tasks_v1
 evh run create --system harbor_oracle_v1 --dataset harbor_tasks_v1
 evh run create --system harbor_nop_v1 --dataset harbor_tasks_v1
 ```
@@ -97,11 +97,11 @@ Harbor for the task with `-d NAME@VERSION -i TASK`.
 ## A recorded arm: job directories already on disk
 
 ```bash
-evh capture create --importer examples/harbor/importer.py:Importer \
-    --query '{"jobs_dir": "artifacts/harbor_oracle_v1"}' --capture harbor_oracle_jobs
-evh dataset from-capture --capture harbor_oracle_jobs --dataset-id harbor_hist_v1
-evh dataset materialize --dataset-id harbor_hist_v1
-evh arm from-capture --dataset-id harbor_hist_v1 --capture harbor_oracle_jobs --as harbor_recorded_v1 --like harbor_oracle_v1
+evh capture create harbor_oracle_jobs --importer examples/harbor/importer.py:Importer \
+    --query '{"jobs_dir": "artifacts/harbor_oracle_v1"}'
+evh dataset from-capture harbor_hist_v1 --capture harbor_oracle_jobs
+evh dataset materialize harbor_hist_v1
+evh arm from-capture --dataset harbor_hist_v1 --capture harbor_oracle_jobs --as harbor_recorded_v1 --like harbor_oracle_v1
 ```
 
 One record per trial directory (its id is the trial's name), scored by the same `score` as a live trial, at cost 0. The

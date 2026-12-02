@@ -1178,7 +1178,7 @@ def verdict_problems(verdicts_dir: Path, sets_dir: Path) -> list[str]:
             bad.append(f"{label}: n is {v.get('n')!r}, the block has {len(blocks[b])}")
         if f.name != f"{v['item_id']}.{p}.b{b}.json" or f.parent.name != v.get("judge"):
             bad.append(f"{label}: file location does not match its judge/item/pass/block")
-        redo = f"evh scorer judge --dataset-id {m.get('dataset_id')} --scorer {scorer_dir} --retry-unparsed"
+        redo = f"evh scorer judge {scorer_dir} --dataset {m.get('dataset_id')} --retry-unparsed"
         bad.extend(f"{label}: {p_}" for p_ in reply_problems(v, fix=redo))
     return bad
 
@@ -1654,10 +1654,10 @@ def v16_references() -> None:
                 tier, name = rel.split("/", 1)
                 bad.append(
                     f"{label}: no manifest, so nothing says where it came from. Make it a promoted reference where it "
-                    f"is: evh label import --sheet {data_rel(base)}/{rel} --dataset-id {name} --set {name}_hand --by WHO, then "
-                    f"evh reference promote --dataset-id {name} --labels {name}_hand --tier {tier} --reason … --by WHO "
+                    f"is: evh label import {name} {name}_hand --sheet {data_rel(base)}/{rel} --by WHO, then "
+                    f"evh reference promote {name} --labels {name}_hand --tier {tier} --reason … --by WHO "
                     f"(the promotion adopts the folder: its texts are the labels'). For gold a script builds: "
-                    f"evh reference manifest --reference-id {rel} --source <how it is built>"
+                    f"evh reference manifest {rel} --source <how it is built>"
                 )
             continue
         mf = parsed(mf_path)
@@ -2562,8 +2562,8 @@ def note_round_scorers() -> None:
                 notes.append(
                     f"round {rnd['round_id']} of {rnd['goal']}: its arms through {adapter} were scored by {len(seen)} "
                     f"versions of that adapter, {parts}. An edit to its calling code alone makes a new version too: "
-                    f"evh goal score-preview --goal {rnd['goal']} --round {rnd['round_id']} shows whether re-scoring moves "
-                    f'anything; evh run rescore --goal {rnd["goal"]} --round {rnd["round_id"]} --why "..." puts them on one'
+                    f"evh goal score-preview {rnd['goal']} --round {rnd['round_id']} shows whether re-scoring moves "
+                    f'anything; evh run rescore --goal {rnd["goal"]} --round {rnd["round_id"]} --reason "..." puts them on one'
                 )
 
 

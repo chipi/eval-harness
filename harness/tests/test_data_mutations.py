@@ -275,7 +275,7 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
     for ds in datasets:
         cmds += [
             ["dataset", "leaderboard", ds], ["dataset", "show", ds], ["dataset", "items", ds], ["arm", "list", "--dataset", ds],
-            ["run", "cost", "--dataset-id", ds], ["dataset", "card", ds], ["label", "list", ds],
+            ["run", "cost", "--dataset", ds], ["dataset", "card", ds], ["label", "list", ds],
         ]  # fmt: skip
         if first_items.get(ds):
             cmds.append(["dataset", "items", ds, "--item", first_items[ds]])

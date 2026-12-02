@@ -617,7 +617,7 @@ def _evidence(
                 out["suggest"].append(
                     (
                         f"retire {cid}",
-                        f'evh round retire --goal {goal} --round {rnd["round_id"]} --arm {cid} --reason "{reason}"',
+                        f'evh round retire {goal} {rnd["round_id"]} --arm {cid} --reason "{reason}"',
                     )
                 )
         near = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
@@ -700,7 +700,7 @@ def _evidence(
                 if promote and guarded
                 else ""
             ),
-            f'evh round close --goal {goal} --round {rnd["round_id"]} --conclusion "..."'
+            f'evh round close {goal} {rnd["round_id"]} --conclusion "..."'
             + (f" --promote {lead_run}" if promote else ""),
         )
     )

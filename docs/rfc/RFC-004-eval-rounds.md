@@ -58,13 +58,13 @@ open and be on the config's dataset.
 
 ### Commands
 
-- `evh round open --goal G --dataset D [--from rN] [--hypothesis …] [--change …]… [--keep a,b]
+- `evh round open G --dataset D [--from rN] [--hypothesis …] [--change …]… [--keep a,b]
   [--retire c --reason "…"] [--budget-usd N]`: refuses an unknown goal or dataset, a second open
   round of the goal, a `--from` that does not exist, and `--retire` without a reason of three
   words or more.
-- `evh round retire --goal G --round rN --arm C --reason "…"`: refuses a closed round, a reason
+- `evh round retire G rN --arm C --reason "…"`: refuses a closed round, a reason
   under three words, an arm not in play.
-- `evh round close --goal G --round rN --conclusion "…" [--promote RUN_ID]`: refuses a closed
+- `evh round close G rN --conclusion "…" [--promote RUN_ID]`: refuses a closed
   round and a conclusion under three words; `--promote` runs `run-promote` with the conclusion
   as the reason, and a refused promotion leaves the round open.
 - `evh round show G rN`: every round, then one (the open one, else the last) in

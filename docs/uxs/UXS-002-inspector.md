@@ -284,11 +284,11 @@ browser, the same model.
   in the address as `scores=only`), the field filters and breakdown above, and a sort by any column.
 - **A row opens** the item view (04) for that item.
 - **Downloads**: "download (CSV)" for every row shown, with a box to add the empty label columns to fill
-  (`fill=label`); built by the server as `evh sheet export … --csv` builds it (`/api/sheet?…&format=csv`), a
+  (`fill=label`); built by the server as `evh sheet export … --out` builds it (`/api/sheet?…&format=csv`), a
   read: the page writes nothing (PRD-004).
 - **Selecting**: a box per row and "select all shown"; with rows selected, a panel gives two commands to copy:
-  `evh dataset pick --dataset-id <id> --item … --item … --for <dataset> --tag <key=value> --note "…"` (the target, tags
-  and note typed in the panel fill the command) and `evh label sheet --dataset-id <id> --item … --out sheet.csv`,
+  `evh dataset pick <id> --item … --item … --for <dataset> --tag <key=value> --note "…"` (the target, tags
+  and note typed in the panel fill the command) and `evh label sheet <id> --item … --out sheet.csv`,
   with "download these rows (CSV)" beside it.
 - Paged 10 at a time like every catalog table, and only the rows shown are drawn: "show 10 more", and "show all" up
   to 1,000 rows (past that, "show 1000 more"); a sort orders every row, and "select all shown" takes every row of the
@@ -314,8 +314,8 @@ browser, the same model.
 | the per-item table | `evh sheet show D --runs a,b`: every item's score per arm (the sheet; `--scores-only` leaves the outputs out) |
 | only where they disagree | `--disagree 1` (an arm scored against a label set is chosen like any) |
 | the sheet | `evh sheet show D --runs A,B [--metric M\|SCORER/M] [--wrong-against SET] [--new-vs V] [--disagree] [--split] [--unlabelled] [--judge-disagrees] [--where field:value] [--by field] [--scores-only]` |
-| the sheet's download | `evh sheet export --dataset-id D --runs A,B --csv FILE`; `--fill label [--choices a,b]` adds the columns to fill; `--fill pick\|scores [--seed N] [--rubric FILE] [--scale LO..HI]` writes blind columns and a key; `--fill tags --modes <failure-mode list>` adds a `failure_modes` column beside each arm's output and a key; all read back by `evh sheet import` |
-| selecting rows: the pick and sheet commands | `evh dataset pick --dataset-id D --item …`; `evh label sheet --dataset-id D --item …` |
+| the sheet's download | `evh sheet export D --runs A,B --out FILE`; `--fill label [--choices a,b]` adds the columns to fill; `--fill pick\|scores [--seed N] [--rubric FILE] [--scale LO..HI]` writes blind columns and a key; `--fill tags --modes <failure-mode list>` adds a `failure_modes` column beside each arm's output and a key; all read back by `evh sheet import` |
+| selecting rows: the pick and sheet commands | `evh dataset pick D --item …`; `evh label sheet D --item …` |
 | the items that flipped between two arms on a 0/1 metric (the comparison page shows this command under "only where they disagree") | `evh comparison crosstab --runs PARENT,CHILD --crosstab M [--where F:V\|metric.NAME:VALUE] [--max-ids N]`: P's value of the metric down, C's across, each the majority of its arm's repeats (more than half; 0/1 scores) over the calls that went through; the items off the diagonal with each side's k of n (`2 of 3 → 1 of 3`); the rows of a failed call left out and counted (`6 left out: a failed call`), and each side's repeats said |
 | two per-item scores against each other (terminal only) | `evh comparison crosstab --runs A --crosstab M1,M2 [--group FIELD [--group-match REGEX]] [--where F:V] [--max-ids N]`: per group of a field of the run's prediction rows (a dotted path, `_meta.gates`; a part of a packed string with `--group-match`, its first `(…)`), the items counted by `M1` (down) and `M2` (across) with totals, and the ids of each cell off the diagonal; a missing value is `none`; `--json` carries every id |
 | each item's outputs and reference together (terminal only) | `evh comparison items --runs A,B [--disagree] [--where F:V] [--baseline A] [--max-chars N]`: per item each run's decision, whole output, scores and recorded `_meta`, the references and labels; text cuts an output at `--max-chars` (300) and leaves a JSON output's `_` keys out, `--json` is whole |

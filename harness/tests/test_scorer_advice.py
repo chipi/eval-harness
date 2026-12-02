@@ -44,8 +44,8 @@ try:
     src.mkdir(parents=True)
     for i in range(1, 7):
         (src / f"i{i}.txt").write_text(f"item {i}\n", encoding="utf-8")
-    evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", str(src))
-    r = evh("dataset", "materialize", "--dataset-id", "d_v1")
+    evh("dataset", "create", "d_v1", "--source-dir", str(src))
+    r = evh("dataset", "materialize", "d_v1")
     r = evh(
         "goal", "create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
         "--set", "success_criteria.primary.measure=score", "--set", "success_criteria.primary.direction=higher",
@@ -59,15 +59,15 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "run", "import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run", "import", "--dataset", "d_v1", "--system", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
-            "--scorer-id", scorer, "--goal", "g",
+            "--scored-by", scorer, "--goal", "g",
         )  # fmt: skip
         check(f"setup: {arm} imported", r.returncode == 0, out(r)[-300:])
-    r = evh("round", "open", "--goal", "g", "--dataset", "d_v1", "--adopt", "--hypothesis", "h")
+    r = evh("round", "open", "g", "--dataset", "d_v1", "--adopt", "--hypothesis", "h")
     check("setup: a round of the two", r.returncode == 0, out(r)[-300:])
 
-    r = evh("run", "rescore", "--dataset-id", "d_v1")
+    r = evh("run", "rescore", "--dataset", "d_v1")
     check("rescore cannot rescore an imported run", "adapter not found" in out(r), out(r)[-300:])
     for name, cmd in (
         ("comparison-show", ("comparison", "show", "--runs", "arm_a,arm_b")),

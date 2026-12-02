@@ -114,11 +114,9 @@ class Project:
         r = (
             r
             if r.returncode
-            else self.evh(
-                "dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets"
-            )
+            else self.evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
         )
-        r = r if r.returncode else self.evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+        r = r if r.returncode else self.evh("dataset", "materialize", "tickets_v1")
         check(
             f"{store}: setup: a project with the tutorial's tickets frozen and materialized",
             r.returncode == 0,
@@ -240,8 +238,8 @@ def resumed(store: str) -> None:
         }
         for label, (args, want_call, kept) in cases.items():
             u, c, n = f"{label}_r1", f"{label}_crash", f"{label}_r2"
-            ru = p.evh("run", "create", *args, "--run-id", u)
-            rc = p.evh("run", "create", *args, "--run-id", c, EVH_E2E_CRASH_AT=str(CRASH_AT))
+            ru = p.evh("run", "create", u, *args)
+            rc = p.evh("run", "create", c, *args, EVH_E2E_CRASH_AT=str(CRASH_AT))
             with _runstore._InProject(p.dir):
                 part = _runstore.rows(p.run_dir(c), partial=True)
             check(
@@ -255,7 +253,7 @@ def resumed(store: str) -> None:
                 and "call" not in p.run_json(c),
                 (tail(rc), len(part), p.scores(c)),
             )
-            rr = p.evh("run", "create", *args, "--resume", c, "--run-id", n)
+            rr = p.evh("run", "create", n, *args, "--resume", c)
             ur, nr = p.first_rows(u), p.first_rows(n)
             check(
                 f"{store}: {label}: --resume replays the {CRASH_AT - 1} done items and calls the other three",
@@ -290,7 +288,7 @@ def resumed(store: str) -> None:
             # A run that finished is resumed the same way: its first score holds the rows with the settings taken off,
             # and `call` is on its run.json.
             f = f"{label}_r3"
-            rf = p.evh("run", "create", *args, "--resume", u, "--run-id", f)
+            rf = p.evh("run", "create", f, *args, "--resume", u)
             fr = p.first_rows(f)
             check(
                 f"{store}: {label}: a finished run resumed (all six replayed) gives the same `call` and rows",
@@ -307,7 +305,7 @@ def resumed(store: str) -> None:
                 and "ok   V3 every run identifies its build" in v3.stdout,
                 (p.run_json(c).get("build"), [x for x in v3.stdout.splitlines() if "V3" in x]),
             )
-            d = p.evh("data", "delete", "--path", f"runs/{c}")
+            d = p.evh("data", "delete", f"runs/{c}")
             check(f"{store}: {label}: the crashed run, resumed, is discarded", d.returncode == 0, tail(d))
         # Three plain runs of each system (the uninterrupted run, its resume, a finished run resumed), two measurements of
         # one system on purpose: what the project says in `duplicate_ok`. Their names (`_r1`..`_r3`) make no set.
@@ -333,8 +331,8 @@ def later(store: str) -> None:
     try:
         a_args = p.system("arm_a", provider="echo")
         b_args = p.system("arm_b", provider="echo", vary=True, keep=30)
-        ra = p.evh("run", "create", *a_args, "--run-id", "arm_a_run")
-        rb = p.evh("run", "create", *b_args, "--run-id", "arm_b_run")
+        ra = p.evh("run", "create", "arm_a_run", *a_args)
+        rb = p.evh("run", "create", "arm_b_run", *b_args)
         check(
             f"{store}: later: two arms run; the first has a `call`",
             ra.returncode == 0 and rb.returncode == 0 and p.run_json("arm_a_run").get("call") == CALL,
@@ -376,7 +374,7 @@ def later(store: str) -> None:
 
         # (a) rescore: the adapter file changed, so the scorer is another and the score a new one
         (p.dir / "res_adapter.py").write_text(adapter_text(second=True), encoding="utf-8")
-        r = p.evh("run", "rescore", "--dataset-id", "tickets_v1", "--match", "arm_a")
+        r = p.evh("run", "rescore", "--dataset", "tickets_v1", "--match", "arm_a")
         new = later_scores()
         ok, why = shaped(new[0], "rescore") if len(new) == 1 else (False, [str(s) for s in new])
         check(
@@ -388,7 +386,7 @@ def later(store: str) -> None:
         if len(new) == 1:
             sd = new[0]
             before = (p.text_of(sd), p.record_text(sd), p.stamp(sd))
-            r2 = p.evh("run", "rescore", "--dataset-id", "tickets_v1", "--match", "arm_a")
+            r2 = p.evh("run", "rescore", "--dataset", "tickets_v1", "--match", "arm_a")
             after = (p.text_of(sd), p.record_text(sd), p.stamp(sd))
             check(
                 f"{store}: rescore: again, it is 'already scored': not refused, not rewritten, no other score set",
@@ -414,7 +412,7 @@ def later(store: str) -> None:
             "--set", "task.dimensions=[accuracy, usefulness]", "--set", "task.scale=[1, 5]",
             "--set", "protocol.position_check_fraction=0.5", "--set", "protocol.noise_check_fraction=0.5", "--set", "cost_cap_usd=1",
         )  # fmt: skip
-        jr = p.evh("scorer", "judge", "--dataset-id", "tickets_v1", "--scorer", "judge_v1", "--unvalidated")
+        jr = p.evh("scorer", "judge", "judge_v1", "--dataset", "tickets_v1", "--unvalidated")
 
         def judged(run_id):
             return [s for s in p.scores(run_id) if s.name.startswith("judge_v1@")]
@@ -442,9 +440,7 @@ def later(store: str) -> None:
                 brows[0]["_meta"],
             )
             judged_before = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
-            jr2 = p.evh(
-                "scorer", "judge", "--dataset-id", "tickets_v1", "--scorer", "judge_v1", "--unvalidated"
-            )
+            jr2 = p.evh("scorer", "judge", "judge_v1", "--dataset", "tickets_v1", "--unvalidated")
             judged_after = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
             check(
                 f"{store}: judge-score: again, no new calls and nothing rewritten, no other score set",
@@ -471,7 +467,7 @@ def later(store: str) -> None:
             "Score the summary for what a person triaging needs to know.\n", encoding="utf-8"
         )
         runs = ",".join(["arm_a_v1", "arm_b_v1"])
-        sh = p.evh("sheet", "export", "--dataset-id", "tickets_v1", "--runs", runs, "--csv", "sc.csv",
+        sh = p.evh("sheet", "export", "tickets_v1", "--runs", runs, "--out", "sc.csv",
                    "--fill", "scores", "--scale", "1..10", "--rubric", "rubric.md", "--seed", "3")  # fmt: skip
         key = json.loads((p.dir / "sc.key.json").read_text(encoding="utf-8"))
         raw = (p.dir / "sc.csv").read_bytes().decode("utf-8-sig")
@@ -492,10 +488,9 @@ def later(store: str) -> None:
         si = p.evh(
             "sheet",
             "import",
+            "tickets_v1",
             "--sheet",
             "sc_f.csv",
-            "--dataset-id",
-            "tickets_v1",
             "--by",
             "owner",
             "--scorer",
@@ -524,10 +519,9 @@ def later(store: str) -> None:
             si2 = p.evh(
                 "sheet",
                 "import",
+                "tickets_v1",
                 "--sheet",
                 "sc_f.csv",
-                "--dataset-id",
-                "tickets_v1",
                 "--by",
                 "owner",
                 "--scorer",

@@ -151,7 +151,7 @@ append end; close the round
 
 ### The confirmation (`evh study confirm`, a decision)
 
-`evh study confirm --study <study> --test <dataset> --rule superiority|noninferiority [--trial k] [--dry-run]`:
+`evh study confirm <study> --test <dataset> --rule superiority|noninferiority [--trial k] [--dry-run]`:
 
 1. The rule is given on the command line before the test items are looked at, and never switched. The `confirm` line
    is written first, timestamped before any run it allows: it is the naming in advance (as an unseal's own entry is
@@ -179,7 +179,7 @@ append end; close the round
 | `evh study tell STUDY --ask ID --proposal FILE` | job, spends, `--proposal` an upload; and an MCP tool | `study:<goal>/<id>` |
 | `evh study stop STUDY` | job | `study:<goal>/<id>` |
 | `evh study confirm STUDY --test D --rule R` | job, spends, a decision (`by` required) | `study:<goal>/<id>`, `dataset:<test>` |
-| `evh study import FILE --goal G` | job (Karpathy's `results.tsv` as a closed study; its trials not confirmable) | `study:<goal>/<id>` |
+| `evh study import G FILE` | job (Karpathy's `results.tsv` as a closed study; its trials not confirmable) | `study:<goal>/<id>` |
 | `evh study list G`, `evh study show G S`, `looks [--dataset D]` | reads | none |
 
 `study-ask` and `study-tell` are MCP tools as well (owner, 2026-11-09: "also MCP tools"): the first writes on the MCP

@@ -1,10 +1,10 @@
 """SummEval as a rated dataset, for `evh scorer validate`: the same 100 articles and expert scores `fetch.py` writes.
 
-    evh dataset create --dataset-id summeval_rated_100 \\
+    evh dataset create summeval_rated_100 \\
         --source examples/summeval-judging/rated_source.py:Source --query '{"answer": "answer"}'
-    evh dataset materialize --dataset-id summeval_rated_100
-    evh reference promote --dataset-id summeval_rated_100 --labels answers --tier gold --reason "..." --by person:NAME
-    evh scorer validate --scorer judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
+    evh dataset materialize summeval_rated_100
+    evh reference promote summeval_rated_100 --labels answers --tier gold --reason "..." --by person:NAME
+    evh scorer validate judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
 
 `summeval_100`'s items are this example's own shape (an article, its 16 summaries and the human references), which its
 adapter reads. `evh scorer validate` reads the rated shape: an item is {"source": the article, "outputs": the 16

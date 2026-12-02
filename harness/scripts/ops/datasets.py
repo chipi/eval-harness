@@ -376,7 +376,7 @@ def _table(rows: list[tuple[str, ...]]) -> str:
 def say_datasets(r: dict[str, Any]) -> str:
     """dataset-list's answer as text: one dataset a line."""
     if not r["datasets"]:
-        return "no datasets yet: evh dataset create --dataset-id <id> --source-dir <folder>"
+        return "no datasets yet: evh dataset create <id> --source-dir <folder>"
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_datasets, r)
@@ -621,7 +621,7 @@ def say_reference(r: dict[str, Any]) -> str:
 def say_captures(r: dict[str, Any]) -> str:
     """capture-list's answer as text: one capture a line."""
     if not r["captures"]:
-        return "no captures yet: evh capture create --importer ... --query ... --capture <id>"
+        return "no captures yet: evh capture create <id> --importer ... --query ..."
     return _table(
         [
             (

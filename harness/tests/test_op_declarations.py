@@ -268,21 +268,21 @@ def parse(op, *argv, strict: bool = True):
             return None, (exc.code, err.getvalue())
 
 
-ns, _ = parse(close, "--goal", "g", "--round", "r1", "--conclusion", "it showed three things")
+ns, _ = parse(close, "g", "r1", "--conclusion", "it showed three things")
 check(
-    "evh round close takes its route's parts as named options",
+    "evh round close takes its route's parts as positionals, the owner first (RFC-043 section 2)",
     ns is not None and (ns.goal, ns.round, ns.conclusion) == ("g", "r1", "it showed three things"),
 )
-ns, err = parse(close, "g", "r1", "--conclusion", "it showed three things")
+ns, err = parse(close, "--goal", "g", "--round", "r1", "--conclusion", "it showed three things")
 check(
-    "the positional form (evh round close G r1 ...) is refused, as a missing option and not read as the parts",
-    ns is None and err and err[0] == 2 and "--goal" in err[1],
+    "the parts as named options (--goal g --round r1) are refused as unrecognized",
+    ns is None and err and err[0] == 2 and "unrecognized arguments: --goal --round" in err[1],
     err,
 )
-ns, err = parse(close, "G", "--goal", "g", "--round", "r1", "--conclusion", "a b c")
+ns, err = parse(close, "g", "r1", "x", "--conclusion", "a b c")
 check(
-    "and a positional beside the named options is refused as unrecognized",
-    ns is None and err and err[0] == 2 and "unrecognized arguments: G" in err[1],
+    "and a positional beyond the parts is refused as unrecognized",
+    ns is None and err and err[0] == 2 and "unrecognized arguments: x" in err[1],
     err,
 )
 as_read = replace(
@@ -293,11 +293,10 @@ as_read = replace(
 )
 ns, _ = parse(as_read, "g", "r1", "--conclusion", "a b c")
 check(
-    "the same line is accepted by a read or an edit's parser, which takes its parts as positionals: "
-    "so the refusal above is the job parser's, not argparse's in general",
+    "the same line is read the same way by an edit's parser: every kind takes its parts as positionals",
     ns is not None and (ns.goal, ns.round) == ("g", "r1"),
 )
-ns, err = parse(close, "--goal", "g", "--round", "r1")
+ns, err = parse(close, "g", "r1")
 check(
     "a missing required option is refused (exit 2)",
     ns is None and err[0] == 2 and "--conclusion" in err[1],
@@ -322,7 +321,7 @@ check(
     (a_read.name, err),
 )
 
-ns, _ = parse(OPS["dataset-pick"], "--dataset-id", "d", "--item", "i", "--for", "x", "--for", "y")
+ns, _ = parse(OPS["dataset-pick"], "d", "--item", "i", "--for", "x", "--for", "y")
 check(
     "x-flag: pick's option --for is the input `targets` (the call's own `for` is who an agent acts for)",
     ns is not None
@@ -339,7 +338,6 @@ ns, err = parse(
             "targets": {**OPS["dataset-pick"].inputs["targets"], "x-flag": None},
         },
     ),
-    "--dataset-id",
     "d",
     "--item",
     "i",
@@ -452,13 +450,13 @@ with tempfile.TemporaryDirectory() as tmp:
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
         try:
-            cli.main(close, ["--inputs-file", str(f), "--goal", "g"])
+            cli.main(close, ["--inputs-file", str(f), "g"])
             code = None
         except SystemExit as exc:
             code = exc.code
 check(
     "a line with --inputs-file and an input of its own is refused: the inputs come from one place",
-    code == 2 and "takes every input from the file" in err.getvalue(),
+    code == 2 and "takes every input from the file: not also GOAL" in err.getvalue(),
     (code, err.getvalue()),
 )
 

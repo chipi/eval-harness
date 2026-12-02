@@ -53,7 +53,7 @@ Make one with `evh deployment create MODEL DEPLOYMENT --set KEY=VALUE`.
 ## 2 · Onboard it
 
 ```bash
-evh model onboard --model-id llama3.1-8b --deployment laptop
+evh model onboard llama3.1-8b --deployment laptop
 ```
 ```text
 model-onboard: llama3.1-8b (llm)

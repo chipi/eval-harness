@@ -57,18 +57,16 @@ try:
         (data / "goals").mkdir()
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")  # sources live inside the project
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset is created and materialized", r.returncode == 0, r.stderr[-300:])
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -78,7 +76,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -132,7 +129,6 @@ try:
     r = evh(
         "run",
         "promote",
-        "--run",
         m.get("run_id", "?"),
         "--reason",
         "lead2 answers the triage goal on six tickets",
@@ -312,7 +308,7 @@ try:
         r.stdout[-400:] + r.stderr[-300:],
     )
 
-    # A goal with many arms (evh goal leaderboard G --arms/--top): the table can be cut down, never the decision.
+    # A goal with many arms (evh goal leaderboard G --arms/--limit): the table can be cut down, never the decision.
     lead1 = (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8")
     for i in range(1, 7):
         _runstore.write_text(
@@ -342,14 +338,14 @@ try:
         and "left out" not in full.stdout,
         full.stdout[-1500:],
     )
-    r = evh("goal", "leaderboard", "tickets_summary", "--top", "2")
+    r = evh("goal", "leaderboard", "tickets_summary", "--limit", "2")
     shown = arm_rows(r.stdout)
     check(
-        "evh goal leaderboard --top 2: at most two arms and what must stay (the baseline), kept, the count left out said",
+        "evh goal leaderboard --limit 2: at most two arms and what must stay (the baseline), kept, the count left out said",
         r.returncode == 0
         and len(shown) < len(rows_full)
         and any("[baseline]" in ln for ln in shown)
-        and f"{len(shown)} of 7 arms shown, {7 - len(shown)} left out by --top 2" in r.stdout,
+        and f"{len(shown)} of 7 arms shown, {7 - len(shown)} left out by --limit 2" in r.stdout,
         r.stdout[-1500:] + r.stderr[-300:],
     )
     r = evh("goal", "leaderboard", "tickets_summary", "--arms", "x01,x02", "--arms", "tickets_x0[56]*")
@@ -376,7 +372,7 @@ try:
         and all("[baseline]" in ln or "leader" in ln or "[recommended]" in ln for ln in shown),
         r.stdout[-900:],
     )
-    r = evh("goal", "leaderboard", "tickets_summary", "--top", "1", "--json")
+    r = evh("goal", "leaderboard", "tickets_summary", "--limit", "1", "--json")
     res = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     g0 = ((res.get("datasets") or [{}])[0].get("groups") or [{}])[0]
     v = {"goal": res.get("goal"), **g0}
@@ -398,7 +394,7 @@ try:
         {k: v.get(k) for k in ("goal", "leader", "baseline", "contenders", "recommended")},
     )
     check(
-        "evh goal leaderboard --top 1 --json: the arms shown with raw numbers, and how many were left out",
+        "evh goal leaderboard --limit 1 --json: the arms shown with raw numbers, and how many were left out",
         g0.get("arms_total") == 7
         and g0.get("arms_left_out") == 7 - g0.get("arms_shown", 0) > 0
         and g0["filter"] == {"arms": [], "top": 1}
@@ -407,15 +403,15 @@ try:
         and any(a["leader"] for a in g0["arms"]),
         {k: g0.get(k) for k in ("arms_total", "arms_shown", "arms_left_out", "filter")},
     )
-    r = evh("goal", "leaderboard", "--top", "3")
+    r = evh("goal", "leaderboard", "--limit", "3")
     check(
-        "evh goal leaderboard --top without its goal: refused, saying what is missing",
+        "evh goal leaderboard --limit without its goal: refused, saying what is missing",
         r.returncode != 0 and "goal" in r.stderr,
         r.stderr[-300:],
     )
-    r = evh("goal", "leaderboard", "tickets_summary", "--top", "0")
+    r = evh("goal", "leaderboard", "tickets_summary", "--limit", "0")
     check(
-        "evh goal leaderboard --top 0: refused",
+        "evh goal leaderboard --limit 0: refused",
         r.returncode != 0 and "top must be at least 1" in r.stderr,
         r.stderr[-300:],
     )

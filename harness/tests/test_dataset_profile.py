@@ -43,8 +43,8 @@ def dataset(ds: str, texts: dict[str, str], gold: dict[str, str]) -> None:
     src.mkdir(parents=True)
     for k, t in texts.items():
         (src / f"{k}.txt").write_text(t, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", f"src/{ds}")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
+    r = evh("dataset", "create", ds, "--source-dir", f"src/{ds}")
+    r = r if r.returncode else evh("dataset", "materialize", ds)
     check(f"setup: {ds} is created and materialized", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     g = proj / "src" / f"{ds}_gold"
     g.mkdir(parents=True)
@@ -53,12 +53,10 @@ def dataset(ds: str, texts: dict[str, str], gold: dict[str, str]) -> None:
     r = evh(
         "label",
         "import",
+        ds,
+        "gold_answers",
         "--sheet",
         f"src/{ds}_gold",
-        "--dataset-id",
-        ds,
-        "--set",
-        "gold_answers",
         "--by",
         "owner",
     )
@@ -68,7 +66,6 @@ def dataset(ds: str, texts: dict[str, str], gold: dict[str, str]) -> None:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             ds,
             "--labels",
             "gold_answers",
@@ -144,10 +141,10 @@ try:
         ),
     )
     # dataset-create reads a fetcher's rows file into the record (E1): freeze topics again, the same items.
-    r = evh("dataset", "create", "--dataset-id", "topics", "--source-dir", "src/topics", "--force")
+    r = evh("dataset", "create", "topics", "--source-dir", "src/topics", "--force")
     check("setup: topics frozen again with its rows file", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    r = evh("dataset", "profile", "--dataset-id", "topics")
+    r = evh("dataset", "profile", "topics")
     p = _runstore.read_json(proj, "profiles/topics.json") if r.returncode == 0 else {}
     check("profile: written for a materialized dataset", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     check(
@@ -168,7 +165,7 @@ try:
             for r_ in p["rows"]
         ),
     )
-    evh("dataset", "profile", "--dataset-id", "answers")
+    evh("dataset", "profile", "answers")
     pa = _runstore.read_text(proj, "profiles/answers.json")
     check(
         "profile: short answers that do not repeat are summarised, never listed per item",
@@ -177,7 +174,7 @@ try:
     )
     check("profile: no text unless asked for", not any("text" in r_ for r_ in p.get("rows", [])))
 
-    evh("dataset", "profile", "--dataset-id", "ents")
+    evh("dataset", "profile", "ents")
     pe = _runstore.read_json(proj, "profiles/ents.json")
     check(
         "profile: a JSON-list gold reads as entries per item",
@@ -185,27 +182,27 @@ try:
         json.dumps(pe["references"]),
     )
     check("profile: an item with no source has no link", not any("source_url" in r_ for r_ in pe["rows"]))
-    evh("dataset", "profile", "--dataset-id", "notes")
+    evh("dataset", "profile", "notes")
     pn = _runstore.read_json(proj, "profiles/notes.json")
     check(
         "profile: a gold of longer text reads as words per reference", pn["references"][0]["shape"] == "text"
     )
 
-    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "topics", "--with-text")
     check(
         "--with-text: refused when git does not track the items' source files",
         r.returncode != 0 and "tracked by git" in r.stderr,
         (r.stdout + r.stderr)[-300:],
     )
     subprocess.run(["git", "init", "-q"], cwd=proj, check=True)
-    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "topics", "--with-text")
     check(
         "--with-text: refused in a git checkout that does not track the files",
         r.returncode != 0,
         r.stdout[-200:],
     )
     subprocess.run(["git", "add", "src/topics"], cwd=proj, check=True)
-    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "topics", "--with-text")
     check(
         "--with-text: refused while the files are only staged, not committed",
         r.returncode != 0,
@@ -213,14 +210,14 @@ try:
     )
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"]
     subprocess.run([*git, "commit", "-qm", "items"], cwd=proj, check=True)
-    r = evh("dataset", "profile", "--dataset-id", "topics", "--with-text")
+    r = evh("dataset", "profile", "topics", "--with-text")
     pt = _runstore.read_json(proj, "profiles/topics.json")
     check(
         "--with-text: adds each item's text once git tracks it",
         r.returncode == 0 and all(r_.get("text") for r_ in pt["rows"]),
         (r.stdout + r.stderr)[-300:],
     )
-    evh("dataset", "profile", "--dataset-id", "topics")
+    evh("dataset", "profile", "topics")
 
     r = evh("dataset", "items", "topics")
     check(

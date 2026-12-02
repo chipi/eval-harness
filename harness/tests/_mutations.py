@@ -284,7 +284,7 @@ def two_goals_two_baselines(proj: Path) -> None:
             "--set", "datasets.0.role=test",
         )  # fmt: skip
         b.must(
-            "run", "promote", "--run", latest[system], "--goal", gid, "--reason", "An invented promotion.",
+            "run", "promote", latest[system], "--goal", gid, "--reason", "An invented promotion.",
             "--allow-dirty", "--by", "ana",
         )  # fmt: skip
 

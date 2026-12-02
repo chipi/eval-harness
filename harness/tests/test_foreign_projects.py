@@ -116,7 +116,7 @@ def common_reads(p: Project, datasets: list[str], compare: tuple[str, str] | Non
         p.read(f"metric-show {m}", "metric", "show", m)
     for ds in datasets:
         p.read(f"leaderboard {ds}", "dataset", "leaderboard", ds, refusal_ok=True)
-        p.read(f"cost-report --dataset-id {ds}", "run", "cost", "--dataset-id", ds)
+        p.read(f"cost-report --dataset-id {ds}", "run", "cost", "--dataset", ds)
     p.read("run-cost", "run", "cost")
     p.read("goal-list", "goal", "list")
     p.read("arm-list", "arm", "list")

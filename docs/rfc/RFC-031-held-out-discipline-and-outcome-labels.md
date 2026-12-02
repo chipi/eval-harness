@@ -83,7 +83,7 @@ fleet-eval-data, as config or hooks.
 - **The register**: `data/exposure/<dataset_id>.jsonl`, append-only, a row per read: `item_id`, `by` (the actor, as
   RFC-027 records it), `what` (free text: "decision and reason", "label in a test fixture"), `at` (when it was read),
   `recorded_at`, `recorded_by`. The dataset is the sealed side (or one sealed and later unsealed).
-- **Recorded by hand**: `evh heldout add --dataset-id D --item ID --what TEXT [--at T]` (repeatable `--item`), or
+- **Recorded by hand**: `evh heldout add D --item ID --what TEXT [--at T]` (repeatable `--item`), or
   `--from FILE.tsv` (the fleet's `exposed.tsv` imports as is). A person or an agent may record; nobody may remove.
 - **Recorded by the harness**: a command that shows a person or an agent a sealed item's content, or an output or
   label on it, records the read itself: `evh comparison items --item`, `sheet-show`, `comparison-items`, `label-sheet`, the catalog
@@ -93,7 +93,7 @@ fleet-eval-data, as config or hooks.
   read"): `stats-pair`, `stats-family`, `leaderboard`, `goal-leaderboard`, `study-confirm`, the catalog and the inspector print
   "N left out (exposed)" beside the number. `--include-exposed` shows the full number beside it, marked; it never
   replaces it.
-- **The leak check**: `evh heldout check --dataset-id D` scans the repos named in `config.yaml`
+- **The leak check**: `evh heldout check --dataset D` scans the repos named in `config.yaml`
   (`exposure: {public_repos: [...], ids: [item fields holding natural ids]}`) with `git log --all -G` over patches
   and messages, for each sealed item's `item_id` and natural ids, counting a hit only in a commit after the item's
   time. A hit not in the register exits 6 and prints the register rows to add. It says what it cannot catch:
@@ -105,7 +105,7 @@ fleet-eval-data, as config or hooks.
 ### H2: counts-only reports (gap 2)
 
 - **The allow-list is fixed when the side is sealed**: `evh dataset split --seal --count-by FIELD,...` writes
-  `sealed.count_by`. A person may extend it later with `evh heldout allow-counts --dataset-id D --add FIELD --reason
+  `sealed.count_by`. A person may extend it later with `evh heldout allow-counts D --add FIELD --reason
   "…"` (recorded, with who); an agent may not.
 - **`evh heldout counts D [--by FIELD,...] [--per day]`**: counts per UTC day (the split's time key) and
   per allowed field, over the sealed items and, with `--capture C`, over a capture's records on the sealed side of

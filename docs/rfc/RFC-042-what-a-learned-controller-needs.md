@@ -159,7 +159,7 @@ cannot gain one: `rescore` needs the harness's adapter and replaces the arm (`mo
 
 **Design.**
 
-- `evh run add-metrics --run RUN --scores FILE --why TEXT`: per-item rows `{item_id, <metric>: number}` added to the run as
+- `evh run add-metrics RUN --scores FILE --reason TEXT`: per-item rows `{item_id, <metric>: number}` added to the run as
   **descriptive** metrics, in their own file under the run with its hash and who added it. Refused: a name the run
   already scores, an item the run does not have, a run on a dataset whose text is hidden. The run's declared results, its
   fingerprint and its quality metrics are unchanged; an added metric never decides a goal, a round or a promotion.

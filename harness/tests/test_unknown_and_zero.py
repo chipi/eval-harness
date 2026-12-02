@@ -94,20 +94,18 @@ try:
     shutil.copytree(KIT / "tickets", proj / "tickets")
     goal = (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8").replace("tickets_v1", "tk_v1")
     _runstore.write_text(proj, "goals/g_one.yaml", goal.replace("goal_id: tickets_summary", "goal_id: g_one"))
-    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tk_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tk_v1",
-            "--set",
-            "g",
             "--by",
             "ana",
         )
@@ -116,7 +114,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's hand-written summaries", "--by", "ana",
         )
     )  # fmt: skip
@@ -133,17 +131,15 @@ try:
     a = clone(one, "one_v1_gitnull", git_null)
     b = clone(two, "two_v1_gitnull", git_null)
 
-    r = evh("run", "promote", "--run", a, "--reason", "git could not say whether it was clean")
+    r = evh("run", "promote", a, "--reason", "git could not say whether it was clean")
     check(
         "run-promote refuses a run whose tree git could not read, saying so",
         r.returncode != 0 and "could not say" in out(r) and "--allow-dirty" in out(r),
         out(r)[-400:],
     )
-    r = evh(
-        "run", "promote", "--run", a, "--reason", "git could not say whether it was clean", "--allow-dirty"
-    )
+    r = evh("run", "promote", a, "--reason", "git could not say whether it was clean", "--allow-dirty")
     check("run-promote --allow-dirty overrides it", r.returncode == 0, out(r)[-300:])
-    r = evh("run", "promote", "--run", one, "--reason", "a build declared by its owner, as asked")
+    r = evh("run", "promote", one, "--reason", "a build declared by its owner, as asked")
     check(
         "run-promote still takes a build the owner declared (dirty null by declaration)",
         r.returncode == 0,
@@ -156,18 +152,18 @@ try:
         ("declared", {"ref": "v1.2.3", "dirty": None, "source": "EVAL_BUILD_REF"}),
     ):
         run = clone(two, f"two_v1_{name}", build)
-        r = evh("run", "promote", "--run", run, "--reason", f"a {name} build, dirty unknown by its source")
+        r = evh("run", "promote", run, "--reason", f"a {name} build, dirty unknown by its source")
         check(f"run-promote takes a {name} build whose dirty is null", r.returncode == 0, out(r)[-300:])
     # A record older than `source` with `dirty: null` is an unknown build (owner 2026-11-23): refused as git's null is,
     # and the same flag takes it.
     legacy = clone(two, "two_v1_legacy", {"ref": "abc123def456", "dirty": None})
-    r = evh("run", "promote", "--run", legacy, "--reason", "a legacy build, dirty unknown")
+    r = evh("run", "promote", legacy, "--reason", "a legacy build, dirty unknown")
     check(
         "run-promote refuses a legacy build (dirty null, no source), saying git could not say",
         r.returncode != 0 and "could not say" in out(r) and "--allow-dirty" in out(r),
         out(r)[-400:],
     )
-    r = evh("label", "from-run", "--run", legacy, "--set", "s_legacy")
+    r = evh("label", "from-run", "s_legacy", "--run", legacy)
     check(
         "label-from-run refuses it too, and leaves no set",
         r.returncode != 0
@@ -175,11 +171,11 @@ try:
         and not _runstore.exists(proj, "labels/tk_v1/s_legacy"),
         out(r)[-400:],
     )
-    r = evh("run", "promote", "--run", legacy, "--reason", "a legacy build, dirty unknown", "--allow-dirty")
+    r = evh("run", "promote", legacy, "--reason", "a legacy build, dirty unknown", "--allow-dirty")
     check("run-promote --allow-dirty takes it", r.returncode == 0, out(r)[-300:])
     # A project outside git has no ref and no tree status: the unknown build is what is refused, and one flag allows it.
     nogit = clone(two, "two_v1_nogit", {"ref": "unknown", "dirty": None, "source": "git"})
-    r = evh("run", "promote", "--run", nogit, "--reason", "a project outside git, its build unknown")
+    r = evh("run", "promote", nogit, "--reason", "a project outside git, its build unknown")
     check(
         "run-promote: no git at all is refused as an unknown build",
         r.returncode != 0 and "does not identify its build" in out(r),
@@ -188,7 +184,6 @@ try:
     r = evh(
         "run",
         "promote",
-        "--run",
         nogit,
         "--reason",
         "a project outside git, its build unknown",
@@ -199,12 +194,12 @@ try:
         r.returncode == 0,
         out(r)[-300:],
     )
-    r = evh("label", "from-run", "--run", nogit, "--set", "s_nogit", "--allow-unknown-build")
+    r = evh("label", "from-run", "s_nogit", "--run", nogit, "--allow-unknown-build")
     check("label-from-run: the same, one flag", r.returncode == 0, out(r)[-300:])
-    r = evh("label", "from-run", "--run", "two_v1_imported", "--set", "s_imported")
+    r = evh("label", "from-run", "s_imported", "--run", "two_v1_imported")
     check("label-from-run takes an imported build too", r.returncode == 0, out(r)[-300:])
 
-    r = evh("label", "from-run", "--run", a, "--set", "s_unknown")
+    r = evh("label", "from-run", "s_unknown", "--run", a)
     check(
         "label-from-run refuses it too, and leaves no set",
         r.returncode != 0

@@ -108,8 +108,8 @@ try:
         (proj / "data" / "models").mkdir()
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "weird_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     for name, v in (("good", 0.1), ("bad", 0.4)):
         _runstore.write_text(
@@ -117,7 +117,7 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: weird_adapter.py\nparams:\n  v: {v}\n",
         )
-        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1", "--run-id", name)
+        r = evh("run", "create", name, "--system", f"{name}_v1", "--dataset", "tickets_v1")
         check(f"setup: the run {name}", r.returncode == 0, r.stderr[-300:])
 
     # -- nobody declares weird_score ---------------------------------------------------------------------------------

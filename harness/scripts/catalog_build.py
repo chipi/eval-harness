@@ -2078,9 +2078,9 @@ def render_labels_of(A: Adapter, ds: str, v: dict) -> str:
     n = v.get("items") or 0
     if not cov["sets"]:
         return (
-            '<p class="muted">No labels yet. A sheet to fill: <code>evh label sheet --dataset-id '
-            f"{e(ds)} --out sheet.csv</code>; a run's outputs as a model set: <code>evh label from-run --run R "
-            "--set S</code>.</p>"
+            '<p class="muted">No labels yet. A sheet to fill: <code>evh label sheet '
+            f"{e(ds)} --out sheet.csv</code>; a run's outputs as a model set: <code>evh label from-run S --run R"
+            "</code>.</p>"
         )
     rows = [
         {
@@ -2260,7 +2260,7 @@ def render_picks_waiting(A: Adapter, ds: str) -> str:
         rows,
     )
     return cmdpick(
-        f"evh dataset extend --dataset {ds} --dataset-id <next>",
+        f"evh dataset extend {ds} --as <next>",
         "--pick",
         "tick the picks to add: the command to make the next version shows here",
         f'<p class="small muted">{len(picks)} pick(s) name this dataset as a target. The page writes nothing: '
@@ -2351,7 +2351,7 @@ def render_inside(
     if not p:
         return (
             f'<p class="muted">A profile is optional. Where the dataset is materialized, '
-            f"<code>evh dataset profile --dataset-id {e(ds)}</code> adds one: its {e(A.item_word)}s, how long "
+            f"<code>evh dataset profile {e(ds)}</code> adds one: its {e(A.item_word)}s, how long "
             f"they are, the gold's shape and where each can be read.</p>"
         ), []
     hide = _visibility.hidden(ds)
@@ -2388,7 +2388,7 @@ def render_inside(
     if p.get("stale"):
         lines.append(
             f'<span class="note">The items changed since this profile was written: run '
-            f"<code>evh dataset profile --dataset-id {e(ds)}</code> again.</span>"
+            f"<code>evh dataset profile {e(ds)}</code> again.</span>"
         )
     if hide:
         lines.append(
@@ -2758,7 +2758,7 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
             parts.append(
                 f'<div class="answer"><p class="small muted">{head}</p><p>No decision yet. When the tests '
                 "separate an arm worth keeping, promote its run with the reason they give: "
-                '<code>evh run promote --run &lt;run_id&gt; --reason "…"</code></p></div>'
+                '<code>evh run promote &lt;run_id&gt; --reason "…"</code></p></div>'
             )
     return "".join(parts) or '<p class="muted">The goal names no dataset.</p>'
 
@@ -4597,7 +4597,7 @@ def render_reference_index(A: Adapter, by_ds: dict, out: Path, nav: list) -> Non
         )
         if rows
         else '<p class="muted">No reference sets yet: a reference set is a label set promoted on purpose, '
-        '<code>evh reference promote --dataset-id D --labels SET --tier gold|silver --reason "…" --by WHO</code>; '
+        '<code>evh reference promote D --labels SET --tier gold|silver --reason "…" --by WHO</code>; '
         'the label sets are on the <a class="cell-link" href="labels.html">labels page</a>.</p>',
     )
     write(
@@ -4707,8 +4707,8 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             "filter captures",
         )
         if rows
-        else '<p class="muted">No captures yet: <code>evh capture create --importer jsonl --query \'{"path": "…"}\' '
-        "--capture &lt;id&gt;</code> keeps what a system did, then <code>evh dataset from-capture</code> freezes a "
+        else '<p class="muted">No captures yet: <code>evh capture create &lt;id&gt; --importer jsonl --query \'{"path": "…"}\''
+        "</code> keeps what a system did, then <code>evh dataset from-capture</code> freezes a "
         "dataset from it.</p>",
     )
     write(
@@ -4854,9 +4854,9 @@ def render_labels(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             "filter label sets",
         )
         if rows
-        else '<p class="muted">No labels yet: <code>evh label sheet --dataset-id D --out sheet.csv</code>, filled '
-        "and read back with <code>evh label import --sheet sheet.csv --dataset-id D --set S --by WHO</code>; a run's outputs "
-        "with <code>evh label from-run --run R --set S</code>.</p>",
+        else '<p class="muted">No labels yet: <code>evh label sheet D --out sheet.csv</code>, filled '
+        "and read back with <code>evh label import D S --sheet sheet.csv --by WHO</code>; a run's outputs "
+        "with <code>evh label from-run S --run R</code>.</p>",
     )
     write(
         out,

@@ -459,7 +459,7 @@ def pooled_mean(values: Iterable[float]) -> float | None:
 
 
 def latest_key(rec: dict[str, Any]) -> tuple[str, str]:
-    """What orders runs by how late they were measured: (created_at, run_id). A run id can be anything (`--run-id`), so
+    """What orders runs by how late they were measured: (created_at, run_id). A run id can be anything (`run create RUN`), so
     it only breaks a tie."""
     return str(rec.get("created_at") or ""), str(rec.get("run_id") or "")
 
@@ -504,7 +504,7 @@ def read_arms(
 def set_of(runs: Iterable[tuple[Path, dict[str, Any]]]) -> list[tuple[Path, dict[str, Any]]]:
     """The runs of one arm that make up its repeat set: those whose record has `repeat_index` (`evh run create --repeat N`),
     those that join the run they repeat (`joins`), and the runs those name. What the run is called says nothing: a
-    user's `--run-id foo_r1` and `foo_r2` are two plain runs. A `repeat_index` that two runs of the arm both carry
+    user's `run create foo_r1` and `foo_r2` are two plain runs. A `repeat_index` that two runs of the arm both carry
     (two `r1`) comes from two `--repeat` invocations, which are two sets and not one: none of the arm's `repeat_index`
     runs is then a member by it (a run that joins the run it repeats still is)."""
     runs = list(runs)

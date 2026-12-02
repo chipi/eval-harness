@@ -88,7 +88,6 @@ def fetched_gold(data: Path, dataset: str, items: dict, redistributed: bool = Tr
             str(HARNESS / "scripts" / "cli.py"),
             "reference",
             "manifest",
-            "--reference-id",
             f"gold/{dataset}",
             "--source",
             "fetch.py",

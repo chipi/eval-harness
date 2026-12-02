@@ -67,20 +67,20 @@ try:
     for n in range(12):
         (src / f"t{n:02d}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (proj / "free_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "free_v1", "--source-dir", "tutorial/items")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "free_v1")
+    r = evh("dataset", "create", "free_v1", "--source-dir", "tutorial/items")
+    r = r if r.returncode else evh("dataset", "materialize", "free_v1")
     check("setup: a frozen dataset of 12 items", r.returncode == 0, r.stderr[-300:])
     for name in ("a", "b", "c"):
         _runstore.write_text(
             proj, f"systems/{name}_v1.yaml", f"system_id: {name}_v1\nadapter: free_adapter.py\n"
         )
-        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "free_v1", "--run-id", name)
+        r = evh("run", "create", name, "--system", f"{name}_v1", "--dataset", "free_v1")
         check(
             f"setup: the run {name} (billed $0, recorded $0)", r.returncode == 0, (r.stdout + r.stderr)[-300:]
         )
 
     # -- cost-report: 0 billed against 0 recorded ------------------------------------------------------------------
-    r = evh("run", "cost", "--dataset-id", "free_v1")
+    r = evh("run", "cost", "--dataset", "free_v1")
     text = r.stdout + r.stderr
     total = next((ln for ln in text.splitlines() if ln.strip().startswith("TOTAL")), "")
     rows = [ln for ln in text.splitlines() if re.match(r"\s+[abc]_v1\b", ln)]
@@ -96,7 +96,7 @@ try:
     check(
         "cost-report: the ratio keeps its column (every row as wide as the others)", len(widths) == 1, widths
     )
-    r = evh("run", "cost", "--dataset-id", "free_v1", "--json")
+    r = evh("run", "cost", "--dataset", "free_v1", "--json")
     check(
         "cost-report --json: parses, and has no NaN or Infinity",
         r.returncode == 0 and not BAD.search(r.stdout) and bool(json.loads(r.stdout)),

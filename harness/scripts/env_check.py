@@ -123,7 +123,13 @@ def _probe(base: str) -> str:
 
 def main() -> int:
     """Report configured environment variables before a sweep."""
-    argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0]).parse_args()
+    ap = argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="the answer as one JSON object (the envelope every --json command gives)",
+    )
+    ap.parse_args()
     env_file = ROOT / ".env"
     # DOTENV_LOADED is the count from the FIRST load, at import. Calling
     # load_dotenv() again here would report 0 — everything is already in the
@@ -265,4 +271,6 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    raise SystemExit(main())
+    from evaluation_harness import _jsonout
+
+    raise SystemExit(_jsonout.run_main("check-env", main))

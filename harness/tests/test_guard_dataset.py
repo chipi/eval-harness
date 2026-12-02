@@ -104,9 +104,7 @@ def out_of(ev):
 
 def run_on_guard(system):
     RUN[(GD, system)] = f"{system}_20261112T100000Z"
-    b.must(
-        "run", "create", "--system", system, "--dataset", GD, "--goal", GOAL, "--run-id", RUN[(GD, system)]
-    )
+    b.must("run", "create", RUN[(GD, system)], "--system", system, "--dataset", GD, "--goal", GOAL)
 
 
 def changed(was, now):
@@ -130,22 +128,20 @@ try:
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
     for ds in (EV, GD):
-        b.must("dataset", "create", "--dataset-id", ds, "--source-dir", "tickets")
-        b.must("dataset", "materialize", "--dataset-id", ds)
+        b.must("dataset", "create", ds, "--source-dir", "tickets")
+        b.must("dataset", "materialize", ds)
         b.must(
             "label",
             "import",
+            ds,
+            "g",
             "--sheet",
             str(_foreign.KIT / "gold"),
-            "--dataset-id",
-            ds,
-            "--set",
-            "g",
             "--by",
             "ana",
         )
         b.must(
-            "reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
     b.put(f"goals/{GOAL}.yaml", goal_text(COLLISIONS % ""))
@@ -205,13 +201,11 @@ try:
     for name, n in SYSTEMS.items():
         b.put(f"systems/{name}.yaml", f"system_id: {name}\nparams:\n  provider: echo\n  sentences: {n}\n")
         RUN[(EV, name)] = f"{name}_20261111T100000Z"
-        b.must(
-            "run", "create", "--system", name, "--dataset", EV, "--goal", GOAL, "--run-id", RUN[(EV, name)]
-        )
+        b.must("run", "create", RUN[(EV, name)], "--system", name, "--dataset", EV, "--goal", GOAL)
     for name in ON_GUARD:
         run_on_guard(name)
     b.must(
-        "round", "open", "--goal", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat three on overlap",
+        "round", "open", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat three on overlap",
         "--keep", "arm_s0_v1,arm_y_v1,arm_x_v1,arm_n_v1,arm_m_v1", "--baseline", RUN[(EV, "arm_s0_v1")],
     )  # fmt: skip
 
@@ -243,9 +237,7 @@ try:
             said(sheet)[-600:],
         )
         csv_path = proj / "guard_sheet.csv"
-        export = evh(
-            "sheet", "export", "--dataset-id", EV, "--runs", "arm_n_v1,arm_x_v1", "--csv", str(csv_path)
-        )
+        export = evh("sheet", "export", EV, "--runs", "arm_n_v1,arm_x_v1", "--out", str(csv_path))
         verdict = (
             next(
                 (
@@ -295,7 +287,7 @@ try:
     @part
     def promotion_of_an_unmeasured_arm_is_refused():
         r = evh(
-            "round", "close", "--goal", GOAL, "--round", "r1", "--conclusion", "Arm m leads on nothing measured",
+            "round", "close", GOAL, "r1", "--conclusion", "Arm m leads on nothing measured",
             "--promote", RUN[(EV, "arm_m_v1")],
         )  # fmt: skip
         out = said(r)
@@ -309,7 +301,7 @@ try:
             out[-500:],
         )
         r = evh(
-            "run", "promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         check(
@@ -318,7 +310,7 @@ try:
             said(r)[-400:],
         )
         r = evh(
-            "run", "promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         check(
@@ -332,7 +324,7 @@ try:
     def close_records_the_guard_runs():
         before = evidence()
         r = evh(
-            "round", "close", "--goal", GOAL, "--round", "r1", "--conclusion", "Two sentences beat the baseline",
+            "round", "close", GOAL, "r1", "--conclusion", "Two sentences beat the baseline",
             "--promote", RUN[(EV, "arm_x_v1")],
         )  # fmt: skip
         check(
@@ -365,7 +357,7 @@ try:
 
     def snapshot():
         refusal = evh(
-            "run", "promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         baselines = sorted(_runstore.listdir(proj, f"baselines/{GOAL}/{EV}"))
@@ -386,7 +378,7 @@ try:
         # and a later run of an arm that has one recorded, writing fewer words: the live arm now averages the two
         b.put("systems/arm_y_v1.yaml", "system_id: arm_y_v1\nparams:\n  provider: echo\n  sentences: 0\n")
         late = "arm_y_v1_20261113T100000Z"
-        b.must("run", "create", "--system", "arm_y_v1", "--dataset", GD, "--goal", GOAL, "--run-id", late)
+        b.must("run", "create", late, "--system", "arm_y_v1", "--dataset", GD, "--goal", GOAL)
         after = snapshot()
         page_after = goal_page()
         for k in before:
@@ -419,7 +411,7 @@ try:
     def override_guard_promotes_a_closed_rounds_unmeasured_arm():
         had = _runstore.listdir(proj, f"baselines/{GOAL}/{EV}")
         r = evh(
-            "run", "promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana", "--override-guard",
         )  # fmt: skip
         new = sorted(set(_runstore.listdir(proj, f"baselines/{GOAL}/{EV}")) - set(had))
@@ -434,7 +426,7 @@ try:
     @part
     def evidence_says_it_passes():
         b.must(
-            "round", "open", "--goal", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat the rules",
+            "round", "open", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat the rules",
             "--keep", "arm_x_v1", "--baseline", RUN[(EV, "arm_s0_v1")], "--from", "r1",
         )  # fmt: skip
         ev = evidence("r2")
@@ -456,9 +448,7 @@ try:
         b.must(
             "round",
             "close",
-            "--goal",
             GOAL,
-            "--round",
             "r2",
             "--conclusion",
             "Nothing promoted, two sentences lead",
@@ -473,7 +463,7 @@ try:
     def evidence_names_the_guard_that_fails():
         # arm_x (28.5 words) is the baseline: arm_y (16 words) leads the round and writes fewer words than it
         b.must(
-            "round", "open", "--goal", GOAL, "--dataset", EV, "--hypothesis", "one sentence against two",
+            "round", "open", GOAL, "--dataset", EV, "--hypothesis", "one sentence against two",
             "--keep", "arm_y_v1", "--baseline", RUN[(EV, "arm_x_v1")], "--from", "r2",
         )  # fmt: skip
         ev = evidence("r3")

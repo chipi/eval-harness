@@ -79,10 +79,10 @@ try:
     shutil.copytree(EXAMPLE, MINE, ignore=shutil.ignore_patterns("__pycache__"))
     made = py("make_history.py", "--out", "replay-filing")
     steps = [
-        ("capture", "create", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
-        ("dataset", "from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+        ("capture", "create", "filing_prod", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"})),
+        ("dataset", "from-capture", "filing_history_v1", "--capture", "filing_prod", "--fieldset", "filing",
          "--field", "ts", "--field", "started", "--field", "production_issue"),
-        ("dataset", "materialize", "--dataset-id", "filing_history_v1"),
+        ("dataset", "materialize", "filing_history_v1"),
     ]  # fmt: skip
     r = None
     for argv in steps:
@@ -226,8 +226,8 @@ try:
     gold = [
         evh(*argv)
         for argv in (
-            ("label", "import", "--sheet", "replay-filing/gold", "--dataset-id", "filing_history_v1", "--set", "gold", "--by", "person:t"),
-            ("reference", "promote", "--dataset-id", "filing_history_v1", "--labels", "gold", "--tier", "gold",
+            ("label", "import", "filing_history_v1", "gold", "--sheet", "replay-filing/gold", "--by", "person:t"),
+            ("reference", "promote", "filing_history_v1", "--labels", "gold", "--tier", "gold",
              "--reason", "what each decision should have done", "--by", "person:t"),
         )
     ]  # fmt: skip
@@ -340,15 +340,12 @@ try:
         (no.stderr[-300:], agent.stderr[-300:], yes.stderr[-300:]),
     )
     show = evh("faithfulness", "show", "toy_filing", "--json")
-    ag_name = evh("faithfulness", "name", "--model", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "c",
+    ag_name = evh("faithfulness", "name", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "c",
                   extra={"EVH_ACTOR": "agent:bot", "EVH_FOR": "person:t"})  # fmt: skip
     names = [
-        evh("faithfulness", "name", "--model", "toy_filing", "--item", d, "--cause", "a test names it")
-        for d in dis
+        evh("faithfulness", "name", "toy_filing", "--item", d, "--cause", "a test names it") for d in dis
     ]
-    again = evh(
-        "faithfulness", "name", "--model", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "twice"
-    )
+    again = evh("faithfulness", "name", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "twice")
     ok = evh(
         "run",
         "create",
@@ -464,11 +461,11 @@ try:
         "--unfaithful",
         "--json",
     )
-    resc = evh("run", "rescore", "--dataset-id", "filing_history_v1", "--match", "filing_buggy")
+    resc = evh("run", "rescore", "--dataset", "filing_history_v1", "--match", "filing_buggy")
     resc_ok = evh(
         "run",
         "rescore",
-        "--dataset-id",
+        "--dataset",
         "filing_history_v1",
         "--match",
         "filing_buggy",

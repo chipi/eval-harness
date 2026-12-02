@@ -118,7 +118,7 @@ The harness cannot do steps 6 and after:
 
 ### Production as an arm, and agreement
 
-- `evh arm from-capture --dataset-id D --capture C --as production_2026_11` makes **a recorded arm**: one output
+- `evh arm from-capture --dataset D --capture C --as production_2026_11` makes **a recorded arm**: one output
   per item, from what production recorded, through an adapter hook `recorded_output(record) -> str` (triage: the
   record's `fleet_disposition`, as the decision JSON the scorer reads). No model is called; it is a derived run
   (RFC-002, `derived.kind: recorded`) naming the capture, scored and compared like any arm.
@@ -156,8 +156,8 @@ In the inspector, for one dataset (as specified, a `--rows` view of `evh sheet s
   - **unlabelled**: no label in any set yet, `--unlabelled`;
   - and the inspector's `--where field:value` and `--by field`.
 - **The pages never write** (owner, 2026-11-01, keeping PRD-004's non-goal and ADR-0004): the view selects, and
-  gives the command. Select one row or several, and the page shows `evh dataset pick --dataset-id D --item … --item …`
-  for them, with a target, tags and a note to fill in, and `evh label sheet --dataset-id D --item … ` to label
+  gives the command. Select one row or several, and the page shows `evh dataset pick D --item … --item …`
+  for them, with a target, tags and a note to fill in, and `evh label sheet D --item … ` to label
   them; you run it. A row already picked says so, and for which datasets.
 - The terminal prints the same rows; `evh label sheet --items disagree` puts the same rows in a sheet.
 - As built (step 6, 2026-11-01, the terminal; the page is step 8): `--runs` takes run ids or config ids (a
@@ -215,13 +215,13 @@ A person, or any AI tool, fills a sheet's empty columns, and one command reads b
 a label says what is right for the item and scores any arm, a later one too; a judgement says which of these arms did
 best and cannot score an arm added next week. Mixing them would let a judgement quietly become a reference set.
 
-- `evh sheet export … --csv sheet.csv --fill label` adds the empty `label` and `also right` columns (`--choices`
+- `evh sheet export … --out sheet.csv --fill label` adds the empty `label` and `also right` columns (`--choices`
   as label-sheet's); `--fill pick` adds `pick`; `--fill scores` adds a `score: X` column per arm.
 - **Judging columns are blind**: with `--fill pick` or `scores` the arms' outputs are columns A, B, C… in an order
   shuffled per row by a seed, and the sheet names no arm; the key (which letter was which arm on each row) is written
   beside it (`sheet.key.json`), kept on this machine. The rubric goes at the top of the sheet (what to judge; the scale,
   or "pick the best"), and its sha256 into the key.
-- `evh sheet import --sheet sheet.csv --dataset-id D --by WHO [--kind person|model] [--set S] [--scorer S]` reads it back:
+- `evh sheet import D --sheet sheet.csv --by WHO [--kind person|model] [--set S] [--scorer S]` reads it back:
   a filled `label` column becomes a label set (`--set`; source `person`, or `model` with the tool named in `--by`); a
   filled `pick` or `score:` column becomes judged runs under `data/runs-judged/<scorer>/` (`--scorer`, a name of the
   importer's choosing), mapped back through the key, with `judge_won` or `judge_score` per arm per item, the rubric's
@@ -251,8 +251,8 @@ best and cannot score an arm added next week. Mixing them would let a judgement 
   name several datasets, or none yet; tags group candidates (`case=oom`, `kind=missed-regression`).
 - **Where they wait**: the project's one list, `data/picks.jsonl`, in git like the rest of `data/` (owner,
   2026-11-01). Each line: the item, its sha256, where it came from (the production dataset, its capture), its
-  targets, tags, note, who and when. The list is append-only: retargeting or retagging a pick (`evh dataset pick --dataset-id D
-  --item X --for D2`) adds a line and the latest wins; `evh dataset pick --dataset-id D --item X --drop` drops it; the history
+  targets, tags, note, who and when. The list is append-only: retargeting or retagging a pick (`evh dataset pick D
+  --item X --for D2`) adds a line and the latest wins; `evh dataset pick D --item X --drop` drops it; the history
   stays.
 - **Seeing them**: `evh dataset picks [--for D] [--tag k=v]` lists what waits, per target (and those with none yet), each
   with where it came from, its labels by source ("none yet" says what to label first), its tags and note. The
@@ -262,7 +262,7 @@ best and cannot score an arm added next week. Mixing them would let a judgement 
 
 ### The next version of a governed dataset
 
-- `evh dataset extend --dataset <v1> --dataset-id <v2>` with `--picks` (every pick waiting for v1) or `--pick ITEM`
+- `evh dataset extend <v1> --as <v2>` with `--picks` (every pick waiting for v1) or `--pick ITEM`
   (repeatable: the ones you choose, any pick): v1's items plus the chosen picks, the lineage recorded per item (the
   capture and production dataset each came from), as `evh dataset create --from` records a version today. The picks
   used are marked used: they leave the waiting list and keep their history.
@@ -318,18 +318,18 @@ The docs and the site say so and imply neither.
 
 | Command | What it does | Replaces |
 | --- | --- | --- |
-| `evh label sheet --dataset-id D --out sheet.csv [--items unlabelled\|all\|disagree --runs A,B] [--item ID …] [--propose SET\|RUN]` | a sheet: item, a short view of it, what production or an arm decided, a proposal, empty `label`, `also right` and `note` columns | `label_sheet.py` |
-| `evh label import --sheet sheet.csv --dataset-id D --set S --by NAME [--guideline FILE]` | the filled rows become a `person` set | `write_verdicts.py`, `write_gold.py` |
-| `evh label from-run --run R --set S [--guideline FILE]` | a run's outputs become a `model` set | a reference made from a run |
-| `evh label from-capture --dataset-id D --capture C --map rules.yaml --set S` | rules over recorded outcomes become a `rule` set | a reference made from outcomes |
+| `evh label sheet D --out sheet.csv [--items unlabelled\|all\|disagree --runs A,B] [--item ID …] [--propose SET\|RUN]` | a sheet: item, a short view of it, what production or an arm decided, a proposal, empty `label`, `also right` and `note` columns | `label_sheet.py` |
+| `evh label import D S --sheet sheet.csv --by NAME [--guideline FILE]` | the filled rows become a `person` set | `write_verdicts.py`, `write_gold.py` |
+| `evh label from-run S --run R [--guideline FILE]` | a run's outputs become a `model` set | a reference made from a run |
+| `evh label from-capture S --dataset D --capture C --map rules.yaml` | rules over recorded outcomes become a `rule` set | a reference made from outcomes |
 | `evh label list D` | every set: source, coverage, guideline, how two sets agree (the same answers, sharing one, Cohen's kappa, Krippendorff's alpha, with each pair's confusion matrix), what was promoted | — |
-| `evh reference promote --dataset-id D --labels S [--items …] --tier gold\|silver --reason "…"` | the chosen labels become a reference, recording the set, its source and the reason | a reference written directly |
+| `evh reference promote D --labels S [--items …] --tier gold\|silver --reason "…"` | the chosen labels become a reference, recording the set, its source and the reason | a reference written directly |
 | `evh run rescore --labels D/S`, `evh run create --labels D/S` | score against a label set, without promoting it | — |
-| `evh arm from-capture --dataset-id D --capture C --as NAME` | production's recorded decisions as an arm | — |
-| `evh sheet show D --runs A,B …` | every item with each arm's output and scores, the labels, the winner, the signals (wrong, disagree, split, new, unlabelled) and a footer per arm, to explore, label and pick from; `evh sheet export --csv FILE [--fill label\|pick\|scores]` writes it to fill | the rows view, the inspector's `--items` |
-| `evh sheet import --sheet sheet.csv --dataset-id D --by WHO [--kind person\|model] [--set S] [--scorer S]` | a filled sheet read back: labels as a label set, picks or scores as unvalidated judged runs | — |
+| `evh arm from-capture --dataset D --capture C --as NAME` | production's recorded decisions as an arm | — |
+| `evh sheet show D --runs A,B …` | every item with each arm's output and scores, the labels, the winner, the signals (wrong, disagree, split, new, unlabelled) and a footer per arm, to explore, label and pick from; `evh sheet export --out FILE [--fill label\|pick\|scores]` writes it to fill | the rows view, the inspector's `--items` |
+| `evh sheet import D --sheet sheet.csv --by WHO [--kind person\|model] [--set S] [--scorer S]` | a filled sheet read back: labels as a label set, picks or scores as unvalidated judged runs | — |
 | `evh dataset pick`, `evh dataset picks`, `evh dataset pick … --drop` | mark an item for datasets (targets, tags, note), list what waits, drop one | — |
-| `evh dataset extend --dataset V1 --dataset-id V2 --picks` (or `--pick ITEM …`) | the next version: v1's items and the chosen picks, with their lineage | — |
+| `evh dataset extend V1 --as V2 --picks` (or `--pick ITEM …`) | the next version: v1's items and the chosen picks, with their lineage | — |
 | `evh system deploy-sheet ARM` | what production must match; checked against a capture | — |
 
 The catalog and the inspector do the same where they can; every view or action has its command.
@@ -369,10 +369,10 @@ Page by page (UXS-001 and UXS-002 updated with the build):
 1. `evh capture create` (sampled if large), `evh dataset from-capture` → `orrery_triage_2026_11`.
 2. `evh arm from-capture … --as production_2026_11`: production's decisions, scored like an arm.
 3. Run the deployed config (`triage_baseline_pro`) and round 3's leader on it.
-4. `evh label from-capture --map outcomes.yaml --set issue_verdicts`: your verdicts on the fleet's issues, where
+4. `evh label from-capture issue_verdicts --map outcomes.yaml`: your verdicts on the fleet's issues, where
    an issue reached the decision (a `rule` set).
 5. `evh label sheet --items disagree --runs production_2026_11,<leader> --propose issue_verdicts` (or the sheet
-   `evh sheet export … --csv sheet.csv --fill label` writes, read back by `evh sheet import`): you label where they disagree, plus a small random slice, then
+   `evh sheet export … --out sheet.csv --fill label` writes, read back by `evh sheet import`): you label where they disagree, plus a small random slice, then
    `evh label import` → the set `owner_2026_11` (`person`).
 6. `evh run rescore --labels orrery_triage_2026_11/owner_2026_11`: production, the deployed config and the leader,
    against your labels; agreement everywhere; `evh system deploy-sheet` says whether production ran what was promoted.
@@ -380,7 +380,7 @@ Page by page (UXS-001 and UXS-002 updated with the build):
    owner_2026_11 --new-vs orrery_triage_v1_labelled`: where production was wrong on something v1 does not cover;
    pick those worth keeping, for `orrery_triage_v1_labelled`, tagged by case.
 8. Steps 1 to 7 again on later captures; the picks accumulate (`evh dataset picks --for orrery_triage_v1_labelled`).
-9. A month on: `evh dataset extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled --pick … --pick
+9. A month on: `evh dataset extend orrery_triage_v1_labelled --as orrery_triage_v2_labelled --pick … --pick
    …` (the seven you choose of the twelve waiting), then `evh label list orrery_triage_v2_labelled`, then
    `evh reference promote … --tier gold --reason …`.
 

@@ -1,6 +1,6 @@
 """What each arm actually cost, from the provider's bill rather than a price table. $0.
 
-    evh run cost --dataset-id few_nerd_280
+    evh run cost --dataset few_nerd_280
 
 WHY THIS EXISTS
 
@@ -27,7 +27,7 @@ JUDGING
   A judge's calls are not in any run: each verdict stored under data/judge-verdicts/ records its own cost_usd. So the
   report ends with what judging cost, per scorer and judging set and per judge, summed from the verdicts: `billed` where
   the provider reported the cost, `estimated` (the scorer's price table on the token counts) where it did not.
-  --dataset-id keeps the judging sets of that dataset; --match, which names arms, leaves judging out.
+  --dataset keeps the judging sets of that dataset; --match, which names arms, leaves judging out.
 
 WHAT IT CANNOT TELL YOU
 

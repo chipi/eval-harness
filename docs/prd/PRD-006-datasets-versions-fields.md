@@ -51,7 +51,7 @@ defines no field, a project declares its own
 
 ## User Stories
 
-- _As a maintainer, I can make `x_v2` from `x_v1` (`evh dataset create --dataset-id x_v2 --from x_v1 …`)
+- _As a maintainer, I can make `x_v2` from `x_v1` (`evh dataset create x_v2 --from x_v1 …`)
   and see on both pages what was added, removed and changed._
 - _As an engineer, I can declare my item fields once and attach their values from a CSV
   (`--fieldset ID --fields FILE`), and be refused on an undeclared column or a mistyped value._
@@ -66,7 +66,7 @@ defines no field, a project declares its own
 
 ### FR1: Datasets and versions
 
-- **FR1.1**: `evh dataset create --dataset-id … --source-dir …` freezes items with their sha256;
+- **FR1.1**: `evh dataset create … --source-dir …` freezes items with their sha256;
   `evh dataset materialize` builds a hash-checked copy.
 - **FR1.2**: `--from DATASET_ID` records `derived_from`: the parent and the item ids added,
   removed and changed. `evh check` V2 fails a version whose parent is gone.

@@ -19,13 +19,25 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness._console import dump_json
+from evaluation_harness.ops import grammar
 from evaluation_harness.ops.registry import Op
 
 
-def _flag(name: str, spec: dict[str, Any] | None = None) -> str:
-    """The option of an input: its name with dashes, or what `x-flag` says (an input that cannot be called what the option
-    is called: pick's `--for` is the input `targets`, since `for` is who the call acts for)."""
-    return (spec or {}).get("x-flag") or f"--{name.replace('_', '-')}"
+def _flag(op: Op, name: str) -> str:
+    """The option of an input (RFC-043 section 2): what `x-flag` says (an input that cannot be called what the option is
+    called: pick's `--for` is the input `targets`, since `for` is who the call acts for), else the grammar's name."""
+    return grammar.option(op.name, name, op.inputs.get(name, {}).get("x-flag", ""))
+
+
+def _shown(op: Op, name: str) -> str:
+    """An input as the line names it: a positional by its metavar (GOAL), an option by its flag."""
+    return name.removesuffix("_id").upper() if name in positionals(op) else _flag(op, name)
+
+
+def positionals(op: Op) -> list[str]:
+    """The inputs the command takes as positionals, in order: the operation's own, then the grammar's."""
+    own = grammar.positionals(op.name, op.part_inputs() if op.is_job() else {}, op.inputs)
+    return list(dict.fromkeys([*op.positional, *own]))
 
 
 class _Once(argparse.Action):
@@ -58,30 +70,38 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
     if not job:
         for p in op.path_params():
             ap.add_argument(p, help=f"the {p}'s id")
+    pos = positionals(op)
+    for name in pos:
+        spec = op.inputs[name]
+        many = spec.get("type") == "array"
+        needed = name in op.required and (strict or not job)
+        ap.add_argument(
+            name,
+            nargs=("+" if needed else "*") if many else (None if needed else "?"),
+            type=str if many else {"integer": int, "number": float}.get(spec.get("type"), str),
+            choices=spec.get("enum"),
+            metavar=_shown(op, name),
+            help=spec.get("description", ""),
+        )
     groups: dict[str, Any] = {}
     for names in op.exclusive:
         group = ap.add_mutually_exclusive_group()
         groups.update(dict.fromkeys(names, group))
     for name, spec in op.inputs.items():
         target = groups.get(name, ap)
-        flags = [*([spec["x-short"]] if spec.get("x-short") else []), _flag(name, spec)]
+        if name in pos:
+            continue
+        flags = [*([spec["x-short"]] if spec.get("x-short") else []), _flag(op, name)]
         help_ = spec.get("description", "")
         t = spec.get("type")
         kind = {"integer": int, "number": float}.get(t, str)
-        metavar = spec.get("x-metavar")
+        metavar = spec.get("x-metavar") or (
+            _flag(op, name)[2:].upper().replace("-", "_")
+            if name.endswith("_id") or name in grammar.OPTION
+            else None
+        )
         choices = spec.get("enum") if job else None
-        if name in op.positional:
-            many = t == "array"
-            ap.add_argument(
-                name,
-                nargs=("+" if name in op.required else "*")
-                if many
-                else (None if name in op.required else "?"),
-                type=kind if not many else str,
-                choices=spec.get("enum"),
-                help=help_,
-            )
-        elif t == "array" and spec.get("items", {}).get("type") == "object":
+        if t == "array" and spec.get("items", {}).get("type") == "object":
             from evaluation_harness import _outcome_join  # noqa: PLC0415
 
             _outcome_join.add_arguments(ap)  # --outcomes CAPTURE, each with the options after it
@@ -195,9 +215,7 @@ def _job_inputs(
     }
     if args.inputs_file:
         also = [
-            _flag(n, op.inputs[n])
-            for n, v in given.items()
-            if v != ap.get_default(n) and not _joins(op.inputs[n])
+            _shown(op, n) for n, v in given.items() if v != ap.get_default(n) and not _joins(op.inputs[n])
         ]
         if also:
             ap.error(f"--inputs-file takes every input from the file: not also {', '.join(also)}")
@@ -208,7 +226,7 @@ def _job_inputs(
         if v not in (None, [], {}) or name in op.required:
             inputs[name] = v
     if op.one_of and not any(given[n] not in (None, [], {}, False) for n in op.one_of):
-        ap.error(f"one of {', '.join(_flag(n, op.inputs[n]) for n in op.one_of)} is needed")
+        ap.error(f"one of {', '.join(_shown(op, n) for n in op.one_of)} is needed")
     return inputs
 
 

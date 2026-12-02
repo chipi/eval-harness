@@ -79,18 +79,18 @@ try:
         "system_id: one_v1\nparams:\n  provider: echo\n  sentences: 1\n", encoding="utf-8"
     )
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1"),
-        ("dataset", "split", "--dataset-id", "tk_v1", "--test", "0.4", "--seed", "3"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1_validation"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
+        ("dataset", "split", "tk_v1", "--test", "0.4", "--seed", "3"),
+        ("dataset", "materialize", "tk_v1_validation"),
         ("run", "create", "--system", "one_v1", "--dataset", "tk_v1_validation"),
         ("goal", "create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
          "--set", "datasets.0.role=pilot", "--set", "datasets.1.dataset_id=tk_v1_validation", "--set", "datasets.1.role=validation"),
-        ("round", "open", "--goal", "tickets_summary", "--dataset", "tk_v1_validation", "--hypothesis",
+        ("round", "open", "tickets_summary", "--dataset", "tk_v1_validation", "--hypothesis",
          "Does one sentence hold up on the validation side?", "--keep", "one_v1"),
-        ("round", "close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "one sentence is enough for now",
+        ("round", "close", "tickets_summary", "r1", "--conclusion", "one sentence is enough for now",
          "--by", "person:tester"),
         ("catalog", "build",),
     ):  # fmt: skip
@@ -166,7 +166,7 @@ try:
 
             # 2. Close the round: the confirm dismissed says so on the page; nothing else changes
             r = evh(
-                "round", "open", "--goal", "tickets_summary", "--dataset", "tk_v1_validation", "--from", "r1",
+                "round", "open", "tickets_summary", "--dataset", "tk_v1_validation", "--from", "r1",
                 "--hypothesis", "Does a second sentence help?", "--keep", "one_v1",
             )  # fmt: skip
             check("the second round is open", r.returncode == 0, (r.stdout + r.stderr)[-300:])

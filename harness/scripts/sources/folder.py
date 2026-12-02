@@ -1,6 +1,6 @@
 """The folder source: every file of a local folder is an item (what `evh dataset create --source-dir` reads in place).
 
-    evh dataset create --dataset-id D --source folder --query '{"path": "raw/tickets", "glob": "*.txt"}'
+    evh dataset create D --source folder --query '{"path": "raw/tickets", "glob": "*.txt"}'
 
 Query: `path` (required), `glob` (default `*`), `recursive` (default false), `exclude` (a list of globs, default none:
 files they match are not items, each read against the path under the folder as `glob` is, as `--exclude` does for

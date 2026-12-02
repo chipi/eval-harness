@@ -130,7 +130,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         D,
         "--source-dir",
         "tutorial/tickets",
@@ -139,7 +138,7 @@ try:
         "--fields",
         str(KIT / "ticket_fields.csv"),
     )
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", D)
+    r = r if r.returncode else evh("dataset", "materialize", D)
     check("setup: the tutorial dataset, with its fields", r.returncode == 0, out(r)[-300:])
     # The governed dataset v1 stands for: three tickets, so `api`, `mobile` and `enterprise` are new to it.
     gov = [
@@ -152,7 +151,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "tickets_gov",
         "--source-dir",
         "tutorial/tickets",
@@ -215,14 +213,12 @@ try:
         sheet = csv.writer(f)
         sheet.writerow(["item_id", "label"])
         sheet.writerows([["t01_login", "A"], ["t02_invoice", "B"], ["t03_export", "A"]])
-    r = evh("label", "import", "--sheet", "sheet.csv", "--dataset-id", D, "--set", "owner", "--by", "owner")
+    r = evh("label", "import", D, "owner", "--sheet", "sheet.csv", "--by", "owner")
     check("setup: a person labels three tickets", r.returncode == 0, out(r)[-300:])
-    r = evh(
-        "dataset", "pick", "--dataset-id", D, "--item", "t04_api", "--for", "tickets_gov", "--tag", "case=api"
-    )
+    r = evh("dataset", "pick", D, "--item", "t04_api", "--for", "tickets_gov", "--tag", "case=api")
     check("setup: one ticket is picked", r.returncode == 0, out(r)[-300:])
-    r = evh("dataset", "pick", "--dataset-id", D, "--item", "t05_delete")
-    r = r if r.returncode else evh("dataset", "pick", "--dataset-id", D, "--item", "t05_delete", "--drop")
+    r = evh("dataset", "pick", D, "--item", "t05_delete")
+    r = r if r.returncode else evh("dataset", "pick", D, "--item", "t05_delete", "--drop")
     check("setup: another is picked, then dropped", r.returncode == 0, out(r)[-300:])
     before = snapshot()
 
@@ -284,12 +280,10 @@ try:
     r = evh(
         "label",
         "import",
+        "tickets_gov",
+        "owner",
         "--sheet",
         "gov.csv",
-        "--dataset-id",
-        "tickets_gov",
-        "--set",
-        "owner",
         "--by",
         "someone",
     )
@@ -308,7 +302,7 @@ try:
     (proj / "gov.csv").unlink()
     # A label accepting both answers on t02: production's A is one of them, so not wrong; the rows show both.
     (proj / "two.csv").write_text("item_id,label,also right\nt02_invoice,B,A\n", encoding="utf-8")
-    r = evh("label", "import", "--sheet", "two.csv", "--dataset-id", D, "--set", "owner_two", "--by", "owner")
+    r = evh("label", "import", D, "owner_two", "--sheet", "two.csv", "--by", "owner")
     r2, rs = rows("--wrong-against", "owner_two")
     _, every_row = rows()
     t02: dict = next((x for x in every_row if x["item_id"] == "t02_invoice"), {})
@@ -345,10 +339,8 @@ try:
     check(
         "the view prints the pick and label-sheet commands for the rows it shows",
         r.returncode == 0
-        and f"evh dataset pick --dataset-id {D} --item t04_api --item t06_mobile --item t05_delete"
-        in r.stdout
-        and f"evh label sheet --dataset-id {D} --item t04_api --item t06_mobile --item t05_delete"
-        in r.stdout,
+        and f"evh dataset pick {D} --item t04_api --item t06_mobile --item t05_delete" in r.stdout
+        and f"evh label sheet {D} --item t04_api --item t06_mobile --item t05_delete" in r.stdout,
         out(r)[-600:],
     )
     check(
@@ -409,12 +401,11 @@ try:
     r = evh(
         "run",
         "create",
+        "jsonish",
         "--system",
         "jsonish_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "jsonish",
         extra={"PYTHONPATH": str(HERE.parent)},
     )
     with _runstore._InProject(proj) as data_:
@@ -431,7 +422,7 @@ try:
         wr = csv.writer(fh)
         wr.writerow(["item_id", "label"])
         wr.writerows(bare.items())
-    r2 = evh("label", "import", "--sheet", "bare.csv", "--dataset-id", D, "--set", "bare", "--by", "owner")
+    r2 = evh("label", "import", D, "bare", "--sheet", "bare.csv", "--by", "owner")
     r3 = evh(
         "sheet", "show", D, "--runs", "jsonish_v1", "--wrong-against", "bare", "--json",
         extra={"PYTHONPATH": str(HERE.parent)},
@@ -456,7 +447,7 @@ try:
         wr = csv.writer(fh)
         wr.writerow(["item_id", "label"])
         wr.writerow(["t01_login", whole])
-    r2 = evh("label", "import", "--sheet", "whole.csv", "--dataset-id", D, "--set", "whole", "--by", "owner")
+    r2 = evh("label", "import", D, "whole", "--sheet", "whole.csv", "--by", "owner")
     r3 = evh("sheet", "show", D, "--runs", "jsonish_v1", "--json", extra={"PYTHONPATH": str(HERE.parent)})
     table = next((b for b in blocks_of(r3) if "columns" in b and b["columns"][0] == "item_id"), {"rows": []})
     cell: dict = next((x for x in table["rows"] if x["item_id"] == "t01_login"), {})
@@ -713,13 +704,13 @@ try:
         text = (proj / name).read_text("utf-8-sig") if (proj / name).is_file() else ""
         return list(csv.DictReader(io.StringIO(text, newline=""))), next(csv.reader(io.StringIO(text)), [])
 
-    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "out.csv")
+    r = evh("sheet", "export", D, "--runs", RUNS, "--out", "out.csv")
     raw = (proj / "out.csv").read_bytes() if (proj / "out.csv").is_file() else b""
     body, head = read_sheet("out.csv")
     items_ = [x for x in body if not x["item_id"].startswith("#")]
     foot_ = [x for x in body if x["item_id"].startswith("#")]
     check(
-        "--csv: UTF-8 with the mark Excel needs, a column per field, the footer rows marked #",
+        "--out: UTF-8 with the mark Excel needs, a column per field, the footer rows marked #",
         r.returncode == 0
         and raw.startswith(b"\xef\xbb\xbf")
         and head[:3] == ["item_id", "item", "signals"]
@@ -732,19 +723,19 @@ try:
         and items_[0][T["lead1"]],
         out(r)[-300:] + str(head),
     )
-    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "out.csv")
+    r = evh("sheet", "export", D, "--runs", RUNS, "--out", "out.csv")
     check(
-        "--csv never overwrites a sheet (it may have been filled)",
+        "--out never overwrites a sheet (it may have been filled)",
         refused(r, "not overwritten"),
         out(r)[-200:],
     )
     r = evh(
-        "sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "lab.csv", "--fill", "label",
+        "sheet", "export", D, "--runs", RUNS, "--out", "lab.csv", "--fill", "label",
         "--choices", "A,B",
     )  # fmt: skip
     lab_rows, lab_head = read_sheet("lab.csv")
     check(
-        "--csv --fill label: the empty label (the allowed answers in its header), also right and note columns; no footer",
+        "--out --fill label: the empty label (the allowed answers in its header), also right and note columns; no footer",
         r.returncode == 0
         and lab_head[-3:] == ["label [A|B]", "also right", "note"]
         and len(lab_rows) == 6
@@ -752,11 +743,11 @@ try:
         out(r)[-300:] + str(lab_head[-4:]),
     )
     r = evh(
-        "sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "sc.csv", "--scores-only", "--unlabelled"
+        "sheet", "export", D, "--runs", RUNS, "--out", "sc.csv", "--scores-only", "--unlabelled"
     )  # fmt: skip
     sc_rows, sc_head = read_sheet("sc.csv")
     check(
-        "--csv takes the filters and --scores-only",
+        "--out takes the filters and --scores-only",
         r.returncode == 0
         and T["lead1"] not in sc_head
         and f"{T['lead1']}: overlap_f1" in sc_head
@@ -764,7 +755,7 @@ try:
         == ["t04_api", "t05_delete", "t06_mobile"],
         out(r)[-200:],
     )
-    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "seed.csv", "--seed", "3")
+    r = evh("sheet", "export", D, "--runs", RUNS, "--out", "seed.csv", "--seed", "3")
     check("refused: --seed without a blind fill", refused(r, "--fill pick or scores"), out(r)[-200:])
     for made in ("out.csv", "lab.csv", "sc.csv"):
         (proj / made).unlink(missing_ok=True)
@@ -841,11 +832,10 @@ try:
     r = evh(
         "sheet",
         "export",
-        "--dataset-id",
         D,
         "--runs",
         two,
-        "--csv",
+        "--out",
         "x.csv",
         "--fill",
         "scores",

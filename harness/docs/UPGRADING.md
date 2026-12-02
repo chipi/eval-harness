@@ -26,7 +26,7 @@ baseline). This section lists what moves a result or stops a run; the rest is in
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
   on such a dataset also leave `goal-leaderboard`, the goal page, the home glance and the arms page, with one line saying so;
   `--include-selection` restores the view, and a view that names the dataset shows it headed "selection only: not evidence".
-  To take the mark off a dataset that is not a split's validation side: `evh dataset set --dataset-id ID --use evidence`.
+  To take the mark off a dataset that is not a split's validation side: `evh dataset set ID --use evidence`.
 - **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run create` now writes what served a
   run, `served: {models, providers}`, into its record, from its rows' `_meta` (the bundled hosted adapter records each
   call's `response_model` and `provider`). A repeat (`--purpose repeat --of RUN`) whose models or providers differ from those
@@ -37,7 +37,7 @@ baseline). This section lists what moves a result or stops a run; the rest is in
   holds for a repeat whose declared build (`evh run import --build-ref`, `EVAL_BUILD_REF`; a git HEAD alone is not compared) differs
   from the run it repeats.
 - **Runs of one scorer file under two ids are one scorer.** When two runs both record a scorer hash (`import-run
-  --scorer-file`, or a harness adapter's code hash) and the hashes are equal, a different `--scorer-id` is no different
+  --scorer-file`, or a harness adapter's code hash) and the hashes are equal, a different `--scored-by` is no different
   scorer: such runs pool as repeats, and a round whose arms differ only by id is no longer held for "measured by different
   scorers" (the warning is gone from `comparison-show` and `round-evidence`). A pair with a hash on one side only still
   warns, and the warning names the run with none and says to pass `--scorer-file`. Runs of one scorer id with no hash on

@@ -66,7 +66,7 @@ NODES = [
             "kept as a capture: each record hashed, and a dataset frozen from a selection of them."
         ),
         "data/sources/ — or anywhere · data/captures/&lt;id&gt;/",
-        "evh capture create --importer jsonl --query … --capture …",
+        "evh capture create … --importer jsonl --query …",
         (GUIDE, "1-create-a-dataset"),
     ),
     (
@@ -78,7 +78,7 @@ NODES = [
             "different datasets cannot be compared, and a changed input is a new version."
         ),
         "data/datasets/&lt;id&gt;.json",
-        "evh dataset create --dataset-id tickets_v1",
+        "evh dataset create tickets_v1",
         (GUIDE, "1-create-a-dataset"),
     ),
     (
@@ -90,7 +90,7 @@ NODES = [
             "never measure bytes the dataset does not describe."
         ),
         "data/materialized/&lt;id&gt;/",
-        "evh dataset materialize --dataset-id tickets_v1",
+        "evh dataset materialize tickets_v1",
         (GUIDE, "2-materialize"),
     ),
     (
@@ -154,7 +154,7 @@ NODES = [
             "the baseline?” has an answer."
         ),
         "data/baselines/",
-        'evh run promote --run … --reason "…"',
+        'evh run promote … --reason "…"',
         (GUIDE, "8-choose"),
     ),
     (
@@ -170,7 +170,7 @@ NODES = [
             "then re-scores a round, which records the scorer it is judged by."
         ),
         "data/runs/&lt;run_id&gt;/scores/&lt;scorer&gt;@&lt;reference&gt;/",
-        "evh goal score-preview --goal … · evh run rescore --goal … --round …",
+        "evh goal score-preview … · evh run rescore --round …",
         (TUTORIAL4, "7-when-the-scoring-changes"),
     ),
     (
@@ -183,7 +183,7 @@ NODES = [
             "after it the same goal goes on, on new dataset versions of what the deployed system decides."
         ),
         "data/rounds/&lt;goal&gt;/r&lt;n&gt;.yaml",
-        "evh round open --goal … --from r1",
+        "evh round open … --from r1",
         (TUTORIAL4, "4-round-2-change-one-thing"),
     ),
 ]
@@ -422,7 +422,7 @@ def chapters(H, f: dict) -> list:
             "tool": (
                 (
                     "evh label sheet · evh label import · evh reference promote --tier gold · "
-                    "evh run rescore --reference-id gold/… · evh reference calibrate · evh scorer judge"
+                    "evh run rescore --reference gold/… · evh reference calibrate · evh scorer judge"
                 ),
                 (
                     "label the items, promote the labels you would sign, re-score old runs against the new "
@@ -810,7 +810,7 @@ STEPS = [
     (
         "Create a dataset",
         "Your inputs become a contract: an item list with a hash per item.",
-        "evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets",
+        "evh dataset create tickets_v1 --source-dir tutorial/tickets",
         "data/datasets/tickets_v1.json  (6 item(s))",
         GUIDE,
         "1-create-a-dataset",
@@ -834,7 +834,7 @@ STEPS = [
     (
         "Run the best arm; optionally its outputs become the reference set",
         "Your best system answers first; its answers become a model's labels, promoted to silver, and the others are measured by how close they come.",
-        "evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary\nevh label from-run --run … --set author_v1\nevh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason … --by me",
+        "evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary\nevh label from-run author_v1 --run …\nevh reference promote tickets_v1 --labels author_v1 --tier silver --reason … --by me",
         "data/references/silver/tickets_v1: 6 of 6 item(s), silver, promoted from tickets_v1/author_v1",
         GUIDE,
         "5-make-its-outputs-the-reference-optional",
@@ -858,7 +858,7 @@ STEPS = [
     (
         "Choose, and record why",
         "Promote with a reason that says what the tests showed; validate in CI.",
-        'evh run promote --run … --reason "leads on silver but differs significantly from neither arm at n=6"',
+        'evh run promote … --reason "leads on silver but differs significantly from neither arm at n=6"',
         "VALIDATION PASSED",
         GUIDE,
         "8-choose",
@@ -867,8 +867,8 @@ STEPS = [
         "Optional: the next round",
         "Carry what stays, retire what lost with why, close with a conclusion. The goal goes on, before deploy and after.",
         (
-            "evh round retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 --reason …\n"
-            "evh round close --goal tickets_summary --round r1 --conclusion …"
+            "evh round retire tickets_summary r1 --arm tickets_lead1_v1 --reason …\n"
+            "evh round close tickets_summary r1 --conclusion …"
         ),
         "round r1 of tickets_summary closed",
         TUTORIAL4,
@@ -877,7 +877,7 @@ STEPS = [
     (
         "Optional: when the scoring changes",
         "Preview what a new rule moves; then re-score the round at $0, or adopt the rule from the next round.",
-        "evh goal score-preview --goal tickets_summary",
+        "evh goal score-preview tickets_summary",
         "recommended  tickets_lead2_v1",
         TUTORIAL4,
         "7-when-the-scoring-changes",
@@ -886,9 +886,9 @@ STEPS = [
         "Optional: make it golden",
         "A person's answers, imported as labels and promoted at gold; re-score every run against them for $0.",
         (
-            "evh label import tutorial/gold --dataset-id tickets_v1 --set owner_gold --by owner\n"
-            "evh reference promote --dataset-id tickets_v1 --labels owner_gold --tier gold --reason … --by owner\n"
-            "evh run rescore --dataset-id tickets_v1 --reference-id gold/tickets_v1"
+            "evh label import tickets_v1 owner_gold tutorial/gold --by owner\n"
+            "evh reference promote tickets_v1 --labels owner_gold --tier gold --reason … --by owner\n"
+            "evh run rescore --dataset tickets_v1 --reference gold/tickets_v1"
         ),
         "NO detectable arm effect · pairs distinguishable: 0 of 6",
         TUTORIAL3,
@@ -900,7 +900,7 @@ STEPS = [
             "LLM judges re-read every arm's stored outputs. The "
             "harness refuses a judge nobody validated; the tutorial's are fake, so it runs labelled."
         ),
-        "evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated",
+        "evh scorer judge tickets-judge-v1 --dataset tickets_v1 --unvalidated",
         "judged/tickets-judge-v1  (6/6 items, unvalidated judge)",
         TUTORIAL3,
         "5-re-measure-with-an-llm-judge-optional",

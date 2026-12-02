@@ -55,7 +55,6 @@ try:
         evh(
             "dataset",
             "create",
-            "--dataset-id",
             "tickets_v1",
             "--source-dir",
             "tutorial/tickets",
@@ -66,17 +65,15 @@ try:
         ),
         "the dataset",
     )
-    ready = ready and ok(evh("dataset", "materialize", "--dataset-id", "tickets_v1"), "materialized")
+    ready = ready and ok(evh("dataset", "materialize", "tickets_v1"), "materialized")
     ready = ready and ok(
         evh(
             "label",
             "import",
+            "tickets_v1",
+            "owner_gold",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "owner_gold",
             "--by",
             "owner",
         ),
@@ -86,7 +83,6 @@ try:
         evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -259,12 +255,10 @@ try:
         evh(
             "label",
             "import",
+            "tickets_v1",
+            "second",
             "--sheet",
             str(second),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "second",
             "--by",
             "reviewer",
         ),

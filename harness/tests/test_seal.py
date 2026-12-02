@@ -90,7 +90,7 @@ try:
         "item_id,opened\n" + "".join(f"{n},{d}\n" for n, d in zip(names, dates)), encoding="utf-8"
     )
     r = evh(
-        "dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets", "--fieldset", "t",
+        "dataset", "create", "tk_v1", "--source-dir", "tickets", "--fieldset", "t",
         "--fields", "opened.csv",
     )  # fmt: skip
     check("setup: a dataset whose items carry an opened date", r.returncode == 0, out(r)[-300:])
@@ -98,7 +98,6 @@ try:
     r = evh(
         "dataset",
         "split",
-        "--dataset-id",
         "tk_v1",
         "--test",
         "0.5",
@@ -110,12 +109,11 @@ try:
         "2026-11-07",
     )
     check("dataset-split: --test and --at together are refused", refused(r, "one of --test"), out(r)[-300:])
-    r = evh("dataset", "split", "--dataset-id", "tk_v1", "--at", "2026-11-07")
+    r = evh("dataset", "split", "tk_v1", "--at", "2026-11-07")
     check("dataset-split: --at needs --split-by time", refused(r, "--at is a time boundary"), out(r)[-300:])
     r = evh(
         "dataset",
         "split",
-        "--dataset-id",
         "tk_v1",
         "--split-by",
         "time",
@@ -137,18 +135,16 @@ try:
         and "SEALED" in r.stdout,
         out(r)[-400:],
     )
-    r = evh("dataset", "materialize", "--dataset-id", "tk_v1_test")
+    r = evh("dataset", "materialize", "tk_v1_test")
     check("setup: the sealed side materialized (reading it is not refused)", r.returncode == 0, out(r)[-300:])
 
     r = evh(
         "label",
         "import",
+        "tk_v1_test",
+        "g",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tk_v1_test",
-        "--set",
-        "g",
         "--by",
         "o",
     )
@@ -157,7 +153,7 @@ try:
         refused(r, "tk_v1_test is sealed", "a label set"),
         out(r)[-300:],
     )
-    r = evh("label", "sheet", "--dataset-id", "tk_v1_test", "--out", "sheet.csv")
+    r = evh("label", "sheet", "tk_v1_test", "--out", "sheet.csv")
     check("sealed: a label sheet of it is refused", refused(r, "a label sheet"), out(r)[-300:])
     config("base_test_v1", 1)
     config("cand_test_v1", 2, HYP)
@@ -169,7 +165,7 @@ try:
             r,
             "tk_v1_test is sealed",
             "a run is refused for cand_test_v1",
-            "evh heldout unseal --dataset-id tk_v1_test",
+            "evh heldout unseal tk_v1_test",
         ),
         out(r)[-400:],
     )
@@ -177,7 +173,6 @@ try:
     r = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "base_test_v1",
@@ -195,7 +190,6 @@ try:
         r = evh(
             "heldout",
             "unseal",
-            "--dataset-id",
             "tk_v1_test",
             "--system",
             "cand_test_v1",
@@ -211,7 +205,6 @@ try:
     r = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "cand_test_v1",
@@ -236,14 +229,12 @@ try:
     for f in (KIT / "gold").iterdir():
         if f.stem in names[3:]:
             shutil.copy(f, proj / "gold_test" / f.name)
-    r = evh(
-        "label", "import", "--sheet", "gold_test", "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o"
-    )
+    r = evh("label", "import", "tk_v1_test", "g", "--sheet", "gold_test", "--by", "o")
     r = (
         r
         if r.returncode
         else evh(
-            "reference", "promote", "--dataset-id", "tk_v1_test", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1_test", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the held-out side", "--by", "o",
         )
     )  # fmt: skip

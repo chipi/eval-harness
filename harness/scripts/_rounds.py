@@ -355,7 +355,7 @@ def config_round(cfg: dict[str, Any], config_path: Any) -> dict[str, Any] | None
     if rnd is None:
         die(
             f"--round {rid}: no round {rid!r} for goal {cfg['goal']!r} at {path_of(cfg['goal'], rid)}.\n"
-            f"  Open it first:  evh round open --goal {cfg['goal']} --dataset {cfg.get('dataset_id', '<dataset>')}",
+            f"  Open it first:  evh round open {cfg['goal']} --dataset {cfg.get('dataset_id', '<dataset>')}",
             "not-found",
         )
     if rnd.get("status") == "closed":

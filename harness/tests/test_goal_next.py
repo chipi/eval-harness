@@ -51,7 +51,7 @@ try:
     src.mkdir(parents=True)
     for i in range(1, 7):
         (src / f"i{i}.txt").write_text(f"item {i}\n", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", str(src))
+    r = evh("dataset", "create", "d_v1", "--source-dir", str(src))
     check("setup: a dataset made, not fetched", r.returncode == 0, out(r))
     r = evh(
         "goal", "create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
@@ -74,19 +74,17 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "run", "import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run", "import", "--dataset", "d_v1", "--system", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
-            "--scorer-id", scorer, "--goal", "g",
+            "--scored-by", scorer, "--goal", "g",
         )  # fmt: skip
         check(f"setup: {arm} imported", r.returncode == 0, out(r))
     lead = next(
         (x.split()[0] for x in evh("run", "list").stdout.splitlines() if x.startswith("arm_b_")), "arm_b"
     )
-    r = evh(
-        "run", "promote", "--run", lead, "--goal", "g", "--reason", "the leader of the goal test's two arms"
-    )
+    r = evh("run", "promote", lead, "--goal", "g", "--reason", "the leader of the goal test's two arms")
     check("setup: a baseline", r.returncode == 0, out(r))
-    r = evh("round", "open", "--goal", "g", "--dataset", "d_v1", "--adopt", "--hypothesis", "h")
+    r = evh("round", "open", "g", "--dataset", "d_v1", "--adopt", "--hypothesis", "h")
     check("setup: a round of the two", r.returncode == 0, out(r))
     n = nxt()
     check(
@@ -97,9 +95,7 @@ try:
     r = evh(
         "round",
         "close",
-        "--goal",
         "g",
-        "--round",
         "r1",
         "--conclusion",
         "arm_b leads on the score by a clear margin.",
@@ -109,7 +105,7 @@ try:
     check(
         "every round closed, the dataset not fetched: where the goal stands, then a round to open",
         n.get("what") == "baseline arm_b (v1); to test a change, open a round with a question"
-        and n.get("command", "").startswith("evh round open --goal g "),
+        and n.get("command", "").startswith("evh round open g "),
         n,
     )
 finally:

@@ -265,3 +265,9 @@ def collect(command: str, enabled: bool = True, live=None) -> Iterator[None]:
     sys.stdout.write(
         dump_json({"command": command, "version": __version__, "result": result}, default=str) + "\n"
     )
+
+
+def run_main(command: str, main) -> int:
+    """A command that is not an operation, run as its line asks: with --json, what it printed as the envelope."""
+    with collect(command, "--json" in sys.argv[1:]):
+        return main()

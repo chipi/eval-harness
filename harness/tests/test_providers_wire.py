@@ -179,8 +179,8 @@ try:
         (proj / "data" / "systems").mkdir(parents=True)
     (proj / "raw").mkdir()
     (proj / "raw" / "one.txt").write_text("The quick brown fox jumps over the lazy dog.", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "one_v1", "--source-dir", "raw")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "one_v1")
+    r = evh("dataset", "create", "one_v1", "--source-dir", "raw")
+    r = r if r.returncode else evh("dataset", "materialize", "one_v1")
     check(
         "setup: a one-item dataset is frozen and materialized",
         r.returncode == 0,
@@ -210,12 +210,11 @@ try:
         res = evh(
             "run",
             "create",
+            f"run_{sid}",
             "--system",
             sid,
             "--dataset",
             "one_v1",
-            "--run-id",
-            f"run_{sid}",
             **(extra_env or {}),
         )
         with _runstore._InProject(proj) as data:

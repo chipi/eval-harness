@@ -1,6 +1,6 @@
 """Name a replay's disagreement with production whose cause is outside the system (RFC-030).
 
-    evh faithfulness name --model signal_fleet --item d0412 --cause "the freezer lost this issue's labels" --by person:ana
+    evh faithfulness name signal_fleet --item d0412 --cause "the freezer lost this issue's labels" --by person:ana
 
 The name is appended beside the record (data/faithfulness/<model_id>/<n>.exceptions.jsonl, who and when), never edited
 into it, and every page and command that shows the record shows it. A named disagreement no longer holds back the gate.

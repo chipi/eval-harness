@@ -1,9 +1,9 @@
 """Pick production items for the next version of governed datasets (RFC-023, ADR-0023), or drop a pick.
 
-    evh dataset pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for orrery_triage_v1_labelled \\
+    evh dataset pick orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for orrery_triage_v1_labelled \\
         --tag case=missed-regression --note "dismissed a real regression; v1 has no case like it" --by owner
-    evh dataset pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for other_dataset_v1   # retarget
-    evh dataset pick --dataset-id orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --drop
+    evh dataset pick orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --for other_dataset_v1   # retarget
+    evh dataset pick orrery_triage_2026_11 --item orrery-ORRERY-PROD-2A-… --drop
 
 Every pick is a line of the project's one list, data/picks.jsonl, which is never rewritten: the latest line for an
 item wins, so picking it again retargets or retags it, and a drop takes it off the waiting list with its history

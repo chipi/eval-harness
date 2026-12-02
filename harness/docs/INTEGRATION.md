@@ -339,17 +339,17 @@ Most projects do not have it. The sequence that works:
    production, read its results, take its outputs as a model's labels, and promote them:
    ```bash
    evh run create --system frontier_v1 --dataset my_v1
-   evh label from-run --run <that run_id> --set frontier_v1
-   evh reference promote --dataset-id my_v1 --labels frontier_v1 --tier silver --reason "…" --by <you>
+   evh label from-run frontier_v1 --run <that run_id>
+   evh reference promote my_v1 --labels frontier_v1 --tier silver --reason "…" --by <you>
    ```
    Promoted as **silver**: a model's answers, not correct but *consistent*, which is enough to
    rank other arms against it: the cheaper arms are measured by how close they come to the
    expensive one. It calls nothing, and the labels name the run they came from.
 
 2. **Review a few by hand.** Label the items you would sign in a sheet (`evh label sheet
-   --dataset-id <dataset_id> --items all --propose frontier_v1 --out sheet.csv`: `yes` takes the model's
+   <dataset_id> --items all --propose frontier_v1 --out sheet.csv`: `yes` takes the model's
    answer), import it as a person's labels (`evh label import`) and promote them at gold. Gold
-   outranks silver for every new run; `evh run rescore --reference-id gold/<dataset_id>` re-scores
+   outranks silver for every new run; `evh run rescore --reference gold/<dataset_id>` re-scores
    the runs you have, for $0.
 
 3. **Never let the distinction blur.** A run records which tier it scored
@@ -579,15 +579,15 @@ evh init --store files                        # folders, config.yaml, .gitignore
 export EVAL_MAX_COST_USD=2                    # a run stops when it has spent this; with none, no cap
 
 cp some/real/items/* data/sources/            # your data
-evh dataset create --dataset-id pilot_v1 --limit 10
-evh dataset materialize --dataset-id pilot_v1
-evh dataset profile --dataset-id pilot_v1              # what is inside, for its catalog page
+evh dataset create pilot_v1 --limit 10
+evh dataset materialize pilot_v1
+evh dataset profile pilot_v1              # what is inside, for its catalog page
 
 $EDITOR adapter.py                            # call_system() -> your code
 git add -A && git commit -m "pilot_v1, adapter, systems"   # a run from a dirty tree cannot become a reference
 evh run create --system best_model_v1 --dataset pilot_v1
-evh label from-run --run <that run_id> --set best_v1
-evh reference promote --dataset-id pilot_v1 --labels best_v1 --tier silver --reason "…" --by <you>
+evh label from-run best_v1 --run <that run_id>
+evh reference promote pilot_v1 --labels best_v1 --tier silver --reason "…" --by <you>
 git add data/labels data/references && git commit -m "pilot_v1: silver, best_model's labels"
 
 evh run create --system arm_a_v1 --dataset pilot_v1 --repeat 3   # + the noise floor

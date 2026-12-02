@@ -852,9 +852,7 @@ def _judge_agreement(scorer: str) -> dict:
         if _store.is_file(f):
             sums.append((sid, json.loads(_store.read_text(f, encoding="utf-8"))))
     if not sums:
-        raise Problem(
-            f"scorer {scorer} has no judging summary yet: evh scorer judge --scorer {scorer}", "not-enough"
-        )
+        raise Problem(f"scorer {scorer} has no judging summary yet: evh scorer judge {scorer}", "not-enough")
     sid, s = sums[-1]
     cols = ["reordered τ", "re-asked τ", "length ρ"]
     judges = sorted(s.get("controls") or {})

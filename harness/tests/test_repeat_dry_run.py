@@ -88,10 +88,10 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8").replace("overlap_f1", "words"),
     )
-    r = evh("dataset", "create", "--dataset-id", DS, "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", DS)
+    r = evh("dataset", "create", DS, "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", DS)
     check("setup: a materialized dataset", r.returncode == 0, out(r)[-300:])
-    r = evh("dataset", "create", "--dataset-id", RAW, "--source-dir", "tutorial/tickets")
+    r = evh("dataset", "create", RAW, "--source-dir", "tutorial/tickets")
     check("setup: a dataset that is not materialized", r.returncode == 0, out(r)[-300:])
 
     system("fleet_v1", n=30)
@@ -274,7 +274,7 @@ try:
     system("raw_v1", n=30)
     r = evh("run", "create", "--system", "raw_v1", "--dataset", RAW, "--dry-run")
     real = evh("run", "create", "--system", "raw_v1", "--dataset", RAW)
-    want = f"evh dataset materialize --dataset-id {RAW}"
+    want = f"evh dataset materialize {RAW}"
     check(
         "C: a dry run on a dataset that is not materialized refuses (not-materialized) naming the command, with no "
         "0-token price",

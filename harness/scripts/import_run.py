@@ -1,9 +1,9 @@
 """Import per-item scores produced OUTSIDE the harness, as a run the harness can test.
 
-    evh run import --dataset-id my_v1 --system-id arm_a \\
+    evh run import --dataset my_v1 --system arm_a \\
         --scores scores.jsonl --primary-metric wer --asc \\
         --build-ref <commit of the system that produced the outputs> \\
-        --source path/to/original/run --scorer-id my_scorer --scorer-file path/to/scorer.py
+        --source path/to/original/run --scored-by my_scorer --scorer-file path/to/scorer.py
 
 WHY THIS EXISTS
   A project that already has runs -- made by its own pipeline, scored by its own scorers
@@ -29,7 +29,7 @@ WHAT IT RECORDS
 
 A SCORER IS ITS CODE
   Pass --scorer-file (repeatable): the run then records the hash of the scoring code, and two runs that both record
-  one and agree were scored by one scorer, whatever their --scorer-id (comparisons, a round's promotion hold and a repeat's
+  one and agree were scored by one scorer, whatever their --scored-by (comparisons, a round's promotion hold and a repeat's
   membership read them as one). Name the scorer by the commit that last changed it, not the project's HEAD. Without a
   file the id decides, and a comparison with a file on one side only names the run that has none.
 
@@ -92,7 +92,7 @@ def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
     `silver/<name>` id names. The id is otherwise free-form (0.8.0 took any, and a project keeps its references where it
     likes). A tier with no reference is refused: it would say scored against nothing."""
     if tier and not reference_id:
-        die(f"--reference-tier {tier} names a tier of --reference-id, and none is given", "bad-argument")
+        die(f"--reference-tier {tier} names a tier of --reference, and none is given", "bad-argument")
     if not reference_id:
         return None
     found, _, name = reference_id.partition("/")
@@ -100,7 +100,7 @@ def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
         return tier
     if tier and tier != found:
         die(
-            f"--reference-tier {tier} but --reference-id {reference_id} is {found}: a reference's tier is the one its id "
+            f"--reference-tier {tier} but --reference {reference_id} is {found}: a reference's tier is the one its id "
             "names",
             "mismatch",
         )
@@ -127,9 +127,9 @@ def _goal_named(goal: str | None) -> None:
 def body(**inputs: Any) -> int:
     """Import external scores as a harness run."""
     args = legacy.namespace(inputs, "run-import")
-    plain_id_ok(args.system_id, "--system-id")
+    plain_id_ok(args.system_id, "--system")
     if args.run_id:
-        plain_id_ok(args.run_id, "--run-id")
+        plain_id_ok(args.run_id, "RUN")
     _goal_named(args.goal)
     reference_tier = _reference_tier(args.reference_id, args.reference_tier)
     if args.reference_id:

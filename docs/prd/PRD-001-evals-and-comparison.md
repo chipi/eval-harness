@@ -119,7 +119,7 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 
 ### FR4: Decisions
 
-- **FR4.1**: `evh run promote --run … --reason "…"` makes a run the dataset's baseline; it
+- **FR4.1**: `evh run promote … --reason "…"` makes a run the dataset's baseline; it
   refuses a run from a dirty tree or an unknown build unless told otherwise
   (`--allow-dirty`, `--allow-unknown-build`). A decision records who made it: it needs an actor, `--by person:NAME` or `EVH_ACTOR`, and is refused from a shell with no terminal and neither.
 - **FR4.2**: The baseline records the run's reference tier, adapter and fingerprint hash, and

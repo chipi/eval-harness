@@ -53,14 +53,14 @@ repository re-allows it once in `.gitignore`, for every scorer to come. `--out` 
 `evh init`'s `.gitignore` also ignores the throwaway directories, `data/runs-smoke*/` and `data/runs-tune*/`, as
 this repository does: without it a new project would commit its smoke passes and show them as results.
 
-### 3. Preview: `evh goal score-preview --goal G [--round rN]`
+### 3. Preview: `evh goal score-preview G [--round rN]`
 
 Re-scores, in a temporary directory, every arm the goal (or the round) reads, with the scorer in the working tree,
 and prints per arm the deciding measure before and after and whether it is still within the goal's limits; then the
 decision before and after (the quality leader, the contenders beside it, the recommendation). It writes nothing to the
 project and spends nothing: the tool for developing a scoring. `--json` as the other views.
 
-### 4. Re-score a round: `evh run rescore --goal G --round rN --why "…"`
+### 4. Re-score a round: `evh run rescore --goal G --round rN --reason "…"`
 
 Re-scores the round's arms (its own runs and the ones it carried) into §2's place, and appends to the round's record
 a `scoring` entry: `{at, scorer, why, written}`. A closed round may be re-scored: its conclusion stays as written,
@@ -86,7 +86,7 @@ been concluded that way on purpose.
 
 ### 8. Recording a round that was run before rounds were opened
 
-`evh round open --goal G --dataset D --adopt` (no `--from`): the arms already run on the dataset for the goal become
+`evh round open G --dataset D --adopt` (no `--from`): the arms already run on the dataset for the goal become
 the round's (`carried`), so a goal whose first round was run as plain runs gets its r1 and can close it. Refused
 when the goal already has a round.
 
@@ -99,11 +99,11 @@ promoted baseline the axis says so and applies no limit. `evh goal list` and the
 
 ## The use case: the triage fleet
 
-1. **r1, recorded.** `evh round open --goal triage_orrery --dataset orrery_triage_v1_labelled --adopt`, then the
+1. **r1, recorded.** `evh round open triage_orrery --dataset orrery_triage_v1_labelled --adopt`, then the
    existing hand sets move into `runs-rescored/cd35dc1ffccc/{runs,runs-repeats}/` (they are that scorer's
    re-scores), then `round-close` with what it showed (nothing significant at n = 65) and production's arm promoted as
    the baseline.
-2. **The new rules, previewed.** `evh goal score-preview --goal triage_orrery` with the no-decision rule in the adapter and
+2. **The new rules, previewed.** `evh goal score-preview triage_orrery` with the no-decision rule in the adapter and
    `false_alarm: {limit: baseline}` in the goal: what moves, and whether any difference becomes significant.
 3. **r2, adopted.** `evh round open --from r1 --scoring "a no-decision is wrong on both sides; the ceiling is the
    baseline"`: r1's arms are carried and re-scored automatically; the round shows them before and after. Its new

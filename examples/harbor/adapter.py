@@ -1,6 +1,6 @@
 """Harbor trials as a system: one `harbor run` trial per item, called once.
 
-    evh dataset create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \\
+    evh dataset create harbor_tasks_v1 --source examples/harbor/source.py:Source \\
         --query '{"path": "examples/harbor/tasks"}'
     evh run create --system harbor_oracle_v1 --dataset harbor_tasks_v1
 

@@ -113,22 +113,20 @@ try:
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
     for ds, extra in ((EV, ()), (DEV, ("--use", "selection"))):
-        b.must("dataset", "create", "--dataset-id", ds, "--source-dir", "tickets", *extra)
-        b.must("dataset", "materialize", "--dataset-id", ds)
+        b.must("dataset", "create", ds, "--source-dir", "tickets", *extra)
+        b.must("dataset", "materialize", ds)
         b.must(
             "label",
             "import",
+            ds,
+            "g",
             "--sheet",
             str(_foreign.KIT / "gold"),
-            "--dataset-id",
-            ds,
-            "--set",
-            "g",
             "--by",
             "ana",
         )
         b.must(
-            "reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
     b.put(
@@ -147,21 +145,19 @@ try:
             b.must(
                 "run",
                 "create",
+                RUN[(ds, name)],
                 "--system",
                 name,
                 "--dataset",
                 ds,
                 "--goal",
                 GOAL,
-                "--run-id",
-                RUN[(ds, name)],
             )
 
     def promote(goal, system, why):
         b.must(
             "run",
             "promote",
-            "--run",
             RUN[(EV, system)],
             "--goal",
             goal,
@@ -176,12 +172,11 @@ try:
     promote(PLAIN, "arm_s0_v1", "The rules are the baseline of this fixture.")
 
     def close(rnd, text, *extra):
-        b.must("round", "close", "--goal", GOAL, "--round", rnd, "--conclusion", text, *extra)
+        b.must("round", "close", GOAL, rnd, "--conclusion", text, *extra)
 
     b.must(
         "round",
         "open",
-        "--goal",
         GOAL,
         "--dataset",
         EV,
@@ -192,24 +187,23 @@ try:
     )
     close("r1", "Closed with nothing promoted")
     b.must(
-        "round", "open", "--goal", GOAL, "--dataset", EV, "--from", "r1", "--hypothesis", "two sentences beat one",
+        "round", "open", GOAL, "--dataset", EV, "--from", "r1", "--hypothesis", "two sentences beat one",
         "--keep", "arm_s0_v1,arm_y_v1,arm_x_v1",
     )  # fmt: skip
     close("r2", "The first learned arm is the baseline now", "--promote", RUN[(EV, "arm_y_v1")])
     b.must(
-        "round", "open", "--goal", GOAL, "--dataset", EV, "--from", "r2", "--hypothesis", "three sentences",
+        "round", "open", GOAL, "--dataset", EV, "--from", "r2", "--hypothesis", "three sentences",
         "--keep", "arm_s0_v1,arm_y_v1,arm_z_v1", "--retire", "arm_x_v1", "--reason", "Two sentences are out on the length limit.",
     )  # fmt: skip
     close("r3", "Closed with nothing promoted, one arm retired")
     b.must(
-        "round", "open", "--goal", GOAL, "--dataset", EV, "--from", "r3", "--hypothesis", "three sentences against the rules",
+        "round", "open", GOAL, "--dataset", EV, "--from", "r3", "--hypothesis", "three sentences against the rules",
         "--keep", "arm_s0_v1,arm_z_v1", "--baseline", "arm_s0_v1",
     )  # fmt: skip
     close("r4", "Closed with nothing promoted, measured against the rules")
     b.must(
         "round",
         "open",
-        "--goal",
         GOAL,
         "--dataset",
         DEV,
@@ -556,26 +550,23 @@ try:
             b.must(
                 "run",
                 "create",
+                f"{name}_many_20261130T100000Z",
                 "--system",
                 name,
                 "--dataset",
                 EV,
                 "--goal",
                 many,
-                "--run-id",
-                f"{name}_many_20261130T100000Z",
             )
         b.must(
-            "run", "promote", "--run", "arm_s0_v1_many_20261130T100000Z", "--goal", many, "--reason", "The rules are the baseline of this fixture.",
+            "run", "promote", "arm_s0_v1_many_20261130T100000Z", "--goal", many, "--reason", "The rules are the baseline of this fixture.",
             "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         b.must(
-            "round", "open", "--goal", many, "--dataset", EV, "--hypothesis", "many systems",
+            "round", "open", many, "--dataset", EV, "--hypothesis", "many systems",
             "--keep", ",".join((*fillers, "arm_s0_v1", "arm_y_v1")),
         )  # fmt: skip
-        b.must(
-            "round", "close", "--goal", many, "--round", "r1", "--conclusion", "Closed with nothing promoted"
-        )
+        b.must("round", "close", many, "r1", "--conclusion", "Closed with nothing promoted")
         ev = result(evh("round", "evidence", many, "r1", "--json"))
 
         def drawn(c):

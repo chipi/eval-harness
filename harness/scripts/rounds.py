@@ -1,10 +1,10 @@
 """Eval rounds (ADR-0004), optional: open, retire, close, and the status with suggestions.
 
-    evh round open   --goal G --dataset D [--from rN] [--hypothesis "..."] [--change "..."]...
+    evh round open G --dataset D [--from rN] [--hypothesis "..."] [--change "..."]...
                      [--keep cfg,...] [--retire cfg,... --reason "..."] [--budget-usd N] [--baseline cfg|run]
-    evh round carry  --goal G --round rN --arm cfg [--from rM]
-    evh round retire --goal G --round rN --arm cfg --reason "..."
-    evh round close  --goal G --round rN --conclusion "..." [--promote <run_id>]   (an operation: ops/rounds.py)
+    evh round carry G rN --arm cfg [--from rM]
+    evh round retire G rN --arm cfg --reason "..."
+    evh round close G rN --conclusion "..." [--promote <run_id>]   (an operation: ops/rounds.py)
     evh round show G rN
 
 A round is a record beside the goal, data/rounds/<goal>/<round>.yaml: what it sets out to learn,
@@ -97,7 +97,7 @@ def open_body(**inputs: Any) -> int:
     ]
     if open_ones:
         die(
-            f'round {open_ones[0]} of {args.goal} is still open: close it first (evh round close --goal {args.goal} --round {open_ones[0]} --conclusion "...")',
+            f'round {open_ones[0]} of {args.goal} is still open: close it first (evh round close {args.goal} {open_ones[0]} --conclusion "...")',
             "not-allowed",
         )
     if args.retire and len(args.reason.split()) < 3:

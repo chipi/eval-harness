@@ -43,7 +43,7 @@ against it is describing bytes that no longer exist.
 quietly measuring something else.
 
 What a dataset holds can be shown without its text, which its licence may not let you
-publish: `evh dataset profile --dataset-id my_corpus_v1`, where it is materialized, writes
+publish: `evh dataset profile my_corpus_v1`, where it is materialized, writes
 `data/profiles/my_corpus_v1.json` (how many items and how long, the gold's labels or shape,
 each item's link to its source when one is recorded). Commit it, and the dataset's catalog
 page shows "what's inside"; `evh dataset items` prints it.
@@ -134,7 +134,7 @@ instrument arrives. There are three kinds:
 
 | kind | what changes | cost | how |
 | --- | --- | --- | --- |
-| new reference | what an output is scored against, e.g. gold adjudicated by a person | $0 | `evh run rescore --reference-id …` |
+| new reference | what an output is scored against, e.g. gold adjudicated by a person | $0 | `evh run rescore --reference …` |
 | new code scorer | the metric, written as code | $0 | `evh run rescore` with the new scorer |
 | judge scorer | the metric, delivered by a validated model | billed | `evh scorer judge` ([ADR-0001](../../docs/adr/ADR-0001-judge-scorers.md), [RUNBOOK §12](RUNBOOK.md)) |
 

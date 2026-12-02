@@ -1,6 +1,6 @@
 """The huggingface source: a Hugging Face Hub dataset, read pinned to a commit (PLAN_0.8.0 P1).
 
-    evh dataset create --dataset-id D --source huggingface \\
+    evh dataset create D --source huggingface \\
         --query '{"ref": "fancyzhx/ag_news", "split": "test", "text": "text", "fields": ["label"], "limit": 200}'
 
 Query: `ref` and `split` (required); `config` (default `default`); `text` (the column that is an item's text);

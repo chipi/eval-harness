@@ -180,12 +180,12 @@ reference, and this example's items are its own shape (`article`, `summaries`, `
 [`rated_source.py`](rated_source.py) builds the rated copy of the same 100 articles and expert scores:
 
 ```bash
-evh dataset create --dataset-id summeval_rated_100 \
+evh dataset create summeval_rated_100 \
     --source examples/summeval-judging/rated_source.py:Source --query '{"answer": "answer"}'
-evh dataset materialize --dataset-id summeval_rated_100
-evh reference promote --dataset-id summeval_rated_100 --labels answers --tier gold \
+evh dataset materialize summeval_rated_100
+evh reference promote summeval_rated_100 --labels answers --tier gold \
     --reason "three experts' mean scores decide, as fetch.py takes them" --by person:NAME
-evh scorer validate --scorer judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
+evh scorer validate judge-summ-v1 --judges gemma_l --dataset summeval_rated_100 --dry-run
 ```
 
 The core adapter builds the message with `judging.build_message`, the same function `scorer-judge` calls, which is this

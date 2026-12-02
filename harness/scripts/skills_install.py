@@ -49,6 +49,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0])
     ap.add_argument("--target", type=Path, default=Path(".claude/skills"), help="default: .claude/skills")
     ap.add_argument("--force", action="store_true", help="overwrite copies you changed")
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="the answer as one JSON object (the envelope every --json command gives)",
+    )
     args = ap.parse_args()
     if SKILLS is None:
         die("the skills are not in this installation", "missing-dependency")
@@ -85,4 +90,6 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    sys.exit(main())
+    from evaluation_harness import _jsonout
+
+    sys.exit(_jsonout.run_main("skills", main))

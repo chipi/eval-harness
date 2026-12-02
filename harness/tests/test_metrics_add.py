@@ -8,7 +8,7 @@ learned arms on ten items, and a per-item 0/1 `collision` the scorer never wrote
 
 - today: `rescore` cannot add a metric to an imported run (it needs the adapter), and a second `import-run` of the system
   fails V8 once the first is committed: the two ways in that `metrics-add` replaces;
-- `metrics-add --run R --scores F --why TEXT` writes `runs/<R>/metrics-added.json`: the values, the scores file's sha256,
+- `metrics-add --run R --scores F --reason TEXT` writes `runs/<R>/metrics-added.json`: the values, the scores file's sha256,
   who added it (`--by`, EVH_ACTOR) and when, and why;
 - the run's declared results do not move: run.json (its fingerprint), the score's metrics.json and rows are byte-equal
   before and after, and a goal's leaderboard says what it said: an added metric decides nothing;
@@ -129,7 +129,7 @@ try:
     # -- today's defects: the two ways onto an existing run, neither of which adds a metric --------------------------------
     @part
     def today_neither_rescore_nor_a_second_import_adds_a_metric():
-        r = evh("run", "rescore", "--dataset-id", DS, "--match", M2)
+        r = evh("run", "rescore", "--dataset", DS, "--match", M2)
         check(
             "today: rescore cannot add a metric to an imported run: it needs the harness's adapter (not-found)",
             r.returncode != 0 and "ERROR (not-found)" in said(r) and "adapter not found" in said(r),
@@ -140,9 +140,9 @@ try:
             proj, "second", SUCCESS[M2], "success", {i: {"collision": COLLISION[M2][i]} for i in ITEMS}
         )
         r = evh(
-            "run", "import", "--dataset-id", DS, "--system-id", M2, "--scores", f, "--primary-metric", "success",
-            "--build-ref", "c1", "--source", "robotics/m2", "--scorer-id", "walls_scorer", "--scorer-file",
-            proj / _walls.SCORER, "--run-id", second,
+            "run", "import", second, "--dataset", DS, "--system", M2, "--scores", f, "--primary-metric", "success",
+            "--build-ref", "c1", "--source", "robotics/m2", "--scored-by", "walls_scorer", "--scorer-file",
+            proj / _walls.SCORER,
         )  # fmt: skip
         _walls.commit(proj, "a second import of m2")
         v = evh("check")
@@ -164,17 +164,16 @@ try:
         r = evh(
             "run",
             "add-metrics",
-            "--run",
             RUN[M2],
             "--scores",
             f,
-            "--why",
+            "--reason",
             WHY,
             "--by",
             "person:ana",
             "--json",
         )
-        check("metrics-add --run --scores --why exits 0", r.returncode == 0, said(r)[-400:])
+        check("metrics-add --run --scores --reason exits 0", r.returncode == 0, said(r)[-400:])
         doc = added(RUN[M2])
         text = json.dumps(doc)
         check(
@@ -215,7 +214,7 @@ try:
     @part
     def a_second_arm_is_added_with_the_actor_from_the_environment():
         f = _walls.scores_file(proj, "collision_m2b", COLLISION[M2B], "collision")
-        r = evh("run", "add-metrics", "--run", RUN[M2B], "--scores", f, "--why", WHY)
+        r = evh("run", "add-metrics", RUN[M2B], "--scores", f, "--reason", WHY)
         (one,) = added(RUN[M2B])["additions"]
         check(
             "metrics-add with no --by records EVH_ACTOR's name",
@@ -247,7 +246,7 @@ try:
             [ln for ln in text.splitlines() if "collision" in ln][:5],
         )
         p = evh(
-            "run", "promote", "--run", RUN[M2], "--goal", "walls_limit", "--reason",
+            "run", "promote", RUN[M2], "--goal", "walls_limit", "--reason",
             "m2 is the baseline of walls_limit for this fixture.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         check(
@@ -388,7 +387,7 @@ try:
                 if _runstore.is_file(proj, f"runs/{run_id}/metrics-added.json")
                 else None
             )
-            r = evh("run", "add-metrics", "--run", run_id, *args)
+            r = evh("run", "add-metrics", run_id, *args)
             file_after = (
                 _runstore.read_text(proj, f"runs/{run_id}/metrics-added.json")
                 if _runstore.is_file(proj, f"runs/{run_id}/metrics-added.json")
@@ -413,25 +412,25 @@ try:
         refused(
             "a name the run already scores",
             "would-overwrite",
-            ["--scores", file("r1", every(success=0)), "--why", WHY],
+            ["--scores", file("r1", every(success=0)), "--reason", WHY],
             expect="success",
         )
         refused(
             "a name the run has added already",
             "would-overwrite",
-            ["--scores", file("r2", every(collision=0)), "--why", WHY],
+            ["--scores", file("r2", every(collision=0)), "--reason", WHY],
             expect="collision",
         )
         refused(
             "an item the run does not have",
             "not-found",
-            ["--scores", file("r3", [*every(speed=1), {"item_id": "w99", "speed": 1}]), "--why", WHY],
+            ["--scores", file("r3", [*every(speed=1), {"item_id": "w99", "speed": 1}]), "--reason", WHY],
             expect="w99",
         )
         refused(
             "a value that is not a number",
             "invalid-file",
-            ["--scores", file("r4", [{"item_id": "w01", "speed": "fast"}]), "--why", WHY],
+            ["--scores", file("r4", [{"item_id": "w01", "speed": "fast"}]), "--reason", WHY],
             expect="w01",
         )
         refused(
@@ -440,7 +439,7 @@ try:
             [
                 "--scores",
                 file("r5", [{"item_id": "w01", "speed": 1}, {"item_id": "w01", "speed": 2}]),
-                "--why",
+                "--reason",
                 WHY,
             ],
             expect="w01",
@@ -448,36 +447,35 @@ try:
         refused(
             "a file that adds no metric",
             "bad-argument",
-            ["--scores", file("r6", [{"item_id": "w01", "_note": 1}]), "--why", WHY],
+            ["--scores", file("r6", [{"item_id": "w01", "_note": 1}]), "--reason", WHY],
         )
-        refused("no reason", "bad-argument", ["--scores", file("r7", every(speed=1)), "--why", "  "])
+        refused("no reason", "bad-argument", ["--scores", file("r7", every(speed=1)), "--reason", "  "])
         refused(
             "a run that is not there",
             "not-found",
-            ["--scores", file("r8", every(speed=1)), "--why", WHY],
+            ["--scores", file("r8", every(speed=1)), "--reason", WHY],
             run_id="no_such_run",
         )
         refused(
             "a run on a dataset whose text is hidden",
             "not-public",
-            ["--scores", file("r9", [{"item_id": i, "speed": 1} for i in ITEMS[:4]]), "--why", WHY],
+            ["--scores", file("r9", [{"item_id": i, "speed": 1} for i in ITEMS[:4]]), "--reason", WHY],
             run_id=HIDDEN_RUN,
             expect=HIDDEN_DS,
         )
         refused(
             "a metric name that cannot be filtered on",
             "bad-argument",
-            ["--scores", file("r10", every(**{"a:b": 1})), "--why", WHY],
+            ["--scores", file("r10", every(**{"a:b": 1})), "--reason", WHY],
             expect="a:b",
         )
         subset = evh(
             "run",
             "add-metrics",
-            "--run",
             RUN[RULES],
             "--scores",
             file("r11", [{"item_id": i, "collision": 0} for i in ITEMS[:6]]),
-            "--why",
+            "--reason",
             WHY,
         )
         (one,) = added(RUN[RULES])["additions"] if subset.returncode == 0 else [{}]

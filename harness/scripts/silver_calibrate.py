@@ -200,7 +200,7 @@ def body(**inputs: Any) -> int:
         print(
             f"  WARNING: the trusted reference is SILVER ({ref_id}). This compares one "
             "proxy with another;\n           author gold for this dataset, or pass "
-            "--reference-id, for a calibration."
+            "a gold reference after the dataset, for a calibration."
         )
     trusted = {
         os.path.basename(f)[:-4]: _store.read_text(Path(f), encoding="utf-8").strip()

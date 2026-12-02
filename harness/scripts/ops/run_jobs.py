@@ -59,7 +59,7 @@ OPS = (
        locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose runs to re-score (or --goal and --round)"},
            "match": {"type": "string", "description": "only runs whose system_id contains this substring"},
-           "label": {"type": "string", "description": "the label the scores are read under (default: 'rescored <8 characters of the scorer>'; 'silver' with --reference-id silver/...; 'labels-<dataset>-<set>' with --labels)"},
+           "label": {"type": "string", "description": "the label the scores are read under (default: 'rescored <8 characters of the scorer>'; 'silver' with --reference silver/...; 'labels-<dataset>-<set>' with --labels)"},
            "reference_id": {"type": "string", "description": "score against THIS reference set (e.g. gold/my_v1) instead of the one each run recorded -- for when gold arrives after the runs"},
            "labels": {"type": "string", "x-metavar": "SET", "description": "score against a label set of the dataset (SET or DATASET/SET), without promoting it; read under its own label (labels-<dataset>-<set>), never where a goal reads a re-score (RFC-023)"},
            "goal": {"type": "string", "description": "with --round: re-score that round's arms"},

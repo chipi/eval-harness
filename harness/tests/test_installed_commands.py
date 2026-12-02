@@ -109,36 +109,32 @@ def main() -> int:
                 raise SystemExit(f"setup: evh {' '.join(args)}\n{r.stdout}{r.stderr}")
 
         setup("init", "--store", store_under_test(), "--tutorial")
-        setup("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+        setup("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
         setup(
             "dataset",
             "create",
-            "--dataset-id",
             "tickets_pilot_v1",
             "--source-dir",
             "tutorial/tickets",
             "--limit",
             "2",
         )
-        setup("dataset", "materialize", "--dataset-id", "tickets_v1")
+        setup("dataset", "materialize", "tickets_v1")
         for f in sorted((proj / "tutorial/systems").glob("tickets_*.yaml")):
             put(proj, f"systems/{f.name}", f.read_bytes())
         setup(
             "label",
             "import",
+            "tickets_v1",
+            "owner_gold",
             "--sheet",
             "tutorial/gold",
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "owner_gold",
             "--by",
             "owner",
         )
         setup(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -166,15 +162,14 @@ def main() -> int:
         setup(
             "dataset",
             "create",
-            "--dataset-id",
             "rated_v1",
             "--source",
             "rated_source.py:Source",
             "--query",
             '{"answer": "answer"}',
         )
-        setup("dataset", "materialize", "--dataset-id", "rated_v1")
-        setup("reference", "promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "owner")  # fmt: skip
+        setup("dataset", "materialize", "rated_v1")
+        setup("reference", "promote", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "owner")  # fmt: skip
         for arm in ("lead1", "lead2", "lead2_noisy", "author"):
             setup(
                 "run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--repeat", "2"
@@ -207,17 +202,16 @@ def main() -> int:
             ("docs", ["runbook"], "ok:evaluation_harness/docs/RUNBOOK.md"),
             (
                 "dataset-create",
-                ["--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets"],
+                ["tickets_v1", "--source-dir", "tutorial/tickets"],
                 "already exists",
             ),
-            ("dataset-materialize", ["--dataset-id", "tickets_v1"], "ok"),
-            ("dataset-profile", ["--dataset-id", "tickets_v1"], "ok:tickets_v1: 6 items"),
+            ("dataset-materialize", ["tickets_v1"], "ok"),
+            ("dataset-profile", ["tickets_v1"], "ok:tickets_v1: 6 items"),
             ("dataset-items", ["tickets_v1"], "ok:6 items"),
-            ("label-from-run", ["--run", run_id, "--set", "installed_from_run"], "ok:label(s), source model"),
+            ("label-from-run", ["installed_from_run", "--run", run_id], "ok:label(s), source model"),
             (
                 "reference-manifest",
                 [
-                    "--reference-id",
                     "gold/tickets_pilot_v1",
                     "--source",
                     "tutorial/gold",
@@ -246,21 +240,16 @@ def main() -> int:
             ("run-list", [], "ok"),
             (
                 "run-rescore",
-                [
-                    "--dataset-id",
-                    "tickets_v1",
-                    "--reference-id",
-                    "gold/tickets_v1",
-                ],
+                ["--dataset", "tickets_v1", "--reference", "gold/tickets_v1"],
                 "ok",
             ),
             (
                 "scorer-judge",
-                ["--dataset-id", "tickets_v1", "--scorer", "tickets-judge-v1", "--unvalidated", "--dry-run"],
+                ["tickets-judge-v1", "--dataset", "tickets_v1", "--unvalidated", "--dry-run"],
                 "ok",
             ),
-            ("reference-calibrate", ["--dataset-id", "tickets_v1"], "ok"),
-            ("run-cost", ["--dataset-id", "tickets_v1"], "ok"),
+            ("reference-calibrate", ["tickets_v1"], "ok"),
+            ("run-cost", ["--dataset", "tickets_v1"], "ok"),
             ("dataset-leaderboard", ["tickets_v1"], "ok"),
             # No --metric: the default is the runs' recorded primary metric, not another project's.
             (
@@ -275,17 +264,17 @@ def main() -> int:
             ),
             (
                 "stats-bootstrap",
-                ["--dataset-id", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_"],
+                ["tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_"],
                 "for classification",
             ),
-            ("stats-holdout", ["--dataset-id", "tickets_v1", "--exclude-dataset", "tickets_pilot_v1"], "ok"),
+            ("stats-holdout", ["tickets_v1", "--exclude-dataset", "tickets_pilot_v1"], "ok"),
             ("stats-rank-stability", ["tickets_v1"], "too few"),
             (
                 "run-import",
                 [
-                    "--dataset-id",
+                    "--dataset",
                     "tickets_v1",
-                    "--system-id",
+                    "--system",
                     "imported_v1",
                     "--scores",
                     "imported.jsonl",
@@ -295,14 +284,14 @@ def main() -> int:
                     "tool-1.0",
                     "--source",
                     "another tool",
-                    "--scorer-id",
+                    "--scored-by",
                     "acc-v1",
                 ],
                 "ok",
             ),
             (
                 "run-add-metrics",
-                ["--run", "no_such_run", "--scores", "imported.jsonl", "--why", "a check"],
+                ["no_such_run", "--scores", "imported.jsonl", "--reason", "a check"],
                 "no run",
             ),
             # The capture lane (RFC-019), on the same scores file read as records.
@@ -313,32 +302,18 @@ def main() -> int:
             ),
             (
                 "capture-create",
-                [
-                    "--importer",
-                    "jsonl",
-                    "--query",
-                    '{"path": "imported.jsonl", "id": "item_id"}',
-                    "--capture",
-                    "c1",
-                ],
+                ["c1", "--importer", "jsonl", "--query", '{"path": "imported.jsonl", "id": "item_id"}'],
                 "ok:record(s) from jsonl",
             ),
             ("capture-scrub", ["c1", "--command", "true {records}"], "ok:0 of"),
             (
                 "dataset-split",
-                ["--dataset-id", "tickets_v1", "--test", "0.5", "--seed", "3"],
+                ["tickets_v1", "--test", "0.5", "--seed", "3"],
                 "ok:tickets_v1_test",
             ),
             (
                 "heldout-unseal",
-                [
-                    "--dataset-id",
-                    "tickets_v1_test",
-                    "--system",
-                    "nope_v1",
-                    "--reason",
-                    "only to read the arguments",
-                ],
+                ["tickets_v1_test", "--system", "nope_v1", "--reason", "only to read the arguments"],
                 "is not sealed",
             ),
             ("baseline-list", [], "ok:no baselines yet"),
@@ -357,8 +332,8 @@ def main() -> int:
                 "no versions",
             ),
             ("capture-show", ["c1"], "ok:c1 "),
-            ("dataset-from-capture", ["--capture", "c1", "--dataset-id", "captured_v1"], "ok:records kept"),
-            ("capture-restore", ["--capture", "c1"], "ok:records restored"),
+            ("dataset-from-capture", ["captured_v1", "--capture", "c1"], "ok:records kept"),
+            ("capture-restore", ["c1"], "ok:records restored"),
             # Labels (RFC-023): installed and reading their arguments; the flow is tests/test_label_sets.py.
             ("label-list", ["tickets_v1"], "ok:tickets_v1/installed_from_run: model"),
             ("tag-list", ["tickets_v1"], "ok:no tag sets"),
@@ -370,90 +345,64 @@ def main() -> int:
             ("data-show", ["datasets/tickets_v1.json"], "ok:written by the dataset-* commands"),
             (
                 "data-set",
-                ["--path", "datasets/tickets_v1.json", "--set", "x=1"],
+                ["datasets/tickets_v1.json", "--set", "x=1"],
                 "is written by the dataset-* commands",
             ),
             (
                 "data-delete",
-                ["--path", "datasets/tickets_v1.json", "--dry-run"],
+                ["datasets/tickets_v1.json", "--dry-run"],
                 "is written by the dataset-* commands",
             ),
-            ("dataset-publish", ["--dataset-id", "tickets_v1", "--to", "folder"], "cannot publish"),
+            ("dataset-publish", ["tickets_v1", "--to", "folder"], "cannot publish"),
             (
                 "fieldset-propose",
-                ["--source", "folder", "--query", '{"path": "tutorial/tickets"}', "--fieldset-id", "x"],
+                ["x", "--source", "folder", "--query", '{"path": "tutorial/tickets"}'],
                 "describes no features",
             ),
             ("dataset-card", ["tickets_v1", "--format", "croissant"], "ok:croissant/1.1"),
             (
                 "dataset-preview",
-                ["--source", "folder", "--query", '{"path": "tutorial/tickets"}', "--rows", "2"],
+                ["--source", "folder", "--query", '{"path": "tutorial/tickets"}', "--limit", "2"],
                 "ok:nothing written",
             ),
             (
                 "dataset-create",
-                [
-                    "--dataset-id",
-                    "installed_src",
-                    "--source",
-                    "folder",
-                    "--query",
-                    '{"path": "tutorial/tickets"}',
-                ],
+                ["installed_src", "--source", "folder", "--query", '{"path": "tutorial/tickets"}'],
                 "ok:item(s) from folder",
             ),
-            ("dataset-set", ["--dataset-id", "tickets_v1", "--licence", "nope"], "not on the list"),
+            ("dataset-set", ["tickets_v1", "--licence", "nope"], "not on the list"),
             (
                 "label-sheet",
-                ["--dataset-id", "tickets_v1", "--items", "all", "--out", "installed_sheet.csv"],
+                ["tickets_v1", "--items", "all", "--out", "installed_sheet.csv"],
                 "ok:to label",
             ),
             (
                 "label-import",
-                [
-                    "--sheet",
-                    "installed_sheet.csv",
-                    "--dataset-id",
-                    "tickets_v1",
-                    "--set",
-                    "installed_v1",
-                    "--by",
-                    "t",
-                ],
+                ["tickets_v1", "installed_v1", "--sheet", "installed_sheet.csv", "--by", "t"],
                 "no labels",
             ),
             (
                 "sheet-import",
-                [
-                    "--sheet",
-                    "installed_sheet.csv",
-                    "--dataset-id",
-                    "tickets_v1",
-                    "--by",
-                    "t",
-                    "--set",
-                    "installed_v2",
-                ],
+                ["tickets_v1", "--sheet", "installed_sheet.csv", "--by", "t", "--set", "installed_v2"],
                 "nothing filled",
             ),
-            ("label-from-run", ["--run", "no_such_run", "--set", "installed_v1"], "no finished run"),
+            ("label-from-run", ["installed_v1", "--run", "no_such_run"], "no finished run"),
             ("dataset-picks", [], "ok:No picks waiting"),
             ("system-deploy-sheet", ["no_such_v1"], "no run of that system"),
-            ("dataset-pick", ["--dataset-id", "tickets_v1", "--item", "no_such_item"], "not in tickets_v1"),
+            ("dataset-pick", ["tickets_v1", "--item", "no_such_item"], "not in tickets_v1"),
             (
                 "dataset-extend",
-                ["--dataset", "tickets_v1", "--dataset-id", "tickets_v9", "--picks"],
+                ["tickets_v1", "--as", "tickets_v9", "--picks"],
                 "no pick is waiting",
             ),
             (
                 "arm-from-capture",
-                ["--dataset-id", "captured_v1", "--capture", "no_such_capture", "--as", "installed_rec_v1"],
+                ["--dataset", "captured_v1", "--capture", "no_such_capture", "--as", "installed_rec_v1"],
                 "no capture no_such_capture",
             ),
             (
                 "reference-promote",
                 [
-                    "--dataset-id",
                     "tickets_v1",
                     "--labels",
                     "no_such_set",
@@ -470,22 +419,13 @@ def main() -> int:
             ),
             (
                 "label-from-capture",
-                [
-                    "--dataset-id",
-                    "captured_v1",
-                    "--capture",
-                    "c1",
-                    "--map",
-                    "no_such_map.yaml",
-                    "--set",
-                    "o1",
-                ],
+                ["o1", "--dataset", "captured_v1", "--capture", "c1", "--map", "no_such_map.yaml"],
                 "--map: no file",
             ),
             ("run-compare", ["--baseline", base_id, "--candidate", run_id], "ok"),
             (
                 "run-promote",
-                ["--run", run_id, "--reason", "the tutorial's working baseline, for this test"],
+                [run_id, "--reason", "the tutorial's working baseline, for this test"],
                 "ok",
             ),
             # The views as resources (RFC-032 step 8): installed, each says what its command prints; the flow is
@@ -549,15 +489,15 @@ def main() -> int:
             ("deployment-set", ["no_such_model", "x", "--set", "where=x"], "no deployment 'no_such_model/x'"),
             (
                 "deployment-accept",
-                ["no_such_model", "x", "--flag", "where it ran", "--why", "a gateway has no build"],
+                ["no_such_model", "x", "--flag", "where it ran", "--reason", "a gateway has no build"],
                 "no deployment 'no_such_model/x'",
             ),
             # Model records (RFC-020, optional): installed, each answers in words; the flows are
             # test_model_onboard.py, test_arm_smoke.py and test_catalog_models.py.
-            ("model-onboard", ["--model-id", "no_such_model"], "no model record 'no_such_model'"),
+            ("model-onboard", ["no_such_model"], "no model record 'no_such_model'"),
             ("arm-smoke", ["--system", "no_such_v1", "--dataset", "tickets_v1"], "no system 'no_such_v1'"),
             # Scoring that evolves (RFC-022): the flow is test_scoring_evolves.py.
-            ("goal-score-preview", ["--goal", "no_such_goal"], "no goal 'no_such_goal'"),
+            ("goal-score-preview", ["no_such_goal"], "no goal 'no_such_goal'"),
             ("search", ["lead2"], "ok:evh comparison show --runs runs/tickets_v1/tickets_lead2_v1"),
             ("search", ["no_such_thing"], "No match."),
             # lead2 against lead1 on gold: the p of tutorial 3 step 4 (3/32 = 0.09375, printed 0.0938; exact over 2^6)
@@ -581,24 +521,17 @@ def main() -> int:
             ),
             (
                 "sheet-export",
-                [
-                    "--dataset-id",
-                    "tickets_v1",
-                    "--runs",
-                    "tickets_lead1_v1,tickets_lead2_v1",
-                    "--csv",
-                    "sheet.csv",
-                ],
+                ["tickets_v1", "--runs", "tickets_lead1_v1,tickets_lead2_v1", "--out", "sheet.csv"],
                 "ok:",
             ),
             # Rounds (optional; the flow is test_rounds.py): installed, each answers in words.
-            ("round-open", ["--goal", "no_such_goal", "--dataset", "tickets_v1"], "no goal 'no_such_goal'"),
-            ("round-carry", ["--goal", "g", "--round", "r1", "--arm", "a"], "no round"),
-            ("round-retire", ["--goal", "g", "--round", "r1", "--arm", "a", "--reason", "x y z"], "no round"),
+            ("round-open", ["no_such_goal", "--dataset", "tickets_v1"], "no goal 'no_such_goal'"),
+            ("round-carry", ["g", "r1", "--arm", "a"], "no round"),
+            ("round-retire", ["g", "r1", "--arm", "a", "--reason", "x y z"], "no round"),
             ("round-list", ["no_such_goal"], "no goal 'no_such_goal'"),
             ("round-show", ["no_such_goal", "r1"], "no goal 'no_such_goal'"),
             ("round-evidence", ["no_such_goal", "r1"], "no goal 'no_such_goal'"),
-            ("round-close", ["--goal", "g", "--round", "r1", "--conclusion", "x y z"], "no round"),
+            ("round-close", ["g", "r1", "--conclusion", "x y z"], "no round"),
             # Datasets and what hangs on them through the model (RFC-032 step 6): the flow is test_model_datasets_ops.py.
             ("dataset-list", [], "ok:tickets_v1"),
             ("dataset-show", ["no_such_v1"], "no dataset 'no_such_v1'"),
@@ -649,29 +582,29 @@ def main() -> int:
             ("heldout-list", [], "ok:No held-out sides"),
             (
                 "heldout-add",
-                ["--dataset-id", "tickets_v1", "--item", "x", "--what", "a read"],
+                ["tickets_v1", "--item", "x", "--what", "a read"],
                 "not a held-out side",
             ),
-            ("heldout-check", ["--dataset-id", "tickets_v1"], "not a held-out side"),
+            ("heldout-check", ["--dataset", "tickets_v1"], "not a held-out side"),
             ("heldout-counts", ["tickets_v1"], "not a held-out side"),
             (
                 "heldout-allow-counts",
-                ["--dataset-id", "tickets_v1", "--add", "x", "--reason", "only to read the arguments"],
+                ["tickets_v1", "--add", "x", "--reason", "only to read the arguments"],
                 "not a held-out side",
             ),
-            ("study-run", ["--study", "g/no_such"], "no spec at"),
-            ("study-ask", ["--study", "g/no_such"], "no study"),
-            ("study-tell", ["--study", "g/no_such", "--ask", "x", "--proposal-json", "{}"], "no study"),
-            ("study-stop", ["--study", "g/no_such"], "no study"),
+            ("study-run", ["g/no_such"], "no spec at"),
+            ("study-ask", ["g/no_such"], "no study"),
+            ("study-tell", ["g/no_such", "--ask", "x", "--proposal-json", "{}"], "no study"),
+            ("study-stop", ["g/no_such"], "no study"),
             (
                 "study-confirm",
-                ["--study", "g/no_such", "--test", "x", "--rule", "superiority", "--by", "person:t"],
+                ["g/no_such", "--test", "x", "--rule", "superiority", "--by", "person:t"],
                 "no study",
             ),
-            ("study-import", ["--file", "no_such.tsv", "--goal", "no_such_goal", "--study", "s"], "no goal"),
+            ("study-import", ["no_such_goal", "s", "--file", "no_such.tsv"], "no goal"),
             ("prompt-diff", ["a/0123456789abcdef", "b/0123456789abcdef"], "no prompt version"),
             ("prompt-create", ["--name", "bad name!", "--text", "x", "--note", "n"], "prompt name"),
-            ("prompt-export", ["--id", "a/0123456789abcdef", "--to", "x.txt"], "no prompt version"),
+            ("prompt-export", ["--id", "a/0123456789abcdef", "--out", "x.txt"], "no prompt version"),
             # Replay and faithfulness (RFC-030): installed, each answers in words; the flow is test_replay.py.
             (
                 "faithfulness-measure",
@@ -680,7 +613,7 @@ def main() -> int:
             ),
             (
                 "faithfulness-name",
-                ["--model", "no_such", "--item", "x", "--cause", "c"],
+                ["no_such", "--item", "x", "--cause", "c"],
                 "no model record 'no_such'",
             ),
             ("faithfulness-show", ["no_such"], "no model record 'no_such'"),
@@ -699,7 +632,7 @@ def main() -> int:
             # by its id, which a pinned project resolves in the package, not under its own root
             (
                 "scorer-validate",
-                ["--scorer", "tickets-judge-v1", "--dataset", "rated_v1"],
+                ["tickets-judge-v1", "--dataset", "rated_v1"],
                 "ok:the `validation` block",
             ),
             ("check", [], "ok"),
@@ -871,12 +804,11 @@ def main() -> int:
                 "evaluation_harness",
                 "run",
                 "create",
+                "ids_probe",
                 "--system",
                 "tickets_lead1_v1",
                 "--dataset",
                 "tickets_v1",
-                "--run-id",
-                "ids_probe",
                 "--scratch",
             ],
             cwd=proj,
@@ -902,12 +834,11 @@ def main() -> int:
                 "evaluation_harness",
                 "run",
                 "create",
+                "ids_json",
                 "--system",
                 "tickets_lead1_v1",
                 "--dataset",
                 "tickets_v1",
-                "--run-id",
-                "ids_json",
                 "--scratch",
                 "--json",
             ],

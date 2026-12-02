@@ -103,10 +103,10 @@ try:
     sc["dataset_id"] = "tk_v1"
     _runstore.write_text(proj, "scorers/tickets-judge-v1.yaml", yaml.safe_dump(sc, sort_keys=False))
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
         *(("run", "create", "--system", f"echo_s{s}", "--dataset", "tk_v1") for s in (1, 2, 3)),
-        ("scorer", "judge", "--dataset-id", "tk_v1", "--scorer", "tickets-judge-v1", "--unvalidated"),
+        ("scorer", "judge", "tickets-judge-v1", "--dataset", "tk_v1", "--unvalidated"),
         ("catalog", "build",),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
@@ -165,7 +165,7 @@ try:
             "tickets-judge-v1",
             "--pass",
             "position",
-            "--order",
+            "--sort",
             "item",
             "--limit",
             "500",

@@ -46,12 +46,12 @@ def out(r):
 
 def version(ds: str, tickets: Path, gold: Path, arm: str = "lead1") -> subprocess.CompletedProcess:
     """A dataset of these tickets, gold from this directory, and the tutorial's arm on it."""
-    r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", str(tickets.relative_to(proj)))
+    r = evh("dataset", "create", ds, "--source-dir", str(tickets.relative_to(proj)))
     for step in (
-        ("dataset", "materialize", "--dataset-id", ds),
-        ("label", "import", "--sheet", str(gold), "--dataset-id", ds, "--set", "owner_gold", "--by", "owner"),
+        ("dataset", "materialize", ds),
+        ("label", "import", ds, "owner_gold", "--sheet", str(gold), "--by", "owner"),
         (
-            "reference", "promote", "--dataset-id", ds, "--labels", "owner_gold", "--tier", "gold",
+            "reference", "promote", ds, "--labels", "owner_gold", "--tier", "gold",
             "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
         ),
     ):  # fmt: skip

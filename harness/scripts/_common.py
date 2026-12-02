@@ -734,7 +734,7 @@ def load_dataset(dataset_id: str) -> dict[str, Any]:
             f"  expected {path}\n"
             f"  create one with: "
             + how(
-                f"evh dataset create --dataset-id {dataset_id} --source-dir …",
+                f"evh dataset create {dataset_id} --source-dir …",
                 f"make dataset-create DATASET_ID={dataset_id}",
             ),
             "not-found",
@@ -854,14 +854,14 @@ def refuse_unknown_reference(reference_id: str) -> None:
         return
     if reference_id.startswith(LABELS_PREFIX):
         die(
-            f"--reference-id {reference_id}: not found in data/labels (no label set "
+            f"--reference {reference_id}: not found in data/labels (no label set "
             f"{reference_id[len(LABELS_PREFIX) :]}; the project declares references.roots in config.yaml, so an "
             "unknown id is refused). Name a label set that is there (evh label list), or make it first",
             "not-found",
         )
     searched = ["data/references", *(data_rel(r) for r in roots)]
     die(
-        f"--reference-id {reference_id}: not found in {', '.join(searched)} (the project's references.roots in "
+        f"--reference {reference_id}: not found in {', '.join(searched)} (the project's references.roots in "
         "config.yaml). Name a reference that is there, or add the folder that holds it to references.roots",
         "not-found",
     )
@@ -906,7 +906,7 @@ def labels_reference(spec: str, dataset_id: str) -> str:
     if set_ds != dataset_id:
         die(
             f"--labels {spec}: a set on {set_ds}, not {dataset_id}. Scoring reads labels by this dataset's item ids: "
-            f"promote them (evh reference promote --dataset-id {dataset_id} --labels {spec} …) or label this dataset",
+            f"promote them (evh reference promote {dataset_id} --labels {spec} …) or label this dataset",
             "mismatch",
         )
     rid = f"{LABELS_PREFIX}{dataset_id}/{name}"

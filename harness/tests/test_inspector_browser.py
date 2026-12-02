@@ -80,7 +80,6 @@ def project(tmp: Path) -> tuple:
     evh(
         "dataset",
         "create",
-        "--dataset-id",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
@@ -89,25 +88,22 @@ def project(tmp: Path) -> tuple:
         "--fields",
         "tutorial/ticket_fields.csv",
     )
-    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "materialize", "tickets_v1")
     for f in (proj / "tutorial/systems").glob("tickets_*.yaml"):
         _runstore.write_bytes(proj, f"systems/{f.name}", f.read_bytes())
     evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         "tutorial/gold",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
     evh(
         "reference",
         "promote",
-        "--dataset-id",
         "tickets_v1",
         "--labels",
         "owner_gold",
@@ -131,11 +127,10 @@ def project(tmp: Path) -> tuple:
         evh(
             "run",
             "add-metrics",
-            "--run",
             run_id,
             "--scores",
             f"wait_{arm}.jsonl",
-            "--why",
+            "--reason",
             "the queue time the log recorded",
         )
     # A goal with an open round: the goal page then carries its suggestions, each with a copy button.
@@ -143,7 +138,7 @@ def project(tmp: Path) -> tuple:
         proj, "goals/tickets_summary.yaml", (proj / "tutorial/goals/tickets_summary.yaml").read_bytes()
     )
     evh(
-        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "tickets_summary", "--dataset", "tickets_v1",
         "--hypothesis", "how many leading sentences summarise a ticket best",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1,tickets_author_v1",
     )  # fmt: skip
@@ -159,15 +154,14 @@ def project(tmp: Path) -> tuple:
     evh(
         "capture",
         "create",
+        "prod_c1",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "prod.jsonl"}),
-        "--capture",
-        "prod_c1",
     )
-    evh("dataset", "from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1")
-    evh("dataset", "pick", "--dataset-id", "prod_v1", "--item", "p1", "--item", "p2", "--for", "tickets_v1")
+    evh("dataset", "from-capture", "prod_v1", "--capture", "prod_c1")
+    evh("dataset", "pick", "prod_v1", "--item", "p1", "--item", "p2", "--for", "tickets_v1")
     # A person's labels on two tickets: the sheet's wrong signal against them marks those two.
     (proj / "sheet.csv").write_text(
         "item_id,label\nt01_login,Login fails.\nt02_invoice,Invoice wrong.\n", encoding="utf-8"
@@ -175,12 +169,10 @@ def project(tmp: Path) -> tuple:
     evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_v1",
         "--sheet",
         "sheet.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_v1",
         "--by",
         "owner",
     )
@@ -242,22 +234,20 @@ def artifact_project(tmp: Path, env: dict) -> Path:
             raise SystemExit(f"setup: evh {' '.join(args)} failed:\n{r.stdout}{r.stderr}")
 
     evh("init", "--store", store_under_test(), "--tutorial")
-    evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "tickets_v1")
     evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         "tutorial/gold",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
     evh(
-        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     (proj / "art.py").write_text(ARTIFACT_ADAPTER, encoding="utf-8")
@@ -989,8 +979,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         page.locator('#picks input.cmdsel[value="prod_v1:p2"]').check()
         check(
             "picks waiting: a ticked row gives the dataset-extend command, to copy",
-            pickcmd.inner_text()
-            == "evh dataset extend --dataset tickets_v1 --dataset-id <next> --pick prod_v1:p2"
+            pickcmd.inner_text() == "evh dataset extend tickets_v1 --as <next> --pick prod_v1:p2"
             and page.locator("#picks button.copy").is_visible(),
             pickcmd.inner_text(),
         )
@@ -1246,9 +1235,8 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
         pk, sh = page.locator("#spick").inner_text(), page.locator("#ssheet").inner_text()
         check(
             "sheet: a ticked row gives evh dataset pick (with the target and note typed) and evh label sheet",
-            pk
-            == f'evh dataset pick --dataset-id tickets_v1 --item {it_id} --for tickets_v2 --note "worth keeping"'
-            and sh == f"evh label sheet --dataset-id tickets_v1 --item {it_id} --out sheet.csv --runs {two}",
+            pk == f'evh dataset pick tickets_v1 --item {it_id} --for tickets_v2 --note "worth keeping"'
+            and sh == f"evh label sheet tickets_v1 --item {it_id} --out sheet.csv --runs {two}",
             f"{pk} | {sh}",
         )
         origin = base.rstrip("/").rsplit("/.build", 1)[0]

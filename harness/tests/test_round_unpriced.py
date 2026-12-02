@@ -56,12 +56,12 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (proj / "data" / "systems").mkdir(parents=True, exist_ok=True)
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     _runstore.write_text(
         proj, f"goals/{GOAL}.yaml", (KIT / "goals" / f"{GOAL}.yaml").read_text(encoding="utf-8")
     )
-    r = r if r.returncode else evh("round", "open", "--goal", GOAL, "--dataset", "tickets_v1",
+    r = r if r.returncode else evh("round", "open", GOAL, "--dataset", "tickets_v1",
                                    "--hypothesis", "unpriced arms", "--budget-usd", "1")  # fmt: skip
     check(
         "setup: a dataset, the goal and round r1 with a $1 budget",
@@ -160,14 +160,12 @@ try:
     r = evh(
         "round",
         "close",
-        "--goal",
         GOAL,
-        "--round",
         "r1",
         "--conclusion",
         "the unpriced arm needed the flag and the free one did not.",
     )
-    r = r if r.returncode else evh("round", "open", "--goal", GOAL, "--dataset", "tickets_v1", "--from", "r1",
+    r = r if r.returncode else evh("round", "open", GOAL, "--dataset", "tickets_v1", "--from", "r1",
                                    "--hypothesis", "no budget")  # fmt: skip
     check("setup: round r2 with no budget", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     nb = system("nb_v1", adapter="own_adapter.py", model="tiny-1b")

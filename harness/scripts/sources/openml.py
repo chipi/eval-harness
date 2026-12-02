@@ -1,6 +1,6 @@
 """The openml source: an OpenML dataset, read from its parquet copy (PLAN_0.8.0 P2).
 
-    evh dataset create --dataset-id D --source openml \\
+    evh dataset create D --source openml \\
         --query '{"dataset": 61, "text": "class", "fields": ["sepallength"], "limit": 50}'
 
 Query: `dataset` (its OpenML id: OpenML gives each version its own); `text`, `id`, `fields`, `offset`, `limit` as the

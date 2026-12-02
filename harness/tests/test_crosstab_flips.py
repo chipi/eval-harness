@@ -118,7 +118,7 @@ try:
                 f = _walls.scores_file(
                     proj, f"collision_{run_id}", {i: table[i][k] for i in ITEMS}, "collision"
                 )
-                r = evh("run", "add-metrics", "--run", run_id, "--scores", f, "--why", WHY)
+                r = evh("run", "add-metrics", run_id, "--scores", f, "--reason", WHY)
                 check(f"metrics-add collision to {run_id}", r.returncode == 0, said(r)[-300:])
 
     # -- the flips -----------------------------------------------------------------------------------------------------
@@ -261,7 +261,7 @@ try:
                 f = _walls.scores_file(
                     proj, f"speed_{run_id}", {i: 0.5 + n / 10 + k / 100 for n, i in enumerate(ITEMS)}, "speed"
                 )
-                b.must("run", "add-metrics", "--run", run_id, "--scores", f, "--why", WHY)
+                b.must("run", "add-metrics", run_id, "--scores", f, "--reason", WHY)
         speed = crosstab("--crosstab", "speed")
         check(
             "a metric that is not 0/1, over repeats, is refused: the majority is for 0/1 scores",

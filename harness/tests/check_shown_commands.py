@@ -31,7 +31,7 @@ What it does not check, and why:
   - A placeholder is a value, not a flag: `${…}`, `{x}`, `<id>`, `$VAR`, `[NAME]` (an optional argument), `…` and
     `...` (more of the same: the count can then only be too high). A flag that is built (`--${k}`) is skipped. A positional that is `${…}` or `{…}` can
     expand to any number of words, so the count is not checked then.
-  - A command shown with no argument at all (`evh round list`, `evh view chart --svg F`) is a command's name, as often as a
+  - A command shown with no argument at all (`evh round list`, `evh view chart --out F`) is a command's name, as often as a
     recipe ("`evh view chart` draws it"): its flags are checked, its missing positional is not.
   - A command whose usage has sub-commands: its flags are checked, its positional count is not.
   - A line that says it is history (`was`, `removed`, `renamed`, `no longer`, `used to`, `gone`, `dropped`,
@@ -299,8 +299,8 @@ def self_check() -> list:
         ("`evh dataset leaderboard my_v1 --sort overlap_f1`", False),
         ("`evh dataset leaderboard my_v1 --nope`", True),
         ("`evh check --env`", False),
-        ("`evh round open --goal G --dataset D --budget-usd 5`", False),
-        ("`evh round open G --budget-usd 5`", True),
+        ("`evh round open G --dataset D --budget-usd 5`", False),
+        ("`evh round open G r1 --budget-usd 5`", True),
         ("`evh run create ${arm} --resume ${id}`", False),
         ("and then evh prompt diff shows the text", False),
         ('"evh prompt diff shows the text of two versions"', False),

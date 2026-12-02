@@ -1,7 +1,7 @@
 """Capture records from a production system into data/captures/<capture>/ (RFC-019).
 
     evh capture create --importer jsonl --query '{"path": "export.jsonl"}' --capture fleet_2026_10
-    evh capture create --importer fleet --query @query.json --capture fleet_2026_11 --since-capture fleet_2026_10
+    evh capture create fleet_2026_11 --importer fleet --query @query.json --since-capture fleet_2026_10
     evh capture create --importer jsonl --query '{"path": "logs.jsonl"}' --capture logs_1101 --sample-rate 0.001 --seed 7
 
 A capture is a candidate pool, never evidence: no run is scored on it. It records exactly what was

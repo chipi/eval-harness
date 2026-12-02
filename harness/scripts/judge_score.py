@@ -1810,7 +1810,7 @@ def body(**inputs: Any) -> int:
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
-                f"({how(f'evh dataset materialize --dataset-id {args.dataset_id}', f'make dataset-materialize DATASET_ID={args.dataset_id}')})",
+                f"({how(f'evh dataset materialize {args.dataset_id}', f'make dataset-materialize DATASET_ID={args.dataset_id}')})",
                 "not-materialized",
             )
         articles[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")

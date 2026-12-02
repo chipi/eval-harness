@@ -13,11 +13,11 @@ writing nothing (a `refused:` check), or record the fact where a reader finds it
 The inventory (what each writer does with each shape) is in the commit that added this file; the checks below are the
 shapes a writer used to take silently:
 
-  - an id with a letter outside ASCII, a space or a path in it (evh run create and import-run `--run-id`, import-run `--system-id`, a reference
+  - an id with a letter outside ASCII, a space or a path in it (evh run create and run import RUN, run import `--system`, a reference
     promoted `--name`);
   - a repeat with no `of`, and an `of` that names another system's run (a retime or a pair as well);
-  - a reference named in import-run that is not there, a tier with no reference, a tier the reference's id contradicts;
-  - a run with no goal after the project's policy says every run names one (evh run create, import-run);
+  - a reference named in run import that is not there, a tier with no reference, a tier the reference's id contradicts;
+  - a run with no goal after the project's policy says every run names one (evh run create, run import);
   - a smoke test of a goal or a round that is not there;
   - a cost no item reported (unknown), one every item reported as 0 (zero), and one only some items reported;
   - a goal whose measure no run records, or whose direction is no direction, and a baseline promoted for one.
@@ -132,17 +132,24 @@ SCORES = '{"item_id": "t01_login", "wer": 0.1}\n'
 
 def import_args(**more: object) -> tuple:
     """run-import's arguments for the one-row scores file, with `more` (option name: value; None leaves it out)."""
+    run_id = more.pop("run_id", None)
+    named = {
+        "dataset_id": "dataset",
+        "system_id": "system",
+        "scorer_id": "scored-by",
+        "reference_id": "reference",
+    }
     given = {
-        "dataset-id": DS,
-        "system-id": "ext_v1",
+        "dataset": DS,
+        "system": "ext_v1",
         "scores": "s.jsonl",
         "primary-metric": "wer",
         "build-ref": "abc123",
         "source": "elsewhere",
-        "scorer-id": "ext",
-        **{k.replace("_", "-"): v for k, v in more.items()},
+        "scored-by": "ext",
+        **{named.get(k, k).replace("_", "-"): v for k, v in more.items()},
     }
-    out: list[object] = ["run", "import", "--allow-subset"]
+    out: list[object] = ["run", "import", *([run_id] if run_id is not None else []), "--allow-subset"]
     for k, v in given.items():
         if v is not None:
             out += [f"--{k}", v]
@@ -161,24 +168,22 @@ for what, bad in (
     ("a slash", "a/b"),
     ("a space", "a b"),
 ):
-    refused(f"evh run create --run-id with {what}", P, E, (*RUN, "--run-id", bad), "bad-argument", "--run-id")
-    refused(f"import-run --run-id with {what}", P, E, import_args(run_id=bad), "bad-argument", "--run-id")
+    refused(f"evh run create with {what}", P, E, (*RUN[:2], bad, *RUN[2:]), "bad-argument", "RUN")
+    refused(f"run import RUN with {what}", P, E, import_args(run_id=bad), "bad-argument", "RUN")
 refused(
-    "import-run --system-id with a letter outside ASCII",
+    "run import --system with a letter outside ASCII",
     P,
     E,
     import_args(system_id="syse\u0301"),
     "bad-argument",
-    "--system-id",
+    "--system",
 )
-refused(
-    "import-run --system-id with a slash", P, E, import_args(system_id="a/b"), "bad-argument", "--system-id"
-)
+refused("run import --system with a slash", P, E, import_args(system_id="a/b"), "bad-argument", "--system")
 for what, bad in (("a letter outside ASCII", "cafe\u0301"), ("a space", "up per")):
     refused(
         f"reference-promote --name with {what}",
         P, E,
-        ("reference", "promote", "--dataset-id", DS, "--labels", "g", "--tier", "silver", "--reason", REASON,
+        ("reference", "promote", DS, "--labels", "g", "--tier", "silver", "--reason", REASON,
          "--name", bad),
         "bad-argument", "--name",
     )  # fmt: skip
@@ -194,13 +199,13 @@ for purpose in ("retime", "pair"):
     )  # fmt: skip
 
 print(
-    "\n-- import-run takes the reference id free-form (0.8.0 did) and says when it is not under data/references"
+    "\n-- run import takes the reference id free-form (0.8.0 did) and says when it is not under data/references"
 )
 NOTE_RE = re.compile(r"V16 references: 1 run\(s\) scored against (\S+), which is not under data/references")
 
 
 def imported_with(label: str, ref: str, tier: str | None, want_tier: str | None, run_id: str) -> None:
-    """import-run names `ref` (not under data/references) and `tier`: it imports, records `want_tier`, and says on stderr
+    """run import names `ref` (not under data/references) and `tier`: it imports, records `want_tier`, and says on stderr
     what validate's V16 says of a reference it cannot find."""
     proj, env = fresh()
     (proj / "s.jsonl").write_text(SCORES, encoding="utf-8")
@@ -222,7 +227,7 @@ def imported_with(label: str, ref: str, tier: str | None, want_tier: str | None,
 
 
 imported_with(
-    "a bare --reference-id with --reference-tier silver",
+    "a bare --reference with --reference-tier silver",
     "silver_opus47_smoke_v2",
     "silver",
     "silver",
@@ -235,16 +240,16 @@ imported_with(
     "silver",
     "tiered_ref",
 )
-imported_with("a bare --reference-id alone", "kept_elsewhere_v1", None, None, "bare_alone")
+imported_with("a bare --reference alone", "kept_elsewhere_v1", None, None, "bare_alone")
 imported_with("a gold/NAME id with its own tier", "gold/kept_elsewhere", "gold", "gold", "tiered_own")
 
 
 refused(
-    "import-run --reference-tier with no --reference-id",
-    P, E, import_args(reference_tier="gold"), "bad-argument", "--reference-id",
+    "run import --reference-tier with no --reference",
+    P, E, import_args(reference_tier="gold"), "bad-argument", "--reference",
 )  # fmt: skip
 refused(
-    "import-run --reference-tier the reference's id contradicts",
+    "run import --reference-tier the reference's id contradicts",
     P, E, import_args(reference_id=REF, reference_tier="silver"), "mismatch", "silver",
 )  # fmt: skip
 
@@ -267,7 +272,7 @@ print("\n-- already refused by name, held here so a writer that stops refusing i
 (P / "str.jsonl").write_text('{"item_id": "t01_login", "wer": 0.1, "cost_usd": "free"}\n', encoding="utf-8")
 for what, name in (("NaN", "nan"), ("infinity", "inf"), ("a text cost", "str")):
     refused(
-        f"import-run row with {what}",
+        f"run import row with {what}",
         P,
         E,
         import_args(scores=f"{name}.jsonl"),
@@ -280,7 +285,7 @@ put(
     "success_criteria:\n  primary:\n    measure: overlap_f1\n    direction: higher\n"
     "datasets:\n  - {dataset_id: nowhere_v1, role: validation}\n",
 )  # fmt: skip
-PROMOTE = ("run", "promote", "--run", FIRST_Y, "--allow-dirty", "--reason", REASON)
+PROMOTE = ("run", "promote", FIRST_Y, "--allow-dirty", "--reason", REASON)
 refused(
     "run-promote for a goal on a dataset the goal does not list",
     P,
@@ -293,10 +298,10 @@ refused("run-promote for a goal that is not there", P, E, (*PROMOTE, "--goal", "
 refused("evh run create --goal that is not there", P, E, (*RUN, "--goal", "nope"), "not-found", "nope")
 refused("evh run create --labels that are not there", P, E, (*RUN, "--labels", "nope"), "not-found", "nope")
 refused(
-    "rescore --reference-id that is not there",
+    "rescore --reference that is not there",
     P,
     E,
-    ("run", "rescore", "--dataset-id", DS, "--reference-id", "gold/nope"),
+    ("run", "rescore", "--dataset", DS, "--reference", "gold/nope"),
     "not-found",
     "nope",
 )
@@ -304,25 +309,25 @@ refused(
     "rescore --labels that are not there",
     P,
     E,
-    ("run", "rescore", "--dataset-id", DS, "--labels", "nope"),
+    ("run", "rescore", "--dataset", DS, "--labels", "nope"),
     "not-found",
     "nope",
 )
 refused(
     "reference-promote of labels that are not there", P, E,
-    ("reference", "promote", "--dataset-id", DS, "--labels", "nope", "--tier", "silver", "--reason", REASON),
+    ("reference", "promote", DS, "--labels", "nope", "--tier", "silver", "--reason", REASON),
     "not-found", "nope",
 )  # fmt: skip
 refused(
     "label-from-run of a run that is not there",
     P,
     E,
-    ("label", "from-run", "--run", "nope", "--set", "s1"),
+    ("label", "from-run", "s1", "--run", "nope"),
     "not-found",
     "nope",
 )
 refused(
-    "label-from-run --set with a letter outside ASCII", P, E, ("label", "from-run", "--run", FIRST_Y, "--set", "cafe\u0301", "--allow-dirty"),
+    "label-from-run --set with a letter outside ASCII", P, E, ("label", "from-run", "cafe\u0301", "--run", FIRST_Y, "--allow-dirty"),
     "bad-argument", "label set",
 )  # fmt: skip
 refused(
@@ -341,14 +346,14 @@ P2, E2 = fresh()
 (P2 / "s.jsonl").write_text(SCORES, encoding="utf-8")
 put(P2, "goals/policy.yaml", "required_from: 2026-01-01\n")
 refused("evh run create with no goal under the policy", P2, E2, RUN, "bad-argument", "--goal")
-refused("import-run with no goal under the policy", P2, E2, import_args(), "bad-argument", "--goal")
-refused("import-run --goal that is not there", P2, E2, import_args(goal="nope"), "not-found", "nope")
+refused("run import with no goal under the policy", P2, E2, import_args(), "bad-argument", "--goal")
+refused("run import --goal that is not there", P2, E2, import_args(goal="nope"), "not-found", "nope")
 refused(
-    "import-run with no goal and a tier its reference contradicts: the goal is said first, the reference once it is named",
+    "run import with no goal and a tier its reference contradicts: the goal is said first, the reference once it is named",
     P2, E2, import_args(reference_id=REF, reference_tier="silver"), "bad-argument", "--goal",
 )  # fmt: skip
 refused(
-    "import-run with a goal and a tier its reference contradicts",
+    "run import with a goal and a tier its reference contradicts",
     P2, E2, import_args(goal="triage_a", reference_id=REF, reference_tier="silver"), "mismatch", "silver",
 )  # fmt: skip
 for cmd in (("run", "import"), ("run", "create")):
@@ -359,13 +364,13 @@ for cmd in (("run", "import"), ("run", "create")):
         (helped.stdout + helped.stderr)[-300:],
     )
 refused(
-    "import-run with no goal and a reference kept elsewhere",
+    "run import with no goal and a reference kept elsewhere",
     P2, E2, import_args(reference_id="silver/kept_elsewhere"), "bad-argument", "--goal",
 )  # fmt: skip
 r = evh(P2, E2, *import_args(goal="triage_a", run_id="named_run"))
-check("recorded: import-run --goal names the goal the run answers", r.returncode == 0 and (
+check("recorded: run import --goal names the goal the run answers", r.returncode == 0 and (
     _runstore.record_of(P2, "named_run").get("goal") == "triage_a"), (r.stdout + r.stderr)[-300:])  # fmt: skip
-r = evh(P2, E2, *RUN, "--goal", "triage_a", "--run-id", "named_evh_run")
+r = evh(P2, E2, *RUN[:2], "named_evh_run", *RUN[2:], "--goal", "triage_a")
 check(
     "recorded: evh run create --goal names the goal, and the policy accepts it",
     r.returncode == 0 and _runstore.record_of(P2, "named_evh_run").get("goal") == "triage_a",
@@ -373,19 +378,19 @@ check(
 )
 
 # ── a reference the run is scored against is the one it names; a tier follows the id ───────────────────────────
-print("\n-- import-run records the tier of the reference it names")
+print("\n-- run import records the tier of the reference it names")
 P3, E3 = fresh()
 (P3 / "s.jsonl").write_text(SCORES, encoding="utf-8")
 r = evh(P3, E3, *import_args(reference_id=REF, run_id="with_ref"))
 rec = score_record(P3, "with_ref")
 check(
-    "recorded: import-run --reference-id alone records its tier (gold), not a reference with no tier",
+    "recorded: run import --reference alone records its tier (gold), not a reference with no tier",
     r.returncode == 0 and rec.get("reference_tier") == "gold",
     f"exit {r.returncode}, reference_tier {rec.get('reference_tier')!r}: {(r.stdout + r.stderr)[-200:]}",
 )
 r = evh(P3, E3, *import_args(run_id="no_ref"))
 check(
-    "recorded: import-run with no reference records none (no tier either)",
+    "recorded: run import with no reference records none (no tier either)",
     r.returncode == 0 and "reference_tier" not in score_record(P3, "no_ref"),
     score_record(P3, "no_ref").get("reference_tier"),
 )
@@ -417,9 +422,7 @@ for mode in ("zero", "none", "mixed"):
         f"systems/cost_{mode}_v1.yaml",
         f"system_id: cost_{mode}_v1\nparams:\n  provider: stub\n  model: m\n  cost_mode: {mode}\n",
     )
-    r = evh(
-        P4, E4, "run", "create", "--system", f"cost_{mode}_v1", "--dataset", DS, "--run-id", f"cost_{mode}"
-    )
+    r = evh(P4, E4, "run", "create", f"cost_{mode}", "--system", f"cost_{mode}_v1", "--dataset", DS)
     check(f"cost {mode}: the run is written", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 zero, none, mixed = (score_record(P4, f"cost_{m}") for m in ("zero", "none", "mixed"))
 check(
@@ -461,7 +464,7 @@ check(
     "non_inferior" in out and "neither lower nor higher" in out,
     out[-400:],
 )
-r = evh(P5, E5, "run", "promote", "--run", FIRST_Y, "--goal", "g_prose", "--allow-dirty", "--reason", REASON)
+r = evh(P5, E5, "run", "promote", FIRST_Y, "--goal", "g_prose", "--allow-dirty", "--reason", REASON)
 out = r.stdout + r.stderr
 check(
     "recorded: run-promote names that the run records no value of the goal's primary measure",
@@ -544,7 +547,7 @@ def lose_reference(proj: Path, env: dict[str, str]) -> None:
 
 def lose_label_set(proj: Path, env: dict[str, str]) -> None:
     """The label set a re-score read, removed."""
-    evh(proj, env, "run", "rescore", "--dataset-id", DS, "--labels", "g")
+    evh(proj, env, "run", "rescore", "--dataset", DS, "--labels", "g")
     _runstore.rmtree(proj, f"labels/{DS}/g")
 
 

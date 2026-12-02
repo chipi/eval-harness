@@ -1,7 +1,7 @@
 """The next version of a governed dataset, from its items and the picks you choose (RFC-023, ADR-0023).
 
-    evh dataset extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled --picks
-    evh dataset extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled \\
+    evh dataset extend orrery_triage_v1_labelled --as orrery_triage_v2_labelled --picks
+    evh dataset extend orrery_triage_v1_labelled --as orrery_triage_v2_labelled \\
         --pick orrery-ORRERY-PROD-2A-… --pick orrery_triage_2026_12:orrery-ORRERY-PROD-3C-…
 
 V2 is V1's items plus the chosen picks: --picks takes every pick waiting for V1; --pick takes one (ITEM, or
@@ -138,7 +138,7 @@ def body(**inputs: Any) -> int:
     print(
         "Next: "
         + how(
-            f"evh dataset materialize --dataset-id {args.dataset_id}",
+            f"evh dataset materialize {args.dataset_id}",
             f"make dataset-materialize DATASET_ID={args.dataset_id}",
         )
     )

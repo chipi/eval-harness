@@ -121,32 +121,28 @@ def build() -> None:
             for f in sorted(src.glob("*.txt"))
         ]
         (proj / f"{ds}_fields.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
-        need("dataset", "create", "--dataset-id", ds, "--source-dir", f"src_{tag}", "--fieldset", "notes",
+        need("dataset", "create", ds, "--source-dir", f"src_{tag}", "--fieldset", "notes",
              "--fields", f"{ds}_fields.csv")  # fmt: skip
-        need("dataset", "materialize", "--dataset-id", ds)
+        need("dataset", "materialize", ds)
         need(
             "label",
             "import",
+            ds,
+            "owner_gold",
             "--sheet",
             f"gold_{tag}",
-            "--dataset-id",
-            ds,
-            "--set",
-            "owner_gold",
             "--by",
             "person:owner",
         )
-        need("reference", "promote", "--dataset-id", ds, "--labels", "owner_gold", "--tier", "gold", "--reason",
+        need("reference", "promote", ds, "--labels", "owner_gold", "--tier", "gold", "--reason",
              f"The hand-written answers decide. {s('NOTE-REFERENCE')}", "--by", "person:owner")  # fmt: skip
         need(
             "label",
             "import",
+            ds,
+            "triage",
             "--sheet",
             f"lab_{tag}",
-            "--dataset-id",
-            ds,
-            "--set",
-            "triage",
             "--by",
             "person:owner",
         )
@@ -167,7 +163,7 @@ def build() -> None:
     for tag in "SH":
         for sid in ("lk_a_v1", "lk_b_v1"):
             need("run", "create", "--system", sid, "--dataset", f"lk_{tag.lower()}", "--goal", "lkg")
-    need("round", "open", "--goal", "lkg", "--dataset", "lk_s", "--adopt", "--hypothesis", s("NOTE-ROUND"),
+    need("round", "open", "lkg", "--dataset", "lk_s", "--adopt", "--hypothesis", s("NOTE-ROUND"),
          "--by", "person:owner")  # fmt: skip
     # a judge on each dataset (the tutorial's fake one: $0, offline); its reasons are then rewritten to carry a sentinel
     for tag in "HS":
@@ -179,10 +175,9 @@ def build() -> None:
         need(
             "scorer",
             "judge",
-            "--dataset-id",
-            f"lk_{tag.lower()}",
-            "--scorer",
             f"lk-judge-{tag.lower()}-v1",
+            "--dataset",
+            f"lk_{tag.lower()}",
             "--unvalidated",
         )
     for tag in "HS":  # the fake judge's reasons are fixed words: a sentinel in their place
@@ -197,18 +192,17 @@ def build() -> None:
     need(
         "capture",
         "create",
+        "lk_cap",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "prod.jsonl"}),
-        "--capture",
-        "lk_cap",
     )
     git("init", "-q")
     git("add", "-A")
     git("commit", "-qm", "project")
     for tag in "HS":
-        need("dataset", "profile", "--dataset-id", f"lk_{tag.lower()}", "--with-text")
+        need("dataset", "profile", f"lk_{tag.lower()}", "--with-text")
     doc = _runstore.read_json(proj, "datasets/lk_h.json")
     _runstore.write_text(proj, "datasets/lk_h.json", json.dumps({**doc, "text": "hidden"}, indent=2) + "\n")
     git("add", "-A")

@@ -169,7 +169,7 @@ A public deployment serves no directory (`catalog_serve.py:1626`) and `/api/item
 ### 3.1 What it is
 
 ```
-evh scorer validate --scorer ID --dataset RATED [--judges a,b] [--floor random | --floor-run RUN]
+evh scorer validate ID --dataset RATED [--judges a,b] [--floor random | --floor-run RUN]
                    [--dry-run] [--resume] [--fill [--replace] --reason "…" --by NAME] [--what …] [--differs …]
 ```
 
@@ -288,9 +288,9 @@ The core's share is the three hooks above (call once, the artifact key, the serv
 `records(query)` over `{"jobs_dir": …, "job": optional}` yields one record per trial directory that holds a `result.json`: `id` the trial name (`fix-git__AUdzLMG` matches `_importers.py:34`), `body` the same item JSON the source writes, `fields` `{task, agent, model, difficulty, category}`, `created_at` the trial's `started_at`, `source` `{system: "harbor", url: "<job>/<trial>"}`, `outcome` `{reward, rewards, exception_type}`. A job directory is plain files, so the importer needs neither Docker nor Harbor. Then, with no further code:
 
 ```
-evh capture create --importer examples/harbor/importer.py:Importer --query '{"jobs_dir": "…"}' --capture harbor_2026_11
-evh dataset from-capture --capture harbor_2026_11 --dataset-id harbor_hist_v1 && evh dataset materialize --dataset-id harbor_hist_v1
-evh arm from-capture --dataset-id harbor_hist_v1 --capture harbor_2026_11 --as harbor_recorded_v1 --like harbor_oracle_v1
+evh capture create harbor_2026_11 --importer examples/harbor/importer.py:Importer --query '{"jobs_dir": "…"}'
+evh dataset from-capture harbor_hist_v1 --capture harbor_2026_11 && evh dataset materialize harbor_hist_v1
+evh arm from-capture --dataset harbor_hist_v1 --capture harbor_2026_11 --as harbor_recorded_v1 --like harbor_oracle_v1
 ```
 
 `recorded_output(record)` in the adapter returns the same JSON the live call produces, so one `score` measures a live arm and a recorded one. A task that appears in several trials is several items (the capture's ids are trial names); choosing one trial per task is the person's `--query` (`{"pick": "first" | "last"}`), not the importer's silence.

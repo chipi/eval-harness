@@ -127,20 +127,18 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "o",
         )
@@ -149,7 +147,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
             "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
         )
     )  # fmt: skip
@@ -412,7 +410,7 @@ try:
     PORT, TOKEN = serve()
 
     def open_round(*extra):
-        return evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", *extra)
+        return evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", *extra)
 
     r = open_round(
         "--hypothesis",

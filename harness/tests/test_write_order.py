@@ -71,20 +71,18 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tk_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tk_v1",
-            "--set",
-            "g",
             "--by",
             "t",
         )
@@ -93,7 +91,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the test", "--by", "t",
         )
     )  # fmt: skip
@@ -103,7 +101,7 @@ try:
         "systems/a_v1.yaml",
         "system_id: a_v1\nadapter: adapter.py\nparams:\n  provider: echo\n",
     )
-    r = evh("run", "create", "--system", "a_v1", "--dataset", "tk_v1", "--run-id", "a_killed", KILL_AT="3")
+    r = evh("run", "create", "a_killed", "--system", "a_v1", "--dataset", "tk_v1", KILL_AT="3")
     check(
         "a run killed partway is not listed: its score is written last",
         r.returncode != 0
@@ -111,12 +109,12 @@ try:
         and not _runstore.exists(proj, "runs/a_killed/scores"),
         out(r)[-300:],
     )
-    r = evh("run", "create", "--system", "a_v1", "--dataset", "tk_v1", "--run-id", "a_whole")
+    r = evh("run", "create", "a_whole", "--system", "a_v1", "--dataset", "tk_v1")
     check("a run that ends is listed", r.returncode == 0 and "a_whole" in listed(), out(r)[-300:])
     r = evh(
         "run",
         "rescore",
-        "--dataset-id",
+        "--dataset",
         "tk_v1",
         "--match",
         "a_v1",
@@ -130,9 +128,7 @@ try:
     )
 
     # A reference promotion that fails partway: the manifest write raises, in the command's own process.
-    r = evh(
-        "label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g2", "--by", "t"
-    )
+    r = evh("label", "import", "tk_v1", "g2", "--sheet", str(KIT / "gold"), "--by", "t")
     check("setup: a second label set to promote", r.returncode == 0, out(r)[-300:])
     breaker = proj / "breaker.py"
     breaker.write_text(
@@ -150,7 +146,7 @@ try:
     )
     r = subprocess.run(
         [
-            sys.executable, str(breaker), "--dataset-id", "tk_v1", "--labels", "g2", "--tier", "silver",
+            sys.executable, str(breaker), "tk_v1", "--labels", "g2", "--tier", "silver",
             "--reason", "promoted to fail partway", "--by", "t",
         ],
         cwd=proj, env={**env, "PYTHONPATH": str(HERE.parent)}, capture_output=True, text=True, encoding="utf-8",

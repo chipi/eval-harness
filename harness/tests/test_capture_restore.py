@@ -76,14 +76,13 @@ try:
     r = evh(
         "capture",
         "create",
+        "c1",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "export/rows.jsonl"}),
-        "--capture",
-        "c1",
     )
-    r = r if r.returncode else evh("dataset", "from-capture", "--capture", "c1", "--dataset-id", "c1_v1")
+    r = r if r.returncode else evh("dataset", "from-capture", "c1_v1", "--capture", "c1")
     check("setup: a capture and a dataset made from it", r.returncode == 0, out(r)[-400:])
     cap = proj / "data" / "captures" / "c1"
     cap_rel, src_rel = "captures/c1", "sources/c1_v1"
@@ -92,7 +91,7 @@ try:
     # As a fresh clone has it: capture.json and the dataset file, no records and no item files.
     _runstore.rmtree(proj, f"{cap_rel}/records")
     _runstore.rmtree(proj, src_rel)
-    r = evh("capture", "restore", "--capture", "c1")
+    r = evh("capture", "restore", "c1")
     check(
         "restore: the records and the dataset's item files come back byte for byte, and it says what it wrote",
         r.returncode == 0
@@ -103,26 +102,26 @@ try:
         and "c1_v1: 3 item file(s) to data/sources/c1_v1" in r.stdout,
         out(r),
     )
-    r = evh("dataset", "materialize", "--dataset-id", "c1_v1")
+    r = evh("dataset", "materialize", "c1_v1")
     check("restore: the dataset materializes from what it wrote", r.returncode == 0, out(r)[-300:])
 
     # The source somewhere else: the recorded query no longer reaches it; --query points at the new place.
     (proj / "moved").mkdir()
     shutil.move(proj / "export" / "rows.jsonl", proj / "moved" / "rows.jsonl")
     _runstore.rmtree(proj, f"{cap_rel}/records")
-    r = evh("capture", "restore", "--capture", "c1")
+    r = evh("capture", "restore", "c1")
     check(
         "the recorded source gone: refused, the importer's failure named, nothing written",
         r.returncode != 0 and "importer" in r.stderr and not _runstore.exists(proj, f"{cap_rel}/records"),
         out(r),
     )
-    r = evh("capture", "restore", "--capture", "c1", "--query", "path=moved/rows.jsonl")
+    r = evh("capture", "restore", "c1", "--query", "path=moved/rows.jsonl")
     check(
         "--query KEY=VALUE replaces that key of the recorded query: restored, hashes ok",
         r.returncode == 0 and snapshot(f"{cap_rel}/records") == want_recs,
         out(r),
     )
-    r = evh("capture", "restore", "--capture", "c1", "--query", "nokey")
+    r = evh("capture", "restore", "c1", "--query", "nokey")
     check("--query without KEY=VALUE: refused", r.returncode != 0 and "KEY=VALUE" in r.stderr, out(r))
 
     # A source whose content changed: the record's hash no longer matches.
@@ -132,7 +131,7 @@ try:
     )
     _runstore.rmtree(proj, f"{cap_rel}/records")
     _runstore.rmtree(proj, src_rel)
-    r = evh("capture", "restore", "--capture", "c1", "--query", "path=moved/rows.jsonl")
+    r = evh("capture", "restore", "c1", "--query", "path=moved/rows.jsonl")
     check(
         "a source record that changed: refused, the record named, no records/ and no item files written",
         r.returncode != 0
@@ -149,9 +148,9 @@ try:
     )
     # A records/ that does not match is replaced only with --force.
     (proj / "moved" / "rows.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
-    evh("capture", "restore", "--capture", "c1", "--query", "path=moved/rows.jsonl")
+    evh("capture", "restore", "c1", "--query", "path=moved/rows.jsonl")
     _runstore.write_text(proj, f"{cap_rel}/records/r1.json", '{"id": "r1", "body": "tampered"}\n')
-    r = evh("capture", "restore", "--capture", "c1", "--query", "path=moved/rows.jsonl")
+    r = evh("capture", "restore", "c1", "--query", "path=moved/rows.jsonl")
     check(
         "a records/ that does not match: refused without --force, the file left as it is",
         r.returncode != 0
@@ -159,7 +158,7 @@ try:
         and "tampered" in _runstore.read_text(proj, f"{cap_rel}/records/r1.json"),
         out(r),
     )
-    r = evh("capture", "restore", "--capture", "c1", "--query", "path=moved/rows.jsonl", "--force")
+    r = evh("capture", "restore", "c1", "--query", "path=moved/rows.jsonl", "--force")
     check(
         "with --force: replaced by the records read again",
         r.returncode == 0 and snapshot(f"{cap_rel}/records") == want_recs,
@@ -170,26 +169,25 @@ try:
     r = evh(
         "capture",
         "create",
+        "s1",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "moved/rows.jsonl"}),
-        "--capture",
-        "s1",
     )
     r = (
         r
         if r.returncode
         else evh("capture", "scrub", "s1", "--command", f"{sys.executable} scrub.py {{records}}")
     )
-    r = r if r.returncode else evh("dataset", "from-capture", "--capture", "s1", "--dataset-id", "s1_v1")
+    r = r if r.returncode else evh("dataset", "from-capture", "s1_v1", "--capture", "s1")
     check("setup: a scrubbed capture and a dataset made after the scrub", r.returncode == 0, out(r)[-400:])
     scap, ssrc = proj / "data" / "captures" / "s1", proj / "data" / "sources" / "s1_v1"
     scap_rel, ssrc_rel = "captures/s1", "sources/s1_v1"
     want_s, want_si = snapshot(f"{scap_rel}/records"), snapshot(ssrc_rel)
     _runstore.rmtree(proj, f"{scap_rel}/records")
     _runstore.rmtree(proj, ssrc_rel)
-    r = evh("capture", "restore", "--capture", "s1")
+    r = evh("capture", "restore", "s1")
     check(
         "scrubbed: read again, scrubbed again with the recorded command, the records and items match",
         r.returncode == 0
@@ -199,7 +197,7 @@ try:
         and b"[email]" in want_s["r2.json"],
         out(r),
     )
-    r = evh("capture", "restore", "--capture", "nope")
+    r = evh("capture", "restore", "nope")
     check("an unknown capture: refused", r.returncode != 0 and "no capture" in r.stderr, out(r))
 
     # The same in a project whose data is in its database (RFC-025): the records are built in a folder on disk (the
@@ -222,7 +220,7 @@ try:
 
     _store.rmtree(scap / "records")
     _store.close()
-    r = evh("capture", "restore", "--capture", "s1")
+    r = evh("capture", "restore", "s1")
     check(
         "sqlite: a scrubbed capture read again into the database, scrubbed with its recorded command, the records match;"
         " nothing left on disk",

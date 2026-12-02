@@ -1,6 +1,6 @@
 """Search the project's public repos for a held-out side's item ids (RFC-031 H1): a leak the register lacks.
 
-    evh heldout check --dataset-id triage_v1_test [--out new-reads.tsv]
+    evh heldout check --dataset triage_v1_test [--out new-reads.tsv]
 
 config.yaml names what to search:
 
@@ -137,7 +137,7 @@ def body(**inputs: Any) -> int:
         f"{args.dataset_id}: {hits} of {len(doc['items'])} held-out item(s) named in {len(repos)} public repo(s) "
         f"after their time; {len(leaks)} not in the register"
         + (
-            f" (written to {args.out}: evh heldout add --dataset-id {args.dataset_id} --from {args.out})"
+            f" (written to {args.out}: evh heldout add {args.dataset_id} --from {args.out})"
             if args.out and leaks
             else ""
         )

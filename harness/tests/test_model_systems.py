@@ -88,10 +88,10 @@ try:
     r = evh("init", "--store", "files")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1"),
-        ("dataset", "create", "--dataset-id", "tk_small_v1", "--source-dir", "tickets", "--limit", "3"),
-        ("dataset", "materialize", "--dataset-id", "tk_small_v1"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
+        ("dataset", "create", "tk_small_v1", "--source-dir", "tickets", "--limit", "3"),
+        ("dataset", "materialize", "tk_small_v1"),
     ):
         r = r if r.returncode else evh(*step)
     check("setup: a project with two datasets", r.returncode == 0, (r.stdout + r.stderr)[-300:])

@@ -121,10 +121,10 @@ try:
     r = evh("init", "--store", env["EVAL_STORE"], "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", "tk_v1"),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
+        ("label", "import", "tk_v1", "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
          "the kit's summaries, for the test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)

@@ -59,9 +59,7 @@ try:
         (proj / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
         return name
 
-    r = evh(
-        "dataset", "create", "--dataset-id", "loc_v1", "--manifest", manifest("m1.csv", ("p01_e01", rel, sha))
-    )
+    r = evh("dataset", "create", "loc_v1", "--manifest", manifest("m1.csv", ("p01_e01", rel, sha)))
     check("a local source_url pinned by a hash: the create succeeds", r.returncode == 0, r.stdout + r.stderr)
     v = evh("check").stdout
     check(
@@ -75,7 +73,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "nohash_v1",
         "--manifest",
         manifest("m2.csv", ("p01_e01", rel, "")),
@@ -93,7 +90,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "esc_v1",
         "--manifest",
         manifest("m3.csv", ("p01_e01", "../x.txt", sha)),
@@ -106,7 +102,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "web_v1",
         "--manifest",
         manifest("m4.csv", ("w1", "https://example.invalid/w1.txt", sha)),
@@ -114,7 +109,7 @@ try:
     check("an http(s) url with a hash is accepted as before", r.returncode == 0, r.stdout + r.stderr)
 
     # materialize reads the local file and verifies the pin.
-    r = evh("dataset", "materialize", "--dataset-id", "loc_v1")
+    r = evh("dataset", "materialize", "loc_v1")
     check(
         "dataset-materialize copies the pinned local file",
         r.returncode == 0 and _runstore.read_text(proj, "materialized/loc_v1/p01_e01.txt") == "hello",
@@ -129,7 +124,7 @@ try:
         line(v, "V4").lstrip().startswith("FAIL") and rel in v,
         line(v, "V4"),
     )
-    r = evh("dataset", "materialize", "--dataset-id", "loc_v1", "--force")
+    r = evh("dataset", "materialize", "loc_v1", "--force")
     check("dataset-materialize refuses the changed local file", r.returncode != 0, r.stdout + r.stderr)
     (src / "p01_e01.txt").unlink()
     v = evh("check").stdout

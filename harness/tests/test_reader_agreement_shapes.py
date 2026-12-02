@@ -62,7 +62,7 @@ class Fixture(RA.Project):
         if RA.STORE == "sqlite":
             self.evh_must("data", "move", "--to", "sqlite")
         for ds in sorted(self.datasets()):
-            self.evh_must("dataset", "profile", "--dataset-id", ds)
+            self.evh_must("dataset", "profile", ds)
         RA.SPENT[self.name] = {"build": time.time() - t}
 
     def datasets(self) -> dict[str, int]:

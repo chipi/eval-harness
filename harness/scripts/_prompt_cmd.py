@@ -2,7 +2,7 @@
 
 (`evh prompt list`, `prompt-show` and `prompt-diff` read them: ops/prompts.py)
 evh prompt create --name NAME (--from-file F | --text T) [--parent ID] --note "..." [--by WHO]
-evh prompt export --id ID --to PATH         a version's bytes written out, for a person to commit
+evh prompt export --id ID --out PATH         a version's bytes written out, for a person to commit
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """The evidence charts as one operation (RFC-034): `evh view chart KIND`, `GET /api/v1/charts/{kind}`, an MCP tool. Its
 answer is what the chart draws (`rows` under `columns`), its title and caption, and the drawing (`svg`); the command
-prints the table and the caption, and writes the drawing to `--svg FILE` when asked."""
+prints the table and the caption, and writes the drawing to `--out FILE` when asked."""
 
 from __future__ import annotations
 

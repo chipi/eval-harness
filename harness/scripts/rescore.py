@@ -6,8 +6,8 @@ the whole sweep — ~$1.45 and 80 minutes to answer "what would this look like u
 different measure". That is backwards, and it is why a scorer bug survived two sweeps:
 checking it would have cost another one.
 
-    evh run rescore --dataset-id my_v1 [--match _v2]
-    evh run rescore --goal my_goal --round r1 --why "what changed in the scoring, and why"
+    evh run rescore --dataset my_v1 [--match _v2]
+    evh run rescore --goal my_goal --round r1 --reason "what changed in the scoring, and why"
 
 A re-score is a SCORE under the run it re-reads (data/runs/<run>/scores/<scorer>@<reference>/), never over the
 first one. Two reasons: that first score is the record of what was actually measured and paid for, and a re-score
@@ -94,7 +94,7 @@ def _item_sources(dataset_id: str) -> dict[str, str]:
 
 
 def _references_for(m: dict[str, Any], reference_id: str | None) -> tuple[Path | None, str | None]:
-    """(the reference directory to score against, its tier): the run's own, or `--reference-id`.
+    """(the reference directory to score against, its tier): the run's own, or `--reference`.
 
     NEW REFERENCES, OLD OUTPUTS. The usual life of a golden dataset: runs are made against
     silver because nothing better exists, then a person writes or reviews gold. The outputs
@@ -249,7 +249,7 @@ def _check_references(
                 f"  or make them again:\n"
                 f"    "
                 + how(
-                    f"evh dataset create --dataset-id {m.get('dataset_id')} --source-dir …",
+                    f"evh dataset create {m.get('dataset_id')} --source-dir …",
                     f"make dataset-create DATASET_ID={m.get('dataset_id')}",
                 ),
                 "not-materialized",
@@ -603,9 +603,9 @@ def body(**inputs: Any) -> int:
     args = legacy.namespace(inputs, "run-rescore", {"round": "round_id"})
     if args.labels:
         if args.reference_id or args.round_id:
-            die("--labels is its own target: not with --reference-id or --round", "bad-argument")
+            die("--labels is its own target: not with --reference or --round", "bad-argument")
         if not args.dataset_id:
-            die("--labels needs --dataset-id", "bad-argument")
+            die("--labels needs --dataset", "bad-argument")
         args.reference_id = labels_reference(args.labels, args.dataset_id)
     elif args.reference_id and not _store.is_dir(reference_dir(args.reference_id)):
         roots = reference_roots()
@@ -621,7 +621,7 @@ def body(**inputs: Any) -> int:
         if not args.goal:
             die("--round needs --goal", "bad-argument")
         if len(args.why.split()) < 3:
-            die("--round needs --why, a sentence: what changed in the scoring, and why?", "bad-argument")
+            die("--round needs --reason, a sentence: what changed in the scoring, and why?", "bad-argument")
         from evaluation_harness import _rounds  # noqa: PLC0415
 
         rnd = _rounds.find(args.goal, args.round_id)
@@ -630,7 +630,7 @@ def body(**inputs: Any) -> int:
         args.dataset_id = rnd["dataset_id"]
         todo = measured_runs(args.dataset_id, set(_rounds.arms_of(rnd)))
     elif not args.dataset_id:
-        die("--dataset-id, or --goal with --round", "bad-argument")
+        die("--dataset, or --goal with --round", "bad-argument")
     else:
         todo = [
             (d, m)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A sheet filled elsewhere, read back (RFC-023): `evh sheet export --csv --fill …` and `sheet-import`.
+"""A sheet filled elsewhere, read back (RFC-023): `evh sheet export --out --fill …` and `sheet-import`.
 
     python tests/test_sheet_import.py
 
@@ -113,7 +113,7 @@ def sha(b):
 def fill(prefix, fill_, *extra, seed=None):
     name = f"{prefix}.csv"
     r = evh(
-        "sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", name, "--fill", fill_, *extra,
+        "sheet", "export", D, "--runs", RUNS, "--out", name, "--fill", fill_, *extra,
         *(["--seed", str(seed)] if seed is not None else []),
     )  # fmt: skip
     return r, name
@@ -150,10 +150,10 @@ try:
     )
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     r = evh(
-        "dataset", "create", "--dataset-id", D, "--source-dir", "tutorial/tickets", "--fieldset", "tickets",
+        "dataset", "create", D, "--source-dir", "tutorial/tickets", "--fieldset", "tickets",
         "--fields", str(KIT / "ticket_fields.csv"),
     )  # fmt: skip
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", D)
+    r = r if r.returncode else evh("dataset", "materialize", D)
     check("setup: the tutorial dataset, materialized", r.returncode == 0, out(r)[-300:])
     for arm in ARMS:
         _runstore.write_text(
@@ -187,9 +187,7 @@ try:
     mine[2][col] = ""
     mine.append({"item_id": "#a footer", col: "dismiss"})
     write("lab_f.csv", head, mine)
-    r = evh(
-        "sheet", "import", "--sheet", "lab_f.csv", "--dataset-id", D, "--by", "owner", "--set", "owner_sheet"
-    )
+    r = evh("sheet", "import", D, "--sheet", "lab_f.csv", "--by", "owner", "--set", "owner_sheet")
     labels_dir = f"labels/{D}/owner_sheet"
     doc = (
         _runstore.read_json(proj, f"{labels_dir}/labels.json")
@@ -216,10 +214,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        D,
         "--sheet",
         "lab_f.csv",
-        "--dataset-id",
-        D,
         "--by",
         "claude",
         "--kind",
@@ -235,19 +232,17 @@ try:
     )
     bad = [{**x, col: "maybe"} for x in rows]
     write("lab_bad.csv", head, bad)
-    r = evh("sheet", "import", "--sheet", "lab_bad.csv", "--dataset-id", D, "--by", "owner", "--set", "never")
+    r = evh("sheet", "import", D, "--sheet", "lab_bad.csv", "--by", "owner", "--set", "never")
     check(
         "refused: an answer outside the sheet's choices, nothing written",
         refused(r, "not among the sheet's choices") and not _runstore.exists(proj, f"labels/{D}/never"),
         out(r)[-300:],
     )
-    r = evh("sheet", "import", "--sheet", "lab_f.csv", "--dataset-id", D, "--by", "owner")
+    r = evh("sheet", "import", D, "--sheet", "lab_f.csv", "--by", "owner")
     check("refused: labels without --set", refused(r, "--set"), out(r)[-200:])
-    r = evh(
-        "sheet", "import", "--sheet", "lab_f.csv", "--dataset-id", D, "--by", "owner", "--set", "owner_sheet"
-    )
+    r = evh("sheet", "import", D, "--sheet", "lab_f.csv", "--by", "owner", "--set", "owner_sheet")
     check("refused: a label set that exists is never edited", refused(r, "never edited"), out(r)[-200:])
-    r = evh("sheet", "import", "--sheet", "lab.csv", "--dataset-id", D, "--by", "owner", "--set", "empty_one")
+    r = evh("sheet", "import", D, "--sheet", "lab.csv", "--by", "owner", "--set", "empty_one")
     check("refused: nothing filled", refused(r, "nothing filled"), out(r)[-200:])
 
     # ── pick: blind columns, the key, the round trip ─────────────────────────────────────────
@@ -287,15 +282,13 @@ try:
         r2.returncode == r3.returncode == 0 and again == key["rows"] and other != key["rows"],
         "",
     )
-    r = evh("sheet", "export", "--dataset-id", D, "--runs", RUNS, "--csv", "pick.csv", "--fill", "pick")
+    r = evh("sheet", "export", D, "--runs", RUNS, "--out", "pick.csv", "--fill", "pick")
     check(
         "refused: a sheet that exists is not overwritten (it may be filled)",
         refused(r, "not overwritten"),
         out(r)[-200:],
     )
-    r = evh(
-        "sheet", "export", "--dataset-id", D, "--runs", ARMS["lead1"], "--csv", "one.csv", "--fill", "pick"
-    )
+    r = evh("sheet", "export", D, "--runs", ARMS["lead1"], "--out", "one.csv", "--fill", "pick")
     check(
         "refused: a pick needs two runs",
         refused(r, "two runs or more") and not (proj / "one.csv").exists(),
@@ -319,10 +312,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        D,
         "--sheet",
         "pick_f.csv",
-        "--dataset-id",
-        D,
         "--by",
         "owner",
         "--scorer",
@@ -397,17 +389,16 @@ try:
     r = evh(
         "sheet",
         "import",
+        D,
         "--sheet",
         "pick_f.csv",
-        "--dataset-id",
-        D,
         "--by",
         "owner",
         "--scorer",
         "owner_picks",
     )
     check("refused: judged scores are never overwritten", refused(r, "never overwritten"), out(r)[-200:])
-    r = evh("sheet", "import", "--sheet", "pick_f.csv", "--dataset-id", D, "--by", "owner")
+    r = evh("sheet", "import", D, "--sheet", "pick_f.csv", "--by", "owner")
     check("refused: judgements without --scorer", refused(r, "--scorer"), out(r)[-200:])
     check("refusing wrote nothing more", tree() == after_import and after_import != [], str(tree()))
 
@@ -419,9 +410,7 @@ try:
         (proj / "bad.key.json").unlink(missing_ok=True)
         if not drop_key:
             shutil.copy(proj / (key_from or "pick.key.json"), proj / "bad.key.json")
-        r_ = evh(
-            "sheet", "import", "--sheet", "bad.csv", "--dataset-id", D, "--by", "owner", "--scorer", scorer
-        )
+        r_ = evh("sheet", "import", D, "--sheet", "bad.csv", "--by", "owner", "--scorer", scorer)
         check(
             f"refused: {what}, nothing written",
             refused(r_, text) and not scored_by(scorer),
@@ -495,10 +484,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        D,
         "--sheet",
         "sc_f.csv",
-        "--dataset-id",
-        D,
         "--by",
         "claude",
         "--kind",
@@ -541,9 +529,7 @@ try:
         edit(first_row(rows_), key)
         write("bad2.csv", head_, rows_)
         shutil.copy(proj / "sc.key.json", proj / "bad2.key.json")
-        r_ = evh(
-            "sheet", "import", "--sheet", "bad2.csv", "--dataset-id", D, "--by", "owner", "--scorer", scorer
-        )
+        r_ = evh("sheet", "import", D, "--sheet", "bad2.csv", "--by", "owner", "--scorer", scorer)
         check(
             f"refused: {what}, nothing written",
             refused(r_, text) and not scored_by(scorer),
@@ -568,10 +554,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        D,
         "--sheet",
         "pick_f.csv",
-        "--dataset-id",
-        D,
         "--by",
         "owner",
         "--scorer",
@@ -587,10 +572,9 @@ try:
     r = evh(
         "sheet",
         "import",
+        "no_such_dataset",
         "--sheet",
         "sc_f.csv",
-        "--dataset-id",
-        "no_such_dataset",
         "--by",
         "owner",
         "--scorer",
@@ -601,9 +585,7 @@ try:
         r.returncode != 0 and "Traceback" not in out(r),
         out(r)[-200:],
     )
-    r = evh(
-        "sheet", "import", "--sheet", "sc_f.csv", "--dataset-id", D, "--by", "owner", "--scorer", "has/slash"
-    )
+    r = evh("sheet", "import", D, "--sheet", "sc_f.csv", "--by", "owner", "--scorer", "has/slash")
     check("refused: a scorer name that is no folder name", refused(r, "--scorer"), out(r)[-200:])
 finally:
     shutil.rmtree(proj, ignore_errors=True)

@@ -1,6 +1,6 @@
 """Open a sealed side of a split to one candidate, named in advance (the fleet's feedback 29).
 
-    evh heldout unseal --dataset-id triage_v1_test --system candidate_test_v1 --reason "the tuned filter, frozen on validation"
+    evh heldout unseal triage_v1_test --system candidate_test_v1 --reason "the tuned filter, frozen on validation"
 
 The system must carry a hypothesis (ADR-0025) committed before now: the candidate and what it is compared with are
 named before anything is read from the held-out side. The unseal opens the dataset to that system and to the system

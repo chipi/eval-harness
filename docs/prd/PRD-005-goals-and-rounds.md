@@ -56,7 +56,7 @@ A round records it.
 - _As a team lead, I can open a goal and read the answer first: the baseline promoted for it on
   each dataset and the reason._
 - _As an engineer, I can open a round with a hypothesis, carry in the arms worth keeping and drop
-  the rest with a reason (`evh round open --goal … --dataset … --keep … --retire … --reason "…"`)._
+  the rest with a reason (`evh round open … --dataset … --keep … --retire … --reason "…"`)._
 - _As an engineer, I can ask what the evidence suggests (`evh round evidence G rN`) and get each
   suggestion as the command that acts on it._
 - _As an engineer, I can close a round with its conclusion and promote the run it chose in one
@@ -108,7 +108,7 @@ A round records it.
   started from, its arms, an optional budget, status and conclusion. A round's arms are one list:
   each a system, the runs it is read through, how it entered (`ran` in the round, or `carried`) and,
   when dropped, its retirement with reason, date and who.
-- **FR2.2**: `evh round open --goal G --dataset D` opens the next round; it refuses while
+- **FR2.2**: `evh round open G --dataset D` opens the next round; it refuses while
   another round of the goal is open (a study's round does not count). `--from rN`, `--hypothesis`,
   `--change` (repeatable), `--keep` (carried in, not run again), `--retire … --reason "…"`, `--budget-usd`.
   A carried system that was an arm of the `--from` round, when that round ran on the same dataset,
@@ -117,7 +117,7 @@ A round records it.
   measured system is carried in, never run again.
 - **FR2.3**: An arm joins a round by running in it (`evh run create --round rN`, with `--goal`);
   `evh run create` refuses a round that does not exist, is closed, or is on another dataset.
-  `evh round carry --goal G --round rN --arm S [--from rM]` carries a system into the open round
+  `evh round carry G rN --arm S [--from rM]` carries a system into the open round
   as `--keep` does; it refuses a closed round and a system already in play.
 - **FR2.4**: `evh round evidence G rN` reads a round's evidence: for the open one, the
   arms against its leader, its leader against the previous round's best, the baseline it started
@@ -130,8 +130,8 @@ A round records it.
   Every view of a round reads the runs the round recorded; a later run of an arm is named as
   "since then", never read into it. `evh round list G` gives a line per round and
   `evh round show G rN` the round as recorded.
-- **FR2.5**: `evh round retire --goal G --round rN --arm S --reason "…"` and
-  `evh round close --goal G --round rN --conclusion "…" [--promote RUN_ID]` record decisions;
+- **FR2.5**: `evh round retire G rN --arm S --reason "…"` and
+  `evh round close G rN --conclusion "…" [--promote RUN_ID]` record decisions;
   a reason or conclusion must be a sentence. If the promotion is refused, the round stays open.
   `round-close`, `run-promote` and `round-carry` refuse an unknown actor: off a terminal, give
   `--by person:NAME` or set `EVH_ACTOR`.
