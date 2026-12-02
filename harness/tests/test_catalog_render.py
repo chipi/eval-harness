@@ -253,6 +253,54 @@ try:
         "the data still during the render: the page is kept",
         got == exported[goal] and moving._pages.get(goal) == got,
     )
+    behind = cb.prepare(load_catalog_adapter(None), built=BUILT)
+    behind.state = "prepared from"
+    looks: list[int] = []
+
+    def written() -> str:
+        looks.append(1)
+        return "written since"
+
+    got = behind.page(goal, fingerprint=written)
+    check(
+        "the data changed after the model was prepared, before the render: the page is answered, and not kept",
+        got == exported[goal] and goal not in behind._pages,
+        sorted(behind._pages)[:5],
+    )
+    check(
+        "a model that knows its state looks at the data once a render, not twice", len(looks) == 1, len(looks)
+    )
+    behind.page(goal, fingerprint=lambda: "prepared from")
+    check("the data as the model was prepared from: the page is kept", goal in behind._pages)
+
+    # ── a model's decisions: made once per state, under the renders' lock, the model's own included ─────────────────
+    from evaluation_harness.model import goal_views
+
+    made: list[bool] = []
+    real_decide = goal_views._group_decision
+
+    def deciding(*a, **kw):
+        made.append(cb._RENDER_LOCK._is_owned())
+        return real_decide(*a, **kw)
+
+    goal_views._group_decision = deciding
+    try:
+        once = cb.prepare(load_catalog_adapter(None), built=BUILT)
+        for p in sorted(pages):
+            once.page(p)
+    finally:
+        goal_views._group_decision = real_decide
+    check(
+        "setup: the model and its pages make decisions",
+        bool(made),
+        len(made),
+    )
+    check(
+        "each decision is made once for the state, the model's own (its arms' rows) included",
+        len(made) == len(once._decisions),
+        (len(made), len(once._decisions)),
+    )
+    check("every decision is made under the renders' lock", all(made), made.count(False))
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

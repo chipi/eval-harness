@@ -45,6 +45,8 @@ const R=window.PERIOD_ROWS||{};
 const runsIn=(k,s)=>(R[k]&&R[k].runs||[]).filter(x=>within(x[0],s));
 const evIn=(k,s)=>(R[k]&&R[k].events||[]).filter(x=>within(x[0],s)).sort((a,b)=>a[0]<b[0]?1:-1);
 const usdIn=(k,s)=>(R[k]&&R[k].usd||[]).filter(x=>within(x[0],s)).reduce((a,x)=>a+x[1],0);
+/* a cost recorded in the period, 0 included: "$0" then, "—" only when none was (RFC-041 F3) */
+const usdKnown=(k,s)=>(R[k]&&R[k].usd||[]).some(x=>within(x[0],s));
 const tokIn=(k,s)=>(R[k]&&R[k].tokens||[]).filter(x=>within(x[0],s)).reduce((a,x)=>a+x[1],0);
 function cell(el,now,before,fmt){const t=before===null?'':short(trend(now,before));
 el.dataset.v=now;if(before===null)delete el.dataset.prev;else el.dataset.prev=before;/* the number never splits; its badge may take the next line, so a narrow column still fits */
@@ -67,7 +69,7 @@ if(f==='runs'){cell(c,rs.length,pv?runsIn(k,pv).length:null,v=>String(v));
 if(c.hasAttribute('data-line'))c.insertAdjacentHTML('beforeend',line(daysOf(b.since,b.until).map(d=>runsIn(k,[d,d]).length)));}
 else if(f==='arms'){cell(c,new Set(rs.map(x=>x[1])).size,pv?new Set(runsIn(k,pv).map(x=>x[1])).size:null,v=>String(v));
 if(c.hasAttribute('data-line'))c.insertAdjacentHTML('beforeend',line(daysOf(b.since,b.until).map(d=>runsIn(k,[d,d]).length)));}
-else if(f==='usd'){cell(c,usdIn(k,s),pv?usdIn(k,pv):null,v=>v?amount(v,'usd'):'—');
+else if(f==='usd'){cell(c,usdIn(k,s),pv?usdIn(k,pv):null,v=>usdKnown(k,s)?amount(v,'usd'):'—');
 /* a judge's calls are spend but no run of the row's: "0 runs" beside "$13.09" says which */
 const j=(R[k]&&R[k].usd||[]).filter(x=>x[2]&&within(x[0],s)).reduce((a,x)=>a+x[1],0);
 if(j>0)c.insertAdjacentHTML('beforeend',`<br><small class="muted">${j>=usdIn(k,s)-1e-9?'all':esc(amount(j,'usd'))} judging</small>`);}

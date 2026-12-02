@@ -3,7 +3,6 @@ where it stands, which every surface reads (the Workbench's home and hub, `evh g
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
@@ -210,14 +209,14 @@ def _standing(
     datasets: list[dict[str, Any]], round_docs: list[dict[str, Any]], data: Path | None = None
 ) -> str:
     """Where the goal stands, as the baseline of the first deciding dataset that has one: `baseline <system> (v1, since
-    r2)`, or that none was ever promoted."""
+    r2)`, `baseline from run <run> (...)` when the run's record is not here (its system is not read off its id, RFC-041
+    F2), or that none was ever promoted."""
     for d in (x for x in datasets if x["decides"] and x["baseline"]):
         run = d["baseline"]["run"] or ""
-        system = (
-            (_model_runs.run(run, data) or {}).get("system_id") or re.sub(r"_\d{8}T\d{6}Z$", "", run) or run
-        )
+        system = (_model_runs.run(run, data) or {}).get("system_id") if run else None
         since = _since(round_docs, run)
-        return f"baseline {system} (v{d['baseline']['version']}{f', since {since}' if since else ''})"
+        what = system or f"from run {run or 'not named'}"
+        return f"baseline {what} (v{d['baseline']['version']}{f', since {since}' if since else ''})"
     return "no baseline promoted yet"
 
 

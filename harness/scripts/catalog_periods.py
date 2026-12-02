@@ -333,6 +333,8 @@ def in_period(rows: dict, key: str, today: date, first: str = "") -> dict:
             "runs": len(rs),
             "arms": len({x[1] for x in rs}),
             "usd": sum(x[1] for x in r.get("usd", []) if _within(x[0], s)),
+            # a cost recorded in the period, 0 included: "$0" then, "—" only when none was (RFC-041 F3)
+            "usd_known": any(_within(x[0], s) for x in r.get("usd", [])),
             "tokens": sum(x[1] for x in r.get("tokens", []) if _within(x[0], s)),
             "events": sum(1 for x in r.get("events", []) if _within(x[0], s)),
         }

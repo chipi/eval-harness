@@ -795,7 +795,8 @@ def data_state(first: bool = False) -> tuple[tuple, int]:
 
 
 def _fingerprint() -> tuple:
-    """The data's state, taken before a page's render and after it: the page is kept only if the two agree."""
+    """The data's state, taken before a model is prepared and after each page's render: the page is kept only if the two
+    agree."""
     return data_state()[0]
 
 
@@ -862,7 +863,9 @@ def current_site():
             if (got := kept(asked)) is not None:
                 return got
             gen = SITE["gen"]
+        state = _fingerprint()
         site = catalog_build.prepare(A, once=False)  # the server's adapter holds its scores itself
+        site.state = state
         with _SITE_LOCK:
             SITE["prepared"] += 1
             if gen >= SITE["site_gen"]:
