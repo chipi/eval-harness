@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""A source's labels from verdicts.jsonl, one file per item, for `evh label-import`.
+"""A source's labels from verdicts.jsonl, one file per item, for `evh label import`.
 
     python examples/triage-fleet/labels_from_verdicts.py --dataset-id orrery_triage_v1_labelled \\
         --verdicts data/sources/orrery_triage_v1.hf/verdicts.jsonl --source owner --out owner_labels/
-    evh label-import owner_labels --dataset-id orrery_triage_v1_labelled --set owner_verdicts --by owner
-    evh reference-promote --dataset-id orrery_triage_v1_labelled --labels owner_verdicts --tier gold \\
+    evh label import owner_labels --dataset-id orrery_triage_v1_labelled --set owner_verdicts --by owner
+    evh reference promote --dataset-id orrery_triage_v1_labelled --labels owner_verdicts --tier gold \\
         --reason "the owner's verdicts are what the arms are judged by" --by owner
 
 `--source owner` takes the owner's rows (owner-issue-verdict, owner-item-label); `--source fixture` the fleet's own
@@ -41,7 +41,7 @@ def main() -> int:
     ap.add_argument("--dataset-id", required=True)
     ap.add_argument("--verdicts", type=Path, required=True, help="verdicts.jsonl (Hugging Face, fetched)")
     ap.add_argument("--source", choices=tuple(SOURCES), default="owner")
-    ap.add_argument("--out", type=Path, required=True, help="the folder to write, for evh label-import")
+    ap.add_argument("--out", type=Path, required=True, help="the folder to write, for evh label import")
     args = ap.parse_args()
     if _store.exists(args.out):
         die(f"{args.out} exists: write the labels to a new folder", "would-overwrite")
@@ -72,7 +72,7 @@ def main() -> int:
         shown = " or ".join(ACCEPT.get(label[i], [label[i]]))
         counts[shown] = counts.get(shown, 0) + 1
     print(f"{args.out}: {len(hit)} of {len(items)} item(s) labelled {json.dumps(counts, sort_keys=True)}")
-    print(f"  then: evh label-import {args.out} --dataset-id {args.dataset_id} --set <name> --by <who>")
+    print(f"  then: evh label import {args.out} --dataset-id {args.dataset_id} --set <name> --by <who>")
     return 0
 
 

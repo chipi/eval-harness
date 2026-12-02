@@ -7,7 +7,7 @@ In a throwaway git project ($0, offline): the tutorial's tickets with an `opened
 split at a time boundary with the test side sealed and its counts allowed by `kind`. `sealed-counts` counts by the
 allowed fields only (an agent cannot widen them; a person can, recorded). `exposure-add` records a read (an unknown id
 refused); `exposure` counts it (`--ids` refused to an agent). After an unseal, every paired score on the side leaves the
-read items out and says how many, `--include-exposed` shows the full number beside it, marked; `comparison-items --item` on a
+read items out and says how many, `--include-exposed` shows the full number beside it, marked; `evh comparison items --item` on a
 held-out item records the read itself. `exposure-check` finds an item's alert id in a later commit of a public
 checkout (not an earlier one), exits 6 and writes the rows `exposure-add --from` records; then it passes.
 """
@@ -98,7 +98,8 @@ try:
         encoding="utf-8",
     )
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "tk_v1",
         "--source-dir",
@@ -110,12 +111,12 @@ try:
     )
     check("setup: a dataset whose items carry opened, kind and alert", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "dataset-split", "--dataset-id", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
+        "dataset", "split", "--dataset-id", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
         "--seal", "--count-by", "kind,nope",
     )  # fmt: skip
     check("--count-by: a field no item has is refused", refused(r, "nope"), out(r)[-300:])
     r = evh(
-        "dataset-split", "--dataset-id", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
+        "dataset", "split", "--dataset-id", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
         "--seal", "--count-by", "kind",
     )  # fmt: skip
     sealed = (
@@ -129,11 +130,11 @@ try:
         out(r)[-300:],
     )
     held = names[1:]
-    r = evh("dataset-materialize", "--dataset-id", "tk_v1_test")
+    r = evh("dataset", "materialize", "--dataset-id", "tk_v1_test")
     check("setup: the sealed side materialized (reading it is not refused)", r.returncode == 0, out(r)[-300:])
 
     # H2: counts only, by the allowed fields
-    r = evh("heldout-counts", "tk_v1_test", "--no-day", "--json")
+    r = evh("heldout", "counts", "tk_v1_test", "--no-day", "--json")
     counts = (
         (json.loads(r.stdout)["result"]["values"]["counts"]["held-out items"]["all"])
         if r.returncode == 0
@@ -146,16 +147,25 @@ try:
         and not any(n in out(r) for n in held),
         out(r)[-500:],
     )
-    r = evh("heldout-counts", "tk_v1_test", "--by", "alert")
+    r = evh("heldout", "counts", "tk_v1_test", "--by", "alert")
     check(
         "sealed-counts: a field the seal does not allow is refused",
         refused(r, "not a field this held-out side may be counted by"),
         out(r)[-300:],
     )
-    r = evh("heldout-allow-counts", "--dataset-id", "tk_v1_test", "--add", "alert", "--reason", "x", e=AGENT)
+    r = evh(
+        "heldout", "allow-counts", "--dataset-id", "tk_v1_test", "--add", "alert", "--reason", "x", e=AGENT
+    )
     check("dataset-seal-counts: an agent is refused", refused(r, "an agent is refused"), out(r)[-300:])
     r = evh(
-        "heldout-allow-counts", "--dataset-id", "tk_v1_test", "--add", "opened", "--reason", "per opening day"
+        "heldout",
+        "allow-counts",
+        "--dataset-id",
+        "tk_v1_test",
+        "--add",
+        "opened",
+        "--reason",
+        "per opening day",
     )
     added = _runstore.read_json(proj, "datasets/tk_v1_test.json")["sealed"].get("count_by_added") or []
     check(
@@ -165,18 +175,18 @@ try:
     )
 
     # H1: the register
-    r = evh("heldout-add", "--dataset-id", "tk_v1_test", "--item", "no_such_item", "--what", "x")
+    r = evh("heldout", "add", "--dataset-id", "tk_v1_test", "--item", "no_such_item", "--what", "x")
     check(
         "exposure-add: an id not in the side is refused, the id not printed",
         refused(r, "1 id(s) are not items"),
         out(r)[-300:],
     )
-    r = evh("heldout-add", "--dataset-id", "tk_v1_validation", "--item", names[0], "--what", "x")
+    r = evh("heldout", "add", "--dataset-id", "tk_v1_validation", "--item", names[0], "--what", "x")
     check(
         "exposure-add: a side never sealed has no register", refused(r, "not a held-out side"), out(r)[-300:]
     )
     r = evh(
-        "heldout-add", "--dataset-id", "tk_v1_test", "--item", held[0], "--what", "decision and reason",
+        "heldout", "add", "--dataset-id", "tk_v1_test", "--item", held[0], "--what", "decision and reason",
         "--read-by", "agent:homelab", "--at", "2026-11-11T09:00:00Z", e=AGENT,
     )  # fmt: skip
     reg = register()
@@ -189,15 +199,15 @@ try:
         and "1 of 5 item(s) now exposed" in out(r),
         out(r)[-300:] + json.dumps(reg),
     )
-    r = evh("exposure", "--dataset", "tk_v1_test")
+    r = evh("heldout", "list", "--dataset", "tk_v1_test")
     check(
         "exposure: counts, no id",
         "1 of 5 item(s) exposed (4 unread)" in r.stdout and held[0] not in r.stdout,
         out(r)[-300:],
     )
-    r = evh("exposure", "--dataset", "tk_v1_test", "--ids", e=AGENT)
+    r = evh("heldout", "list", "--dataset", "tk_v1_test", "--ids", e=AGENT)
     check("exposure --ids: an agent is refused", refused(r, "a person's command"), out(r)[-300:])
-    r = evh("exposure", "--dataset", "tk_v1_test", "--ids")
+    r = evh("heldout", "list", "--dataset", "tk_v1_test", "--ids")
     check("exposure --ids: a person sees the ids", held[0] in r.stdout, out(r)[-300:])
 
     # scores leave the read item out, after an unseal
@@ -205,7 +215,8 @@ try:
     config("cand_x_v1", 2, HYP)
     commit("the candidate and its hypothesis")
     r = evh(
-        "heldout-unseal",
+        "heldout",
+        "unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -218,12 +229,15 @@ try:
     for f in (KIT / "gold").iterdir():
         if f.stem in held:
             shutil.copy(f, proj / "gold_test" / f.name)
-    r = evh("label-import", "--sheet", "gold_test", "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o")
+    r = evh(
+        "label", "import", "--sheet", "gold_test", "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o"
+    )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tk_v1_test",
             "--labels",
@@ -236,15 +250,15 @@ try:
             "o",
         )
     )
-    ra = evh("run", "--system", "cand_x_v1", "--dataset", "tk_v1_test")
-    rb = evh("run", "--system", "base_x_v1", "--dataset", "tk_v1_test")
+    ra = evh("run", "create", "--system", "cand_x_v1", "--dataset", "tk_v1_test")
+    rb = evh("run", "create", "--system", "base_x_v1", "--dataset", "tk_v1_test")
     check(
         "setup: both arms ran on the side",
         r.returncode == ra.returncode == rb.returncode == 0,
         out(r)[-400:] + out(ra)[-200:] + out(rb)[-200:],
     )
     r = evh(
-        "stats-pair", "tk_v1_test", "--a", "cand_x_v1", "--b", "base_x_v1", "--metric", "overlap_f1",
+        "stats", "pair", "tk_v1_test", "--a", "cand_x_v1", "--b", "base_x_v1", "--metric", "overlap_f1",
         "--json",
     )  # fmt: skip
     vals = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
@@ -256,7 +270,7 @@ try:
         out(r)[-600:],
     )
     r = evh(
-        "stats-pair", "tk_v1_test", "--a", "cand_x_v1", "--b", "base_x_v1", "--metric", "overlap_f1",
+        "stats", "pair", "tk_v1_test", "--a", "cand_x_v1", "--b", "base_x_v1", "--metric", "overlap_f1",
         "--include-exposed",
     )  # fmt: skip
     check(
@@ -264,7 +278,7 @@ try:
         r.returncode == 0 and "NOT the number that counts): n 5 (+1)" in r.stdout,
         out(r)[-600:],
     )
-    r = evh("comparison-items", "--runs", "cand_x_v1", "--item", held[1])
+    r = evh("comparison", "items", "--runs", "cand_x_v1", "--item", held[1])
     reg = register()
     check(
         "comparison-items --item on a held-out item records the read itself (by this process's actor)",
@@ -284,7 +298,7 @@ try:
         + f"exposure:\n  public_repos: [{pub}]\n  ids: [alert]\n",
         encoding="utf-8",
     )
-    r = evh("heldout-check", "--dataset-id", "tk_v1_test")
+    r = evh("heldout", "check", "--dataset-id", "tk_v1_test")
     check(
         "exposure-check: a commit before the item's time does not count",
         r.returncode == 0 and "0 not in the register" in r.stdout,
@@ -292,7 +306,7 @@ try:
     )
     (pub / "phase-2-plan.md").write_text("we read ALERT-5 and ALERT-4 again\n", encoding="utf-8")
     commit("a plan that names held-out alerts", cwd=pub)
-    r = evh("heldout-check", "--dataset-id", "tk_v1_test", "--out", "leaks.tsv")
+    r = evh("heldout", "check", "--dataset-id", "tk_v1_test", "--out", "leaks.tsv")
     tsv = (proj / "leaks.tsv").read_text(encoding="utf-8") if (proj / "leaks.tsv").is_file() else ""
     check(
         "exposure-check: a later commit naming an unrecorded item exits 6, ids only in the --out file, misses said",
@@ -304,14 +318,14 @@ try:
         and held[3] not in r.stdout,
         out(r)[-500:] + tsv,
     )
-    r = evh("heldout-add", "--dataset-id", "tk_v1_test", "--from", "leaks.tsv")
-    r2 = evh("heldout-check", "--dataset-id", "tk_v1_test")
+    r = evh("heldout", "add", "--dataset-id", "tk_v1_test", "--from", "leaks.tsv")
+    r2 = evh("heldout", "check", "--dataset-id", "tk_v1_test")
     check(
         "exposure-add --from the leaks; then exposure-check passes",
         r.returncode == 0 and r2.returncode == 0,
         out(r)[-300:] + out(r2)[-300:],
     )
-    r = evh("catalog")
+    r = evh("catalog", "build")
     page = proj / ".build" / "catalog" / "d" / "tk_v1_test.html"
     html = page.read_text(encoding="utf-8") if page.is_file() else ""
     check(
@@ -320,7 +334,7 @@ try:
         and "item(s) read (the exposure register); every score here leaves them out" in html,
         out(r)[-300:],
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: a sealed side with count_by and its additions is valid", r.returncode == 0, r.stdout[-600:]
     )

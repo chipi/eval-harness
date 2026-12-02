@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Serve the catalog and the run inspector: on this machine (127.0.0.1) by default, or --public behind a proxy.
 
-    evh catalog-serve [--port N] [--adapter path/to/file.py:Class]
+    evh catalog serve [--port N] [--adapter path/to/file.py:Class]
     make catalog-serve
 
 Builds nothing, and needs nothing built: the catalog's pages are rendered when they are asked for (RFC-040), the same
-pages `evh catalog` writes. Static files are the data tree (its "files" links open run folders) and any page a project's
+pages `evh catalog build` writes. Static files are the data tree (its "files" links open run folders) and any page a project's
 own builder wrote into the catalog's folder. Three JSON endpoints feed the inspector page (and GET /api/health says the
 server is up); a local server also answers the API (/api/v1/, RFC-026):
 
@@ -52,7 +52,7 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 if __name__ == "__main__":
-    # `evh catalog-serve` runs this file as `__main__`; the views and charts ask `evaluation_harness.catalog_serve` for
+    # `evh catalog serve` runs this file as `__main__`; the views and charts ask `evaluation_harness.catalog_serve` for
     # the adapter the server serves. Left to import it, that is a second copy with its own `A`, which `refresh` never
     # reaches: an inspector read set it, and every later read of the arms and charts was of the data as it was then.
     _sys.modules["evaluation_harness.catalog_serve"] = _sys.modules[__name__]
@@ -272,7 +272,7 @@ def _error(exc: SystemExit) -> dict:
 
 
 def sheet_csv(query: str) -> tuple[int, bytes, str]:
-    """The sheet as a download (RFC-023): the CSV `evh sheet-export --csv` writes, built in memory by the same
+    """The sheet as a download (RFC-023): the CSV `evh sheet export --csv` writes, built in memory by the same
     code, so the page still writes nothing. The local inspector only: a sheet carries item text and outputs."""
     if _visibility.public():
         return 403, b"the sheet shows item text and outputs: not served publicly", "text/plain; charset=utf-8"
@@ -284,7 +284,7 @@ def sheet_csv(query: str) -> tuple[int, bytes, str]:
     if fill not in (None, "label"):
         return (
             400,
-            b"fill=label (a blind fill needs its key written beside the sheet: evh sheet-export --csv)",
+            b"fill=label (a blind fill needs its key written beside the sheet: evh sheet export --csv)",
             "text/plain; charset=utf-8",
         )
     choices = [c.strip() for c in params.get("choices", [""])[0].split(",") if c.strip()] or None
@@ -306,7 +306,7 @@ def sheet_csv(query: str) -> tuple[int, bytes, str]:
 def sheet(params: dict) -> dict:
     """The sheet (RFC-023, UXS-002 05): one dataset's items down, a column per arm across (the first stands for
     production): outputs and scores, a column per label set, the winners, the signals, the footer per arm;
-    `evh sheet-show D` in the browser. The local inspector only: it carries outputs and labels."""
+    `evh sheet show D` in the browser. The local inspector only: it carries outputs and labels."""
     if _visibility.public():
         return {"error": "the sheet shows outputs and labels: not served publicly"}
     from evaluation_harness import _picks, _sheet  # noqa: PLC0415
@@ -1497,7 +1497,7 @@ class Handler(SimpleHTTPRequestHandler):
         watch_write_job(j)
         from evaluation_harness._jobs_cmd import start_warnings  # noqa: PLC0415
 
-        # What `evh jobs-start` prints as the job starts: the answer only, not the job's record.
+        # What `evh job start` prints as the job starts: the answer only, not the job's record.
         return self._json(
             202,
             {**j, "warnings": start_warnings(name, inputs if isinstance(inputs, dict) else {})},
@@ -1626,7 +1626,7 @@ class Handler(SimpleHTTPRequestHandler):
         self._observed(self._no_write)
 
     def do_DELETE(self):
-        """Nothing is deleted by DELETE (the Configure page's delete is retired, PRD-017; `evh data-rm` deletes)."""
+        """Nothing is deleted by DELETE (the Configure page's delete is retired, PRD-017; `evh data delete` deletes)."""
         self._observed(self._no_write)
 
     def _no_write(self) -> None:
@@ -1898,8 +1898,8 @@ def main() -> int:
         metavar="CATALOG_DIR",
         help="answer every comparison this built catalog links to, in the background",
     )
-    # The pages' own options, as `evh catalog` takes them (RFC-040): the server renders the pages it would write.
-    pages = ap.add_argument_group("the pages (as evh catalog takes them)")
+    # The pages' own options, as `evh catalog build` takes them (RFC-040): the server renders the pages it would write.
+    pages = ap.add_argument_group("the pages (as evh catalog build takes them)")
     pages.add_argument("--brand", default="eval catalog", help="the name beside the logo")
     pages.add_argument(
         "--api", default="/api/", help="where the inspector's API answers, for pages served under a path"

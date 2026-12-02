@@ -52,7 +52,7 @@ def _systems_exist(ids: list[str]) -> None:
     known = system_ids()
     missing = [i for i in ids if i not in known]
     if missing:
-        raise Refused(f"no system {', '.join(repr(i) for i in missing)} (evh system-list)", 404)
+        raise Refused(f"no system {', '.join(repr(i) for i in missing)} (evh system list)", 404)
 
 
 def token_path() -> Path:

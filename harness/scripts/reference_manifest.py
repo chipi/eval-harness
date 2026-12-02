@@ -1,6 +1,6 @@
 """Promote the labels a script builds (a fetch script's gold) where they are, and write their manifest.
 
-    evh reference-manifest --reference-id gold/<dataset> --source examples/<example>/fetch.py \\
+    evh reference manifest --reference-id gold/<dataset> --source examples/<example>/fetch.py \\
         --labelled-by "the dataset's authors" --reason "…" --by <you> [--not-redistributed]
 
 A reference is made only by promoting labels (ADR-0022). Labels a script fetches are not a label set here (their
@@ -8,7 +8,7 @@ text may not be redistributed), so this records the promotion in the manifest it
 source, `--labelled-by` and `--kind`, and how they are built, `--source`), why they are the yardstick and who
 said so. The manifest (schemas/reference.schema.json) also holds the checksum of every item's text and is committed
 even when the text is not: anyone who rebuilds the reference proves they rebuilt the same one (validate's V16).
-Labels a person, a model or a rule gives in the harness are promoted with `evh reference-promote`.
+Labels a person, a model or a rule gives in the harness are promoted with `evh reference promote`.
 """
 
 from typing import Any
@@ -25,7 +25,7 @@ from evaluation_harness.reference_promote import CAVEAT
 def body(**inputs: Any) -> int:
     """Write the manifest of the named reference from the texts in its directory."""
     args = legacy.namespace(inputs, "reference-manifest")
-    args.by = stated("evh reference-manifest")
+    args.by = stated("evh reference manifest")
     if len(args.reason.split()) < 3:
         die(
             'REFUSED: --reason must be a sentence, not a word. It answers "why is this the yardstick?" later.',

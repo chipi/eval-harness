@@ -7,7 +7,7 @@ A goal whose only round (r1) ran on the validation side of its dataset (a study'
 closed. Behind a real catalog-serve:
 
   - Open the next round "On" the dataset itself: the arm is not offered (a run on another dataset is never carried in:
-    `round-open --keep` refuses it), and the screen says where it did run and what to do; On that validation side it is
+    `evh round open --keep` refuses it), and the screen says where it did run and what to do; On that validation side it is
     offered;
   - Close a round: dismissing the browser's confirm says on the page that the round was not closed, and changes nothing;
   - Make a system from a model: a project with no model record says why no model is listed and how to get one (a record,
@@ -60,7 +60,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     for _ in range(300):
@@ -79,20 +79,20 @@ try:
         "system_id: one_v1\nparams:\n  provider: echo\n  sentences: 1\n", encoding="utf-8"
     )
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("dataset-split", "--dataset-id", "tk_v1", "--test", "0.4", "--seed", "3"),
-        ("dataset-materialize", "--dataset-id", "tk_v1_validation"),
-        ("run", "--system", "one_v1", "--dataset", "tk_v1_validation"),
-        ("goal-create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("dataset", "split", "--dataset-id", "tk_v1", "--test", "0.4", "--seed", "3"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1_validation"),
+        ("run", "create", "--system", "one_v1", "--dataset", "tk_v1_validation"),
+        ("goal", "create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
          "--set", "datasets.0.role=pilot", "--set", "datasets.1.dataset_id=tk_v1_validation", "--set", "datasets.1.role=validation"),
-        ("round-open", "--goal", "tickets_summary", "--dataset", "tk_v1_validation", "--hypothesis",
+        ("round", "open", "--goal", "tickets_summary", "--dataset", "tk_v1_validation", "--hypothesis",
          "Does one sentence hold up on the validation side?", "--keep", "one_v1"),
-        ("round-close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "one sentence is enough for now",
+        ("round", "close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "one sentence is enough for now",
          "--by", "person:tester"),
-        ("catalog",),
+        ("catalog", "build",),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     check(
@@ -166,7 +166,7 @@ try:
 
             # 2. Close the round: the confirm dismissed says so on the page; nothing else changes
             r = evh(
-                "round-open", "--goal", "tickets_summary", "--dataset", "tk_v1_validation", "--from", "r1",
+                "round", "open", "--goal", "tickets_summary", "--dataset", "tk_v1_validation", "--from", "r1",
                 "--hypothesis", "Does a second sentence help?", "--keep", "one_v1",
             )  # fmt: skip
             check("the second round is open", r.returncode == 0, (r.stdout + r.stderr)[-300:])

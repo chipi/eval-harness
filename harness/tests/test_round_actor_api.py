@@ -5,7 +5,7 @@
 
 The rule (RFC-026 "Who acted", RFC-027): the actor of a job is the job's `by`, and nothing of the server's environment
 reaches it (`jobs_supervisor.py`); a record a job writes names it, `from: api`. The Workbench sends the name typed in
-its name field as `by: person:NAME`. In a throwaway tutorial project ($0, offline) behind a `evh catalog-serve` started
+its name field as `by: person:NAME`. In a throwaway tutorial project ($0, offline) behind a `evh catalog serve` started
 with EVH_ACTOR=person:server-user and EVH_FOR=person:server-boss, the same three POSTs the Workbench makes (open a round,
 retire an arm, close it with the run promoted) are made with a typed name that has a space and an accent, and the
 round's record, the retirement and the closure each name that person and no one of the server's.
@@ -51,7 +51,7 @@ def serve():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=SERVER_ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -108,13 +108,14 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(KIT / "gold"),
             "--dataset-id",
@@ -126,7 +127,7 @@ try:
         )
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     for arm in ("lead1", "lead2"):
@@ -135,8 +136,12 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = r if r.returncode else evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
-    r = r if r.returncode else evh("catalog")
+        r = (
+            r
+            if r.returncode
+            else evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        )
+    r = r if r.returncode else evh("catalog", "build")
     check("setup: the tutorial dataset, gold, two arms run", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     lead2 = sorted(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_lead2_v1_"))[-1]
     PORT, TOKEN = serve()

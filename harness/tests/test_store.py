@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A project's data in files or in one database (RFC-025): `_store`, `evh data-migrate`, never both.
+"""A project's data in files or in one database (RFC-025): `_store`, `evh data move`, never both.
 
     python tests/test_store.py
 
@@ -414,7 +414,7 @@ try:
     old_ns = 1_600_000_000 * 10**9
     os.utime(data / "datasets" / "ds.json", ns=(old_ns, old_ns))
 
-    r = evh("data-move", "--to", "sqlite", store="files")
+    r = evh("data", "move", "--to", "sqlite", store="files")
     check(
         "--to sqlite while the store is files is refused, nothing moved",
         r.returncode != 0 and "ERROR (not-allowed)" in r.stderr and disk_files() == sorted(before),
@@ -422,7 +422,7 @@ try:
     )
     (data / "scorers").mkdir()
     (data / "scorers" / "mine.py").write_text("x = 1\n", encoding="utf-8")
-    r = evh("data-move", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     check(
         "--to sqlite refuses while data/ holds Python, naming it",
         r.returncode != 0
@@ -431,7 +431,7 @@ try:
         r.stderr[-300:],
     )
     shutil.rmtree(data / "scorers")
-    r = evh("data-move", "--to", "sqlite", "--dry-run", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", "--dry-run", store="sqlite")
     check(
         "--to sqlite --dry-run counts and moves nothing",
         r.returncode == 0 and "would move" in r.stdout and disk_files() == sorted(before),
@@ -443,7 +443,7 @@ try:
         "V23: files under data/ while the store is sqlite are named", problems and "--to sqlite" in out, out
     )
 
-    r = evh("data-move", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     check(
         "--to sqlite: nothing under data/ on disk but the database; every file, output and row read back the same, a file's time kept",
@@ -467,7 +467,7 @@ try:
     # Moving back unlinks the database: refused while another process has it open (a running catalog-serve kept
     # writing to the unlinked file, architecture review 2026-11-06). This process is that other process here.
     _store.connect()
-    held = evh("data-move", "--to", "files", store="files")
+    held = evh("data", "move", "--to", "files", store="files")
     check(
         "--to files refused while another process has the database open, nothing moved",
         held.returncode == 1
@@ -478,7 +478,7 @@ try:
         (held.stderr[-300:], disk_files()[:5]),
     )
     _store.close()
-    r = evh("data-move", "--to", "files", store="files")
+    r = evh("data", "move", "--to", "files", store="files")
     use("files")
     after = {f: (data / f).read_bytes() for f in disk_files()}
     check(
@@ -498,7 +498,7 @@ try:
         _store.write_bytes(rec, rec.read_bytes())
         rec.unlink()
     _store.close()
-    r = evh("data-move", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     check(
         "--to sqlite resumed after a crash: the run's outputs and rows go to their tables, not the files",
@@ -511,7 +511,7 @@ try:
         ((r.stdout + r.stderr)[-300:], _outputs.outputs(run)),
     )
     _store.close()  # this process read the database just now: moving back is refused while it has it open
-    r = evh("data-move", "--to", "files", store="files")
+    r = evh("data", "move", "--to", "files", store="files")
     use("files")
     check(
         "--to files after the resumed migration: every file byte-identical again",
@@ -527,7 +527,7 @@ try:
     (elsewhere / "big.txt").write_text("a corpus\n", encoding="utf-8")
     (data / "sources").mkdir(exist_ok=True)
     (data / "sources" / "big").symlink_to(elsewhere, target_is_directory=True)
-    r = evh("data-move", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     linked = data / "sources" / "big"
     check(
@@ -548,7 +548,7 @@ try:
     (old / "outputs").mkdir(parents=True)
     (old / "run.json").write_text("{}", encoding="utf-8")
     (old / "outputs" / "i1.txt").write_text("x", encoding="utf-8")
-    r = evh("data-move", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     check(
         "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate with 0.9.0 first)",
         r.returncode != 0
@@ -559,7 +559,7 @@ try:
     shutil.rmtree(old)
 
     # Two processes writing their own runs at once while a third reads one of them: every output committed.
-    r = evh("data-move", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     worker = proj / "worker.py"
     worker.write_text(

@@ -4,7 +4,7 @@
   EVAL_STORE=files python tests/test_deciding_metric.py        (and EVAL_STORE=sqlite)
 
 `_runs.deciding_metric`: the goal naming the dataset whose measure a run records, else the runs' primary metric, else a
-refusal that names the candidates. Before it, `evh leaderboard` read the goal's measure while `pair-test`, `family-test`
+refusal that names the candidates. Before it, `evh dataset leaderboard` read the goal's measure while `pair-test`, `family-test`
 and `rank-stability` refused ("no run records a primary metric") when the adapter set no PRIMARY_METRIC, and the sheet,
 the inspector and `period-compare` each chose their own way (the sheet: the first metric by name).
 
@@ -130,8 +130,8 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapters").mkdir()
     (proj / "adapters" / "headline.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "headlines_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "headlines_v1")
+    r = evh("dataset", "create", "--dataset-id", "headlines_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "headlines_v1")
     _runstore.write_text(
         proj,
         "goals/headline_short.yaml",
@@ -149,6 +149,7 @@ try:
             if r.returncode
             else evh(
                 "run",
+                "create",
                 "--system",
                 f"{name}_v1",
                 "--dataset",
@@ -166,13 +167,13 @@ try:
     )
 
     read: dict = {}
-    lb = evh("leaderboard", "headlines_v1")
+    lb = evh("dataset", "leaderboard", "headlines_v1")
     read["leaderboard"] = metric_in(lb.stdout)
-    pt = evh("stats-pair", "headlines_v1", "--a", "h6_v1", "--b", "h12_v1")
+    pt = evh("stats", "pair", "headlines_v1", "--a", "h6_v1", "--b", "h12_v1")
     read["stats-pair"] = metric_in(pt.stdout) if pt.returncode == 0 else pt.stderr[-200:]
-    ft = evh("stats-family", "headlines_v1", "--a", "h6_v1", "--against", "h9_v1,h12_v1")
+    ft = evh("stats", "family", "headlines_v1", "--a", "h6_v1", "--against", "h9_v1,h12_v1")
     read["stats-family"] = metric_in(ft.stdout + ft.stderr) if ft.returncode == 0 else ft.stderr[-200:]
-    rs = evh("rank-stability", "headlines_v1", "--draws", "20")
+    rs = evh("stats", "rank-stability", "headlines_v1", "--draws", "20")
     # Six items are too few for it to rank (it says so and stops): what matters here is that it got past choosing a metric.
     text = rs.stdout + rs.stderr
     read["rank-stability"] = (
@@ -182,10 +183,10 @@ try:
         if "too few for two disjoint halves" in text
         else text[-200:]
     )
-    gl = result(evh("goal-leaderboard", "headline_short", "--json"))
+    gl = result(evh("goal", "leaderboard", "headline_short", "--json"))
     read["goal-leaderboard"] = gl.get("measure")
-    read["inspector"] = result(evh("comparison-show", "--runs", "h6_v1,h12_v1", "--json")).get("metric")
-    sh = result(evh("sheet-show", "headlines_v1", "--runs", "h6_v1,h12_v1", "--json"))
+    read["inspector"] = result(evh("comparison", "show", "--runs", "h6_v1,h12_v1", "--json")).get("metric")
+    sh = result(evh("sheet", "show", "headlines_v1", "--runs", "h6_v1,h12_v1", "--json"))
     read["sheet"] = metric_in(" ".join(ln for b in sh.get("blocks", []) for ln in b.get("lines", [])))
     check(
         "every reader that picks a metric reads words_out: leaderboard, pair-test, family-test, rank-stability, "
@@ -193,7 +194,7 @@ try:
         set(read.values()) == {"words_out"},
         read,
     )
-    rc = result(evh("run-compare", "--baseline", "h6", "--candidate", "h12", "--json"))
+    rc = result(evh("run", "compare", "--baseline", "h6", "--candidate", "h12", "--json"))
     rows = {
         x["metric"]: x["verdict"] for b in rc.get("blocks", []) for x in b.get("rows", []) if "verdict" in x
     }

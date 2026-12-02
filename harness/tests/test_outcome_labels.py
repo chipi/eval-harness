@@ -59,7 +59,7 @@ def said(r):
 def capture(name, rows):
     (proj / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     query = json.dumps({"path": f"{name}.jsonl"})
-    return evh("capture", "--importer", "jsonl", "--query", query, "--capture", name)
+    return evh("capture", "create", "--importer", "jsonl", "--query", query, "--capture", name)
 
 
 def labels_doc(name):
@@ -84,8 +84,8 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     items = sorted(p.stem for p in (proj / "tutorial" / "tickets").glob("*.txt"))
     t = {0: NOW - 30 * DAY, 1: NOW - 3 * DAY, 2: NOW - 30 * DAY, 3: NOW - 30 * DAY, 4: NOW - 30 * DAY}
     acts = {0: "file", 1: "dismiss", 2: "dismiss", 3: "dismiss", 4: "dismiss"}
@@ -123,21 +123,22 @@ try:
         "- {when: {iss.count: 0}, min_age_days: 14, label: dismiss}\n",
         encoding="utf-8",
     )
-    r = evh("label-coverage", *COVER, "--capture", "dec", *join("iss"), "--json")
+    r = evh("label", "coverage", *COVER, "--capture", "dec", *join("iss"), "--json")
     check(
         "label-coverage-show --outcomes: joined by key, window and identity; gone and not mature counted apart",
         values(r).get("counts")
         == {"labelled": 3, "skipped": 0, "not_mature": 1, "unmatched": 0, "no_record": 1, "gone": 1},
         said(r)[-600:],
     )
-    r = evh("label-from-capture", *BASE, "--capture", "dec", "--set", "s1", *join("iss"))
+    r = evh("label", "from-capture", *BASE, "--capture", "dec", "--set", "s1", *join("iss"))
     check(
         "label-from-capture: a rule with under: action needs --action-field",
         r.returncode != 0 and "--action-field" in said(r) and "Traceback" not in said(r),
         said(r)[-300:],
     )
     r = evh(
-        "label-from-capture",
+        "label",
+        "from-capture",
         *BASE,
         "--capture",
         "dec",
@@ -179,7 +180,7 @@ try:
         encoding="utf-8",
     )
     two = [*join("iss"), "--outcomes", "gtrec", "--outcomes-as", "gt", "--join", "fp=fp"]
-    r = evh("label-from-capture", "--dataset-id", "tickets_v1", "--map", "rules2.yaml", "--capture", "dec",
+    r = evh("label", "from-capture", "--dataset-id", "tickets_v1", "--map", "rules2.yaml", "--capture", "dec",
             "--set", "s_two", *two)  # fmt: skip
     two_doc = labels_doc("s_two") if r.returncode == 0 else {}
     two_labels = {
@@ -194,7 +195,7 @@ try:
         and [o.get("within") for o in two_doc["source"]["outcomes"]] == ["-1m,+15m", None],
         said(r)[-400:] + json.dumps(two_labels),
     )
-    r = evh("label-coverage", *COVER, "--capture", "dec", "--outcomes-as", "iss", "--join", "fp=fp",
+    r = evh("label", "coverage", *COVER, "--capture", "dec", "--outcomes-as", "iss", "--join", "fp=fp",
             "--within=-1m,+15m", "--identity", "first_seen=first_seen", "--outcomes", "iss", "--json")  # fmt: skip
     check(
         "one --outcomes: its options are its own wherever they stand (the MCP server writes them in name order)",
@@ -202,7 +203,7 @@ try:
         == {"labelled": 3, "skipped": 0, "not_mature": 1, "unmatched": 0, "no_record": 1, "gone": 1},
         said(r)[-400:],
     )
-    r = evh("label-coverage", *COVER, "--capture", "dec", "--outcomes", "iss", "--join", "fp=fp",
+    r = evh("label", "coverage", *COVER, "--capture", "dec", "--outcomes", "iss", "--join", "fp=fp",
             "--outcomes", "gtrec", "--join", "fp=fp", "--outcomes-as", "iss")  # fmt: skip
     check(
         "two --outcomes read under one name are refused, naming it",
@@ -210,7 +211,8 @@ try:
         said(r)[-300:],
     )
     r = evh(
-        "label-mutants",
+        "label",
+        "mutants",
         "tickets_v1",
         "--map",
         "rules2.yaml",
@@ -233,7 +235,7 @@ try:
     # A later read: item 1 has matured (no issue for 14 days), item 2 recurred inside the window.
     capture("dec2", [decision(i, NOW - 20 * DAY if i == 1 else None) for i in range(5)])
     capture("iss2", [*issues, issue("is2b", 2, 3 * MIN, closed=NOW - DAY)])
-    r = evh("label-coverage", *COVER, "--capture", "dec2", *join("iss2"), "--from-set", "s1", "--json")
+    r = evh("label", "coverage", *COVER, "--capture", "dec2", *join("iss2"), "--from-set", "s1", "--json")
     rel = values(r).get("relabel") or {}
     check(
         "label-coverage-show --from-set: what a relabel would add and change today",
@@ -241,7 +243,7 @@ try:
         said(r)[-500:],
     )
     r = evh(
-        "label-from-capture", *BASE, "--capture", "dec2", "--set", "s2", *join("iss2"),
+        "label", "from-capture", *BASE, "--capture", "dec2", "--set", "s2", *join("iss2"),
         "--action-field", "action", "--from-set", "s1",
     )  # fmt: skip
     doc2 = labels_doc("s2") if r.returncode == 0 else {}
@@ -257,7 +259,8 @@ try:
     )
     capture("iss3", [issue("is0", 0, 5 * MIN, reason="not_planned"), *issues[1:]])
     again = (
-        "label-from-capture",
+        "label",
+        "from-capture",
         *BASE,
         "--capture",
         "dec",
@@ -283,7 +286,8 @@ try:
     # X3: a capture holding the very objects the items name (GlitchTip's issues): a fingerprint none carries is gone.
     capture("gt", [{"id": f"g{i}", "created_at": iso(t[i]), "fp": f"fp{i}", "body": "x"} for i in (0, 1, 2)])
     r = evh(
-        "label-coverage",
+        "label",
+        "coverage",
         *COVER,
         "--capture",
         "dec",
@@ -312,7 +316,8 @@ try:
     }
     capture("decall", [*decisions, later])
     r = evh(
-        "arm-from-capture",
+        "arm",
+        "from-capture",
         "--dataset-id",
         "tickets_v1",
         "--capture",
@@ -327,13 +332,13 @@ try:
         "systems/echo_v1.yaml",
         "system_id: echo_v1\nparams:\n  provider: echo\n",
     )
-    r2 = evh("run", "--system", "echo_v1", "--dataset", "tickets_v1")
+    r2 = evh("run", "create", "--system", "echo_v1", "--dataset", "tickets_v1")
     check(
         "setup: production's arm and an echo variant",
         r.returncode == r2.returncode == 0,
         said(r)[-300:] + said(r2)[-300:],
     )
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--labels", "s1")
+    r = evh("run", "rescore", "--dataset-id", "tickets_v1", "--labels", "s1")
     check(
         "rescore against the set: the variant is not scored on the action-bound item, and says so; production is",
         r.returncode == 0
@@ -346,7 +351,7 @@ try:
         "systems/echo_l_v1.yaml",
         "system_id: echo_l_v1\nparams:\n  provider: echo\n",
     )
-    r = evh("run", "--system", "echo_l_v1", "--dataset", "tickets_v1", "--labels", "s1")
+    r = evh("run", "create", "--system", "echo_l_v1", "--dataset", "tickets_v1", "--labels", "s1")
     check(
         "run --labels: a variant run says the item it is not scored on, and records it",
         r.returncode == 0 and "1 item(s) not scorable under this variant" in said(r),
@@ -360,7 +365,7 @@ try:
         "    return [('the close reason read from the wrong field', out)]\n",
         encoding="utf-8",
     )
-    r = evh("label-mutants", "tickets_v1", "--capture", "dec", "--map", "rules.yaml", *join("iss"),
+    r = evh("label", "mutants", "tickets_v1", "--capture", "dec", "--map", "rules.yaml", *join("iss"),
             "--mutants", "mut.py", "--json")  # fmt: skip
     try:
         mv = json.loads(r.stdout)["result"]["values"]
@@ -385,14 +390,14 @@ try:
         "def join_mutants(join):\n    return [('the item side keyed on the wrong field', {**join, 'item_field': 'ticket'})]\n",
         encoding="utf-8",
     )
-    r = evh("label-mutants", "tickets_v1", "--capture", "dec", "--map", "rules.yaml", *join("iss"),
+    r = evh("label", "mutants", "tickets_v1", "--capture", "dec", "--map", "rules.yaml", *join("iss"),
             "--mutants", "mut_bad.py")  # fmt: skip
     check(
         "label-mutants: a project join mutant with a key the harness does not read is refused, the key named",
         r.returncode not in (0, 6) and "item_field" in said(r) and "SURVIVED" not in said(r),
         said(r)[-500:],
     )
-    r = evh("validate")
+    r = evh("check")
     check("validate passes with the new label fields", r.returncode == 0, r.stdout[-600:])
 finally:
     shutil.rmtree(proj, ignore_errors=True)

@@ -14,7 +14,7 @@ The Workbench is a web UI for the harness, in the order a person works: set a go
 
 ## Implementation
 
-The live Workbench is `harness/workbench/index.html` (the shell), `workbench.js` (the routes, the help panel, the Words screen, the unsent-changes guard), `live.js` (every screen, read and written through the project's API under `/api/v1`), `help.js` (the help texts and the glossary) and `workbench.css`. `evh catalog-serve` serves it under `/workbench/` and prints the link that signs a browser in.
+The live Workbench is `harness/workbench/index.html` (the shell), `workbench.js` (the routes, the help panel, the Words screen, the unsent-changes guard), `live.js` (every screen, read and written through the project's API under `/api/v1`), `help.js` (the help texts and the glossary) and `workbench.css`. `evh catalog serve` serves it under `/workbench/` and prints the link that signs a browser in.
 
 `harness/workbench/mockup/` is a frozen design reference: `mockup.html` with `mock.js`, `workflows.js` and `round5.js`, and the scripts that make their data (`mock_data.py`, `read_sources.py`, `round5_inputs.py`). It loads none of `live.js`, saves nothing, and is not part of the package. It shows the walk-through of one goal with this repository's data, every screen read from it, and `round5.js` adds the screens for the held-out test, a study, labels from what happened later, replaying the code that ran, and jobs. The mockup's rail is drawn from its own browser state; the live Workbench draws its rail from the project's API (see The shell).
 
@@ -65,7 +65,7 @@ The live Workbench is `harness/workbench/index.html` (the shell), `workbench.js`
     **Studies**; the screen the person is on is marked.
   - At 900 px and narrower (checked at 390 px) the rail folds to one line, "Step N of 5 · Name ▾" (the day-to-day screen's name
     on a day-to-day screen), and the reasons are in the opened list.
-- Opened without the server's link, the page says how to open it (`evh catalog-serve` prints the link); with a server that
+- Opened without the server's link, the page says how to open it (`evh catalog serve` prints the link); with a server that
   has restarted, it says to open the new link.
 
 ## 0 An empty project: one way in
@@ -109,7 +109,7 @@ The live Workbench is `harness/workbench/index.html` (the shell), `workbench.js`
 - The id is made from the title, changeable before saving, fixed once the goal exists.
 - The measure is a text box offering the metrics the project's scorers produce (`GET /metrics`); a new one can be typed, and
   picking one with a known direction sets the direction.
-- Saving is `goal-new` (an edit, checked against the goal's schema and links), sent with `datasets: []`: a goal has
+- Saving is `goal-create` (an edit, checked against the goal's schema and links), sent with `datasets: []`: a goal has
   no dataset until step 2 adds one (`goal-set`). Its problems are shown on their fields. Editing an existing goal
   (**Edit the goal**) is the same form with "Save the goal", sending only what changed.
 - The form is a unit of unsent changes ("For every live screen").
@@ -136,7 +136,7 @@ After saving, the goal's page is the hub of the journey: where it stands, and th
 
 - The next-step box and the table come from `goal-status`. With no round open, once the datasets are ready (a goal with a round is past fetching, a reference and a first run), the next step says where the goal stands, then the step: "baseline <system> (v1, since r2); to test a change, open a round with a question" ("since rN" only when a closed round's conclusion promoted that baseline), or "no baseline promoted yet; ...". A dataset reads "made, fetched", "made, not fetched" or
   "not made", and "does not decide" beside a role it does not decide on. Running jobs and rounds show only when there are some.
-- Where the goal has rounds the screen draws its progression, `evh chart progression --goal <id>` (RFC-042 C: the rounds in order, each arm with its interval, the round's baseline, the marks `round-evidence` gives, a panel for each guard), in place of the trend, its numbers folded under it. Otherwise the trend chart is `evh chart trend --goal <id>`, its numbers folded under it; it is left out until there is something to draw. With fewer than two points it is one line ("One point so far: <line> (v<n>), <measure> <value>. A trend needs two."). The goal screen shows its commands (`goal-status` and `chart trend`, or `chart progression` where the goal has rounds) in one folded block, once.
+- Where the goal has rounds the screen draws its progression, `evh view chart progression --goal <id>` (RFC-042 C: the rounds in order, each arm with its interval, the round's baseline, the marks `round-evidence` gives, a panel for each guard), in place of the trend, its numbers folded under it. Otherwise the trend chart is `evh view chart trend --goal <id>`, its numbers folded under it; it is left out until there is something to draw. With fewer than two points it is one line ("One point so far: <line> (v<n>), <measure> <value>. A trend needs two."). The goal screen shows its commands (`goal-status` and `chart trend`, or `chart progression` where the goal has rounds) in one folded block, once.
 
 ## 2 The dataset
 
@@ -180,11 +180,11 @@ After saving, the goal's page is the hub of the journey: where it stands, and th
   never typed from nothing, each kept or not.
 - The choices are unsent until **Make the dataset**, and kept across a reload in this browser ("For every live
   screen": unsent changes).
-- **Read it** is `source-preview` (`POST /source-previews`, a job: the source's description and its first rows with the
+- **Read it** is `dataset-preview` (`POST /source-previews`, a job: the source's description and its first rows with the
   start of each text and its answer; nothing written under `data/`).
 - The expected answer's column is the query's `"answer": COLUMN` (the Hugging Face, Croissant, Kaggle, OpenML and
   Zenodo sources read it): `dataset-create` writes the answers as a label set, `answers` by default, of source `dataset`.
-- **Make the dataset** writes the kept fields as a fieldset (`fieldset-new`, which other datasets may share), then
+- **Make the dataset** writes the kept fields as a fieldset (`fieldset-create`, which other datasets may share), then
   `dataset-create` as a job: it freezes the items and their hashes. Its role for the goal is a `goal-set` on the goal's
   `datasets`; the goal's page then lists it.
 
@@ -235,21 +235,21 @@ After saving, the goal's page is the hub of the journey: where it stands, and th
 - **An item that left something to open** (its adapter's `meta["artifact"]`, RFC-038: an agent's trial directory) shows it
   under its reply as a link to the directory the server serves read-only (`artifacts/` at the project root, with `nosniff`
   and `sandbox`); a path not served or not on this machine is said as text. The check is the only Workbench screen that shows
-  one item's output of a system; the command beneath is `evh arm-smoke`, which prints the same path
-  (`evh comparison-items --item` shows an item of a finished run the same way, and its `--json` carries `artifacts`).
+  one item's output of a system; the command beneath is `evh arm smoke`, which prints the same path
+  (`evh comparison items --item` shows an item of a finished run the same way, and its `--json` carries `artifacts`).
 - Models come from the project's records with their state (`GET /models`, ADR-0021): **vetted** (every deployment's
   onboarding passed and a system on it passed its smoke), **onboarded** (onboarding passed, no system smoked yet),
   **check** (a probe flagged something to read), **none** (never probed). Vetted is computed, never approved by hand. A model
   that is not there is brought in (W5); the screen offers only models that have somewhere to run, each with its rank on this goal. The systems listed are this goal's: one measured only for another goal (its arms' goal) is not listed, one never run is. Datasets follow the same rule on every screen that offers them: a goal's own, plus those no goal uses yet (a dataset made from another, a split side or a next version, is its parent's goal's).
 - What is compared is a **system**: a deployment, a prompt version and settings, with no dataset (RFC-032). Making one
-  here is `system-new`; a system placed in a round is an arm (step 5). One prompt and one set of settings for every
+  here is `system-create`; a system placed in a round is an arm (step 5). One prompt and one set of settings for every
   system, so a difference in the scores is the model's. The goal's prompt is one name, `<goal>/prompt`, kept as
-  versions (RFC-028): the text typed is recorded as a prompt version (`prompt-version`; the same text is the same version)
+  versions (RFC-028): the text typed is recorded as a prompt version (`prompt-create`; the same text is the same version)
   and the system points at it, so every run records the version it sent. Each system's version is shown and links to
   the Prompts screen.
 - **Clone it, change one thing** makes a new system from an existing one with one change (its prompt, temperature, most
   tokens or the model it sends), so its difference in the scores is that change's. A changed prompt is a new version
-  made from the source's. A clone is a new system; there is no clone operation (`system-show`, then `system-new`).
+  made from the source's. A clone is a new system; there is no clone operation (`system-show`, then `system-create`).
 - The three-item check (`arm-smoke`, a job under the cap given: a system on a dataset) shows each system's status, calls,
   what they cost, what all items would cost and the reply to each item, before anything is compared.
 - The new system's choices are unsent until it is made, kept across a reload ("For every live screen": unsent changes).
@@ -299,7 +299,7 @@ decision kept with its reason. This is where people spend most of their time (W1
 - **The tabs** are the goal's rounds (`#eval/<goal>/<round>`); the open round is selected, else the last. A closed round
   shows its conclusion; an open one the parts below.
 - **Evidence:** the gain-cost chart of the round (`GET /charts/gain-cost`, drawn by the server as the catalog and
-  `evh chart` draw it, its numbers folded under it), the leader, and a table of **arm**, **mean**, **Δ**, **raw p**,
+  `evh view chart` draw it, its numbers folded under it), the leader, and a table of **arm**, **mean**, **Δ**, **raw p**,
   **threshold** and **verdict**: each arm against the leader, Holm across them, the harness's own verdict words. The
   notes are `round-evidence`'s: the spend against the budget, and runs of an arm made after the round recorded its own,
   which the round does not read.
@@ -312,7 +312,7 @@ decision kept with its reason. This is where people spend most of their time (W1
 - **The baseline** on the round's dataset: its versions with the run, who promoted each and why, the current one marked;
   an earlier version has a reason box and **Roll back** (`baseline-rollback`, a new version with its own evidence).
 - **Run arms in it:** the systems that are not in the round and not yet measured on its dataset (a second measurement
-  of a measured system is refused by `evh run`), leaving out a system measured only for another goal (its arms' goal;
+  of a measured system is refused by `evh run create`), leaving out a system measured only for another goal (its arms' goal;
   a system never run is offered on every goal); ticked, with a cap, **See the cost first** is the dry run of the sweep
   (`POST /estimate`): it shows each arm's `ESTIMATE at most ~$…` line and the cap from the field (the one **Run them** sends; the dry
   run's own cap line is the estimate's, which runs with none) first, as a short summary in view without
@@ -334,9 +334,9 @@ decision kept with its reason. This is where people spend most of their time (W1
   round that has plain runs on the chosen dataset ticked (all ticked) and the hint "carried arms are not run again; on another dataset each is read through its
   runs there", what it may spend (USD) and who you are. The list follows the "On" dataset: an arm of the last round with no plain run on it is not
   offered, and the screen says "not offered: no run on <dataset>" beside its name, and where the last round ran it when that is another
-  dataset (a study runs on the validation side of its dataset, and a run is never carried to another dataset: `round-open --keep` refuses it). A round a study opened (`study:` on the round, RFC-029)
+  dataset (a study runs on the validation side of its dataset, and a run is never carried to another dataset: `evh round open --keep` refuses it). A round a study opened (`study:` on the round, RFC-029)
   says "opened by study <id>" on its tab.
-- The screen ends with the commands `evh round-list <goal>` and `evh round-evidence <goal> rN`, and a link to **A judge for this goal**.
+- The screen ends with the commands `evh round list <goal>` and `evh round evidence <goal> rN`, and a link to **A judge for this goal**.
 
   What each part calls (RFC-032):
 
@@ -344,7 +344,7 @@ decision kept with its reason. This is where people spend most of their time (W1
   | --- | --- | --- |
   | Open the round | `round-open` (`dataset`, `from`, `keep`, `hypothesis`, `budget_usd`) | the page says "question", the model stores `hypothesis` |
   | Carry an arm in later | `round-carry` | unchanged, not run again |
-  | Clone an arm | `system-show`, then `system-new` with the one change | in Choose the systems: a clone is a new system |
+  | Clone an arm | `system-show`, then `system-create` with the one change | in Choose the systems: a clone is a new system |
   | The estimate | `POST /estimate` with the `sweep` (its dry run) | the cap the person sets is the job's `max_cost_usd` |
   | Run | `sweep` (`systems`, `dataset`, `goal`, `round`), a job | one job for the round's arms |
   | Evidence | `round-evidence`; the charts from `GET /charts/<kind>` | each arm against the leader, Holm: the raw p and its threshold |
@@ -369,24 +369,24 @@ decision kept with its reason. This is where people spend most of their time (W1
 
 - Every goal with where it stands and its next step, and what is running across goals (PRD-017, requirement 1).
 - Live: `GET /goals`, then `GET /goals/{goal}/status` per goal, and `GET /jobs?state=queued,running,running
-  (unsupervised)` for "running now". The command shown is `evh goal-list`, `evh goal-status <goal>` and `evh jobs-status`.
+  (unsupervised)` for "running now". The command shown is `evh goal list`, `evh goal status <goal>` and `evh job list`.
 
 ### Jobs
 
 - Every step that runs is a job: its cost first, then progress and the log, then its result. A job keeps running when
-  the page closes; it can be stopped (`jobs-stop`), and a run resumed (`jobs-resume`) with what the stopped job left
-  of its cap; one that spent it all is not resumed. A job that spends carries its cap (`jobs-start --max-cost-usd`); one that
+  the page closes; it can be stopped (`job-stop`), and a run resumed (`job-resume`) with what the stopped job left
+  of its cap; one that spent it all is not resumed. A job that spends carries its cap (`evh job start --max-cost-usd`); one that
   waits for what another holds is "queued", naming it; one whose supervisor stopped is "running (unsupervised)" while
   its process lives, "lost" after (RFC-026). A job that ends with exit 6 (its checks ran and flagged something: `arm-smoke`,
-  `model-onboard`, `exposure-check`) is listed "checked, flagged", not "failed", here and in `evh jobs-status` / `jobs-logs --follow`; the
+  `model-onboard`, `heldout-check`) is listed "checked, flagged", not "failed", here and in `evh job list` / `evh job logs --follow`; the
   label is the job record's `state_label` (`_jobs.state_label`, one definition), the stored `state` stays `failed` (it is what
   `--state` filters on), and its exit code is on its page.
 - A job is an operation run detached (RFC-032): its record is `{id, operation, inputs, by, locks, env, run_id, state,
   progress, spent_usd, result}`. It holds no command line: the page builds the command it shows from the operation and
-  its inputs. Progress (`done` of `total`) is reported by `run`, `sweep`, `rescore` and `judge-score`; the others show
+  its inputs. Progress (`done` of `total`) is reported by `run`, `sweep`, `rescore` and `scorer-judge`; the others show
   their log. The page polls; there are no events.
-- Commands: `jobs-start`, `jobs-status` (the jobs, or one), `jobs-logs` (from a byte on, or followed until it ends),
-  `jobs-stop`, `jobs-resume`. A job's files (such as a label sheet) are read from `GET /api/v1/jobs/{id}/files/{name}`.
+- Commands: `job-start`, `job-list` (the jobs, or one), `job-logs` (from a byte on, or followed until it ends),
+  `job-stop`, `job-resume`. A job's files (such as a label sheet) are read from `GET /api/v1/jobs/{id}/files/{name}`.
 - **Jobs** lists every job a page at a time (**Newer**, **Older**), filtered by state (several at once), operation and goal,
   with the total found: **job**, **operation**, **state** (and what it waits for), **who**, **made**, **progress**,
   **spent**. A job's page shows its operation, state, who asked, when it was made and ended, progress, spent against its cap,
@@ -426,10 +426,10 @@ decision kept with its reason. This is where people spend most of their time (W1
   - a reload keeps the answers, in this browser only, and the screen says so;
   - on success the mark clears and the screen says what was written; on a refusal the mark stays and nothing is written.
 - **No artifact links here.** The sheet hides the arms, and an arm's artifact (RFC-038: a trial's directory) names it; a finished
-  run's item with its artifact link is read in the inspector and with `evh comparison-items --item`, and a system's check on three
+  run's item with its artifact link is read in the inspector and with `evh comparison items --item`, and a system's check on three
   items (step 4) shows it too.
 - The failure modes are a named list (`failure-modes-list`, `failure-modes-show`), so tags are counted; a new list is made on the screen
-  (`failure-modes-new`).
+  (`failure-modes-create`).
 - **Labelling the items** (the expected answer) is the labelling screen (`#label/<dataset>`, "Label the items"): choose the
   items (not labelled yet, or all), **Make the sheet** (`label-sheet`, a job), then a row per item with its text, a proposal,
   a box for its answer (offering the allowed answers when the sheet names them) and a note; a label set's name and who you are;
@@ -458,9 +458,9 @@ decision kept with its reason. This is where people spend most of their time (W1
 
 - Each part is one small form with its command: a capture (`capture`, with an importer and its query) and a dataset made from it
   (`dataset-from-capture`, then `dataset-materialize`); production's recorded decisions as an arm, scored like any (`arm-from-capture`,
-  no call); the rows where that arm's decision is not a label set's (`sheet-show --wrong-against`), checked and picked with a reason
+  no call); the rows where that arm's decision is not a label set's (`evh sheet show --wrong-against`), checked and picked with a reason
   (`pick`); the next version made from the picks (`dataset-extend`); labels from what happened afterwards, rules tried in order, the first
-  that matches deciding (`label-from-capture`, with its coverage from `label-coverage-show`); a code record's periods and
+  that matches deciding (`label-from-capture`, with its coverage from `label-coverage`); a code record's periods and
   faithfulness (`periods`, `faithfulness-show`), and a replay's plan first, then the replay as a job (`faithfulness`).
 - The datasets and systems its selects offer are this goal's own, plus those no goal uses yet (the systems screens' rule, step 4): a capture's dataset not yet added to a goal is offered, another goal's is not.
 - The rows checked and their reason are unsent until **Pick them** ("For every live screen": unsent changes).
@@ -473,10 +473,10 @@ decision kept with its reason. This is where people spend most of their time (W1
  The ids runs record [ … ]   Its weights ( ) open ( ) proprietary   Licence [ … ]   Who you are [ … ]   [ Make it ]
 ```
 
-- **Models** lists every model with its kind, weights, deployments and state, and **Bring in a model**. What it is is `model-new`
+- **Models** lists every model with its kind, weights, deployments and state, and **Bring in a model**. What it is is `model-create`
   (weights, licence, the ids runs record); the model's page then shows its kind, weights, licence, aliases and settings and, per
   deployment, where it runs, its backend and tag, whether it passed onboarding, its flags, its arm smokes and what it accepts. **Add a
-  deployment** is `deployment-new` (its id, where, its tag and address).
+  deployment** is `deployment-create` (its id, where, its tag and address).
 - **Onboard** is `model-onboard`, a job with a cap (**Run the probes**): the probes run and their findings are kept as the
   deployment's dated checks (stored in the deployment's history), shown, never typed (answers, thinks before answering, with the chosen
   settings, speed, the same answer twice, valid JSON). A model of ours costs nothing; a hosted one is charged for each probe call.
@@ -488,7 +488,7 @@ decision kept with its reason. This is where people spend most of their time (W1
 
 - `#prompts` lists every prompt with its versions and runs; a prompt's page (`#prompts/<name>`) has `1 Its versions` (each with who made
   it, what it was made from, its note, its text and the runs that sent it, with their scores), `2 What changed between two` (a diff of
-  two versions, `prompt-diff`), `3 A new version` (made from the latest, its note required: `prompt-version`) and `4 Write one out`
+  two versions, `prompt-diff`), `3 A new version` (made from the latest, its note required: `prompt-create`) and `4 Write one out`
   (a version as a file to commit: `prompt-export`).
 - A system points at a version; a study's trials make new ones.
 
@@ -507,45 +507,45 @@ decision kept with its reason. This is where people spend most of their time (W1
   the label set beside their rank on a reference chosen to compare with, each side's ordering test, an arm that wrote the reference marked.
 - Promoting is `reference-promote` with who and why, then `rescore` with `reference_id` (a table of its own beside the one scored
   against the old reference): the arms are re-scored against it from stored outputs, no calls.
-- A scoring change is `score-preview` (a job writing nothing): each arm now and after, how far it moved, the leader, the recommendation
+- A scoring change is `goal-score-preview` (a job writing nothing): each arm now and after, how far it moved, the leader, the recommendation
   and the contenders now and after; applied to a round by `rescore` with the goal, the round and why.
 
 ### W7 A judge
 
 - `#judge/<goal>`, "A judge for this goal": `a Its judge scorers` (`scorer-list`: each with its judges, families, whether validated and the
-  judged scores it made; a form to make one with systems as its judges, `scorer-new`), `b How it judges` (`scorer-show`: its prompt file,
+  judged scores it made; a form to make one with systems as its judges, `scorer-create`), `b How it judges` (`scorer-show`: its prompt file,
   guards and cap, its judges; changed while it has judged nothing, `scorer-set`, only what changed sent, else a new version started from it,
-  `scorer-new` with `supersedes`), `c Does it agree with people?` (its validation as stored, with the reasons it is not validated, the runs of its judges on rated datasets
+  `scorer-create` with `supersedes`), `c Does it agree with people?` (its validation as stored, with the reasons it is not validated, the runs of its judges on rated datasets
   with, for each, the dimensions of the scorer its ratings did not carry ("fluency: not validated on zhang2023_cnndm_v1") and
-  the people's checks of its judges; and the form that makes them, below), `d Score the arms with it` (the cost first, a dry run, `POST /estimate` on `judge-score`; then the judging
-  as a job under a cap, an unvalidated judge only when asked and labelled so; what it judged), `e What it said, and why` (`judge-verdicts`,
-  the lowest scores first, a page at a time) and `f What it cost` (`cost-report`, a job).
+  the people's checks of its judges; and the form that makes them, below), `d Score the arms with it` (the cost first, a dry run, `POST /estimate` on `scorer-judge`; then the judging
+  as a job under a cap, an unvalidated judge only when asked and labelled so; what it judged), `e What it said, and why` (`scorer-verdicts`,
+  the lowest scores first, a page at a time) and `f What it cost` (`run-cost`, a job).
 - Its judges are two families at least, from onboarded models, so one vendor's taste does not decide. The prompt is a file the scorer names
   (`prompt.file`), typed as its path, relative to `data/scorers`: its validation was measured on those bytes.
-- Part c validates the judges (`judge-validate`, RFC-038): a rated dataset to choose (those of the project whose items are `{source,
+- Part c validates the judges (`scorer-validate`, RFC-038): a rated dataset to choose (those of the project whose items are `{source,
   outputs}` and whose reference is the people's ratings over the scorer's dimensions, the scorer-show's `rated_datasets`; none: a line says what
   a rated dataset is), a floor (a random one, or the run of the best free scorer) and a cap; "The cost first" is a dry run (`POST /estimate`
-  on `judge-validate`: the calls, the tokens, the estimate, the cap, nothing written), "Validate it" a job under the cap that runs each judge and
+  on `scorer-validate`: the calls, the tokens, the estimate, the cap, nothing written), "Validate it" a job under the cap that runs each judge and
   the floor as ordinary runs and shows what the command prints: per judge its metric, the floor, the run and the block these runs make.
   "Write it into the scorer" (`--fill`, who and why, the why recorded in the block) is offered only while the scorer has judged nothing, and
-  then prints what the gate answers; once it has judged, "make a new version with it" starts a new version from it (`scorer-new` with
+  then prints what the gate answers; once it has judged, "make a new version with it" starts a new version from it (`scorer-create` with
   `supersedes`) as part b does. A fake judge's runs are allowed ($0, a test of the plumbing) and its write is refused. The screen prints the
-  commands (`judge-validate --dry-run`, `judge-validate`, `judge-validate --fill`); the repository's `tools/validate_judge_*.py` are not
+  commands (`evh scorer validate --dry-run`, `scorer-validate`, `evh scorer validate --fill`); the repository's `tools/validate_judge_*.py` are not
   installed and are not named on the screen.
-- The judging job speaks as `judge-score` does: a grade scorer whose prompt does not name every dimension of its task is refused before any
+- The judging job speaks as `scorer-judge` does: a grade scorer whose prompt does not name every dimension of its task is refused before any
   call, naming the dimensions it leaves out; a reply that is JSON of the wrong shape is reported as unparsed with the keys it had and the
   dimensions the prompt must ask for; and a note appears when a judge's bill differs from what its declared prices give for the same tokens by
   more than 1.2 times either way ("NOTE: judge J was billed $X, N.NNx what its declared prices give"), since the dry run estimates at the declared prices.
 
 ### W8 Settings
 
-- Rare, so terse: six rows, each one form with the command that does the same: where the project keeps its data (`data-migrate`, a job;
+- Rare, so terse: six rows, each one form with the command that does the same: where the project keeps its data (`data-move`, a job;
   the server answers 503 with Retry-After while it moves, and the page waits it out; "Move it" is offered only once the dry run counted
   something to move, and moving to the other store needs `store: <other>` set in `config.yaml` first), bringing the data to this release's formats
-  (`migrate`), checking the project (`validate`, a read, shown as "checking…", its failures listed as `evh validate` prints them), the
-  two policies under `data/` (`validate.json`, `goals/policy.yaml`: `data-show`, `data-put`; a file that did not exist when read is saved with `new: true`, so one made elsewhere since is not overwritten), budgets (set when a round opens) and
+  (`migrate`), checking the project (`validate`, a read, shown as "checking…", its failures listed as `evh check` prints them), the
+  two policies under `data/` (`validate.json`, `goals/policy.yaml`: `data-show`, `data-set`; a file that did not exist when read is saved with `new: true`, so one made elsewhere since is not overwritten), budgets (set when a round opens) and
   publishing a dataset (`dataset-publish`, a job). The screen's detail is [UXS-004](UXS-004-data-page.md#the-settings-screen).
-- `config.yaml` (the exposure check's repos, for one) is not edited here: `data-put` writes only under `data/`.
+- `config.yaml` (the exposure check's repos, for one) is not edited here: `data-set` writes only under `data/`.
 - A project whose data the release does not read (another format, a store just switched) opens live, and the settings are where it is put right.
 
 ### The held-out test
@@ -563,20 +563,20 @@ decision kept with its reason. This is where people spend most of their time (W1
 ```
 
 - The candidate's select and the split's dataset offer this goal's own systems and datasets, plus those no goal uses yet (step 4's rule).
-- A goal's day-to-day screen (RFC-029, RFC-031): a test set is a goal dataset with `role: test` or a sealed side of a split, as `evh looks` and the
+- A goal's day-to-day screen (RFC-029, RFC-031): a test set is a goal dataset with `role: test` or a sealed side of a split, as `evh heldout looks` and the
   studies read it, and both are listed, each with its seal state: for a sealed side the seal and what its counts may show; for one that is
   not sealed "not sealed: role test" (it has no exposure register, which only a sealed side has: the screen does not ask for one), its looks so far and the next one's level, and **Seal it** (the split again by its recorded rule, the same
   items, with `--seal`, its command printed; a side no split made has no rule to seal by, and says so); who has read it (each read by whom and
   what, a read recorded by hand with who read it, and the leak check's finds, which can be recorded as reads); counts per day by the fields fixed
-  at the seal, for safety only, never to judge an effect, with a field allowed by a decision with a reason (`dataset-seal-counts`); opening it for one
-  candidate (`dataset-unseal`: its hypothesis committed first, one look, each later look tested at a stricter level); both arms run on it; and
-  the confirmation, the read items left out and the full number beside it, marked; until both arms have runs on the side it says which has none and asks for no paired test (`pair-test` refuses "only 0 shared items").
+  at the seal, for safety only, never to judge an effect, with a field allowed by a decision with a reason (`heldout-allow-counts`); opening it for one
+  candidate (`heldout-unseal`: its hypothesis committed first, one look, each later look tested at a stricter level); both arms run on it; and
+  the confirmation, the read items left out and the full number beside it, marked; until both arms have runs on the side it says which has none and asks for no paired test (`stats-pair` refuses "only 0 shared items").
 - **Hold some items out** (**Hold another dataset out** once one is) is a form on the same screen: a dataset, by time (the time field and a boundary) or by hash (the test share),
   and the fields its counts may show, with a box, ticked, to seal the test side. A split makes `<id>_validation` and `<id>_test`, and both sides join the goal
   (validation to tune on, test to decide on). Each side
   gets the parent's references, promoted from the same label sets at the same tiers; a parent with references is split only by someone named (the
   split form's "Who you are": a promotion records who made it, and the split is refused before anything is written otherwise).
-- Commands: `exposure`, `exposure-add`, `exposure-check`, `sealed-counts`, `dataset-seal-counts`, `dataset-unseal`, `looks`, `pair-test`, `dataset-split`.
+- Commands: `exposure`, `heldout-add`, `heldout-check`, `heldout-counts`, `heldout-allow-counts`, `heldout-unseal`, `looks`, `stats-pair`, `dataset-split`.
 
 ### A study
 
@@ -596,7 +596,7 @@ owner, 2026-11-23). The same screens, read-only; the server refuses every write,
 
 ```text
  evh workbench                    Home   Models   Prompts   Words   Catalog ↗   [x] hints   ◐
- This is a read-only view of a published project. To run your own: pip install ..., evh init, evh catalog-serve.
+ This is a read-only view of a published project. To run your own: pip install ..., evh init, evh catalog serve.
 ```
 
 - **A banner on every screen** says it is a read-only view, and how to run your own (a link to the Guide, where the
@@ -702,28 +702,28 @@ and `evh` give the same numbers.
 
 | Screen | Calls | What it does |
 | --- | --- | --- |
-| Home | `goal-list`, `goal-status` per goal, `jobs-status` | every goal with its next step; what is running |
+| Home | `goal-list`, `goal-status` per goal, `job-list` | every goal with its next step; what is running |
 | Goal | `goal-status`, `chart trend` (`chart progression` with rounds) | where it stands, the next step, its datasets and rounds, the buttons to each step |
-| 1 Goal form | `goal-new` (with `datasets: []`), `goal-set`, `goal-show`, `metric-list` | made from the home, changed from its page (only what changed is sent) |
-| 2 Dataset | `dataset-list`, `goal-set`, `source-preview`, `fieldset-propose`, `fieldset-new`, `dataset-create` | one the project has, or one from a source (its query, `source-preview`, its fields proposed and kept, `dataset-create` with them and its answers, the goal's role) |
+| 1 Goal form | `goal-create` (with `datasets: []`), `goal-set`, `goal-show`, `metric-list` | made from the home, changed from its page (only what changed is sent) |
+| 2 Dataset | `dataset-list`, `goal-set`, `dataset-preview`, `fieldset-propose`, `fieldset-create`, `dataset-create` | one the project has, or one from a source (its query, `dataset-preview`, its fields proposed and kept, `dataset-create` with them and its answers, the goal's role) |
 | 3 Prepare | `dataset-materialize`, `dataset-profile`, `dataset-show`, `reference-promote`, `chart` (rank-stability, agreement) | fetch, look inside, promote a label set (the dataset's own answers too); "Label it here" |
-| Label | `label-sheet`, `jobs-status` (its files), `label-import` | the sheet filled on the page and submitted when done |
-| 4 Models and systems | `model-list`, `model-show`, `system-list`, `system-show`, `system-new`, `prompt-show`, `prompt-version`, `arm-smoke` | a system made from a model where it runs, the shared prompt and settings (kept as versions of `<goal>/prompt`); a clone; each checked on three items with a cap |
-| Prompts | `prompt-list`, `prompt-show` (`text`), `prompt-diff`, `prompt-version`, `prompt-export` | every prompt with its versions and runs; two versions' diff; a new version made from the latest; a version written out as a file |
-| W5 Bring in a model | `model-new`, `deployment-new`, `model-onboard`, `model-show`, `deployment-accept` | a model, its deployments, the probes, an accepted flag; no "approve" |
+| Label | `label-sheet`, `job-list` (its files), `label-import` | the sheet filled on the page and submitted when done |
+| 4 Models and systems | `model-list`, `model-show`, `system-list`, `system-show`, `system-create`, `prompt-show`, `prompt-create`, `arm-smoke` | a system made from a model where it runs, the shared prompt and settings (kept as versions of `<goal>/prompt`); a clone; each checked on three items with a cap |
+| Prompts | `prompt-list`, `prompt-show` (`text`), `prompt-diff`, `prompt-create`, `prompt-export` | every prompt with its versions and runs; two versions' diff; a new version made from the latest; a version written out as a file |
+| W5 Bring in a model | `model-create`, `deployment-create`, `model-onboard`, `model-show`, `deployment-accept` | a model, its deployments, the probes, an accepted flag; no "approve" |
 | 5 / W1 The eval | `round-list`, `round-show`, `round-evidence`, `round-open`, `round-carry`, `POST /estimate`, `sweep`, `round-retire`, `round-close` (`promote`), `baselines`, `baseline-rollback`, `chart` (gain-cost, intervals, items, latency) | the rounds as tabs, a round's question, arms, evidence and baseline versions; open one, carry an arm in, see a run's cost, run arms as one sweep under a cap, retire with a reason, close with a conclusion |
-| W2 Review, label, tag | `arm-list --dataset`, `failure-modes-list`, `failure-modes-show`, `failure-modes-new`, `sheet-export`, `sheet-import` (`export_job`) | two arms compared on a sheet made as a job, "which is better" blind, or "what went wrong" with a failure-mode list; answers kept in this browser until submitted |
-| W3 Production | `capture-list`, `capture`, `dataset-from-capture`, `dataset-materialize`, `arm-from-capture`, `sheet-show` (`wrong_against`), `pick`, `dataset-extend`, `label-from-capture`, `label-coverage-show`, `periods`, `faithfulness-show`, `faithfulness` | records captured and made a dataset; production's decisions scored as an arm; the rows where it was wrong picked; the next version made from the picks; labels from what happened later; a code record's periods and faithfulness, a replay |
-| W6 Reference | `reference-list`, `label-set-list`, `reference-promote`, `leaderboard`, `score-preview`, `rescore` | what a label set moves, a promotion with why and the arms re-scored against it, a scoring change previewed and applied to a round with why |
-| W7 Judge | `scorer-list`, `scorer-show`, `scorer-new`, `scorer-set`, `judge-validate`, `judge-score`, `judge-verdicts`, `POST /estimate`, `cost-report` | the goal's judge scorers and one shown; changed until it judges, then a new version from it; its judges measured against people's ratings, the cost first, the runs, the block written; the cost first, then judging as a job under a cap; its verdicts and what it cost |
-| W8 Settings | `data-ls`, `validate`, `migrate`, `data-migrate`, `data-show`, `data-put`, `dataset-publish` | the store and moving the data into it, formats, the check, the two policies, publishing ([UXS-004](UXS-004-data-page.md)) |
-| Held-out test | `dataset-split`, `exposure`, `exposure-add`, `exposure-check`, `sealed-counts`, `dataset-seal-counts`, `dataset-unseal`, `looks`, `pair-test` | a dataset split and sealed; reads and the leak check; the counts for safety; the side opened for one candidate; the confirmation |
+| W2 Review, label, tag | `evh arm list --dataset`, `failure-modes-list`, `failure-modes-show`, `failure-modes-create`, `sheet-export`, `sheet-import` (`export_job`) | two arms compared on a sheet made as a job, "which is better" blind, or "what went wrong" with a failure-mode list; answers kept in this browser until submitted |
+| W3 Production | `capture-list`, `capture`, `dataset-from-capture`, `dataset-materialize`, `arm-from-capture`, `sheet-show` (`wrong_against`), `pick`, `dataset-extend`, `label-from-capture`, `label-coverage`, `periods`, `faithfulness-show`, `faithfulness` | records captured and made a dataset; production's decisions scored as an arm; the rows where it was wrong picked; the next version made from the picks; labels from what happened later; a code record's periods and faithfulness, a replay |
+| W6 Reference | `reference-list`, `label-list`, `reference-promote`, `leaderboard`, `goal-score-preview`, `rescore` | what a label set moves, a promotion with why and the arms re-scored against it, a scoring change previewed and applied to a round with why |
+| W7 Judge | `scorer-list`, `scorer-show`, `scorer-create`, `scorer-set`, `scorer-validate`, `scorer-judge`, `scorer-verdicts`, `POST /estimate`, `run-cost` | the goal's judge scorers and one shown; changed until it judges, then a new version from it; its judges measured against people's ratings, the cost first, the runs, the block written; the cost first, then judging as a job under a cap; its verdicts and what it cost |
+| W8 Settings | `data-list`, `validate`, `migrate`, `data-move`, `data-show`, `data-set`, `dataset-publish` | the store and moving the data into it, formats, the check, the two policies, publishing ([UXS-004](UXS-004-data-page.md)) |
+| Held-out test | `dataset-split`, `exposure`, `heldout-add`, `heldout-check`, `heldout-counts`, `heldout-allow-counts`, `heldout-unseal`, `looks`, `stats-pair` | a dataset split and sealed; reads and the leak check; the counts for safety; the side opened for one candidate; the confirmation |
 | Studies | `study-list`, `study-show`, `study-run`, `study-ask`, `study-tell`, `study-stop`, `study-confirm`, `study-import` | a study written as YAML, checked (the dry run) and run; its trials and best; the agent sampler; stopped; confirmed on a test set (one look); a past loop imported |
-| Jobs | `jobs-status` (`GET /jobs`, `GET /jobs/{id}` with its `files`), `jobs-logs`, `GET /jobs/{id}/files/{name}`, `jobs-stop`, `jobs-resume` | every job a page at a time, filtered by state, operation and goal; one job's record, cap and spend, result, files and log; stopped; a stopped run resumed (refused when it wrote nothing) |
+| Jobs | `job-list` (`GET /jobs`, `GET /jobs/{id}` with its `files`), `job-logs`, `GET /jobs/{id}/files/{name}`, `job-stop`, `job-resume` | every job a page at a time, filtered by state, operation and goal; one job's record, cap and spend, result, files and log; stopped; a stopped run resumed (refused when it wrote nothing) |
 
 ## For every live screen
 
-- **The session.** The page opens through the Workbench link `evh catalog-serve` prints (it signs in once); the token is new at every server
+- **The session.** The page opens through the Workbench link `evh catalog serve` prints (it signs in once); the token is new at every server
   start, so a page left open answers 401 on any call after a restart, and the page puts up one notice, over whatever screen it shows and whichever read answered (an optional chart too), that the server was restarted and to open the Workbench link it printed (it carries the new token);
   reloading the page shows "Sign in" and says to open the Workbench link the server printed.
 - **Writes.** Every call that is not a GET sends `X-EVH-Data: 1`; an upload is base64 JSON, at most 50 MB a call.

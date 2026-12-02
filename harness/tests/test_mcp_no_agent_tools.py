@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh mcp --no-agent-tools` and what the help and the docs say about the tools that write (0.8.2).
+"""`evh mcp serve --no-agent-tools` and what the help and the docs say about the tools that write (0.8.2).
 
     python tests/test_mcp_no_agent_tools.py
 
@@ -46,12 +46,12 @@ env = dict(os.environ, EVAL_HOME=str(tmp))
 env.pop("EVAL_DATA_DIR", None)
 
 # The help, the command list and every place that says what an MCP tool does name the tools that write.
-helped = _cli.run(tmp, env, "mcp-serve", "--help").stdout
-check("`evh mcp --help` documents --no-agent-tools", "--no-agent-tools" in helped, helped[:300])
+helped = _cli.run(tmp, env, "mcp", "serve", "--help").stdout
+check("`evh mcp serve --help` documents --no-agent-tools", "--no-agent-tools" in helped, helped[:300])
 flat = " ".join(helped.split())
-check("`evh mcp --help` names every agent tool", all(t in flat for t in AGENT_TOOLS), flat[:400])
+check("`evh mcp serve --help` names every agent tool", all(t in flat for t in AGENT_TOOLS), flat[:400])
 check(
-    "`evh mcp --help` no longer says no tool writes",
+    "`evh mcp serve --help` no longer says no tool writes",
     "No tool writes" not in flat and "none writes" not in flat,
     flat[:400],
 )
@@ -114,7 +114,7 @@ async def check_session(label: str, streams) -> None:
 async def stdio() -> None:
     params = StdioServerParameters(
         command=sys.executable,
-        args=[str(HERE / "cli.py"), "mcp-serve", "--no-agent-tools"],
+        args=[str(HERE / "cli.py"), "mcp", "serve", "--no-agent-tools"],
         cwd=str(tmp),
         env=env,
     )
@@ -128,7 +128,7 @@ with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
 srv = subprocess.Popen(
-    [sys.executable, str(HERE / "cli.py"), "mcp-serve", "--http", "--port", str(port), "--no-agent-tools"],
+    [sys.executable, str(HERE / "cli.py"), "mcp", "serve", "--http", "--port", str(port), "--no-agent-tools"],
     cwd=tmp,
     env=env,
     stderr=subprocess.PIPE,

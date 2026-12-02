@@ -1,8 +1,8 @@
 """Capture records from a production system into data/captures/<capture>/ (RFC-019).
 
-    evh capture --importer jsonl --query '{"path": "export.jsonl"}' --capture fleet_2026_10
-    evh capture --importer fleet --query @query.json --capture fleet_2026_11 --since-capture fleet_2026_10
-    evh capture --importer jsonl --query '{"path": "logs.jsonl"}' --capture logs_1101 --sample-rate 0.001 --seed 7
+    evh capture create --importer jsonl --query '{"path": "export.jsonl"}' --capture fleet_2026_10
+    evh capture create --importer fleet --query @query.json --capture fleet_2026_11 --since-capture fleet_2026_10
+    evh capture create --importer jsonl --query '{"path": "logs.jsonl"}' --capture logs_1101 --sample-rate 0.001 --seed 7
 
 A capture is a candidate pool, never evidence: no run is scored on it. It records exactly what was
 read: capture.json holds the importer, the sha256 of its code, the query verbatim and its window,
@@ -96,7 +96,7 @@ def body(**inputs: Any) -> int:
     bad = [p for r in raw for p in _importers.problems(r)]
     if bad:
         die(
-            f"{len(bad)} malformed record(s), nothing written; `evh importer-check` says more:\n  "
+            f"{len(bad)} malformed record(s), nothing written; `evh capture check-importer` says more:\n  "
             + "\n  ".join(bad[:10]),
             "invalid-file",
         )
@@ -111,7 +111,7 @@ def body(**inputs: Any) -> int:
     if out_of:
         die(
             f"{len(out_of)} record(s) outside the window {window}, nothing written: the importer must keep to "
-            "since/until (evh importer-check --importer tests it)"
+            "since/until (evh capture check-importer --importer tests it)"
             + (
                 "; --late keeps the ones before since"
                 if any(w == "before since" for w in out_of.values())

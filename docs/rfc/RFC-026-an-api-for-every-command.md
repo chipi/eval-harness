@@ -40,21 +40,21 @@ does not, or miss what it adds; every command it serves answers `--json`.
 - 82 commands (`evh --help`, 2026-11-09). 8 take `--dry-run`, 1 takes `--resume` (`run`). `--by` means who acted
   on 5 (`label-import`, `sheet-import`, `pick`, `reference-manifest`, `reference-promote`); on `dataset-split` it is
   the split rule (renamed `--split-by` by RFC-027) and on `comparison-show` a breakdown field. `--reason` is why on
-  `run-promote`, `reference-promote`, `reference-manifest`, `round-retire` and `dataset-unseal`; on `round-open` it is
+  `run-promote`, `reference-promote`, `reference-manifest`, `round-retire` and `heldout-unseal`; on `round-open` it is
   why the `--retire` arms are dropped; `round-close` takes `--conclusion`.
-- `evh mcp` serves 29 of them as read-only tools; each of the other 53 is listed with why it is not a tool
+- `evh mcp serve` serves 29 of them as read-only tools; each of the other 53 is listed with why it is not a tool
   (`mcp_server.NOT_TOOLS`: it writes, spends, or reaches outside the project). Its `parser_of(command)` reads a
   command's argparse parser without running it, and its tools' schemas are made from those parsers, leaving out the
   options a read must not have (`HIDDEN`: `--adapter`, which loads code; `TOOL_HIDDEN`: per command, the options that
-  write a file or read outside the project, e.g. `sheet-export --csv`, `--fill`, `pair-test --runs-dir`).
+  write a file or read outside the project, e.g. `evh sheet export --csv`, `--fill`, `stats-pair --runs-dir`).
   `mcp_server.run_command` runs each call in its own process group, stdin closed, with a timeout, adding `--json`
   for the tools listed in `JSON`. 27 of the 29 read commands have `--json`; `validate` and `dataset-card` answer
-  text. (`JSON` lists 24: `data-ls`, `data-show` and `label-coverage-show` have `--json` and are added to it in step 2.)
+  text. (`JSON` lists 24: `data-list`, `data-show` and `label-coverage` have `--json` and are added to it in step 2.)
 - `catalog-serve` answers 11 routes: the inspector's 4 (`/api/health`, `/api/compare`, `/api/item`, `/api/sheet`) and
   the data page's 7 under `/api/data/` (UXS-004, ADR-0027: settings written through `_settings_form.guarded_write`,
-  one at a time in the server, with `evh validate` before and after; a run removed whole). Those 7 answer only a
+  one at a time in the server, with `evh check` before and after; a run removed whole). Those 7 answer only a
   SQLite project that sets `configure: true`, on 127.0.0.1, with `X-EVH-Data: 1` and no foreign `Origin`.
-- Nothing runs a long command in the background. `evh run` holds its terminal until the run ends; a run becomes
+- Nothing runs a long command in the background. `evh run create` holds its terminal until the run ends; a run becomes
   visible (`metrics.json`) only when it ends cleanly.
 
 ## Design
@@ -76,26 +76,26 @@ outside the project: `HIDDEN` and `TOOL_HIDDEN` as the MCP server leaves them ou
 option the registry does not list with an argument kind. `capture-scrub`, whose `--command` is a program to run, is
 not served. Each argument the registry keeps has a kind: a name (checked against what exists: a dataset id, a config
 id, a goal), a value (type and choices from the parser), or a file the call uploads. No argument is a free path. A
-setting saved through the API is checked as `data-put` checks it, and a config whose `adapter:` names a file outside
-the project's own code is refused, so `data-put` then `run` cannot run a file the project does not hold.
+setting saved through the API is checked as `data-set` checks it, and a config whose `adapter:` names a file outside
+the project's own code is refused, so `data-set` then `run` cannot run a file the project does not hold.
 
 **Every path argument has a kind.** A command's file arguments are served as one of three, and step 2 lists every
 served command's path arguments with theirs (a test fails on a `Path` argument with none):
 
 - **a name the server maps to a file**: `run --config`, `arm-smoke --config`, `model-onboard --config`, `sweep
   --configs` take config ids (`data/configs/<id>.yaml`, or the project's configured config globs);
-- **an upload**: `data-put`'s file, `label-import`'s and `sheet-import`'s sheet, `sheet-import --key`,
-  `import-run --scores`, `label-coverage-show --map`, `dataset-create --fields`, `capture --query @file`;
-- **a job artifact**: `label-sheet --out`, the one output file a served command writes outside the project's data,
+- **an upload**: `data-set`'s file, `label-import`'s and `sheet-import`'s sheet, `evh sheet import --key`,
+  `evh run import --scores`, `evh label coverage --map`, `evh dataset create --fields`, `capture --query @file`;
+- **a job artifact**: `evh label sheet --out`, the one output file a served command writes outside the project's data,
   is written under `.build/jobs/<id>/` and fetched with `GET /api/v1/jobs/<id>/files/<name>` (owner, 2026-11-09: the
   sheet is offered as a download);
-- not served as a path, so the command's default applies: `judge-score --out` and `rescore --out` (the project's own
-  judged and re-scored runs directories), `--source-dir`, `arm-from-capture --like`,
-  `bootstrap-test --items` (each is left to the command line).
+- not served as a path, so the command's default applies: `scorer-judge --out` and `rescore --out` (the project's own
+  judged and re-scored runs directories), `--source-dir`, `evh arm from-capture --like`,
+  `evh stats bootstrap --items` (each is left to the command line).
 
 A call's arguments are a JSON object keyed by the argument's name, checked against the registry before anything runs
 (kinds, types, choices, required, unknown names refused) and turned into the command's argv by the parser's own option
-strings, so the command receives exactly what the same command typed after `evh` would. A file the command reads (`data-put`'s,
+strings, so the command receives exactly what the same command typed after `evh` would. A file the command reads (`data-set`'s,
 `label-import`'s and `sheet-import`'s sheet) is uploaded with the call and kept under `.build/uploads/<sha256>` for
 the job; a call carries at most 50 MB (owner, 2026-11-08), and a larger one is refused before anything is written.
 
@@ -129,23 +129,23 @@ their text as `{"command", "version", "text"}` until step 7 gives them `--json`.
 ### Jobs
 
 (As built by RFC-032 P3: a job is `{operation, inputs, by, for, max_cost_usd}`, its record `job.json` the operation, its
-inputs, who asked, its locks and environment, and `inputs.json` the inputs the command reads; `jobs-start` names an
+inputs, who asked, its locks and environment, and `inputs.json` the inputs the command reads; `job-start` names an
 operation, `--arg` its inputs.)
 
 `POST /api/v1/jobs` with `{"command", "args", "by", "reason"}` starts a job and answers `202` with its id and state.
 `by` is RFC-027's actor (`person:NAME`, or `agent:NAME` with `for: person:NAME`); a decision (`run-promote`,
-`baseline-rollback`, `round-close`, `dataset-unseal`) without it is refused here, before a job exists.
+`baseline-rollback`, `round-close`, `heldout-unseal`) without it is refused here, before a job exists.
 This is PLAN_0.8.0's step 4.2 (background runs), as one command a job. The same jobs from the terminal (built, step 6; owner,
-2026-11-08; CLI parity): `evh jobs-start <command> [args]` starts one through the same supervisor and prints its id,
-`evh jobs-status [id]` lists them or shows one, `evh jobs-logs <id> [--follow]` prints its log, `evh jobs-stop <id>`
-stops it, `evh jobs-resume <id>` resumes a run; each answers `--json`, and a job started in either place is seen in
+2026-11-08; CLI parity): `evh job start <command> [args]` starts one through the same supervisor and prints its id,
+`evh job list [id]` lists them or shows one, `evh job logs <id> [--follow]` prints its log, `evh job stop <id>`
+stops it, `evh job resume <id>` resumes a run; each answers `--json`, and a job started in either place is seen in
 both.
 
 - **A job is one command.** The server writes `.build/jobs/<id>/job.json` (the command, its argv, who asked, when, the
   harness version) and starts `python -m evaluation_harness.jobs_supervisor <id>` detached: a new session, stdin from
   `/dev/null`, its output to the job's `supervisor.log`, every other descriptor closed. Jobs do not depend on the
   server: it can restart, or stop, and they go on; it reads `.build/jobs/` on every `GET /api/v1/jobs`, so a job
-  started from the terminal (`jobs-start`) is seen at once.
+  started from the terminal (`job-start`) is seen at once.
 - **Who acted.** The supervisor sets `EVH_ACTOR` (and `EVH_FOR`) from the job's `by` for every command, since a job
   has no terminal and RFC-027 would otherwise record it `unknown`; it passes `--by` only to the commands where `--by`
   means who acted, and `reason` as each command names it (`--reason`, `--conclusion` for `round-close`).
@@ -189,16 +189,16 @@ call's arguments, or from the file they name, read by the supervisor before it s
 | `arm-smoke`, `model-onboard` | `model:<model>` | the config `--config` names: its model (the record also has its own `flock`) |
 | `sweep` | each arm's as `run` | its configs |
 | the `dataset-*` commands that write (`create`, `extend`, `split`, `materialize`, `describe`, `migrate`, `from-capture`), `reference-*`, `label-*`, `sheet-import` | `dataset:<dataset_id>` (a split: the parent and each side) | `--dataset-id`, the positional dataset, `--reference-id`'s dataset, the run `--run` names (its `metrics.json`) |
-| `rescore`, `judge-score` | `dataset:<dataset_id>`, and for `rescore --round` `goal:<goal>` | `--dataset-id`, or the round's `dataset_id`; `--goal` (`judge-score` takes `--dataset-id` only) |
+| `rescore`, `scorer-judge` | `dataset:<dataset_id>`, and for `rescore --round` `goal:<goal>` | `--dataset-id`, or the round's `dataset_id`; `--goal` (`scorer-judge` takes `--dataset-id` only) |
 | `round-open`, `round-retire`, `round-close` | `goal:<goal>` | `--goal` |
 | `run-promote`, `baseline-rollback` | `baselines:<goal>/<dataset_id>` (RFC-027: one version line per goal and dataset; `_dataset` for a run with no goal) | `--goal` or the run's goal, `--no-goal`; the run's `dataset_id` |
-| `dataset-unseal` | `dataset:<dataset_id>` | the positional dataset |
-| `pick`, `dataset-extend --picks` / `--pick` | `picks` (the project's one pick list, data/picks.jsonl; `dataset-extend` also `dataset:<its new id>`); a pick written outside a job takes it too | always |
+| `heldout-unseal` | `dataset:<dataset_id>` | the positional dataset |
+| `pick`, `evh dataset extend --picks` / `--pick` | `picks` (the project's one pick list, data/picks.jsonl; `dataset-extend` also `dataset:<its new id>`); a pick written outside a job takes it too | always |
 | `capture`, `capture-restore` | `captures` | always |
 | `arm-from-capture`, `dataset-from-capture` | `captures` shared; `config:<config_id>` (`arm-from-capture`); `dataset:<dataset_id>` | `--as`, `--dataset-id` |
 | `catalog` | `catalog` | always (below) |
-| `data-put`, `data-rm` | `settings` (one save at a time: each runs the whole project's `validate`); removing a run also `config:<its config_id>` | always; the run's `metrics.json` |
-| `data-migrate`, `migrate` | `project` | always |
+| `data-set`, `data-delete` | `settings` (one save at a time: each runs the whole project's `validate`); removing a run also `config:<its config_id>` | always; the run's `metrics.json` |
+| `data-move`, `migrate` | `project` | always |
 
 Every job also holds `project` shared, so a migration waits for every job and every job for it. A command not in the
 table holds only `project` shared, and a test fails on a served writing command missing from it. Two promotions
@@ -223,18 +223,18 @@ the job), since a request cannot wait hours for a run; its rebuild, in a thread,
 the data page, its routes need the API's token too: the Configure link `catalog-serve` prints carries it
 (`/api/v1/session?token=…&next=<the page>`, which sets the cookie, now for `/api/`, and opens the page).
 
-`data-migrate` refuses while another process holds the database (`_store.held_elsewhere`), and the server does. A
-`data-migrate` job therefore has the server close its connections and answer `503` with `Retry-After` to every call
+`data-move` refuses while another process holds the database (`_store.held_elsewhere`), and the server does. A
+`data-move` job therefore has the server close its connections and answer `503` with `Retry-After` to every call
 until the job ends; the server then reads the project's store again (`_common.store()` is kept per process).
 Built (step 4): the server looks before every call and every half second; a move short enough to begin and end
 between two looks is seen by the mark it leaves (the `project` lock's holder file, written at each exclusive take).
-As a job (`EVH_JOB` set by the supervisor), `data-migrate` asks for up to 30 s whether the database is still open
+As a job (`EVH_JOB` set by the supervisor), `data-move` asks for up to 30 s whether the database is still open
 elsewhere before refusing, the time the server takes to let go.
 
 ### Spending
 
-`run`, `sweep`, `arm-smoke`, `judge`, `judge-score` and `model-onboard` call models. Today only `run` and
-`judge-score` read `EVAL_MAX_COST_USD`, and `run` counts it per pass (`--repeat 3` can spend three caps); `judge`
+`run`, `sweep`, `arm-smoke`, `judge`, `scorer-judge` and `model-onboard` call models. Today only `run` and
+`scorer-judge` read `EVAL_MAX_COST_USD`, and `run` counts it per pass (`--repeat 3` can spend three caps); `judge`
 stops at its config's `cost_cap_usd`; `arm-smoke`, and `model-onboard` through it, have no cap; `sweep` passes the
 variable to each arm's `run`, so its cap is per arm. A round's `budget_usd` is reported, not enforced; the owner
 decided it is enforced (2026-11-08). So:
@@ -252,13 +252,13 @@ decided it is enforced (2026-11-08). So:
   at exit however it ends (a refusal before any call writes 0), not in its `--json` envelope, which a crash or a
   refusal never prints; a child killed before it writes is counted at all it was given. Its output is not
   captured: it goes where the parent's goes, a job's log as it comes. The round budget applies where a command
-  spends on a round: `run` (and `sweep`'s arms) and `arm-smoke` of a config that names one; `judge-score` and
+  spends on a round: `run` (and `sweep`'s arms) and `arm-smoke` of a config that names one; `scorer-judge` and
   `judge` take no round. A command that writes no run and dies without closing its reservation is counted at all
   it reserved, since what it paid cannot be read back.
 - **A round's budget is enforced**, by the spending commands themselves, so a run from the terminal and a job
   stop at the same place. A command that spends on a goal with an open round that has `budget_usd` takes, as its
   cap, the least of its own cap and what the round has left: the budget, less what the round's runs have spent (as
-  `evh round-list` counts it), less what the round's running commands have reserved. It reserves that cap when it
+  `evh round list` counts it), less what the round's running commands have reserved. It reserves that cap when it
   starts, in the round's ledger (`.build/rounds/<goal>/<round>.json`, under the `goal:<goal>` lock for the moment it
   writes), and records what it spent when it ends. A stopped or crashed run writes no `metrics.json` and so is not
   among the runs `round-list` counts, though its items were paid for: the supervisor, not the command, closes the
@@ -268,7 +268,7 @@ decided it is enforced (2026-11-08). So:
 
 `POST /api/v1/estimate` runs a command's `--dry-run` and returns what it prints, so the Workbench shows what a job
 will do and cost before it starts (PRD-017's functional requirement 3, Jobs, and its goal 4). 8 commands have one: `run`,
-`sweep`, `judge-score`, and the commands that migrate or remove (`data-migrate`, `migrate`, `data-rm`). `arm-smoke`, `judge` and `model-onboard` have none: the Workbench shows their
+`sweep`, `scorer-judge`, and the commands that migrate or remove (`data-move`, `migrate`, `data-delete`). `arm-smoke`, `judge` and `model-onboard` have none: the Workbench shows their
 cap instead of an estimate until they get one.
 
 ### Who acted
@@ -305,10 +305,10 @@ has, except a migration's `503` above, so it works the same in either (RFC-025).
    test (every read command's API answer equals its `--json` from the command line).
 3. Jobs: the supervisor, locks passed to the command, state, logs, stop, unsupervised and lost, resume with the run
    id given up front.
-4. The server's own writes on the same locks; `catalog` as a swap; `data-migrate`'s `503`.
+4. The server's own writes on the same locks; `catalog` as a swap; `data-move`'s `503`.
 5. The cap in the provider layer, per process; children given the rest; the round's budget and its ledger; the
    estimate.
-6. `evh jobs-start`, `jobs-status`, `jobs-logs`, `jobs-stop`, `jobs-resume` over the same jobs.
+6. `evh job start`, `job-list`, `job-logs`, `job-stop`, `job-resume` over the same jobs.
    They are commands like the rest, classified in the registry as not served (the API has its own job routes) and
    in `NOT_TOOLS`.
 7. `--json` for the 43 commands, in groups (datasets, labels and references, rounds, runs, the rest).
@@ -334,9 +334,9 @@ has, except a migration's `503` above, so it works the same in either (RFC-025).
   job alike; two runs started at once share what is left, never both all of it; a stopped or lost run's paid items
   count against the budget; with nothing left a run is refused before its first call.
 - Uploads: 50 MB taken, one byte more refused, nothing kept of it.
-- The terminal's job commands: a job started with `jobs-start` is listed by the API and stopped by `jobs-stop`, and
-  one the Workbench started is followed by `jobs-logs`.
-- Both stores: the job and lock tests in each (`make stores-check`); `data-migrate` as a job with the server up.
+- The terminal's job commands: a job started with `job-start` is listed by the API and stopped by `job-stop`, and
+  one the Workbench started is followed by `job-logs`.
+- Both stores: the job and lock tests in each (`make stores-check`); `data-move` as a job with the server up.
 
 ## Alternatives considered
 
@@ -360,8 +360,8 @@ has, except a migration's `503` above, so it works the same in either (RFC-025).
 1. **A job whose lock is held waits** in a queue and starts when the lock is free ("waiting"). `flock` gives no order,
    so a queued job says which job it waits for, not its place.
 2. **An upload is at most 50 MB** (the proposed size).
-3. **The terminal gets the same jobs** ("yes"), built: `evh jobs-start`, `jobs-status`, `jobs-logs`, `jobs-stop`,
-   `jobs-resume` (above).
+3. **The terminal gets the same jobs** ("yes"), built: `evh job start`, `job-list`, `job-logs`, `job-stop`,
+   `job-resume` (above).
 4. **A round's budget is enforced** ("enforce"), by the spending commands, from the terminal and as jobs alike, with
    a reservation per running command so parallel runs cannot overrun it (Spending, above).
 

@@ -6,8 +6,8 @@ reasons, its items' source links, and its text and URL field values. Counts, sco
 totals of public fields stay. A person's own local views show everything, as before.
 
 Every public surface asks `text_shown(dataset_id, public=...)`: the catalog's pages (always public:
-they are what gets published), the inspector and MCP in public mode, `evh dataset-items` and
-`evh comparison-show` under EVH_PUBLIC, and a deployment's copy of the data (_release.py).
+they are what gets published), the inspector and MCP in public mode, `evh dataset items` and
+`evh comparison show` under EVH_PUBLIC, and a deployment's copy of the data (_release.py).
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def public_env() -> bool:
 
 
 def public() -> bool:
-    """Whether this call is a public server's: the server has public hosts (`catalog-serve --public`), or the call is
+    """Whether this call is a public server's: the server has public hosts (`evh catalog serve --public`), or the call is
     `public_env`. The one answer every reader asks: the hosts and the env were each asked alone, and an in-process public
     call (no hosts) was public to the comparison and not to the inspector's item route."""
     from evaluation_harness.model import compare  # noqa: PLC0415  # compare imports this module
@@ -95,7 +95,7 @@ def text_shown(dataset_id: str | None, *, public: bool) -> bool:
 
 
 def published() -> frozenset[str]:
-    """What this server or export publishes on top of the default: `catalog-serve --publish` (outputs, references,
+    """What this server or export publishes on top of the default: `evh catalog serve --publish` (outputs, references,
     prompts), and `catalog: {publish: [prompts]}` in the project's config.yaml (the catalog's export, and a public MCP
     read, which has no flag of its own)."""
     from evaluation_harness import _prompts  # noqa: PLC0415

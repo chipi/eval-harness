@@ -55,7 +55,7 @@ def predictions(dataset_id: str, match: str | None) -> dict:
                 continue
             # RE-PARSE FROM THE STORED OUTPUT when it is available, exactly as
             # `score()` does. `_meta.predicted` is the parse FROZEN AT RUN TIME, so
-            # after a parser change plus `make rescore`, accuracy reflected the new
+            # after a parser change plus `make run-rescore`, accuracy reflected the new
             # parser and macro-F1 the old one -- two numbers in the same report
             # measuring two different systems. Parser changes are precisely what this
             # repo studies (one was worth 8.6 accuracy points), so this was the worst

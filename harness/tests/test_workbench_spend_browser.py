@@ -50,7 +50,7 @@ def evh(*args: str) -> subprocess.CompletedProcess:
 try:
     r = evh("init", "--store", "files", "--tutorial")
     r = r if r.returncode else evh(
-        "goal-create", "g", "--set", "title=A goal", "--set", "statement=s.", "--set", "decision=d.",
+        "goal", "create", "g", "--set", "title=A goal", "--set", "statement=s.", "--set", "decision=d.",
         "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
         "--set", "datasets=[]",
     )  # fmt: skip
@@ -62,7 +62,7 @@ try:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     lines: list[str] = []

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh run --dry-run` says what runs: the project's adapter, or the provider the system names (RFC-041's class: a default
+"""`evh run create --dry-run` says what runs: the project's adapter, or the provider the system names (RFC-041's class: a default
 read as a fact).
 
   EVAL_STORE=files python tests/test_dry_run_label.py        (and EVAL_STORE=sqlite)
@@ -50,7 +50,7 @@ def system(name: str, body: str) -> None:
 
 
 def system_line(name: str) -> str:
-    r = evh("run", "--system", name, "--dataset", "tickets_v1", "--dry-run")
+    r = evh("run", "create", "--system", name, "--dataset", "tickets_v1", "--dry-run")
     return next(
         (ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("system ")), r.stderr[-300:]
     )
@@ -64,8 +64,8 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapters").mkdir()
     (proj / "adapters" / "mine.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     system("bundled_v1", "params:\n  max_tokens: 50\n")
     system("bundled_model_v1", "params:\n  provider: openai\n  model: gpt-x\n")
@@ -103,7 +103,7 @@ try:
         line == "system      custom_model_v1  (adapter adapters/mine.py / alias-x)",
         line,
     )
-    r = evh("run", "--system", "custom_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
+    r = evh("run", "create", "--system", "custom_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
     val = (json.loads(r.stdout).get("result") or {}) if r.returncode == 0 and r.stdout.strip() else {}
     val = (val.get("values") or {}).get("dry_run") or {}
     check(

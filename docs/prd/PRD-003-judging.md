@@ -11,7 +11,7 @@
 A run's outputs are the expensive, frozen record; its scores are arithmetic over them. When a
 better instrument appears, the same outputs can be measured again without paying for the arms
 again. Three kinds of re-measurement exist: a new reference and a new code scorer (both $0,
-`evh rescore`), and an **LLM judge** (billed, `evh judge-score`). Because a judge is itself a
+`evh run rescore`), and an **LLM judge** (billed, `evh scorer judge`). Because a judge is itself a
 model, noisy and able to prefer its own family, the harness treats it like an arm: it refuses a
 judge until a committed run shows it agrees with human ratings, runs at least two judges from
 different vendors blind, measures their position bias and noise, and stores every verdict so a
@@ -57,7 +57,7 @@ and step 5 of [tutorial 3](../tutorials/3-frontier-reference-and-judging.md).
 - _As a reviewer, I can see each judge's score, their agreement, and whether an arm shares a
   judge's vendor family._
 - _As an engineer, I can read judged runs with the usual commands
-  (`evh leaderboard <dataset> --label judged/<scorer>`)._
+  (`evh dataset leaderboard <dataset> --label judged/<scorer>`)._
 
 ## Functional Requirements
 
@@ -73,7 +73,7 @@ and step 5 of [tutorial 3](../tutorials/3-frontier-reference-and-judging.md).
 
 - **FR2.1**: A scorer runs only if its `validation` block names, for each judge, a committed run
   whose metric equals the stated value and whose model, settings and prompt are the judge's.
-- **FR2.1a**: `evh judge-validate` makes those runs: it measures each judge of a scorer against people's ratings on a rated
+- **FR2.1a**: `evh scorer validate` makes those runs: it measures each judge of a scorer against people's ratings on a rated
   dataset, as ordinary runs beside a random floor, in the scorer's mode, and with `--fill` writes the `validation` block and
   the prompt's sha256 into the scorer as a decision (who, why), refusing a scorer that has judged and a fake judge. The
   Workbench's judge screen does the same steps, the cost first (RFC-038 section 3).
@@ -82,7 +82,7 @@ and step 5 of [tutorial 3](../tutorials/3-frontier-reference-and-judging.md).
 
 ### FR3: The pass
 
-- **FR3.1**: `evh judge-score --dataset-id … --scorer …` builds a frozen judging set (one item:
+- **FR3.1**: `evh scorer judge --dataset-id … --scorer …` builds a frozen judging set (one item:
   the source and every arm's output for it), hides arm identities and shuffles their order per
   item with a recorded seed.
 - **FR3.2**: Every reply is stored; a rerun skips what is stored and `--no-calls` re-reads stored

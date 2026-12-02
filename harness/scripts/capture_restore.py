@@ -1,7 +1,7 @@
 """Rebuild a capture's record files from its source, checked against what it recorded (RFC-019).
 
-    evh capture-restore --capture orrery_2026_10
-    evh capture-restore --capture orrery_2026_10 --query path=exports/decisions.jsonl --query verdicts=exports/verdicts.jsonl
+    evh capture restore --capture orrery_2026_10
+    evh capture restore --capture orrery_2026_10 --query path=exports/decisions.jsonl --query verdicts=exports/verdicts.jsonl
 
 A capture commits capture.json and, often, not its records/ (they can hold what a repository must not).
 This reads them again: the importer capture.json names, with the query it recorded (--query KEY=VALUE
@@ -209,5 +209,5 @@ def body(**inputs: Any) -> int:
     )
     print("\n".join(said) if said else "  no dataset is made from it")
     if said:
-        print("next: evh dataset-materialize --dataset-id <each>")
+        print("next: evh dataset materialize --dataset-id <each>")
     return 0

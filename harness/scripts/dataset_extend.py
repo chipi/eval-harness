@@ -1,7 +1,7 @@
 """The next version of a governed dataset, from its items and the picks you choose (RFC-023, ADR-0023).
 
-    evh dataset-extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled --picks
-    evh dataset-extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled \\
+    evh dataset extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled --picks
+    evh dataset extend --dataset orrery_triage_v1_labelled --dataset-id orrery_triage_v2_labelled \\
         --pick orrery-ORRERY-PROD-2A-… --pick orrery_triage_2026_12:orrery-ORRERY-PROD-3C-…
 
 V2 is V1's items plus the chosen picks: --picks takes every pick waiting for V1; --pick takes one (ITEM, or
@@ -10,7 +10,7 @@ was picked (its sha256 is checked), and V2 records where every added item came f
 item its dataset, capture and note), with the lineage dataset-create --from records. The picks used leave the
 waiting list. V2 keeps V1's field set, tags and selection-only mark (a picked item keeps its fields only when its dataset has the same
 field set), and its text is hidden when V1's or any picked item's is. Nothing is promoted: an item's labels follow
-it by its sha256; promote the ones you choose (evh reference-promote).
+it by its sha256; promote the ones you choose (evh reference promote).
 """
 
 from __future__ import annotations
@@ -47,7 +47,9 @@ def body(**inputs: Any) -> int:
     if args.picks:
         chosen = [p for p in pool if args.dataset in (p.get("for") or [])]
         if not chosen:
-            die(f"no pick is waiting for {args.dataset} (evh picks --for {args.dataset})", "not-found")
+            die(
+                f"no pick is waiting for {args.dataset} (evh dataset picks --for {args.dataset})", "not-found"
+            )
     else:
         chosen = []
         for spec in args.pick:
@@ -59,7 +61,7 @@ def body(**inputs: Any) -> int:
                 # An item id may itself contain ':' (a fingerprint and a time): try the whole spec as the id.
                 hits = [p for p in pool if p["item"] == spec]
             if not hits:
-                die(f"--pick {spec}: not waiting (evh picks)", "not-found")
+                die(f"--pick {spec}: not waiting (evh dataset picks)", "not-found")
             if len(hits) > 1:
                 die(
                     f"--pick {spec}: waiting from {len(hits)} datasets; name one: DATASET:ITEM",
@@ -136,7 +138,7 @@ def body(**inputs: Any) -> int:
     print(
         "Next: "
         + how(
-            f"evh dataset-materialize --dataset-id {args.dataset_id}",
+            f"evh dataset materialize --dataset-id {args.dataset_id}",
             f"make dataset-materialize DATASET_ID={args.dataset_id}",
         )
     )

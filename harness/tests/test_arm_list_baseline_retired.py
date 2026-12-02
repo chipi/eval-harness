@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh arm-list` on an arm that is the goal's baseline and that a round retired (SCENARIO, "From earlier runs").
+"""`evh arm list` on an arm that is the goal's baseline and that a round retired (SCENARIO, "From earlier runs").
 
     python tests/test_arm_list_baseline_retired.py
 
@@ -50,11 +50,12 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -65,7 +66,7 @@ try:
         "owner",
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "owner_gold", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the kit's gold, promoted", r.returncode == 0, out(r)[-300:])
@@ -75,23 +76,24 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        r = evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
         check(f"setup: {arm} ran", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "how many sentences",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "how many sentences",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1",
     )  # fmt: skip
     check("setup: r1 open", r.returncode == 0, out(r)[-300:])
-    listed = json.loads(evh("run-list", "--json").stdout)["result"]["runs"]
+    listed = json.loads(evh("run", "list", "--json").stdout)["result"]["runs"]
     run_id = next((x["run_id"] for x in listed if x["system_id"] == "tickets_lead2_v1"), "")
     check("setup: the lead2 run is listed", bool(run_id), listed)
     r = evh(
-        "round-close", "--goal", "tickets_summary", "--round", "r1",
+        "round", "close", "--goal", "tickets_summary", "--round", "r1",
         "--conclusion", "two sentences lead on the tutorial's six tickets", "--promote", run_id,
     )  # fmt: skip
     check("setup: r1 closed, the lead2 run promoted", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         "tickets_summary",
         "--dataset",
@@ -103,12 +105,12 @@ try:
     )
     check("setup: r2 open with the baseline arm kept", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "round-retire", "--goal", "tickets_summary", "--round", "r2", "--arm", "tickets_lead2_v1",
+        "round", "retire", "--goal", "tickets_summary", "--round", "r2", "--arm", "tickets_lead2_v1",
         "--reason", "the next round tries three sentences instead",
     )  # fmt: skip
     check("setup: r2 retires the baseline arm", r.returncode == 0, out(r)[-300:])
 
-    r = evh("arm-list", "--json")
+    r = evh("arm", "list", "--json")
     arms = json.loads(r.stdout)["result"]["arms"] if r.returncode == 0 else []
     roles = {a["arm"].rsplit("/", 1)[-1]: a.get("roles") for a in arms}
     want = ["retired in r2; still the goal's baseline"]
@@ -122,7 +124,7 @@ try:
         roles.get("tickets_lead1_v1") == ["leader", "recommended"],
         roles,
     )
-    text = out(evh("arm-list"))
+    text = out(evh("arm", "list"))
     check(
         "arm-list: the text says it is retired in r2 and still the goal's baseline",
         "retired in r2; still the goal's baseline" in text and "baseline, retired" not in text,

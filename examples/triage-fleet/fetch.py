@@ -161,7 +161,7 @@ def main() -> int:
     a = ap.parse_args()
     for rev in [a.revision] if a.revision else list(REVISIONS):
         fetch(rev)
-    print("next: evh dataset-materialize --dataset-id <each>")
+    print("next: evh dataset materialize --dataset-id <each>")
     return 0
 
 

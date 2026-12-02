@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh mcp --http`: every field of `<path>/health`, with and without --no-agent-tools and --public (0.8.2).
+"""`evh mcp serve --http`: every field of `<path>/health`, with and without --no-agent-tools and --public (0.8.2).
 
     python tests/test_mcp_health.py
 
@@ -63,7 +63,7 @@ for label, flags, public in CASES:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "mcp-serve", "--http", "--port", str(port), *flags],
+        [sys.executable, str(HERE / "cli.py"), "mcp", "serve", "--http", "--port", str(port), *flags],
         cwd=tmp,
         env=env,
         stderr=subprocess.DEVNULL,

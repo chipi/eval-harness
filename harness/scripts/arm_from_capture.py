@@ -1,8 +1,8 @@
 """Production's recorded decisions as a system (RFC-023): scored and compared like any system, nothing called.
 
-    evh arm-from-capture --dataset-id orrery_triage_2026_11 --capture orrery_2026_11 \\
+    evh arm from-capture --dataset-id orrery_triage_2026_11 --capture orrery_2026_11 \\
         --as production_2026_11_v1 --like triage_baseline_pro_v1 --goal triage_orrery
-    evh arm-from-capture --dataset-id desk_v1 --capture desk_c1 --as desk_production_v1 --field resolution \\
+    evh arm from-capture --dataset-id desk_v1 --capture desk_c1 --as desk_production_v1 --field resolution \\
         --labels owner_v1
 
 It writes the system, data/systems/<as>.yaml, with `provider: recorded` and the capture, and runs it on the dataset:
@@ -28,7 +28,7 @@ def body(**inputs: Any) -> int:
     args = legacy.namespace(inputs, "arm-from-capture", {"as": "system_id"})
     load_dataset(args.dataset_id)
     if not _store.is_file(CAPTURES / dataset_id_ok(args.capture) / "capture.json"):
-        die(f"no capture {args.capture} (evh capture-list)", "not-found")
+        die(f"no capture {args.capture} (evh capture list)", "not-found")
     from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
 
     out = DATA / "systems" / f"{dataset_id_ok(args.system_id)}.yaml"
@@ -72,7 +72,7 @@ def body(**inputs: Any) -> int:
     _store.mkdir(out.parent, parents=True, exist_ok=True)
     _store.write_text(
         out,
-        "# Production's recorded decisions as an arm (evh arm-from-capture, RFC-023): no system is called.\n"
+        "# Production's recorded decisions as an arm (evh arm from-capture, RFC-023): no system is called.\n"
         + yaml.safe_dump(cfg, sort_keys=False),
         encoding="utf-8",
     )
@@ -82,6 +82,7 @@ def body(**inputs: Any) -> int:
     return evh(
         [
             "run",
+            "create",
             "--system",
             args.system_id,
             "--dataset",

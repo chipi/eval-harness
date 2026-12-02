@@ -13,7 +13,7 @@ the real ones) is asked, through its API, to change the data:
   - a change by another process (the command line) is noticed on the next read;
   - a job the API starts that writes (a run) is looked at when it ends: the new arm is on the pages.
 
-Then a real `evh catalog-serve` process: its log says the pages are rendered when asked for, a change by the command line
+Then a real `evh catalog serve` process: its log says the pages are rendered when asked for, a change by the command line
 reaches its pages, data that changed while no server ran is on the first page, and a --public server answers
 /api/health as it did (no catalog).
 """
@@ -147,18 +147,18 @@ try:
     r = evh("init", "--store", store_under_test(), "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the freshness test", "--by", "t"),
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the freshness test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     for cid, n in (("one_v1", 1), ("two_v1", 2)):
         _runstore.write_text(
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
-    r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", "tk_v1")
-    r = r if r.returncode else evh("goal-create", GOAL, *(x for s in SETS for x in ("--set", s)))
+    r = r if r.returncode else evh("run", "create", "--system", "one_v1", "--dataset", "tk_v1")
+    r = r if r.returncode else evh("goal", "create", GOAL, *(x for s in SETS for x in ("--set", s)))
     check(
         "setup: a project with a goal and a run, never built", r.returncode == 0, (r.stdout + r.stderr)[-400:]
     )
@@ -361,7 +361,7 @@ try:
         adapter_title() == "Fresh four",
         adapter_title(),
     )
-    r = evh("goal-set", GOAL, "--set", "title=Fresh six")
+    r = evh("goal", "set", GOAL, "--set", "title=Fresh six")
     check("setup: the command line changed the goal", r.returncode == 0, r.stderr[-300:])
     check("no look yet: the server has not read since", adapter_title() == "Fresh four", adapter_title())
     check(
@@ -372,7 +372,7 @@ try:
     check("the log names it as a change it noticed", any("the data changed" in x for x in lines), lines)
 
     # ── HEAD looks at the data as GET does ──────────────────────────────────────────────────────────────────────────
-    r = evh("goal-set", GOAL, "--set", "title=Fresh seven")
+    r = evh("goal", "set", GOAL, "--set", "title=Fresh seven")
     check("setup: the command line changed the goal again", r.returncode == 0, r.stderr[-300:])
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}{cs.Handler.prefixes[0]}goals.html",
@@ -394,7 +394,7 @@ try:
         real_refresh()
 
     cs.refresh = refresh_once
-    r = evh("goal-set", GOAL, "--set", "title=Fresh eight")
+    r = evh("goal", "set", GOAL, "--set", "title=Fresh eight")
     check("setup: the command line changed the goal once more", r.returncode == 0, r.stderr[-300:])
     page(port, "goals.html")
     check("setup: that look failed", not fails)
@@ -466,7 +466,7 @@ try:
     port2 = free_port()
     with open(log_file, "w", encoding="utf-8") as logf:
         srv = subprocess.Popen(
-            [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port2), "--brand", "Fresh brand"],
+            [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port2), "--brand", "Fresh brand"],
             cwd=proj, env=env, stdout=logf, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
         )  # fmt: skip
         try:
@@ -484,11 +484,11 @@ try:
                 health(port2)["catalog"]["mode"] == "on request",
             )
             check(
-                "catalog-serve takes evh catalog's page options: --brand is on its pages",
+                "catalog-serve takes evh catalog build's page options: --brand is on its pages",
                 shows(port2, "Fresh brand", "index.html", prefix=pre),
                 page(port2, "index.html", pre)[1][:300],
             )
-            r = evh("goal-set", GOAL, "--set", "title=Fresh seven")
+            r = evh("goal", "set", GOAL, "--set", "title=Fresh seven")
             # past the look interval (FRESH_EVERY_S): a read sooner is answered from the last look
             time.sleep(0.6)
             check(
@@ -505,12 +505,12 @@ try:
             srv.wait(timeout=30)
 
     # ── data that changed while no server ran ─────────────────────────────────────────────────────────────────────
-    r = evh("goal-set", GOAL, "--set", "title=Fresh eight")
+    r = evh("goal", "set", GOAL, "--set", "title=Fresh eight")
     port4 = free_port()
     log4 = proj / "serve4.log"
     with open(log4, "w", encoding="utf-8") as logf:
         srv = subprocess.Popen(
-            [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port4)],
+            [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port4)],
             cwd=proj, env=env, stdout=logf, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
         )  # fmt: skip
         try:
@@ -526,7 +526,7 @@ try:
 
     port3 = free_port()
     pub = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--public", "localhost", "--port", str(port3)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--public", "localhost", "--port", str(port3)],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     try:

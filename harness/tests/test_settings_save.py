@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""A setting's save on a running server (the data page): one at a time, and one `evh validate` a save, not two.
+"""A setting's save on a running server (the data page): one at a time, and one `evh check` a save, not two.
 
     python tests/test_settings_save.py
 
-The architecture review (2026-11-06) measured `evh validate` at 25.8 s on this repository, run before and after
+The architecture review (2026-11-06) measured `evh check` at 25.8 s on this repository, run before and after
 every save, with nothing serialising two saves on the server's threads: the second's "before" could be the first's
 "after". Here `project_check` is stood in for (it counts its calls and how many overlap), two saves race on two
 threads, and a delete races with a save: never two at once. Two saves in a row run the check three times (the first

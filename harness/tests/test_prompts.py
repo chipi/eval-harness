@@ -95,8 +95,8 @@ try:
     (root / "__pycache__").mkdir()
     (root / "__pycache__" / "x.pyc").write_bytes(b"\0")
     (proj / ".gitignore").write_text(".build/\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
     check("setup: a dataset and an adapter that answers with its prompts", r.returncode == 0, r.stderr[-300:])
 
     declared = (
@@ -108,7 +108,7 @@ try:
     git(proj, "init", "-q")
     git(proj, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     git(proj, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
-    r = evh("run", "--system", c1, "--dataset", "tk_v1")
+    r = evh("run", "create", "--system", c1, "--dataset", "tk_v1")
     m = metrics_of("p1_v1")
     fp = (m[-1].get("fingerprint") or {}) if m else {}
     s = fp.get("settings") or {}
@@ -126,10 +126,10 @@ try:
         and not Path(seen_root).exists(),
         (r.returncode, r.stderr[-300:], s, out_rows[:200], seen_root),
     )
-    v = evh("prompt-list", "--json")
+    v = evh("prompt", "list", "--json")
     rows = (json.loads(v.stdout).get("result") or {}).get("prompts", []) if v.returncode == 0 else []
     check(
-        "evh prompt-list: both names, one version each, the run that used them",
+        "evh prompt list: both names, one version each, the run that used them",
         sorted((x["name"], x["versions"], x["runs"]) for x in rows)
         == [("lib/sub/b.txt", 1, 1), ("summary/user", 1, 1)],
         (v.stdout[-300:], v.stderr[-300:]),
@@ -143,11 +143,11 @@ try:
         )
 
     # The same bytes reuse the version; an edit is a new one; the two runs differ only in that prompt.
-    r = evh("run", "--system", c1, "--dataset", "tk_v1")
+    r = evh("run", "create", "--system", c1, "--dataset", "tk_v1")
     (proj / "prompts" / "user.txt").write_text("Summarise in one short line.\n", encoding="utf-8")
-    r2 = evh("run", "--system", c1, "--dataset", "tk_v1")
+    r2 = evh("run", "create", "--system", c1, "--dataset", "tk_v1")
     m = metrics_of("p1_v1")
-    vers = evh("prompt-show", "--name", "summary/user", "--json")
+    vers = evh("prompt", "show", "--name", "summary/user", "--json")
     vs = (json.loads(vers.stdout).get("result") or {}).get("versions", []) if vers.returncode == 0 else []
     f1, f3 = (m[0].get("fingerprint") or {}), (m[-1].get("fingerprint") or {})
     parts_moved = [p for p in _fingerprint.PARTS if f1.get(f"{p}_sha256") != f3.get(f"{p}_sha256")]
@@ -157,7 +157,7 @@ try:
         and f1["settings"]["prompts"]["lib/sub/b.txt"] == f3["settings"]["prompts"]["lib/sub/b.txt"],
         (len(vs), parts_moved),
     )  # fmt: skip
-    d = evh("prompt-diff", vs[0]["id"] if vs else "x", vs[-1]["id"] if vs else "y")
+    d = evh("prompt", "diff", vs[0]["id"] if vs else "x", vs[-1]["id"] if vs else "y")
     check(
         "prompt-diff: the change as a unified diff, and each version's runs",
         d.returncode == 0
@@ -168,7 +168,7 @@ try:
 
     # A config with no prompts keeps its fingerprint as it was (no new key).
     plain = system("plain", "plain_v1")
-    r = evh("run", "--system", plain, "--dataset", "tk_v1")
+    r = evh("run", "create", "--system", plain, "--dataset", "tk_v1")
     pm = metrics_of("plain_v1")
     check(
         "a config with no prompts and no code: neither key in its fingerprint",
@@ -180,8 +180,10 @@ try:
     # Eight runs recording the same new bytes at once: one version.
     (proj / "prompts" / "user.txt").write_text("A third wording.\n", encoding="utf-8")
     with ThreadPoolExecutor(8) as ex:
-        codes = list(ex.map(lambda _: evh("run", "--system", c1, "--dataset", "tk_v1").returncode, range(8)))
-    vers = evh("prompt-show", "--name", "summary/user", "--json")
+        codes = list(
+            ex.map(lambda _: evh("run", "create", "--system", c1, "--dataset", "tk_v1").returncode, range(8))
+        )
+    vers = evh("prompt", "show", "--name", "summary/user", "--json")
     vs = (json.loads(vers.stdout).get("result") or {}).get("versions", []) if vers.returncode == 0 else []
     check(
         "eight runs at once on new bytes: all succeed, one version recorded",
@@ -197,11 +199,11 @@ try:
     git(sysrepo, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     git(sysrepo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "one")
     c2 = system("code", "code_v1", "code: {path: system}\n")
-    r = evh("run", "--system", c2, "--dataset", "tk_v1")
+    r = evh("run", "create", "--system", c2, "--dataset", "tk_v1")
     (sysrepo / "app.py").write_text("x = 2\n", encoding="utf-8")
-    r2 = evh("run", "--system", c2, "--dataset", "tk_v1")
+    r2 = evh("run", "create", "--system", c2, "--dataset", "tk_v1")
     git(sysrepo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "two")
-    r3 = evh("run", "--system", c2, "--dataset", "tk_v1")
+    r3 = evh("run", "create", "--system", c2, "--dataset", "tk_v1")
     cm = metrics_of("code_v1")
     codes3 = [(x["fingerprint"]["deployment"].get("code") or {}) for x in cm]
     check(
@@ -223,7 +225,8 @@ try:
     # prompt-version with a parent; export; V24.
     vid = vs[-1]["id"] if vs else "x"
     pv = evh(
-        "prompt-create",
+        "prompt",
+        "create",
         "--name",
         "summary/user",
         "--text",
@@ -233,16 +236,16 @@ try:
         "--note",
         "shorter",
     )
-    vers = evh("prompt-show", "--name", "summary/user", "--json")
+    vers = evh("prompt", "show", "--name", "summary/user", "--json")
     vs = (json.loads(vers.stdout).get("result") or {}).get("versions", []) if vers.returncode == 0 else []
     check(
         "prompt-version records a version with its parent and note; the same bytes again are named, not doubled",
         pv.returncode == 0 and len(vs) == 4 and vs[-1]["parent"] == vid and vs[-1]["note"] == "shorter"
-        and "already recorded" in evh("prompt-create", "--name", "summary/user", "--text", "A fourth wording.\n", "--note", "x").stdout,
+        and "already recorded" in evh("prompt", "create", "--name", "summary/user", "--text", "A fourth wording.\n", "--note", "x").stdout,
         (pv.stdout[-300:], pv.stderr[-300:]),
     )  # fmt: skip
-    ex = evh("prompt-export", "--id", vs[-1]["id"] if vs else "x", "--to", "exported.txt")
-    bad = evh("prompt-export", "--id", vid, "--to", str(proj / "venv/lib/site-packages/p.txt"))
+    ex = evh("prompt", "export", "--id", vs[-1]["id"] if vs else "x", "--to", "exported.txt")
+    bad = evh("prompt", "export", "--id", vid, "--to", str(proj / "venv/lib/site-packages/p.txt"))
     check(
         "prompt-export writes the bytes; a path inside an installed package is refused",
         ex.returncode == 0 and (proj / "exported.txt").read_text(encoding="utf-8") == "A fourth wording.\n"
@@ -250,14 +253,14 @@ try:
         (ex.stderr[-200:], bad.stderr[-200:]),
     )  # fmt: skip
     # The catalog's prompts page: names and versions always; the text only when the project publishes it.
-    r = evh("catalog")
+    r = evh("catalog", "build")
     page = (
         (proj / ".build" / "catalog" / "prompts.html").read_text(encoding="utf-8")
         if r.returncode == 0
         else ""
     )
     (proj / "config.yaml").write_text("catalog: {publish: [prompts]}\n", encoding="utf-8")
-    r2 = evh("catalog")
+    r2 = evh("catalog", "build")
     page2 = (
         (proj / ".build" / "catalog" / "prompts.html").read_text(encoding="utf-8")
         if r2.returncode == 0
@@ -270,10 +273,10 @@ try:
         and "A third wording" in page2 and "the change from v1" in page2,
         (r.stderr[-200:], r2.stderr[-200:]),
     )  # fmt: skip
-    ok = evh("validate")
+    ok = evh("check")
     name, sha16 = vs[0]["id"].rsplit("/", 1) if vs else ("x", "y")
     _runstore.write_text(proj, f"prompts/{name}/{sha16}.txt", "tampered\n")
-    tampered = evh("validate")
+    tampered = evh("check")
     check(
         "V24: passes on recorded versions, fails on a changed snapshot",
         "ok   V24" in ok.stdout and "FAIL V24" in tampered.stdout and "do not hash" in tampered.stdout,
@@ -298,7 +301,7 @@ def prompts(params):
         _runstore.write_text(
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nadapter: {adapter}\nparams:\n  provider: echo\n"
         )
-    runs4b = [evh("run", "--system", "hooked_v1", "--dataset", "tk_v1", "--json") for _ in range(2)]
+    runs4b = [evh("run", "create", "--system", "hooked_v1", "--dataset", "tk_v1", "--json") for _ in range(2)]
     ids = [
         json.loads(r.stdout)["result"]["values"]["runs"][0]["run_id"] if r.returncode == 0 else None
         for r in runs4b
@@ -322,9 +325,9 @@ def prompts(params):
         and len({m["fingerprint"]["hash"] for m in recs}) == 1,
         [m.get("fingerprint", {}).get("hash") for m in recs],
     )
-    wrong = evh("run", "--system", "wrong_v1", "--dataset", "tk_v1", "--json")
+    wrong = evh("run", "create", "--system", "wrong_v1", "--dataset", "tk_v1", "--json")
     wid = json.loads(wrong.stdout)["result"]["values"]["runs"][0]["run_id"] if wrong.returncode == 0 else None
-    scratch = evh("run", "--system", "hooked_v1", "--dataset", "tk_v1", "--scratch")
+    scratch = evh("run", "create", "--system", "hooked_v1", "--dataset", "tk_v1", "--scratch")
     check(
         "4b: a text that is not the prompt the fingerprint declares is not recorded, and says so; nor a scratch pass",
         wid is not None
@@ -334,7 +337,7 @@ def prompts(params):
         and len(_runstore.listdir(proj, "prompts/tickets/line")) == 2,
         (wrong.stdout[-300:], scratch.stderr[-300:]),
     )
-    shown = evh("prompt-show", "--name", "tickets/line", "--json")
+    shown = evh("prompt", "show", "--name", "tickets/line", "--json")
     runs_shown = (json.loads(shown.stdout)["result"]["versions"][0]["runs"]) if shown.returncode == 0 else []
     check(
         "4b: prompt-show lists the runs that sent the version",

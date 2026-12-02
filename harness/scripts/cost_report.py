@@ -1,6 +1,6 @@
 """What each arm actually cost, from the provider's bill rather than a price table. $0.
 
-    evh cost-report --dataset-id few_nerd_280
+    evh run cost --dataset-id few_nerd_280
 
 WHY THIS EXISTS
 

@@ -124,7 +124,8 @@ def _not_significant(exp: dict) -> list:
         [
             sys.executable,
             str(HARNESS / "scripts" / "cli.py"),
-            "family-test",
+            "stats",
+            "family",
             exp["dataset"],
             "--a",
             leader,

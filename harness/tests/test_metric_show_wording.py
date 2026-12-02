@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh metric-show` says what each goal link means: a goal that decides on the metric (its primary measure) and a goal
+"""`evh metric show` says what each goal link means: a goal that decides on the metric (its primary measure) and a goal
 that weighs it as an axis are two facts, and a metric that one goal decides on is weighed as an axis by none.
 
   EVAL_STORE=files python tests/test_metric_show_wording.py        (and EVAL_STORE=sqlite)
@@ -61,8 +61,8 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapters").mkdir()
     (proj / "adapters" / "headline.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "headlines_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "headlines_v1")
+    r = evh("dataset", "create", "--dataset-id", "headlines_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "headlines_v1")
     _runstore.write_text(proj, "goals/headline_short.yaml", GOAL.format(gid="headline_short", axes=""))
     _runstore.write_text(
         proj,
@@ -75,11 +75,13 @@ try:
     r = (
         r
         if r.returncode
-        else evh("run", "--system", "h6_v1", "--dataset", "headlines_v1", "--goal", "headline_short")
+        else evh(
+            "run", "create", "--system", "h6_v1", "--dataset", "headlines_v1", "--goal", "headline_short"
+        )
     )
     check("setup: a run of an adapter whose goal decides on words_out", r.returncode == 0, r.stderr[-300:])
 
-    shown = evh("metric-show", "words_out").stdout
+    shown = evh("metric", "show", "words_out").stdout
     check(
         "metric-show words_out: decides names the goals whose primary measure it is, and says so",
         "decides      goals headline_short, headline_tight (their primary measure)" in shown,
@@ -90,26 +92,26 @@ try:
         "weighed as an axis by  no goal" in shown and "weighed by" not in shown,
         shown,
     )
-    axis = evh("metric-show", "chars_out").stdout
+    axis = evh("metric", "show", "chars_out").stdout
     check(
         "metric-show chars_out: a goal that takes it as an axis is named as that, and it decides nothing",
         "weighed as an axis by  headline_tight" in axis and "decides      no goal" in axis,
         axis,
     )
-    got = json.loads(evh("metric-show", "words_out", "--json").stdout).get("result", {})
+    got = json.loads(evh("metric", "show", "words_out", "--json").stdout).get("result", {})
     check(
         "metric-show --json: the same two facts, as data",
         got.get("decides") == ["headline_short", "headline_tight"] and got.get("weighs") == [],
         {k: got.get(k) for k in ("decides", "weighs")},
     )
-    listed = evh("metric-list").stdout
+    listed = evh("metric", "list").stdout
     check(
         "metric-list: the same words",
         "weighed as an axis by: headline_tight" in listed and "weighed by:" not in listed,
         listed,
     )
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
     page = (
         (out / "m" / "words_out.html").read_text(encoding="utf-8")
         if (out / "m" / "words_out.html").exists()

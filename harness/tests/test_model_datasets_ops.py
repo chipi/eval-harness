@@ -38,6 +38,7 @@ for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR"):
     os.environ.pop(k, None)
 import _runstore  # noqa: E402
 from evaluation_harness._check import check, store_under_test, summary  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 env = dict(os.environ, EVH_ACTOR="person:tester", EVAL_BUILD_REF="test-model-datasets-ops")
 SHA = "a" * 64
@@ -93,7 +94,7 @@ def stored(rel: str) -> str:
 
 try:
     r = evh("init", "--store", store_under_test())
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     check("setup: a project and its catalog", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     one = {"item_id": "i1", "source_path": "i1.txt", "source_sha256": SHA}
     two = {"item_id": "i2", "source_path": "i2.txt", "source_sha256": SHA2}
@@ -128,15 +129,15 @@ try:
         "runs": {"r1": {"i1": {"modes": ["too-long"]}}, "r2": {"i1": {"modes": ["too-long", "misses-ask"]}}}})  # fmt: skip
     _runstore.migrate_in(proj)
 
-    made = evh("fieldset-create", "f1", "--set", "description=the facts", "--set", "fields.0.name=kind",
+    made = evh("fieldset", "create", "f1", "--set", "description=the facts", "--set", "fields.0.name=kind",
                "--set", "fields.0.type=text")  # fmt: skip
     check("setup: fieldset-new makes the fieldset", made.returncode == 0, (made.stdout + made.stderr)[-300:])
-    made = evh("failure-modes-create", "summaries", "--set", "modes.0.id=too-long", "--set", "modes.1.id=misses-ask",
+    made = evh("failure-modes", "create", "summaries", "--set", "modes.0.id=too-long", "--set", "modes.1.id=misses-ask",
                "--set", "description=ways a summary is wrong")  # fmt: skip
     check("setup: failure-modes-new makes the list", made.returncode == 0, (made.stdout + made.stderr)[-300:])
 
     # -- datasets
-    dl = result(evh("dataset-list", "--json"))["datasets"]
+    dl = result(evh("dataset", "list", "--json"))["datasets"]
     by = {d["dataset"]: d for d in dl}
     check(
         "dataset-list: every dataset with its version, items, parent, seal, label sets and references",
@@ -155,7 +156,7 @@ try:
         and by["ds_v2"]["parts"]["profile"] is False,
         by["ds_v1"]["parts"],
     )
-    text = evh("dataset-list").stdout
+    text = evh("dataset", "list").stdout
     check(
         "dataset-list in words: a line a dataset, with its parent, seal, reference sets and parts",
         "ds_v2  " in text
@@ -165,7 +166,7 @@ try:
         and "label set(s)" in text,
         text,
     )
-    show = result(evh("dataset-show", "ds_v1", "--json"))
+    show = result(evh("dataset", "show", "ds_v1", "--json"))
     check(
         "dataset-show: the record without its items (the count instead), its parts with project-relative paths",
         show["n_items"] == 1 and "items" not in show["record"] and show["record"]["version"] == "1.0"
@@ -185,20 +186,20 @@ try:
         and show["captures"] == ["cap_1"] and [t["set"] for t in show["tag_sets"]] == ["ds_v1/first"],
         show,
     )  # fmt: skip
-    v2 = result(evh("dataset-show", "ds_v2", "--json"))
+    v2 = result(evh("dataset", "show", "ds_v2", "--json"))
     check(
         "dataset-show: the parent with the version's added, removed and changed counts",
         v2["lineage"]["parent"] == {"dataset": "ds_v1", "exists": True, "added": 1, "removed": 0, "changed": 1}
         and v2["lineage"]["children"] == [],
         v2["lineage"],
     )  # fmt: skip
-    sealed = result(evh("dataset-show", "ds_v2_test", "--json"))
+    sealed = result(evh("dataset", "show", "ds_v2_test", "--json"))
     check(
         "dataset-show: a sealed side shows its exposure register's place",
         sealed["parts"]["exposure"] == {"path": "data/exposure/ds_v2_test.jsonl", "present": False},
         sealed["parts"],
     )
-    words = evh("dataset-show", "ds_v1").stdout
+    words = evh("dataset", "show", "ds_v1").stdout
     check(
         "dataset-show in words: the record, parts, label sets and references",
         "ds_v1  v1.0  1 items  (data/datasets/ds_v1.json)" in words and "made into    ds_v2: 1 added" in words
@@ -206,7 +207,7 @@ try:
         and "made from    capture cap_1" in words,
         words,
     )  # fmt: skip
-    gone = evh("dataset-show", "nope_v1")
+    gone = evh("dataset", "show", "nope_v1")
     check(
         "dataset-show of a dataset that does not exist is refused, naming those there are",
         gone.returncode == 1 and "ERROR (not-found): no dataset 'nope_v1': one of ds_v1" in gone.stderr,
@@ -214,14 +215,14 @@ try:
     )
 
     # -- fieldsets and failure modes
-    fl = result(evh("fieldset-list", "--json"))["fieldsets"]
+    fl = result(evh("fieldset", "list", "--json"))["fieldsets"]
     check(
         "fieldset-list: the fields counted, the datasets that use it, its file",
         fl == [{"fieldset": "f1", "description": "the facts", "fields": 1, "datasets": ["ds_v1", "ds_v2"],
                 "file": "data/fields/f1.yaml"}],
         fl,
     )  # fmt: skip
-    fs = result(evh("fieldset-show", "f1", "--json"))
+    fs = result(evh("fieldset", "show", "f1", "--json"))
     check(
         "fieldset-show: its record, file and datasets",
         fs["record"]["fields"] == [{"name": "kind", "type": "text"}] and fs["datasets"] == ["ds_v1", "ds_v2"],
@@ -233,9 +234,9 @@ try:
     else:
         _runstore.write_text(proj, "fields/f1.yaml", "# the facts\n" + stored("fields/f1.yaml"))
     before = stored("fields/f1.yaml")
-    again = evh("fieldset-create", "f1", "--set", "description=x")
-    bad = evh("fieldset-set", "f1", "--set", "fields.0.type=sideways")
-    nope = evh("fieldset-set", "nope", "--set", "description=x")
+    again = evh("fieldset", "create", "f1", "--set", "description=x")
+    bad = evh("fieldset", "set", "f1", "--set", "fields.0.type=sideways")
+    nope = evh("fieldset", "set", "nope", "--set", "description=x")
     check(
         "fieldset-new refuses an id that is taken, fieldset-set a record that does not check and an id that does not "
         "exist; nothing written",
@@ -245,7 +246,7 @@ try:
         and stored("fields/f1.yaml") == before,
         (again.stderr[-150:], bad.stderr[-200:], nope.stderr[-150:]),
     )  # fmt: skip
-    changed = evh("fieldset-set", "f1", "--set", "description=the facts each item carries")
+    changed = evh("fieldset", "set", "f1", "--set", "description=the facts each item carries")
     text = stored("fields/f1.yaml")
     check(
         "fieldset-set changes one field and keeps the file's comments",
@@ -253,22 +254,22 @@ try:
         and "f1: saved" in changed.stdout,
         (changed.stderr[-200:], text),
     )  # fmt: skip
-    fm = result(evh("failure-modes-list", "--json"))["failure_modes"]
+    fm = result(evh("failure-modes", "list", "--json"))["failure_modes"]
     check(
         "failure-modes-list: the modes counted, the tag sets made from it, its file",
         fm == [{"failure_modes": "summaries", "description": "ways a summary is wrong", "modes": 2,
                 "tag_sets": ["ds_v1/first"], "file": "data/failure-modes/summaries.yaml"}],
         fm,
     )  # fmt: skip
-    fms = result(evh("failure-modes-show", "summaries", "--json"))
+    fms = result(evh("failure-modes", "show", "summaries", "--json"))
     check(
         "failure-modes-show: its record and the tag sets made from it",
         [m["id"] for m in fms["record"]["modes"]] == ["too-long", "misses-ask"] and fms["tag_sets"] == ["ds_v1/first"],
         fms,
     )  # fmt: skip
-    fmset = evh("failure-modes-set", "summaries", "--set", "modes.1.label=Misses the ask")
-    fmbad = evh("failure-modes-set", "summaries", "--set", "modes.0.id=Too Long")
-    fmagain = evh("failure-modes-create", "summaries", "--set", "modes.0.id=x")
+    fmset = evh("failure-modes", "set", "summaries", "--set", "modes.1.label=Misses the ask")
+    fmbad = evh("failure-modes", "set", "summaries", "--set", "modes.0.id=Too Long")
+    fmagain = evh("failure-modes", "create", "summaries", "--set", "modes.0.id=x")
     check(
         "failure-modes-set changes a mode; an id that does not check and an id that is taken are refused",
         fmset.returncode == 0 and "Misses the ask" in stored("failure-modes/summaries.yaml")
@@ -276,7 +277,7 @@ try:
         and fmagain.returncode == 1 and "ERROR (would-overwrite)" in fmagain.stderr,
         (fmset.stderr[-150:], fmbad.stderr[-150:], fmagain.stderr[-150:]),
     )  # fmt: skip
-    words = evh("failure-modes-show", "summaries").stdout
+    words = evh("failure-modes", "show", "summaries").stdout
     check(
         "failure-modes-show in words: a mode a line",
         "mode         too-long" in words and "mode         misses-ask: Misses the ask" in words
@@ -285,15 +286,15 @@ try:
     )  # fmt: skip
 
     # -- label sets, tag sets
-    ls = result(evh("label-list", "ds_v1", "--json"))
+    ls = result(evh("label", "list", "ds_v1", "--json"))
     check(
         "label-set-list: a dataset's sets with who gave them, how many and when; another dataset's none",
         [(s["set"], s["kind"], s["items"]) for s in ls["label_sets"]]
         == [("ds_v1/gold_ds_v1", "person", 1), ("ds_v1/rule_cap", "rule", 1)]
-        and result(evh("label-list", "ds_v2", "--json"))["label_sets"] == [],
+        and result(evh("label", "list", "ds_v2", "--json"))["label_sets"] == [],
         ls,
     )  # fmt: skip
-    lss = result(evh("label-show", "ds_v1", "rule_cap", "--json"))
+    lss = result(evh("label", "show", "ds_v1", "rule_cap", "--json"))
     check(
         "label-set-show: the record without the items map (the count instead), the folder and the references "
         "promoted from it",
@@ -305,9 +306,9 @@ try:
     from evaluation_harness import mcp_server
     from evaluation_harness.ops import registry
 
-    with_items = result(evh("label-show", "ds_v1", "rule_cap", "--items", "--json"))
+    with_items = result(evh("label", "show", "ds_v1", "rule_cap", "--items", "--json"))
     public_items = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "label-show", "ds_v1", "rule_cap", "--items", "--json"],
+        [sys.executable, str(HERE / "cli.py"), "label", "show", "ds_v1", "rule_cap", "--items", "--json"],
         cwd=proj, env={**env, "EVH_PUBLIC": "1"}, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, encoding="utf-8",
     )  # fmt: skip
     lss_op = registry.get("label-show")
@@ -320,14 +321,14 @@ try:
         and "items" in mcp_server.tool_schema(lss_op, False)["properties"],
         (with_items.get("labels"), public_items.stdout[-300:], public_items.stderr[-300:]),
     )  # fmt: skip
-    lss = result(evh("label-show", "ds_v1", "gold_ds_v1", "--json"))
+    lss = result(evh("label", "show", "ds_v1", "gold_ds_v1", "--json"))
     check(
         "label-set-show: a reference promoted under another name (no label set) is not this set's",
         [x["reference"] for x in lss["references"]] == ["gold/ds_v1"],
         lss["references"],
     )
-    nols = evh("label-show", "ds_v1", "nope")
-    nods = evh("label-list", "nope_v1")
+    nols = evh("label", "show", "ds_v1", "nope")
+    nods = evh("label", "list", "nope_v1")
     check(
         "an unknown label set or dataset is refused",
         nols.returncode == 1 and "ERROR (not-found): no label set 'ds_v1/nope'" in nols.stderr
@@ -336,18 +337,18 @@ try:
     )  # fmt: skip
     check(
         "label-set-show in words: where the labels came from and the references",
-        "ds_v1/rule_cap  1 items" in evh("label-show", "ds_v1", "rule_cap").stdout
-        and "reference    silver/ds_v1_rule" in evh("label-show", "ds_v1", "rule_cap").stdout,
-        evh("label-show", "ds_v1", "rule_cap").stdout,
+        "ds_v1/rule_cap  1 items" in evh("label", "show", "ds_v1", "rule_cap").stdout
+        and "reference    silver/ds_v1_rule" in evh("label", "show", "ds_v1", "rule_cap").stdout,
+        evh("label", "show", "ds_v1", "rule_cap").stdout,
     )  # fmt: skip
-    ts = result(evh("tag-list", "ds_v1", "--json"))["tag_sets"]
+    ts = result(evh("tag", "list", "ds_v1", "--json"))["tag_sets"]
     check(
         "tag-set-list: the list each is named from, the runs and the outputs tagged",
         ts == [{"set": "ds_v1/first", "dataset": "ds_v1", "failure_modes": "summaries", "runs": 2, "tagged": 2,
                 "created_at": "2026-11-14T02:00:00Z"}],
         ts,
     )  # fmt: skip
-    tss = result(evh("tag-show", "ds_v1", "first", "--json"))
+    tss = result(evh("tag", "show", "ds_v1", "first", "--json"))
     check(
         "tag-set-show: the record without the tags, and each failure mode counted",
         tss["modes"] == {"too-long": 2, "misses-ask": 1} and "runs" not in tss["record"] and tss["runs"] == 2
@@ -356,13 +357,13 @@ try:
     )  # fmt: skip
     check(
         "an unknown tag set is refused; a dataset with none says so",
-        "ERROR (not-found): no tag set 'ds_v1/nope'" in evh("tag-show", "ds_v1", "nope").stderr
-        and "ds_v2 has no tag sets" in evh("tag-list", "ds_v2").stdout,
-        evh("tag-list", "ds_v2").stdout,
+        "ERROR (not-found): no tag set 'ds_v1/nope'" in evh("tag", "show", "ds_v1", "nope").stderr
+        and "ds_v2 has no tag sets" in evh("tag", "list", "ds_v2").stdout,
+        evh("tag", "list", "ds_v2").stdout,
     )  # fmt: skip
 
     # -- references
-    rl = result(evh("reference-list", "--json"))["references"]
+    rl = result(evh("reference", "list", "--json"))["references"]
     check(
         "reference-list: tier, dataset, items, the label set and who it came from",
         [(x["reference"], x["tier"], x["dataset"], x["items"], x["label_set"], x["kind"]) for x in rl]
@@ -371,21 +372,21 @@ try:
             ("silver/ds_v1_rule", "silver", "ds_v1", 1, "ds_v1/rule_cap", "rule")],
         rl,
     )  # fmt: skip
-    rs = result(evh("reference-show", "gold", "ds_v1_adj1", "--json"))
+    rs = result(evh("reference", "show", "gold", "ds_v1_adj1", "--json"))
     check(
         "reference-show: the manifest without its checksums (the count instead), where it came from, its folder",
         rs["items"] == 1 and "items_sha256" not in rs["record"] and rs["record"]["source"] == "fetch.py"
         and rs["label_set"] is None and rs["folder"] == "data/references/gold/ds_v1_adj1",
         rs,
     )  # fmt: skip
-    words = evh("reference-show", "silver", "ds_v1_rule").stdout
+    words = evh("reference", "show", "silver", "ds_v1_rule").stdout
     check(
         "reference-show in words: the label set and the reason",
         "label set    ds_v1/rule_cap" in words and "reason       outcomes" in words,
         words,
     )
-    nor = evh("reference-show", "gold", "nope")
-    badid = evh("reference-show", "gold", "..x")
+    nor = evh("reference", "show", "gold", "nope")
+    badid = evh("reference", "show", "gold", "..x")
     check(
         "an unknown reference is refused, and an id that is not one",
         nor.returncode == 1 and "ERROR (not-found): no reference 'gold/nope'" in nor.stderr
@@ -394,7 +395,7 @@ try:
     )  # fmt: skip
 
     # -- captures
-    cl = result(evh("capture-list", "--json"))["captures"]
+    cl = result(evh("capture", "list", "--json"))["captures"]
     check(
         "capture-list: what read it, when, how many records, the datasets and label sets made from it",
         len(cl) == 1
@@ -403,14 +404,14 @@ try:
             "scrubbed": False, "continues": None, "datasets": ["ds_v1"], "label_sets": ["ds_v1/rule_cap"]},
         cl,
     )  # fmt: skip
-    cs = result(evh("capture-show", "cap_1", "--json"))
+    cs = result(evh("capture", "show", "cap_1", "--json"))
     check(
         "capture-show: the record without its records (the count instead) and what was made from it",
         cs["records"] == 2 and "records" not in cs["record"] and cs["record"]["query"] == {"path": "x"}
         and cs["datasets"] == ["ds_v1"] and cs["file"] == "data/captures/cap_1/capture.json",
         cs,
     )  # fmt: skip
-    nocap = evh("capture-show", "nope")
+    nocap = evh("capture", "show", "nope")
     check(
         "an unknown capture is refused",
         nocap.returncode == 1 and "ERROR (not-found): no capture 'nope': one of cap_1" in nocap.stderr,
@@ -459,7 +460,7 @@ try:
         differ = [
             name
             for name, (route, args) in pairs.items()
-            if call(port, "GET", route)[1].get("result") != result(evh(name, *args, "--json"))
+            if call(port, "GET", route)[1].get("result") != result(evh(*argv_for(name, list(args)), "--json"))
         ]
         check("the API's resources give the command line's answer, for every read", not differ, differ)
         codes = [
@@ -477,7 +478,7 @@ try:
         check(
             "the API has no edit of a dataset, a label set, a reference or a capture; nothing written",
             set(edits) == {404}
-            and result(evh("dataset-show", "ds_v1", "--json"))["record"]["version"] == "1.0",
+            and result(evh("dataset", "show", "ds_v1", "--json"))["record"]["version"] == "1.0",
             edits,
         )
         code, body = call(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh run --purpose repeat --of RUN --dry-run` says where the repeat would be read, and what differs (0.8.1 beta).
+"""`evh run create --purpose repeat --of RUN --dry-run` says where the repeat would be read, and what differs (0.8.1 beta).
 
     EVAL_STORE=files python tests/test_repeat_dry_run.py        (and EVAL_STORE=sqlite)
 
@@ -88,17 +88,17 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8").replace("overlap_f1", "words"),
     )
-    r = evh("dataset-create", "--dataset-id", DS, "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", DS)
+    r = evh("dataset", "create", "--dataset-id", DS, "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", DS)
     check("setup: a materialized dataset", r.returncode == 0, out(r)[-300:])
-    r = evh("dataset-create", "--dataset-id", RAW, "--source-dir", "tutorial/tickets")
+    r = evh("dataset", "create", "--dataset-id", RAW, "--source-dir", "tutorial/tickets")
     check("setup: a dataset that is not materialized", r.returncode == 0, out(r)[-300:])
 
     system("fleet_v1", n=30)
-    r = evh("run", "--system", "fleet_v1", "--dataset", DS)
+    r = evh("run", "create", "--system", "fleet_v1", "--dataset", DS)
     (x0,) = run_ids("fleet_v1")
     check("setup: the run to repeat", r.returncode == 0, out(r)[-300:])
-    base = ("run", "--system", "fleet_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
+    base = ("run", "create", "--system", "fleet_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
 
     # A: the dry run says where the repeat is read, in the real run's words
     r = evh(*base, "--dry-run")
@@ -193,10 +193,11 @@ try:
         out(r)[-700:],
     )
     system("subset_v1", n=30)
-    r = evh("run", "--system", "subset_v1", "--dataset", DS, "--items", str(items))
+    r = evh("run", "create", "--system", "subset_v1", "--dataset", DS, "--items", str(items))
     (s0,) = run_ids("subset_v1")
     sub = (
         "run",
+        "create",
         "--system",
         "subset_v1",
         "--dataset",
@@ -218,14 +219,26 @@ try:
         and "same items" in dry,
         dry or out(r)[-500:],
     )
-    r = evh("run", "--system", "subset_v1", "--dataset", DS, "--purpose", "repeat", "--of", s0, "--dry-run")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "subset_v1",
+        "--dataset",
+        DS,
+        "--purpose",
+        "repeat",
+        "--of",
+        s0,
+        "--dry-run",
+    )
     dry = says(r)
     check(
         "D: a whole-dataset repeat of a subset run is read under `repeats`, with the item counts then and now",
         "not the same measurement" in dry and "data.n_items 2 then" in dry and "--items" not in dry,
         dry or out(r)[-500:],
     )
-    r = evh("run", "--help")
+    r = evh("run", "create", "--help")
     help_text = r.stdout
     help_items = " ".join(
         re.search(r"\n  --items FILE(.*?)(?=\n  --|\Z)", r.stdout, re.S).group(1).split()  # type: ignore[union-attr]
@@ -245,11 +258,11 @@ try:
         else ""
     )
     check(
-        "--dataset in `evh run --help` names the command that lists datasets",
-        "evh dataset-list" in dataset_help,
+        "--dataset in `evh run create --help` names the command that lists datasets",
+        "evh dataset list" in dataset_help,
         dataset_help or help_text[-300:],
     )
-    r = evh("run", "--system", "fleet_v1", "--dataset", DS, "--dry-run")
+    r = evh("run", "create", "--system", "fleet_v1", "--dataset", DS, "--dry-run")
     price = " ".join(r.stdout.split("No price in the system", 1)[-1].split("\n\n")[0].split())
     check(
         "the dry run's no-price note says where the price goes (the system's params) and that 0 is a valid price",
@@ -259,9 +272,9 @@ try:
 
     # C: a dataset that is not materialized refuses in the dry run as in the run
     system("raw_v1", n=30)
-    r = evh("run", "--system", "raw_v1", "--dataset", RAW, "--dry-run")
-    real = evh("run", "--system", "raw_v1", "--dataset", RAW)
-    want = f"evh dataset-materialize --dataset-id {RAW}"
+    r = evh("run", "create", "--system", "raw_v1", "--dataset", RAW, "--dry-run")
+    real = evh("run", "create", "--system", "raw_v1", "--dataset", RAW)
+    want = f"evh dataset materialize --dataset-id {RAW}"
     check(
         "C: a dry run on a dataset that is not materialized refuses (not-materialized) naming the command, with no "
         "0-token price",
@@ -273,7 +286,7 @@ try:
         and want in out(real),
         (out(r)[-500:], out(real)[-300:]),
     )
-    listed = evh("run-list", "--json")
+    listed = evh("run", "list", "--json")
     check(
         "C: the real run refuses before it starts: no STOPPED run is left behind to delete (point B, fleet)",
         real.returncode != 0 and "STOPPED" not in out(real) and "raw_v1" not in listed.stdout,

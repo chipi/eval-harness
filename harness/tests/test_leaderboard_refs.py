@@ -48,8 +48,8 @@ try:
     (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     for arm in ("lead1", "author"):
         _runstore.write_bytes(
@@ -58,6 +58,7 @@ try:
     for cfg in ("lead1", "author"):  # no reference yet
         r = evh(
             "run",
+            "create",
             "--system",
             f"tickets_{cfg}_v1",
             "--dataset",
@@ -67,12 +68,13 @@ try:
         )
         check(f"setup: {cfg} runs with no reference", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     author = next(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_author_v1_"))
-    r = evh("label-from-run", "--run", author, "--set", "author_labels")
+    r = evh("label", "from-run", "--run", author, "--set", "author_labels")
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -89,6 +91,7 @@ try:
     time.sleep(1.1)  # created_at has whole seconds: each run is measured after the last
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_lead1_v1",
         "--dataset",
@@ -100,6 +103,7 @@ try:
     time.sleep(1.1)
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_author_v1",
         "--dataset",
@@ -109,7 +113,8 @@ try:
     )
     check("setup: the author runs against its own silver", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -123,7 +128,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -139,11 +145,18 @@ try:
     check("setup: the kit's gold, imported and promoted", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     time.sleep(1.1)
     r = evh(
-        "run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "tickets_lead1_v1_gold"
+        "run",
+        "create",
+        "--system",
+        "tickets_lead1_v1",
+        "--dataset",
+        "tickets_v1",
+        "--run-id",
+        "tickets_lead1_v1_gold",
     )
     check("setup: lead1 runs against gold", r.returncode == 0, (r.stdout + r.stderr)[-400:])
 
-    r = evh("leaderboard", "tickets_v1")
+    r = evh("dataset", "leaderboard", "tickets_v1")
     out = r.stdout
     heads = re.findall(r"^=== scored against (.+) ===$", out, re.M)
     check(
@@ -176,7 +189,7 @@ try:
 
     # The catalog and the inspector read an arm against the reference of its latest run, and
     # say which runs they left out (they averaged all three before, labelled ×3).
-    r = evh("comparison-show", "--runs", "tickets_lead1_v1,tickets_author_v1", "--metric", "output_words")
+    r = evh("comparison", "show", "--runs", "tickets_lead1_v1,tickets_author_v1", "--metric", "output_words")
     check(
         "comparison-show: an arm is read against its latest run's reference; the runs left out are named",
         "2 earlier run(s) scored against no reference, silver/tickets_v1 left out" in r.stdout
@@ -191,10 +204,10 @@ try:
         proj, "goals/tickets_summary.yaml", (KIT / "goals" / "tickets_summary.yaml").read_bytes()
     )
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--hypothesis", "mixed references", "--keep", "tickets_lead1_v1,tickets_author_v1",
     )  # fmt: skip
-    rs = evh("round-evidence", "tickets_summary", "r1")
+    rs = evh("round", "evidence", "tickets_summary", "r1")
     check(
         "rounds: read against one reference; an arm scored against another is named",
         r.returncode == 0
@@ -204,7 +217,7 @@ try:
     )
 
     # With the goal that names the dataset the tables are the goal's: its decision under each, its flags in the data.
-    r = evh("leaderboard", "tickets_v1", "--json")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--json")
     doc = json.loads(r.stdout) if r.returncode == 0 else {}
     vals = (doc.get("result") or {}).get("values") or {}
     gold_g: dict = next((g for g in vals.get("groups", []) if g["reference"] == "gold/tickets_v1"), {})
@@ -217,29 +230,29 @@ try:
         and gold_g["arms"][0]["flags"] == [],
         r.stdout[-700:] + r.stderr[-300:],
     )
-    r = evh("leaderboard", "tickets_v1")
+    r = evh("dataset", "leaderboard", "tickets_v1")
     check(
         "leaderboard: under a table, what the goal makes of it",
         "goal tickets_summary: leader tickets_lead1_v1" in r.stdout,
         r.stdout[-600:],
     )
-    r = evh("leaderboard", "tickets_v1", "--goal", "no_such_goal")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--goal", "no_such_goal")
     check(
         "leaderboard --goal: a goal that does not exist is refused, naming those there are",
         r.returncode != 0 and "no goal 'no_such_goal': one of tickets_summary" in r.stderr,
         r.stdout[-300:] + r.stderr[-300:],
     )
-    r = evh("leaderboard", "tickets_v1", "--label", "silver")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--label", "silver")
     check(
         "leaderboard --label: only the arms read under it; none is refused with the label named",
         r.returncode != 0 and "read as 'silver'" in r.stderr,
         r.stdout[-300:] + r.stderr[-300:],
     )
-    r = evh("goal-leaderboard", "tickets_summary", "--json")
+    r = evh("goal", "leaderboard", "tickets_summary", "--json")
     ops = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     first = ((ops.get("datasets") or [{}])[0].get("groups") or [{}])[0]
     check(
-        "goal-leaderboard: the goal's tables through the operation, the same leader as `evh leaderboard`",
+        "goal-leaderboard: the goal's tables through the operation, the same leader as `evh dataset leaderboard`",
         first.get("scored_against") == "gold/tickets_v1"
         and first.get("leader") == "runs/tickets_v1/tickets_lead1_v1",
         r.stdout[-500:] + r.stderr[-300:],

@@ -1,7 +1,7 @@
 """Onboard a model once, for every eval (RFC-020): probe it and write what was found into its record.
 
-    evh model-onboard --model-id <model_id> --deployment <id>        an LLM: probes through the deployment's endpoint
-    evh model-onboard --model-id <model_id> --system <id> --dataset <id>   an ML model or a baseline: through a system that runs it
+    evh model onboard --model-id <model_id> --deployment <id>        an LLM: probes through the deployment's endpoint
+    evh model onboard --model-id <model_id> --system <id> --dataset <id>   an ML model or a baseline: through a system that runs it
                                                           (--deployment names the deployment it is written to)
 
 An LLM is probed task-independently, through the endpoint its record gives for that deployment (a built-in
@@ -13,9 +13,9 @@ provider: an OpenAI-shaped server such as Ollama or vLLM, LiteLLM, OpenRouter, A
   speed         tokens out per second
   determinism   the same request twice, the same answer or not
   cut off       a reply that hits the probe's own cap (a task's caps and call limits are its arms', checked by
-                `evh arm-smoke`)
+                `evh arm smoke`)
 
-An ML model or a baseline is onboarded through an arm that runs it: `evh arm-smoke`'s checks on two
+An ML model or a baseline is onboarded through an arm that runs it: `evh arm smoke`'s checks on two
 items, with the facts its adapter reports (device, precision, load time).
 
 ONBOARD PASS (exit 0) or ONBOARD CHECK with the flags (exit 6). The onboarding is added to the deployment's checks
@@ -164,7 +164,7 @@ def probe_llm(rec: dict[str, Any], dep: dict[str, Any]) -> tuple[dict[str, Any],
 def refuse_demo_adapter(system_id: str, dataset_id: str) -> None:
     """Refuse (`not-configured`) a system whose calls would go to the bundled demo adapter with no provider to serve
     them: its smoke would pass on the adapter's echo, and the pass would be written as the model's check. A system whose
-    runs are imported (`evh import-run`) names no adapter, so this is the one that reaches here."""
+    runs are imported (`evh run import`) names no adapter, so this is the one that reaches here."""
     from evaluation_harness import _models  # noqa: PLC0415
     from evaluation_harness._adapter import load_adapter  # noqa: PLC0415
     from evaluation_harness._common import BUNDLED_ADAPTER_ID  # noqa: PLC0415
@@ -264,7 +264,8 @@ def body(**inputs: Any) -> int:
         cmd = [
             sys.executable,
             str(Path(__file__).with_name("cli.py")),
-            "arm-smoke",
+            "arm",
+            "smoke",
             "--system",
             args.system,
             "--dataset",

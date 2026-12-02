@@ -1,12 +1,12 @@
 """The study operations' bodies (RFC-029; RFC-032 P3: they run as jobs, ops/study_jobs.py).
 
-    evh study-run --study STUDY [--spec FILE] [--resume] [--dry-run]   open it and run the loop (grid, command); agent: open
-    evh study-ask --study STUDY                                  the state for the agent sampler, with an ask id
-    evh study-tell --study STUDY --ask ID --proposal FILE        the agent's proposal run as the next trial
-    evh study-stop --study STUDY                                 the loop stops after its trial; the study ends
-    evh study-list G  ·  evh study-show STUDY ID                 what the logs say
-    evh study-confirm --study STUDY --test D --rule superiority|noninferiority [--trial K] [--dry-run]
-    evh study-import --file FILE --goal G --study ID             Karpathy's results.tsv as a closed study
+    evh study run --study STUDY [--spec FILE] [--resume] [--dry-run]   open it and run the loop (grid, command); agent: open
+    evh study ask --study STUDY                                  the state for the agent sampler, with an ask id
+    evh study tell --study STUDY --ask ID --proposal FILE        the agent's proposal run as the next trial
+    evh study stop --study STUDY                                 the loop stops after its trial; the study ends
+    evh study list G  ·  evh study show STUDY ID                 what the logs say
+    evh study confirm --study STUDY --test D --rule superiority|noninferiority [--trial K] [--dry-run]
+    evh study import --file FILE --goal G --study ID             Karpathy's results.tsv as a closed study
 
 STUDY is <goal>/<study_id>, or the id when one goal has it.
 """
@@ -29,7 +29,7 @@ from evaluation_harness.ops import legacy
 
 
 def run_study_body(**inputs: Any) -> int:
-    """evh study-run: open a study and run its loop (the agent sampler: open it and return)."""
+    """evh study run: open a study and run its loop (the agent sampler: open it and return)."""
     a = legacy.namespace(inputs, "study-run")
     if "/" not in a.study:
         die("study-run names <goal>/<study_id>", "bad-argument")
@@ -65,7 +65,7 @@ def run_study_body(**inputs: Any) -> int:
     ):  # every trial would be compared with nothing
         die(
             f"{base} has no run on {on}: the study compares each trial with it. "
-            f"Run it first: evh run --system {base} --dataset {on}",
+            f"Run it first: evh run create --system {base} --dataset {on}",
             "not-found",
         )
     sampler = s["sampler"] if isinstance(s["sampler"], str) else "command"
@@ -98,7 +98,7 @@ def run_study_body(**inputs: Any) -> int:
         print(f"study {goal}/{sid}: round {ev['round']} opened, from {ev['baseline']}")
     if sampler == "agent":
         print(
-            f"  the agent sampler: evh study-ask {goal}/{sid}, then evh study-tell {goal}/{sid} --ask <id> --proposal FILE"
+            f"  the agent sampler: evh study ask {goal}/{sid}, then evh study tell {goal}/{sid} --ask <id> --proposal FILE"
         )
         _jsonout.values({"study": f"{goal}/{sid}", "status": "waiting for the agent"})
         return 0
@@ -139,7 +139,7 @@ def _uploaded(path: Any) -> bool:
 
 
 def ask_body(**inputs: Any) -> int:
-    """evh study-ask: the state the agent sampler proposes from, and an ask id (one open at a time)."""
+    """evh study ask: the state the agent sampler proposes from, and an ask id (one open at a time)."""
     a = legacy.namespace(inputs, "study-ask")
     goal, sid = model_studies.resolve(a.study)
     s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
@@ -181,7 +181,7 @@ def _start_hash(goal: str, sid: str) -> str:
 
 
 def tell_body(**inputs: Any) -> int:
-    """evh study-tell: the agent's proposal for the open ask, run as the next trial."""
+    """evh study tell: the agent's proposal for the open ask, run as the next trial."""
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
     a = legacy.namespace(inputs, "study-tell")
@@ -223,7 +223,7 @@ def tell_body(**inputs: Any) -> int:
 
 
 def stop_body(**inputs: Any) -> int:
-    """evh study-stop: the loop stops after its current trial (an agent study ends at once)."""
+    """evh study stop: the loop stops after its current trial (an agent study ends at once)."""
     a = legacy.namespace(inputs, "study-stop")
     goal, sid = model_studies.resolve(a.study)
     st = model_studies.state(goal, sid)
@@ -241,7 +241,7 @@ def stop_body(**inputs: Any) -> int:
 
 
 def confirm_body(**inputs: Any) -> int:
-    """evh study-confirm: the best trial against the baseline on a test set, once, as one look (RFC-029)."""
+    """evh study confirm: the best trial against the baseline on a test set, once, as one look (RFC-029)."""
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
     a = legacy.namespace(inputs, "study-confirm")
@@ -377,7 +377,7 @@ def _confirm(a: argparse.Namespace, require_named: Any) -> int:
           f"{_study.fmt_delta(vs.get('delta'))} on validation, "
           "where it was chosen: the optimizer's curse makes that one larger)")  # fmt: skip
     if outcome in ("better", "non-inferior"):
-        print(f"  suggested (never run): evh run-promote --run {runs[trial_cid][-1]} --goal {goal} "
+        print(f"  suggested (never run): evh run promote --run {runs[trial_cid][-1]} --goal {goal} "
               f"--reason \"confirmed by {goal}/{sid} on {a.test}\"")  # fmt: skip
     _jsonout.values({"confirm": line})
     return 0
@@ -404,7 +404,7 @@ def _open_sealed(test: str, cids: list[str], look: dict[str, Any], who: dict[str
 
 
 def import_tsv_body(**inputs: Any) -> int:
-    """evh study-import: Karpathy's results.tsv (commit, val_bpb, memory_gb, status, description) as a closed
+    """evh study import: Karpathy's results.tsv (commit, val_bpb, memory_gb, status, description) as a closed
     study, marked imported; its trials carry one number each and cannot be confirmed."""
     a = legacy.namespace(inputs, "study-import")
     from evaluation_harness._common import load_goals  # noqa: PLC0415

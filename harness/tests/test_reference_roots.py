@@ -53,7 +53,7 @@ def v16(out):
 
 def imp(system, ref):
     return evh(
-        "run-import", "--dataset-id", "toy_v1", "--system-id", system, "--scores", "scores.jsonl",
+        "run", "import", "--dataset-id", "toy_v1", "--system-id", system, "--scores", "scores.jsonl",
         "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test", "--scorer-id", "wer",
         "--reference-id", ref,
     )  # fmt: skip
@@ -65,7 +65,7 @@ try:
     config()
     for n, t in (("a", "billing"), ("b", "shipping")):
         _runstore.write_text(proj, f"sources/toy/{n}.txt", t)
-    r = evh("dataset-create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
+    r = evh("dataset", "create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
     check("setup: a dataset", r.returncode == 0, r.stdout + r.stderr)
     (proj / "scores.jsonl").write_text(
         "".join(json.dumps({"item_id": i, "wer": 0.1 * k}) + "\n" for k, i in enumerate("ab")),
@@ -90,7 +90,7 @@ try:
     for n, t in (("a", "billing"), ("b", "shipping")):
         _runstore.write_text(proj, f"references/gold/toy_v1/{n}.txt", t)
     r = evh(
-        "reference-manifest", "--reference-id", "gold/toy_v1", "--source", "fetch.py", "--labelled-by", "the authors",
+        "reference", "manifest", "--reference-id", "gold/toy_v1", "--source", "fetch.py", "--labelled-by", "the authors",
         "--reason", "the dataset's own labels decide", "--by", "owner",
     )  # fmt: skip
     check("setup: a reference with a manifest", r.returncode == 0, r.stdout + r.stderr)
@@ -108,14 +108,14 @@ try:
         r.returncode == 0 and "V16" not in r.stderr and len(runs()) == before + 1,
         r.stdout + r.stderr,
     )
-    line = v16(evh("validate").stdout)
+    line = v16(evh("check").stdout)
     check(
         "V16 reads the declared root and checks it against its manifest",
         line.lstrip().startswith("ok") and "1 checked" in line,
         line,
     )
     (out / "b.txt").write_text("billing", encoding="utf-8")
-    line = v16(evh("validate").stdout)
+    line = v16(evh("check").stdout)
     check(
         "V16 fails a text in the root that drifted from its manifest", line.lstrip().startswith("FAIL"), line
     )
@@ -152,7 +152,7 @@ try:
         and len(runs()) == before,
         r.stdout + r.stderr,
     )
-    r = evh("rescore", "--dataset-id", "toy_v1", "--reference-id", "gold/nowhere_v1")
+    r = evh("run", "rescore", "--dataset-id", "toy_v1", "--reference-id", "gold/nowhere_v1")
     check(
         "rescore --reference-id names the roots it searched",
         r.returncode != 0 and "records/references" in r.stderr,

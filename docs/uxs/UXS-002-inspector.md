@@ -6,7 +6,7 @@
   [PRD-006](../prd/PRD-006-datasets-versions-fields.md) (fields), [PRD-002](../prd/PRD-002-references.md) (references)
 - **Related RFC**: [RFC-003](../rfc/RFC-003-catalog-adapter.md) (the server, its API and limits)
 - **Related UX specs**: [UXS-001](UXS-001-catalog.md) (shell, tokens, tints, paging),
-  [UXS-003](UXS-003-cli-and-onboarding.md) (`evh comparison-show`)
+  [UXS-003](UXS-003-cli-and-onboarding.md) (`evh comparison show`)
 - **Implementation paths**: `harness/catalog_assets/inspect.js` (the page),
   `harness/scripts/catalog_serve.py` (`/api/compare`, `/api/item`),
   `harness/scripts/catalog_build.py` (`render_inspect`: the shell and `runs.js`)
@@ -14,7 +14,7 @@
 ## Summary
 
 The inspector is the catalog's one live page, `inspect.html`, filled by the server that
-`evh catalog-serve` starts on 127.0.0.1. The user chooses arms on one dataset; the page tests
+`evh catalog serve` starts on 127.0.0.1. The user chooses arms on one dataset; the page tests
 each against a baseline with the harness's paired test and shows, in order: the verdicts, the
 conditions the arms ran under, any breakdown by a field, the **analysis** charts, the per-item
 table, and, on a click, one item's outputs side by side with the reference and the item itself.
@@ -25,12 +25,12 @@ Its state lives in the URL, so every link from the catalog opens a ready compari
 - **The verdict first, then the evidence for it.** Charts and items explain a verdict; they do
   not replace it.
 - **The same test as the command line.** The page calls the server, the server calls
-  `evaluation_harness.stats`; `evh comparison-show` calls the same function.
+  `evaluation_harness.stats`; `evh comparison show` calls the same function.
 - **Refuse and say why.** Arms that cannot be tested against the baseline are set aside with a
   note, never tested anyway.
 - **Item text only here.** The static pages never carry it, unless the repository already publishes it (a profile written `--with-text`, refused unless git has committed every item's file). A public deployment never returns the
   item itself, and shows an arm's output or a reference's text only when it publishes them
-  (`catalog-serve --publish outputs,references`); otherwise the item view says which it withholds.
+  (`evh catalog serve --publish outputs,references`); otherwise the item view says which it withholds.
   A system's `params.prompt` and a recorded prompt file's text are prompts: shown on a public server only with `--publish prompts` (owner, 2026-11-23); a reference's promotion reason and a prompt version's note stay public.
 
 ## Scope
@@ -39,7 +39,7 @@ Its state lives in the URL, so every link from the catalog opens a ready compari
 breakdown), the analysis charts, the per-item table, the item view.
 
 **Non-goals:** writing anything; choosing a round (the page has no round picker: scope a round
-with `evh comparison-show --round rN`); comparing arms across datasets.
+with `evh comparison show --round rN`); comparing arms across datasets.
 
 ## State in the URL
 
@@ -56,7 +56,7 @@ link); an item the arms do not share says so instead.
 ## Choosing arms
 
 A folding panel, open when nothing is chosen; folded, it says "N arms on <dataset> · change".
-In the catalog `evh catalog` builds (it writes `pick.js`), it has two steps:
+In the catalog `evh catalog build` builds (it writes `pick.js`), it has two steps:
 
 1. **A goal or a dataset.** A goal select ("every goal") narrows the datasets; a filter box
    narrows them by name or goal title. Each dataset is a button with its arm count and goals
@@ -81,7 +81,7 @@ A project's own builder without `pick.js` keeps the plain picker: each chosen ar
 - **Nothing chosen:** "Choose arms above, or open them from a goal, dataset or arm page in the
   catalog ("Inspect it", "test vs leader")." ("Add runs above" with the plain picker.)
 - **No server** (the file opened from disk, or the server stopped): "No inspector server. Start
-  it with `evh catalog-serve` and open this page from the address it prints."
+  it with `evh catalog serve` and open this page from the address it prints."
 - At most 40 arms in one comparison (`--max-arms`); the catalog's group links stop at 40.
 
 ## Controls
@@ -97,7 +97,7 @@ A project's own builder without `pick.js` keeps the plain picker: each chosen ar
 - **filter items by** a field, then a value input fitted to its type (a list for a choice, yes/no
   for a boolean, `min..max` or one value for numbers and durations, an exact value otherwise) and
   **Filter**; each filter becomes a chip with ×. Shown when the dataset declares fields, or an arm compared has a metric
-  added to its run (`evh metrics-add`, RFC-042 E): the filter then offers "NAME (added)", a number (`min..max`, `min..`, `..max`, or
+  added to its run (`evh run add-metrics`, RFC-042 E): the filter then offers "NAME (added)", a number (`min..max`, `min..`, `..max`, or
   one value). It keeps the items where **any arm compared** has that value of the metric (a field has one value for every arm, a metric
   one for each), an arm's value being its mean over its repeats; the chip reads `NAME (added) = value`. The metric list marks each
   added metric "(added)".
@@ -152,8 +152,8 @@ reference bytes):
 - otherwise "Conditions · k of n fields differ", the warnings, and a table of the differing
   fields, one column per arm, the cells that differ from the baseline marked. Warnings: different
   scorers ("these numbers are different measurements. Re-score them with one adapter (evh
-  rescore) before reading the test."; for imported runs, which `evh rescore` cannot re-score, "Import them again,
-  scored by one scorer (evh import-run)"), different reference bytes, different item bytes, and for a
+  rescore) before reading the test."; for imported runs, which `evh run rescore` cannot re-score, "Import them again,
+  scored by one scorer (evh run import)"), different reference bytes, different item bytes, and for a
   speed measure either "compared across deployments (where the model ran)" when a `deployment.*` field
   differs, or "measured from different runners" when only a `machine.*` field does. A runner that
   differs is never a warning on a quality measure: the runner is outside the fingerprint's hash.
@@ -163,7 +163,7 @@ reference bytes):
 Among the comparison's warnings, above the verdicts: when the baseline is the arm that wrote the
 reference the arms are scored against, "<baseline> wrote the reference these arms are scored
 against: it is graded against its own outputs, so every other arm reads as worse. Compare the
-others to each other with another baseline." `evh comparison-show` prints the same.
+others to each other with another baseline." `evh comparison show` prints the same.
 
 ## Average only
 
@@ -231,14 +231,14 @@ every catalog table, and only the rows shown are drawn: "show 10 more", and "sho
   ([RFC-005](../rfc/RFC-005-judge-scorers.md) pass step 2: "Arm identities are hidden and their order shuffled per
   item"): a reason says "the first answer" or "answer 3", never an arm's name, and **position** is the arm's place in
   that judge's list, which maps the reason to the arm; the note above the table says so.
-- In a catalog built by `evh catalog`, arm names (verdicts, the baseline line, average-only and
+- In a catalog built by `evh catalog build`, arm names (verdicts, the baseline line, average-only and
   breakdown rows) and the verdicts' metric link to their pages.
 - **Every label the item has**, each with its source chip, set name, who made it and note, above the
   outputs (the local inspector only); a recorded arm's output is headed "production, recorded" with its capture.
-- **Where the judge and the gold disagree** (a judge on a validation, `evh judge-validate`: a run whose adapter is
+- **Where the judge and the gold disagree** (a judge on a validation, `evh scorer validate`: a run whose adapter is
   `judge_validation.py`, over a dataset the people rated). Above the arm's output, in the line that already names its
   run, one more entry, **judge vs gold**: `agrees (top1 1, chance 0.25)` or `disagrees (top1 0, chance 0.25)`; the page
-  and `evh comparison-items --item` print it the same way. **What agreement is** is the validation figure's own term for the
+  and `evh comparison items --item` print it the same way. **What agreement is** is the validation figure's own term for the
   item, nothing added: the run's headline for the mode (`tau` for grade, `top1` for pick, `pair_agreement` for
   pairwise) is the mean of the item values, so the item's value is what it contributes to that figure; the item
   *disagrees* when its value is under the figure's chance level for it (`judge_validation.agreement`): `tau` under 0
@@ -253,7 +253,7 @@ every catalog table, and only the rows shown are drawn: "show 10 more", and "sho
 Opened from a dataset ("Open its sheet", production's recorded arm chosen first) or with
 `?dataset=<id>&sheet=1[&runs=…][&item=<id>]`: one dataset's items, not a comparison. The local inspector only
 (`/api/sheet`): it carries outputs and labels, so a public server refuses it. With no arm chosen, a row (or
-`&item=`, a pick's link) still opens the item, its fields and its labels. It is `evh sheet-show` in the
+`&item=`, a pick's link) still opens the item, its fields and its labels. It is `evh sheet show` in the
 browser, the same model.
 
 - **The items down, a column per arm across**, in the terminal's order: **item** (short id, the full id in its
@@ -284,11 +284,11 @@ browser, the same model.
   in the address as `scores=only`), the field filters and breakdown above, and a sort by any column.
 - **A row opens** the item view (04) for that item.
 - **Downloads**: "download (CSV)" for every row shown, with a box to add the empty label columns to fill
-  (`fill=label`); built by the server as `evh sheet-export … --csv` builds it (`/api/sheet?…&format=csv`), a
+  (`fill=label`); built by the server as `evh sheet export … --csv` builds it (`/api/sheet?…&format=csv`), a
   read: the page writes nothing (PRD-004).
 - **Selecting**: a box per row and "select all shown"; with rows selected, a panel gives two commands to copy:
-  `evh pick --dataset-id <id> --item … --item … --for <dataset> --tag <key=value> --note "…"` (the target, tags
-  and note typed in the panel fill the command) and `evh label-sheet --dataset-id <id> --item … --out sheet.csv`,
+  `evh dataset pick --dataset-id <id> --item … --item … --for <dataset> --tag <key=value> --note "…"` (the target, tags
+  and note typed in the panel fill the command) and `evh label sheet --dataset-id <id> --item … --out sheet.csv`,
   with "download these rows (CSV)" beside it.
 - Paged 10 at a time like every catalog table, and only the rows shown are drawn: "show 10 more", and "show all" up
   to 1,000 rows (past that, "show 1000 more"); a sort orders every row, and "select all shown" takes every row of the
@@ -297,7 +297,7 @@ browser, the same model.
 
 ## Checklist for a change to the inspector
 
-- `evh comparison-show` gives the same verdicts, conditions and breakdown, or gains the change too.
+- `evh comparison show` gives the same verdicts, conditions and breakdown, or gains the change too.
 - The verdict and breakdown tables stay unpaged; the per-item table pages.
 - No inline script or style (the pages run under a CSP without `'unsafe-inline'`).
 - `make browser-check` passes (`harness/tests/test_inspector_browser.py`).
@@ -306,28 +306,28 @@ browser, the same model.
 
 | on the page | in the terminal |
 | --- | --- |
-| choose arms, baseline, metric | `evh comparison-show --runs a,b [--baseline a] [--metric m]` (a system id is looked up under `--label`: "" for the plain arm, `silver`, `repeats`, "rescored <id>", `judged/<scorer>`; `evh runs-list` shows what is there; a system measured on two datasets matches twice, so it is refused as ambiguous with the arm ids listed, and you name one as `runs/<dataset>/<system>`) |
-| a round's arms (the goal page's **inspect** button on a round) | `evh comparison-show --round rN [--goal g]`: the goal's measure, against the round's leader; arms with no score on it are named and left out |
+| choose arms, baseline, metric | `evh comparison show --runs a,b [--baseline a] [--metric m]` (a system id is looked up under `--label`: "" for the plain arm, `silver`, `repeats`, "rescored <id>", `judged/<scorer>`; `evh run list` shows what is there; a system measured on two datasets matches twice, so it is refused as ambiguous with the arm ids listed, and you name one as `runs/<dataset>/<system>`) |
+| a round's arms (the goal page's **inspect** button on a round) | `evh comparison show --round rN [--goal g]`: the goal's measure, against the round's leader; arms with no score on it are named and left out |
 | filter, breakdown | `--where field:value` (repeatable), `--by field` |
 | notes, verdicts, conditions, breakdown | printed in that order (notes as `NOTE:` lines) |
-| the item view | `evh comparison-items --runs A,B --item <item_id>`: fields, the item itself, the reference, each arm's output under `(run <run_id>)`, or `(run <run_id> · shown the latest of N repeats; the score is the mean of all N)` for a repeated arm; an item whose adapter left something to open (a trial's directory: `meta["artifact"]`) adds `· artifact artifacts/…` to that line, and the page draws it as a link to the directory the server serves read-only (a path not served, one not on this machine and one refused are said as text; `--json` carries `views[arm].artifact` and `artifacts`) |
-| the per-item table | `evh sheet-show D --runs a,b`: every item's score per arm (the sheet; `--scores-only` leaves the outputs out) |
+| the item view | `evh comparison items --runs A,B --item <item_id>`: fields, the item itself, the reference, each arm's output under `(run <run_id>)`, or `(run <run_id> · shown the latest of N repeats; the score is the mean of all N)` for a repeated arm; an item whose adapter left something to open (a trial's directory: `meta["artifact"]`) adds `· artifact artifacts/…` to that line, and the page draws it as a link to the directory the server serves read-only (a path not served, one not on this machine and one refused are said as text; `--json` carries `views[arm].artifact` and `artifacts`) |
+| the per-item table | `evh sheet show D --runs a,b`: every item's score per arm (the sheet; `--scores-only` leaves the outputs out) |
 | only where they disagree | `--disagree 1` (an arm scored against a label set is chosen like any) |
-| the sheet | `evh sheet-show D --runs A,B [--metric M\|SCORER/M] [--wrong-against SET] [--new-vs V] [--disagree] [--split] [--unlabelled] [--judge-disagrees] [--where field:value] [--by field] [--scores-only]` |
-| the sheet's download | `evh sheet-export --dataset-id D --runs A,B --csv FILE`; `--fill label [--choices a,b]` adds the columns to fill; `--fill pick\|scores [--seed N] [--rubric FILE] [--scale LO..HI]` writes blind columns and a key; `--fill tags --modes <failure-mode list>` adds a `failure_modes` column beside each arm's output and a key; all read back by `evh sheet-import` |
-| selecting rows: the pick and sheet commands | `evh pick --dataset-id D --item …`; `evh label-sheet --dataset-id D --item …` |
-| the items that flipped between two arms on a 0/1 metric (the comparison page shows this command under "only where they disagree") | `evh comparison-crosstab --runs PARENT,CHILD --crosstab M [--where F:V\|metric.NAME:VALUE] [--max-ids N]`: P's value of the metric down, C's across, each the majority of its arm's repeats (more than half; 0/1 scores) over the calls that went through; the items off the diagonal with each side's k of n (`2 of 3 → 1 of 3`); the rows of a failed call left out and counted (`6 left out: a failed call`), and each side's repeats said |
-| two per-item scores against each other (terminal only) | `evh comparison-crosstab --runs A --crosstab M1,M2 [--group FIELD [--group-match REGEX]] [--where F:V] [--max-ids N]`: per group of a field of the run's prediction rows (a dotted path, `_meta.gates`; a part of a packed string with `--group-match`, its first `(…)`), the items counted by `M1` (down) and `M2` (across) with totals, and the ids of each cell off the diagonal; a missing value is `none`; `--json` carries every id |
-| each item's outputs and reference together (terminal only) | `evh comparison-items --runs A,B [--disagree] [--where F:V] [--baseline A] [--max-chars N]`: per item each run's decision, whole output, scores and recorded `_meta`, the references and labels; text cuts an output at `--max-chars` (300) and leaves a JSON output's `_` keys out, `--json` is whole |
+| the sheet | `evh sheet show D --runs A,B [--metric M\|SCORER/M] [--wrong-against SET] [--new-vs V] [--disagree] [--split] [--unlabelled] [--judge-disagrees] [--where field:value] [--by field] [--scores-only]` |
+| the sheet's download | `evh sheet export --dataset-id D --runs A,B --csv FILE`; `--fill label [--choices a,b]` adds the columns to fill; `--fill pick\|scores [--seed N] [--rubric FILE] [--scale LO..HI]` writes blind columns and a key; `--fill tags --modes <failure-mode list>` adds a `failure_modes` column beside each arm's output and a key; all read back by `evh sheet import` |
+| selecting rows: the pick and sheet commands | `evh dataset pick --dataset-id D --item …`; `evh label sheet --dataset-id D --item …` |
+| the items that flipped between two arms on a 0/1 metric (the comparison page shows this command under "only where they disagree") | `evh comparison crosstab --runs PARENT,CHILD --crosstab M [--where F:V\|metric.NAME:VALUE] [--max-ids N]`: P's value of the metric down, C's across, each the majority of its arm's repeats (more than half; 0/1 scores) over the calls that went through; the items off the diagonal with each side's k of n (`2 of 3 → 1 of 3`); the rows of a failed call left out and counted (`6 left out: a failed call`), and each side's repeats said |
+| two per-item scores against each other (terminal only) | `evh comparison crosstab --runs A --crosstab M1,M2 [--group FIELD [--group-match REGEX]] [--where F:V] [--max-ids N]`: per group of a field of the run's prediction rows (a dotted path, `_meta.gates`; a part of a packed string with `--group-match`, its first `(…)`), the items counted by `M1` (down) and `M2` (across) with totals, and the ids of each cell off the diagonal; a missing value is `none`; `--json` carries every id |
+| each item's outputs and reference together (terminal only) | `evh comparison items --runs A,B [--disagree] [--where F:V] [--baseline A] [--max-chars N]`: per item each run's decision, whole output, scores and recorded `_meta`, the references and labels; text cuts an output at `--max-chars` (300) and leaves a JSON output's `_` keys out, `--json` is whole |
 | the analysis charts | `--analysis`: the spread per arm and the difference from the baseline, per item, as numbers; `--x <metric>` adds each arm's mean on a second metric (the scatter) |
 
 For an agent, each of these is an MCP tool named as its command: `comparison-show` (`runs`, `baseline`, `metric`,
 `where`, `by`, `disagree`, `analysis`, `x`, `round`, `goal`, `label`, `rescore`, `family`, `threshold`, `cluster`,
-`series`), `comparison-items --item` (`runs`, `item`),
+`series`), `evh comparison items --item` (`runs`, `item`),
 `comparison-items` (`runs`, `disagree`, `where`, `baseline`, `max_chars`), `comparison-crosstab` (`runs`, `crosstab`,
 `group`, `group_match`, `where`, `max_ids`) and `sheet-show` (`dataset`, `runs`, `scores_only`, `wrong_against`,
 `new_vs`, `split`, `unlabelled`); `sheet-export`, which writes a file (an operation run as a job: `POST /api/v1/datasets/{dataset}/sheets`), is not a
 tool. A public server
-(`evh mcp --public`, and this repository's at `/mcp`) offers `comparison-show` and, without `group` and `group_match`
+(`evh mcp serve --public`, and this repository's at `/mcp`) offers `comparison-show` and, without `group` and `group_match`
 (a recorded field can hold text), `comparison-crosstab`, as the public inspector serves no item text, output or
 label; `crosstab` of two scores stays.

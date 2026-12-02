@@ -1,6 +1,6 @@
 """A past period at its own code, beside a candidate on the same items (RFC-031 P2).
 
-    evh period-compare filing_replay_v1 --dataset filing_history_v1 --candidate filing_candidate_v3 \\
+    evh period compare filing_replay_v1 --dataset filing_history_v1 --candidate filing_candidate_v3 \\
         --production filing_production_v1 --period 2          # or --from T --to T
 
 The code changed ten times in nineteen days on the triage fleet, and a reading over the whole window mixed a fix's
@@ -8,7 +8,7 @@ before and after (the rollup "buried more than it promoted": all six misses came
 comparison is that period's items: what production recorded, the code that ran then (the replay's run, which must
 agree with production on those items or the report says it does not count), and the candidate on the same items,
 with the paired test between the last two. It reads the latest run of each system on the dataset (run them first:
-nothing is called here). A period is a code record's deployed period (`evh periods ID`) or --from/--to.
+nothing is called here). A period is a code record's deployed period (`evh period list ID`) or --from/--to.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _latest(dataset_id: str, name: str) -> tuple[Any, dict]:
     newest = _model_runs.latest([(d, m) for d, m in runs if m.get("system_id") == name])
     if newest is None:
         die(
-            f"no run of {name} on {dataset_id}, by run id or system id: run it first (evh run --system …)",
+            f"no run of {name} on {dataset_id}, by run id or system id: run it first (evh run create --system …)",
             "not-found",
         )
     return newest
@@ -47,7 +47,7 @@ def window_of(rec: dict, period: int | None, start: str | None, end: str | None)
             die(f"code record {rec['model_id']}: {bad[0]}", "invalid-file")
         if not 1 <= period <= len(spans):
             die(
-                f"--period {period}: the record has {len(spans)} deployed period(s) (evh periods {rec['model_id']})",
+                f"--period {period}: the record has {len(spans)} deployed period(s) (evh period list {rec['model_id']})",
                 "not-found",
             )
         f, t, c = spans[period - 1]

@@ -3,14 +3,14 @@
 The fleet's build script (signal-fleet/datasets/build_orrery_items.py) reads its ledger, GlitchTip,
 the Victoria stores, Langfuse and GitHub, and writes one JSON line per decision; the published copy
 is chipi-nbgd/orrery-triage on Hugging Face. This importer turns a line into a record for
-`evh capture`:
+`evh capture create`:
 
   id          the occurrence id
   body        {signal, probes}: exactly what the agent can see, nothing about what happened next
   fields      evidence_level, decision_kind, fleet_disposition, fleet_model, stage, fingerprint,
               decision_date, `labelled` (yes/no: the owner labelled it, in the query's `verdicts` file),
               and with `prompt_fields` fleet_prompt_ver and fleet_prompt_sha (what the ledger says
-              production ran, for `evh deploy-sheet --capture`)
+              production ran, for `evh system deploy-sheet --capture`)
   created_at  when the fleet decided
   outcome     FLAT fields the reference rules read (RFC-019 §5: the project computes them):
                 issue_number, issue_relation, issue_verdict (fixed / noise / duplicate / open /
@@ -23,7 +23,7 @@ one filed later on its fingerprint. Title-only matches never carry a verdict: on
 37 fingerprints.
 
 Query keys: `path` (the export), `verdicts` (optional), `since`/`until` (ISO times on the decision,
-[since, until): `evh capture --since-capture` sets `since`), `test_signals` (true keeps the fleet's own
+[since, until): `evh capture create --since-capture` sets `since`), `test_signals` (true keeps the fleet's own
 test signals, which the builder flags `is_test_signal` and the published export leaves out),
 `prompt_fields` (true adds the prompt's version and hash), and `v2_fields` (true adds, from a v2 export's
 provenance.v2, `evidence_rebuilt` (none / partial / all of the probe answers rebuilt rather than the ones
@@ -33,7 +33,7 @@ What a query recorded must come back the same: a capture stores each record's ha
 restores a capture by running this importer on the same query. A new field is therefore added behind
 a query key, never to every record.
 
-    evh capture --importer examples/triage-fleet/importer.py:Importer \\
+    evh capture create --importer examples/triage-fleet/importer.py:Importer \\
         --query '{"path": "decisions.jsonl", "verdicts": "verdicts.jsonl"}' --capture orrery_2026_10
 """
 

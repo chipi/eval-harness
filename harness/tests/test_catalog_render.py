@@ -70,10 +70,10 @@ try:
     r = evh("init", "--store", store_under_test(), "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the render test", "--by", "t"),
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the render test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     for cid, n in (("one_v1", 1), ("two_v1", 2)):
@@ -81,8 +81,8 @@ try:
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     for cid in ("one_v1", "two_v1"):
-        r = r if r.returncode else evh("run", "--system", cid, "--dataset", "tk_v1")
-    r = r if r.returncode else evh("goal-create", GOAL, *(x for s in SETS for x in ("--set", s)))
+        r = r if r.returncode else evh("run", "create", "--system", cid, "--dataset", "tk_v1")
+    r = r if r.returncode else evh("goal", "create", GOAL, *(x for s in SETS for x in ("--set", s)))
     r = r if r.returncode else _render_proj.add_recorded_arm(evh, proj)
     check(
         "setup: a project with a goal, two runs and production's recorded arm",

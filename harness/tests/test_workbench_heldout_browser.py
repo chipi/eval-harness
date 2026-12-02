@@ -9,7 +9,7 @@ whose hypothesis is committed, and twelve-item validation and test sets. Behind 
 - the held-out test: a dataset split by time and sealed from the page, both sides joining the goal; the seal; a read
   recorded; the leak check finding an id in a public repo, recorded as a read; the counts for safety and a field
   allowed; the side opened for the candidate (one look); both arms run on it; the confirmation with the read items left
-  out, as `evh pair-test --include-exposed` gives it;
+  out, as `evh stats pair --include-exposed` gives it;
 - studies: a grid study written and checked on the page, run, its trials shown and its best confirmed on the test set
   (one look); an agent study asked and told from the page, then stopped; a past loop's results.tsv imported.
 
@@ -94,7 +94,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     lines: list[str] = []
@@ -115,7 +115,8 @@ try:
         r
         if r.returncode
         else evh(
-            "prompt-create",
+            "prompt",
+            "create",
             "--name",
             "g/prompt",
             "--text",
@@ -125,8 +126,8 @@ try:
         )
     )
     base_ver = (
-        values(evh("prompt-list", "--json"))
-        or json.loads(evh("prompt-list", "--json").stdout.splitlines()[-1])["result"]
+        values(evh("prompt", "list", "--json"))
+        or json.loads(evh("prompt", "list", "--json").stdout.splitlines()[-1])["result"]
     )
     base_ver = ((base_ver.get("prompts") or [{}])[0]).get("latest") or ""
     shutil.copytree(KIT / "tickets", proj / "tickets")
@@ -167,20 +168,20 @@ try:
             encoding="utf-8",
         )
     steps = [
-        ("dataset-create", "--dataset-id", "sup_v1", "--source-dir", "tickets", "--fieldset", "t", "--fields", "f.csv"),
+        ("dataset", "create", "--dataset-id", "sup_v1", "--source-dir", "tickets", "--fieldset", "t", "--fields", "f.csv"),
         *[step for ds, side in (("tk_val", "val"), ("tk_test", "test")) for step in (
-            ("dataset-create", "--dataset-id", ds, "--source-dir", f"src_{side}"),
-            ("dataset-materialize", "--dataset-id", ds),
-            ("label-import", "--sheet", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "person:owner"),
-            ("reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason",
+            ("dataset", "create", "--dataset-id", ds, "--source-dir", f"src_{side}"),
+            ("dataset", "materialize", "--dataset-id", ds),
+            ("label", "import", "--sheet", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "person:owner"),
+            ("reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason",
              "the first two sentences of each ticket", "--by", "person:owner"),
         )],
-        ("goal-create", "g", "--set", "title=Ticket summaries", "--set", "statement=A ticket's summary keeps what support needs.",
+        ("goal", "create", "g", "--set", "title=Ticket summaries", "--set", "statement=A ticket's summary keeps what support needs.",
          "--set", "decision=Which summariser support uses.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=sup_v1",
          "--set", "datasets.0.role=validation", "--set", "datasets.1.dataset_id=tk_val", "--set", "datasets.1.role=validation",
          "--set", "datasets.2.dataset_id=tk_test", "--set", "datasets.2.role=test"),
-        ("catalog",),
+        ("catalog", "build",),
     ]  # fmt: skip
     for step in steps:
         r = r if r.returncode else evh(*step)
@@ -287,10 +288,10 @@ try:
             page.wait_for_selector("#rd-out:has-text('Done.'), #rd-out [role=alert]", timeout=60000)
             again("#rd-out")
             page.wait_for_selector("#lk-go", timeout=20000)
-            ex = evh("exposure", "--dataset", "sup_v1_test", "--json")
+            ex = evh("heldout", "list", "--dataset", "sup_v1_test", "--json")
             side = (json.loads(ex.stdout.splitlines()[-1])["result"]["sides"] or [{}])[0]
             check(
-                "Record a read (exposure-add): who read what, counted as evh exposure counts it",
+                "Record a read (exposure-add): who read what, counted as evh heldout list counts it",
                 side.get("exposed") == 1
                 and side.get("by") == {"agent:homelab": 1}
                 and "1 of 5" in page.locator("main").inner_text(),
@@ -305,9 +306,9 @@ try:
                 page.click("#lk-add")
                 page.wait_for_selector("#lk-out:has-text('Done.'), #lk-out [role=alert]", timeout=60000)
             side = (
-                json.loads(evh("exposure", "--dataset", "sup_v1_test", "--json").stdout.splitlines()[-1])[
-                    "result"
-                ]["sides"]
+                json.loads(
+                    evh("heldout", "list", "--dataset", "sup_v1_test", "--json").stdout.splitlines()[-1]
+                )["result"]["sides"]
                 or [{}]
             )[0]
             check(
@@ -352,9 +353,9 @@ try:
             page.fill("#us-why", "the two-sentence candidate, named before the side is read")
             page.click("#us-go")
             page.wait_for_selector("#us-out:has-text('Done.'), #us-out [role=alert]", timeout=60000)
-            looks = json.loads(evh("looks", "--dataset", "sup_v1_test", "--json").stdout.splitlines()[-1])[
-                "result"
-            ]["sets"][0]
+            looks = json.loads(
+                evh("heldout", "looks", "--dataset", "sup_v1_test", "--json").stdout.splitlines()[-1]
+            )["result"]["sets"][0]
             check(
                 "Open it for one candidate (dataset-unseal): its committed hypothesis, one look recorded",
                 len(looks.get("looks") or []) == 1 and "look 1" in page.locator("#us-out").inner_text(),
@@ -367,7 +368,8 @@ try:
                 if f.stem in names[1:]:
                     shutil.copy(f, gold / f.name)
             r = evh(
-                "label-import",
+                "label",
+                "import",
                 "--sheet",
                 str(gold),
                 "--dataset-id",
@@ -377,7 +379,7 @@ try:
                 "--by",
                 "person:owner",
             )
-            r = r if r.returncode else evh("reference-promote", "--dataset-id", "sup_v1_test", "--labels", "g", "--tier", "gold",
+            r = r if r.returncode else evh("reference", "promote", "--dataset-id", "sup_v1_test", "--labels", "g", "--tier", "gold",
                                            "--reason", "the kit's summaries for the held-out side", "--by", "person:owner")  # fmt: skip
             check(
                 "setup: the held-out side's reference, after the candidate was named",
@@ -433,12 +435,12 @@ try:
             page.wait_for_selector("#hr-out:has-text('Done.'), #hr-out [role=alert]", timeout=120000)
             again("#hr-out")
             page.wait_for_selector("text=the number that counts", timeout=30000)
-            cli = values(evh("stats-pair", "sup_v1_test", "--a", "sup_cand_v1", "--b", "sup_base_v1", "--metric", "overlap_f1",
+            cli = values(evh("stats", "pair", "sup_v1_test", "--a", "sup_cand_v1", "--b", "sup_base_v1", "--metric", "overlap_f1",
                              "--include-exposed", "--json"))  # fmt: skip
             conf = page.locator("main").inner_text()
             check(
                 "Run both on it, then the confirmation: the paired test with the read items left out, the number with them kept "
-                "beside it, as evh pair-test --include-exposed gives it",
+                "beside it, as evh stats pair --include-exposed gives it",
                 cli.get("n") == 3
                 and f"{cli['delta']:+.3f}" in conf
                 and "2 read item(s) left out" in conf
@@ -447,11 +449,11 @@ try:
             )
 
             # a split made without --seal: its test side is a `role: test` dataset the screen offers to seal
-            r = evh("dataset-create", "--dataset-id", "uns_v1", "--source-dir", "src_val")
+            r = evh("dataset", "create", "--dataset-id", "uns_v1", "--source-dir", "src_val")
             for uns_step in (
-                ("dataset-materialize", "--dataset-id", "uns_v1"),
-                ("dataset-split", "--dataset-id", "uns_v1", "--test", "0.4", "--seed", "3", "--by", "person:owner"),
-                ("goal-set", "g", "--set", "datasets.3.dataset_id=uns_v1_validation", "--set", "datasets.3.role=validation",
+                ("dataset", "materialize", "--dataset-id", "uns_v1"),
+                ("dataset", "split", "--dataset-id", "uns_v1", "--test", "0.4", "--seed", "3", "--by", "person:owner"),
+                ("goal", "set", "g", "--set", "datasets.3.dataset_id=uns_v1_validation", "--set", "datasets.3.role=validation",
                  "--set", "datasets.4.dataset_id=uns_v1_test", "--set", "datasets.4.role=test"),
             ):  # fmt: skip
                 r = r if r.returncode else evh(*uns_step)
@@ -466,7 +468,7 @@ try:
                 r.returncode == 0
                 and "not sealed: role test" in seal_text
                 and "looks" in seal_text.lower()
-                and "evh dataset-split --dataset-id uns_v1" in (page.locator("main").text_content() or ""),
+                and "evh dataset split --dataset-id uns_v1" in (page.locator("main").text_content() or ""),
                 (r.stderr[-300:], seal_text[:600]),
             )
             n_before = len(
@@ -515,7 +517,7 @@ try:
                 "sup_base_v1 has no run on tk_val" in page.locator("#sn6-out").inner_text(),
                 page.locator("#sn6-out").inner_text()[:400],
             )
-            r = evh("run", "--system", "sup_base_v1", "--dataset", "tk_val")
+            r = evh("run", "create", "--system", "sup_base_v1", "--dataset", "tk_val")
             check(
                 "setup: the baseline run on the validation set (the eval's work, done here by command)",
                 r.returncode == 0,
@@ -538,8 +540,8 @@ try:
             page.wait_for_selector("h1:has-text('The study s1')", timeout=20000)
             page.wait_for_selector("#cf-go", timeout=20000)
             shown = (
-                values(evh("study-show", "g", "s1", "--json"))
-                or json.loads(evh("study-show", "g", "s1", "--json").stdout.splitlines()[-1])["result"]
+                values(evh("study", "show", "g", "s1", "--json"))
+                or json.loads(evh("study", "show", "g", "s1", "--json").stdout.splitlines()[-1])["result"]
             )
             one = page.locator("main").inner_text()
             check(
@@ -569,9 +571,9 @@ try:
                 "Confirm it, first what it would read (the dry run): its items and its look, nothing run",
                 "look 1" in page.locator("#cf-out").inner_text()
                 and not (
-                    json.loads(evh("looks", "--dataset", "tk_test", "--json").stdout.splitlines()[-1])[
-                        "result"
-                    ]["sets"][0].get("looks")
+                    json.loads(
+                        evh("heldout", "looks", "--dataset", "tk_test", "--json").stdout.splitlines()[-1]
+                    )["result"]["sets"][0].get("looks")
                 ),
                 page.locator("#cf-out").inner_text()[:400],
             )
@@ -635,7 +637,7 @@ try:
                 and "kept" in page.locator("main").inner_text()
                 and len(
                     pvs := json.loads(
-                        evh("prompt-show", "--name", "g/prompt", "--json").stdout.splitlines()[-1]
+                        evh("prompt", "show", "--name", "g/prompt", "--json").stdout.splitlines()[-1]
                     )["result"]["versions"]
                 )
                 == 2
@@ -643,7 +645,7 @@ try:
                 and any(r["run_id"].startswith("s2-t1") for r in pvs[1]["runs"]),
                 (
                     page.locator("main").inner_text()[:600],
-                    evh("prompt-show", "--name", "g/prompt").stdout[-600:],
+                    evh("prompt", "show", "--name", "g/prompt").stdout[-600:],
                 ),
             )
             page.click("#so-stop")
@@ -694,8 +696,8 @@ try:
                 and page.locator("main a[href='#study/g/s1']").count() >= 1,
                 (r1.get("study"), page.locator("main").inner_text()[:400]),
             )
-            # one look is one row (study-confirm writes two records of it), as `evh looks` says it
-            lk = json.loads(evh("looks", "--json").stdout.splitlines()[-1])["result"]["sets"]
+            # one look is one row (study-confirm writes two records of it), as `evh heldout looks` says it
+            lk = json.loads(evh("heldout", "looks", "--json").stdout.splitlines()[-1])["result"]["sets"]
             twice = next((x for x in lk if len(x["looks"]) > len({y["key"] for y in x["looks"]})), None)
             page.goto(f"{base}#heldout/g")
             page.reload()
@@ -756,8 +758,8 @@ try:
                 page.locator("main table tbody tr:has(a:text-is('g/s1')) td").last.inner_text().strip()
             )
             s1 = (
-                values(evh("study-show", "g", "s1", "--json"))
-                or json.loads(evh("study-show", "g", "s1", "--json").stdout.splitlines()[-1])["result"]
+                values(evh("study", "show", "g", "s1", "--json"))
+                or json.loads(evh("study", "show", "g", "s1", "--json").stdout.splitlines()[-1])["result"]
             )
             n_verdicts = len([c for c in s1.get("confirms", []) if c.get("outcome")])
             check(

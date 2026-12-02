@@ -6,7 +6,7 @@
 In a throwaway project with the tutorial's six tickets, its gold and two arms: the tickets' `area` has five
 values (two tickets are about `account`). pair-test and family-test with `--cluster area` test five units, and
 pair-test's p is the sign-flip p of the five clusters' summed differences; a goal naming `cluster: area` says
-so in `evh goal-list`; validate refuses a goal whose cluster field no item carries; an unknown field is refused.
+so in `evh goal list`; validate refuses a goal whose cluster field no item carries; an unknown field is refused.
 """
 
 import json
@@ -53,7 +53,8 @@ try:
     _runstore.migrate_in(proj)
     ready = ok(
         evh(
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             "tickets_v1",
             "--source-dir",
@@ -65,10 +66,11 @@ try:
         ),
         "the dataset",
     )
-    ready = ready and ok(evh("dataset-materialize", "--dataset-id", "tickets_v1"), "materialized")
+    ready = ready and ok(evh("dataset", "materialize", "--dataset-id", "tickets_v1"), "materialized")
     ready = ready and ok(
         evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(KIT / "gold"),
             "--dataset-id",
@@ -82,7 +84,8 @@ try:
     )
     ready = ready and ok(
         evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -110,7 +113,14 @@ try:
         )
         ready = ready and ok(
             evh(
-                "run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+                "run",
+                "create",
+                "--system",
+                f"tickets_{arm}_v1",
+                "--dataset",
+                "tickets_v1",
+                "--goal",
+                "tickets_summary",
             ),
             f"run {arm}",
         )
@@ -118,7 +128,8 @@ try:
         sys.exit(summary())
 
     r = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -155,7 +166,8 @@ try:
         (r.stdout + r.stderr)[-400:],
     )
     r = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -168,7 +180,8 @@ try:
         "pair-test prints the clusters it tested", "clusters           5 by area" in r.stdout, r.stdout[-400:]
     )
     r = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -186,7 +199,8 @@ try:
     )
 
     r = evh(
-        "stats-family",
+        "stats",
+        "family",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -197,7 +211,7 @@ try:
         "--json",
     )
     fv = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
-    r = evh("comparison-show", "--runs", "tickets_lead1_v1,tickets_lead2_v1", "--json")
+    r = evh("comparison", "show", "--runs", "tickets_lead1_v1,tickets_lead2_v1", "--json")
     check(
         "the inspector tests by the goal's cluster too, and says so",
         r.returncode == 0 and "Tested by area" in r.stdout and "(5 clusters)" in r.stdout,
@@ -209,7 +223,7 @@ try:
         (r.stdout + r.stderr)[-300:],
     )
 
-    r = evh("goal-leaderboard", "tickets_summary", "--json")
+    r = evh("goal", "leaderboard", "tickets_summary", "--json")
     check(
         "a goal naming cluster: area says its tests are by area",
         r.returncode == 0 and "Tested by area" in r.stdout,
@@ -217,7 +231,8 @@ try:
     )
 
     r = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -242,7 +257,8 @@ try:
         (second / f.name).write_text(text, encoding="utf-8")
     ok(
         evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(second),
             "--dataset-id",
@@ -254,7 +270,7 @@ try:
         ),
         "a second person's labels",
     )
-    r = evh("label-list", "tickets_v1", "--contested", "--json")
+    r = evh("label", "list", "tickets_v1", "--contested", "--json")
     cont = (json.loads(r.stdout)["result"].get("contested") or {}) if r.returncode == 0 else {}
     worst = {x["item_id"]: (x["agree"], x["people"]) for x in cont.get("rows") or []}
     check(
@@ -265,7 +281,7 @@ try:
         (r.stdout + r.stderr)[-500:],
     )
     _runstore.write_text(proj, "goals/tickets_summary.yaml", goal.replace("cluster: area", "cluster: araa"))
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: a goal whose cluster field no item carries fails V14",
         r.returncode == 6 and "cluster 'araa' on tickets_v1: no item carries that field" in r.stdout,

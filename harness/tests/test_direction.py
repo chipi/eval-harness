@@ -260,8 +260,8 @@ try:
         (proj / "data" / "models").mkdir()
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "dir_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     for name, v, pad in (("good", 0.1, 5), ("bad", 0.4, 20)):
         _runstore.write_text(
@@ -269,7 +269,7 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: dir_adapter.py\nparams:\n  v: {v}\n  pad: {pad}\n",
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "tickets_v1", "--run-id", name)
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1", "--run-id", name)
         check(f"setup: the run {name} (no goal named)", r.returncode == 0, r.stderr[-300:])
     write_goal(
         "g_err",
@@ -278,7 +278,7 @@ try:
         "  axes:\n    size: {measure: output_chars, direction: lower}\n",
     )
 
-    r = evh("run-compare", "--baseline", "good", "--candidate", "bad", "--json")
+    r = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
     rows = {
         x["metric"]: x["verdict"]
         for b in result(r).get("blocks", [])
@@ -293,14 +293,14 @@ try:
     # A goal on another dataset says nothing about this one (review, 2026-11-24): run-compare asked with no dataset,
     # so the first goal alphabetically decided `my_rate`, which nothing about tickets_v1 declares.
     write_goal("a_elsewhere", "{measure: my_rate, direction: lower}", ["elsewhere_v1"])
-    r = evh("run-compare", "--baseline", "good", "--candidate", "bad", "--json")
+    r = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
     rate = {
         x["metric"]: x["verdict"]
         for b in result(r).get("blocks", [])
         for x in b.get("rows", [])
         if "verdict" in x
     }
-    lb = result(evh("leaderboard", "tickets_v1", "--sort", "my_rate", "--json"))
+    lb = result(evh("dataset", "leaderboard", "tickets_v1", "--sort", "my_rate", "--json"))
     lb_dir = ((lb.get("values", {}).get("groups") or [{}])[0]).get("direction")
     _runstore.unlink(proj, "goals/a_elsewhere.yaml")
     check(
@@ -310,7 +310,7 @@ try:
     )
 
     for sort in ("err", "wer", "cost_usd"):
-        r = evh("leaderboard", "tickets_v1", "--sort", sort, "--json")
+        r = evh("dataset", "leaderboard", "tickets_v1", "--sort", sort, "--json")
         res = result(r)
         group = (res.get("values", {}).get("groups") or [{}])[0]
         table: dict = next((b for b in res.get("blocks", []) if b.get("rows")), {})
@@ -321,13 +321,13 @@ try:
             f"{group.get('direction')} {first} {r.stderr[-200:]}",
         )
 
-    listed = {m["metric"]: m["better"] for m in result(evh("metric-list", "--json")).get("metrics", [])}
+    listed = {m["metric"]: m["better"] for m in result(evh("metric", "list", "--json")).get("metrics", [])}
     check("metric-list: the same direction", all(listed.get(m) == EXPECTED[m] for m in EXPECTED), listed)
-    shown = {m: str(result(evh("metric-show", m, "--json")).get("better", "")) for m in EXPECTED}
+    shown = {m: str(result(evh("metric", "show", m, "--json")).get("better", "")) for m in EXPECTED}
     check("metric-show: the same direction", all(v.startswith(EXPECTED[m]) for m, v in shown.items()), shown)
 
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
 
     def page(rel: str) -> str:
         return (out / rel).read_text(encoding="utf-8") if (out / rel).exists() else ""
@@ -373,7 +373,7 @@ try:
 
     # -- V14 --------------------------------------------------------------------------------------------------------
     def v14() -> tuple[int, str]:
-        r = evh("validate")
+        r = evh("check")
         return r.returncode, r.stdout
 
     code, text = v14()
@@ -436,18 +436,27 @@ try:
         text[-800:],
     )
     # -- a measure one goal declares on one dataset and nothing declares on another: mixed, each dataset by its own -----
-    r = evh("dataset-create", "--dataset-id", "tickets_b_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_b_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_b_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_b_v1")
     for name in ("good", "bad"):
         r = (
             r
             if r.returncode
-            else evh("run", "--system", f"{name}_v1", "--dataset", "tickets_b_v1", "--run-id", f"{name}_b")
+            else evh(
+                "run",
+                "create",
+                "--system",
+                f"{name}_v1",
+                "--dataset",
+                "tickets_b_v1",
+                "--run-id",
+                f"{name}_b",
+            )
         )
     check("setup: a second dataset with the same two systems", r.returncode == 0, r.stderr[-300:])
     write_goal("g_rate", "{measure: my_rate, direction: lower}", ["tickets_v1"])
     out2 = proj / "catalog2"
-    listed = {m["metric"]: m for m in result(evh("metric-list", "--json")).get("metrics", [])}
+    listed = {m["metric"]: m for m in result(evh("metric", "list", "--json")).get("metrics", [])}
     check(
         "metric-list: my_rate (declared lower on tickets_v1 only) is mixed, with each dataset's answer",
         listed.get("my_rate", {}).get("better") == "mixed"
@@ -455,7 +464,7 @@ try:
         and listed["wer"]["better"] == "lower",
         listed.get("my_rate"),
     )
-    shown = result(evh("metric-show", "my_rate", "--json"))
+    shown = result(evh("metric", "show", "my_rate", "--json"))
     order = {
         d["dataset"]: [a["arm"].rpartition("/")[2] for a in d["arms"]] for d in shown.get("datasets", [])
     }
@@ -467,7 +476,7 @@ try:
         and order.get("tickets_b_v1") == ["bad_v1", "good_v1"],
         (shown.get("better"), order),
     )
-    r = evh("catalog", "--out", out2)
+    r = evh("catalog", "build", "--out", out2)
     own = (
         (out2 / "m" / "my_rate.html").read_text(encoding="utf-8")
         if (out2 / "m" / "my_rate.html").exists()

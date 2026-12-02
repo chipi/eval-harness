@@ -41,9 +41,9 @@ home for it:
 
 | kind | what changes | cost | mechanism |
 | --- | --- | --- | --- |
-| new reference | what an output is scored against | $0 | `evh rescore --reference-id …` |
-| new code scorer | the metric, as code | $0 | `evh rescore` with the new scorer |
-| judge scorer | the metric, delivered by a model | billed | `evh judge-score` (this RFC) |
+| new reference | what an output is scored against | $0 | `evh run rescore --reference-id …` |
+| new code scorer | the metric, as code | $0 | `evh run rescore` with the new scorer |
+| judge scorer | the metric, delivered by a model | billed | `evh scorer judge` (this RFC) |
 
 ## Design
 
@@ -71,7 +71,7 @@ runs it anyway and labels every number "unvalidated judge" (exit 3 without it). 
 judges never pass. The gate checks that a validation exists and is current, not that it
 transfers to the outputs being judged.
 
-### The pass (`evh judge-score --dataset-id D --scorer S`)
+### The pass (`evh scorer judge --dataset-id D --scorer S`)
 
 1. **Gate**, as above.
 2. **Judging set**: one item is the source plus every arm's output for it (one run per arm, the
@@ -96,8 +96,8 @@ transfers to the outputs being judged.
 6. **Projection**: one score per arm per item (the mean of the dimensions per judge;
    `judge_score`, the primary, is the mean over judges), written as derived runs
    (`derived.kind: judge`) in `data/runs-judged/<scorer_id>/`, plus a `summary.json` with the
-   controls. `EVAL_RUNS_DIR=data/runs-judged/<scorer_id>` makes the leaderboard, `pair-test` and
-   `family-test` read them.
+   controls. `EVAL_RUNS_DIR=data/runs-judged/<scorer_id>` makes the leaderboard, `stats-pair` and
+   `stats-family` read them.
 
 `--dry-run` builds the judging set and prints calls, tokens and the estimated cost, calling
 nothing. The older pointwise judge panel was removed in 0.8.0 (RFC-032 step 7).
@@ -179,5 +179,5 @@ human-labelled sample validates it, the case the gate exists for.
 
 ## Testing
 
-`harness/tests/test_judge_score.py` (the judging pass), `evh validate` V11 (judging sets), V12
+`harness/tests/test_judge_score.py` (the judging pass), `evh check` V11 (judging sets), V12
 (verdicts), V13 (judge scorers), and GUIDE step 10 offline with fake judges.

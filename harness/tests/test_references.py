@@ -4,7 +4,7 @@
     python tests/test_references.py
 
 In a throwaway project ($0, offline): a gold reference built outside the harness gets a manifest
-from `evh reference-manifest`; V16 passes it, fails a text that drifted, passes a manifest whose
+from `evh reference manifest`; V16 passes it, fails a text that drifted, passes a manifest whose
 texts are not here when they are not redistributed (fetched elsewhere), fails one whose committed
 texts are missing; the catalog lists a manifest-only reference as fetched.
 """
@@ -47,7 +47,7 @@ def texts(rel):
 
 def v16():
     """The V16 line of a validate run."""
-    r = evh("validate")
+    r = evh("check")
     return next((ln for ln in r.stdout.splitlines() if "V16" in ln and ("ok" in ln or "FAIL" in ln)), "")
 
 
@@ -58,14 +58,15 @@ try:
     _runstore.write_text(proj, f"{GOLD}/a.txt", "billing")
     _runstore.write_text(proj, f"{GOLD}/b.txt", "shipping")
 
-    r0 = evh("reference-manifest", "--reference-id", "gold/toy_v1", "--source", "fetch.py")
+    r0 = evh("reference", "manifest", "--reference-id", "gold/toy_v1", "--source", "fetch.py")
     check(
         "reference-manifest without a reason, who promotes and whose labels: refused (ADR-0022: a promotion)",
         r0.returncode != 0 and not _runstore.exists(proj, f"{GOLD}/manifest.json"),
         r0.stdout + r0.stderr,
     )
     r = evh(
-        "reference-manifest",
+        "reference",
+        "manifest",
         "--reference-id",
         "gold/toy_v1",
         "--source",
@@ -135,7 +136,8 @@ try:
     (proj / "data" / ADJ).mkdir(parents=True)
     _runstore.write_text(proj, f"{ADJ}/a.txt", "shipping")
     r = evh(
-        "reference-manifest",
+        "reference",
+        "manifest",
         "--reference-id",
         "gold/toy_v1_adj1",
         "--dataset-id",
@@ -164,13 +166,13 @@ try:
     SILVER = "references/silver/toy_v1"
     (proj / "data" / SILVER).mkdir(parents=True)
     _runstore.write_text(proj, f"{SILVER}/a.txt", "billing")
-    r = evh("validate")
+    r = evh("check")
     check(
         "V16: a reference with no manifest fails (ADR-0022: made only by promoting labels), saying how to make one",
         r.returncode != 0
         and "FAIL V16" in r.stdout
         and "silver/toy_v1: no manifest" in r.stdout
-        and "reference-promote" in r.stdout,
+        and "reference promote" in r.stdout,
         r.stdout[-600:],
     )
 
@@ -180,15 +182,16 @@ try:
     (proj / "data" / "sources" / "toy").mkdir(parents=True)
     _runstore.write_text(proj, "sources/toy/a.txt", "I was charged twice.")
     _runstore.write_text(proj, "sources/toy/b.txt", "Where is my parcel?")
-    r = evh("dataset-create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "toy_v1")
+    r = evh("dataset", "create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "toy_v1")
     _runstore.write_text(proj, f"{SILVER}/b.txt", "shipping")  # by hand: no newline at the end
     before = texts(SILVER)
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             "data/references/silver/toy_v1",
             "--dataset-id",
@@ -203,7 +206,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "toy_v1",
             "--labels",
@@ -226,7 +230,7 @@ try:
         r.returncode == 0
         and (mf.get("promoted_from") or {}).get("labels") == "hand"
         and mf.get("n_items") == 2
-        and "ok   V16" in evh("validate").stdout,
+        and "ok   V16" in evh("check").stdout,
         (r.stdout + r.stderr)[-500:] + str(mf)[:200],
     )
     after = texts(SILVER)
@@ -238,7 +242,8 @@ try:
     (proj / "data" / GOLD).mkdir(parents=True, exist_ok=True)
     _runstore.write_text(proj, f"{GOLD}/a.txt", "refund")
     r = evh(
-        "reference-promote",
+        "reference",
+        "promote",
         "--dataset-id",
         "toy_v1",
         "--labels",

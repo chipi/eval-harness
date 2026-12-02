@@ -66,7 +66,7 @@ NODES = [
             "kept as a capture: each record hashed, and a dataset frozen from a selection of them."
         ),
         "data/sources/ — or anywhere · data/captures/&lt;id&gt;/",
-        "evh capture --importer jsonl --query … --capture …",
+        "evh capture create --importer jsonl --query … --capture …",
         (GUIDE, "1-create-a-dataset"),
     ),
     (
@@ -78,7 +78,7 @@ NODES = [
             "different datasets cannot be compared, and a changed input is a new version."
         ),
         "data/datasets/&lt;id&gt;.json",
-        "evh dataset-create --dataset-id tickets_v1",
+        "evh dataset create --dataset-id tickets_v1",
         (GUIDE, "1-create-a-dataset"),
     ),
     (
@@ -90,7 +90,7 @@ NODES = [
             "never measure bytes the dataset does not describe."
         ),
         "data/materialized/&lt;id&gt;/",
-        "evh dataset-materialize --dataset-id tickets_v1",
+        "evh dataset materialize --dataset-id tickets_v1",
         (GUIDE, "2-materialize"),
     ),
     (
@@ -104,7 +104,7 @@ NODES = [
             "Gold always wins, and every run says which it used."
         ),
         "data/references/&lt;tier&gt;/&lt;id&gt;/",
-        "evh label-from-run · evh reference-promote",
+        "evh label from-run · evh reference promote",
         (GUIDE, "5-make-its-outputs-the-reference-optional"),
     ),
     (
@@ -117,7 +117,7 @@ NODES = [
             "record, set up once where it runs, and is smoked on a few items before its full run."
         ),
         "data/systems/*.yaml · data/models/&lt;id&gt;.yaml",
-        "evh arm-smoke --system …",
+        "evh arm smoke --system …",
         (GUIDE, "3-describe-your-arms"),
     ),
     (
@@ -129,7 +129,7 @@ NODES = [
             "latency, and a fingerprint of instrument, data, deployment and settings. Repeat it to measure noise."
         ),
         "data/runs/&lt;run_id&gt;/",
-        "evh run --system … --dataset … --repeat 3",
+        "evh run create --system … --dataset … --repeat 3",
         (GUIDE, "6-run-the-other-arms-three-times-each"),
     ),
     (
@@ -141,7 +141,7 @@ NODES = [
             "A claim means significant, not scored higher."
         ),
         "your terminal",
-        "evh family-test … --a … --against …",
+        "evh stats family … --a … --against …",
         (GUIDE, "7-compare"),
     ),
     (
@@ -154,7 +154,7 @@ NODES = [
             "the baseline?” has an answer."
         ),
         "data/baselines/",
-        'evh run-promote --run … --reason "…"',
+        'evh run promote --run … --reason "…"',
         (GUIDE, "8-choose"),
     ),
     (
@@ -170,7 +170,7 @@ NODES = [
             "then re-scores a round, which records the scorer it is judged by."
         ),
         "data/runs/&lt;run_id&gt;/scores/&lt;scorer&gt;@&lt;reference&gt;/",
-        "evh score-preview --goal … · evh rescore --goal … --round …",
+        "evh goal score-preview --goal … · evh run rescore --goal … --round …",
         (TUTORIAL4, "7-when-the-scoring-changes"),
     ),
     (
@@ -183,7 +183,7 @@ NODES = [
             "after it the same goal goes on, on new dataset versions of what the deployed system decides."
         ),
         "data/rounds/&lt;goal&gt;/r&lt;n&gt;.yaml",
-        "evh round-open --goal … --from r1",
+        "evh round open --goal … --from r1",
         (TUTORIAL4, "4-round-2-change-one-thing"),
     ),
 ]
@@ -328,7 +328,7 @@ def chapters(H, f: dict) -> list:
             "habit": "Change one thing per arm, and record everything else — so “we only changed "
             "the prompt” is checkable rather than claimed.",
             "tool": (
-                "evh run-compare --baseline … --candidate …",
+                "evh run compare --baseline … --candidate …",
                 "Fingerprints DIFFER. Parts that moved:\n      settings differ: stub_disposition (dismiss vs escalate)",
             ),
             "yours": "Your arms are your candidates — prompts, models, retrieval settings, "
@@ -360,7 +360,7 @@ def chapters(H, f: dict) -> list:
             "habit": "Freeze the data and hash it, so a number always means the same items. Then "
             "check your sample against the population it claims to represent.",
             "tool": (
-                "evh dataset-create · evh dataset-materialize",
+                "evh dataset create · evh dataset materialize",
                 "a changed input fails loudly instead of silently measuring different bytes",
             ),
             "yours": "Your dataset is a set of real inputs, frozen. Sample it on purpose — by date, "
@@ -421,8 +421,8 @@ def chapters(H, f: dict) -> list:
             "read every item where strong systems agree against the gold.",
             "tool": (
                 (
-                    "evh label-sheet · evh label-import · evh reference-promote --tier gold · "
-                    "evh rescore --reference-id gold/… · evh silver-calibrate · evh judge-score"
+                    "evh label sheet · evh label import · evh reference promote --tier gold · "
+                    "evh run rescore --reference-id gold/… · evh reference calibrate · evh scorer judge"
                 ),
                 (
                     "label the items, promote the labels you would sign, re-score old runs against the new "
@@ -460,7 +460,7 @@ def chapters(H, f: dict) -> list:
             "Tune on a small pilot slice, report on the rest, and measure how many items a "
             "ranking needs instead of assuming it.",
             "tool": (
-                "evh run --repeat 3 · evh holdout · evh rank-stability",
+                "evh run create --repeat 3 · evh stats holdout · evh stats rank-stability",
                 H.q("treat deltas below 0.029372 as noise", GUIDE),
             ),
             "yours": "Before you believe the new prompt is a few points better, run the old one twice.",
@@ -482,14 +482,14 @@ def chapters(H, f: dict) -> list:
                 "not that they are equal. Intervals elsewhere (the human ceiling) are "
                 "bootstrapped, and the price slopes are fits, not tests.</p>"
                 "<p>The charts keep the same rule: a mark is filled, and a quadrant such as “better and "
-                "cheaper” is named, only when the test supports the difference (<code>evh chart</code>). And a "
+                "cheaper” is named, only when the test supports the difference (<code>evh view chart</code>). And a "
                 "test set is spent by reading it: a study searches on a validation set, its winner is confirmed on "
                 "a test set, and every look at a test set counts against its limit.</p>"
             ),
             "habit": "Decide the comparisons before reading the table, correct for how many you "
             "made, and report a tie as a tie.",
             "tool": (
-                "evh family-test · evh leaderboard",
+                "evh stats family · evh dataset leaderboard",
                 (
                     f"significantly different from {sf['n_arms'] - 1 - sf['n_contenders']} of {sf['n_arms'] - 1} opponents"
                     f"   ← SciFact's leader, {sf['leader_row']['arm']}"
@@ -523,7 +523,7 @@ def chapters(H, f: dict) -> list:
             "habit": "Hash and test the scorer, re-score stored outputs when it changes, and "
             "promote a baseline only with a reason that says what the tests showed.",
             "tool": (
-                'evh rescore · evh run-promote --reason "…" · evh validate',
+                'evh run rescore · evh run promote --reason "…" · evh check',
                 "re-scoring is $0; validation exits non-zero, so it belongs in CI",
             ),
             "yours": "Keep a journal. The mistakes you write down are the checks you add next.",
@@ -542,7 +542,7 @@ LASTING = [
             "defaults, an arm measures the defaults. The measurement is the deployment (weights, server, machine), not "
             "the laptop that ran it."
         ),
-        "evh model-onboard · evh arm-smoke",
+        "evh model onboard · evh arm smoke",
         "docs/tutorials/7-set-up-a-model/",
     ),
     (
@@ -552,7 +552,7 @@ LASTING = [
             "against labels; what happened next is a rule's labels, never a reference set until you promote it. The rows "
             "worth keeping are picked for the next version of a dataset you govern."
         ),
-        "evh capture · evh arm-from-capture · evh label-from-capture · evh pick",
+        "evh capture create · evh arm from-capture · evh label from-capture · evh dataset pick",
         "docs/tutorials/6-datasets-from-production/",
     ),
     (
@@ -561,7 +561,7 @@ LASTING = [
             "When a scoring rule turns out wrong, preview what the new one moves, then re-score the round or adopt it "
             "from the next one, with why. A round's evidence is measured by one scorer, and says which."
         ),
-        "evh score-preview · evh rescore --round",
+        "evh goal score-preview · evh run rescore --round",
         "docs/tutorials/4-rounds-and-versions/#7-when-the-scoring-changes",
     ),
     (
@@ -571,7 +571,7 @@ LASTING = [
             "deployed system decides, against new candidates. Each round records what it set out to learn and what it "
             "concluded."
         ),
-        "evh round-open --from · evh round-list",
+        "evh round open --from · evh round list",
         "docs/tutorials/4-rounds-and-versions/#after-deploy",
     ),
 ]
@@ -730,7 +730,7 @@ def patterns(H, f: dict) -> list:
                 "On SummEval the best reached 93% of an expert's agreement.",
                 JUDGE,
             )
-            + " Validated, a judge re-measures your arms' stored outputs (evh judge-score).",
+            + " Validated, a judge re-measures your arms' stored outputs (evh scorer judge).",
             "summeval-judging",
             "Kendall τ · human ceiling",
         ),
@@ -810,7 +810,7 @@ STEPS = [
     (
         "Create a dataset",
         "Your inputs become a contract: an item list with a hash per item.",
-        "evh dataset-create --dataset-id tickets_v1 --source-dir tutorial/tickets",
+        "evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets",
         "data/datasets/tickets_v1.json  (6 item(s))",
         GUIDE,
         "1-create-a-dataset",
@@ -826,7 +826,7 @@ STEPS = [
     (
         "Optional: set the model up first",
         "A record per model, a deployment per machine; onboarding checks its build, reasoning, JSON and determinism there.",
-        "evh model-onboard llama3.1-8b --deployment laptop",
+        "evh model onboard llama3.1-8b --deployment laptop",
         "ONBOARD PASS",
         TUTORIAL7,
         "2-onboard-it",
@@ -834,7 +834,7 @@ STEPS = [
     (
         "Run the best arm; optionally its outputs become the reference set",
         "Your best system answers first; its answers become a model's labels, promoted to silver, and the others are measured by how close they come.",
-        "evh run --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary\nevh label-from-run --run … --set author_v1\nevh reference-promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason … --by me",
+        "evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary\nevh label from-run --run … --set author_v1\nevh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason … --by me",
         "data/references/silver/tickets_v1: 6 of 6 item(s), silver, promoted from tickets_v1/author_v1",
         GUIDE,
         "5-make-its-outputs-the-reference-optional",
@@ -842,7 +842,7 @@ STEPS = [
     (
         "Run the others — three times",
         "The spread is how far an arm disagrees with itself.",
-        "evh run --system tickets_lead2_noisy_v1 --dataset tickets_v1 --goal tickets_summary --repeat 3",
+        "evh run create --system tickets_lead2_noisy_v1 --dataset tickets_v1 --goal tickets_summary --repeat 3",
         "overlap_f1     spread=0.029372   treat deltas below 0.029372 as noise",
         GUIDE,
         "6-run-the-other-arms-three-times-each",
@@ -850,7 +850,7 @@ STEPS = [
     (
         "Compare",
         "Read the significance block, not the row numbers.",
-        "evh leaderboard tickets_v1",
+        "evh dataset leaderboard tickets_v1",
         "pairs distinguishable: 1 of 3",
         GUIDE,
         "7-compare",
@@ -858,7 +858,7 @@ STEPS = [
     (
         "Choose, and record why",
         "Promote with a reason that says what the tests showed; validate in CI.",
-        'evh run-promote --run … --reason "leads on silver but differs significantly from neither arm at n=6"',
+        'evh run promote --run … --reason "leads on silver but differs significantly from neither arm at n=6"',
         "VALIDATION PASSED",
         GUIDE,
         "8-choose",
@@ -867,8 +867,8 @@ STEPS = [
         "Optional: the next round",
         "Carry what stays, retire what lost with why, close with a conclusion. The goal goes on, before deploy and after.",
         (
-            "evh round-retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 --reason …\n"
-            "evh round-close --goal tickets_summary --round r1 --conclusion …"
+            "evh round retire --goal tickets_summary --round r1 --arm tickets_lead1_v1 --reason …\n"
+            "evh round close --goal tickets_summary --round r1 --conclusion …"
         ),
         "round r1 of tickets_summary closed",
         TUTORIAL4,
@@ -877,7 +877,7 @@ STEPS = [
     (
         "Optional: when the scoring changes",
         "Preview what a new rule moves; then re-score the round at $0, or adopt the rule from the next round.",
-        "evh score-preview --goal tickets_summary",
+        "evh goal score-preview --goal tickets_summary",
         "recommended  tickets_lead2_v1",
         TUTORIAL4,
         "7-when-the-scoring-changes",
@@ -886,9 +886,9 @@ STEPS = [
         "Optional: make it golden",
         "A person's answers, imported as labels and promoted at gold; re-score every run against them for $0.",
         (
-            "evh label-import tutorial/gold --dataset-id tickets_v1 --set owner_gold --by owner\n"
-            "evh reference-promote --dataset-id tickets_v1 --labels owner_gold --tier gold --reason … --by owner\n"
-            "evh rescore --dataset-id tickets_v1 --reference-id gold/tickets_v1"
+            "evh label import tutorial/gold --dataset-id tickets_v1 --set owner_gold --by owner\n"
+            "evh reference promote --dataset-id tickets_v1 --labels owner_gold --tier gold --reason … --by owner\n"
+            "evh run rescore --dataset-id tickets_v1 --reference-id gold/tickets_v1"
         ),
         "NO detectable arm effect · pairs distinguishable: 0 of 6",
         TUTORIAL3,
@@ -900,7 +900,7 @@ STEPS = [
             "LLM judges re-read every arm's stored outputs. The "
             "harness refuses a judge nobody validated; the tutorial's are fake, so it runs labelled."
         ),
-        "evh judge-score --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated",
+        "evh scorer judge --dataset-id tickets_v1 --scorer tickets-judge-v1 --unvalidated",
         "judged/tickets-judge-v1  (6/6 items, unvalidated judge)",
         TUTORIAL3,
         "5-re-measure-with-an-llm-judge-optional",
@@ -959,7 +959,7 @@ def use_page(H, f: dict) -> str:
 <section class="block" id="steps" data-nav="Steps"><div class="wrap">
   <div class="eyebrow"><span class="num">03</span>Step by step</div>
   <h2>Seven steps and five optional ones, on a real example.</h2>
-  <p class="lede">The tutorial kit ships six support tickets and summaries a person wrote. Every output below is what the command printed. Each step is also a screen of the Workbench, which <code>evh catalog-serve</code> opens on your machine, and each screen shows the command it runs (<a href="docs/tutorials/8-the-workbench/">tutorial 8</a>).</p>
+  <p class="lede">The tutorial kit ships six support tickets and summaries a person wrote. Every output below is what the command printed. Each step is also a screen of the Workbench, which <code>evh catalog serve</code> opens on your machine, and each screen shows the command it runs (<a href="docs/tutorials/8-the-workbench/">tutorial 8</a>).</p>
   <ol class="findings steps">{steps}</ol>
 </div></section>
 
@@ -991,7 +991,7 @@ def use_page(H, f: dict) -> str:
         <div class="tile"><b>A catalog</b><span>every goal, dataset, arm and run, and an inspector (<a href="{H.CATALOG}">ours</a>)</span></div>
         <div class="tile"><b>A Workbench</b><span>the whole loop in a browser, each screen with its command</span></div>
         <div class="tile"><b>Evidence charts</b><span>a quadrant named only when the test supports it</span></div>
-        <div class="tile"><b>MCP tools</b><span><code>evh mcp</code> for an agent (<a href="docs/harness/INTEGRATION/#for-an-agent-evh-mcp">how</a>)</span></div>
+        <div class="tile"><b>MCP tools</b><span><code>evh mcp serve</code> for an agent (<a href="docs/harness/INTEGRATION/#for-an-agent-evh-mcp-serve">how</a>)</span></div>
         <div class="tile"><b>Validated judges</b><span>optional, refused until checked against people; each verdict with its reason</span></div>
       </div>
     </div>
@@ -1004,7 +1004,7 @@ def use_page(H, f: dict) -> str:
         <li>Write the adapter; one system per candidate.</li>
         <li>Dry-run; set a cost cap.</li>
         <li>Run each arm three times; note its noise.</li>
-        <li>Test the comparison you named; promote with a reason; put <code>evh validate</code> in CI.</li>
+        <li>Test the comparison you named; promote with a reason; put <code>evh check</code> in CI.</li>
       </ol>
     </div>
   </div>

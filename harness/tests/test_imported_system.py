@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""A system whose runs are imported (`evh import-run`) and that names no adapter of its own (0.8.3, B1-B3).
+"""A system whose runs are imported (`evh run import`) and that names no adapter of its own (0.8.3, B1-B3).
 
     python tests/test_imported_system.py
 
-In a throwaway project, in whichever store the suite runs in: `evh model-onboard --system` refuses a system whose calls
-would go to the bundled demo adapter, and writes nothing; `evh arm-smoke` on a dataset that is not materialized is the
-`not-materialized` refusal, not a traceback; `evh model-show` and the catalog's model page find a model's arms through the
+In a throwaway project, in whichever store the suite runs in: `evh model onboard --system` refuses a system whose calls
+would go to the bundled demo adapter, and writes nothing; `evh arm smoke` on a dataset that is not materialized is the
+`not-materialized` refusal, not a traceback; `evh model show` and the catalog's model page find a model's arms through the
 systems that name it, imported runs included, and the same arms.
 """
 
@@ -47,7 +47,7 @@ try:
     (proj / "config.yaml").write_text(f"store: {STORE}\n", encoding="utf-8")
     for n, t in (("a", "billing"), ("b", "shipping")):
         _runstore.write_text(proj, f"sources/toy/{n}.txt", t)
-    r = evh("dataset-create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
+    r = evh("dataset", "create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
     check("setup: a dataset", r.returncode == 0, out(r))
     (proj / "scores.jsonl").write_text(
         '{"item_id": "a", "wer": 0.1}\n{"item_id": "b", "wer": 0.2}\n', encoding="utf-8"
@@ -65,14 +65,14 @@ try:
         proj, "systems/m2a_b.yaml", "system_id: m2a_b\nmodel_record: m2a-model-200\ndeployment: lab\n"
     )
     r = evh(
-        "run-import", "--dataset-id", "toy_v1", "--system-id", "m2a_b", "--scores", "scores.jsonl",
+        "run", "import", "--dataset-id", "toy_v1", "--system-id", "m2a_b", "--scores", "scores.jsonl",
         "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test", "--scorer-id", "wer",
         "--reference-id", "gold/toy_v1",
     )  # fmt: skip
     check("setup: an imported run of the system", r.returncode == 0, out(r))
 
     # B3: the arms of a model are found through the systems that name it
-    r = evh("model-show", "m2a-model-200")
+    r = evh("model", "show", "m2a-model-200")
     check(
         "B3 model-show: an imported run's arm is listed under the model its system names",
         r.returncode == 0 and "arms: none" not in out(r) and "m2a_b" in out(r),
@@ -94,7 +94,7 @@ try:
     )
 
     # B1: a system whose calls would go to the bundled demo adapter is not onboarded through it
-    r = evh("model-onboard", "--model-id", "m2a-model-200", "--system", "m2a_b", "--dataset", "toy_v1")
+    r = evh("model", "onboard", "--model-id", "m2a-model-200", "--system", "m2a_b", "--dataset", "toy_v1")
     check(
         "B1 model-onboard: a system with no adapter of its own is refused (not-configured), not onboarded by the demo adapter",
         r.returncode != 0
@@ -108,9 +108,9 @@ try:
         not (_model_records.view(proj, "m2a-model-200").get("deployments") or [{}])[0].get("onboarding"),
     )
 
-    # B2: a dataset that is not materialized is refused as `evh run` refuses it
+    # B2: a dataset that is not materialized is refused as `evh run create` refuses it
     shutil.rmtree(proj / "data" / "materialized", ignore_errors=True)
-    r = evh("arm-smoke", "--system", "m2a_b", "--dataset", "toy_v1")
+    r = evh("arm", "smoke", "--system", "m2a_b", "--dataset", "toy_v1")
     check(
         "B2 arm-smoke: a dataset that is not materialized is the not-materialized refusal",
         r.returncode != 0

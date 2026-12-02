@@ -270,12 +270,12 @@ def parse(op, *argv, strict: bool = True):
 
 ns, _ = parse(close, "--goal", "g", "--round", "r1", "--conclusion", "it showed three things")
 check(
-    "evh round-close takes its route's parts as named options",
+    "evh round close takes its route's parts as named options",
     ns is not None and (ns.goal, ns.round, ns.conclusion) == ("g", "r1", "it showed three things"),
 )
 ns, err = parse(close, "g", "r1", "--conclusion", "it showed three things")
 check(
-    "the positional form (evh round-close G r1 ...) is refused, as a missing option and not read as the parts",
+    "the positional form (evh round close G r1 ...) is refused, as a missing option and not read as the parts",
     ns is None and err and err[0] == 2 and "--goal" in err[1],
     err,
 )

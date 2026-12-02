@@ -1,6 +1,6 @@
 # Goyal et al. 2022 as a rated dataset
 
-A dataset source for [`evh judge-validate`](../../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs): it
+A dataset source for [`evh scorer validate`](../../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs): it
 turns a published human evaluation of news summaries into the rated shape the command reads, so a news-summary judge
 can be measured against people on summaries written by modern models.
 
@@ -14,12 +14,12 @@ authors. Its items are CNN articles, so CNN/DailyMail's terms apply to them too.
 From the project's directory, with the harness installed (the source is this one file; `--source` takes its path):
 
 ```bash
-evh dataset-create --dataset-id goyal2022_cnn_v1 \
+evh dataset create --dataset-id goyal2022_cnn_v1 \
     --source examples/judge-validation-goyal/source.py:Source --query '{"answer": "ratings"}'
-evh dataset-materialize --dataset-id goyal2022_cnn_v1
-evh reference-promote --dataset-id goyal2022_cnn_v1 --labels answers --tier gold \
+evh dataset materialize --dataset-id goyal2022_cnn_v1
+evh reference promote --dataset-id goyal2022_cnn_v1 --labels answers --tier gold \
     --reason "three annotators ranked each article's summaries" --by person:NAME
-evh judge-validate --scorer my-judge-v1 --dataset goyal2022_cnn_v1 --dry-run
+evh scorer validate --scorer my-judge-v1 --dataset goyal2022_cnn_v1 --dry-run
 ```
 
 The download (327 KB) is pinned by its sha256 and kept in the project's item cache; the source reads the same bytes

@@ -1,7 +1,7 @@
 """An operation run as its own process, for what must not run its body in a server's (RFC-032 P3): the agent sampler's
 two MCP tools (`study-ask`, `study-tell`, work operations) and the API's estimate (an operation's `dry_run`, run now). Its
 inputs in a file under the project's .build/calls (read through the store, which serves the project's paths), `evh
-<operation> --json --inputs-file F` in the project, in its own process group with a timeout that kills the group."""
+<its line> --json --inputs-file F` in the project, in its own process group with a timeout that kills the group."""
 
 import contextlib
 import json
@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+from evaluation_harness.ops import grammar
 
 HERE = Path(__file__).resolve().parent
 TIMEOUT_S = 300
@@ -42,7 +44,7 @@ def run_operation(
     timeout: float = TIMEOUT_S,
     started: list[subprocess.Popen] | None = None,
 ) -> tuple[int, str, str]:
-    """`evh <operation> --json --inputs-file F` in the project, its inputs written to F under .build/calls and the file
+    """`evh <its line> --json --inputs-file F` in the project, its inputs written to F under .build/calls and the file
     removed after; stdin closed, in its own process group, with a timeout that kills the group. `started` receives the
     process, for a caller that may have to stop it (a cancelled call, kill_group)."""
     import uuid  # noqa: PLC0415
@@ -54,7 +56,9 @@ def run_operation(
     path = calls / f"{uuid.uuid4().hex}.json"
     _common.write_text_atomic(path, json.dumps(inputs))
     try:
-        return _run(project, [operation, "--json", "--inputs-file", str(path)], timeout, started)
+        return _run(
+            project, grammar.argv_for(operation, ["--json", "--inputs-file", str(path)]), timeout, started
+        )
     finally:
         path.unlink(missing_ok=True)
 

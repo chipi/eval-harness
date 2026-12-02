@@ -1,8 +1,8 @@
-"""The datasets' operations (RFC-032 step 6): `evh dataset-list`, `dataset-show`, `fieldset-*`, `failure-modes-*`,
+"""The datasets' operations (RFC-032 step 6): `evh dataset list`, `dataset-show`, `fieldset-*`, `failure-modes-*`,
 `label-set-*`, `tag-set-*`, `reference-*`, `capture-*`, and the resources under /api/v1/datasets, /fieldsets,
 /failure-modes, /references and /captures. A dataset, a label set, a tag set, a reference and a capture are written by
 their own commands (dataset-create, label-import, reference-promote, capture, ...), never edited: only the fieldsets and
-the failure-mode lists are. The older views (`evh dataset-list`, `references`, `captures`, `labels`, `tags`) stay as they
+the failure-mode lists are. The older views (`evh dataset list`, `references`, `captures`, `labels`, `tags`) stay as they
 are until the catalog moves onto the model (step 8)."""
 
 from __future__ import annotations
@@ -376,7 +376,7 @@ def _table(rows: list[tuple[str, ...]]) -> str:
 def say_datasets(r: dict[str, Any]) -> str:
     """dataset-list's answer as text: one dataset a line."""
     if not r["datasets"]:
-        return "no datasets yet: evh dataset-create --dataset-id <id> --source-dir <folder>"
+        return "no datasets yet: evh dataset create --dataset-id <id> --source-dir <folder>"
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_datasets, r)
@@ -424,9 +424,7 @@ def say_dataset(r: dict[str, Any]) -> str:
 def say_fieldsets(r: dict[str, Any]) -> str:
     """fieldset-list's answer as text: one fieldset a line."""
     if not r["fieldsets"]:
-        return (
-            "no fieldsets yet: evh fieldset-new <id> --set fields.0.name=<field> --set fields.0.type=choice"
-        )
+        return "no fieldsets yet: evh fieldset create <id> --set fields.0.name=<field> --set fields.0.type=choice"
     return _table(
         [
             (f["fieldset"], f"{f['fields']} fields", ", ".join(f["datasets"]) or "no dataset", f["file"])
@@ -449,7 +447,7 @@ def say_fieldset(r: dict[str, Any]) -> str:
 def say_failure_modes(r: dict[str, Any]) -> str:
     """failure-modes-list's answer as text: one list a line."""
     if not r["failure_modes"]:
-        return "no failure-mode lists yet: evh failure-modes-new <id> --set modes.0.id=<mode>"
+        return "no failure-mode lists yet: evh failure-modes create <id> --set modes.0.id=<mode>"
     return _table(
         [
             (f["failure_modes"], f"{f['modes']} modes", f"{len(f['tag_sets'])} tag set(s)", f["file"])
@@ -507,7 +505,7 @@ def _pair_line(p: dict[str, Any]) -> str:
 def say_label_sets(r: dict[str, Any]) -> str:
     """label-set-list's answer as text: the sets that cover the dataset's items, how they agree, the items people contest."""
     if not r["coverage"] and not r["label_sets"]:
-        return f"{r['dataset']}: no labels yet (evh label-sheet, evh label-import, evh label-from-run)"
+        return f"{r['dataset']}: no labels yet (evh label sheet, evh label import, evh label from-run)"
     from evaluation_harness._label_sets import source_line  # noqa: PLC0415
 
     out = [f"{r['dataset']}: {r['items']} item(s), {len(r['coverage'])} label set(s)"]
@@ -563,7 +561,7 @@ def say_label_set(r: dict[str, Any]) -> str:
 def say_tag_sets(r: dict[str, Any]) -> str:
     """tag-set-list's answer as text: one set a line."""
     if not r["tag_sets"]:
-        return f"{r['dataset']} has no tag sets (evh sheet-import --tags)"
+        return f"{r['dataset']} has no tag sets (evh sheet import --tags)"
     return _table(
         [
             (
@@ -589,7 +587,7 @@ def say_tag_set(r: dict[str, Any]) -> str:
 def say_references(r: dict[str, Any]) -> str:
     """reference-list's answer as text: one reference a line."""
     if not r["references"]:
-        return "no references yet: evh reference-promote"
+        return "no references yet: evh reference promote"
     return _table(
         [
             (
@@ -623,7 +621,7 @@ def say_reference(r: dict[str, Any]) -> str:
 def say_captures(r: dict[str, Any]) -> str:
     """capture-list's answer as text: one capture a line."""
     if not r["captures"]:
-        return "no captures yet: evh capture --importer ... --query ... --capture <id>"
+        return "no captures yet: evh capture create --importer ... --query ... --capture <id>"
     return _table(
         [
             (

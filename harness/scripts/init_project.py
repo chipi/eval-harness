@@ -69,7 +69,7 @@ IGNORE = """\
 data/materialized/
 __pycache__/
 # runs: each run's record, outputs and scores are the results; the pass's checkpoint is not (a throwaway pass is
-# `evh run --scratch`, under .build/)
+# `evh run create --scratch`, under .build/)
 data/runs/*/*
 !data/runs/*/run.json
 !data/runs/*/outputs.jsonl
@@ -84,8 +84,8 @@ data/project.sqlite*
 
 
 STORE_LINE = {
-    "files": "store: files  # every run, label and score a file under data/, in git (evh data-migrate switches)",
-    "sqlite": "store: sqlite  # the data in one database, data/project.sqlite, out of git (evh data-migrate switches)",
+    "files": "store: files  # every run, label and score a file under data/, in git (evh data move switches)",
+    "sqlite": "store: sqlite  # the data in one database, data/project.sqlite, out of git (evh data move switches)",
 }
 
 
@@ -124,7 +124,7 @@ def main() -> int:
         named = _named_store(cfg)
         if named not in (None, args.store):
             die(
-                f"{cfg} names `store: {named}`, not {args.store}; `evh data-migrate` moves the data, init does not",
+                f"{cfg} names `store: {named}`, not {args.store}; `evh data move` moves the data, init does not",
                 "mismatch",
             )
     _store.mkdir(root, parents=True, exist_ok=True)
@@ -213,9 +213,9 @@ def main() -> int:
             + (" ..." if len(kept) > 5 else "")
         )
     print(
-        "Next: docs/GUIDE.md step 1, `evh dataset-create`."
+        "Next: docs/GUIDE.md step 1, `evh dataset create`."
         if args.tutorial
-        else "Next: put your inputs in data/sources/<name>/ and freeze them with `evh dataset-create`."
+        else "Next: put your inputs in data/sources/<name>/ and freeze them with `evh dataset create`."
     )
     print("An agent working here: read AGENTS.md first.")
     return 0

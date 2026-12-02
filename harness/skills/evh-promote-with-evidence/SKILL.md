@@ -25,25 +25,25 @@ The blocks run as written on the tutorial kit after `evh-evaluate-a-system`.
 
 ## Promote
 
-Find the run (its id from `evh run`, or the list), then promote it:
+Find the run (its id from `evh run create`, or the list), then promote it:
 
 ```evh
-RUN=$(evh runs-list --json | python3 -c 'import json,sys; rows=json.load(sys.stdin)["result"]["runs"]; print(next(r["run_id"] for r in rows if r.get("system_id") == "tickets_lead2_v1"))')
-EVH_ACTOR=agent:assistant EVH_FOR=person:operator evh run-promote --run "$RUN" --reason "operator asked for a working baseline: lead2 is closest to the author's silver on all six tickets but not significantly different from lead1 at n=6 (pair-test p > 0.05); kept until the dataset grows"
+RUN=$(evh run list --json | python3 -c 'import json,sys; rows=json.load(sys.stdin)["result"]["runs"]; print(next(r["run_id"] for r in rows if r.get("system_id") == "tickets_lead2_v1"))')
+EVH_ACTOR=agent:assistant EVH_FOR=person:operator evh run promote --run "$RUN" --reason "operator asked for a working baseline: lead2 is closest to the author's silver on all six tickets but not significantly different from lead1 at n=6 (pair-test p > 0.05); kept until the dataset grows"
 git add -A && git commit -qm "tickets_v1: baseline" --allow-empty
 ```
 
 ## Check, then report
 
 ```evh
-evh baselines
-evh validate
+evh baseline list
+evh check
 ```
 
-`evh validate` checks the whole tree (frozen hashes, one run per `system_id`, references, goals).
+`evh check` checks the whole tree (frozen hashes, one run per `system_id`, references, goals).
 A failure is reported with its check name; fix the cause, never the check.
 
 ## Stays the operator's
 
-Closing a round (`evh round-close`), anything past the spending cap, deleting or rewriting anything
+Closing a round (`evh round close`), anything past the spending cap, deleting or rewriting anything
 committed. Hand over the exact command instead.

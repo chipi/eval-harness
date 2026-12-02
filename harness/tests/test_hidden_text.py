@@ -8,7 +8,7 @@ Then every public surface is searched for the hidden marker, and for the shown o
 surface where the shown marker does not appear proves nothing, so that is a failure too.
 
 Surfaces: the catalog's pages, the inspector's item answer (public, publishing outputs and
-references), `evh dataset-items` as a public MCP server runs it, and the deployment's copy of the
+references), `evh dataset items` as a public MCP server runs it, and the deployment's copy of the
 data (_release.py). Judge verdicts are not exercised here (no judge runs offline).
 
     python tests/test_hidden_text.py
@@ -88,7 +88,8 @@ try:
         ]
         (proj / f"{ds}_fields.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
         r = evh(
-            "dataset-create",
+            "dataset",
+            "create",
             "--dataset-id",
             ds,
             "--source-dir",
@@ -99,13 +100,14 @@ try:
             f"{ds}_fields.csv",
         )
         check(f"setup: {ds} created", r.returncode == 0, said(r)[-300:])
-        evh("dataset-materialize", "--dataset-id", ds)
+        evh("dataset", "materialize", "--dataset-id", ds)
         answers = proj / f"{ds}_gold"
         shutil.copytree(KIT / "gold", answers)
         for f in answers.glob("*.txt"):
             f.write_text(f"{word} gold. " + f.read_text(encoding="utf-8"), encoding="utf-8")
         r = evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             f"{ds}_gold",
             "--dataset-id",
@@ -119,7 +121,8 @@ try:
             r
             if r.returncode
             else evh(
-                "reference-promote",
+                "reference",
+                "promote",
                 "--dataset-id",
                 ds,
                 "--labels",
@@ -140,15 +143,15 @@ try:
                 f"systems/{c}_{k}_v1.yaml",
                 text.replace(f"system_id: {c}_v1", f"system_id: {c}_{k}_v1"),
             )
-            r = evh("run", "--system", f"{c}_{k}_v1", "--dataset", ds)
+            r = evh("run", "create", "--system", f"{c}_{k}_v1", "--dataset", ds)
             check(f"setup: {c} runs on {ds}", r.returncode == 0, said(r)[-300:])
     git("init", "-q")
     git("add", "-A")
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "project")
     # Both profiles carry their text: tickets_h's was written before it was marked hidden, the way
     # a dataset made public first and hidden later has one. Hiding it must hide that text too.
-    r = evh("dataset-profile", "--dataset-id", "tickets_s", "--with-text")
-    r2 = evh("dataset-profile", "--dataset-id", "tickets_h", "--with-text")
+    r = evh("dataset", "profile", "--dataset-id", "tickets_s", "--with-text")
+    r2 = evh("dataset", "profile", "--dataset-id", "tickets_h", "--with-text")
     check(
         "setup: both profiles are written with their text",
         r.returncode == 0
@@ -162,7 +165,7 @@ try:
         json.dumps({**_runstore.read_json(proj, "datasets/tickets_h.json"), "text": "hidden"}, indent=2)
         + "\n",
     )
-    r = evh("dataset-profile", "--dataset-id", "tickets_h", "--with-text")
+    r = evh("dataset", "profile", "--dataset-id", "tickets_h", "--with-text")
     check(
         "dataset-profile --with-text is refused on a hidden dataset",
         r.returncode != 0 and "hidden" in said(r),
@@ -171,7 +174,7 @@ try:
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "profiles")
 
     # ── the catalog ────────────────────────────────────────────────────────────────────────
-    r = evh("catalog")
+    r = evh("catalog", "build")
     cat = proj / ".build" / "catalog"
     check("setup: the catalog builds", r.returncode == 0, said(r)[-400:])
     check(
@@ -261,11 +264,11 @@ try:
             for n, i in enumerate(ids):
                 (folder / f"{i}.txt").write_text(f"{MARK[k]}{extra if n % 2 else ''}\n", encoding="utf-8")
             r = evh(
-                "label-import", "--sheet", str(folder), "--dataset-id", ds, "--set", name, "--by", "owner"
+                "label", "import", "--sheet", str(folder), "--dataset-id", ds, "--set", name, "--by", "owner"
             )
             check(f"setup: {ds}'s short label set {name}", r.returncode == 0, said(r)[-300:])
     cat2 = proj / "cat2"
-    r = evh("catalog", "--out", str(cat2))
+    r = evh("catalog", "build", "--out", str(cat2))
     page_s = (cat2 / "d" / "tickets_s.html").read_text(encoding="utf-8") if r.returncode == 0 else ""
     page_h = (cat2 / "d" / "tickets_h.html").read_text(encoding="utf-8") if r.returncode == 0 else ""
     check(
@@ -399,7 +402,7 @@ try:
             + "\n",
         )
     cat3 = proj / "cat3"
-    r = evh("catalog", "--out", str(cat3))
+    r = evh("catalog", "build", "--out", str(cat3))
     goal_page = next(iter(cat3.rglob("studies_g.html")), None)
     text = goal_page.read_text(encoding="utf-8") if goal_page else ""
     check(
@@ -443,12 +446,12 @@ try:
         "{id: jb, params: {provider: fake, model: fake-b, family: vendor_b, usd_per_mtok_in: 0, usd_per_mtok_out: 0}}]"
     )
     r = evh(
-        "scorer-create", "jx_v1", "--set", "dataset_id=tickets_h", "--set", f"judges={judges}",
+        "scorer", "create", "jx_v1", "--set", "dataset_id=tickets_h", "--set", f"judges={judges}",
         "--set", "prompt.file=judge_prompt.txt", "--set", "protocol.outputs_per_call=2",
         "--set", "protocol.position_check_fraction=0.5", "--set", "protocol.noise_check_fraction=0.5",
     )  # fmt: skip
     check("setup: a judge scorer", r.returncode == 0, said(r)[-300:])
-    jx_sha = json.loads(evh("scorer-show", "jx_v1", "--json").stdout)["result"]["sha256"]
+    jx_sha = json.loads(evh("scorer", "show", "jx_v1", "--json").stdout)["result"]["sha256"]
     for k in MARK:
         run_k = next(
             d
@@ -489,7 +492,7 @@ try:
             json.dumps({"article_id": "1", "output": f"{MARK[k]} checked"}),
         )
     out_j = proj / ".build" / "catalog-judges"
-    r = evh("catalog", "--out", str(out_j))
+    r = evh("catalog", "build", "--out", str(out_j))
     pj = (
         (out_j / "scorers" / "jx_v1.html").read_text(encoding="utf-8")
         if (out_j / "scorers" / "jx_v1.html").is_file()
@@ -542,7 +545,11 @@ try:
     copy_data(data, relp / "data")
     shutil.copy(proj / "judge_prompt.txt", relp / "judge_prompt.txt")
     r = evh(
-        "catalog", "--out", str(relp / "catalog"), extra_env={"EVAL_HOME": str(relp), "EVAL_STORE": "files"}
+        "catalog",
+        "build",
+        "--out",
+        str(relp / "catalog"),
+        extra_env={"EVAL_HOME": str(relp), "EVAL_STORE": "files"},
     )
     pr = relp / "catalog" / "scorers" / "jx_v1.html"
     check(

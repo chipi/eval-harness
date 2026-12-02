@@ -112,7 +112,7 @@ def counted(xs: list) -> list:
     """The values as the tests count them (`_number.counted`): a number as it is, a NaN, an infinity or a None as 0, the
     score of a failed item; a boolean or text is no score and is left out, as `_runs.score_of` leaves it. A run recorded
     before a score that is not a number became a failed item (RFC-041 F7) can still hold one, and the tests read it as
-    `evh run` records it now, instead of answering a p above 1 or NaN."""
+    `evh run create` records it now, instead of answering a p above 1 or NaN."""
     return [_counted(x) for x in xs if is_scored(x)]
 
 
@@ -398,7 +398,7 @@ def _cache(cache: OrderedDict, key: Any, v: Any, most: int) -> Any:
 
 #: A file of estimated p's that outlives the process: `EVH_P_CACHE=<path>`, one JSON line per p,
 #: {"k": sha256 of the deltas (as float.hex), permutations and seed; "p": the p as float.hex}. Each
-#: `evh` command is a fresh process, so without it every `evh goal-list` (and every MCP call, RFC-018)
+#: `evh` command is a fresh process, so without it every `evh goal list` (and every MCP call, RFC-018)
 #: drew the same ~500 tests again (about 50 s here). A stored p is the one the test computed, read
 #: back exactly; the file is read once, appended when writable, and only read when it is not (a
 #: deployment precomputes it). Unset: nothing is stored. A file that cannot be read is no cache.

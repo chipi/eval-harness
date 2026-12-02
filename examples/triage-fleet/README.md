@@ -38,7 +38,7 @@ not other models.
 | `fetch.py` | downloads `v1` (each file sha256-pinned) and restores the capture's records and the datasets' items |
 | `importer.py` | one record per decision: the body is what the agent sees (`{signal, probes}`); fields (evidence level, who decided, what production decided, `labelled`); the outcome fields the rules read, with each issue's verdict from the operator's close comment |
 | `adapter.py` | replays a decision through the fleet's `investigate()`, tracing off, every call tagged `evh-eval`; an arm may name its own server (`url`, for a self-hosted Ollama). `score()` gives `triage_cost` (a missed real problem costs 5 false alarms; `_p3` and `_p10` beside it), `false_dismiss`, `false_alarm`, `correct`, `escalated` as the fleet decided, and `model_*` the same for the model's own decision before the gates |
-| `label_sheet.py`, `label_with_model.py`, `write_verdicts.py`, `labels_from_verdicts.py` | how the labels were made: a sheet of the operator's issue verdicts, a labeller model's proposal for each exact decision (answered by the operator where it disagreed), `verdicts.jsonl`, and a source's labels from it, one file per item, for `evh label-import`; the owner's are promoted to gold (`evh reference-promote`) |
+| `label_sheet.py`, `label_with_model.py`, `write_verdicts.py`, `labels_from_verdicts.py` | how the labels were made: a sheet of the operator's issue verdicts, a labeller model's proposal for each exact decision (answered by the operator where it disagreed), `verdicts.jsonl`, and a source's labels from it, one file per item, for `evh label import`; the owner's are promoted to gold (`evh reference promote`) |
 | `outcomes.yaml` | the rules from an outcome to a label: `silver/…_outcomes`, shown beside gold, never deciding |
 | `systems/` | hosted arms (proprietary, and open-weight models' hosted twins); `systems/local/` the same open-weight models self-hosted (Ollama 0.40.13) on three machines. Ollama 0.40 hands gpt-oss's every answer back as a tool call to `assistant`, with no text; its arms set `reply_in_tool_call: assistant` so the adapter reads it (production on that server would get nothing) |
 | `test_triage.py` | the scorer, the importer, the adapter through the fleet's code |
@@ -48,9 +48,9 @@ The goal and the item fields are the project's own, one copy each: `harness/data
 
 ```bash
 python examples/triage-fleet/fetch.py                       # needs the revision public, or a token
-evh dataset-materialize --dataset-id orrery_triage_v1_labelled
-TRIAGE_FLEET_SRC=/path/to/signal-fleet evh run --system <id> --dataset orrery_triage_v1_labelled --goal triage_orrery
-evh goal-leaderboard triage_orrery
+evh dataset materialize --dataset-id orrery_triage_v1_labelled
+TRIAGE_FLEET_SRC=/path/to/signal-fleet evh run create --system <id> --dataset orrery_triage_v1_labelled --goal triage_orrery
+evh goal leaderboard triage_orrery
 ```
 
 The fleet's code is not copied here: `TRIAGE_FLEET_SRC` names the `signal-fleet` folder of its repository, at
@@ -65,7 +65,7 @@ ran 37% on the CPU, swap 16 → 41 GB). So for an arm whose model is over about 
 
 ```bash
 systemctl --user stop ollama-assistant     # before the run; nothing depends on it until the homelab's failover
-evh run --system <id, in systems/local/> --dataset orrery_triage_v1_labelled --goal triage_orrery
+evh run create --system <id, in systems/local/> --dataset orrery_triage_v1_labelled --goal triage_orrery
 systemctl --user start ollama-assistant    # after; its alert x3-assistant-down fires after 15 minutes stopped
 ```
 

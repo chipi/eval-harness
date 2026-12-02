@@ -12,8 +12,8 @@ against, each arm one row (its runs' repeats collapse into it and their spread i
 exceeds the gap to its neighbour is not distinguishable from it, and the table says so), flagged and led as the
 goal page has it.
 
-    evh leaderboard my_v1
-    evh leaderboard my_v1 --sort overlap_f1
+    evh dataset leaderboard my_v1
+    evh dataset leaderboard my_v1 --sort overlap_f1
 """
 
 from __future__ import annotations
@@ -217,7 +217,7 @@ def significance(
             f"\n  NOTE: these scores are rounded to ~{decimals} decimals, so arms that\n"
             f"        genuinely tie on an item can differ by rounding alone and be\n"
             f"        ordered anyway — which inflates the p-value. If the adapter's score()\n"
-            f"        rounds, stop it rounding; then `{how('evh rescore', 'make rescore')}` regenerates them."
+            f"        rounds, stop it rounding; then `{how('evh run rescore', 'make run-rescore')}` regenerates them."
         )
 
     # Friedman, as a permutation test: shuffle which arm got which rank WITHIN each item
@@ -706,7 +706,7 @@ def _run(args: argparse.Namespace) -> int:
         measure = goal["success_criteria"]["primary"]["measure"]
         note = (
             f"goal {goal['goal_id']} reads {measure!r} on {ds}, which no arm here records (the arms record "
-            f"{', '.join(seen)}); each arm is read on its own headline. `evh validate` warns about it (V14)."
+            f"{', '.join(seen)}); each arm is read on its own headline. `evh check` warns about it (V14)."
         )
         print(f"  NOTE: {note}")
         goal, seen = None, None
@@ -732,8 +732,8 @@ def _run(args: argparse.Namespace) -> int:
             die(
                 f"no arm on dataset {ds!r} records {measure}, which goal {goal['goal_id']} reads"
                 + (
-                    f"; the arms record {', '.join(seen)}.\n  Read the dataset without the goal: evh leaderboard {ds} "
-                    "(no --goal or --round); `evh validate` warns about the goal's measure (V14)"
+                    f"; the arms record {', '.join(seen)}.\n  Read the dataset without the goal: evh dataset leaderboard {ds} "
+                    "(no --goal or --round); `evh check` warns about the goal's measure (V14)"
                     if seen is not None
                     else ""
                 ),
@@ -745,7 +745,7 @@ def _run(args: argparse.Namespace) -> int:
             + (f" read as {args.label!r}" if args.label else "")
             + (f" in round {args.round}" if args.round else "")
             + ".\n  "
-            + how("evh runs-list", "make runs-list")
+            + how("evh run list", "make run-list")
             + "   to see what exists",
             "not-found",
         )
@@ -843,7 +843,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             f"no runs on dataset {args.dataset_id!r}"
             + (f" matching {args.match!r}" if args.match else "")
             + ".\n  "
-            + how("evh runs-list", "make runs-list")
+            + how("evh run list", "make run-list")
             + "   to see what exists",
             "not-found",
         )
@@ -1046,7 +1046,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         print(
             f"\n  RANKED ON A DESCRIPTIVE METRIC ({sort_key}) — it measures what the output\n"
             "  WAS, not whether it was good, so this ordering rewards verbosity. Author\n"
-            f"  references (labels you promote: evh reference-promote) so runs carry a quality score, or pass\n"
+            f"  references (labels you promote: evh reference promote) so runs carry a quality score, or pass\n"
             "  --sort <metric> explicitly."
         )
 
@@ -1077,7 +1077,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         )
         for scorer in sorted({j.split(",")[0] for j in judged if j.endswith("unvalidated judge")}):
             print(
-                f"  To validate {scorer}: evh judge-validate --scorer {scorer} --dataset <a dataset people rated> "
+                f"  To validate {scorer}: evh scorer validate --scorer {scorer} --dataset <a dataset people rated> "
                 "(--dry-run costs it first; RUNBOOK §12)"
             )
         _judging_summary(found, getattr(A, "data_dir", None))

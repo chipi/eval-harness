@@ -1,8 +1,8 @@
 """Harbor tasks as a dataset: one item per task, read from a folder of task directories.
 
-    evh dataset-create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \\
+    evh dataset create --dataset-id harbor_tasks_v1 --source examples/harbor/source.py:Source \\
         --query '{"path": "examples/harbor/tasks"}'
-    evh dataset-create --dataset-id tb21_files_v1 --source examples/harbor/source.py:Source \\
+    evh dataset create --dataset-id tb21_files_v1 --source examples/harbor/source.py:Source \\
         --query '{"dataset": "NovitaAI/tb21-file-recovery"}'
 
 `path` is a folder of Harbor tasks (each a directory with `task.toml` and `instruction.md`): offline, nothing is

@@ -1,11 +1,11 @@
 """A sheet filled elsewhere, read back: labels or judgements (RFC-023).
 
-    evh sheet-import --sheet sheet.csv --dataset-id tickets_v1 --by owner --set owner_2026_11
-    evh sheet-import --sheet sheet.csv --dataset-id tickets_v1 --by claude --kind model --set claude_labels
-    evh sheet-import --sheet sheet.csv --dataset-id tickets_v1 --by owner --scorer owner_picks
-    evh sheet-import --sheet sheet.csv --dataset-id tickets_v1 --by owner --tags first --modes summaries
+    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by owner --set owner_2026_11
+    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by claude --kind model --set claude_labels
+    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by owner --scorer owner_picks
+    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by owner --tags first --modes summaries
 
-A person, or any AI tool, fills the empty columns of a sheet `evh sheet-export … --csv sheet.csv --fill …` wrote,
+A person, or any AI tool, fills the empty columns of a sheet `evh sheet export … --csv sheet.csv --fill …` wrote,
 and one command reads back whatever was filled. The records stay two kinds, because they mean different things: a
 label says what is right for the item and scores any arm, a later one too; a judgement says which of these arms did
 best and cannot score an arm added next week.
@@ -76,7 +76,7 @@ def _key_file(args: argparse.Namespace) -> Path:
     try:
         job = _jobs.read(args.export_job)
     except (ValueError, FileNotFoundError, OSError):
-        die(f"no job {args.export_job} (evh jobs-status)", "not-found")
+        die(f"no job {args.export_job} (evh job list)", "not-found")
     if job.get("operation") != "sheet-export":
         die(
             f"job {args.export_job} is {job.get('operation')!r}, not a sheet-export: it holds no key",
@@ -96,7 +96,7 @@ def _key_file(args: argparse.Namespace) -> Path:
 def body(**inputs: Any) -> int:
     """Read a filled sheet back as a label set, or as judged runs."""
     args = legacy.namespace(inputs, "sheet-import", {"set": "name"})
-    args.by = stated("evh sheet-import")
+    args.by = stated("evh sheet import")
     if args.key and args.export_job:
         die("--key or --export-job: the key is read from one of them", "bad-argument")
     if not _store.is_file(args.sheet):
@@ -105,7 +105,7 @@ def body(**inputs: Any) -> int:
     rows, choices = read_csv(args.sheet)
     if not rows or "item_id" not in rows[0]:
         die(
-            f"{args.sheet}: a sheet has the column item_id (evh sheet-export … --csv writes one)",
+            f"{args.sheet}: a sheet has the column item_id (evh sheet export … --csv writes one)",
             "invalid-file",
         )
     head = list(rows[0])
@@ -201,7 +201,7 @@ def _import_tags(
         f"data/tags/{args.dataset_id}/{args.tags}: {doc['n_tagged']} output(s) read in {len(tags)} run(s), "
         f"modes of {args.modes} · {args.kind} {args.by}"
     )
-    print(f"  the counts: evh tag-set-list {args.dataset_id}")
+    print(f"  the counts: evh tag list {args.dataset_id}")
     return 0
 
 
@@ -368,4 +368,4 @@ def _write(args: argparse.Namespace, judged: dict[str, Any], sheet_sha: str) -> 
     print(
         f"judged/{args.scorer}: {written} score(s), {n} judgement(s), {metric}, unvalidated · {args.kind} {args.by}"
     )
-    print(f"  look at it: evh sheet-show {args.dataset_id} --runs {','.join(a['arm'] for a in key['arms'])}")
+    print(f"  look at it: evh sheet show {args.dataset_id} --runs {','.join(a['arm'] for a in key['arms'])}")

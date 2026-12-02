@@ -137,7 +137,7 @@ def _plain_json(path: Path) -> dict[str, Any] | None:
 def _records(
     entity: Entity, data: Path | None = None, check_format: bool = True
 ) -> list[tuple[str, dict[str, Any]]]:
-    """Every record of the entity that reads, by id; one that does not is `evh validate`'s to name, as in references_of.
+    """Every record of the entity that reads, by id; one that does not is `evh check`'s to name, as in references_of.
     `data`: another data directory than the project's (a deployment's copy of it); `check_format` False reads a tree of
     another format as it is (the catalog reads copies), through the JSON a record is."""
     ent = entity.under(data)

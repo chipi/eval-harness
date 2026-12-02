@@ -1,8 +1,8 @@
 """The baselines: each goal's on each dataset, and each dataset's own, with their evidence and history (RFC-027 D4).
 
-    evh baselines
-    evh baselines --goal triage_orrery --all-versions
-    evh baselines --json > registry/baselines.json
+    evh baseline list
+    evh baseline list --goal triage_orrery --all-versions
+    evh baseline list --json > registry/baselines.json
 
 Per line (a goal on a dataset, or a dataset's own): the current version, who promoted it and why, the comparison
 that justified it (frozen at promotion), how to reproduce it (the `deploy-sheet` block of its run) and, with

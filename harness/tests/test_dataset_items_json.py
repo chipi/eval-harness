@@ -59,7 +59,7 @@ def ids(ds):
 
 
 def create(ds, *more, src="avoid"):
-    return evh("dataset-create", "--dataset-id", ds, "--source-dir", src, *more)
+    return evh("dataset", "create", "--dataset-id", ds, "--source-dir", src, *more)
 
 
 def refused(label, ds, expect, *more, src="avoid"):
@@ -291,7 +291,8 @@ bare = ("--glob", "*-s*.json", "--fieldset", "up")
 r = create("up_v1", *bare)
 check("update-fields: a dataset frozen without values", r.returncode == 0, out(r)[-300:])
 r = evh(
-    "dataset-create",
+    "dataset",
+    "create",
     "--dataset-id",
     "up_v1",
     "--update-fields",
@@ -304,7 +305,7 @@ via_file = record("up_v1") if r.returncode == 0 else b""
 check("update-fields: the --fields file's record taken", r.returncode == 0 and bool(via_file), out(r)[-300:])
 create("up_v1", *bare, "--force")
 r = evh(
-    "dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
+    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
 )
 check(
     "update-fields --fields-from-item: byte-equal to the record the equivalent --fields file writes",
@@ -312,7 +313,7 @@ check(
     out(r)[-300:],
 )
 refused_up = evh(
-    "dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item",
+    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item",
     "--fields", "upfix.jsonl",
 )  # fmt: skip
 check(
@@ -320,14 +321,21 @@ check(
     refused_up.returncode != 0 and "--fields-from-item" in out(refused_up) and "--fields" in out(refused_up),
     out(refused_up)[-300:],
 )
-r = evh("dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up")
+r = evh("dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up")
 check(
     "update-fields: neither --fields nor --fields-from-item is refused, naming both",
     r.returncode != 0 and "--fields-from-item" in out(r) and "--fields" in out(r),
     out(r)[-300:],
 )
 r = evh(
-    "dataset-create", "--dataset-id", "nope_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
+    "dataset",
+    "create",
+    "--dataset-id",
+    "nope_v1",
+    "--update-fields",
+    "--fieldset",
+    "up",
+    "--fields-from-item",
 )
 check(
     "update-fields --fields-from-item: no dataset is refused",
@@ -335,7 +343,14 @@ check(
     out(r)[-300:],
 )
 r = evh(
-    "dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fields-from-item", "--manifest", "m.csv"
+    "dataset",
+    "create",
+    "--dataset-id",
+    "up_v1",
+    "--update-fields",
+    "--fields-from-item",
+    "--manifest",
+    "m.csv",
 )
 check("update-fields --fields-from-item: with --manifest is refused", r.returncode != 0, out(r)[-300:])
 
@@ -343,7 +358,8 @@ check("update-fields --fields-from-item: with --manifest is refused", r.returnco
 before = json.loads(record("up_v1"))["items"]
 put("upkeep.jsonl", '{"item_id": "a-s2", "speed": 9.5}\n')
 evh(
-    "dataset-create",
+    "dataset",
+    "create",
     "--dataset-id",
     "up_v1",
     "--update-fields",
@@ -353,7 +369,7 @@ evh(
     "upkeep.jsonl",
 )
 r = evh(
-    "dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
+    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
 )
 kept = {i["item_id"]: i.get("fields") for i in json.loads(record("up_v1"))["items"]}
 check(
@@ -365,18 +381,18 @@ check(
 # the frozen bytes, not the folder: a source file changed since is refused; the materialized copy still answers
 put("avoid/a-s2.json", json.dumps({**ITEMS["a-s2"], "scene": "changed"}))
 r = evh(
-    "dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
+    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
 )
 check(
     "update-fields --fields-from-item: an item changed since it was frozen is refused, naming it",
-    r.returncode != 0 and "a-s2" in out(r) and "dataset-materialize" in out(r),
+    r.returncode != 0 and "a-s2" in out(r) and "dataset materialize" in out(r),
     out(r)[-300:],
 )
 put("avoid/a-s2.json", json.dumps(ITEMS["a-s2"]))
-r = evh("dataset-materialize", "--dataset-id", "up_v1")
+r = evh("dataset", "materialize", "--dataset-id", "up_v1")
 put("avoid/a-s2.json", json.dumps({**ITEMS["a-s2"], "scene": "changed"}))
 r2 = evh(
-    "dataset-create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
+    "dataset", "create", "--dataset-id", "up_v1", "--update-fields", "--fieldset", "up", "--fields-from-item"
 )
 check(
     "update-fields --fields-from-item: reads the materialized copy, hash-checked, whatever the folder holds now",

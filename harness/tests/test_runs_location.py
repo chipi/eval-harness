@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ("a score's metrics", f"{run_rel}/scores/s1@gold.x/metrics.json", False),
         ("a score's rows", f"{run_rel}/scores/s1@gold.x/predictions.jsonl", False),
         ("the pass's checkpoint", f"{run_rel}/rows.partial.jsonl", True),
-        ("a throwaway pass (evh run --scratch)", f".build/scratch/runs/{RUN}/run.json", True),
+        ("a throwaway pass (evh run create --scratch)", f".build/scratch/runs/{RUN}/run.json", True),
     ):
         check(
             f"init's .gitignore: {what} is {'ignored' if want else 'kept'}",
@@ -183,7 +183,7 @@ check("supersede: a re-score against another reference is its own row", "superse
 check("supersede: a second measurement is its own row", "superseded_by" not in repeat)
 check("supersede: an arm with a run nobody re-scored stays", "superseded_by" not in half)
 
-# A measured arm whose run was re-scored says so on the arms page and in `evh arm-list`, beside the goals' choice: the
+# A measured arm whose run was re-scored says so on the arms page and in `evh arm list`, beside the goals' choice: the
 # re-score is a second score of the same run, under its own label.
 with tempfile.TemporaryDirectory() as tmp:
     data = Path(tmp) / "data"

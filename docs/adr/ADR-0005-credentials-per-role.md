@@ -43,7 +43,7 @@ each has its own budget and spend log; the harness offered no way to do that sho
 ## Consequences
 
 - Positive: a judge's record says where it was called, truthfully; judging can run on its own
-  keys with no change to any scorer or config; `evh env-check` and judge-score show which key
+  keys with no change to any scorer or config; `evh check --env` and judge-score show which key
   each role will use before anything is spent; Anthropic, OpenRouter, a LiteLLM proxy and any
   OpenAI-compatible endpoint work for judges as for arms.
 - Negative: re-running the committed scorers (`provider: litellm`) needs a LiteLLM proxy;

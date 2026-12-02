@@ -3,7 +3,7 @@ baseline and learned arms on one dataset of items, a per-item 0/1 `collision` ke
 
     import _walls
     proj, env, b = _walls.start("evh-metrics-add-")     # a git project, the dataset frozen, the store EVAL_STORE names
-    _walls.imported(b, "m2_v1", "m2_v1_r1", {"w01": 1, ...})   # an `evh import-run` of per-item `success`
+    _walls.imported(b, "m2_v1", "m2_v1_r1", {"w01": 1, ...})   # an `evh run import` of per-item `success`
     path = _walls.scores_file(proj, "collision_r1", {"w01": 0, ...}, "collision")
 
 The runs carry a scorer file, so two imports of one system are the same measurement and a `--purpose repeat` run (made
@@ -58,7 +58,8 @@ def start(prefix: str, build_ref: str = "test-walls") -> tuple[Path, dict[str, s
     rooms = "item_id,room\n" + "".join(f"{i},{'hall' if n <= 5 else 'lab'}\n" for n, i in enumerate(ITEMS, 1))
     (proj / "rooms.csv").write_text(rooms, encoding="utf-8")
     b.must(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         DATASET,
         "--source-dir",
@@ -68,7 +69,7 @@ def start(prefix: str, build_ref: str = "test-walls") -> tuple[Path, dict[str, s
         "--fields",
         proj / "rooms.csv",
     )
-    b.must("dataset-materialize", "--dataset-id", DATASET)
+    b.must("dataset", "materialize", "--dataset-id", DATASET)
     (proj / SCORER).write_text("def score(output, reference):\n    return {}\n", encoding="utf-8")
     return proj, env, b
 
@@ -107,12 +108,12 @@ def imported(
     repeat_of: str | None = None,
     dataset: str = DATASET,
 ) -> None:
-    """`evh import-run` of per-item `success` (and `failed` 1 on the items named: the harness's own column for a call that
-    failed). With `repeat_of`, the run is then marked a repeat of that run, as `evh run --purpose repeat --of` marks one."""
+    """`evh run import` of per-item `success` (and `failed` 1 on the items named: the harness's own column for a call that
+    failed). With `repeat_of`, the run is then marked a repeat of that run, as `evh run create --purpose repeat --of` marks one."""
     extra = {i: {"failed": 1.0 if i in (failed or set()) else 0.0} for i in success}
     f = scores_file(b.proj, run_id, success, "success", extra)
     b.must(
-        "run-import", "--dataset-id", dataset, "--system-id", system, "--scores", f, "--primary-metric", "success",
+        "run", "import", "--dataset-id", dataset, "--system-id", system, "--scores", f, "--primary-metric", "success",
         "--build-ref", "c1", "--source", f"robotics/{system}", "--scorer-id", "walls_scorer", "--scorer-file",
         b.proj / SCORER, "--metric-kind", "failed=descriptive", "--run-id", run_id,
     )  # fmt: skip

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What `evh run` tells before and while it runs: the dry run's wording and a run's progress lines.
+"""What `evh run create` tells before and while it runs: the dry run's wording and a run's progress lines.
 
     python tests/test_run_progress.py
 
@@ -76,13 +76,13 @@ try:
         (proj / "data" / "models").mkdir()
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "calls_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
     # the dry run: a one-call adapter
     priced = {"provider": "echo", "usd_per_mtok_in": 1.0, "usd_per_mtok_out": 2.0, "max_tokens": 100}
-    r = evh("run", *system("one", **priced), "--repeat", "3", "--dry-run", "--json")
+    r = evh("run", "create", *system("one", **priced), "--repeat", "3", "--dry-run", "--json")
     dry = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
         "dry_run", {}
     )
@@ -114,7 +114,7 @@ try:
     check(
         "dry run: no arm-smoke of the config, so it says so and names the command to run before a cap",
         "MEASURED    none for one_v1" in text
-        and "evh arm-smoke --system one_v1 --dataset tickets_v1" in text
+        and "evh arm smoke --system one_v1 --dataset tickets_v1" in text
         and dry.get("measured_usd_per_item") is None,
         text[-700:],
     )
@@ -131,10 +131,10 @@ try:
     )
     check(
         "dry run: with no run to label from, the advice offers a person's labels (label-sheet), not label-from-run",
-        "evh label-sheet --dataset-id tickets_v1" in text and "label-from-run" not in text,
+        "evh label sheet --dataset-id tickets_v1" in text and "label from-run" not in text,
         text[:900],
     )
-    r_custom = evh("run", *system("custom", adapter="calls_adapter.py", **priced), "--dry-run")
+    r_custom = evh("run", "create", *system("custom", adapter="calls_adapter.py", **priced), "--dry-run")
     check(
         "dry run: an adapter of the project's own is told its score(output, None) is what runs without a reference, "
         "and that the labels only add scoring against answers",
@@ -153,7 +153,13 @@ try:
     )
     # A cap of 0 is a cap ("spend nothing", _spend.reached); the dry run printed it as NONE and asked for one.
     r = _cli.run(
-        proj, dict(env, EVAL_MAX_COST_USD="0"), "run", *system("one", **priced), "--dry-run", "--json"
+        proj,
+        dict(env, EVAL_MAX_COST_USD="0"),
+        "run",
+        "create",
+        *system("one", **priced),
+        "--dry-run",
+        "--json",
     )
     zero = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
         "dry_run", {}
@@ -171,6 +177,7 @@ try:
     # the dry run: an adapter that declares its calls
     r = evh(
         "run",
+        "create",
         *system("multi", adapter="calls_adapter.py", **priced),
         "--repeat",
         "2",
@@ -214,7 +221,9 @@ try:
             },
         },
     )
-    r = evh("run", *system("measured", record="mrec", **priced), "--repeat", "3", "--dry-run", "--json")
+    r = evh(
+        "run", "create", *system("measured", record="mrec", **priced), "--repeat", "3", "--dry-run", "--json"
+    )
     meas = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
         "dry_run", {}
     )
@@ -268,7 +277,7 @@ try:
     cfg = system("slow", adapter="calls_adapter.py", provider="echo", sleep=0.5)
     started = time.perf_counter()
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "run-create", *cfg],
+        [sys.executable, str(HERE / "cli.py"), "run", "create", *cfg],
         cwd=proj,
         env=env,
         stdout=subprocess.PIPE,
@@ -297,7 +306,7 @@ try:
         (prog[0][0] if prog else None, ended),
     )
 
-    r = evh("run", *cfg, "--json", "--run-id", "slow_json")
+    r = evh("run", "create", *cfg, "--json", "--run-id", "slow_json")
     done = [ln.split()[0] for ln in r.stderr.splitlines() if ln.lstrip().startswith("[")]
     check(
         "progress under --json: the lines are on stderr, and stdout is one JSON object",
@@ -320,7 +329,7 @@ try:
             (proj / "data" / "runs" / f"{cid}_{stamp}").mkdir(parents=True, exist_ok=True)
         _runstore.write_text(proj, f"runs/{cid}_{stamp}/MARKER", "an earlier run\n")
         marked.append(f"{cid}_{stamp}")
-    r = evh("run", "--system", "one_v1", "--dataset", "tickets_v1", "--json")
+    r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1", "--json")
     made = json.loads(r.stdout)["result"]["values"]["runs"][0]["run_id"] if r.returncode == 0 else ""
     check(
         "run: an id already taken (a run started in the same second) is never written into: the run takes a new one",
@@ -330,7 +339,7 @@ try:
         and all(_runstore.listdir(proj, f"runs/{m}") == ["MARKER"] for m in marked),
         (r.stderr[-300:], made),
     )
-    r = evh("run", "--system", "one_v1", "--dataset", "tickets_v1", "--run-id", marked[0])
+    r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1", "--run-id", marked[0])
     check(
         "run: --run-id naming a directory that exists is refused, and nothing is written into it",
         r.returncode != 0
@@ -342,13 +351,13 @@ try:
     dry_priced = {"provider": "echo", "usd_per_mtok_in": 1.0, "usd_per_mtok_out": 2.0, "max_tokens": 100}
     # A dataset with a run has one to label from; the note then offers label-from-run too, and a real run prints the
     # same note where it always did (not as a failure).
-    r = evh("run", *system("one", **dry_priced), "--dry-run")
+    r = evh("run", "create", *system("one", **dry_priced), "--dry-run")
     check(
         "dry run: once the dataset has a run, the advice offers label-from-run as well",
-        "evh label-from-run --run" in r.stdout and "evh label-sheet" in r.stdout,
+        "evh label from-run --run" in r.stdout and "evh label sheet" in r.stdout,
         r.stdout[:900],
     )
-    r = evh("run", "--system", "one_v1", "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1")
     check(
         "run: no reference set is a note of what happens (scored without one), not 'cannot be scored'",
         r.returncode == 0
@@ -359,7 +368,7 @@ try:
 
     # The estimate says what it is: at most, if every reply used max_tokens; a typical one is shown where earlier runs
     # of the system recorded their output tokens, from their mean, and the recorded numbers are not touched.
-    r = evh("run", "--system", "one_v1", "--dataset", "tickets_v1", "--dry-run")
+    r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1", "--dry-run")
     check(
         "dry run: the estimate line says 'at most' and 'if every reply used max_tokens 100', and that calls it does "
         "not count cost more",
@@ -384,7 +393,7 @@ try:
              "primary_metric": "words", "created_at": f"2026-11-2{n}T10:00:00Z"},
             [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": float(out_tok)} for k in range(4)],
         )  # fmt: skip
-    r = evh("run", "--system", "typ_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
+    r = evh("run", "create", "--system", "typ_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
     typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
     # 20 output tokens a call on average over the 8 rows of the 2 runs; 6 items
     want = typ.get("input_tokens_per_pass", 0) / 1e6 * 1.0 + 20 * 6 / 1e6 * 2.0
@@ -432,7 +441,7 @@ try:
              "primary_metric": "words", "created_at": f"2026-11-2{n}T10:00:00Z", "fingerprint": fp(model, prov)},
             [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": float(out_tok)} for k in range(4)],
         )  # fmt: skip
-    r = evh("run", *system("newsys", model="m-x", **dry_priced), "--dry-run", "--json")
+    r = evh("run", "create", *system("newsys", model="m-x", **dry_priced), "--dry-run", "--json")
     typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
     check(
         "dry run: no run of its own, the TYPICAL estimate is from the runs of other systems on the same provider and "
@@ -443,7 +452,7 @@ try:
         and "from 4 runs of other systems on m-x via echo" in r.stderr,
         (typ, r.stderr[:1200]),
     )
-    r = evh("run", *system("nomodel", **dry_priced), "--dry-run", "--json")
+    r = evh("run", "create", *system("nomodel", **dry_priced), "--dry-run", "--json")
     typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
     check(
         "dry run: a system that names no model has no other systems' runs to borrow, so no TYPICAL line",
@@ -456,7 +465,7 @@ try:
          "primary_metric": "words", "created_at": "2026-11-25T10:00:00Z", "fingerprint": fp("m-x")},
         [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": 40.0} for k in range(4)],
     )  # fmt: skip
-    r = evh("run", "--system", "newsys_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
+    r = evh("run", "create", "--system", "newsys_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
     typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
     check(
         "dry run: the system's own runs are preferred once it has any (singular for one)",
@@ -478,7 +487,7 @@ try:
     # No model record: said once for a model, where a sweep dry-runs several systems of it.
     system("sw1", model="m1", **dry_priced)
     system("sw2", model="m1", **dry_priced)
-    r = evh("sweep", "--systems", "sw1_v1", "sw2_v1", "--dataset", "tickets_v1", "--dry-run")
+    r = evh("run", "sweep", "--systems", "sw1_v1", "sw2_v1", "--dataset", "tickets_v1", "--dry-run")
     out = r.stdout
     check(
         "sweep --dry-run: the 'no model record' explanation is given once for a model, each system still named",
@@ -489,13 +498,13 @@ try:
         and "as for sw1_v1 above" in out,
         out[-1800:],
     )
-    r = evh("run", "--system", "sw1_v1", "--dataset", "tickets_v1", "--dry-run")
+    r = evh("run", "create", "--system", "sw1_v1", "--dataset", "tickets_v1", "--dry-run")
     check(
         "dry run: a single system's 'no model record' says what it means and what to do",
         "it names no model record" in r.stdout
         and "not kept" in r.stdout
         and "model_record:" in r.stdout
-        and "evh arm-smoke --system sw1_v1 --dataset tickets_v1" in r.stdout,
+        and "evh arm smoke --system sw1_v1 --dataset tickets_v1" in r.stdout,
         r.stdout[-900:],
     )
 finally:

@@ -8,7 +8,7 @@ A judge validated against people's ratings is a run whose per-item score is the 
 chance level (`judge_validation.agreement`). Checked here:
 
 - the definition, per mode, and that an item it cannot read has none;
-- the item view says, for a validation run, whether the judge agreed (the same words in the terminal's `comparison-items --item`);
+- the item view says, for a validation run, whether the judge agreed (the same words in the terminal's `evh comparison items --item`);
 - the sheet has a signal `judge` (flag `--judge-disagrees`, `only=judge`): exactly the disagreeing items, counted;
 - a public server shows the marker only where the deployment publishes the outputs and the references (the marker is a
   comparison of the verdict with the reference, and a public reader must not learn the reference from it).
@@ -53,7 +53,7 @@ def serve(proj: Path, env: dict, log: Path, *args: str) -> tuple:
     port = free_port()
     with open(log, "w", encoding="utf-8") as fh:
         p = subprocess.Popen(
-            [sys.executable, "-m", "evaluation_harness", "catalog-serve", "--port", str(port), *args],
+            [sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port), *args],
             cwd=proj,
             env=env,
             stdout=fh,
@@ -131,7 +131,7 @@ try:
         env.pop(k, None)
     info = gold.build(tmp, env)
     arm, ds, items = info["arm"], info["dataset"], info["items"]
-    r = gold.evh(tmp, env, "catalog")
+    r = gold.evh(tmp, env, "catalog", "build")
     check(
         "setup: the catalog builds over the validated judge", r.returncode == 0, (r.stdout + r.stderr)[-300:]
     )
@@ -175,17 +175,17 @@ try:
         (st, sorted(r["item"] for r in only.get("rows", []))),
     )
 
-    r = gold.evh(tmp, env, "sheet-show", ds, "--runs", arm, "--judge-disagrees", "--json")
+    r = gold.evh(tmp, env, "sheet", "show", ds, "--runs", arm, "--judge-disagrees", "--json")
     blocks = json.loads(r.stdout)["result"]["blocks"] if r.returncode == 0 else []
     got = {x["item_id"] for b in blocks for x in b.get("rows", []) if "item_id" in x} or {r.stderr[-200:]}
     check(
-        "terminal: `evh sheet-show --judge-disagrees` keeps the same items",
+        "terminal: `evh sheet show --judge-disagrees` keeps the same items",
         got == want,
         (sorted(got), sorted(want)),
     )
-    r = gold.evh(tmp, env, "comparison-items", "--runs", arm, "--item", sorted(want)[0])
+    r = gold.evh(tmp, env, "comparison", "items", "--runs", arm, "--item", sorted(want)[0])
     check(
-        "terminal: `evh comparison-items --item` prints the mark",
+        "terminal: `evh comparison items --item` prints the mark",
         r.returncode == 0 and f"{MARK} disagrees" in r.stdout,
         (r.stdout + r.stderr)[-300:],
     )

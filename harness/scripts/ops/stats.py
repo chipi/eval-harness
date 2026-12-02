@@ -1,4 +1,4 @@
-"""The statistics reads as operations (RFC-032 step 9): `evh leaderboard`, `pair-test`, `family-test` and `rank-stability`,
+"""The statistics reads as operations (RFC-032 step 9): `evh dataset leaderboard`, `pair-test`, `family-test` and `rank-stability`,
 each over the runs of one dataset. Their answer is what `--json` always gave, the printed lines and tables in order and
 the command's named results (`result.values`: the ranking and ordering test per reference, the test's p and verdict);
 the command line prints them as it always printed them, a table fitted to the terminal."""
@@ -16,7 +16,7 @@ _ASC = {"type": "boolean", "description": "lower is better (default: inferred fr
 _DESC = {"type": "boolean", "description": "higher is better, whatever the runs declare"}
 _LABEL = {
     "type": "string",
-    "description": 'the arm label the runs are read under (default: "", the plain runs; `evh runs-list` shows the labels present, e.g. "repeats" or a re-score\'s)',
+    "description": 'the arm label the runs are read under (default: "", the plain runs; `evh run list` shows the labels present, e.g. "repeats" or a re-score\'s)',
 }
 _ROUND = {"type": "string", "description": "a round of a goal (rN; ADR-0004)"}
 _GOAL = {"type": "string", "description": "the goal the round belongs to, when several goals have one"}
@@ -43,7 +43,7 @@ OPS = (
            "asc": _ASC,
            "desc": _DESC,
            "match": {"type": "string", "description": "only arms whose system_id contains this substring"},
-           "label": {"type": "string", "description": 'only the arms read under this label: "" the runs\' own scores; "silver", "repeats", "linux", "judged/<scorer>", "rescored <scorer>" ... (evh runs-list names those present); default: every arm'},
+           "label": {"type": "string", "description": 'only the arms read under this label: "" the runs\' own scores; "silver", "repeats", "linux", "judged/<scorer>", "rescored <scorer>" ... (evh run list names those present); default: every arm'},
            "round": {"type": "string", "description": "only the arms this round of a goal compared, under their labels (rN; ADR-0004)"},
            "goal": {"type": "string", "description": "the goal that reads the dataset (default: the one that names it; with round, the round's goal)"},
            "wide": {"type": "boolean", "description": "print every metric column, however wide (default: as many as fit the terminal, the ranking metric first)"},

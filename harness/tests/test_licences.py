@@ -3,7 +3,7 @@
 
     python tests/test_licences.py
 
-`evh licences` lists the SPDX ids a line each, searchable and as JSON; `dataset-create --licence` records one in
+`evh dataset licences` lists the SPDX ids a line each, searchable and as JSON; `evh dataset create --licence` records one in
 SPDX's spelling whatever its case, refuses one not on the list (naming the near ones); `unknown` and LicenseRef-<name>
 are allowed. `dataset-describe` changes a licence or a description and leaves the items and the version; `validate`
 V22 refuses a licence a hand edit put there.
@@ -42,13 +42,13 @@ def ds(i):
 
 
 try:
-    r = evh("licences")
+    r = evh("dataset", "licences")
     check(
-        "evh licences lists SPDX ids a line each",
+        "evh dataset licences lists SPDX ids a line each",
         r.returncode == 0 and "CC-BY-SA-4.0" in r.stdout and "unknown" in r.stdout,
         r.stdout[-300:],
     )
-    r = evh("licences", "--search", "share", "--json")
+    r = evh("dataset", "licences", "--search", "share", "--json")
     ids = [x["id"] for x in json.loads(r.stdout)["result"]["licences"]] if r.returncode == 0 else []
     check(
         "--search keeps the matching ones, --json gives each its SPDX page",
@@ -61,13 +61,13 @@ try:
     src.mkdir()
     for n in "abc":
         (src / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "l_v1", "--source-dir", "src", "--licence", "cc-by-4.0")
+    r = evh("dataset", "create", "--dataset-id", "l_v1", "--source-dir", "src", "--licence", "cc-by-4.0")
     check(
         "dataset-create --licence records it in SPDX's spelling",
         r.returncode == 0 and ds("l_v1").get("licence") == "CC-BY-4.0",
         r.stderr[-300:],
     )
-    r = evh("dataset-create", "--dataset-id", "l_v2", "--source-dir", "src", "--licence", "CC-BY-SA-5.0")
+    r = evh("dataset", "create", "--dataset-id", "l_v2", "--source-dir", "src", "--licence", "CC-BY-SA-5.0")
     check(
         "a licence not on the list is refused, naming the near ones, and nothing is written",
         r.returncode != 0
@@ -76,7 +76,7 @@ try:
         and not _runstore.exists(proj, "datasets/l_v2.json"),
         r.stderr[-300:],
     )
-    r = evh("dataset-create", "--dataset-id", "l_v3", "--source-dir", "src")
+    r = evh("dataset", "create", "--dataset-id", "l_v3", "--source-dir", "src")
     check(
         "without --licence the dataset has none (it is optional)",
         r.returncode == 0 and "licence" not in ds("l_v3"),
@@ -84,7 +84,8 @@ try:
     )
     before = ds("l_v1")
     r = evh(
-        "dataset-set",
+        "dataset",
+        "set",
         "--dataset-id",
         "l_v1",
         "--licence",
@@ -102,12 +103,12 @@ try:
         and after["version"] == before["version"] == "1.0",
         r.stdout[-300:] + r.stderr[-300:],
     )
-    r = evh("dataset-set", "--dataset-id", "l_v1", "--licence", "none")
+    r = evh("dataset", "set", "--dataset-id", "l_v1", "--licence", "none")
     check("--licence none takes it off", r.returncode == 0 and "licence" not in ds("l_v1"), r.stdout[-200:])
     doc = ds("l_v3")
     doc["licence"] = "free-ish"
     _runstore.write_text(proj, "datasets/l_v3.json", json.dumps(doc, indent=1))
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V22 refuses a licence a hand edit put there",
         r.returncode != 0 and "licence 'free-ish'" in r.stdout,

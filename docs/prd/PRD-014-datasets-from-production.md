@@ -69,15 +69,15 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 ## User Stories
 
 - _As an engineer, I capture the last month of my system's decisions, or one in a thousand of them
-  (`evh capture … --sample-rate 0.001 --seed 7`), and see what was read and when._
+  (`evh capture create … --sample-rate 0.001 --seed 7`), and see what was read and when._
 - _As an engineer, I freeze a dataset from a capture and score production's own decisions on it
-  (`evh arm-from-capture`), beside the deployed system and a candidate._
-- _As an engineer, I check that production ran what I promoted (`evh deploy-sheet`)._
-- _As an operator, my close comments become labels through a mapping I can read (`evh label-from-capture`)._
+  (`evh arm from-capture`), beside the deployed system and a candidate._
+- _As an engineer, I check that production ran what I promoted (`evh system deploy-sheet`)._
+- _As an operator, my close comments become labels through a mapping I can read (`evh label from-capture`)._
 - _As an engineer, I open the rows where production was wrong on something the governed dataset does not cover
-  (`evh sheet-show D --runs P,C --wrong-against S --new-vs V1`) and pick the ones worth keeping._
+  (`evh sheet show D --runs P,C --wrong-against S --new-vs V1`) and pick the ones worth keeping._
 - _As a dataset owner, a month later I make v2 of my dataset from v1 and seven of the picks waiting
-  (`evh dataset-extend --dataset V1 --dataset-id V2 --pick …`), and promote its labels._
+  (`evh dataset extend --dataset V1 --dataset-id V2 --pick …`), and promote its labels._
 
 ## Functional Requirements
 
@@ -87,29 +87,29 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
   It receives the capture's sample rule as its `sample` option and may sample at the source.
 - **FR1.2**: Built in: `jsonl`, `tsv`, `github` (issues, with each close and reopen event's actor and comment),
   `langfuse` (traces). A project's own: `<data>/importers/<name>.py` or `path.py:Class`.
-- **FR1.3**: `evh importer-check` passes or fails an importer: ids unique and safe as file names, records
+- **FR1.3**: `evh capture check-importer` passes or fails an importer: ids unique and safe as file names, records
   well-formed, times parsed, hashes stable, and the window kept (every record inside the query's `[since, until)`;
   with no `since`, a read from the middle record's time returns nothing older).
 
 ### FR2: Captures
 
-- **FR2.1**: `evh capture` writes the records and `capture.json` (importer, code hash, query, window, per record id,
+- **FR2.1**: `evh capture create` writes the records and `capture.json` (importer, code hash, query, window, per record id,
   link, hash); never overwrites without `--force`; `--since-capture` continues from an earlier one, skipping what
   it holds by id.
 - **FR2.2**: Every record must fall inside the window recorded: one outside it is named and nothing is written;
   `--late` keeps records older than `since` that the earlier capture never saw, listed as `late`.
 - **FR2.3**: `--sample-rate R --seed S` keeps a record when the seeded hash of its id falls below R, as the records
   arrive; the rule is recorded (rate, seed, read, kept) and a continued capture keeps it.
-- **FR2.4**: `evh capture-scrub` runs the project's own scrubber and records it.
-- **FR2.5**: `evh capture-list` and the catalog's Captures page list them; `evh validate` V17 checks every record
+- **FR2.4**: `evh capture scrub` runs the project's own scrubber and records it.
+- **FR2.5**: `evh capture list` and the catalog's Captures page list them; `evh check` V17 checks every record
   against its hash. Newer outcomes of records already held are a fresh capture of the same query.
-- **FR2.6**: `evh capture-restore` rebuilds a capture's records (and the item files of the datasets made from
+- **FR2.6**: `evh capture restore` rebuilds a capture's records (and the item files of the datasets made from
   it) from the recorded importer and query, a key replaceable with `--query KEY=VALUE`, re-running a recorded
   scrubber; every hash must match or nothing is written.
 
 ### FR3: Datasets from a capture
 
-- **FR3.1**: `evh dataset-from-capture` selects (`--where`, `--dedup`, `--one-per`) and writes an ordinary dataset;
+- **FR3.1**: `evh dataset from-capture` selects (`--where`, `--dedup`, `--one-per`) and writes an ordinary dataset;
   only the record's body becomes the item. It does not sample: the capture does.
 - **FR3.2**: The dataset records how its items were chosen (`made_from`) and optional `tags`; its origin links to
   its capture in the catalog.
@@ -117,7 +117,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 
 ### FR4: Labels from outcomes
 
-- **FR4.1**: `evh label-from-capture` applies an ordered mapping of rules to the capture's outcome fields; the first
+- **FR4.1**: `evh label from-capture` applies an ordered mapping of rules to the capture's outcome fields; the first
   match labels the item, no match leaves it unlabelled; the result is a `rule` label set (PRD-002), whoever wrote
   the outcome.
 - **FR4.2**: The set records the capture, the mapping and its hash, and the counts matched, skipped and unmatched.
@@ -125,7 +125,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 
 ### FR5: Splits
 
-- **FR5.1**: `evh dataset-split` writes validation and test as ordinary datasets, by hash (stable across versions,
+- **FR5.1**: `evh dataset split` writes validation and test as ordinary datasets, by hash (stable across versions,
   optionally grouped by a field) or by time.
 - **FR5.2**: Each side gets the parent's references (those promoted from a label set), promoted again on that
   side from the same label set at the same tier, recorded with who split it; `--by person:NAME` is required
@@ -139,43 +139,43 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 
 ### FR7: Production as an arm, and agreement
 
-- **FR7.1**: `evh arm-from-capture --dataset-id D --capture C --as NAME [--like SYSTEM] [--field F] [--goal G] [--labels SET]`
-  writes the arm's system (`provider: recorded`, the capture) and runs it with `evh run`: each item's output
+- **FR7.1**: `evh arm from-capture --dataset-id D --capture C --as NAME [--like SYSTEM] [--field F] [--goal G] [--labels SET]`
+  writes the arm's system (`provider: recorded`, the capture) and runs it with `evh run create`: each item's output
   is the capture's record of the same id, read by the adapter's `recorded_output(record)` (the deployed arm's
   adapter, from --like) or from the record's field `--field`; no system is called, the cost is 0, the capture's
   sha256 is in the run's settings; scored, tested and compared like any arm. Refused before anything is written
   when there is no reader, or when the capture lacks an item.
 - **FR7.2**: Two outputs are one decision when the adapter's `same(a, b)` says so (default: the same text; the
-  triage adapter's compares the dispositions, not the reasons). `evh comparison-show --runs A,B --disagree` keeps the items
+  triage adapter's compares the dispositions, not the reasons). `evh comparison show --runs A,B --disagree` keeps the items
   where an arm decided differently from the baseline, the same filter the inspector page offers ("only where they disagree"), and
-  `evh label-sheet --items disagree` reads the same hook.
+  `evh label sheet --items disagree` reads the same hook.
 
 ### FR8: The sheet: exploring every item
 
-- **FR8.1**: `evh sheet-show D --runs P,C,…` shows the items down and a column per run across
+- **FR8.1**: `evh sheet show D --runs P,C,…` shows the items down and a column per run across
   (the first is production's): what each wrote, every score it has, every label with its source, the winner per
   item, a footer per run (its mean, its win rate, its verdict), and the signals: **wrong** (`--wrong-against SET`),
   **disagree**, **split** (candidates disagree among themselves), **new** (`--new-vs V`: a field value the governed
   dataset has never had), **unlabelled**; each a filter and a sort, with `--where` and `--by`.
 - **FR8.2**: The inspector's sheet shows the same, and downloads its CSV; a selection of rows gives the
-  `evh pick` and `evh label-sheet` commands for them. The page writes nothing.
+  `evh dataset pick` and `evh label sheet` commands for them. The page writes nothing.
 
 ### FR9: Picks
 
-- **FR9.1**: `evh pick --dataset-id D --item … [--for V …] [--tag k=v …] [--note "…"] [--by WHO]` appends to the
+- **FR9.1**: `evh dataset pick --dataset-id D --item … [--for V …] [--tag k=v …] [--note "…"] [--by WHO]` appends to the
   project's one list, `data/picks.jsonl`: the item, its sha256, the dataset and capture it came from, its targets
   (several, or none yet; each a dataset), tags, note, who and when. The list is append-only; the latest line for an
   item wins (picking again retargets or retags); `--drop` takes it off the waiting list; a refused action writes
   nothing.
-- **FR9.2**: `evh picks [--for V] [--tag k=v] [--json]` lists what waits, per target and "no target yet", each with
+- **FR9.2**: `evh dataset picks [--for V] [--tag k=v] [--json]` lists what waits, per target and "no target yet", each with
   where it came from and its labels by source ("none yet"); an MCP read tool. The target dataset's page shows its picks waiting.
 
 ### FR10: The next version of a governed dataset
 
-- **FR10.1**: `evh dataset-extend --dataset V1 --dataset-id V2 --picks|--pick ITEM …` makes V2 of V1's items and the chosen
+- **FR10.1**: `evh dataset extend --dataset V1 --dataset-id V2 --picks|--pick ITEM …` makes V2 of V1's items and the chosen
   picks (`--picks`: those waiting for V1; `--pick ITEM` or `DATASET:ITEM`: any), each copied as it was picked (its
   sha256 checked); V2 records `extended_from` (V1, and per added item its dataset, capture and note) and the lineage
-  `dataset-create --from` records; the picks used get a `used` line and leave the waiting list. An item already in
+  `evh dataset create --from` records; the picks used get a `used` line and leave the waiting list. An item already in
   V1 with the same bytes is kept once; one with other bytes is refused. V2 keeps V1's field set and tags, and is
   `text: hidden` when V1 or a picked item's dataset is.
 - **FR10.2**: The picked items arrive with their labels (labels follow the item); nothing is promoted by the

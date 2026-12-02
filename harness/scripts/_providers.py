@@ -453,7 +453,7 @@ def reasoning_tokens(usage: Any) -> int | None:
 
 
 #: What the bundled adapter writes in a result's meta when a call's cost is the system's price table (`_cost` below),
-#: so `evh run` and `evh arm-smoke` call a spend the table's only where it was applied.
+#: so `evh run create` and `evh arm smoke` call a spend the table's only where it was applied.
 PRICE_TABLE_META = {"cost_basis": "price table"}
 
 
@@ -563,7 +563,7 @@ def complete(prompt: str, params: dict[str, Any], *, role: str, max_tokens: int)
 
         tail = "" if removed_judge_vars(params, role) else " Set it in the project's .env or the environment;"
         die(
-            "; ".join(found) + f".{tail} `evh env-check` shows what each role reads.",
+            "; ".join(found) + f".{tail} `evh check --env` shows what each role reads.",
             "not-configured",
         )
     params = {**params, "max_tokens": params.get("max_tokens", max_tokens)}

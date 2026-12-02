@@ -140,7 +140,7 @@ def status(goal: str) -> dict[str, Any]:
 def leaderboard(
     goal: str, arms: list[str] | None = None, top: int | None = None, include_selection: bool = False
 ) -> dict[str, Any]:
-    """The goal's decision on each of its datasets (the model's view: what the goal page and `evh goal-list` show), read
+    """The goal's decision on each of its datasets (the model's view: what the goal page and `evh goal list` show), read
     with the adapter the server serves when one is set."""
     from evaluation_harness import catalog_serve  # noqa: PLC0415
     from evaluation_harness.catalog_adapter import shared_adapter  # noqa: PLC0415
@@ -176,7 +176,7 @@ def change(
 def say_list(r: dict[str, Any]) -> str:
     """goal-list's answer as text: one goal a row, with its recommendation and, with a period, what moved in it."""
     if not r["goals"]:
-        return "no goals yet: evh goal-new <id> --set title=... (the GUIDE's step 1)"
+        return "no goals yet: evh goal create <id> --set title=... (the GUIDE's step 1)"
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_goals, r)

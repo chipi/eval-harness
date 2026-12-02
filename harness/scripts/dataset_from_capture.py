@@ -1,7 +1,7 @@
 """Make a dataset version from a capture (RFC-019): choose records, freeze them as items.
 
-    evh dataset-from-capture --capture fleet_2026_10 --dataset-id triage_v1 --fieldset triage --field evidence_level
-    evh dataset-from-capture --capture fleet_2026_11 --dataset-id triage_v2 --from triage_v1 --where stage:propose
+    evh dataset from-capture --capture fleet_2026_10 --dataset-id triage_v1 --fieldset triage --field evidence_level
+    evh dataset from-capture --capture fleet_2026_11 --dataset-id triage_v2 --from triage_v1 --where stage:propose
 
 Only a record's BODY becomes the item: it is written to data/sources/<dataset>/<id>.txt (text) or
 .json (anything else, as canonical JSON), so its sha256 is the capture's `body_sha256`. Fields,
@@ -12,7 +12,7 @@ records how its items were chosen (`made_from`).
 
 Selection, in this order: --where FIELD:VALUE (a record field; a dotted path reaches inside one),
 --one-per FIELD (the newest record per value), --dedup exact|text (the same body, or the same text with case and
-whitespace folded: the first is kept). Sampling is the capture's: `evh capture --sample-rate R --seed S`.
+whitespace folded: the first is kept). Sampling is the capture's: `evh capture create --sample-rate R --seed S`.
 --from D_prev makes a new version: the earlier version's items stay, the new records are added, a
 record of an item the earlier version has replaces it (a corrected body is counted as changed), and
 the lineage (added, removed, changed) is recorded as dataset-create --from records it.
@@ -237,7 +237,7 @@ def body(**inputs: Any) -> int:
     print(
         "Next: "
         + how(
-            f"evh dataset-materialize --dataset-id {args.dataset_id}",
+            f"evh dataset materialize --dataset-id {args.dataset_id}",
             f"make dataset-materialize DATASET_ID={args.dataset_id}",
         )
     )

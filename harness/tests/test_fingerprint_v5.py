@@ -592,7 +592,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "run-compare",
+            "run",
+            "compare",
             "--baseline",
             "run_a",
             "--candidate",
@@ -605,7 +606,7 @@ with tempfile.TemporaryDirectory() as td:
         encoding="utf-8",
     )
     check(
-        "evh run-compare: names the deployment that differs",
+        "evh run compare: names the deployment that differs",
         run.returncode == 0 and "deployment differs: m:1b@dgx vs m:1b@mac" in run.stdout,
         run.stdout[-600:] + run.stderr[-300:],
     )
@@ -675,7 +676,7 @@ check(
     (build_declared.get("build.ref"), build_imported.get("build.ref"), build_at_head.get("build.ref")),
 )
 
-# ── end to end: evh run with a record and a deployment, and V18 ───────
+# ── end to end: evh run create with a record and a deployment, and V18 ───────
 import shutil  # noqa: E402
 
 KIT = HERE / "tutorial"
@@ -725,8 +726,8 @@ try:
     (proj / "data" / "models").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
     _model_records.put(
         proj,
@@ -747,12 +748,17 @@ try:
         },
     )
     r = evh(
-        "run", "--system", system("named", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1"
+        "run",
+        "create",
+        "--system",
+        system("named", "model_record: gem\ndeployment: dgx\n"),
+        "--dataset",
+        "tickets_v1",
     )
     m = metrics_of("named_v1_")
     d = (m.get("fingerprint") or {}).get("deployment") or {}
     check(
-        "evh run: a system naming a record and a deployment fingerprints the deployment from the record",
+        "evh run create: a system naming a record and a deployment fingerprints the deployment from the record",
         r.returncode == 0
         and d.get("source") == "record"
         and d.get("id") == "gem@dgx"
@@ -761,16 +767,16 @@ try:
         (r.stdout + r.stderr)[-500:],
     )
     check(
-        "evh run: the run's record has model_record and deployment_id",
+        "evh run create: the run's record has model_record and deployment_id",
         m.get("model_record") == "gem" and m.get("deployment_id") == "dgx",
         {k: m.get(k) for k in ("model_record", "deployment_id")},
     )
     rec = _model_records.view(proj, "gem")
     r = evh(
-        "run", "--system", system("rep0", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
+        "run", "create", "--system", system("rep0", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
     )  # fmt: skip
     check(
-        "evh run --repeat: no note while the deployment's own onboarding has not found it deterministic",
+        "evh run create --repeat: no note while the deployment's own onboarding has not found it deterministic",
         r.returncode == 0 and "expect its" not in r.stdout,
         r.stdout[-300:],
     )
@@ -781,24 +787,26 @@ try:
     }
     _model_records.put(proj, rec)
     r = evh(
-        "run", "--system", system("rep", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
+        "run", "create", "--system", system("rep", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
     )  # fmt: skip
     check(
-        "evh run --repeat: a model onboarded as deterministic, at temperature 0, is said to give identical passes",
+        "evh run create --repeat: a model onboarded as deterministic, at temperature 0, is said to give identical passes",
         r.returncode == 0 and "expect its 2 passes to be identical" in r.stdout and "on dgx" in r.stdout,
         r.stdout[-400:],
     )
-    r = evh("run", "--system", system("plain", ""), "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", system("plain", ""), "--dataset", "tickets_v1")
     m2 = metrics_of("plain_v1_")
     check(
-        "evh run: a system naming neither is the params source and records no deployment_id",
+        "evh run create: a system naming neither is the params source and records no deployment_id",
         r.returncode == 0
         and (m2["fingerprint"]["deployment"]["source"] == "params")
         and "deployment_id" not in m2,
         (r.stdout + r.stderr)[-300:],
     )
     _model_records.put(proj, {"model_id": "lead", "kind": "baseline", "aliases": ["lead-5"]})
-    r = evh("model-onboard", "--model-id", "lead", "--system", system("lead", ""), "--dataset", "tickets_v1")
+    r = evh(
+        "model", "onboard", "--model-id", "lead", "--system", system("lead", ""), "--dataset", "tickets_v1"
+    )
     lead = _model_records.view(proj, "lead")
     dep = (lead.get("deployments") or [{}])[0]
     check(
@@ -811,15 +819,20 @@ try:
         (r.stdout + r.stderr)[-600:],
     )
     r = evh(
-        "run", "--system", system("typo", "model_record: gem\ndeployment: x3\n"), "--dataset", "tickets_v1"
+        "run",
+        "create",
+        "--system",
+        system("typo", "model_record: gem\ndeployment: x3\n"),
+        "--dataset",
+        "tickets_v1",
     )
     check(
-        "evh run: a deployment the record lacks is refused before anything runs",
+        "evh run create: a deployment the record lacks is refused before anything runs",
         r.returncode != 0 and "no such deployment" in r.stdout + r.stderr,
         (r.stdout + r.stderr)[-300:],
     )
     system("orphan", "deployment: dgx\n")
-    v = evh("validate")
+    v = evh("check")
     check(
         "V18: a deployment the record lacks, and a deployment without a model_record, are named and fail",
         v.returncode != 0
@@ -832,7 +845,7 @@ try:
         "system_id: elsewhere_v1\ndeployment: dgx\n", encoding="utf-8"
     )
     _runstore.write_text(proj, "validate.json", json.dumps({"systems": ["arms/*.yaml"]}))
-    v = evh("validate")
+    v = evh("check")
     check(
         "V18: a system outside data/systems is read when validate.json's `systems` names it",
         v.returncode != 0

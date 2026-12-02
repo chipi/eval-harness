@@ -60,14 +60,14 @@ class Fixture(RA.Project):
         t = time.time()
         RA.copy_project(FIXTURES / "shapes" / shape, self.proj)
         if RA.STORE == "sqlite":
-            self.evh_must("data-move", "--to", "sqlite")
+            self.evh_must("data", "move", "--to", "sqlite")
         for ds in sorted(self.datasets()):
-            self.evh_must("dataset-profile", "--dataset-id", ds)
+            self.evh_must("dataset", "profile", "--dataset-id", ds)
         RA.SPENT[self.name] = {"build": time.time() - t}
 
     def datasets(self) -> dict[str, int]:
         r = subprocess.run(  # nosec B603 - this interpreter and the harness's own command
-            [sys.executable, str(RA.CLI), "dataset-list", "--json"],
+            [sys.executable, str(RA.CLI), "dataset", "list", "--json"],
             cwd=self.proj, env=self.env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, check=True, encoding="utf-8",
         )  # fmt: skip
         return {d["dataset"]: d["items"] for d in json.loads(r.stdout)["result"]["datasets"]}

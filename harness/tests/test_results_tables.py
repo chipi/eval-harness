@@ -888,7 +888,7 @@ try:
 
         held = tree(fdata)
         (files / "config.yaml").write_text("store: sqlite\n", encoding="utf-8")
-        r = dm("sqlite", "data-move", "--to", "sqlite", cwd=files)
+        r = dm("sqlite", "data", "move", "--to", "sqlite", cwd=files)
         check(
             "data-migrate --to sqlite: the 52 rows and the checkpoint's 2 lines move in",
             r.returncode == 0 and "54 row(s)" in r.stdout,
@@ -907,7 +907,7 @@ try:
             got,
         )
         (files / "config.yaml").write_text("store: files\n", encoding="utf-8")
-        r = dm("files", "data-move", "--to", "files", cwd=files)
+        r = dm("files", "data", "move", "--to", "files", cwd=files)
         check(
             "data-migrate --to files: the data back, every file byte for byte (the rows canonical, as they went in)",
             r.returncode == 0 and tree(fdata) == held,

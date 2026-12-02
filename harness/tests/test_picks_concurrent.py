@@ -3,7 +3,7 @@
 
     python tests/test_picks_concurrent.py
 
-data/picks.jsonl is one list per project, appended by `pick` and by `dataset-extend --picks`. In the SQLite store an
+data/picks.jsonl is one list per project, appended by `pick` and by `evh dataset extend --picks`. In the SQLite store an
 append is a read and a rewrite, so two writers at once could each write back what they read and lose the other's lines;
 `pick` locked per dataset and `dataset-extend` not at all. Eight processes append 25 lines each at once, in both stores:
 all 200 are there.

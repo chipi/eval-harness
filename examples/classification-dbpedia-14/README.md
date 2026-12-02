@@ -75,9 +75,9 @@ slice downloads to whoever runs the fetcher and is gitignored.
 ```bash
 cd ../../harness
 PY=../examples/classification-dbpedia-14/.venv/bin/python
-$PY scripts/cli.py run --system db_qwen_m_v1 --dataset dbpedia_280 --goal entity_topic_dbpedia --dry-run
+$PY scripts/cli.py run create --system db_qwen_m_v1 --dataset dbpedia_280 --goal entity_topic_dbpedia --dry-run
 $PY tools/classification_report.py --dataset-id dbpedia_280
-$PY scripts/cli.py family-test dbpedia_280 --a db_qwen_m_v1 \
+$PY scripts/cli.py stats family dbpedia_280 --a db_qwen_m_v1 \
      --against db_ --metric correct
 ```
 
@@ -126,7 +126,7 @@ carry over to a saturated task; a $0 marginal inference cost does (training and 
 **Browse it, or ask it.** Every arm and run below is in the catalog, on the goal's page
 [`entity_topic_dbpedia`](https://evals.humancopilot.eu/catalog/g/entity_topic_dbpedia.html), with an inspector that tests any arms against the baseline item by
 item. An agent can ask the same over MCP, read-only and without sign-in: connect
-`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp))
+`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve))
 and ask, say, "what does the `entity_topic_dbpedia` goal recommend, and is it significantly different from the baseline?".
 
 ## Results

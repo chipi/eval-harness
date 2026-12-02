@@ -7,7 +7,7 @@ In a throwaway project ($0, offline, the echo provider), shaped as the fleet's (
 lost its third pass, then `--purpose repeat --of <the first pass>` with the same configuration. The repeat is the
 same measurement taken again (same fingerprint hash), so it is one arm with the two passes left: the leaderboard,
 pair-test, runs-list, cost-report, the catalog's arm and a round all see three runs, and validate's V8 passes. With a
-setting changed the hash differs: it is another measurement, stays under `repeats`, and `evh run` says why, before
+setting changed the hash differs: it is another measurement, stays under `repeats`, and `evh run create` says why, before
 its first call and in its last line. A user's `--run-id foo_r1` and `foo_r2` are two plain runs, not a set. The latest
 run is the greatest (created_at, run_id), by the system its record names. An arm's runs scored against another
 reference than its latest run's are named and never averaged in. The `_rN` suffix is read in model/runs.py only.
@@ -36,6 +36,7 @@ from evaluation_harness import _format, _runs, _store  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.catalog_adapter import HarnessAdapter  # noqa: E402
 from evaluation_harness.model import runs as R  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 KIT = HARNESS / "tutorial"
 SCRIPTS = HARNESS / "scripts"
@@ -91,8 +92,8 @@ def arms_of(sid, ds=DS):
 
 
 def v8():
-    """The V8 line of `evh validate`: (ok, its text)."""
-    text = out(evh("validate"))
+    """The V8 line of `evh check`: (ok, its text)."""
+    text = out(evh("check"))
     line = next((ln for ln in text.splitlines() if "V8" in ln), "")
     return line.strip().startswith("ok"), text
 
@@ -119,20 +120,20 @@ try:
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8").replace("overlap_f1", "words"),
     )
     for ds in (DS, "tickets_v2"):
-        r = evh("dataset-create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset-materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
         check(f"setup: dataset {ds}", r.returncode == 0, out(r)[-300:])
     system("fleet_v1")
     system("other_v1", n=20)
 
     # -- the fleet's shape: a --repeat 3 set that lost a pass, and a repeat of its first pass, the same configuration
-    r = evh("run", "--system", "fleet_v1", "--dataset", DS, "--repeat", "3")
+    r = evh("run", "create", "--system", "fleet_v1", "--dataset", DS, "--repeat", "3")
     first = sorted(run_ids("fleet_v1"))
     check("setup: a --repeat 3 set", r.returncode == 0 and len(first) == 3, out(r)[-300:])
     r1, r3 = first[0], first[2]
-    r = evh("data-delete", "--path", f"runs/{r3}")
+    r = evh("data", "delete", "--path", f"runs/{r3}")
     check("setup: the third pass is lost", r.returncode == 0 and len(run_ids("fleet_v1")) == 2, out(r)[-300:])
-    r = evh("run", "--system", "fleet_v1", "--dataset", DS, "--purpose", "repeat", "--of", r1)
+    r = evh("run", "create", "--system", "fleet_v1", "--dataset", DS, "--purpose", "repeat", "--of", r1)
     ran = run_ids("fleet_v1")
     again = next((x for x in ran if x not in first), "")
     check("setup: a repeat of the first pass", r.returncode == 0 and len(ran) == 3, out(r)[-400:])
@@ -143,7 +144,7 @@ try:
         fp(again) == fp(r1) and fp(r1),
         (fp(again), fp(r1)),
     )
-    evh("run", "--system", "other_v1", "--dataset", DS)
+    evh("run", "create", "--system", "other_v1", "--dataset", DS)
 
     arms = arms_of("fleet_v1")
     check(
@@ -151,28 +152,28 @@ try:
         list(arms) == ["runs/tickets_v1/fleet_v1"] and len(arms["runs/tickets_v1/fleet_v1"]) == 3,
         arms,
     )
-    lst = json.loads(evh("run-list", "--json").stdout)["result"]
+    lst = json.loads(evh("run", "list", "--json").stdout)["result"]
     check(
         "runs-list reads the three runs of the arm, and no `repeats` label",
         len([m for m in lst["runs"] if m["system_id"] == "fleet_v1"]) == 3
         and "repeats" not in (lst.get("labels") or []),
         ([m["run_id"] for m in lst["runs"]], lst.get("labels")),
     )
-    pv = values(evh("stats-pair", DS, "--a", "fleet_v1", "--b", "other_v1", "--metric", "words", "--json"))
+    pv = values(evh("stats", "pair", DS, "--a", "fleet_v1", "--b", "other_v1", "--metric", "words", "--json"))
     check(
         "pair-test reads the three runs of the arm",
         len(pv.get("run_ids_a") or []) == 3
         and (pv.get("repeats") or {}).get("fleet_v1", {}).get("runs") == 3,
         (pv.get("run_ids_a"), pv.get("repeats")),
     )
-    lb = values(evh("leaderboard", DS, "--json"))
+    lb = values(evh("dataset", "leaderboard", DS, "--json"))
     lrows = [a for g in lb.get("groups") or [] for a in g["arms"] if a["system_id"] == "fleet_v1"]
     check(
         "leaderboard: one row for the system, over its three runs",
         [(a["arm"], a["n_runs"]) for a in lrows] == [("runs/tickets_v1/fleet_v1", 3)],
         lrows and [(a["arm"], a["n_runs"]) for a in lrows],
     )
-    cr = evh("run-cost", "--dataset-id", DS, "--json")
+    cr = evh("run", "cost", "--dataset-id", DS, "--json")
     check(
         "cost-report lists the three runs of the arm, each its own row",
         sorted(set(re.findall(r"fleet_v1 r(\d)", out(cr)))) == ["1", "2", "3"],
@@ -197,7 +198,7 @@ try:
     first_call = next((i for i, ln in enumerate(lines) if "[1/6]" in ln), -1)
     said = [i for i, ln in enumerate(lines) if "repeat of" in ln and r1 in ln]
     check(
-        "evh run --purpose repeat --of: says before its first call that it joins the arm of the run it repeats, and "
+        "evh run create --purpose repeat --of: says before its first call that it joins the arm of the run it repeats, and "
         "again in its last line",
         len(said) >= 2
         and said[0] < first_call
@@ -210,12 +211,14 @@ try:
 
     # -- a round: a repeat made in it joins the arm of the run it repeats
     system("round_v1")
-    r = evh("round-open", "--goal", "tickets_summary", "--dataset", DS)
+    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", DS)
     check("setup: a round", r.returncode == 0, out(r)[-300:])
     rn = ("--goal", "tickets_summary", "--round", "r1")
-    r = evh("run", "--system", "round_v1", "--dataset", DS, "--repeat", "2", *rn)
+    r = evh("run", "create", "--system", "round_v1", "--dataset", DS, "--repeat", "2", *rn)
     rids = run_ids("round_v1")
-    r2 = evh("run", "--system", "round_v1", "--dataset", DS, "--purpose", "repeat", "--of", rids[0], *rn)
+    r2 = evh(
+        "run", "create", "--system", "round_v1", "--dataset", DS, "--purpose", "repeat", "--of", rids[0], *rn
+    )
     doc = yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r1.yaml")) or {}
     rarms = [a for a in doc.get("arms") or [] if a.get("system") == "round_v1"]
     check(
@@ -230,10 +233,11 @@ try:
 
     # a repeat of a retired arm's run is refused, before any call: it would bring the arm back into play
     system("ret_v1")
-    r = evh("run", "--system", "ret_v1", "--dataset", DS, *rn)
+    r = evh("run", "create", "--system", "ret_v1", "--dataset", DS, *rn)
     ret = run_ids("ret_v1")
     r = evh(
-        "round-retire",
+        "round",
+        "retire",
         *rn[:2],
         "--round",
         "r1",
@@ -242,7 +246,9 @@ try:
         "--reason",
         "A retired arm stays retired.",
     )
-    refused = evh("run", "--system", "ret_v1", "--dataset", DS, "--purpose", "repeat", "--of", ret[0], *rn)
+    refused = evh(
+        "run", "create", "--system", "ret_v1", "--dataset", DS, "--purpose", "repeat", "--of", ret[0], *rn
+    )
     doc = yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r1.yaml")) or {}
     retired = [a for a in doc.get("arms") or [] if a.get("system") == "ret_v1"]
     check(
@@ -262,13 +268,21 @@ try:
     def strip(x):
         return {k: strip(v) for k, v in x.items() if k != "notes"} if isinstance(x, dict) else x
 
-    before = evh("round-evidence", "tickets_summary", "r1", "--json")
+    before = evh("round", "evidence", "tickets_summary", "r1", "--json")
     closing = evh(
-        "round-close", *rn[:2], "--round", "r1", "--conclusion", "closed to repeat a run after it in the test"
+        "round",
+        "close",
+        *rn[:2],
+        "--round",
+        "r1",
+        "--conclusion",
+        "closed to repeat a run after it in the test",
     )
-    ev0 = json.loads(evh("round-evidence", "tickets_summary", "r1", "--json").stdout)["result"]
-    late = evh("run", "--system", "round_v1", "--dataset", DS, "--purpose", "repeat", "--of", rids[0])
-    ev1 = json.loads(evh("round-evidence", "tickets_summary", "r1", "--json").stdout)["result"]
+    ev0 = json.loads(evh("round", "evidence", "tickets_summary", "r1", "--json").stdout)["result"]
+    late = evh(
+        "run", "create", "--system", "round_v1", "--dataset", DS, "--purpose", "repeat", "--of", rids[0]
+    )
+    ev1 = json.loads(evh("round", "evidence", "tickets_summary", "r1", "--json").stdout)["result"]
     check(
         "a closed round: a repeat that joins its arm later changes none of its numbers, and is named as made since",
         before.returncode == 0
@@ -287,10 +301,10 @@ try:
 
     # -- a changed setting: another measurement, under `repeats`, and the run says why
     system("drift_v1")
-    r = evh("run", "--system", "drift_v1", "--dataset", DS, "--repeat", "2")
+    r = evh("run", "create", "--system", "drift_v1", "--dataset", DS, "--repeat", "2")
     d1 = run_ids("drift_v1")[0]
     system("drift_v1", n=30)
-    r = evh("run", "--system", "drift_v1", "--dataset", DS, "--purpose", "repeat", "--of", d1)
+    r = evh("run", "create", "--system", "drift_v1", "--dataset", DS, "--purpose", "repeat", "--of", d1)
     lines = [ln for ln in out(r).splitlines() if ln.strip()]
     changed = next((x for x in run_ids("drift_v1") if x not in (d1, run_ids("drift_v1")[1])), "")
     check(
@@ -313,7 +327,7 @@ try:
     first_call = next((i for i, ln in enumerate(lines) if "[1/6]" in ln), -1)
     said = [i for i, ln in enumerate(lines) if "repeat of" in ln and d1 in ln]
     check(
-        "evh run --purpose repeat --of: with another hash it says before its first call that it is read under "
+        "evh run create --purpose repeat --of: with another hash it says before its first call that it is read under "
         "`repeats` and which part differs, and again in its last line",
         len(said) >= 2
         and said[0] < first_call
@@ -409,13 +423,13 @@ try:
         return _cli.run(proj, {**env, "EVAL_BUILD_REF": ref}, *args)
 
     system("decl_v1")
-    evh_on("lab-a", "run", "--system", "decl_v1", "--dataset", DS)
+    evh_on("lab-a", "run", "create", "--system", "decl_v1", "--dataset", DS)
     (g1,) = run_ids("decl_v1")
     same_ref = evh_on(
-        "lab-a", "run", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
+        "lab-a", "run", "create", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
     )
     other_ref = evh_on(
-        "lab-b", "run", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
+        "lab-b", "run", "create", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
     )
     g_same = next((x for x in run_ids("decl_v1") if x != g1), "")
     g_other = next((x for x in run_ids("decl_v1") if x not in (g1, g_same)), "")
@@ -423,7 +437,7 @@ try:
     lines = [ln for ln in out(other_ref).splitlines() if ln.strip()]
     check(
         "a repeat of the same declared build joins the arm; one of another declared build stays under `repeats`, and "
-        "`evh run` names the build before its first call and in its last line",
+        "`evh run create` names the build before its first call and in its last line",
         same_ref.returncode == 0
         and other_ref.returncode == 0
         and arms
@@ -435,7 +449,7 @@ try:
         and "build.ref lab-a then, lab-b now" in lines[-1],
         (arms, lines[-3:]),
     )
-    lb = values(evh("leaderboard", DS, "--json"))
+    lb = values(evh("dataset", "leaderboard", DS, "--json"))
     decl = [
         (a["arm"], a["n_runs"])
         for g in lb.get("groups") or []
@@ -458,7 +472,7 @@ try:
 
     # -- another harness build only: the repeat joins, and the run and the listing of the arm's runs say so
     system("build_v1")
-    evh("run", "--system", "build_v1", "--dataset", DS)
+    evh("run", "create", "--system", "build_v1", "--dataset", DS)
     (b1,) = run_ids("build_v1")
     _store.close()
     rec = R.run(b1) or {}
@@ -468,13 +482,13 @@ try:
         "instrument": {**inst_, "harness": {**inst_["harness"], "code_sha256": "0" * 64}},
     }
     R.write_run(b1, rec)
-    r = evh("run", "--system", "build_v1", "--dataset", DS, "--purpose", "repeat", "--of", b1)
+    r = evh("run", "create", "--system", "build_v1", "--dataset", DS, "--purpose", "repeat", "--of", b1)
     lines = [ln for ln in out(r).splitlines() if ln.strip()]
     b2 = next((x for x in run_ids("build_v1") if x != b1), "")
-    listed = json.loads(evh("run-list", "--json").stdout)["result"]["runs"]
+    listed = json.loads(evh("run", "list", "--json").stdout)["result"]["runs"]
     mark = next((x.get("joined") for x in listed if x["run_id"] == b2), None)
     check(
-        "a repeat made on another harness build joins its original's arm; `evh run` names the build in its first and "
+        "a repeat made on another harness build joins its original's arm; `evh run create` names the build in its first and "
         "last lines, and runs-list where the arm's runs are listed",
         r.returncode == 0
         and list(arms_of("build_v1")) == ["runs/tickets_v1/build_v1"]
@@ -488,16 +502,16 @@ try:
     # -- a repeat of a repeat follows `of` to the root; one that names a repeat read under `repeats`, or a run that is
     # gone, is read under `repeats` too, and says why
     system("chain_v1")
-    evh("run", "--system", "chain_v1", "--dataset", DS)
+    evh("run", "create", "--system", "chain_v1", "--dataset", DS)
     (x0,) = run_ids("chain_v1")
-    evh("run", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
+    evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
     c1 = next(x for x in run_ids("chain_v1") if x != x0)
-    evh("run", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", c1)
+    evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", c1)
     c2 = next(x for x in run_ids("chain_v1") if x not in (x0, c1))
     system("chain_v1", n=30)
-    evh("run", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
+    evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
     d0 = next(x for x in run_ids("chain_v1") if x not in (x0, c1, c2))
-    evh("run", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", d0)
+    evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", d0)
     e0 = next(x for x in run_ids("chain_v1") if x not in (x0, c1, c2, d0))
     arms = arms_of("chain_v1")
     check(
@@ -525,11 +539,11 @@ try:
         json.dumps({"committed": ["runs", "repeats"], "duplicate_ok": [[DS, "chain_v1"]]}),
     )
     system("gone_v1")
-    evh("run", "--system", "gone_v1", "--dataset", DS)
+    evh("run", "create", "--system", "gone_v1", "--dataset", DS)
     (z0,) = run_ids("gone_v1")
-    evh("run", "--system", "gone_v1", "--dataset", DS, "--purpose", "repeat", "--of", z0)
+    evh("run", "create", "--system", "gone_v1", "--dataset", DS, "--purpose", "repeat", "--of", z0)
     f0 = next(x for x in run_ids("gone_v1") if x != z0)
-    evh("data-delete", "--path", f"runs/{z0}")
+    evh("data", "delete", "--path", f"runs/{z0}")
     arms = arms_of("gone_v1")
     gone_why = R.repeat_reading(z0, {"dataset_id": DS, "system_id": "gone_v1", "fingerprint": {}})["why"]
     ok, text = v8()
@@ -545,9 +559,9 @@ try:
 
     # -- `of` names a run of the repeat's own system and dataset: refused before any call, and validate fails one
     before = len(run_ids("other_v1")) + len(run_ids("fleet_v1"))
-    r = evh("run", "--system", "other_v1", "--dataset", DS, "--purpose", "repeat", "--of", r1)
+    r = evh("run", "create", "--system", "other_v1", "--dataset", DS, "--purpose", "repeat", "--of", r1)
     check(
-        "evh run --purpose repeat --of a run of another system is refused by name, before any call; nothing written",
+        "evh run create --purpose repeat --of a run of another system is refused by name, before any call; nothing written",
         r.returncode != 0
         and "a repeat names a run of its own system and dataset" in out(r)
         and "[1/6]" not in out(r)
@@ -568,10 +582,21 @@ try:
 
     # -- membership is what the record says, in both shapes: a `--repeat` set of plain runs, and one of repeats
     system("shape_v1")
-    evh("run", "--system", "shape_v1", "--dataset", DS)
+    evh("run", "create", "--system", "shape_v1", "--dataset", DS)
     (s0,) = run_ids("shape_v1")
     r = evh(
-        "run", "--system", "shape_v1", "--dataset", DS, "--purpose", "repeat", "--of", s0, "--repeat", "2"
+        "run",
+        "create",
+        "--system",
+        "shape_v1",
+        "--dataset",
+        DS,
+        "--purpose",
+        "repeat",
+        "--of",
+        s0,
+        "--repeat",
+        "2",
     )
     shape = [(sd, rec) for sd, rec, _a in scores_of("shape_v1")]
     ok, text = v8()
@@ -596,7 +621,7 @@ try:
         f"arms:\n- system: chain_v1\n  label: repeats\n  runs:\n  - {c1}\n  entered: {{how: ran, at: '2026-11-01T00:00:00Z'}}\n"
         "conclusion:\n  text: closed under 0.8.0\n",
     )
-    r = evh("validate")
+    r = evh("check")
     text = out(r)
     check(
         "validate: V29 notes a round arm that records a repeat under `repeats` where it is no longer read; no FAIL, exit 0",
@@ -614,8 +639,8 @@ try:
     # -- the latest run, by the system its record names
     system("smoke_v1")
     system("smoke")
-    evh("run", "--system", "smoke_v1", "--dataset", DS)
-    evh("run", "--system", "smoke", "--dataset", DS)
+    evh("run", "create", "--system", "smoke_v1", "--dataset", DS)
+    evh("run", "create", "--system", "smoke", "--dataset", DS)
     mine = run_ids("smoke")
     import evaluation_harness.judge_validate as jv
 
@@ -635,7 +660,7 @@ try:
     # -- a user's run ids ending _r1 and _r2 are two plain runs, not a set (validate fails V8, as for any two)
     system("plain_v1")
     for n in ("foo_r1", "foo_r2"):
-        r = evh("run", "--system", "plain_v1", "--dataset", DS, "--run-id", n)
+        r = evh("run", "create", "--system", "plain_v1", "--dataset", DS, "--run-id", n)
     check("setup: two plain runs named foo_r1 and foo_r2", len(run_ids("plain_v1")) == 2, out(r)[-300:])
     ok, text = v8()
     named = [ln for ln in text.splitlines() if "runs claim" in ln]
@@ -656,12 +681,14 @@ try:
     )
     allow(
         "many_v1"
-    )  # `evh run` refuses a second --repeat set beside a measured run unless the project allows the pair
+    )  # `evh run create` refuses a second --repeat set beside a measured run unless the project allows the pair
     ran = [
-        evh("run", "--system", "many_v1", "--dataset", DS, "--repeat", n, "--run-id", f"many_v1_{x}")
+        evh(
+            "run", "create", "--system", "many_v1", "--dataset", DS, "--repeat", n, "--run-id", f"many_v1_{x}"
+        )
         for x, n in (("A", "2"), ("B", "2"), ("C", "3"))
     ]
-    evh("data-delete", "--path", "runs/many_v1_A_r2")
+    evh("data", "delete", "--path", "runs/many_v1_A_r2")
     allow()
     many = [(sd, rec) for sd, rec, _a in scores_of("many_v1")]
     check(
@@ -694,9 +721,10 @@ try:
 
     # -- runs scored against another reference than the arm's latest run's are named and not averaged in
     system("mixed_v1")
-    evh("run", "--system", "mixed_v1", "--dataset", "tickets_v2")
+    evh("run", "create", "--system", "mixed_v1", "--dataset", "tickets_v2")
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -707,10 +735,10 @@ try:
         "owner",
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v2", "--labels", "g", "--tier", "gold", "--reason", "The kit's hand-written summaries decide.", "--by", "owner"
+        "reference", "promote", "--dataset-id", "tickets_v2", "--labels", "g", "--tier", "gold", "--reason", "The kit's hand-written summaries decide.", "--by", "owner"
     )  # fmt: skip
     check("setup: a gold reference on tickets_v2", r.returncode == 0, out(r)[-300:])
-    evh("run", "--system", "mixed_v1", "--dataset", "tickets_v2")
+    evh("run", "create", "--system", "mixed_v1", "--dataset", "tickets_v2")
     mixed = [(sd, rec) for sd, rec in R.scored("tickets_v2", system_id="mixed_v1", label_is=None)]
     kept, left = R.runs_of_arm(mixed)
     by_name = lambda xs: sorted(R.run_of(sd).name for sd, _r in xs)  # noqa: E731
@@ -726,7 +754,7 @@ try:
         by_name(seen) == by_name(kept),
         by_name(seen),
     )
-    warned = evh("stats-pair", "tickets_v2", "--a", "mixed_v1", "--b", "mixed_v1", "--metric", "words")
+    warned = evh("stats", "pair", "tickets_v2", "--a", "mixed_v1", "--b", "mixed_v1", "--metric", "words")
     check(
         "a command that reads the arm names the run it left out, and why",
         left_name in out(warned) and "reference" in out(warned),
@@ -774,14 +802,14 @@ try:
     # lists is shown by `arm-show`, and a reader that groups runs by arm (runs-list, metric-show) names the id arm-list
     # does, through the CLI, the API and the MCP server's reads (RFC-041 F2: the id is `model.runs.arm_of`'s alone)
     system("resc_v1")
-    evh("run", "--system", "resc_v1", "--dataset", DS, "--repeat", "2", "--run-id", "resc_v1_A")
+    evh("run", "create", "--system", "resc_v1", "--dataset", DS, "--repeat", "2", "--run-id", "resc_v1_A")
     _store.close()
     for n in ("resc_v1_A_r1", "resc_v1_A_r2"):
         R.write_run(n, {**(R.run(n) or {}), "purpose": "repeat"})
     (proj / "a.py").write_text(
         ADAPTER.replace("float(len(output.split()))", "float(len(output.split())) + 1"), encoding="utf-8"
     )
-    r = evh("rescore", "--dataset-id", DS, "--match", "resc_v1", "--label", "rescored 3d3a6afd")
+    r = evh("run", "rescore", "--dataset-id", DS, "--match", "resc_v1", "--label", "rescored 3d3a6afd")
     resc = arms_of("resc_v1")
     check(
         "setup: a rescored repeat set is read as `rescored 3d3a6afd, repeats`, under a slug that is not the label",
@@ -791,7 +819,7 @@ try:
     )
 
     class Readers:
-        """One reader's `read(op, **params)`: the CLI's JSON, the API of a local `evh catalog-serve`, the MCP server's
+        """One reader's `read(op, **params)`: the CLI's JSON, the API of a local `evh catalog serve`, the MCP server's
         read operations in this process."""
 
         def __init__(self, how):
@@ -820,7 +848,7 @@ try:
                 opt = [
                     x for k, v in params.items() if k == "label" and op == "run-list" for x in ("--label", v)
                 ]
-                r = evh(op, *(pos if op != "run-list" else []), *opt, "--json")
+                r = evh(*argv_for(op, [*(pos if op != "run-list" else []), *opt]), "--json")
                 if r.returncode:
                     raise LookupError(out(r)[-200:])
                 return json.loads(r.stdout)["result"]
@@ -916,7 +944,7 @@ PRIMARY_METRIC = "words"
             "systems/val_v1.yaml",
             f"system_id: val_v1\nadapter: p_{tag}.py\nparams:\n  provider: echo\n",
         )
-        r = evh("run", "--system", "val_v1", "--dataset", DS, "--run-id", f"val_v1_{tag}")
+        r = evh("run", "create", "--system", "val_v1", "--dataset", DS, "--run-id", f"val_v1_{tag}")
     vruns = [(sd, rec) for sd, rec, _a in scores_of("val_v1")]
     run_means: list[float] = sorted((rec.get("scores") or {}).get("partial", -1.0) for _sd, rec in vruns)
     check(

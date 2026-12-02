@@ -16,7 +16,7 @@ protocol it was validated with, and able to prefer its own vendor family.
 ## Decision
 
 - A **judge scorer** is its own artifact, `data/scorers/<scorer_id>.yaml`, and judging is a
-  cross-run pass, `evh judge-score`, not a code scorer inside `rescore`.
+  cross-run pass, `evh scorer judge`, not a code scorer inside `rescore`.
 - The harness **refuses a judge** until its scorer names, for each judge, a committed run that
   validated it against human ratings; `--unvalidated` runs it with every number labelled.
 - **At least two judges from different vendor families**, blind and shuffled; the default grade mode

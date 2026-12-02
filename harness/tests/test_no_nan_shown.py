@@ -7,9 +7,9 @@ garbage).
 
 In a throwaway project ($0, offline: a stand-in adapter, three arms that cost nothing and score alike):
 
-- `evh cost-report` of runs that billed $0 against a recorded $0 has no ratio to print: its per-arm and TOTAL rows say
+- `evh run cost` of runs that billed $0 against a recorded $0 has no ratio to print: its per-arm and TOTAL rows say
   "—" in the ratio column (the same width), text and --json alike;
-- `evh rank-stability` of arms that tie on every item has no rho to print: "—", and null in --json;
+- `evh stats rank-stability` of arms that tie on every item has no rho to print: "—", and null in --json;
 - a source check: `float("nan")`, `float("inf")`, `math.nan` and `math.inf` appear in the scripts only where this
   file lists the site and why it never reaches a reader, and `NaN` / `Infinity` in the page scripts likewise.
 """
@@ -67,20 +67,20 @@ try:
     for n in range(12):
         (src / f"t{n:02d}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (proj / "free_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "free_v1", "--source-dir", "tutorial/items")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "free_v1")
+    r = evh("dataset", "create", "--dataset-id", "free_v1", "--source-dir", "tutorial/items")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "free_v1")
     check("setup: a frozen dataset of 12 items", r.returncode == 0, r.stderr[-300:])
     for name in ("a", "b", "c"):
         _runstore.write_text(
             proj, f"systems/{name}_v1.yaml", f"system_id: {name}_v1\nadapter: free_adapter.py\n"
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "free_v1", "--run-id", name)
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "free_v1", "--run-id", name)
         check(
             f"setup: the run {name} (billed $0, recorded $0)", r.returncode == 0, (r.stdout + r.stderr)[-300:]
         )
 
     # -- cost-report: 0 billed against 0 recorded ------------------------------------------------------------------
-    r = evh("run-cost", "--dataset-id", "free_v1")
+    r = evh("run", "cost", "--dataset-id", "free_v1")
     text = r.stdout + r.stderr
     total = next((ln for ln in text.splitlines() if ln.strip().startswith("TOTAL")), "")
     rows = [ln for ln in text.splitlines() if re.match(r"\s+[abc]_v1\b", ln)]
@@ -96,7 +96,7 @@ try:
     check(
         "cost-report: the ratio keeps its column (every row as wide as the others)", len(widths) == 1, widths
     )
-    r = evh("run-cost", "--dataset-id", "free_v1", "--json")
+    r = evh("run", "cost", "--dataset-id", "free_v1", "--json")
     check(
         "cost-report --json: parses, and has no NaN or Infinity",
         r.returncode == 0 and not BAD.search(r.stdout) and bool(json.loads(r.stdout)),
@@ -104,7 +104,7 @@ try:
     )
 
     # -- rank-stability: every arm ties on every item --------------------------------------------------------------
-    r = evh("rank-stability", "free_v1", "--draws", "20")
+    r = evh("stats", "rank-stability", "free_v1", "--draws", "20")
     text = r.stdout + r.stderr
     sizes = [ln for ln in text.splitlines() if re.match(r"\s+\d+\s+[—0-9.-]", ln)]
     check(
@@ -112,7 +112,7 @@ try:
     )
     check("rank-stability: no nan anywhere in the text", not BAD.search(text), text[-500:])
     check("rank-stability: rho and P(same winner) are —", all(ln.count("—") >= 2 for ln in sizes), sizes)
-    r = evh("rank-stability", "free_v1", "--draws", "20", "--json")
+    r = evh("stats", "rank-stability", "free_v1", "--draws", "20", "--json")
     check(
         "rank-stability --json: parses, no NaN, rho is null",
         r.returncode == 0 and not BAD.search(r.stdout) and "null" in r.stdout,

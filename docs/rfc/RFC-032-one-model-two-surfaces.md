@@ -42,8 +42,8 @@ It also fixes how data moves between releases, a deployed project included.
   has runs in two folders.
 - **A round's arms are worked out, not stored:** the configs whose runs name the round (`round:` in the config),
   plus carried, less retired (`_rounds.arms_of`).
-- **Views are computed inside commands.** `evh round-list` computes a round's evidence (each arm against the leader,
-  Holm), `evh goal-list`, `evh leaderboard` and `catalog_build` (172 functions) compute theirs, each on its own.
+- **Views are computed inside commands.** `evh round list` computes a round's evidence (each arm against the leader,
+  Holm), `evh goal list`, `evh dataset leaderboard` and `catalog_build` (172 functions) compute theirs, each on its own.
 - **The store is a file system.** `_store` reads and writes by path; in a SQLite project each key is a path and
   each value that file's bytes.
 - **Migration** is `evh migrate`: four steps that each recognise old data by its shape. The project records no
@@ -51,10 +51,10 @@ It also fixes how data moves between releases, a deployed project included.
 - **Prod** (`infra/deploy/render.sh`, `deploy.sh`) copies `harness/data` from git into each release and mounts it
   read-only: it is migrated only because migrated data is committed, and nothing checks it.
 
-The Workbench's gap map (2026-11-13, against the mockup's screens) found, among others: `data-ls` and `data-show`
-answer text through the API; `label-coverage-show` cannot be called (a read that needs an upload); no command reads a
+The Workbench's gap map (2026-11-13, against the mockup's screens) found, among others: `data-list` and `data-show`
+answer text through the API; `label-coverage` cannot be called (a read that needs an upload); no command reads a
 judge's validation or records a model's approval; one label or one pick can only be written as a CSV; a job has no
-progress; the Workbench is not served. Not re-verified by hand: `data-put`'s file argument is a plain string, which
+progress; the Workbench is not served. Not re-verified by hand: `data-set`'s file argument is a plain string, which
 the API's path check does not see (`data_put.py:39`, `_api.py:189-208`); it is checked and closed in step 0.
 
 ## Design
@@ -148,13 +148,13 @@ parsers.
 ### Views
 
 Where a goal stands and its next step, a round's evidence (each arm against the leader, Holm: the raw p and its
-threshold; what `evh round-list` would suggest; why nothing is promoted), the leaderboard, a comparison, a dataset's
+threshold; what `evh round list` would suggest; why nothing is promoted), the leaderboard, a comparison, a dataset's
 label coverage: each is a read operation and a resource (`GET /api/v1/goals/{id}/status`,
 `/goals/{id}/rounds/{r}/evidence`, `/goals/{id}/leaderboard`, …). They are computed from what is stored when read,
 never stored as data; a cache keyed by what they were computed from is cleared by any write to it.
 
 **The catalog renders these views.** `catalog_build` stops computing its own, so the catalog, the Workbench and the
-command line give the same numbers. (The Workbench mockup showed r4's statistics with a test `evh round-list` does not
+command line give the same numbers. (The Workbench mockup showed r4's statistics with a test `evh round list` does not
 use, eight reviews in; one computation, read everywhere, is the fix.)
 
 ### Stores
@@ -194,7 +194,7 @@ part of deploy and not just everyone for themselves"):
 - a deployment holding data of its own (a Workbench on a server, captures from production, a SQLite project)
   migrates it as a deploy step, each a gate as `deploy.sh`'s are: preflight (the live format against the release's,
   the dry run's counts kept with the deploy), drain (jobs finish or pause; the server answers 503, as for
-  `data-migrate`), backup, the change, the check, then the switch; on any failure the backup and the previous release
+  `data-move`), backup, the change, the check, then the switch; on any failure the backup and the previous release
   are restored together;
 - the harness ships the commands (`migrate --check`, `--dry-run --json`, `--backup`) and a runbook section; each
   deployment's own infra calls them.
@@ -212,7 +212,7 @@ part of deploy and not just everyone for themselves"):
 
 Kept from RFC-026: the token, the cookie, the Host and Origin rules, uploads and their limit, jobs (supervisor, locks
 first, state, logs, stop, resume, unsupervised and lost), caps where spend is counted, the round ledger, the estimate,
-`jobs-*`, the catalog swap, `data-migrate`'s 503. Changed: the registry is made from the operations, not the parsers;
+`jobs-*`, the catalog swap, `data-move`'s 503. Changed: the registry is made from the operations, not the parsers;
 reads run in the server's process; a job runs an operation; and the server writes edits itself (RFC-026 decided on
 2026-11-11 that it writes nothing itself and jobs do; owner, 2026-11-13: edits in-process, the full `validate` a job).
 An ADR records this and amends ADR-0027 (writes in either store, gated by the token, not by `configure: true`).
@@ -227,12 +227,12 @@ and the Workbench's screens that need it are wired behind it.
 
 0. The skeleton: `model/` (the entity table, schemas, layout), `ops/` (the registry, its kinds), the surfaces made
    from it (argparse, API routes, MCP), the project format and the numbered migrations (`--check`, verify by views,
-   the frozen fixtures), the format gate in `render.sh`; `data-put`'s file argument checked (above).
-1. Goals and the goal's status view: proves the stack end to end (`evh goal-list`, `GET /goals`, the Workbench's home).
+   the frozen fixtures), the format gate in `render.sh`; `data-set`'s file argument checked (above).
+1. Goals and the goal's status view: proves the stack end to end (`evh goal list`, `GET /goals`, the Workbench's home).
 2. Models and deployments, apart (a migration step). Built 2026-11-13 as format 2 (`m0002_deployments`): a
    deployment keeps an `order` (the record's list order, which the views keep) and its checks of three kinds,
    `onboarding`, `smoke` (with its arm's config id) and `approval` (`deployment-accept`); a smoke is placed on the
-   deployment its config names, else the model's only one, else refused. The 65 `evh model-list` views and 64 model pages
+   deployment its config names, else the model's only one, else refused. The 65 `evh model list` views and 64 model pages
    of this repository were compared before and after: none differ.
 3. Prompts and systems (configs become systems; a migration step). Built 2026-11-13 as format 3 (`m0003_systems`):
    451 configs became 299 systems (146 groups that differed only in their dataset merged, 155 ids renamed, listed in
@@ -241,7 +241,7 @@ and the Workbench's screens that need it are wired behind it.
    `config_id` until runs become an entity (step 4). Every view was compared before and after: the same, the ids
    renamed, but for the counts of distinct systems, a merged system's rollup row and chart labels a shorter id lets fit.
    Judging sets, their verdicts and reference manifests keep the ids they were made under (rule B, above), read through
-   the renames where a live system is matched (`_common.system_now`); `judge-score` finds a stored set by its runs. The
+   the renames where a live system is matched (`_common.system_now`); `scorer-judge` finds a stored set by its runs. The
    prompt versions (RFC-028) have their operations (`prompt-list`, `prompt-show`); a system names its prompt version
    when runs move (step 4).
 4. Runs and scores (the eight folders; a migration step). Built 2026-11-13 as format 4 (`m0004_runs`): 305 passes
@@ -294,7 +294,7 @@ and the Workbench's screens that need it are wired behind it.
 
 Answered the same day (owner: "Love the reasoning and answers. I agree with all").
 
-1. **How a run starts.** A run is always a system run on a dataset: `evh run --system cnn_bart_l --dataset
+1. **How a run starts.** A run is always a system run on a dataset: `evh run create --system cnn_bart_l --dataset
    cnn_dailymail_200`, optionally `--round r4`. Running a round's arms is `sweep` (its systems, the dataset, `--goal`
    and `--round`), one job; a round's own run operation, first proposed here, was not built (owner, 2026-11-17, D2 in
    PRD-017). Runs happen outside rounds (smokes, pair re-runs, repeats, one-off runs), so the base operation does not
@@ -365,7 +365,7 @@ Quoted from the discussion, typing slips corrected.
   - **Judging sets keep the ids they were judged under** ("B"): a judging set is content-addressed (its arms sorted
     by id, a pairwise block's order seeded with the ids, a Bradley-Terry bootstrap seeded with the set's id), so
     renaming its arms would move its id, its verdicts' place and a judged score recomputed later. A set and its
-    verdicts are frozen evidence, as a run's id is; `judge-score` finds a stored set by the runs it judged and joins
+    verdicts are frozen evidence, as a run's id is; `scorer-judge` finds a stored set by the runs it judged and joins
     a set's arms to runs by run id. Every other reference is rewritten.
 - **Step 4, runs and scores** (after an inventory: 305 passes in four folders, 431 scores of them in four more, the
   folder the only record of a pass's purpose, no fingerprint holding a folder or a run id), "I agree with six":
@@ -381,7 +381,7 @@ Quoted from the discussion, typing slips corrected.
   - every view gives the same numbers and the same labels ("silver", "repeats", "rescored cd35dc1f"); arm ids and
     page URLs change, the old pages redirect;
   - the folder flags go, no shims (`EVAL_RUNS_DIR`, `--runs-dir`, the inspector's `--from`, `rescore --out`, `judge-score
-    --out`, `sheet-import --scorer`'s folder): commands select by purpose, scorer and reference; throwaway smoke and
+    --out`, `evh sheet import --scorer`'s folder): commands select by purpose, scorer and reference; throwaway smoke and
     tune runs go under `.build/`, outside the data;
   - prompt versions are a step of their own (4b): a run records the version of the prompt file it read; past runs
     keep the hash they carry. Judging sets and reference and label manifests keep the ids they were made under (B).
@@ -392,13 +392,13 @@ Quoted from the discussion, typing slips corrected.
     it entered (ran in the round, carried or adopted from an earlier one) and who added it, and its retirement
     (when, who, why); `carried` and `retired` go; a run made in a round joins its system's arm or adds one, and
     keeps `round` and `goal` as where it came from; format 5 writes each round's arms from what is read today
-    (membership as `evh round-list` computes it, runs read through the round's scorer);
+    (membership as `evh round list` computes it, runs read through the round's scorer);
   - an arm is a system read under one label: a silver, judged or adjudicated scoring of its runs is another
     scoring, not another arm;
   - the rounds that only retired re-timings, repeats or pair runs get those as arms read under their label, retired
     with the reason recorded;
-  - one evidence computation (`model/rounds.evidence`) read by `evh round-list`, the goal page for every round,
-    `comparison-show --round`, pair-test's and family-test's `--round`, `leaderboard --round` and the API's
+  - one evidence computation (`model/rounds.evidence`) read by `evh round list`, the goal page for every round,
+    `evh comparison show --round`, pair-test's and family-test's `--round`, `leaderboard --round` and the API's
     `/goals/{id}/rounds/{r}/evidence`, its leader by the catalog's rules (gold first; no judged arm and no
     reference author leads); a closed round's "best" that moves under them is shown before the commit;
   - a baseline version names the round and arm that promoted it; the seven an r1 promoted get the link from the
@@ -413,11 +413,11 @@ Quoted from the discussion, typing slips corrected.
     capture; one layout table names where each part is, nothing is moved;
   - a dataset's `source_dir` stays as recorded and is resolved in one place (`materialize` read it against the
     directory it ran in: from a subfolder every item was missing); `materialize` builds the new copy before it
-    replaces the old one; `dataset-create --source-dir` outside the project copies the items into
+    replaces the old one; `evh dataset create --source-dir` outside the project copies the items into
     `data/sources/<id>/` ("1": a dataset is pinned bytes, and its record never names a host's path);
   - the profile stays a stored part (it needs texts git does not hold); its gold-only references are by design;
   - lineage keeps `derived_from` as the one parent link; `orrery_triage_v1_labelled_v2` records it ("same dataset,
-    just 2 versions"), with the command that exists for it (`dataset-create --lineage-only`);
+    just 2 versions"), with the command that exists for it (`evh dataset create --lineage-only`);
   - goal status finds a dataset's references by the dataset their manifest names (`gold/ag_news_200_adj1` was
     missed); a label set's score label is built and read by one function;
   - the deployment copies exposure (a deployed catalog would score items a sealed side's readers saw); label sets,
@@ -434,7 +434,7 @@ Quoted from the discussion, typing slips corrected.
   - a judge scorer is an entity, listed and shown with its judges, its validation and the scores it made; an edit to
     one that has judged scores is refused (a new version is a new id, with `supersedes`), and validate names a judged
     score whose scorer is not the one it was made with;
-  - judge spend is counted: `cost-report` reads the verdicts' cost; judging keeps its own budget and keys, never a
+  - judge spend is counted: `run-cost` reads the verdicts' cost; judging keeps its own budget and keys, never a
     round's ("I would prefer separate budgets and even support for separate keys"): a pass is capped by its scorer's
     `cost_cap_usd`, the new `EVAL_JUDGE_MAX_COST_USD` and `EVAL_MAX_COST_USD`, the smallest winning, and its calls
     read the `EVAL_JUDGE_<NAME>` keys first (ADR-0005);
@@ -451,7 +451,7 @@ Quoted from the discussion, typing slips corrected.
 - **Step 8, the catalog onto the views** (after an inventory, each recommendation checked against the code: most
   numbers come from functions the catalog and `evh` share, not from model views; where a model view exists it is a
   second implementation; all agreed on this repository's data), "build/fix all of those issues":
-  - one goal decision in the model (answers, groups, leader, contenders, axes), read by the goal pages, `evh goal-list`,
+  - one goal decision in the model (answers, groups, leader, contenders, axes), read by the goal pages, `evh goal list`,
     the overview, `leaderboard` and `GET /goals/{id}/leaderboard`; one leader rule for rounds and goals (the round's
     left in arms with too few items or the wrong format, which a goal never recommends);
   - the overview's leader-against-baseline test is corrected for the arms the leader was chosen from, as the round
@@ -490,13 +490,13 @@ Quoted from the discussion, typing slips corrected.
     the store layer's keys and connection kept; measured on both, SQLite first.
   - built (P1, `tools/view_bench.py`): a second call in the same process 2.0 s (files) and 2.5 s (SQLite) to 0.00 to
     0.04 s, `goals` 0.3 s; a fresh process's first call 2.1 s on either store (SQLite was 2.4); catalog-serve keeps the
-    p cache, which it did not; `arm-list --dataset` decides its own dataset only (11 s to 4 s with an empty p cache).
+    p cache, which it did not; `evh arm list --dataset` decides its own dataset only (11 s to 4 s with an empty p cache).
     `arm-list`, `goals` and the overview show who is a contender and the leader's lead, which are the tests: they keep
     them. MCP in the server's process is P2. Read through the store, a SQLite release on the box's read-only mount
     fails (the open sets the database up): the SQLite release is still to build.
   - built (P1b, "the next deploy runs on the SQLite store"): a database whose folder is not writable, or with
     `EVAL_STORE_READONLY=1`, opens as `mode=ro&immutable=1` (no lock file, nothing created; a write is `not-allowed`); the
-    release is made by `_release.py copy-data --store sqlite` (the filtered copy moved by `data-migrate`, sealed out of
+    release is made by `_release.py copy-data --store sqlite` (the filtered copy moved by `data-move`, sealed out of
     WAL, `config.yaml` `store: sqlite`; `render.sh`'s default, `EVALS_STORE=files` keeps the files release) and every
     render check reads the release through its own store. Measured on a render of a clean HEAD, both stores in
     compose.yml's container limits: 4,481 files against 12,174, the catalog and 2,905 comparisons and 38 MCP calls the
@@ -509,7 +509,7 @@ Quoted from the discussion, typing slips corrected.
     `references`, `models`, `goals`, `captures`, `labels`, `tags`, `inspect`: the operations got what they lacked, the
     catalog's columns and periods, `--arms`/`--top`, the label sets' agreement, the inspector's analysis and its per-item
     reads as `comparison-*` and `sheet-show`) and 24 had none (the plan counted 8, 9 and 23: `prompt-diff` was counted as answered in part by `prompt-show`, which gives no diff;
-    `leaderboard`, `pair-test`, `family-test`, `validate`, `dataset-items`, `search`, ...: made operations, their print-style bodies run in the process under a lock with
+    `leaderboard`, `stats-pair`, `stats-family`, `validate`, `dataset-items`, `search`, ...: made operations, their print-style bodies run in the process under a lock with
     their printed blocks collected, `ops/legacy.py`). A tool is a read operation (71, 61 public), answered in the
     server's process with the public flag of the call (`_visibility.public_call`: a contextvar, as a command's
     `EVH_PUBLIC` was), its answer the operation's structured result; `--write-answers` still writes ahead, `render.sh`'s
@@ -530,24 +530,24 @@ Quoted from the discussion, typing slips corrected.
     a call's arguments by name.
   - built (P3, "jobs as operations", owner 2026-11-16: a route for each of the 58): every command that ran as a job is
     a work (46) or decision (12) operation whose body runs as the job's process, with its locks declared (`Op.locks`, a
-    template from its inputs, or a function of them; `migrate` and `data-migrate` hold the whole project), whether it
+    template from its inputs, or a function of them; `migrate` and `data-move` hold the whole project), whether it
     spends (9: a call carries `max_cost_usd`), a decision's reason as a required input (`Op.why`), and a POST on its own
     resource that answers 202 with the job (`POST /goals/{goal}/rounds/{round}/close`, `POST /systems/{system}/runs`,
     `POST /data/file`, ...). A job is `{id, operation, inputs, by, locks, env, run_id}`, its inputs also in its folder's
     `inputs.json`, which the supervisor gives the command (`cli.py <operation> --json --inputs-file`): no command line is
     built from them. `POST /api/v1/jobs` and `POST /api/v1/estimate` take `{operation, inputs}` only; a job reports
-    `progress` and `spent_usd` as it goes. On the command line a route's parts are named options (`evh round-close
+    `progress` and `spent_usd` as it goes. On the command line a route's parts are named options (`evh round close
     --goal G --round r1 ...`); while the commands moved, each new parser was compared with the old one's options,
     choices, defaults, types and groups (the differences decided one by one), and that comparison went with the old
     parsers. The agent sampler's two MCP tools (`study-ask`, `study-tell`) are work operations a local server runs as a
     child process, never in its own. Gone: the registry made from the parsers, its path tables, `parser_of`, the
     command-shaped job, and the scripts the operations replaced; `migrate.py` run as a file is only its dry run's child,
-    and refuses anywhere else. Rendering a release as the deploy does (a relative output folder) found that `evh mcp`
+    and refuses anywhere else. Rendering a release as the deploy does (a relative output folder) found that `evh mcp serve`
     read `--project` and `--write-answers` from inside the project after moving into it: no goal and no leaderboard
     were written ahead; the paths are now taken where the caller stands.
   - built (P4, owner 2026-11-17: "drop them"): no answer is written ahead. At the box's limits the first `goal-list`
     after a start is 7.4 to 8.0 s without them (P2's measure, above; the deploy's smoke warns only past 30 s), so
-    `evh mcp`'s `--write-answers` and `--answers`, render.sh's step and its release check, and compose.yml's flag are gone;
+    `evh mcp serve`'s `--write-answers` and `--answers`, render.sh's step and its release check, and compose.yml's flag are gone;
     the p cache, which the release carries, stays.
   - built (P1b, deterministic release): the same data makes the same database, byte for byte (each file goes in with one
     modification time, the seal writes the database again whole); two builds from two checkouts of one commit are one

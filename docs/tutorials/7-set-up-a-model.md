@@ -48,12 +48,12 @@ endpoint:
   model: llama3.1:8b
 ```
 
-Make one with `evh deployment-new MODEL DEPLOYMENT --set KEY=VALUE`.
+Make one with `evh deployment create MODEL DEPLOYMENT --set KEY=VALUE`.
 
 ## 2 · Onboard it
 
 ```bash
-evh model-onboard --model-id llama3.1-8b --deployment laptop
+evh model onboard --model-id llama3.1-8b --deployment laptop
 ```
 ```text
 model-onboard: llama3.1-8b (llm)
@@ -111,7 +111,7 @@ git add -A && git commit -qm "llama3.1-8b, set up; a system that names it"
 ## 4 · Smoke it
 
 ```bash
-evh arm-smoke --system tickets_llama_v1 --dataset tickets_v1
+evh arm smoke --system tickets_llama_v1 --dataset tickets_v1
 ```
 ```text
 arm-smoke: tickets_llama_v1 on tickets_v1, 3 item(s)
@@ -146,8 +146,8 @@ A passed smoke makes the model **vetted**: onboarded, and shown to work on a tas
 ## 5 · Run it, and see it
 
 ```bash
-evh run --system tickets_llama_v1 --dataset tickets_v1
-evh model-list
+evh run create --system tickets_llama_v1 --dataset tickets_v1
+evh model list
 ```
 ```text
   model        kind  where        weights  build                     deployments  settings  onboarding       arms
@@ -156,7 +156,7 @@ evh model-list
 
 The table continues with `goals` and `best result`: the goals the model's arms are on, and its place on each.
 The run's fingerprint takes the weights, the server and where it ran from the record's deployment, so two
-runs of this arm on different builds cannot pass for one measurement. `evh model-show llama3.1-8b` prints
+runs of this arm on different builds cannot pass for one measurement. `evh model show llama3.1-8b` prints
 the record in full: each deployment, its onboarding, the settings' history, and the arms that use it. The
-catalog shows the same on its **Models** page and a page per model (`evh catalog`, then
+catalog shows the same on its **Models** page and a page per model (`evh catalog build`, then
 [tutorial 5](5-catalog-and-inspector.md)).

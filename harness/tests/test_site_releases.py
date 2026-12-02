@@ -28,9 +28,9 @@ TEXT = """# Changelog
 
 ### Changed
 
-- **`evh experiment-run` is `evh run`, and an *experiment* is an *eval***: words.
+- **`evh experiment-run` is `evh run create`, and an *experiment* is an *eval***: words.
 - **Labels**:
-  - **`evh label-sheet`** writes a sheet,
+  - **`evh label sheet`** writes a sheet,
     wrapped onto a second line.
   - **The same rules:**
     - Arms on different `dataset_id`s are refused.
@@ -42,14 +42,14 @@ rel = R.releases(TEXT)[0]
 html = R.release_html(H, rel, "https://x/blob/main", "https://x")
 check(
     "bold that holds code and italics renders, with no * left",
-    "<b><code>evh experiment-run</code> is <code>evh run</code>, and an <em>experiment</em> is an <em>eval</em></b>"
+    "<b><code>evh experiment-run</code> is <code>evh run create</code>, and an <em>experiment</em> is an <em>eval</em></b>"
     in html
     and "**" not in html,
     html[:400],
 )
 check(
     "a nested bullet is a nested list, two levels deep, its wrapped line continuing it",
-    "<li><b>Labels</b>:<ul><li><b><code>evh label-sheet</code></b> writes a sheet, wrapped onto a second line."
+    "<li><b>Labels</b>:<ul><li><b><code>evh label sheet</code></b> writes a sheet, wrapped onto a second line."
     in html
     and "<ul><li>Arms on different <code>dataset_id</code>s are refused.</li><li>" in html
     and html.count("<ul>") == html.count("</ul>") == 3

@@ -33,6 +33,7 @@ KIT = HERE.parent / "tutorial"
 from evaluation_harness import _api, ops  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore, _serve
 import _runstore  # noqa: E402
@@ -127,20 +128,29 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"
+            "label",
+            "import",
+            "--sheet",
+            str(KIT / "gold"),
+            "--dataset-id",
+            "tk_v1",
+            "--set",
+            "g",
+            "--by",
+            "t",
         )
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the API test", "--by", "t",
         )
     )  # fmt: skip
@@ -150,8 +160,8 @@ try:
             f"systems/{cid}.yaml",
             f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n",
         )
-        r = r if r.returncode else evh("run", "--system", cid, "--dataset", "tk_v1")
-    r = r if r.returncode else evh("catalog")
+        r = r if r.returncode else evh("run", "create", "--system", cid, "--dataset", "tk_v1")
+    r = r if r.returncode else evh("catalog", "build")
     check("setup: a project with two arms and its catalog", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
     srv, port, srv_out = serve()
@@ -195,7 +205,7 @@ try:
                 for v in node:
                     yield from arm_ids(v)
 
-        arms = sorted(set(arm_ids(json.loads(evh("arm-list", "--json").stdout))))
+        arms = sorted(set(arm_ids(json.loads(evh("arm", "list", "--json").stdout))))
         parity = {"two arms to compare": len(arms) == 2}
         for op, route, argv in (
             ("dataset-list", "/api/v1/datasets", []),
@@ -208,7 +218,7 @@ try:
             ),
         ):
             st, body, _h = call(port, "GET", route, headers=bearer)
-            cli = evh(op, *argv, "--json")
+            cli = evh(*argv_for(op, argv), "--json")
             parity[route] = (st, cli.returncode) == (200, 0) and json.loads(body) == json.loads(cli.stdout)
         check(
             "parity: an operation through the API answers exactly the command's --json (dataset-list, arm-list, comparison-show)",
@@ -352,7 +362,7 @@ try:
     port_t = free_port()
     master, slave = pty.openpty()
     tty_srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port_t)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port_t)],
         cwd=proj,
         env=env,
         stdout=slave,
@@ -407,7 +417,7 @@ try:
     import re
 
     any_port = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", "0"],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", "0"],
         cwd=proj, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     try:

@@ -16,7 +16,7 @@ Every run records three things:
 | **system** | `system_id` (the system's id) | you cannot tell a change to what was evaluated from a code change |
 | **data** | `dataset_id` | you cannot compare anything to anything |
 
-`evh validate` fails on a run missing any of them. `EVAL_BUILD_REF` sets the
+`evh check` fails on a run missing any of them. `EVAL_BUILD_REF` sets the
 first when the project is not the system under test, or is not a git repository — a version, an image digest, a
 pinned dependency ref, whatever actually identifies the thing being measured.
 
@@ -30,25 +30,25 @@ you will lose a day attributing that to your change.
 > A metric compared across two different `dataset_id`s is not a comparison.
 > It is a coincidence.
 
-`evh run-compare` refuses outright when the two runs disagree. Not a warning —
+`evh run compare` refuses outright when the two runs disagree. Not a warning —
 a refusal, because a warning above a number that looks authoritative gets
-scrolled past. The one comparison across datasets is `evh pair-test … --b-dataset`
+scrolled past. The one comparison across datasets is `evh stats pair … --b-dataset`
 between two versions of one dataset, and it checks that they pair (same item ids,
 same reference text for each, one metric) and says it is a cross-version comparison.
 
 This is also why `sources/` is immutable and why a dataset records a sha256 per
 item. If an input changes under a frozen dataset, every number already reported
 against it is describing bytes that no longer exist.
-`evh dataset-materialize` re-verifies every hash and fails loudly rather than
+`evh dataset materialize` re-verifies every hash and fails loudly rather than
 quietly measuring something else.
 
 What a dataset holds can be shown without its text, which its licence may not let you
-publish: `evh dataset-profile --dataset-id my_corpus_v1`, where it is materialized, writes
+publish: `evh dataset profile --dataset-id my_corpus_v1`, where it is materialized, writes
 `data/profiles/my_corpus_v1.json` (how many items and how long, the gold's labels or shape,
 each item's link to its source when one is recorded). Commit it, and the dataset's catalog
-page shows "what's inside"; `evh dataset-items` prints it.
+page shows "what's inside"; `evh dataset items` prints it.
 
-A dataset can be marked for choosing, not for evidence: `use: selection` on its record (`evh dataset-describe --use
+A dataset can be marked for choosing, not for evidence: `use: selection` on its record (`evh dataset set --use
 selection`), or it is the validation side of a split. Its runs pick a checkpoint, a prompt or a setting; the views
 that compare datasets leave them out, a goal never recommends from them and no run on one is promoted.
 
@@ -77,7 +77,7 @@ corrected together: a group is held to a stricter threshold than it would be alo
 ## Measure the arm's own noise before believing any delta
 
 ```bash
-evh run --system ... --dataset ... --repeat 3
+evh run create --system ... --dataset ... --repeat 3
 ```
 
 ```text
@@ -134,14 +134,14 @@ instrument arrives. There are three kinds:
 
 | kind | what changes | cost | how |
 | --- | --- | --- | --- |
-| new reference | what an output is scored against, e.g. gold adjudicated by a person | $0 | `evh rescore --reference-id …` |
-| new code scorer | the metric, written as code | $0 | `evh rescore` with the new scorer |
-| judge scorer | the metric, delivered by a validated model | billed | `evh judge-score` ([ADR-0001](../../docs/adr/ADR-0001-judge-scorers.md), [RUNBOOK §12](RUNBOOK.md)) |
+| new reference | what an output is scored against, e.g. gold adjudicated by a person | $0 | `evh run rescore --reference-id …` |
+| new code scorer | the metric, written as code | $0 | `evh run rescore` with the new scorer |
+| judge scorer | the metric, delivered by a validated model | billed | `evh scorer judge` ([ADR-0001](../../docs/adr/ADR-0001-judge-scorers.md), [RUNBOOK §12](RUNBOOK.md)) |
 
 Two rules hold for all three. The originals are never overwritten: a re-measurement is
 written as a score of its own under the run it re-read (`data/runs/<run_id>/scores/<scorer>@<reference>/`),
 read under a label (`rescored <scorer>`, `judged/<scorer>`) which the goals and rounds then read the arm from,
-and `evh leaderboard --label` reads it. `evh score-preview` shows what a scoring change would move before anything is
+and `evh dataset leaderboard --label` reads it. `evh goal score-preview` shows what a scoring change would move before anything is
 written. And an
 eval's primary measurement changes only by a recorded decision, with the old one
 kept beside it. In this repository AG News and DBpedia keep the dataset's own gold as
@@ -168,22 +168,22 @@ An adapter that measures the cost itself names its source in the result's `meta[
 ## A descriptive metric says what happened, never whether it was good
 
 Some numbers describe the run: how long an output was, how many items hit a wall, how many repeats failed. A metric declared
-`descriptive` (an adapter's `METRIC_KINDS`, `import-run --metric-kind NAME=descriptive`) has no better or worse: every reader gives it the
+`descriptive` (an adapter's `METRIC_KINDS`, `evh run import --metric-kind NAME=descriptive`) has no better or worse: every reader gives it the
 direction `neutral`, the leaderboard ranks on it only when asked and says so, and no goal, round or promotion decides on it. What a
 project wants to look at but not to decide on, a scorer's failure kinds as 0/1 columns for one, belongs here.
 
-A run is frozen, and a descriptive number it never had can still be put on it: `evh metrics-add` adds per-item numbers to a finished run in
+A run is frozen, and a descriptive number it never had can still be put on it: `evh run add-metrics` adds per-item numbers to a finished run in
 a file of the run's own (`runs/<run>/metrics-added.json`), with who added them, when and why. It is not a re-score (that is another
 measurement of the outputs, replaces the arm in goals and rounds, and needs the harness's adapter) and not a second import (a second run of
 one arm). The run's results, fingerprint and rows do not change; the number is joined to the run's first score when it is read, shown
 wherever a descriptive metric is, and marked **added**. `--where metric.NAME:VALUE` then lists the items it hit, and
-`comparison-crosstab --runs PARENT,CHILD --crosstab NAME` the items that flipped between two arms ([RUNBOOK §6](RUNBOOK.md#a-number-a-run-never-had-evh-metrics-add)).
+`evh comparison crosstab --runs PARENT,CHILD --crosstab NAME` the items that flipped between two arms ([RUNBOOK §6](RUNBOOK.md#a-number-a-run-never-had-evh-run-add-metrics)).
 
 ---
 
 ## A baseline is a decision
 
-`evh run-promote` refuses four things:
+`evh run promote` refuses four things:
 
 - a run from a **dirty tree** — its `build.ref` does not describe what ran
 - a run whose **build is unknown** — a different and worse problem, so it takes
@@ -196,14 +196,14 @@ wherever a descriptive metric is, and marked **added**. `--where metric.NAME:VAL
 
 A limit is a number (`speed: {limit: 500}`) or the baseline (`limit: baseline`: no worse than
 it, by the paired test, or with `compare: mean` by the plain means). Inside a round, the
-baseline a limit reads is the round's own, so `round-evidence` and `round-close --promote`
+baseline a limit reads is the round's own, so `round-evidence` and `evh round close --promote`
 judge an arm by the same rule as the goal page, against the baseline the round started from. An axis may read
 another dataset (`dataset: <id>`, a guard on the validation side's twin): the arm's own run there, under the label the arm
 is read under. An arm with none is "not measured on the guard": out, refused by a promotion unless `--override-guard`.
 
 A baseline is a goal's line on a dataset: `data/baselines/<goal>/<dataset>/<n>.json`, or
 `data/baselines/_dataset/<dataset>/<n>.json` for a dataset's own, a run with no goal. A version is written once and
-never edited; a promotion is the next version, and `evh baseline-rollback` restores an earlier one as a new version,
+never edited; a promotion is the next version, and `evh baseline rollback` restores an earlier one as a new version,
 with its own evidence. The current one is the highest, and the versions keep what the baseline was, and when. A
 baseline carries what its number means (the reference tier it was scored against, the adapter, the run's
 fingerprint), so a baseline scored against silver cannot pass for one scored against gold.
@@ -215,10 +215,10 @@ fingerprint), so a baseline scored against silver cannot pass for one scored aga
 A paired test answers one question, and its p-value means that only if the question was asked
 before the answer was seen. Pick the best of eighty arms after reading the table and the same test
 is a search: some pair will look different. So the harness corrects what it chose itself
-(`pair-test --round` tests the round's leader corrected for the arms in play), and leaves the
+(`evh stats pair --round` tests the round's leader corrected for the arms in play), and leaves the
 uncorrected test to the comparison that was named in advance. The `hypothesis:` block in an arm's system records the naming. It sits beside the change it predicts (against
 which system, on which measure, in which direction, and why), and a run copies it into its record
-together with whether the commit that last changed it came before the run. `pair-test` then says
+together with whether the commit that last changed it came before the run. `stats-pair` then says
 "named in advance: yes (committed 1a2b3c4d before the run)", `no`, or `not determinable` (outside
 git, or on a dirty tree, where the system on disk may not be the committed one), and whether the
 result agrees with the stated direction. A hypothesis does not change what was measured, so it is
@@ -226,10 +226,10 @@ not in the fingerprint. It is a record, not a proof: it shows the prediction was
 the run, not what its author had already read when they wrote it.
 
 A system made from another names it: `parent: {system, change}`, the change in one sentence. The prediction may
-then leave out `against`, the parent being what it is compared with, and `pair-test --a` needs no `--b`. What changed
+then leave out `against`, the parent being what it is compared with, and `evh stats pair --a` needs no `--b`. What changed
 is never typed, because a typed "only the prompt" is the claim a result then rests on: it is the parts the two systems'
 latest runs on the dataset differ in, as `run-compare` names them (the deployment, the settings by key, the data, the
-instrument), and a step that moved more than one is flagged "more than one change". `evh lineage` tests each step
+instrument), and a step that moved more than one is flagged "more than one change". `evh system lineage` tests each step
 against its parent, one pair at a time, and prints what each change bought. A re-deployment of the same model is a child
 whose change says so; a model has no parent of its own.
 
@@ -239,7 +239,7 @@ whose change says so; a model has no parent of its own.
 
 A number answers a question only if someone wrote the question down. A goal names who uses the
 output, the decision it informs, the measure that decides it and which way is better, and the
-datasets it rests on; a run names its goal (`evh run --goal`), and records it. It is optional until
+datasets it rests on; a run names its goal (`evh run create --goal`), and records it. It is optional until
 a project sets a date from which every run must name one (`required_from`). The catalog's goal
 page says first what the goal is for, then its answer (the latest round's conclusion, the promoted
 baseline and why, or "no decision yet"), then how it got there, round by round. Every field of a
@@ -253,7 +253,7 @@ goal file and its allowed values:
 Evals go round on round, and the reasons an arm was dropped are the first thing lost. An
 optional round ([ADR-0004](../../docs/adr/ADR-0004-eval-rounds.md)) records what it set out
 to learn, what changed, which arms it carried in and which it dropped and why, and what it
-concluded. `evh round-evidence` suggests the next decision from the evidence, as a command; it never
+concluded. `evh round evidence` suggests the next decision from the evidence, as a command; it never
 makes one. A closed round refuses new runs, so its evidence cannot grow after its conclusion. A later run
 of one of its arms' systems is named "since then" and not read into the round.
 
@@ -264,10 +264,10 @@ open round reads that arm as it is now, and says so; when the round closes it re
 (`guards: [{axis, dataset, runs}]`) and reads only those from then on, so a run made on the guard dataset after it
 closed changes nothing the round shows, as a later run of its own arms changes nothing either.
 
-A goal's rounds are read together as a progression (`evh chart progression --goal G`, RFC-042 C): the rounds in order,
+A goal's rounds are read together as a progression (`evh view chart progression --goal G`, RFC-042 C): the rounds in order,
 each arm's measure with its interval and one line per system, a carried arm repeating its point, a retired arm drawn
 in the round that retired it, the round's baseline as a dashed line. A round closed with nothing promoted is a
-point like any other (`evh chart trend` draws promotions only). The mark on a point, significantly better or worse than the
+point like any other (`evh view chart trend` draws promotions only). The mark on a point, significantly better or worse than the
 baseline the round started from, is `round-evidence`'s verdict for the round's leader and nothing the chart works out:
 no other arm is tested against the baseline, so no other arm is marked. A round on another dataset breaks the lines
 (a gap, the dataset's name), and one on a selection-only dataset is headed "selection only: not evidence". Each axis with
@@ -287,7 +287,7 @@ A model that reasons by default, cuts its answers at a reply cap, or answers in 
 does not read is measured as broken when it is only unset. So a model is set up once, before any
 eval uses it, in a record of its own (`data/models/<id>.yaml`): what it is, the settings that hold
 whatever the task, each with why, and its **deployments**, each place and build it runs. `evh
-model-onboard` probes each deployment and writes what it found; `evh arm-smoke` runs an arm on a few
+model-onboard` probes each deployment and writes what it found; `evh arm smoke` runs an arm on a few
 items before its full run. A model is *vetted* when an arm that names it passed its smoke on the task's
 own items. What a deployment always raises, a hosted gateway's unpinned build for one, is accepted on that
 deployment with why, never hidden ([RUNBOOK §16](RUNBOOK.md#16-set-up-a-model-before-you-test-it),
@@ -301,7 +301,7 @@ The same deployment run from two laptops is the same measurement; the same lapto
 not. So a run's fingerprint is four parts, each hashed: the **instrument** (the harness and the adapter's
 code), the **data**, the **deployment** (the weights, the server, where the system ran) and the
 **settings** (the parameters that change its behaviour). The machine `evh` ran on is the **runner**,
-recorded beside the hash and outside it. `evh run-compare` names the part that moved
+recorded beside the hash and outside it. `evh run compare` names the part that moved
 ([RFC-021](../../docs/rfc/RFC-021-fingerprint-v5.md)).
 
 ---
@@ -312,9 +312,9 @@ A repeat joins the arm of the run it repeats, and two arms are compared as score
 the number moved (`model.runs.same_measurement`, the one function every reader asks): the same system and dataset;
 equal data, deployment (its `server_settings` included) and settings; the same scorer; a build both runs declared that
 is the same; and, when both record what served their calls, the same models and providers. The harness's own build may
-differ, and is named. A scorer is its code, not its label: with a hash on both runs (`import-run --scorer-file`, or an
+differ, and is named. A scorer is its code, not its label: with a hash on both runs (`evh run import --scorer-file`, or an
 adapter's code hash) the hashes decide and the ids do not, so one script under four ids is one scorer; without a hash on
-either, the id. Where a part differs the repeat is read under `repeats` with the reason, and `evh run` says it
+either, the id. Where a part differs the repeat is read under `repeats` with the reason, and `evh run create` says it
 ([RUNBOOK](RUNBOOK.md#scores-made-elsewhere-a-scorer-is-its-code-not-its-label),
 [RFC-042 G and H](../../docs/rfc/RFC-042-what-a-learned-controller-needs.md)).
 
@@ -342,8 +342,8 @@ records gives their newer outcomes, for a new label set; a frozen dataset never 
 ## An agent works when asked; a person owns the decision
 
 An agent with a shell runs the same commands you do and reads them with `--json`; one without
-a shell, or a team's, reads them through `evh mcp`
-([INTEGRATION](INTEGRATION.md#for-an-agent-evh-mcp)). Either way each answer comes from the
+a shell, or a team's, reads them through `evh mcp serve`
+([INTEGRATION](INTEGRATION.md#for-an-agent-evh-mcp-serve)). Either way each answer comes from the
 command itself, so the agent's numbers are yours, refusals included.
 
 What an agent may do (the rule written into the `AGENTS.md` `evh init`
@@ -351,8 +351,8 @@ gives every project): run arms, make labels and references, and promote a baseli
 operator asked for that task**, and only under a spending cap (`EVAL_MAX_COST_USD`). A
 promotion's reason says who asked and why, so the record shows whose decision it was. Closing a
 round fixes its evidence, and anything past the cap spends what was not agreed: those stay the
-operator's, and the agent hands over the exact command. `evh mcp`'s tools read; only `study-ask` and `study-tell`, a local server's agent sampler for a study, write (the study, and a trial it runs). (What a call does write is
-computed answers in the project's ignored `.cache/`: the paired tests' p values and `family-test`'s results.)
+operator's, and the agent hands over the exact command. `evh mcp serve`'s tools read; only `study-ask` and `study-tell`, a local server's agent sampler for a study, write (the study, and a trial it runs). (What a call does write is
+computed answers in the project's ignored `.cache/`: the paired tests' p values and `stats-family`'s results.)
 Every record also says who acted (RFC-027): a person, or an agent and the person it acted for
 (`EVH_ACTOR=agent:NAME`, `EVH_FOR=person:NAME`, or `--by`). It is a recorded claim, not an
 identity, and the harness records rather than asks for consent: a decision (promoting, closing a
@@ -365,7 +365,7 @@ redistribute (an item's text), and the rates bound what a script can cost the ma
 
 ## Two arms cannot agree to full precision
 
-`evh validate` fails when two different systems report byte-identical scores and per-item results on
+`evh check` fails when two different systems report byte-identical scores and per-item results on
 the same dataset. Independent arms do not agree to seventeen significant
 figures; when they do, one of them is not its own measurement — a copied number,
 a mis-wired arm, a cached result. Two arms that are both perfect on a binary metric agree on

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""evh model-onboard (RFC-020), against a fake OpenAI-shaped server that reasons unless told not to.
+"""evh model onboard (RFC-020), against a fake OpenAI-shaped server that reasons unless told not to.
 
 python tests/test_model_onboard.py
 """
@@ -86,7 +86,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
+            "model",
+            "onboard",
             "--model-id",
             "fake-1b",
             "--deployment",
@@ -145,7 +146,7 @@ with tempfile.TemporaryDirectory() as td:
     )
 
     acc_run = subprocess.run(
-        [sys.executable, str(HERE / "scripts" / "cli.py"), "deployment-accept", "fake-1b", "here",
+        [sys.executable, str(HERE / "scripts" / "cli.py"), "deployment", "accept", "fake-1b", "here",
          "--flag", "determinism", "--why", "it is checked again on every onboarding"],
         capture_output=True, text=True, env={**env, "EVH_ACTOR": "person:tester"}, encoding="utf-8",
     )  # fmt: skip
@@ -162,7 +163,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
+            "model",
+            "onboard",
             "--model-id",
             "fake-1b",
             "--deployment",
@@ -185,7 +187,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
+            "model",
+            "onboard",
             "--model-id",
             "fake-1b",
             "--deployment",
@@ -214,7 +217,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
+            "model",
+            "onboard",
             "--model-id",
             "fake-1b",
             "--deployment",
@@ -245,7 +249,7 @@ with tempfile.TemporaryDirectory() as td:
     other = {**rec["deployments"][0], "id": "there", "where": "there"}
     put(td, {**rec, "deployments": [rec["deployments"][0], other]})
     run = subprocess.run(
-        [sys.executable, str(HERE / "scripts" / "cli.py"), "model-onboard", "--model-id", "fake-1b"],
+        [sys.executable, str(HERE / "scripts" / "cli.py"), "model", "onboard", "--model-id", "fake-1b"],
         capture_output=True,
         text=True,
         env=env,
@@ -260,7 +264,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
+            "model",
+            "onboard",
             "--model-id",
             "fake-1b",
             "--deployment",

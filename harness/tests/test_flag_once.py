@@ -3,7 +3,7 @@
 
     python tests/test_flag_once.py
 
-`evh round-open --keep a --keep b ...` kept only the last value and said nothing: r2 of a goal opened with one arm
+`evh round open --keep a --keep b ...` kept only the last value and said nothing: r2 of a goal opened with one arm
 kept of five. A repeatable option (an array input) still takes every value.
 """
 

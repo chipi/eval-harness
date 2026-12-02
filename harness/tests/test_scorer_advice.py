@@ -3,9 +3,9 @@
 
     python tests/test_scorer_advice.py
 
-Two imported arms of a goal's round, each imported with its own scorer: `evh comparison-show` and `evh round-evidence`
-said "re-score them with one adapter (evh rescore)", which refuses an imported run (it has no adapter of the
-harness's). They now say to import the runs again, scored by one scorer (`evh import-run`), and the round's promotion
+Two imported arms of a goal's round, each imported with its own scorer: `evh comparison show` and `evh round evidence`
+said "re-score them with one adapter (evh run rescore)", which refuses an imported run (it has no adapter of the
+harness's). They now say to import the runs again, scored by one scorer (`evh run import`), and the round's promotion
 hold no longer says to re-score. Runs the harness scored keep the rescore advice (`tests/test_catalog.py`).
 """
 
@@ -44,10 +44,10 @@ try:
     src.mkdir(parents=True)
     for i in range(1, 7):
         (src / f"i{i}.txt").write_text(f"item {i}\n", encoding="utf-8")
-    evh("dataset-create", "--dataset-id", "d_v1", "--source-dir", str(src))
-    r = evh("dataset-materialize", "--dataset-id", "d_v1")
+    evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", str(src))
+    r = evh("dataset", "materialize", "--dataset-id", "d_v1")
     r = evh(
-        "goal-create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
+        "goal", "create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
         "--set", "success_criteria.primary.measure=score", "--set", "success_criteria.primary.direction=higher",
         "--set", "datasets.0.dataset_id=d_v1",
     )  # fmt: skip
@@ -59,31 +59,31 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "run-import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run", "import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
             "--scorer-id", scorer, "--goal", "g",
         )  # fmt: skip
         check(f"setup: {arm} imported", r.returncode == 0, out(r)[-300:])
-    r = evh("round-open", "--goal", "g", "--dataset", "d_v1", "--adopt", "--hypothesis", "h")
+    r = evh("round", "open", "--goal", "g", "--dataset", "d_v1", "--adopt", "--hypothesis", "h")
     check("setup: a round of the two", r.returncode == 0, out(r)[-300:])
 
-    r = evh("rescore", "--dataset-id", "d_v1")
+    r = evh("run", "rescore", "--dataset-id", "d_v1")
     check("rescore cannot rescore an imported run", "adapter not found" in out(r), out(r)[-300:])
     for name, cmd in (
-        ("comparison-show", ("comparison-show", "--runs", "arm_a,arm_b")),
-        ("round-evidence", ("round-evidence", "g", "r1")),
+        ("comparison-show", ("comparison", "show", "--runs", "arm_a,arm_b")),
+        ("round-evidence", ("round", "evidence", "g", "r1")),
     ):
         r = evh(*cmd)
         text = out(r)
         check(f"{name}: names the scorers as different", "different scorers" in text, text[-500:])
         check(
             f"{name}: for imported runs, says to import them again scored by one scorer",
-            "evh import-run" in text and "one scorer" in text,
+            "evh run import" in text and "one scorer" in text,
             text[-500:],
         )
         check(
             f"{name}: does not send an imported run to re-score",
-            "evh rescore" not in text and "re-score the arms" not in text,
+            "evh run rescore" not in text and "re-score the arms" not in text,
             text[-500:],
         )
 finally:

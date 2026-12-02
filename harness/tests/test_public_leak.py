@@ -9,9 +9,9 @@ the judges' reasons, a goal, a round, a prompt (text and note), a system's own p
 reason, a capture's records. Then every surface that is public is searched for every sentinel:
 
 - every read the public MCP server offers, in this process (`mcp_server.run_op`, public);
-- a public server (`catalog-serve --public`) under each `--publish` (nothing, outputs, references, both): every /api/v1
+- a public server (`evh catalog serve --public`) under each `--publish` (nothing, outputs, references, both): every /api/v1
   read and each read it leaves out, the inspector's /api/compare, /api/item and /api/sheet, the Workbench's files;
-- the catalog's export (`evh catalog`), with and without `catalog: {publish: [prompts]}`;
+- the catalog's export (`evh catalog build`), with and without `catalog: {publish: [prompts]}`;
 - the deployment's copy of the data (`_release.copy_data`).
 
 A sentinel may appear only where the rules say its field is public (`server_allows`, `catalog_allows`, `copy_allows`:
@@ -121,11 +121,12 @@ def build() -> None:
             for f in sorted(src.glob("*.txt"))
         ]
         (proj / f"{ds}_fields.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
-        need("dataset-create", "--dataset-id", ds, "--source-dir", f"src_{tag}", "--fieldset", "notes",
+        need("dataset", "create", "--dataset-id", ds, "--source-dir", f"src_{tag}", "--fieldset", "notes",
              "--fields", f"{ds}_fields.csv")  # fmt: skip
-        need("dataset-materialize", "--dataset-id", ds)
+        need("dataset", "materialize", "--dataset-id", ds)
         need(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             f"gold_{tag}",
             "--dataset-id",
@@ -135,10 +136,11 @@ def build() -> None:
             "--by",
             "person:owner",
         )
-        need("reference-promote", "--dataset-id", ds, "--labels", "owner_gold", "--tier", "gold", "--reason",
+        need("reference", "promote", "--dataset-id", ds, "--labels", "owner_gold", "--tier", "gold", "--reason",
              f"The hand-written answers decide. {s('NOTE-REFERENCE')}", "--by", "person:owner")  # fmt: skip
         need(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             f"lab_{tag}",
             "--dataset-id",
@@ -153,19 +155,19 @@ def build() -> None:
             proj, f"systems/{sid}.yaml",
             f"system_id: {sid}\nadapter: leak_adapter.py\nparams:\n  prompt: {s('SYSTEM-PROMPT')}\n",
         )  # fmt: skip
-    need("prompt-create", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT"), "--note", s("NOTE-PROMPT"),
+    need("prompt", "create", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT"), "--note", s("NOTE-PROMPT"),
          "--by", "person:owner")  # fmt: skip
-    need("prompt-create", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT") + " second", "--note", "again",
+    need("prompt", "create", "--name", "lkg/prompt", "--text", s("PROMPT-TEXT") + " second", "--note", "again",
          "--by", "person:owner")  # fmt: skip
-    need("goal-create", "lkg", "--set", "title=Leak goal", "--set", f"statement=A goal. {s('NOTE-GOAL')}",
+    need("goal", "create", "lkg", "--set", "title=Leak goal", "--set", f"statement=A goal. {s('NOTE-GOAL')}",
          "--set", "decision=Which system.", "--set", "success_criteria.primary.measure=words",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=lk_s",
          "--set", "datasets.0.role=validation", "--set", "datasets.1.dataset_id=lk_h",
          "--set", "datasets.1.role=validation", "--by", "person:owner")  # fmt: skip
     for tag in "SH":
         for sid in ("lk_a_v1", "lk_b_v1"):
-            need("run-create", "--system", sid, "--dataset", f"lk_{tag.lower()}", "--goal", "lkg")
-    need("round-open", "--goal", "lkg", "--dataset", "lk_s", "--adopt", "--hypothesis", s("NOTE-ROUND"),
+            need("run", "create", "--system", sid, "--dataset", f"lk_{tag.lower()}", "--goal", "lkg")
+    need("round", "open", "--goal", "lkg", "--dataset", "lk_s", "--adopt", "--hypothesis", s("NOTE-ROUND"),
          "--by", "person:owner")  # fmt: skip
     # a judge on each dataset (the tutorial's fake one: $0, offline); its reasons are then rewritten to carry a sentinel
     for tag in "HS":
@@ -175,7 +177,8 @@ def build() -> None:
             proj, f"scorers/lk-judge-{tag.lower()}-v1.yaml", yaml.safe_dump(sc, sort_keys=False)
         )
         need(
-            "scorer-judge",
+            "scorer",
+            "judge",
             "--dataset-id",
             f"lk_{tag.lower()}",
             "--scorer",
@@ -192,7 +195,8 @@ def build() -> None:
              "outcome": {"resolution": s("CAPTURE-OUTCOME")}} for i in range(3)]  # fmt: skip
     (proj / "prod.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     need(
-        "capture-create",
+        "capture",
+        "create",
         "--importer",
         "jsonl",
         "--query",
@@ -204,7 +208,7 @@ def build() -> None:
     git("add", "-A")
     git("commit", "-qm", "project")
     for tag in "HS":
-        need("dataset-profile", "--dataset-id", f"lk_{tag.lower()}", "--with-text")
+        need("dataset", "profile", "--dataset-id", f"lk_{tag.lower()}", "--with-text")
     doc = _runstore.read_json(proj, "datasets/lk_h.json")
     _runstore.write_text(proj, "datasets/lk_h.json", json.dumps({**doc, "text": "hidden"}, indent=2) + "\n")
     git("add", "-A")
@@ -220,7 +224,7 @@ SETTINGS = (
     ("references",),
     ("outputs", "references"),
     ("prompts",),
-)  # `catalog-serve --publish`
+)  # `evh catalog serve --publish`
 ARMS = {t: f"runs/{DS[t]}/lk_a_v1,runs/{DS[t]}/lk_b_v1" for t in "HS"}
 #: What a path part is in the fixture; each of a list is asked for in turn.
 PART: dict[str, list] = {
@@ -293,7 +297,7 @@ def public_props(op) -> set:
 
 
 def prompt_ids() -> list[str]:
-    r = evh("prompt-show", "--name", "lkg/prompt", "--json")
+    r = evh("prompt", "show", "--name", "lkg/prompt", "--json")
     return [v["id"] for v in json.loads(r.stdout)["result"]["versions"]]
 
 
@@ -396,7 +400,7 @@ def in_files(root: Path, label: str) -> dict:
 
 # ── what the docs say may be there ──────────────────────────────────────────────────────────────────────────────────
 def server_allows(k: str, publish: tuple) -> bool:
-    """A sentinel on a public server's answer (RFC-039, RFC-019, `catalog-serve --publish`): a hidden dataset's text
+    """A sentinel on a public server's answer (RFC-039, RFC-019, `evh catalog serve --publish`): a hidden dataset's text
     never; a shown dataset's field values yes, its outputs only with `outputs`, its references only with `references`,
     its items' inputs, labels and judge reasons never (an item's input is a non-goal; the labels and reasons are
     `public_dropped` or not taken); a goal's, a round's and a prompt's own words yes (RFC-039, open question 1: a
@@ -417,7 +421,7 @@ def server_allows(k: str, publish: tuple) -> bool:
 
 
 def catalog_allows(k: str, prompts: bool) -> bool:
-    """A sentinel on a page of the export (`evh catalog`, always public: catalog_build's docstring, RFC-019 §4, ADR-0002):
+    """A sentinel on a page of the export (`evh catalog build`, always public: catalog_build's docstring, RFC-019 §4, ADR-0002):
     counts and means only; an item's text only where the project publishes it (a profile written `--with-text`, shown
     datasets only); outputs and references only through the inspector's server; a prompt's text only with
     `catalog: {publish: [prompts]}`, and so a system's own prompt parameter (owner, 2026-11-23); a goal's and a round's
@@ -588,7 +592,7 @@ try:
     for prompts in (False, True):
         out = proj / f".build/leak-catalog-{int(prompts)}"
         cfg.write_text(plain + ("\ncatalog:\n  publish: [prompts]\n" if prompts else ""), encoding="utf-8")
-        r = evh("catalog-build", "--out", str(out))
+        r = evh("catalog", "build", "--out", str(out))
         check(
             f"setup: the catalog builds (publish prompts: {prompts})",
             r.returncode == 0,

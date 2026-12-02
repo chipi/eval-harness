@@ -18,7 +18,7 @@ person can edit; the owner asked for a small page to manage settings and data.
 ## Decision
 
 *Amended: the page is retired with 0.8.0's Workbench. What carries on is its Status line's rules (this machine
-only, `X-EVH-Data: 1`, no other origin) and the commands `data-ls`, `data-show`, `data-put`, `data-rm`, which
+only, `X-EVH-Data: 1`, no other origin) and the commands `data-list`, `data-show`, `data-set`, `data-delete`, which
 share the page's module (`_data_page`).*
 
 - **The data page is the one page that writes.** It writes a project's settings (systems, goals, fieldsets, judge
@@ -29,7 +29,7 @@ share the page's module (`_data_page`).*
   its local mode only (127.0.0.1, a Host naming this machine), and each must carry `X-EVH-Data: 1`, a header a page
   from another origin cannot send without a CORS preflight the server never grants. A public server (`--public`)
   answers no `/api/data` call at all.
-- **One implementation.** The page and `evh data-ls`, `data-show`, `data-put`, `data-rm` call the same module (`_data_page`),
+- **One implementation.** The page and `evh data list`, `data-show`, `data-set`, `data-delete` call the same module (`_data_page`),
   which reads and writes through `_store`, so the page and the command line refuse the same things with the same
   words.
 - **SQLite only, deployed on purpose** (owner). The page is the Configure menu of a SQLite project that

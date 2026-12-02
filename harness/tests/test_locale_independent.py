@@ -4,7 +4,7 @@
   EVAL_STORE=files python tests/test_locale_independent.py        (and EVAL_STORE=sqlite)
 
 Run under a console that cannot encode "—", "×" or "→" (LC_ALL=C, no UTF-8 mode, no locale coercion: what a
-Windows console or an ISO-8859 box is for these purposes), `evh validate` ended in a UnicodeEncodeError traceback,
+Windows console or an ISO-8859 box is for these purposes), `evh check` ended in a UnicodeEncodeError traceback,
 `tools/store_matrix.py` crashed printing its own summary line, and a file read without an encoding was read as
 ASCII. Now a character the console cannot encode is printed as its backslash escape, a console that is UTF-8 is
 left alone, and every text file the harness reads or writes is UTF-8 whatever the locale says.
@@ -73,10 +73,8 @@ try:
     r = evh("init", "--store", store_under_test())
     check("init under a non-UTF-8 locale", clean(r), r.stdout[-300:] + r.stderr[-600:])
 
-    r = evh("validate")
-    check(
-        "evh validate prints its em dashes without a traceback", clean(r), r.stdout[-300:] + r.stderr[-800:]
-    )
+    r = evh("check")
+    check("evh check prints its em dashes without a traceback", clean(r), r.stdout[-300:] + r.stderr[-800:])
     check(
         "an unencodable character is printed as its escape, not dropped", ESCAPED in r.stdout, r.stdout[:400]
     )
@@ -88,9 +86,9 @@ try:
     (proj / "src").mkdir()
     (proj / "src" / "a.txt").write_text(TEXT, encoding="utf-8")
     (proj / "src" / "b.txt").write_text("second é\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "d_v1", "--source-dir", "src")
+    r = evh("dataset", "create", "--dataset-id", "d_v1", "--source-dir", "src")
     check("a dataset of non-ASCII text is created", clean(r), r.stdout[-300:] + r.stderr[-600:])
-    r = evh("dataset-materialize", "--dataset-id", "d_v1")
+    r = evh("dataset", "materialize", "--dataset-id", "d_v1")
     check(
         "and materialized, its hashes verified",
         clean(r) and "all hashes verified" in r.stdout,
@@ -185,10 +183,10 @@ try:
             dumped == want and json.loads(dumped) == doc,
             dumped,
         )
-    r = evh("validate", "--json")
+    r = evh("check", "--json")
     ok = r.returncode == 0 and "Traceback" not in r.stderr
     check(
-        "evh validate --json is parseable under the non-UTF-8 locale",
+        "evh check --json is parseable under the non-UTF-8 locale",
         ok and json.loads(r.stdout)["command"] == "check",
         r.stdout[:200] + r.stderr[-300:],
     )

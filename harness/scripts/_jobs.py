@@ -219,7 +219,7 @@ def create(
 ) -> str:
     """Write the record of a job of an operation (queued) and return its id; `start` runs it. A job names an operation
     and its typed inputs, never a command line: the inputs are kept in the record and in inputs.json, which the command
-    reads (`cli.py <operation> --json --inputs-file`). `run_id` only for an operation that can be resumed."""
+    reads (`cli.py <its line> --json --inputs-file`). `run_id` only for an operation that can be resumed."""
     from evaluation_harness._version import __version__  # noqa: PLC0415
 
     job_id = job_id or new_id()

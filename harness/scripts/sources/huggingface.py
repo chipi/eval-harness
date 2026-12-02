@@ -1,6 +1,6 @@
 """The huggingface source: a Hugging Face Hub dataset, read pinned to a commit (PLAN_0.8.0 P1).
 
-    evh dataset-create --dataset-id D --source huggingface \\
+    evh dataset create --dataset-id D --source huggingface \\
         --query '{"ref": "fancyzhx/ag_news", "split": "test", "text": "text", "fields": ["label"], "limit": 200}'
 
 Query: `ref` and `split` (required); `config` (default `default`); `text` (the column that is an item's text);
@@ -11,11 +11,11 @@ What it reads: the Hub's parquet conversion of the split (`refs/convert/parquet`
 fetched by `resolve/<commit>/<path>` and checked against the sha256 the Hub lists for it, so the same query reads the
 same bytes again. What it records: the source block (provider huggingface, the ref, the conversion's commit as
 `revision`, config, split, gated, the sha256 of the Hub's description, the viewer page per row as `item_url`), the
-licence when `evh licences` knows the card's, the card's metadata in the card's words, and the features with their
+licence when `evh dataset licences` knows the card's, the card's metadata in the card's words, and the features with their
 types. The Hub is `HF_ENDPOINT` (default https://huggingface.co); a gated dataset's token goes in
 `EVAL_FETCH_HEADERS` (`{"huggingface.co": {"Authorization": "Bearer …"}}`), never in the query.
 
-`publish` (`evh dataset-publish --to huggingface --query '{"repo": "owner/name"}'`) writes a dataset to a new repo,
+`publish` (`evh dataset publish --to huggingface --query '{"repo": "owner/name"}'`) writes a dataset to a new repo,
 private unless `"public": true`: its items as `data/test.parquet` (item_id, text, source_sha256, each field), the
 record as `evh/<dataset_id>.json` and the card as README.md, in one commit; then reads each file back at that commit
 and checks its sha256, and each item's text against its own. It refuses a repo that exists. The token is

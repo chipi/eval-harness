@@ -1,7 +1,7 @@
 """Publish a dataset where a source can write it: a new repo, checked by reading it back (PLAN_0.8.0 P1).
 
-    evh dataset-publish --dataset-id D --to huggingface --query '{"repo": "owner/name"}'       private
-    evh dataset-publish --dataset-id D --to huggingface --query '{"repo": "owner/name", "public": true}'
+    evh dataset publish --dataset-id D --to huggingface --query '{"repo": "owner/name"}'       private
+    evh dataset publish --dataset-id D --to huggingface --query '{"repo": "owner/name", "public": true}'
 
 The items must be materialized here (their bytes are what is written, each checked against its sha256 first). A
 dataset whose text is hidden is refused: publishing is the one thing hidden text never allows. The source writes the
@@ -33,7 +33,7 @@ def body(**inputs: Any) -> int:
     args = legacy.namespace(inputs, "dataset-publish")
     f = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
     if not _store.is_file(f):
-        die(f"no dataset {args.dataset_id!r} (evh dataset-list lists them)", "not-found")
+        die(f"no dataset {args.dataset_id!r} (evh dataset list lists them)", "not-found")
     record = read_json(f)
     if record.get("text") == "hidden":
         die(f"{args.dataset_id}: its text is hidden; a hidden dataset is never published", "not-public")
@@ -59,7 +59,7 @@ def body(**inputs: Any) -> int:
         die(
             f"{len(bad)} item(s) cannot be published: "
             + "; ".join(bad[:5])
-            + f" (evh dataset-materialize --dataset-id {args.dataset_id} first)",
+            + f" (evh dataset materialize --dataset-id {args.dataset_id} first)",
             "not-materialized",
         )
     try:

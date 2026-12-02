@@ -3,7 +3,7 @@ with --json, as the envelope every command gives. The route's parts are position
 type object is KEY=VALUE pairs (the value read as YAML, as `data-put --set` reads it), an array is a repeatable option
 (`x-nargs: "+"`: one option followed by its values), a boolean a flag. A write takes --by (who acted, RFC-027).
 
-A decision or a work operation (a job, P3) takes everything as named options, the route's parts too (`evh round-close
+A decision or a work operation (a job, P3) takes everything as named options, the route's parts too (`evh round close
 --goal G --round r1 --conclusion ...`): a part is never a positional. Its options are the inputs' schema made argparse:
 `default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups. What the schema
 requires is required by argparse, except when the line has `--inputs-file FILE`, a hidden option that takes every input
@@ -30,7 +30,7 @@ def _flag(name: str, spec: dict[str, Any] | None = None) -> str:
 
 class _Once(argparse.Action):
     """An option that takes one value: given again, refused, naming it. argparse keeps the last and says nothing, so
-    `round-open --keep a --keep b` kept one arm of two (robotics-evals, 2026-12-01)."""
+    `evh round open --keep a --keep b` kept one arm of two (robotics-evals, 2026-12-01)."""
 
     def __call__(self, parser, namespace, values, option_string=None):
         seen = namespace.__dict__.setdefault("_given_once", set())

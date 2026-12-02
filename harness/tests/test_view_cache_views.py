@@ -107,22 +107,22 @@ try:
     r = evh("init", "--store", store_under_test(), "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", DS, "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", DS),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the view cache's test", "--by", "t"),
+        ("dataset", "create", "--dataset-id", DS, "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", DS),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the view cache's test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
-    r = r if r.returncode else evh("dataset-create", "--dataset-id", DS2, "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", DS2)
+    r = r if r.returncode else evh("dataset", "create", "--dataset-id", DS2, "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", DS2)
     for cid, n in (("one_v1", 1), ("two_v1", 2)):
         _runstore.write_text(
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
-    r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", DS)
-    r = r if r.returncode else evh("run", "--system", "two_v1", "--dataset", DS)
-    r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", DS2)
-    r = r if r.returncode else evh("goal-create", GOAL, *(x for s in SETS for x in ("--set", s)))
+    r = r if r.returncode else evh("run", "create", "--system", "one_v1", "--dataset", DS)
+    r = r if r.returncode else evh("run", "create", "--system", "two_v1", "--dataset", DS)
+    r = r if r.returncode else evh("run", "create", "--system", "one_v1", "--dataset", DS2)
+    r = r if r.returncode else evh("goal", "create", GOAL, *(x for s in SETS for x in ("--set", s)))
     check(
         "setup: a project with a goal, a reference and two runs",
         r.returncode == 0,
@@ -218,7 +218,8 @@ try:
     vc.epoch()  # a look at the data has just been taken: the next one is due only when an operation starts
     # ── another process: a run, a goal ────────────────────────────────────────────────────────────────────────────
     r = evh(
-        "system-create",
+        "system",
+        "create",
         "three_v1",
         "--set",
         "params.provider=echo",
@@ -227,8 +228,8 @@ try:
         "--by",
         "t",
     )
-    r = r if r.returncode else evh("run", "--system", "three_v1", "--dataset", DS)
-    r = r if r.returncode else evh("goal-create", "second_goal", "--set", "title=Second", "--set", "statement=Another one.", "--set", "decision=Which one.", "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=test")  # fmt: skip
+    r = r if r.returncode else evh("run", "create", "--system", "three_v1", "--dataset", DS)
+    r = r if r.returncode else evh("goal", "create", "second_goal", "--set", "title=Second", "--set", "statement=Another one.", "--set", "decision=Which one.", "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=test")  # fmt: skip
     check("setup: another process made a run and a goal", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     later = answers()  # each operation looks at the data first (Op.call: begin())
     check(

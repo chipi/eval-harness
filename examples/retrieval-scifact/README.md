@@ -73,7 +73,7 @@ every parameter. Nothing else would tell them apart, and the corpus is where the
 ```bash
 cd "$(git rev-parse --show-toplevel)/harness"     # from anywhere in the repo
 for s in ../examples/retrieval-scifact/systems/*.yaml; do
-  ../examples/retrieval-scifact/.venv/bin/python scripts/cli.py run --system "$(basename "$s" .yaml)" \
+  ../examples/retrieval-scifact/.venv/bin/python scripts/cli.py run create --system "$(basename "$s" .yaml)" \
     --dataset scifact_200 --goal scientific_retrieval_scifact
 done
 ```
@@ -152,7 +152,7 @@ part of the index cache key so a prefixed arm cannot silently reuse an unprefixe
 **Browse it, or ask it.** Every arm and run below is in the catalog, on the goal's page
 [`scientific_retrieval_scifact`](https://evals.humancopilot.eu/catalog/g/scientific_retrieval_scifact.html), with an inspector that tests any arms against the baseline item by
 item. An agent can ask the same over MCP, read-only and without sign-in: connect
-`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp))
+`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve))
 and ask, say, "what does the `scientific_retrieval_scifact` goal recommend, and is it significantly different from the baseline?".
 
 ## Results

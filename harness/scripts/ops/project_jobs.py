@@ -72,7 +72,7 @@ OPS = (
                     "description": "where the project's files can be read, e.g. https://github.com/o/r/blob/main/: a "
                                    "project path in a goal's links or a guardrail's source links there"},
            "mcp": {"type": "string", "x-metavar": "URL",
-                   "description": "the deployment's MCP server (evh mcp --http): every page's footer names its tool "
+                   "description": "the deployment's MCP server (evh mcp serve --http): every page's footer names its tool "
                                   "call beside its terminal command"},
            "card": {"type": "string", "x-metavar": "URL",
                     "description": "the image a shared link's card shows (https://..., 1200x630; none by default)"},

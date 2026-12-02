@@ -16,7 +16,7 @@ captures and many evaluations, and nothing kept it until the version was made.
 - A **pick** marks a production item as a candidate for one or more governed datasets, or none yet, with tags and
   a note. Picks wait in the project's one list, `data/picks.jsonl`, in git; the list is append-only, the latest line
   for an item wins, and a dropped or used pick keeps its history.
-- A governed dataset grows only by a version you make on purpose: `dataset-extend --dataset V1 --dataset-id V2 --picks` with the picks
+- A governed dataset grows only by a version you make on purpose: `evh dataset extend --dataset V1 --dataset-id V2 --picks` with the picks
   you choose, the lineage recorded per item. Its references are then promoted as for any dataset; nothing is
   promoted by the extension.
 - The pages never write (PRD-004, ADR-0004): the sheet and the dataset page select and give the `pick` and

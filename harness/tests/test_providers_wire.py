@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The hosted providers on the wire: `evh run` of a one-item system against a local fake of each API. $0, no network.
+"""The hosted providers on the wire: `evh run create` of a one-item system against a local fake of each API. $0, no network.
 
     python tests/test_providers_wire.py
 
@@ -179,8 +179,8 @@ try:
         (proj / "data" / "systems").mkdir(parents=True)
     (proj / "raw").mkdir()
     (proj / "raw" / "one.txt").write_text("The quick brown fox jumps over the lazy dog.", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "one_v1", "--source-dir", "raw")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "one_v1")
+    r = evh("dataset", "create", "--dataset-id", "one_v1", "--source-dir", "raw")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "one_v1")
     check(
         "setup: a one-item dataset is frozen and materialized",
         r.returncode == 0,
@@ -190,7 +190,7 @@ try:
     n_system = 0
 
     def run(provider, ok, script=(), *, base_url=True, extra_env=None, **params):
-        """`evh run` of a one-item system of `provider` against the fake; (the run, what the fake saw, the first row)."""
+        """`evh run create` of a one-item system of `provider` against the fake; (the run, what the fake saw, the first row)."""
         global n_system
         n_system += 1
         sid = f"{provider}{n_system}_v1"
@@ -208,7 +208,15 @@ try:
         _runstore.write_text(proj, f"systems/{sid}.yaml", f"system_id: {sid}\nparams:\n{body}")
         fake.reset(ok, script)
         res = evh(
-            "run", "--system", sid, "--dataset", "one_v1", "--run-id", f"run_{sid}", **(extra_env or {})
+            "run",
+            "create",
+            "--system",
+            sid,
+            "--dataset",
+            "one_v1",
+            "--run-id",
+            f"run_{sid}",
+            **(extra_env or {}),
         )
         with _runstore._InProject(proj) as data:
             sd = model_runs.first_score(data / "runs" / f"run_{sid}")

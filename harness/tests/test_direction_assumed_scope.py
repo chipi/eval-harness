@@ -63,8 +63,8 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "weird_adapter.py").write_text(ADAPTER, encoding="utf-8")
     for ds in ("tickets_v1", "briefs_v2"):
-        r = evh("dataset-create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset-materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
         check(f"setup: the dataset {ds}", r.returncode == 0, r.stderr[-300:])
     for name, v in (("good", 0.1), ("bad", 0.4)):
         _runstore.write_text(
@@ -72,7 +72,7 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: weird_adapter.py\nparams:\n  v: {v}\n",
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "briefs_v2", "--run-id", name)
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "briefs_v2", "--run-id", name)
         check(f"setup: the run {name} on briefs_v2", r.returncode == 0, r.stderr[-300:])
     _runstore.write_text(
         proj,
@@ -82,28 +82,28 @@ try:
         "success_criteria:\n  primary: {measure: weird_score, direction: higher}\n",
     )
 
-    r = evh("leaderboard", "briefs_v2", "--sort", "weird_score")
+    r = evh("dataset", "leaderboard", "briefs_v2", "--sort", "weird_score")
     got = notes(r)
     check(
         "leaderboard: the note on a dataset the goal does not list names the dataset, once",
         len(got) == 1 and "briefs_v2" in got[0],
         got,
     )
-    r = evh("run-compare", "--baseline", "good", "--candidate", "bad")
+    r = evh("run", "compare", "--baseline", "good", "--candidate", "bad")
     got = notes(r)
     check(
         "run-compare: the note names the dataset the runs are on, once",
         len(got) == 1 and "briefs_v2" in got[0],
         got,
     )
-    r = evh("validate")
+    r = evh("check")
     got = [x for x in r.stdout.splitlines() if "which way is better" in x]
     check(
         "validate: one V14 line for the measure, naming the dataset it covers",
         len(got) == 1 and "briefs_v2" in got[0] and "tickets_v1" not in got[0],
         r.stdout[-800:],
     )
-    r = evh("goal-leaderboard", "g_weird")
+    r = evh("goal", "leaderboard", "g_weird")
     check(
         "goal-leaderboard: the goal declared it, so no note",
         r.returncode == 0 and not notes(r),

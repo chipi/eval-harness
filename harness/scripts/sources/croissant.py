@@ -1,6 +1,6 @@
 """The croissant source: any Croissant dataset description, a file or a URL (PLAN_0.8.0 E7).
 
-    evh dataset-create --dataset-id D --source croissant \\
+    evh dataset create --dataset-id D --source croissant \\
         --query '{"url": "https://…/croissant.json", "record_set": "default", "text": "text", "id": "id", "limit": 200}'
 
 Query: `url` or `path` (the description); `record_set` (its @id or name; default the first); `text` (the field whose
@@ -11,7 +11,7 @@ What it reads: the record set's fields that take a `column` from one FileObject 
 the FileObject is fetched and checked against its sha256 when it has one. A FileSet (many files) is refused: which files
 it holds is the host's to say, so a Hugging Face description (its parquet in a FileSet) is refused. What it records: the source
 block (provider croissant, ref the dataset's name, url, revision the publisher's version), the licence when it is one
-`evh licences` knows, the `rai:` properties as the card, and the fields with their types as features.
+`evh dataset licences` knows, the `rai:` properties as the card, and the fields with their types as features.
 """
 
 from __future__ import annotations

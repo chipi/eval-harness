@@ -61,7 +61,7 @@ def round_file(rid: str, budget: float, runs: tuple[str, ...]) -> None:
 
 
 def spend_note(rid: str) -> str:
-    r = evh("round-evidence", "g1", rid, "--json")
+    r = evh("round", "evidence", "g1", rid, "--json")
     notes = json.loads(r.stdout)["result"].get("notes", []) if r.returncode == 0 else [r.stdout + r.stderr]
     return next(
         (n for n in notes if "of $" in n or "budget" in n),
@@ -154,25 +154,25 @@ try:
          "scores": {"acc": 1.0, "total_cost_usd": 0.012}, "cost_coverage": {"items_with_cost": 40, "items": 65}},
         [{"item_id": "i1", "acc": 1.0, "cost_usd": 0.012}],
     )  # fmt: skip
-    shown = evh("arm-show", "runs", "ds_v1", "sys_d")
+    shown = evh("arm", "show", "runs", "ds_v1", "sys_d")
     check(
         "arm-show: a run's cost that covers 40 of 65 items says so",
         "$0.012000 (on 40 of 65 items)" in shown.stdout,
         shown.stdout[-600:] + shown.stderr[-300:],
     )
-    page = evh("arm-show", "runs", "ds_v1", "sys_a")
+    page = evh("arm", "show", "runs", "ds_v1", "sys_a")
     check(
         "arm-show: a run whose every item reported a cost is shown plain",
         "(on " not in page.stdout,
         page.stdout[-600:],
     )
-    report = evh("run-cost", "--dataset-id", "ds_v1")
+    report = evh("run", "cost", "--dataset-id", "ds_v1")
     check(
         "cost-report: a run with no bill and a partial cost says what the cost covers",
         "$0.0120 (on 40 of 65 items)" in report.stdout,
         report.stdout[-800:] + report.stderr[-300:],
     )
-    board = evh("leaderboard", "ds_v1")
+    board = evh("dataset", "leaderboard", "ds_v1")
     check(
         "leaderboard: an arm whose run recorded a cost for some items says its cost columns are of those (review, 2026-11-24)",
         "NOTE: sys_d recorded a cost for 40 of 65 items: its cost columns are of those" in board.stdout
@@ -193,7 +193,7 @@ try:
          "scores": {"acc": 1.0, "cost_usd": 0.01}},
         [{"item_id": "i1", "acc": 1.0, "cost_usd": 0.01}, {"item_id": "i2", "acc": 1.0}],
     )  # fmt: skip
-    arms = evh("arm-list")
+    arms = evh("arm", "list")
     row_e = [ln for ln in arms.stdout.splitlines() if "sys_e" in ln]
     row_a = [ln for ln in arms.stdout.splitlines() if "sys_a" in ln]
     check(

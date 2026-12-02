@@ -1,6 +1,6 @@
 """Roll a baseline back to an earlier version, as a new version (RFC-027 D2).
 
-    evh baseline-rollback --goal triage_orrery --dataset orrery_v1 --to 2 --reason "v3's arm leaks the gold" --by ana
+    evh baseline rollback --goal triage_orrery --dataset orrery_v1 --to 2 --reason "v3's arm leaks the gold" --by ana
 
 Writes the next version restoring version N: its run and what it carried, `restores: N`, and its own evidence (N's arm
 against what is current now). Nothing is deleted or edited: the version rolled back from stays in the history. A

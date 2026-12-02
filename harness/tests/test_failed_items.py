@@ -67,13 +67,14 @@ try:
     if not _runstore.sqlite():
         (data / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
             "--sheet",
             str(KIT / "gold"),
             "--dataset-id",
@@ -88,7 +89,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -110,7 +112,7 @@ try:
             f"system_id: {mode}_v1\nadapter: flaky.py\nparams: {{mode: {mode}}}\n",
         )
 
-    r = evh("run", "--system", "one_v1", "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1")
     name, m = _runview.record_of(proj, "one_v1_")
     with _runstore._InProject(proj):
         run = _R.first_score(name)
@@ -137,13 +139,13 @@ try:
         run is not None and out_bad is None and out_ok is not None,
     )
 
-    r = evh("run", "--system", "all_v1", "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", "all_v1", "--dataset", "tickets_v1")
     check(
         "every ticket fails: more than 5 and over 20% is the adapter, and the run stops (ERROR (failed))",
         r.returncode != 0 and "ERROR (failed)" in r.stderr and "not the items" in r.stderr,
         (r.stdout + r.stderr)[-400:],
     )
-    r = evh("run", "--system", "weather_v1", "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", "weather_v1", "--dataset", "tickets_v1")
     check(
         "a transient error past its retries is weather: the run stops with 75, to resume later",
         r.returncode == 75 and "kept failing after its retries" in (r.stdout + r.stderr),

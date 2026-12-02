@@ -1,5 +1,5 @@
 """The goal (RFC-032's first entity): the decision an evaluation helps make, `data/goals/<goal_id>.yaml`, and the view of
-where it stands, which every surface reads (the Workbench's home and hub, `evh goal-status`)."""
+where it stands, which every surface reads (the Workbench's home and hub, `evh goal status`)."""
 
 from __future__ import annotations
 
@@ -229,41 +229,41 @@ def _next(
     for d in (x for x in datasets if x["decides"]):
         ds = d["dataset"]
         if not d["made"]:
-            return {"what": f"make the dataset {ds}", "command": f"evh dataset-create --dataset-id {ds} ..."}
+            return {"what": f"make the dataset {ds}", "command": f"evh dataset create --dataset-id {ds} ..."}
         # With a round opened the dataset's first steps are behind the goal: its arms ran, or were imported (their scores
         # need no items fetched on this machine).
         if not rounds:
             if not d["materialized"]:
                 return {
                     "what": f"fetch {ds}'s items",
-                    "command": f"evh dataset-materialize --dataset-id {ds}",
+                    "command": f"evh dataset materialize --dataset-id {ds}",
                 }
             if not d["references"]:
                 return {
                     "what": f"promote a reference for {ds}",
-                    "command": f"evh reference-promote --dataset-id {ds} ...",
+                    "command": f"evh reference promote --dataset-id {ds} ...",
                 }
             if not d["runs"]:
                 return {
                     "what": f"run an arm on {ds}",
-                    "command": f"evh run --system <a system> --dataset {ds} --goal {goal_id}",
+                    "command": f"evh run create --system <a system> --dataset {ds} --goal {goal_id}",
                 }
         # A study never promotes (RFC-029): a validation or test side is read, never given a baseline.
         if not d["baseline"] and d["role"] not in ("validation", "test"):
             return {
                 "what": f"promote a baseline on {ds}",
-                "command": 'evh run-promote --run <run id> --reason "..."',
+                "command": 'evh run promote --run <run id> --reason "..."',
             }
     open_ = [r for r in rounds if r["status"] == "open"]
     if open_:
         r = open_[-1]["round"]
         return {
             "what": f"read round {r}'s evidence, then close it",
-            "command": f"evh round-show {goal_id} {r}",
+            "command": f"evh round show {goal_id} {r}",
         }
     return {
         "what": f"{standing}; to test a change, open a round with a question"
         if standing
         else "open a round with a question",
-        "command": f'evh round-open --goal {goal_id} --hypothesis "..." ...',
+        "command": f'evh round open --goal {goal_id} --hypothesis "..." ...',
     }

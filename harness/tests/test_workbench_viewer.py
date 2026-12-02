@@ -4,7 +4,7 @@
     python tests/test_workbench_viewer.py
 
 A project with a goal, a round, two arms and a dataset marked `text: hidden`, every text of which carries a marker word
-(tests/_viewer_fixture.py), behind `evh catalog-serve --public`:
+(tests/_viewer_fixture.py), behind `evh catalog serve --public`:
 
 - /workbench/ is served (its five files and no other), /api/v1 is answered with no token;
 - each of the reads the public MCP server offers (`mcp_server.read_ops(True)`) answers, and the marker word is in none

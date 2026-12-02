@@ -8,7 +8,7 @@
                           for a command that died, and a reader counts a dead one's written items)
 
 The ledger is `.build/rounds/<goal>/<round>.json`, one entry per spending command: {id, pid, job, command, run_ids,
-reserved, spent, closed_at}. What a round has left is its budget, less what its runs have spent (as `evh round-list`
+reserved, spent, closed_at}. What a round has left is its budget, less what its runs have spent (as `evh round list`
 counts it), less each closed entry's spend its runs do not already show, less each open entry's reservation (its
 items' spend when its process is gone). Ten arms of a round started at once share what is left; none gets all of it.
 """
@@ -199,7 +199,7 @@ def _alive(pid: Any) -> bool:
 
 def _run_spend(run_id: str) -> tuple[bool, float]:
     """(whether the run is visible, what it spent): a finished run's first score, else what its written items say. A
-    throwaway pass (`evh run --scratch`) is read where it was written, and is never visible to what reads data/runs."""
+    throwaway pass (`evh run create --scratch`) is read where it was written, and is never visible to what reads data/runs."""
     from evaluation_harness import _outputs  # noqa: PLC0415
     from evaluation_harness.model import runs as _model_runs  # noqa: PLC0415
 
@@ -327,7 +327,7 @@ def reserve(rnd: dict[str, Any], command: str, run_ids: list[str] | None = None)
                 "counting what its running commands have reserved"
                 + (f"; {unpriced}, so what they cost is not counted" if unpriced else "")
                 + "): nothing is called. Raise budget_usd in the "
-                f"round, or wait for a running arm to end (`evh round-evidence {rnd['goal']} {rnd['round_id']}` shows what was spent)",
+                f"round, or wait for a running arm to end (`evh round evidence {rnd['goal']} {rnd['round_id']}` shows what was spent)",
                 "over-budget",
             )
         own = own_cap()
@@ -412,7 +412,7 @@ def close_for_job(job_id: str) -> int:
 
 def said_before(key: str, who: str) -> str | None:
     """Who a dry run of the same sweep printed this note for already, else None and `who` is recorded as the one it is
-    printed for (`evh sweep --dry-run` runs each arm in a process of its own and names a file in EVH_DRY_SEEN for them
+    printed for (`evh run sweep --dry-run` runs each arm in a process of its own and names a file in EVH_DRY_SEEN for them
     to share). Always None outside a sweep."""
     path = os.environ.get("EVH_DRY_SEEN")
     if not path:
@@ -428,7 +428,7 @@ def said_before(key: str, who: str) -> str | None:
 
 
 def notes_file() -> str:
-    """A temp file the arms of one `evh sweep --dry-run` share, so a note for a model is said once (`said_before`)."""
+    """A temp file the arms of one `evh run sweep --dry-run` share, so a note for a model is said once (`said_before`)."""
     fd, path = tempfile.mkstemp(prefix="evh-dry-seen-")
     os.close(fd)
     return path

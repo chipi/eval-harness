@@ -17,7 +17,7 @@ of today's: find a function by its name.
 ## Abstract
 
 The catalog is two things today. Its API, inspector and Workbench are a live web app: every request reads the store. Its
-pages are a static site: `evh catalog` writes 1,906 files (43 MB for this repository), and `evh catalog-serve` serves
+pages are a static site: `evh catalog build` writes 1,906 files (43 MB for this repository), and `evh catalog serve` serves
 those files. When the data changes, the server notices within 0.25 s (`fresh_check`) and starts a background `catalog`
 job that rebuilds every page and swaps the set in whole. Until the job ends (14 s here, longer on a bigger project), a
 page shows the data from before the write.
@@ -63,10 +63,10 @@ with the function and arguments that make it. It includes the redirects (`_redir
 on a dataset's profile (`:2291-2295`), the `*-rows.js`, `home.js`, `periods.js`, `search.js`, the pick, `inspect.html`
 and the assets.
 
-**Driver 1: export (`evh catalog`).** For every address, render and write. The output is the same set of files as today,
+**Driver 1: export (`evh catalog build`).** For every address, render and write. The output is the same set of files as today,
 swapped in as today (`build_beside`).
 
-**Driver 2: serve (`evh catalog-serve`, local and `--behind-proxy`).** A request for a page address renders it and keeps
+**Driver 2: serve (`evh catalog serve`, local and `--behind-proxy`).** A request for a page address renders it and keeps
 the bytes, keyed on the data's fingerprint (`data_state`, 21 ms on the files store, 0.02 ms on SQLite) and the day. The
 day is in the key because `catalog_models.py:164,322` mark a model "stale" against `date.today()`, as `view_cache.py:209`
 already does for its results. No `catalog` job starts on a write. One model is kept per process: on a change, the
@@ -158,7 +158,7 @@ the same fingerprint; it has three callers today, and the decisions are not amon
 2. Test 1, against today's build.
 3. Split each `render_*` into "make the bytes" and "write". The export loop writes. Test 2 in process.
 4. The decisions memo in `view_cache`. Measure again: the heaviest goal page's render on request.
-5. The serve driver, tests 2 (over HTTP), 3 and 4. The `catalog` job is no longer started on a write; `evh catalog`
+5. The serve driver, tests 2 (over HTTP), 3 and 4. The `catalog` job is no longer started on a write; `evh catalog build`
    still runs it on request.
 6. If a goal page is still over about 1 s after step 4, the server renders the goal pages in a background thread after
    each data change (a warm-up, not a gate: a request still renders on its own if it comes first), and the charts are
@@ -202,7 +202,7 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
   thread once the data has been still for a second (step 6): a run writing for minutes does not have them rendered
   for each write. A path the Site claims (a top-level page, a page's folder) and does not render answers 404; any
   other path falls through to the folder, so a file a project's builder wrote there is still served. HEAD is answered
-  as GET without the body, and the address without its last slash redirects to it. The server takes `evh catalog`'s
+  as GET without the body, and the address without its last slash redirects to it. The server takes `evh catalog build`'s
   page options (`--brand`, `--api`, `--about`, …) through the same `configure` the build uses. It needs no catalog
   built first; health says `catalog: {mode: "on request", state: idle|failed, built_at, prepared, failed}`.
 - `stats` collected a page's tests on a module-wide stack: on a server, a page rendered on another thread could take
@@ -221,7 +221,7 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
 
 | | before | after |
 | --- | --- | --- |
-| `evh catalog` | 13 s | 8 s (the memos) |
+| `evh catalog build` | 13 s | 8 s (the memos) |
 | its 1,917 files | | identical, but for the footer's time (compared file by file with a build of the code before) |
 | the model, on the first page after a change | (a 13 s rebuild job) | 2.3-2.6 s |
 | home page | | 0.29 s |
@@ -229,7 +229,7 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
 | goals page, an arm page, datasets page | | 0.02 s, under 0.01 s, 0.02 s |
 
 **Tests.** `test_catalog_render.py` (tests 1, 2 and 4 in a tutorial project, both stores, 20 checks, the bound and
-the fingerprint among them), `test_catalog_served.py` (tests 2 and 4 over HTTP against a real `evh catalog-serve`:
+the fingerprint among them), `test_catalog_served.py` (tests 2 and 4 over HTTP against a real `evh catalog serve`:
 every page is the export's, the p-value cache off and on; six readers across four edits each get one state, whole),
 `test_catalog_render_real.py` (this repository: all 1,906 pages rendered on their own in a shuffled order equal the
 export, each one's group the one its path names, each model record read once), `test_catalog_fresh.py` rewritten for test 3 (47 checks, both

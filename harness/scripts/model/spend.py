@@ -1,6 +1,6 @@
 """What judging cost (RFC-032 step 8): counted from the stored verdicts, once, for every view of it. A judge's calls are no
 run: each verdict under judge-verdicts/<scorer>/<judging set>/<judge>/ records its own cost_usd and whether the provider
-reported it (`cost_known`). `evh cost-report` reads `judge_costs` (per scorer, judging set and judge) and the catalog's
+reported it (`cost_known`). `evh run cost` reads `judge_costs` (per scorer, judging set and judge) and the catalog's
 spend chart `judge_spend` (per day), from the same `verdicts`: `billed` is what the provider reported, `estimated` what
 the scorer's price table says of the calls it did not, never added to each other."""
 

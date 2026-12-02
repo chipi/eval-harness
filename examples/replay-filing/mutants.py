@@ -6,7 +6,7 @@
 Each mutant is a named edit of `filing.py`, applied to every commit that has the line it edits: its repository is a
 clone of the system's with each commit rewritten, its code record (`data/models/toy_filing_m_<name>.yaml`, kind: code)
 maps each version to the rewritten commit, its system (`data/systems/<replay system>_m_<name>.yaml`, the replay system with that record)
-is replayed by `evh faithfulness --system ... --dataset ...` against production's arm. A mutant is killed when the replay
+is replayed by `evh faithfulness measure --system ... --dataset ...` against production's arm. A mutant is killed when the replay
 disagrees with production somewhere; one that survives is printed with the functions the replay never entered, which
 is usually why (no decision in the history reaches the rule). Exit 1 when a mutant survives that coverage does not
 explain, else 0.
@@ -99,6 +99,7 @@ def main() -> int:
         cmd = [
             *shlex.split(args.evh),
             "faithfulness",
+            "measure",
             "--system",
             system_id,
             "--dataset",
@@ -111,7 +112,7 @@ def main() -> int:
         try:
             got = (json.loads(r.stdout).get("result") or {}).get("values", {}).get("faithfulness") or {}
         except ValueError:
-            print(f"{name}: evh faithfulness failed: {r.stderr[-400:]}")
+            print(f"{name}: evh faithfulness measure failed: {r.stderr[-400:]}")
             return 2
         dis = got.get("disagreements") or []
         never = [n for v in (got.get("coverage") or {}).values() for n in v.get("never") or []]

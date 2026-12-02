@@ -1,4 +1,4 @@
-"""How the catalog's and the inspector's answers are said in the terminal: the text of `evh overview-show`, `arm-list`,
+"""How the catalog's and the inspector's answers are said in the terminal: the text of `evh view overview`, `arm-list`,
 `arm-show`, `metric-list`, `metric-show`, `activity-show` and `comparison-show` (their operations compute, ops/views, and
 these print what they computed), and the inspector's per-item views, which print as they compute (`item_view`, `_crosstab`,
 `_items_out`, `sheet_view`: the answer of `comparison-crosstab`, `comparison-items` and `sheet-show`).
@@ -195,7 +195,7 @@ def print_goal(r: dict) -> None:
         elif a.get("selection"):
             print(f"  {a['dataset']}: selection only, no decision")
         else:
-            print(f'  {a["dataset"]}: no decision yet (evh run-promote --run <run_id> --reason "...")')
+            print(f'  {a["dataset"]}: no decision yet (evh run promote --run <run_id> --reason "...")')
     for d in r["datasets"]:
         print(
             f"\n{d['dataset']}"
@@ -299,7 +299,7 @@ def print_goal(r: dict) -> None:
 
         print("\n" + left_out_line(len(r["left_out_selection"])))
     if r["rounds"]:
-        print("\nrounds (evh round-evidence " + r["goal"] + " <round> for a round's evidence):")
+        print("\nrounds (evh round evidence " + r["goal"] + " <round> for a round's evidence):")
         for x in r["rounds"]:
             print(
                 f"  {x['round']:4} {x['status']:7} {x['arms']} arm(s), {x['retired']} retired  {x['conclusion'][:70]}"
@@ -472,7 +472,7 @@ def print_model(d: dict) -> None:
             onb = dep.get("onboarding") or {}
             if not onb:
                 print(
-                    f"  {dep['id']}: not onboarded: evh model-onboard --model-id {d['model']} --deployment {dep['id']}"
+                    f"  {dep['id']}: not onboarded: evh model onboard --model-id {d['model']} --deployment {dep['id']}"
                 )
                 continue
             print(
@@ -484,7 +484,7 @@ def print_model(d: dict) -> None:
             for f in onb.get("flags") or []:
                 print(f"    flag: {f}")
     else:
-        print(f"  not onboarded: evh model-onboard --model-id {d['model']}")
+        print(f"  not onboarded: evh model onboard --model-id {d['model']}")
     print("\nsettings history:")
     if c["history"]:
         _table(
@@ -609,7 +609,7 @@ def print_metric(d: dict) -> None:
 
 
 def print_overview(d: dict) -> None:
-    """The catalog's home page, as `evh overview-show` prints it (the `overview` view's data)."""
+    """The catalog's home page, as `evh view overview` prints it (the `overview` view's data)."""
     p = d["period"]
     since, until, against = p["since"], p["until"], p["against"]
     span = f"{p['label']}, {since} to {until}"
@@ -651,7 +651,7 @@ def print_overview(d: dict) -> None:
         )
         print(
             "  recommended: what each goal's strategy picks once its limits and the tie-break (cost, then"
-            " speed, by default) are applied; evh goal-leaderboard G says why."
+            " speed, by default) are applied; evh goal leaderboard G says why."
         )
     else:
         print("  no goals yet")
@@ -818,7 +818,7 @@ def print_arms(d: dict) -> None:
         if fold and len(groups[name]) > fold:
             ds = groups[name][0]["dataset"]
             more = (
-                f"evh arm-list --dataset {ds} lists them, with the dataset's other groups "
+                f"evh arm list --dataset {ds} lists them, with the dataset's other groups "
                 f"({sum(r['dataset'] == ds for r in rows)} arms)"
             )
             print(f"  … and {len(groups[name]) - fold} more: {more}")
@@ -864,7 +864,7 @@ def print_arm(d: dict) -> None:
     )
     if any(m.get("added") for m in d["metrics"]):
         print(
-            "  added: put on the run after it was measured (evh metrics-add); descriptive, it decides nothing"
+            "  added: put on the run after it was measured (evh run add-metrics); descriptive, it decides nothing"
         )
     if d["run_list"]:
         print("\nruns:")
@@ -1160,10 +1160,10 @@ def sheet_view(A, args) -> int:
     if shown:
         items = " ".join(f"--item {r['item']}" for r in shown)
         print(
-            f'\npick them:  evh pick --dataset-id {args.dataset_id} {items} [--for V] [--tag k=v] [--note "…"]'
+            f'\npick them:  evh dataset pick --dataset-id {args.dataset_id} {items} [--for V] [--tag k=v] [--note "…"]'
         )
         print(
-            f"label them: evh label-sheet --dataset-id {args.dataset_id} {items} --out sheet.csv"
+            f"label them: evh label sheet --dataset-id {args.dataset_id} {items} --out sheet.csv"
             + (f" --runs {','.join(runs)}" if runs else "")
         )
     return 0
@@ -1216,7 +1216,7 @@ def _order(vals) -> list:
 
 
 def _crosstab(A, args) -> None:
-    """evh comparison-crosstab --runs R --crosstab A,B [--group FIELD [--group-match REGEX]] [--where F:V]: per group, the items
+    """evh comparison crosstab --runs R --crosstab A,B [--group FIELD [--group-match REGEX]] [--where F:V]: per group, the items
     counted by their value of score A (down) and score B (across); the items off the diagonal are named. With one metric and
     two arms (`--runs P,C --crosstab M`): the items that flipped between them (`_flips`)."""
     from evaluation_harness._runs import item_rows  # noqa: PLC0415
@@ -1435,7 +1435,7 @@ def _k_of_n(vs: list[float] | None) -> str:
 
 
 def _flips(A, args, metric: str) -> None:
-    """evh comparison-crosstab --runs P,C --crosstab M: the items that flipped between two arms on one metric (RFC-042 F). Each
+    """evh comparison crosstab --runs P,C --crosstab M: the items that flipped between two arms on one metric (RFC-042 F). Each
     side's value of an item is its repeats' majority (`stats.reduce_repeats`, the reduction a goal's `primary.reduce`
     names), over the calls that went through: the rows of a failed call are left out and counted. The table crosses P's
     value (down) with C's (across); an item with no value on a side is `none`, and the items off the diagonal are named
@@ -1584,7 +1584,7 @@ def _held_numbers(scan: dict, name: str) -> dict[str, list[float]]:
 
 
 def _items_out(A, args) -> None:
-    """evh comparison-items --runs A,B [--disagree] [--where F:V]: each item's output of every run, its scores, the
+    """evh comparison items --runs A,B [--disagree] [--where F:V]: each item's output of every run, its scores, the
     recorded facts, beside the reference and the labels (the sheet's model, read as records, the texts whole)."""
 
     tokens = [t.strip() for t in args.runs.split(",") if t.strip()]

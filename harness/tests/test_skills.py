@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The agent skills (harness/skills/, RFC-016): each is a valid Agent Skill, `evh skills-install` copies
+"""The agent skills (harness/skills/, RFC-016): each is a valid Agent Skill, `evh skills` copies
 them and keeps a changed copy unless --force, and every ```evh block in them runs, in order, in a fresh
 tutorial project with the package installed from its wheel, so a skill cannot drift from the CLI."""
 
@@ -92,14 +92,14 @@ def main() -> int:
         )
         check("skills: a fresh tutorial project", r.returncode == 0, r.stderr[-400:])
 
-        r = sh("evh skills-install")
+        r = sh("evh skills")
         installed = sorted(p.parent.name for p in (proj / ".claude/skills").glob("*/SKILL.md"))
         check(
             "skills-install: writes every skill into .claude/skills/",
             r.returncode == 0 and installed == found,
             r.stdout,
         )
-        r = sh("evh skills-install")
+        r = sh("evh skills")
         check(
             "skills-install: run again, every copy is current",
             "current" in r.stdout and "wrote" not in r.stdout,
@@ -107,19 +107,19 @@ def main() -> int:
         )
         edited = proj / ".claude/skills" / ORDER[0] / "SKILL.md"
         edited.write_text(edited.read_text(encoding="utf-8") + "\nA project's own note.\n", encoding="utf-8")
-        r = sh("evh skills-install")
+        r = sh("evh skills")
         check(
             "skills-install: a copy changed after install is kept, and named",
             "kept" in r.stdout and "A project's own note." in edited.read_text(encoding="utf-8"),
             r.stdout,
         )
-        r = sh("evh skills-install --force")
+        r = sh("evh skills --force")
         check(
             "skills-install: --force replaces it",
             "updated" in r.stdout and "A project's own note." not in edited.read_text(encoding="utf-8"),
             r.stdout,
         )
-        r = sh("evh skills-install --target agent-skills")
+        r = sh("evh skills --target agent-skills")
         check(
             "skills-install: --target writes anywhere",
             (proj / "agent-skills" / ORDER[0] / "SKILL.md").is_file(),

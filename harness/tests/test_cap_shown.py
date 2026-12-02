@@ -4,8 +4,8 @@
   python tests/test_cap_shown.py
 
 - no cap, a cap of 0 (spend nothing: only what is known to be free runs) and an amount are three different lines;
-- no command formats a cap itself: a test of the cap's truth printed a cap of 0 as none in `evh run --dry-run` and
-  `evh env-check` (the homelab bake-off on v0.8.0), while the judges' dry runs printed it right.
+- no command formats a cap itself: a test of the cap's truth printed a cap of 0 as none in `evh run create --dry-run` and
+  `evh check --env` (the homelab bake-off on v0.8.0), while the judges' dry runs printed it right.
 """
 
 import io

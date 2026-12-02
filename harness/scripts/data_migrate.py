@@ -1,8 +1,8 @@
 """Move a project's data between files and its database (RFC-025), the whole of data/ at once.
 
-    evh data-migrate --to sqlite --dry-run   what would move
-    evh data-migrate --to sqlite             everything under data/ into data/project.sqlite (store: sqlite first)
-    evh data-migrate --to files              back (store: files first)
+    evh data move --to sqlite --dry-run   what would move
+    evh data move --to sqlite             everything under data/ into data/project.sqlite (store: sqlite first)
+    evh data move --to files              back (store: files first)
 
 A project is files or its database, never both. Each file is written to the target, read back and compared (a file's
 sha256; a run's outputs by item, text, sha256 and order; its checkpoint's rows by their exact text, each of its scores'

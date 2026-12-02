@@ -1,13 +1,13 @@
 """The record of a scored run (the run's run.json and its score's metrics.json): one constructor for a measured run,
 one for a derived one.
 
-Four writers built the record by hand: evh run and import-run field by field, rescore
+Four writers built the record by hand: evh run create and import-run field by field, rescore
 and judge-score by copying the source run and patching it, each with its own provenance
 fields (`rescored_*`, `judged_*`, and the scifact example's `reparsed_*`). A derived run kept
 its source's `created_at`, so "made after the goal policy's cut-over" was read off the wrong
 date. Now:
 
-    run_record(...)          a measured run: evh run, import-run
+    run_record(...)          a measured run: evh run create, import-run
     derived_record(...)      a run computed from another run's stored outputs: rescore,
                              judge-score, the scifact reparse. It records
                              derived = {kind, from, at, with} and its own created_at, and
@@ -41,7 +41,7 @@ DERIVED_KINDS = ("rescore", "judge", "reparse")
 def non_number(row: dict[str, Any]) -> str | None:
     """What a score row holds that is not a finite number, said by name ("score q is not a number: nan"), or None
     (RFC-041 F7: a writer records a number or refuses; a NaN, an infinity or a None is never averaged). The one test of
-    every writer: evh run makes the item a failed item, import-run, rescore, judge-score and sheet-import refuse, arm-smoke
+    every writer: evh run create makes the item a failed item, import-run, rescore, judge-score and sheet-import refuse, arm-smoke
     says the item was not scored."""
     for k, v in row.items():
         if k == "item_id" or k.startswith("_"):
@@ -54,9 +54,9 @@ def non_number(row: dict[str, Any]) -> str | None:
 def aggregate_scores(rows: list[dict[str, Any]], digits: int = 10) -> dict[str, float]:
     """A run's `scores` from its per-item rows: each metric's mean over the rows that carry
     it, and totals, not means, for what is billed (`total_cost_usd`, `total_tokens_in`,
-    `total_tokens_out`). Keys starting with `_` are not metrics. evh run rounds means
+    `total_tokens_out`). Keys starting with `_` are not metrics. evh run create rounds means
     to 6 digits, as its runs always have; the derived records to 10. A row that holds a score that is not a
-    number refuses the record, naming the item (`non_number`); evh run has made such an item a failed item before."""
+    number refuses the record, naming the item (`non_number`); evh run create has made such an item a failed item before."""
     for r in rows:
         if (bad := non_number(r)) is not None:
             die(f"item {r.get('item_id')!r}: {bad}", "failed")
@@ -132,7 +132,7 @@ def cut_off_items(predictions: list[dict[str, Any]], cap: Any) -> list[str]:
 
 
 def empty_at_cap_note(empty: list[str]) -> str:
-    """The sentence `evh run`, `evh rescore` and `label-from-run` share for replies that are EMPTY at max_tokens (a
+    """The sentence `evh run create`, `evh run rescore` and `label-from-run` share for replies that are EMPTY at max_tokens (a
     model that spent its whole budget, on reasoning say, before it answered); "" when there are none."""
     if not empty:
         return ""

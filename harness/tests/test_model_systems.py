@@ -3,10 +3,10 @@
 
     python tests/test_model_systems.py
 
-In a project `evh init` makes: a system made with `evh system-new` is its own file named by its id, with no dataset;
+In a project `evh init` makes: a system made with `evh system create` is its own file named by its id, with no dataset;
 `system-set` changes one setting and keeps the file's comments; a key a system cannot hold (a dataset, a goal) and an id
 that is taken are refused with nothing written; a run takes the system by its id on any dataset; a prompt version
-recorded with `evh prompt-version` is listed and shown with the runs that used it; the API's resources give the command
+recorded with `evh prompt create` is listed and shown with the runs that used it; the API's resources give the command
 line's answers, and a system made through the API records who sent it.
 """
 
@@ -28,6 +28,7 @@ KIT = HARNESS / "tutorial"
 sys.path.insert(0, str(HARNESS))
 import yaml  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _serve
 import _serve  # noqa: E402
@@ -87,30 +88,30 @@ try:
     r = evh("init", "--store", "files")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("dataset-create", "--dataset-id", "tk_small_v1", "--source-dir", "tickets", "--limit", "3"),
-        ("dataset-materialize", "--dataset-id", "tk_small_v1"),
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("dataset", "create", "--dataset-id", "tk_small_v1", "--source-dir", "tickets", "--limit", "3"),
+        ("dataset", "materialize", "--dataset-id", "tk_small_v1"),
     ):
         r = r if r.returncode else evh(*step)
     check("setup: a project with two datasets", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    made = evh("system-create", "lead1_v1", "--set", "params.provider=echo", "--set", "params.sentences=1")
+    made = evh("system", "create", "lead1_v1", "--set", "params.provider=echo", "--set", "params.sentences=1")
     doc = yaml.safe_load(SYSTEM.read_text(encoding="utf-8")) if SYSTEM.is_file() else {}
     check(
         "system-new makes the system's own file, named by its id, with no dataset",
         made.returncode == 0 and doc.get("system_id") == "lead1_v1" and "dataset_id" not in doc,
         (made.stdout + made.stderr)[-300:],
     )
-    again = evh("system-create", "lead1_v1", "--set", "params.provider=echo")
+    again = evh("system", "create", "lead1_v1", "--set", "params.provider=echo")
     check(
         "system-new refuses an id that is taken",
         again.returncode == 1 and "ERROR (would-overwrite)" in again.stderr,
         again.stderr[-200:],
     )
     before = SYSTEM.read_text(encoding="utf-8")
-    bad = evh("system-set", "lead1_v1", "--set", "dataset_id=tk_v1")
-    bad_goal = evh("system-set", "lead1_v1", "--set", "goal=g")
+    bad = evh("system", "set", "lead1_v1", "--set", "dataset_id=tk_v1")
+    bad_goal = evh("system", "set", "lead1_v1", "--set", "goal=g")
     check(
         "a system holds no dataset and no goal: both refused with their field, nothing written",
         bad.returncode == 1
@@ -124,14 +125,17 @@ try:
         SYSTEM.read_text(encoding="utf-8").replace("system_id:", "# the terse one\nsystem_id:", 1),
         encoding="utf-8",
     )
-    s = evh("system-set", "lead1_v1", "--set", "params.sentences=2")
+    s = evh("system", "set", "lead1_v1", "--set", "params.sentences=2")
     text = SYSTEM.read_text(encoding="utf-8")
     check(
         "system-set changes one setting and keeps the file's comments",
         s.returncode == 0 and "# the terse one" in text and yaml.safe_load(text)["params"]["sentences"] == 2,
         (s.stderr[-200:], text),
     )
-    runs = [evh("run", "--system", "lead1_v1", "--dataset", ds, "--json") for ds in ("tk_v1", "tk_small_v1")]
+    runs = [
+        evh("run", "create", "--system", "lead1_v1", "--dataset", ds, "--json")
+        for ds in ("tk_v1", "tk_small_v1")
+    ]
     ran = [result(x)["values"]["runs"][0] for x in runs if x.returncode == 0]
     check(
         "a run takes the system by its id, on any dataset: one system, two datasets, its id on both runs",
@@ -140,7 +144,7 @@ try:
         and {x["system_id"] for x in ran} == {"lead1_v1"},
         [x.stderr[-200:] for x in runs],
     )
-    nope = evh("run", "--system", "no_such_v1", "--dataset", "tk_v1")
+    nope = evh("run", "create", "--system", "no_such_v1", "--dataset", "tk_v1")
     check(
         "a system that does not exist is refused, naming those there are",
         nope.returncode == 1 and "no system 'no_such_v1': one of lead1_v1" in nope.stderr,
@@ -150,10 +154,17 @@ try:
     note = proj / "p.txt"
     note.write_text("Summarise the ticket in one sentence.\n", encoding="utf-8")
     pv = evh(
-        "prompt-create", "--name", "tickets/summary", "--from-file", str(note), "--note", "the first wording"
+        "prompt",
+        "create",
+        "--name",
+        "tickets/summary",
+        "--from-file",
+        str(note),
+        "--note",
+        "the first wording",
     )
-    listed = result(evh("prompt-list", "--json"))
-    shown = result(evh("prompt-show", "--name", "tickets/summary", "--json"))
+    listed = result(evh("prompt", "list", "--json"))
+    shown = result(evh("prompt", "show", "--name", "tickets/summary", "--json"))
     check(
         "prompt-list and prompt-show read the recorded version: its name, its count, its note",
         pv.returncode == 0
@@ -162,19 +173,19 @@ try:
         and shown["versions"][0]["note"] == "the first wording",
         (pv.stderr[-200:], listed, shown),
     )
-    missing = evh("prompt-show", "--name", "no/such")
+    missing = evh("prompt", "show", "--name", "no/such")
     check(
         "prompt-show refuses a name with no version, naming those there are",
         missing.returncode == 1 and "no prompt 'no/such': one of tickets/summary" in missing.stderr,
         missing.stderr[-200:],
     )
 
-    cat = evh("catalog")
+    cat = evh("catalog", "build")
     check("setup: the catalog, which the server serves", cat.returncode == 0, cat.stderr[-300:])
     srv, port = serve()
     try:
         cli = {
-            name: result(evh(name, *args, "--json"))
+            name: result(evh(*argv_for(name, list(args)), "--json"))
             for name, args in (
                 ("system-list", ()),
                 ("system-show", ("lead1_v1",)),

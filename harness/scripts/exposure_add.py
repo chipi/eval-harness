@@ -1,14 +1,14 @@
 """Record reads of a held-out side's items in its exposure register (RFC-031 H1).
 
-    evh exposure-add --dataset-id triage_v1_test --item 2026-11-08T18-45-12Z --what "decision and reason" \\
+    evh heldout add --dataset-id triage_v1_test --item 2026-11-08T18-45-12Z --what "decision and reason" \\
         --read-by agent:homelab --at 2026-11-11T09:00:00Z
-    evh exposure-add --dataset-id triage_v1_test --from exposed.tsv
+    evh heldout add --dataset-id triage_v1_test --from exposed.tsv
 
 A read is anything that showed a person or an agent an item's content, or the system's output or a label on it: an
 inspection, a sheet, a page, a file opened, a fixture written. Each read item is left out of every later score on that
 side, with the count said (once read, always read). `--from` takes a TSV with a header naming `item_id` and `what`
 (and, optionally, `by` and `at`). A person or an agent records; every row names who recorded it, and nobody removes
-one. Only a held-out side (a dataset `dataset-split --seal` made) has a register.
+one. Only a held-out side (a dataset `evh dataset split --seal` made) has a register.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def body(**inputs: Any) -> int:
     args = legacy.namespace(inputs, "heldout-add", {"from": "tsv"})
     if not _exposure.applies(args.dataset_id):
         die(
-            f"{args.dataset_id} is not a held-out side (no seal): only a dataset `dataset-split --seal` made has "
+            f"{args.dataset_id} is not a held-out side (no seal): only a dataset `evh dataset split --seal` made has "
             "an exposure register",
             "not-allowed",
         )

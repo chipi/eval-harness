@@ -1018,7 +1018,7 @@ def drive(cat: Path, base: str) -> None:
             "; ".join(young[:4]),
         )
 
-        # A goal page's rounds count their arms as `evh round-list` does: a re-scored run is the same arm.
+        # A goal page's rounds count their arms as `evh round list` does: a re-scored run is the same arm.
         differ = []
         for gp in sorted((cat / "g").glob("*.html")):
             shown = dict(
@@ -1031,7 +1031,7 @@ def drive(cat: Path, base: str) -> None:
             if not shown:
                 continue
             cli = subprocess.run(
-                [sys.executable, str(HARNESS / "scripts" / "cli.py"), "round-list", gp.stem],
+                [sys.executable, str(HARNESS / "scripts" / "cli.py"), "round", "list", gp.stem],
                 cwd=HARNESS,
                 capture_output=True,
                 text=True,
@@ -1039,12 +1039,12 @@ def drive(cat: Path, base: str) -> None:
             ).stdout
             said = dict(re.findall(r"^\s*(r\d+)\s+\S+\s+\S+\s+(\d+) arm\(s\)", cli, re.M))
             differ += [
-                f"{gp.stem} {rid}: page {n}, evh round-list {said.get(rid)}"
+                f"{gp.stem} {rid}: page {n}, evh round list {said.get(rid)}"
                 for rid, n in shown.items()
                 if said.get(rid) != n
             ]
         check(
-            "goal pages: each round's arms counted as evh round-list counts them",
+            "goal pages: each round's arms counted as evh round list counts them",
             not differ,
             "; ".join(differ[:4]),
         )
@@ -1162,7 +1162,7 @@ def sqlite_copy(cat: Path) -> Path:
     shutil.copytree(HARNESS / "data", root / "data")
     os.environ.update(EVAL_DATA_DIR=str(root / "data"), EVAL_STORE="sqlite")
     cli = [sys.executable, str(HARNESS / "scripts" / "cli.py")]
-    for args in (["data-move", "--to", "sqlite"], ["catalog", "--out", str(root / "catalog")]):
+    for args in (["data", "move", "--to", "sqlite"], ["catalog", "build", "--out", str(root / "catalog")]):
         r = subprocess.run(
             cli + args, cwd=HARNESS, capture_output=True, text=True, check=False, encoding="utf-8"
         )  # nosec B603

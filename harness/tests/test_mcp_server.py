@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for `evh mcp` (RFC-018), through the official SDK's own stdio client.
+"""Assertions for `evh mcp serve` (RFC-018), through the official SDK's own stdio client.
 
     python tests/test_mcp_server.py
 
@@ -75,7 +75,8 @@ try:
     for f in sorted((KIT / "fields").iterdir()):
         _runstore.write_text(proj, f"fields/{f.name}", f.read_text(encoding="utf-8"))
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "tickets_v1",
         "--source-dir",
@@ -85,10 +86,11 @@ try:
         "--fields",
         str(KIT / "ticket_fields.csv"),
     )
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -102,7 +104,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -127,7 +130,14 @@ try:
         (KIT / "systems" / "tickets_lead2_v1.yaml").read_text(encoding="utf-8"),
     )
     r = evh(
-        "run-create", "--system", "tickets_lead2_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+        "run",
+        "create",
+        "--system",
+        "tickets_lead2_v1",
+        "--dataset",
+        "tickets_v1",
+        "--goal",
+        "tickets_summary",
     )
     check("setup: one run", r.returncode == 0, r.stderr[-300:])
     said = r.stdout.splitlines()
@@ -144,7 +154,8 @@ try:
         (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8"),
     )
     lead1 = (
-        "run-create",
+        "run",
+        "create",
         "--system",
         "tickets_lead1_v1",
         "--dataset",
@@ -224,7 +235,7 @@ try:
 
     async def session():
         params = StdioServerParameters(
-            command=sys.executable, args=[str(HERE / "cli.py"), "mcp-serve"], cwd=str(proj), env=env
+            command=sys.executable, args=[str(HERE / "cli.py"), "mcp", "serve"], cwd=str(proj), env=env
         )
         async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
             await s.initialize()
@@ -254,7 +265,7 @@ try:
                 by["dataset-list"].input_schema,
             )
             res = await s.call_tool("dataset-list", {})
-            want = evh("dataset-list", "--json").stdout
+            want = evh("dataset", "list", "--json").stdout
             check(
                 "dataset-list: the operation's own result, the envelope the command line and the API give, as structured content",
                 not res.is_error
@@ -303,7 +314,7 @@ try:
                 <= set(by["comparison-items"].input_schema["properties"]),
             )
             res = await s.call_tool("label-list", {"dataset": "tickets_v1"})
-            want = evh("label-list", "tickets_v1", "--json").stdout
+            want = evh("label", "list", "tickets_v1", "--json").stdout
             check(
                 "label-set-list: a read tool, its schema the operation's inputs, its answer the command's JSON",
                 {"contested"} == set(by["label-list"].input_schema["properties"]) - {"dataset"}
@@ -315,30 +326,31 @@ try:
             # The statistics and the runs: tools that answer with the command's own --json.
             ids = {
                 r_["system_id"]: r_["run_id"]
-                for r_ in json.loads(evh("run-list", "--json").stdout)["result"]["runs"]
+                for r_ in json.loads(evh("run", "list", "--json").stdout)["result"]["runs"]
             }
             asked = {
-                "run-list": ({}, ["run-list"]),
-                "dataset-leaderboard": ({"dataset": "tickets_v1"}, ["dataset-leaderboard", "tickets_v1"]),
+                "run-list": ({}, ["run", "list"]),
+                "dataset-leaderboard": ({"dataset": "tickets_v1"}, ["dataset", "leaderboard", "tickets_v1"]),
                 "stats-pair": (
                     {"dataset": "tickets_v1", "a": "tickets_lead2_v1", "b": "tickets_lead1_v1"},
-                    ["stats-pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1"],
+                    ["stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1"],
                 ),
                 "stats-family": (
                     {"dataset": "tickets_v1", "a": "tickets_lead2_v1", "against": "tickets_lead"},
-                    ["stats-family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_lead"],
+                    ["stats", "family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_lead"],
                 ),
                 "run-compare": (
                     {"baseline": ids["tickets_lead1_v1"], "candidate": ids["tickets_lead2_v1"]},
                     [
-                        "run-compare",
+                        "run",
+                        "compare",
                         "--baseline",
                         ids["tickets_lead1_v1"],
                         "--candidate",
                         ids["tickets_lead2_v1"],
                     ],
                 ),
-                "round-list": ({"goal": "tickets_summary"}, ["round-list", "tickets_summary"]),
+                "round-list": ({"goal": "tickets_summary"}, ["round", "list", "tickets_summary"]),
             }
             for tool, (arguments, argv) in asked.items():
                 res = await s.call_tool(tool, arguments)
@@ -492,7 +504,7 @@ try:
     async def public_session():
         params = StdioServerParameters(
             command=sys.executable,
-            args=[str(HERE / "cli.py"), "mcp-serve", "--public"],
+            args=[str(HERE / "cli.py"), "mcp", "serve", "--public"],
             cwd=str(proj),
             env=env,
         )

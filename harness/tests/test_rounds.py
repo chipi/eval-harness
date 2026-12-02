@@ -4,7 +4,7 @@
     python tests/test_rounds.py
 
 In a throwaway project built from the tutorial ($0, offline, the echo provider): a round of a goal
-is opened carrying two arms in, a third runs naming it; `evh round-list` suggests retiring the arm the
+is opened carrying two arms in, a third runs naming it; `evh round list` suggests retiring the arm the
 test finds significantly worse, with the command; the retirement and the close (promoting the leader) are
 recorded; a closed round refuses new runs; the next round continues it; validate checks the
 records; the leaderboard scopes to a round; the goal page shows the rounds. Rounds are optional:
@@ -98,11 +98,12 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -116,7 +117,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -136,9 +138,9 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
 
-    r = evh("round-list", "tickets_summary")
+    r = evh("round", "list", "tickets_summary")
     check(
         "rounds are optional: a goal without any says so, and how to start",
         "has no rounds" in r.stdout,
@@ -146,7 +148,7 @@ try:
     )
 
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--hypothesis", "how many leading sentences summarise a ticket best",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1",
     )  # fmt: skip
@@ -161,6 +163,7 @@ try:
     _runstore.write_text(proj, "systems/tickets_author_v1.yaml", cfg)
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_author_v1",
         "--dataset",
@@ -196,36 +199,37 @@ try:
         and len(kept.get("runs") or []) == 1,
         json.dumps(arms1)[:600],
     )
-    r = evh("round-evidence", "tickets_summary", "r1")
+    r = evh("round", "evidence", "tickets_summary", "r1")
     # On gold over six tickets lead2 leads and no arm differs significantly: more items, the evidence says.
     check(
         "rounds: the evidence and its suggestions, each as the command that does it",
         "leader tickets_lead2_v1" in r.stdout
         and "not significantly different from the leader" in r.stdout
-        and "evh rank-stability tickets_v1" in r.stdout
-        and "evh round-close --goal tickets_summary --round r1" in r.stdout,
+        and "evh stats rank-stability tickets_v1" in r.stdout
+        and "evh round close --goal tickets_summary --round r1" in r.stdout,
         r.stdout[-900:],
     )
-    r = evh("leaderboard", "tickets_v1", "--round", "r1")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--round", "r1")
     check(
         "leaderboard --round: the round's arms",
         r.returncode == 0 and "tickets_author_v1" in r.stdout,
         out(r)[-300:],
     )
-    r = evh("comparison-show", "--round", "r1", "--goal", "tickets_summary")
+    r = evh("comparison", "show", "--round", "r1", "--goal", "tickets_summary")
     check(
-        "evh comparison-show --round: the round's arms, tested against one of them",
+        "evh comparison show --round: the round's arms, tested against one of them",
         r.returncode == 0 and "run vs baseline" in r.stdout and "tickets_author_v1" in r.stdout,
         out(r)[-300:],
     )
     check(
-        "evh comparison-show --round: on the goal's measure, against the round's leader (as evh round-evidence reads it)",
+        "evh comparison show --round: on the goal's measure, against the round's leader (as evh round evidence reads it)",
         "overlap_f1 (higher is better) · baseline tickets_lead2_v1" in r.stdout,
         out(r)[-400:],
     )
 
     r = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -242,7 +246,8 @@ try:
         out(r)[-400:],
     )
     r = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -257,32 +262,33 @@ try:
         out(r)[-300:],
     )
     # CLI parity: the inspector's sheet and analysis charts, and the catalog's search.
-    r = evh("sheet-show", "tickets_v1", "--runs", "tickets_lead1_v1,tickets_lead2_v1")
+    r = evh("sheet", "show", "tickets_v1", "--runs", "tickets_lead1_v1,tickets_lead2_v1")
     check(
-        "evh sheet-show: every item's score per arm, the winner per row and each arm's win rate",
+        "evh sheet show: every item's score per arm, the winner per row and each arm's win rate",
         r.returncode == 0 and "overlap_f1" in r.stdout and "win rate" in r.stdout,
         out(r)[-500:],
     )
-    r = evh("comparison-show", "--round", "r1", "--goal", "tickets_summary", "--analysis")
+    r = evh("comparison", "show", "--round", "r1", "--goal", "tickets_summary", "--analysis")
     check(
-        "evh comparison-show --analysis: the charts' numbers (spread per run, difference from the baseline)",
+        "evh comparison show --analysis: the charts' numbers (spread per run, difference from the baseline)",
         "spread per run (overlap_f1" in r.stdout and "difference from the baseline" in r.stdout,
         out(r)[-500:],
     )
     r = evh("search", "lead2")
     check(
         "evh search: the catalog's search, each hit with the command that shows it",
-        r.returncode == 0 and "evh comparison-show --runs runs/tickets_v1/tickets_lead2_v1" in r.stdout,
+        r.returncode == 0 and "evh comparison show --runs runs/tickets_v1/tickets_lead2_v1" in r.stdout,
         out(r)[-500:],
     )
     # The author arm's outputs become a silver reference: the round's leader is then read against
     # the arm that wrote it, and that arm is never suggested for retirement (it is the yardstick).
-    r = evh("label-from-run", "--run", run.name if run else "", "--set", "author_labels")
+    r = evh("label", "from-run", "--run", run.name if run else "", "--set", "author_labels")
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -295,7 +301,7 @@ try:
             "test",
         )
     )
-    rs = evh("round-evidence", "tickets_summary", "r1")
+    rs = evh("round", "evidence", "tickets_summary", "r1")
     check(
         "rounds: the leader against the arm that wrote a silver reference",
         r.returncode == 0 and "against the arm that wrote silver/tickets_v1 (tickets_author_v1)" in rs.stdout,
@@ -307,7 +313,8 @@ try:
         rs.stdout[-600:],
     )
     r = evh(
-        "round-retire",
+        "round",
+        "retire",
         "--goal",
         "tickets_summary",
         "--round",
@@ -336,7 +343,8 @@ try:
         json.dumps(gone),
     )
     r = evh(
-        "round-retire",
+        "round",
+        "retire",
         "--goal",
         "tickets_summary",
         "--round",
@@ -352,7 +360,8 @@ try:
         out(r),
     )
     r = evh(
-        "round-retire",
+        "round",
+        "retire",
         "--goal",
         "tickets_summary",
         "--round",
@@ -369,19 +378,19 @@ try:
         r.returncode != 0 and "unrecognized arguments: --runs" in out(r),
         out(r),
     )
-    r = evh("leaderboard", "tickets_v1", "--round", "r1")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--round", "r1")
     check(
         "leaderboard --round: a retired arm is out of it", "tickets_lead1_v1" not in r.stdout, r.stdout[-400:]
     )
 
-    r = evh("round-close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "too short")
+    r = evh("round", "close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "too short")
     check(
         "round-close: a conclusion must be a sentence",
         r.returncode != 0 and "must be a sentence" in out(r),
         out(r),
     )
     r = evh(
-        "round-close", "--goal", "tickets_summary", "--round", "r1",
+        "round", "close", "--goal", "tickets_summary", "--round", "r1",
         "--conclusion", "three sentences lead on the tutorial's six tickets", "--promote", run.name if run else "",
     )  # fmt: skip
     doc = _runstore.read_text(proj, "rounds/tickets_summary/r1.yaml")
@@ -396,6 +405,7 @@ try:
     )
     r = evh(
         "run",
+        "create",
         "--system",
         "tickets_author_v1",
         "--dataset",
@@ -409,7 +419,8 @@ try:
     check("a closed round refuses new runs", r.returncode != 0 and "is closed" in out(r), out(r)[-300:])
 
     r = evh(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         "tickets_summary",
         "--dataset",
@@ -425,7 +436,7 @@ try:
         "from: r1" in doc2 and f"baseline: {run.name if run else None}" in doc2,
         out(r) + doc2,
     )
-    carry = ("round-carry", "--goal", "tickets_summary")
+    carry = ("round", "carry", "--goal", "tickets_summary")
     r = evh(*carry, "--round", "r2", "--arm", "tickets_lead2_v1")
     arms2 = (yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r2.yaml")) or {}).get(
         "arms"
@@ -483,7 +494,7 @@ try:
         out(r),
     )
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "round-retire", "--goal", "tickets_summary", "--round", "r2",
+        [sys.executable, str(HERE / "cli.py"), "round", "retire", "--goal", "tickets_summary", "--round", "r2",
          "--arm", "tickets_lead1_v1", "--reason", "one sentence drops what the ticket asks"],
         cwd=proj,
         env={k: v for k, v in env.items() if k != "EVH_ACTOR"},
@@ -496,10 +507,10 @@ try:
         r.returncode != 0 and "round-retire is a decision and needs who made it" in out(r),
         out(r),
     )
-    r = evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1")
+    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1")
     check("only one round of a goal is open at a time", r.returncode != 0 and "still open" in out(r), out(r))
 
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: V14 counts the rounds and passes",
         "2 round(s)" in r.stdout and "FAIL V14" not in r.stdout,
@@ -510,7 +521,7 @@ try:
         "rounds/tickets_summary/r3.yaml",
         "round_id: r3\ngoal: tickets_summary\ndataset_id: nope\nstatus: closed\nopened_at: x\n",
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: V14 fails a round on a missing dataset, closed without a conclusion",
         "FAIL V14" in r.stdout
@@ -548,7 +559,7 @@ try:
         bad = yaml.safe_load(good)
         edit(bad["arms"][0])
         _runstore.write_text(proj, "rounds/tickets_summary/r2.yaml", yaml.safe_dump(bad, sort_keys=False))
-        v = evh("validate")
+        v = evh("check")
         check(
             f"validate: V14 names the arm of {what}",
             "FAIL V14" in v.stdout and says in v.stdout and "arm " in v.stdout,
@@ -583,10 +594,10 @@ try:
     )
     check(
         "validate: V14 reads the arms' runs against their system, dataset and label",
-        "FAIL V14" not in evh("validate").stdout,
-        evh("validate").stdout[-600:],
+        "FAIL V14" not in evh("check").stdout,
+        evh("check").stdout[-600:],
     )
-    r = evh("leaderboard", "tickets_v1", "--round", "r2")
+    r = evh("dataset", "leaderboard", "tickets_v1", "--round", "r2")
     lines = [ln for ln in r.stdout.splitlines() if cfg_id in ln]
     check(
         "leaderboard --round: the arms the round compared, under their labels (the re-timing is a row of its own)",
@@ -596,7 +607,7 @@ try:
         out(r)[-700:],
     )
     r = evh(
-        "round-retire", "--goal", "tickets_summary", "--round", "r2", "--arm", cfg_id, "--label", "linux",
+        "round", "retire", "--goal", "tickets_summary", "--round", "r2", "--arm", cfg_id, "--label", "linux",
         "--reason", "a re-timing of the same config on another machine",
     )  # fmt: skip
     arms2 = (yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r2.yaml")) or {}).get(
@@ -623,7 +634,7 @@ try:
         json.dumps(held),
     )
     r = evh(
-        "round-retire", "--goal", "tickets_summary", "--round", "r2", "--arm", cfg_id,
+        "round", "retire", "--goal", "tickets_summary", "--round", "r2", "--arm", cfg_id,
         "--reason", "a re-timing of the same config on another machine",
     )  # fmt: skip
     arms2 = (yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r2.yaml")) or {}).get(
@@ -636,7 +647,7 @@ try:
         and not any(a["system"] == cfg_id and not a.get("retired") for a in arms2),
         out(r) + json.dumps(arms2)[:800],
     )
-    r = evh("goal-leaderboard", "tickets_summary")
+    r = evh("goal", "leaderboard", "tickets_summary")
     rows = [ln for ln in r.stdout.splitlines() if cfg_id in ln]
     check(
         "the retired arms read retired on the goal's page: the plain one and the re-timing",
@@ -648,7 +659,8 @@ try:
     # Fleet feedback 22: a round opened with --keep carried its baseline arm in but recorded no baseline, and
     # `pair-test --round` refused. --baseline names it, by config id or run id.
     r = evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         "tickets_summary",
         "--round",
@@ -657,7 +669,7 @@ try:
         "closed to open r3 in the test",
     )
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--keep", "tickets_lead1_v1", "--baseline", "nope_v1",
     )  # fmt: skip
     check(
@@ -669,7 +681,7 @@ try:
     )
     lead1 = sorted(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_lead1_v1_"))
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--keep", "tickets_lead1_v1,tickets_lead2_v1", "--baseline", "tickets_lead1_v1",
     )  # fmt: skip
     doc3 = _runstore.read_text(proj, "rounds/tickets_summary/r3.yaml") if r.returncode == 0 else ""
@@ -696,6 +708,7 @@ try:
     allow([["tickets_v1", "tickets_lead1_v1"]])
     evh(
         "run",
+        "create",
         "--system",
         "tickets_author_v1",
         "--dataset",
@@ -710,12 +723,12 @@ try:
          and _runstore.read_json(proj, f"runs/{n}/run.json").get("round") == "r3"),
         None,
     )  # fmt: skip
-    r = evh("round-evidence", "tickets_summary", "r3")
+    r = evh("round", "evidence", "tickets_summary", "r3")
     check(
         "rounds: a run on the round's own harness code gets no split note",
         r3run is not None
         and "other harness code" not in r.stdout
-        and "harness: " in evh("round-show", "tickets_summary", "r3").stdout,
+        and "harness: " in evh("round", "show", "tickets_summary", "r3").stdout,
         out(r)[-600:],
     )
     if r3run:
@@ -723,7 +736,7 @@ try:
         m["fingerprint"]["instrument"]["harness"]["code_sha256"] = "0" * 64
         m["fingerprint"]["instrument"]["harness"]["version"] = "9.9.9"
         _runstore.write_text(proj, f"runs/{r3run}/run.json", json.dumps(m))
-    r = evh("round-evidence", "tickets_summary", "r3")
+    r = evh("round", "evidence", "tickets_summary", "r3")
     check(
         "rounds: a run on other harness code than the round opened on is named, with how to run it on the round's",
         "1 run(s) ran on other harness code" in r.stdout
@@ -731,7 +744,7 @@ try:
         and ("git worktree add ../r3-harness" in r.stdout or "pip install evaluation-harness==" in r.stdout),
         out(r)[-800:],
     )
-    r = evh("stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r3")
+    r = evh("stats", "pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r3")
     check(
         "pair-test --round on that round: its leader against the named baseline, no --b needed",
         r.returncode == 0
@@ -740,7 +753,7 @@ try:
         out(r)[-400:],
     )
     r = evh(
-        "stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r3",
+        "stats", "pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r3",
         "--a", "tickets_lead1_v1",
     )  # fmt: skip
     check(
@@ -754,9 +767,9 @@ try:
     # The rounds' reads (RFC-032 step 5): round-list, round-show, round-evidence and the API give the same answer for
     # the same thing. r1 is closed, r3 open (its suggestions are given).
     for rid in ("r1", "r3"):
-        lst = result("round-list", "tickets_summary")
-        shown = result("round-show", "tickets_summary", rid)
-        evd = result("round-evidence", "tickets_summary", rid)
+        lst = result("round", "list", "tickets_summary")
+        shown = result("round", "show", "tickets_summary", rid)
+        evd = result("round", "evidence", "tickets_summary", rid)
         goal_part = {"goal": "tickets_summary"}
         check(
             f"round-list: each round with its arms in play and retired ({rid})",
@@ -783,24 +796,24 @@ try:
             and (rid == "r3") == bool(evd["suggest"]),
             json.dumps(evd)[:500],
         )
-    r1 = result("round-show", "tickets_summary", "r1")["round"]
+    r1 = result("round", "show", "tickets_summary", "r1")["round"]
     check(
         "round-show: a retired arm stays in the round with its reason; the counts of round-list agree",
         [a["system"] for a in r1["arms"] if a.get("retired")] == ["tickets_lead1_v1"]
-        and next(x for x in result("round-list", "tickets_summary")["rounds"] if x["round_id"] == "r1")[
+        and next(x for x in result("round", "list", "tickets_summary")["rounds"] if x["round_id"] == "r1")[
             "retired"
         ]
         == 1,
         json.dumps(r1["arms"])[:500],
     )
     for what, args in (
-        ("a goal that does not exist", ("round-list", "no_such_goal")),
-        ("a round that does not exist", ("round-show", "tickets_summary", "r99")),
-        ("a round that does not exist", ("round-evidence", "tickets_summary", "r99")),
+        ("a goal that does not exist", ("round", "list", "no_such_goal")),
+        ("a round that does not exist", ("round", "show", "tickets_summary", "r99")),
+        ("a round that does not exist", ("round", "evidence", "tickets_summary", "r99")),
     ):
         r = evh(*args)
         check(f"{args[0]}: {what} is refused", r.returncode != 0 and "no " in out(r), out(r)[-300:])
-    evh("catalog")
+    evh("catalog", "build")
     srv, port, token = serve()
     try:
         got_list = api(port, token, "/goals/tickets_summary/rounds")
@@ -810,16 +823,16 @@ try:
         check(
             "the API's /goals/{goal}/rounds, /rounds/{round} and /rounds/{round}/evidence answer what the commands answer",
             got_list[0] == got_show[0] == got_ev[0] == 200
-            and got_list[1]["result"] == result("round-list", "tickets_summary")
-            and got_show[1]["result"] == result("round-show", "tickets_summary", "r1")
-            and got_ev[1]["result"] == result("round-evidence", "tickets_summary", "r3")
+            and got_list[1]["result"] == result("round", "list", "tickets_summary")
+            and got_show[1]["result"] == result("round", "show", "tickets_summary", "r1")
+            and got_ev[1]["result"] == result("round", "evidence", "tickets_summary", "r3")
             and got_none[0] == 404,
             json.dumps([got_list, got_none])[:600],
         )
     finally:
         _serve.stop(srv, proj)
 
-    evh("catalog")
+    evh("catalog", "build")
     page = (proj / ".build/catalog/g/tickets_summary.html").read_text(encoding="utf-8")
     check(
         "catalog: the goal page shows its rounds, the open one's suggestions as commands",
@@ -844,7 +857,7 @@ try:
     )
 
     # The fleet's feedback 33: k runs of a deterministic arm are near-copies, not k samples.
-    r = evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--repeat", "2")
+    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--repeat", "2")
     check(
         "run --repeat: the summary says how many items every repeat scored the same, and items, not item-runs",
         r.returncode == 0
@@ -853,7 +866,7 @@ try:
         out(r)[-600:],
     )
     r = evh(
-        "stats-pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1",
+        "stats", "pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1",
         "--metric", "overlap_f1", "--json",
     )  # fmt: skip
     pj = json.loads(r.stdout) if r.returncode == 0 else {}
@@ -868,7 +881,8 @@ try:
 
     # The fleet's beta (F3): a new round whose only arm is its baseline was said to "record no other baseline run".
     evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         "tickets_summary",
         "--round",
@@ -877,10 +891,10 @@ try:
         "closed to open r4 in the test",
     )
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--keep", "tickets_lead1_v1", "--baseline", "tickets_lead1_v1",
     )  # fmt: skip
-    r4 = evh("stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r4")
+    r4 = evh("stats", "pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r4")
     check(
         "pair-test --round on a round whose only arm is its baseline: says so, not that no baseline is recorded",
         r.returncode == 0
@@ -891,7 +905,7 @@ try:
     )
     # The fleet's retest (F3b): --a naming the baseline, in that same round, was told there is no other arm.
     r4a = evh(
-        "stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r4",
+        "stats", "pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r4",
         "--a", "tickets_lead1_v1",
     )  # fmt: skip
     check(
@@ -905,7 +919,8 @@ try:
     # carried, so it read a run on the old dataset beside the new one's (validate V14 then failed). An arm carried
     # across datasets is read through its runs on the new one, and refused when it has none there.
     evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         "tickets_summary",
         "--round",
@@ -913,12 +928,14 @@ try:
         "--conclusion",
         "closed to open r5 in the test",
     )
-    evh("dataset-create", "--dataset-id", "tickets_twin", "--source-dir", "tutorial/tickets")
-    evh("dataset-materialize", "--dataset-id", "tickets_twin")
-    opening = ("round-open", "--goal", "tickets_summary", "--dataset", "tickets_twin", "--from", "r4")
+    evh("dataset", "create", "--dataset-id", "tickets_twin", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "--dataset-id", "tickets_twin")
+    opening = ("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_twin", "--from", "r4")
     refused = evh(*opening, "--keep", "tickets_lead1_v1")
-    evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_twin")
-    on_twin = sorted(m["run_id"] for m in result("run-list")["runs"] if m.get("dataset_id") == "tickets_twin")
+    evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_twin")
+    on_twin = sorted(
+        m["run_id"] for m in result("run", "list")["runs"] if m.get("dataset_id") == "tickets_twin"
+    )
     r5 = evh(*opening, "--keep", "tickets_lead1_v1")
     arms5 = (
         (yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r5.yaml")) or {}).get("arms") or []
@@ -942,12 +959,12 @@ try:
     arm1 = next(a for a in r1doc["arms"] if a["system"] == sys1 and not a.get("retired"))
     runs_of_sys = lambda: sorted(  # noqa: E731
         m["run_id"]
-        for m in result("run-list")["runs"]
+        for m in result("run", "list")["runs"]
         if m.get("system_id") == sys1 and m.get("dataset_id") == "tickets_v1"
     )
     had = runs_of_sys()
-    again = evh("run", "--system", sys1, "--dataset", "tickets_v1", "--repeat", "3")
-    dry = evh("run", "--system", sys1, "--dataset", "tickets_v1", "--repeat", "3", "--dry-run")
+    again = evh("run", "create", "--system", sys1, "--dataset", "tickets_v1", "--repeat", "3")
+    dry = evh("run", "create", "--system", sys1, "--dataset", "tickets_v1", "--repeat", "3", "--dry-run")
     check(
         "a --repeat set beside a system's plain run is refused before any call (its dry run too), naming the repeat "
         "of the run it has; nothing written",
@@ -960,7 +977,8 @@ try:
     )
     # A closed round reads the runs it recorded: a later run of one of its systems is named beside it, never read into it.
     pair_args = (
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -973,10 +991,10 @@ try:
         "--json",
     )
     pair_before = evh(*pair_args)
-    later = evh("run", "--system", sys1, "--dataset", "tickets_v1")
+    later = evh("run", "create", "--system", sys1, "--dataset", "tickets_v1")
     pair_after = evh(*pair_args)
-    shown = evh("comparison-show", "--round", "r1", "--goal", "tickets_summary")
-    ev = evh("round-evidence", "tickets_summary", "r1")
+    shown = evh("comparison", "show", "--round", "r1", "--goal", "tickets_summary")
+    ev = evh("round", "evidence", "tickets_summary", "r1")
     n = len(arm1["runs"])
     arm_row = next((ln for ln in out(shown).splitlines() if sys1 in ln), "")
     check(
@@ -1006,9 +1024,9 @@ try:
     r6doc.pop("baseline", None)
     _runstore.write_text(proj, "rounds/tickets_summary/r6.yaml", yaml.safe_dump(r6doc, sort_keys=False))
     off_views = [
-        evh("round-evidence", "tickets_summary", "r6"),
-        evh("comparison-show", "--round", "r6", "--goal", "tickets_summary"),
-        evh("catalog", "--out", str(proj / "catalog_r6")),
+        evh("round", "evidence", "tickets_summary", "r6"),
+        evh("comparison", "show", "--round", "r6", "--goal", "tickets_summary"),
+        evh("catalog", "build", "--out", str(proj / "catalog_r6")),
     ]
     check(
         "a round whose arm records only runs of another dataset: round-evidence, comparison-show --round and catalog "
@@ -1025,8 +1043,8 @@ try:
     # Arms that DO record the measure, every one held back from leading (fewer items than the goal's min_items): the
     # evidence says that and why, not "no arm records it yet: run them" (review 080d #2: that line sat above charts that
     # drew those very arms).
-    held = evh("goal-set", "tickets_summary", "--set", "success_criteria.min_items=1000")
-    held_ev = evh("round-evidence", "tickets_summary", "r1", "--json")
+    held = evh("goal", "set", "tickets_summary", "--set", "success_criteria.min_items=1000")
+    held_ev = evh("round", "evidence", "tickets_summary", "r1", "--json")
     held_notes = (json.loads(held_ev.stdout.splitlines()[-1]).get("result") or {}).get("notes") or []
     check(
         "round-evidence, arms that record the measure but are all held back by min_items: says which and why, never "

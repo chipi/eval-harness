@@ -11,8 +11,8 @@ to trust numbers that mean nothing:
   * a delta smaller than the arm's own spread -> flagged as noise, with the
     command that measures that spread.
 
-    evh run-compare --baseline <run_id> --candidate <run_id>
-    evh run-compare --baseline <run_id> --candidate <run_id> --noise 0.01
+    evh run compare --baseline <run_id> --candidate <run_id>
+    evh run compare --baseline <run_id> --candidate <run_id> --noise 0.01
 """
 
 from __future__ import annotations
@@ -244,7 +244,7 @@ def _run(args: argparse.Namespace) -> int:
             f"    {args.candidate:32} {b['dataset_id']}\n"
             "  A metric compared across two datasets is not a comparison, it is a\n"
             "  coincidence. Re-run one arm on the other's dataset_id. For two versions of one\n"
-            "  dataset (same item ids, same reference), `evh pair-test D1 --a A --b B\n"
+            "  dataset (same item ids, same reference), `evh stats pair D1 --a A --b B\n"
             "  --b-dataset D2` is the comparison.",
             "mismatch",
         )
@@ -338,8 +338,8 @@ def _run(args: argparse.Namespace) -> int:
             "\n  --noise was not given, so nothing was judged against the arm's own\n"
             "  spread. Measure it first:  "
             + how(
-                "evh run --system <id> --dataset <id> --repeat 3",
-                "make run SYSTEM=<id> DATASET_ID=<id> REPEAT=3",
+                "evh run create --system <id> --dataset <id> --repeat 3",
+                "make run-create SYSTEM=<id> DATASET_ID=<id> REPEAT=3",
             )
         )
     print(f"\n  {worth} metric(s) moved beyond the stated noise floor")

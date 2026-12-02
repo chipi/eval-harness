@@ -89,7 +89,7 @@ that relevance is what this example gives up to keep the licence clean.
 ```bash
 cd "$(git rev-parse --show-toplevel)/harness"     # from anywhere in the repo
 for s in ../examples/ner-few-nerd/systems/*.yaml; do
-  ../examples/ner-few-nerd/.venv/bin/python scripts/cli.py run --system "$(basename "$s" .yaml)" \
+  ../examples/ner-few-nerd/.venv/bin/python scripts/cli.py run create --system "$(basename "$s" .yaml)" \
     --dataset few_nerd_280 --goal entities_few_nerd
 done
 ```
@@ -101,7 +101,7 @@ Then the analysis — all of it $0, all of it from the stored runs:
 
 ```bash
 python tools/extraction_report.py --dataset-id few_nerd_280 --match fn_
-python scripts/cli.py family-test few_nerd_280 --a fn_span_marker_v1 \
+python scripts/cli.py stats family few_nerd_280 --a fn_span_marker_v1 \
     --against fn_ --metric f1
 ```
 
@@ -198,7 +198,7 @@ not measured. The ML-vs-LLM answer rests on `span_marker` against the 24 hosted 
 **Browse it, or ask it.** Every arm and run below is in the catalog, on the goal's page
 [`entities_few_nerd`](https://evals.humancopilot.eu/catalog/g/entities_few_nerd.html), with an inspector that tests any arms against the baseline item by
 item. An agent can ask the same over MCP, read-only and without sign-in: connect
-`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp))
+`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve))
 and ask, say, "what does the `entities_few_nerd` goal recommend, and is it significantly different from the baseline?".
 
 ## Results

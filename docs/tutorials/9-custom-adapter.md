@@ -1,8 +1,8 @@
 # Tutorial 9 · Your own system: a custom adapter
 
 [INTEGRATION](../../harness/docs/INTEGRATION.md) says what an adapter is. This tutorial writes one, small, and runs the
-whole loop through it: `adapter.py`'s two functions, a system with prices, a dataset, a goal, `evh run`, `evh
-leaderboard`, `evh pair-test`, the goal's view and the catalog. It runs offline and costs $0: the "system" is a stub
+whole loop through it: `adapter.py`'s two functions, a system with prices, a dataset, a goal, `evh run create`, `evh
+leaderboard`, `evh stats pair`, the goal's view and the catalog. It runs offline and costs $0: the "system" is a stub
 that answers from its input, in the place where your own code would go. Every command is run as written by `make
 guide-check`, and every output quoted below is compared with what the command prints.
 
@@ -74,7 +74,7 @@ params: {words: 12, usd_per_mtok_in: 3.0, usd_per_mtok_out: 15.0}
 EOF
 ```
 
-(In a `--store sqlite` project put the files with `evh data-put --path systems/<file> --file <file>`, as Getting
+(In a `--store sqlite` project put the files with `evh data set --path systems/<file> --file <file>`, as Getting
 started does.)
 
 ## 3 · A dataset, and a goal that says which way is better
@@ -82,8 +82,8 @@ started does.)
 The six tickets of the kit, frozen as a dataset of their own:
 
 ```bash
-evh dataset-create --dataset-id headlines_v1 --source-dir tutorial/tickets
-evh dataset-materialize --dataset-id headlines_v1
+evh dataset create --dataset-id headlines_v1 --source-dir tutorial/tickets
+evh dataset materialize --dataset-id headlines_v1
 ```
 ```text
 data/datasets/headlines_v1.json  (6 item(s))
@@ -123,7 +123,7 @@ The commit keeps the tree clean: a run from a dirty tree records that its code i
 `--dry-run` first: it calls nothing, and counts the calls the adapter says it makes.
 
 ```bash
-evh run --system headline_6w_v1 --dataset headlines_v1 --dry-run
+evh run create --system headline_6w_v1 --dataset headlines_v1 --dry-run
 ```
 ```text
   system      headline_6w_v1  (adapter adapters/headline.py)
@@ -136,8 +136,8 @@ unless the system names another.) Its dollar estimate is made for a model's repl
 records what the adapter reports. The runs name the goal, so each records what it was for:
 
 ```bash
-evh run --system headline_6w_v1 --dataset headlines_v1 --goal headline_short
-evh run --system headline_12w_v1 --dataset headlines_v1 --goal headline_short
+evh run create --system headline_6w_v1 --dataset headlines_v1 --goal headline_short
+evh run create --system headline_12w_v1 --dataset headlines_v1 --goal headline_short
 ```
 ```text
 spent $0.001977 (the adapter's own figure, the provider sent no bill)
@@ -150,7 +150,7 @@ spent $0.002427 (the adapter's own figure, the provider sent no bill)
 ## 5 · Compare
 
 ```bash
-evh leaderboard headlines_v1
+evh dataset leaderboard headlines_v1
 ```
 ```text
 dataset: headlines_v1   ranked by: words_out (lower is better)
@@ -163,7 +163,7 @@ name it: without it the same table would rank `words_out` higher-is-better, the 
 reads it too:
 
 ```bash
-evh pair-test headlines_v1 --a headline_6w_v1 --b headline_12w_v1
+evh stats pair headlines_v1 --a headline_6w_v1 --b headline_12w_v1
 ```
 ```text
 headline_6w_v1  vs  headline_12w_v1    metric=words_out  N=6
@@ -177,7 +177,7 @@ Six items is a smoke test, as Getting started says: the p is the smallest a six-
 says only that the plumbing works. The goal's own view adds what the goal decides:
 
 ```bash
-evh goal-leaderboard headline_short
+evh goal leaderboard headline_short
 ```
 ```text
 decides    words_out, lower is better
@@ -191,13 +191,13 @@ recommended: headline_6w_v1
 Every page is a command too. The catalog builds its pages over the adapter's own metric:
 
 ```bash
-evh catalog --out .build/catalog
+evh catalog build --out .build/catalog
 ```
 ```text
-inspect: evh catalog-serve, then open the address it prints
+inspect: evh catalog serve, then open the address it prints
 ```
 ```bash
-evh metric-show words_out
+evh metric show words_out
 ```
 ```text
 words in the headline
@@ -219,7 +219,7 @@ sent) must never be retried. It says so beside `CALLS_PER_ITEM`, and the harness
 
 ```bash
 echo 'CALL_ONCE = True' >> adapters/headline.py
-evh run --system headline_6w_v1 --dataset headlines_v1 --dry-run
+evh run create --system headline_6w_v1 --dataset headlines_v1 --dry-run
 ```
 ```text
 calls each item once (the adapter declares CALL_ONCE): no retry, a failure is a failed item, and --resume

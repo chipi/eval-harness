@@ -5,7 +5,7 @@
     models/<id>.html     one record: its deployments, each one's onboarding report, the settings history,
                          its arms
 
-`evh model-list` prints the same rows (`model_rows`). The records are data/models/<id>.yaml (_models.py); the
+`evh model list` prints the same rows (`model_rows`). The records are data/models/<id>.yaml (_models.py); the
 adapter's `models()` says which arms use each. The grouping and facets are catalog_assets/group.js, the
 period parts the shared ones (catalog_periods.py, catalog_assets/period.js).
 """
@@ -27,7 +27,7 @@ STATUS_WORDS = {
     "check": "to check",
     "none": "not onboarded",
 }
-#: How an arm that uses a record says whether it was smoked (`evh arm-smoke`): pass, check or none.
+#: How an arm that uses a record says whether it was smoked (`evh arm smoke`): pass, check or none.
 SMOKE_WORDS = {"pass": "smoked", "check": "smoke: check", "none": "not smoked"}
 # a smoke's result is a check, not a role: its own outlined badge
 SMOKE_BADGE = {k: f'<span class="smoke">{v}</span>' for k, v in SMOKE_WORDS.items()}
@@ -416,7 +416,7 @@ def render_models(A, by_ds: dict, out, nav: list, arms_rows: list[dict] | None =
             "01",
             "every model",
             '<p class="muted">No model record yet: <code>data/models/&lt;model_id&gt;.yaml</code>, then '
-            "<code>evh model-onboard</code>.</p>",
+            "<code>evh model onboard</code>.</p>",
             "every",
         )
     feed = changes(rows)
@@ -483,7 +483,7 @@ def yes_no(v: bool) -> str:
 
 def version_rows(rec: dict) -> list[list[str]]:
     """A code record's versions, newest first, as text: the commit, when it ran in production, what changed, and
-    how faithfully a replay reproduced it (R; "not checked" until a replay has run). The page and `evh model-show <id>`
+    how faithfully a replay reproduced it (R; "not checked" until a replay has run). The page and `evh model show <id>`
     both read these."""
     rows = []
     for v in reversed([v for v in rec.get("versions") or [] if isinstance(v, dict)]):
@@ -544,7 +544,7 @@ def render_model(A, r: dict, out, nav: list) -> None:
             else f"{STATUS_WORDS[r['status']]}"
             + (f' <small class="muted">{e(r["onboarded"])}</small>' if r["onboarded"] else "")
             if r["status"] != "none"
-            else "not onboarded: <code>evh model-onboard</code>",
+            else "not onboarded: <code>evh model onboard</code>",
         ),
         (
             "best result per goal",
@@ -650,7 +650,7 @@ def render_model(A, r: dict, out, nav: list) -> None:
         else:
             body_dep += (
                 f'<p class="muted">Not onboarded yet: '
-                f"<code>evh model-onboard --model-id {e(r['id'])} --deployment {e(b['id'])}</code>.</p>"
+                f"<code>evh model onboard --model-id {e(r['id'])} --deployment {e(b['id'])}</code>.</p>"
             )
         inner += (
             f'<details class="rounddetail" id="dep-{cb.slug(b["id"])}"'
@@ -666,7 +666,7 @@ def render_model(A, r: dict, out, nav: list) -> None:
         if not r["deployments"]:
             inner = (
                 '<p class="muted">No deployment is recorded for this model. Not onboarded yet: '
-                f"<code>evh model-onboard --model-id {e(r['id'])}</code>.</p>"
+                f"<code>evh model onboard --model-id {e(r['id'])}</code>.</p>"
             )
         body += cb.block("01", "deployments and their onboarding", inner)
     hist = [

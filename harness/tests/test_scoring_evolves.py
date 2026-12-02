@@ -104,10 +104,11 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     r = evh(
-        "label-import",
+        "label",
+        "import",
         "--sheet",
         str(KIT / "gold"),
         "--dataset-id",
@@ -121,7 +122,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
+            "reference",
+            "promote",
             "--dataset-id",
             "tickets_v1",
             "--labels",
@@ -142,13 +144,21 @@ try:
             proj, f"systems/tickets_{arm}_v1.yaml", cfg + "adapter: ../../bonus_adapter.py\n"
         )
         r = evh(
-            "run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+            "run",
+            "create",
+            "--system",
+            f"tickets_{arm}_v1",
+            "--dataset",
+            "tickets_v1",
+            "--goal",
+            "tickets_summary",
         )
     check("setup: two arms run through the project adapter", r.returncode == 0, out(r)[-400:])
 
     # r1 from the runs made before any round was opened
     r = evh(
-        "round-open",
+        "round",
+        "open",
         "--goal",
         "tickets_summary",
         "--dataset",
@@ -163,7 +173,7 @@ try:
         "tickets_lead1_v1" in r1 and "tickets_lead2_v1" in r1,
         out(r),
     )
-    r = evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--adopt")
+    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--adopt")
     check(
         "round-open --adopt: refused once the goal has a round",
         r.returncode != 0 and "has rounds" in out(r),
@@ -173,7 +183,7 @@ try:
     # preview a scoring change: nothing written
     set_bonus(0.5)
     before = files_under()
-    r = evh("goal-score-preview", "--goal", "tickets_summary")
+    r = evh("goal", "score-preview", "--goal", "tickets_summary")
     check(
         "score-preview: each arm before and after the change, and the decision",
         r.returncode == 0
@@ -183,7 +193,7 @@ try:
         out(r)[-900:],
     )
     check("score-preview: writes nothing to the project", files_under() == before)
-    r = evh("goal-score-preview", "--goal", "tickets_summary", "--json")
+    r = evh("goal", "score-preview", "--goal", "tickets_summary", "--json")
     got = json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}
     arms = (got.get("datasets") or {}).get("tickets_v1", {}).get("arms") or []
     check(
@@ -200,7 +210,14 @@ try:
 
     # apply it to r1: a score under each run, the round's record
     r = evh(
-        "rescore", "--goal", "tickets_summary", "--round", "r1", "--why", "a bonus to see the scoring move"
+        "run",
+        "rescore",
+        "--goal",
+        "tickets_summary",
+        "--round",
+        "r1",
+        "--why",
+        "a bonus to see the scoring move",
     )
     placed = rescored_scores()
     r1 = _runstore.read_text(proj, "rounds/tickets_summary/r1.yaml")
@@ -215,7 +232,7 @@ try:
         r1,
     )
 
-    # G3 (fleet, 2026-11-18): a goal whose measure only a re-score carries; `evh chart trend` said it had no
+    # G3 (fleet, 2026-11-18): a goal whose measure only a re-score carries; `evh view chart trend` said it had no
     # baseline versions or closed rounds with that measure while the leaderboard read it.
     _runstore.write_text(
         proj, "goals/seen.yaml",
@@ -225,9 +242,16 @@ try:
     )  # fmt: skip
     seen_run = placed[0][0] if placed else ""
     r = evh(
-        "run-promote", "--run", seen_run, "--goal", "seen", "--reason", "a measure only its re-score carries"
+        "run",
+        "promote",
+        "--run",
+        seen_run,
+        "--goal",
+        "seen",
+        "--reason",
+        "a measure only its re-score carries",
     )
-    tr = evh("chart", "trend", "--goal", "seen", "--json")
+    tr = evh("view", "chart", "trend", "--goal", "seen", "--json")
     rows = (json.loads(tr.stdout or "{}").get("result") or {}).get("rows") or []
     check(
         "chart trend: a measure only a re-score carries is read from the re-score, as the leaderboard reads it",
@@ -244,19 +268,19 @@ try:
         and len({a["label"] for a in arms1}) == 1,
         arms1,
     )
-    g = evh("goal-leaderboard", "tickets_summary")
+    g = evh("goal", "leaderboard", "tickets_summary")
     check(
         "the goal reads the re-score: one row per arm, from its re-score",
         g.stdout.count("rescored") >= 2,
         g.stdout[-900:],
     )
-    rs = evh("round-evidence", "tickets_summary", "r1")
+    rs = evh("round", "evidence", "tickets_summary", "r1")
     check(
         "the round reads the re-score as the goal does",
         "read from their re-score by" in rs.stdout,
         rs.stdout[-900:],
     )
-    cat = evh("catalog", "--out", str(proj / "cat"))
+    cat = evh("catalog", "build", "--out", str(proj / "cat"))
     page = (
         (proj / "cat" / "g" / "tickets_summary.html").read_text(encoding="utf-8")
         if cat.returncode == 0
@@ -264,12 +288,13 @@ try:
     )
     m = re.search(r'<span data-v="(\d+)">\d+ arms? in play</span>', page)
     check(
-        "the catalog counts a re-scored round's arms once each, as evh round-list does (a re-score is the same arm)",
+        "the catalog counts a re-scored round's arms once each, as evh round list does (a re-score is the same arm)",
         m is not None and m.group(1) == "2",
         (m.group(0) if m else out(cat)[-300:]),
     )
     pt = evh(
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -310,7 +335,8 @@ try:
 
     # adopt the next change from r2: the carried arms re-scored before it opens
     evh(
-        "round-close",
+        "round",
+        "close",
         "--goal",
         "tickets_summary",
         "--round",
@@ -320,7 +346,7 @@ try:
     )
     set_bonus(1.0)
     r = evh(
-        "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1", "--keep", "all",
+        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1", "--keep", "all",
         "--scoring", "a larger bonus, adopted from this round",
     )  # fmt: skip
     r2 = _runstore.read_text(proj, "rounds/tickets_summary/r2.yaml") if r.returncode == 0 else ""
@@ -346,13 +372,13 @@ try:
         and all(a["label"].startswith("rescored ") and a["label"] != arms1[0]["label"] for a in arms2),
         arms2,
     )
-    rs2 = evh("round-show", "tickets_summary", "r2")
+    rs2 = evh("round", "show", "tickets_summary", "r2")
     check(
-        "evh round-show: the scorer a round is judged by, and its scoring change, as the goal page lists them",
+        "evh round show: the scorer a round is judged by, and its scoring change, as the goal page lists them",
         "judged by:" in rs2.stdout and "scoring " in rs2.stdout and "a larger bonus" in rs2.stdout,
         rs2.stdout[-900:],
     )
-    r = evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--keep", "all")
+    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--keep", "all")
     check(
         "round-open --keep all: refused without --from",
         r.returncode != 0 and "needs --from" in out(r),
@@ -374,6 +400,7 @@ try:
         )
         evh(
             "run",
+            "create",
             "--system",
             f"tickets_{arm}_v1",
             "--dataset",
@@ -383,11 +410,11 @@ try:
             "--round",
             "r2",
         )
-    v = evh("validate")
+    v = evh("check")
     check(
         "validate: a round whose arms one adapter scored in two versions is noted, with what to run",
         "versions of that adapter" in v.stdout
-        and "evh score-preview --goal tickets_summary --round r2" in v.stdout,
+        and "evh goal score-preview --goal tickets_summary --round r2" in v.stdout,
         v.stdout[-1200:],
     )
 
@@ -396,10 +423,10 @@ try:
     # own overlap_f1 (no bonus, at most 1) and re-scores with a bonus of 0.5 and of 1.0.
     carried = placed[0][0] if placed else ""
     rc = evh(
-        "round-close", "--goal", "tickets_summary", "--round", "r2", "--conclusion",
+        "round", "close", "--goal", "tickets_summary", "--round", "r2", "--conclusion",
         "The bonus moved every arm alike.", "--promote", carried, "--by", "t",
     )  # fmt: skip
-    tr = evh("chart", "trend", "--goal", "tickets_summary", "--json")
+    tr = evh("view", "chart", "trend", "--goal", "tickets_summary", "--json")
     rows = (json.loads(tr.stdout or "{}").get("result") or {}).get("rows") or []
     r2_rows = [x for x in rows if x.get("version") == "r2"]
     check(

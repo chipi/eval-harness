@@ -5,7 +5,7 @@
 
 A seal (RFC-029) refuses runs, scores and labels on the held-out side; a read is none of those, and on the fleet's
 triage set 78 of 91 sealed items were read (a comparison, a test fixture) before anyone noticed (2026-11-11). So a
-read is recorded (by hand, `evh exposure-add`, or by the harness when one of its commands shows an item's content or
+read is recorded (by hand, `evh heldout add`, or by the harness when one of its commands shows an item's content or
 an output on it), and every score on that side leaves the read items out and says how many: once read, always read.
 Nobody removes a row. A dataset that was never sealed has no register.
 """
@@ -187,7 +187,7 @@ def said() -> list[str]:
 
 
 def line(dataset_id: str | None, data: Path | None = None) -> str | None:
-    """A held-out side's reads in one line, for its pages and `evh goal-list`; None for any other dataset."""
+    """A held-out side's reads in one line, for its pages and `evh goal list`; None for any other dataset."""
     if not dataset_id or not applies(dataset_id, data):
         return None
     from evaluation_harness import _seal  # noqa: PLC0415
@@ -196,9 +196,9 @@ def line(dataset_id: str | None, data: Path | None = None) -> str | None:
     read = len(exposed(dataset_id, data))
     return (
         f"held out: {read} of {n} item(s) read (the exposure register); every score here leaves them out "
-        "(evh exposure)"
+        "(evh heldout list)"
         if read
-        else f"held out: none of its {n} item(s) read (evh exposure)"
+        else f"held out: none of its {n} item(s) read (evh heldout list)"
     )
 
 

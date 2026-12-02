@@ -28,10 +28,10 @@ def add_recorded_arm(evh: Any, proj: Path) -> Any:
     (proj / "prod.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
     r = None
     for step in (
-        ("capture", "--importer", "jsonl", "--query", json.dumps({"path": "prod.jsonl"}), "--capture", "prod_c1"),
-        ("dataset-from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1"),
-        ("dataset-materialize", "--dataset-id", "prod_v1"),
-        ("arm-from-capture", "--dataset-id", "prod_v1", "--capture", "prod_c1", "--as", "production_v1", "--field", "channel"),
+        ("capture", "create", "--importer", "jsonl", "--query", json.dumps({"path": "prod.jsonl"}), "--capture", "prod_c1"),
+        ("dataset", "from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1"),
+        ("dataset", "materialize", "--dataset-id", "prod_v1"),
+        ("arm", "from-capture", "--dataset-id", "prod_v1", "--capture", "prod_c1", "--as", "production_v1", "--field", "channel"),
     ):  # fmt: skip
         r = evh(*step)
         if r.returncode:

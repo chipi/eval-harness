@@ -9,7 +9,7 @@ Everything is synthetic and made here, so the example runs anywhere at $0:
   OUT/system/            the filing system's git repository: three commits, system/v1..v3 of this folder
   OUT/frozen/            what a freezer keeps of production: decisions.jsonl (each signal, when its decision started
                          and when it was stamped, the issue it created) and issues.jsonl (each issue's timeline)
-  OUT/rows.jsonl         one row per decision for `evh capture --importer jsonl`: the signal as the body, the times
+  OUT/rows.jsonl         one row per decision for `evh capture create --importer jsonl`: the signal as the body, the times
                          and production's action (joined from the timelines by production_actions.py, R4)
   OUT/gold/              the actions that should have been taken, for a reference set
 
@@ -318,16 +318,16 @@ def main() -> int:
     )
     print(
         "\nnext:\n"
-        f'  evh capture --importer jsonl --query \'{{"path": "{rel(out / "rows.jsonl")}"}}\' --capture filing_prod\n'
-        "  evh dataset-from-capture filing_prod --dataset-id filing_history_v1 --fieldset filing "
+        f'  evh capture create --importer jsonl --query \'{{"path": "{rel(out / "rows.jsonl")}"}}\' --capture filing_prod\n'
+        "  evh dataset from-capture filing_prod --dataset-id filing_history_v1 --fieldset filing "
         "--field ts --field started --field production_issue\n"
-        "  evh dataset-materialize --dataset-id filing_history_v1\n"
-        "  evh run --system filing_production_v1 --dataset filing_history_v1 --goal filing\n"
-        "  evh faithfulness --system filing_replay_v1 --dataset filing_history_v1 --production <that run>\n"
-        f"  evh label-import {rel(gold)} --dataset-id filing_history_v1 --set gold --by person:you\n"
-        "  evh reference-promote --dataset-id filing_history_v1 --labels gold --tier gold --reason '...' --by person:you\n"
-        "  evh run --system filing_replay_v1 --dataset filing_history_v1 --goal filing\n"
-        "  evh run --system filing_candidate_v3 --dataset filing_history_v1 --goal filing\n"
+        "  evh dataset materialize --dataset-id filing_history_v1\n"
+        "  evh run create --system filing_production_v1 --dataset filing_history_v1 --goal filing\n"
+        "  evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production <that run>\n"
+        f"  evh label import {rel(gold)} --dataset-id filing_history_v1 --set gold --by person:you\n"
+        "  evh reference promote --dataset-id filing_history_v1 --labels gold --tier gold --reason '...' --by person:you\n"
+        "  evh run create --system filing_replay_v1 --dataset filing_history_v1 --goal filing\n"
+        "  evh run create --system filing_candidate_v3 --dataset filing_history_v1 --goal filing\n"
         f"  python {rel(HERE / 'mutants.py')} --system {rel(out / 'system')} --production <that run>"
     )
     return 0

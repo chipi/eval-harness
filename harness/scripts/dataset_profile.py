@@ -1,8 +1,8 @@
-"""What is inside a dataset, without its text: `evh dataset-profile` writes it, `evh dataset-items` reads it.
+"""What is inside a dataset, without its text: `evh dataset profile` writes it, `evh dataset items` reads it.
 
-    evh dataset-profile --dataset-id ag_news_200          # data/profiles/ag_news_200.json
-    evh dataset-items ag_news_200            # its shape, then one row per item
-    evh dataset-items ag_news_200 --item 00ea08cd9ddbc99f   # one item (its text when it is here)
+    evh dataset profile --dataset-id ag_news_200          # data/profiles/ag_news_200.json
+    evh dataset items ag_news_200            # its shape, then one row per item
+    evh dataset items ag_news_200 --item 00ea08cd9ddbc99f   # one item (its text when it is here)
 
 A dataset's text often cannot be redistributed (docs/DATA.md), so the published catalog never
 had it, and a reader could not see what an item looks like. A profile is what can be published:
@@ -174,7 +174,7 @@ def profile(dataset_id: str, with_text: bool) -> dict:
         if not _store.is_file(p):
             die(
                 f"{dataset_id} is not materialized here ({p} is missing): a profile is computed from the items. "
-                f"Fetch and materialize it first (`evh dataset-materialize --dataset-id {dataset_id}`, or in "
+                f"Fetch and materialize it first (`evh dataset materialize --dataset-id {dataset_id}`, or in "
                 "this repository `make data EXP=<eval>`).",
                 "not-materialized",
             )
@@ -250,7 +250,7 @@ def _shape_line(r: dict) -> str:
 
 
 def render(p: dict, item: str | None) -> str:
-    """The profile as `evh dataset-items` prints it; with `item`, that item and its text when here."""
+    """The profile as `evh dataset items` prints it; with `item`, that item and its text when here."""
     w = p["items"]["words"]
     out = [
         (
@@ -287,7 +287,7 @@ def load_profile(dataset_id: str) -> dict:
     f = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
         die(
-            f"no profile for {dataset_id} ({f}): write one with `evh dataset-profile --dataset-id {dataset_id}` "
+            f"no profile for {dataset_id} ({f}): write one with `evh dataset profile --dataset-id {dataset_id}` "
             "where the dataset is materialized.",
             "not-materialized",
         )
@@ -295,7 +295,7 @@ def load_profile(dataset_id: str) -> dict:
 
 
 def body(**inputs: Any) -> int:
-    """evh dataset-profile: write the profile, say what is inside; its answer is the profile (`values.profile`)."""
+    """evh dataset profile: write the profile, say what is inside; its answer is the profile (`values.profile`)."""
     args = legacy.namespace(inputs, "dataset-profile")
     p = profile(args.dataset_id, args.with_text)
     out = _common.DATA / "profiles" / f"{_common.dataset_id_ok(args.dataset_id)}.json"

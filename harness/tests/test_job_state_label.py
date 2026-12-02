@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A job that ended with exit 6 (its checks ran and flagged something) reads "checked, flagged", not "failed", in every
-listing: `evh jobs-status` (one job and all), the API's record, and the Workbench (scenario 080b N10).
+listing: `evh job list` (one job and all), the API's record, and the Workbench (scenario 080b N10).
 
     python tests/test_job_state_label.py
 
@@ -55,8 +55,8 @@ try:
     from evaluation_harness import _jobs
 
     os.environ["EVAL_HOME"] = str(proj)
-    one = evh("job-list", "20261120T100000-a00006")
-    allj = evh("job-list")
+    one = evh("job", "list", "20261120T100000-a00006")
+    allj = evh("job", "list")
     row = {x.split()[0]: x for x in allj.stdout.splitlines() if x.strip()}
     check(
         "jobs-status of one job: exit 6 reads 'checked, flagged', and the line still says exit: 6",
@@ -72,7 +72,7 @@ try:
         and "succeeded" in row.get("20261120T100002-a00000", ""),
         allj.stdout,
     )
-    failed = evh("job-list", "--state", "failed")
+    failed = evh("job", "list", "--state", "failed")
     check(
         "--state failed still filters on the stored state: both failed jobs, the pass not",
         "100000-a00006" in failed.stdout

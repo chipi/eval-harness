@@ -8,12 +8,12 @@ warns about such a goal; this is what the readers do meanwhile).
 In a throwaway project ($0, offline: a stand-in adapter, three arms that record `wer`) whose goal reads
 "WER vs human transcript (ascii-v1)", as the podcast project's goals do:
 
-- `evh leaderboard <dataset>` read the dataset on that goal, found no arm that records the measure and refused:
+- `evh dataset leaderboard <dataset>` read the dataset on that goal, found no arm that records the measure and refused:
   a whole project of imported runs could rank no dataset. It now says so in one NOTE line first (the measure, what the
-  arms do record, that `evh validate` warns about it) and ranks the arms on their own headline, `wer`, lower first
+  arms do record, that `evh check` warns about it) and ranks the arms on their own headline, `wer`, lower first
   (the name table); the note is in --json too;
 - with `--goal G` it still refuses, and says what the arms record and how to read the dataset without the goal;
-- the goal's own page and `evh goal-leaderboard` (one table per dataset the goal decides on) say why the table is
+- the goal's own page and `evh goal leaderboard` (one table per dataset the goal decides on) say why the table is
   empty instead of leaving it blank;
 - a dataset with a goal whose measure IS recorded is read as before: no note.
 """
@@ -86,8 +86,8 @@ try:
     for n in range(6):
         (src / f"t{n:02d}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (proj / "prose_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "prose_v1", "--source-dir", "tutorial/items")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "prose_v1")
+    r = evh("dataset", "create", "--dataset-id", "prose_v1", "--source-dir", "tutorial/items")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "prose_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     for name, v in WER.items():
         _runstore.write_text(
@@ -95,12 +95,12 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: prose_adapter.py\nparams:\n  v: {v}\n",
         )
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "prose_v1", "--run-id", name)
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "prose_v1", "--run-id", name)
         check(f"setup: the run {name} (wer {v})", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     goal("g_prose", PROSE, ["prose_v1"])
 
-    # -- evh leaderboard <dataset>: the goal's measure is recorded by no arm -----------------------------------------
-    r = evh("leaderboard", "prose_v1")
+    # -- evh dataset leaderboard <dataset>: the goal's measure is recorded by no arm -----------------------------------------
+    r = evh("dataset", "leaderboard", "prose_v1")
     text = r.stdout
     lines = text.splitlines()
     notes = [ln for ln in lines if "NOTE" in ln]
@@ -114,11 +114,11 @@ try:
         and PROSE in notes[0]
         and "wer" in notes[0]
         and "V14" in text
-        and "validate" in text,
+        and "evh check" in text,
         notes,
     )
     check("leaderboard: ranked on wer, lower first", order(text)[:3] == ["a", "c", "b"], order(text))
-    r = evh("leaderboard", "prose_v1", "--json")
+    r = evh("dataset", "leaderboard", "prose_v1", "--json")
     res = json.loads(r.stdout).get("result", {}) if r.returncode == 0 and r.stdout.strip() else {}
     note = (res.get("values") or {}).get("note") or ""
     check(
@@ -137,7 +137,7 @@ try:
     )
 
     # -- --goal G stops, and says more: the goal is there, nothing it reads was measured (exit 7, RUNBOOK) ------------
-    r = evh("leaderboard", "prose_v1", "--goal", "g_prose")
+    r = evh("dataset", "leaderboard", "prose_v1", "--goal", "g_prose")
     err = r.stdout + r.stderr
     check(
         "--goal: stops with exit 7, nothing measured (not not-found), naming the measure, what the arms record and how to read without the goal",
@@ -147,13 +147,13 @@ try:
         and PROSE in err
         and "which goal g_prose reads" in err
         and "wer" in err
-        and "evh leaderboard prose_v1" in err
+        and "evh dataset leaderboard prose_v1" in err
         and "--goal" in err,
         err[-500:],
     )
 
     # -- the goal's own readers say why its table is empty ---------------------------------------------------------
-    r = evh("goal-leaderboard", "g_prose", "--json")
+    r = evh("goal", "leaderboard", "g_prose", "--json")
     res = json.loads(r.stdout).get("result", {}) if r.returncode == 0 and r.stdout.strip() else {}
     dnotes = " ".join(d.get("notes", "") for d in res.get("datasets", []))
     check(
@@ -161,10 +161,10 @@ try:
         r.returncode == 0 and PROSE in dnotes and "wer" in dnotes and "V14" in dnotes,
         dnotes or (r.stdout + r.stderr)[-400:],
     )
-    r = evh("goal-leaderboard", "g_prose")
+    r = evh("goal", "leaderboard", "g_prose")
     check("goal-leaderboard: the text says so too", r.returncode == 0 and "V14" in r.stdout, r.stdout[-500:])
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
     pages = {p.name: p.read_text(encoding="utf-8") for p in out.rglob("*.html")} if r.returncode == 0 else {}
     goal_page = next((t for n, t in pages.items() if "g_prose" in n), "")
     check(
@@ -172,7 +172,7 @@ try:
         r.returncode == 0 and "V14" in goal_page and "wer" in goal_page,
         (r.stdout + r.stderr)[-400:],
     )
-    r = evh("stats-pair", "prose_v1", "--a", "a_v1", "--b", "b_v1")
+    r = evh("stats", "pair", "prose_v1", "--a", "a_v1", "--b", "b_v1")
     check(
         "pair-test with no --metric reads the runs' own (wer), not the goal's prose",
         r.returncode == 0 and "wer" in r.stdout,
@@ -181,7 +181,7 @@ try:
 
     # -- a goal whose measure is recorded is read as before -------------------------------------------------------
     goal("g_prose", "wer", ["prose_v1"], "lower")
-    r = evh("leaderboard", "prose_v1")
+    r = evh("dataset", "leaderboard", "prose_v1")
     check(
         "a recorded measure: no note, the same ranking",
         r.returncode == 0
@@ -190,7 +190,7 @@ try:
         and order(r.stdout)[:3] == ["a", "c", "b"],
         r.stdout[:900] + r.stderr[-300:],
     )
-    r = evh("leaderboard", "prose_v1", "--goal", "g_prose")
+    r = evh("dataset", "leaderboard", "prose_v1", "--goal", "g_prose")
     check(
         "a recorded measure: --goal reads it",
         r.returncode == 0 and order(r.stdout)[:3] == ["a", "c", "b"],

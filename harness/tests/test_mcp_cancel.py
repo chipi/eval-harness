@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A cancelled `evh mcp` call stops being waited for, and its work keeps its slot until it ends (RFC-016, RFC-032 step 9).
+"""A cancelled `evh mcp serve` call stops being waited for, and its work keeps its slot until it ends (RFC-016, RFC-032 step 9).
 
     python tests/test_mcp_cancel.py
 
@@ -66,7 +66,7 @@ env.pop("EVAL_DATA_DIR", None)
 async def session(concurrent: int, extra: list[str], mode: str):
     params = StdioServerParameters(
         command=sys.executable,
-        args=[str(HERE / "cli.py"), "mcp-serve", "--concurrent", str(concurrent), *extra],
+        args=[str(HERE / "cli.py"), "mcp", "serve", "--concurrent", str(concurrent), *extra],
         cwd=str(tmp),
         env=env,
     )

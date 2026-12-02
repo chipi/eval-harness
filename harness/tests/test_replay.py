@@ -79,10 +79,10 @@ try:
     shutil.copytree(EXAMPLE, MINE, ignore=shutil.ignore_patterns("__pycache__"))
     made = py("make_history.py", "--out", "replay-filing")
     steps = [
-        ("capture", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
-        ("dataset-from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+        ("capture", "create", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
+        ("dataset", "from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
          "--field", "ts", "--field", "started", "--field", "production_issue"),
-        ("dataset-materialize", "--dataset-id", "filing_history_v1"),
+        ("dataset", "materialize", "--dataset-id", "filing_history_v1"),
     ]  # fmt: skip
     r = None
     for argv in steps:
@@ -91,6 +91,7 @@ try:
             break
     prod = evh(
         "run",
+        "create",
         "--system",
         "filing_production_v1",
         "--dataset",
@@ -115,6 +116,7 @@ try:
     # ── a replay run ──────────────────────────────────────────────────────────────────────────────────────────────
     dry = evh(
         "faithfulness",
+        "measure",
         "--system",
         "filing_replay_v1",
         "--dataset",
@@ -136,6 +138,7 @@ try:
     refused = [
         evh(
             "run",
+            "create",
             "--system",
             "filing_replay_v1",
             "--dataset",
@@ -152,7 +155,15 @@ try:
         [x.stderr[-200:] for x in refused],
     )
     rr = evh(
-        "run", "--system", "filing_replay_v1", "--dataset", "filing_history_v1", "--goal", "filing", "--json"
+        "run",
+        "create",
+        "--system",
+        "filing_replay_v1",
+        "--dataset",
+        "filing_history_v1",
+        "--goal",
+        "filing",
+        "--json",
     )
     rep_id = run_id(rr)
     m = metrics(rep_id) if rep_id else {}
@@ -182,6 +193,7 @@ try:
     # ── faithfulness ─────────────────────────────────────────────────────────────────────────────────────────────
     f1 = evh(
         "faithfulness",
+        "measure",
         "--system",
         "filing_replay_v1",
         "--dataset",
@@ -214,16 +226,25 @@ try:
     gold = [
         evh(*argv)
         for argv in (
-            ("label-import", "--sheet", "replay-filing/gold", "--dataset-id", "filing_history_v1", "--set", "gold", "--by", "person:t"),
-            ("reference-promote", "--dataset-id", "filing_history_v1", "--labels", "gold", "--tier", "gold",
+            ("label", "import", "--sheet", "replay-filing/gold", "--dataset-id", "filing_history_v1", "--set", "gold", "--by", "person:t"),
+            ("reference", "promote", "--dataset-id", "filing_history_v1", "--labels", "gold", "--tier", "gold",
              "--reason", "what each decision should have done", "--by", "person:t"),
         )
     ]  # fmt: skip
     scored = evh(
-        "run", "--system", "filing_replay_v1", "--dataset", "filing_history_v1", "--goal", "filing", "--json"
+        "run",
+        "create",
+        "--system",
+        "filing_replay_v1",
+        "--dataset",
+        "filing_history_v1",
+        "--goal",
+        "filing",
+        "--json",
     )
     cand = evh(
         "run",
+        "create",
         "--system",
         "filing_candidate_v3",
         "--dataset",
@@ -268,6 +289,7 @@ try:
     )  # fmt: skip
     f2 = evh(
         "faithfulness",
+        "measure",
         "--system",
         "filing_buggy",
         "--dataset",
@@ -287,11 +309,14 @@ try:
         and all(d["production"].startswith("reopen") for d in rec2["disagreements"]),
         (f2.stderr[-500:], rec2.get("disagreements")),
     )
-    no = evh("run", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing")
-    agent = evh("run", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing", "--unfaithful",
+    no = evh(
+        "run", "create", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing"
+    )
+    agent = evh("run", "create", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing", "--unfaithful",
                 extra={"EVH_ACTOR": "agent:bot", "EVH_FOR": "person:t"})  # fmt: skip
     yes = evh(
         "run",
+        "create",
         "--system",
         "filing_buggy",
         "--dataset",
@@ -314,18 +339,26 @@ try:
         and (my.get("faithfulness") or {}).get("faithful") is False,
         (no.stderr[-300:], agent.stderr[-300:], yes.stderr[-300:]),
     )
-    show = evh("faithfulness-show", "toy_filing", "--json")
-    ag_name = evh("faithfulness-name", "--model", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "c",
+    show = evh("faithfulness", "show", "toy_filing", "--json")
+    ag_name = evh("faithfulness", "name", "--model", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "c",
                   extra={"EVH_ACTOR": "agent:bot", "EVH_FOR": "person:t"})  # fmt: skip
     names = [
-        evh("faithfulness-name", "--model", "toy_filing", "--item", d, "--cause", "a test names it")
+        evh("faithfulness", "name", "--model", "toy_filing", "--item", d, "--cause", "a test names it")
         for d in dis
     ]
     again = evh(
-        "faithfulness-name", "--model", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "twice"
+        "faithfulness", "name", "--model", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "twice"
     )
     ok = evh(
-        "run", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing", "--json"
+        "run",
+        "create",
+        "--system",
+        "filing_buggy",
+        "--dataset",
+        "filing_history_v1",
+        "--goal",
+        "filing",
+        "--json",
     )
     mo = metrics(run_id(ok)) if run_id(ok) else {}
     check(
@@ -366,6 +399,7 @@ try:
     )
     fr = evh(
         "run",
+        "create",
         "--system",
         "filing_flaky",
         "--dataset",
@@ -394,7 +428,9 @@ try:
     # ── the gate closes again when what the record was made with moves ───────────────────────────────────────────
     with (buggy_dir / "replay_world.py").open("a", encoding="utf-8") as fh:
         fh.write("\nEXTRA_RULE = 1\n")
-    moved = evh("run", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing")
+    moved = evh(
+        "run", "create", "--system", "filing_buggy", "--dataset", "filing_history_v1", "--goal", "filing"
+    )
     import yaml
 
     code_rec = _runstore.read_text(proj, "models/toy_filing.yaml")
@@ -403,7 +439,9 @@ try:
         "2026-10-04T00:00:01+00:00"  # v3 a second later: no item moves
     )
     _runstore.write_text(proj, "models/toy_filing.yaml", yaml.safe_dump(edited, sort_keys=False))
-    moved2 = evh("run", "--system", "filing_replay_v1", "--dataset", "filing_history_v1", "--goal", "filing")
+    moved2 = evh(
+        "run", "create", "--system", "filing_replay_v1", "--dataset", "filing_history_v1", "--goal", "filing"
+    )
     _runstore.write_text(proj, "models/toy_filing.yaml", code_rec)
     check(
         "a support module edited after the record, or a version's deployed period in the code record, closes the gate "
@@ -416,6 +454,7 @@ try:
     )
     late = evh(
         "run",
+        "create",
         "--system",
         "filing_buggy",
         "--dataset",
@@ -425,9 +464,16 @@ try:
         "--unfaithful",
         "--json",
     )
-    resc = evh("rescore", "--dataset-id", "filing_history_v1", "--match", "filing_buggy")
+    resc = evh("run", "rescore", "--dataset-id", "filing_history_v1", "--match", "filing_buggy")
     resc_ok = evh(
-        "rescore", "--dataset-id", "filing_history_v1", "--match", "filing_buggy", "--unfaithful", "--json"
+        "run",
+        "rescore",
+        "--dataset-id",
+        "filing_history_v1",
+        "--match",
+        "filing_buggy",
+        "--unfaithful",
+        "--json",
     )
     with _runstore._InProject(proj):
         rescored = [_R.record(Path(x)) or {} for x in values(resc_ok).get("rescored") or []]
@@ -443,13 +489,13 @@ try:
         and any((m["faithfulness"] or {}).get("unfaithful_by") for m in rescored),
         (late.stderr[-300:], resc.stderr[-300:], resc_ok.stderr[-400:]),
     )
-    view = evh("model-show", "toy_filing")
+    view = evh("model", "show", "toy_filing")
     versions = yaml.safe_load(_runstore.read_text(proj, "models/toy_filing.yaml"))["versions"]
-    periods = evh("periods", "toy_filing", "--json")
+    periods = evh("period", "list", "toy_filing", "--json")
     summary_ = [x.get("faithfulness") or {} for x in values(periods).get("periods") or []]
     check(
         "the code record keeps no summary of a version's faithfulness; the latest (record 2, its named disagreements) "
-        "is read from the records, by `evh periods` and `evh model-show`",
+        "is read from the records, by `evh period list` and `evh model show`",
         view.returncode == 0
         and not any("faithfulness" in v for v in versions)
         and len(summary_) == len(versions)
@@ -460,14 +506,14 @@ try:
         and "named" in view.stdout,
         (view.stdout[-600:], summary_),
     )
-    trend = evh("chart", "trend", "--model", "toy_filing", "--json")
+    trend = evh("view", "chart", "trend", "--model", "toy_filing", "--json")
     tr_rows: list = (
         (json.loads(trend.stdout.splitlines()[-1]).get("result") or {}).get("rows") or []
         if trend.returncode == 0
         else []
     )
     check(
-        "the code record's faithfulness over time (evh chart trend, RFC-034): a row per deployed period, its share agreed "
+        "the code record's faithfulness over time (evh view chart trend, RFC-034): a row per deployed period, its share agreed "
         "the record's agreed over items, drawn",
         trend.returncode == 0
         and len(tr_rows) == len(summary_)
@@ -479,7 +525,7 @@ try:
         (trend.stderr[-300:], tr_rows),
     )
 
-    v_ok = evh("validate")
+    v_ok = evh("check")
     ex = "faithfulness/toy_filing/2.exceptions.jsonl"
     before = _runstore.read_text(proj, ex)
     _runstore.write_text(
@@ -489,7 +535,7 @@ try:
         + json.dumps({"item_id": "d01", "cause": "x", "actor": {"type": "person", "name": "t"}})
         + "\n",
     )
-    v_bad = evh("validate")
+    v_bad = evh("check")
     _runstore.write_text(proj, ex, before)
     check(
         "validate V26: the faithfulness records pass; an exception naming an item that agreed fails; V24 takes a "
@@ -501,7 +547,7 @@ try:
         (v_ok.stdout[-600:], v_bad.stdout[-600:]),
     )
 
-    cat = evh("catalog")
+    cat = evh("catalog", "build")
     site = proj / ".build" / "catalog"
     model_page = (
         (site / "models" / "toy_filing.html").read_text(encoding="utf-8")

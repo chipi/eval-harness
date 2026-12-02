@@ -83,15 +83,15 @@ try:
     r = evh("init", "--store", env["EVAL_STORE"], "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
+        ("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "--dataset-id", "tk_v1"),
+        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
+        ("reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason",
          "the kit's summaries, for the test", "--by", "t"),
-        ("prompt-create", "--name", "tickets/summary", "--text", TEXT, "--note", "the first wording"),
+        ("prompt", "create", "--name", "tickets/summary", "--text", TEXT, "--note", "the first wording"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
-    vid = (last(evh("prompt-list", "--json")).get("prompts") or [{}])[0].get("latest") or ""
+    vid = (last(evh("prompt", "list", "--json")).get("prompts") or [{}])[0].get("latest") or ""
     if isinstance(vid, dict):
         vid = vid.get("id", "")
     check(
@@ -107,28 +107,28 @@ try:
         f"system_id: ver_v1\n{params}prompts:\n  tickets/summary: {{version: {vid}}}\n",
     )
     SENT.clear()
-    sm = evh("arm-smoke", "--system", "ver_v1", "--dataset", "tk_v1", "--items", "2")
+    sm = evh("arm", "smoke", "--system", "ver_v1", "--dataset", "tk_v1", "--items", "2")
     check(
         "arm-smoke sends the declared version's text before each item, not the adapter's default",
         sm.returncode == 0 and len(SENT) >= 2 and all(s.startswith(TEXT + "\n\n") for s in SENT),
         (sm.stderr[-300:], [s[:60] for s in SENT]),
     )
     SENT.clear()
-    dry = evh("run", "--system", "ver_v1", "--dataset", "tk_v1", "--dry-run")
+    dry = evh("run", "create", "--system", "ver_v1", "--dataset", "tk_v1", "--dry-run")
     check(
         "the run's dry run counts the declared prompt in its estimate, and calls nothing",
         dry.returncode == 0 and "item text + the system's prompt" in dry.stdout and not SENT,
         (dry.stdout[-600:], SENT[:1]),
     )
     SENT.clear()
-    run = evh("run", "--system", "ver_v1", "--dataset", "tk_v1", "--json")
+    run = evh("run", "create", "--system", "ver_v1", "--dataset", "tk_v1", "--json")
     run_id = ((last(run).get("values") or {}).get("runs") or [{}])[0].get("run_id")
     check(
         "the run sends it too, every item",
         run.returncode == 0 and len(SENT) >= 6 and all(s.startswith(TEXT + "\n\n") for s in SENT),
         (run.stderr[-300:], [s[:60] for s in SENT][:3]),
     )
-    shown = last(evh("prompt-show", "--name", "tickets/summary", "--json"))
+    shown = last(evh("prompt", "show", "--name", "tickets/summary", "--json"))
     check(
         "the run records the version, and prompt-show names the run that used it",
         bool(run_id) and run_id in json.dumps(shown),
@@ -139,7 +139,7 @@ try:
         "systems/two_v1.yaml",
         f"system_id: two_v1\n{params}prompts:\n  tickets/summary: {{version: {vid}}}\n  tickets/other: {{version: {vid}}}\n",
     )
-    two = evh("run", "--system", "two_v1", "--dataset", "tk_v1")
+    two = evh("run", "create", "--system", "two_v1", "--dataset", "tk_v1")
     check(
         "a system on the bundled adapter declaring two prompts is refused: it sends one",
         two.returncode != 0 and "one prompt" in (two.stdout + two.stderr),

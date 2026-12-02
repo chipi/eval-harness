@@ -41,7 +41,7 @@ only for a local server, `catalog_serve.py:1688-1692`), so no request to it can 
 | ---- | ---------- | ------------------ |
 | `read` without `public_dropped` | 61 | yes, as listed below |
 | `read` with `public_dropped` | 10 | no (refused 404, as the MCP server leaves them out) |
-| `edit` | 14 (`goal-new`, `goal-set`, `system-new`, `system-set`, `model-new`, `model-set`, `scorer-new`, `scorer-set`, `fieldset-new`, `fieldset-set`, `failure-modes-new`, `failure-modes-set`, `deployment-new`, `deployment-set`) | no: they write |
+| `edit` | 14 (`goal-create`, `goal-set`, `system-create`, `system-set`, `model-create`, `model-set`, `scorer-create`, `scorer-set`, `fieldset-create`, `fieldset-set`, `failure-modes-create`, `failure-modes-set`, `deployment-create`, `deployment-set`) | no: they write |
 | `decision`, answered in the server's process | 1 (`deployment-accept`) | no: it writes |
 | every job (`op.is_job()`): `work` 50 and `decision` 12 | 62 | no: they write, spend or run a model |
 
@@ -52,15 +52,15 @@ every one of these is refused (403 for a write, which also lacks `X-EVH-Data`), 
 that would run it.
 
 **Every job is refused without the token**, by name: `arm-from-capture`, `arm-smoke`, `baseline-rollback`,
-`bootstrap-test`, `capture`, `capture-restore`, `catalog`, `cost-report`, `data-migrate`, `data-put`, `data-rm`,
-`dataset-create`, `dataset-describe`, `dataset-extend`, `dataset-from-capture`, `dataset-materialize`,
-`dataset-profile`, `dataset-publish`, `dataset-seal-counts`, `dataset-split`, `dataset-unseal`, `exposure-add`,
-`exposure-check`, `faithfulness`, `faithfulness-name`, `fieldset-propose`, `holdout`, `import-run`, `importer-check`,
-`judge-score`, `judge-validate`, `label-from-capture`, `label-from-run`, `label-import`, `label-sheet`, `metrics-add`, `migrate`,
-`model-onboard`, `pick`, `prompt-export`, `prompt-version`, `reference-manifest`, `reference-promote`, `rescore`,
-`round-carry`, `round-close`, `round-open`, `round-retire`, `run`, `run-promote`, `score-preview`, `sheet-export`,
-`sheet-import`, `silver-calibrate`, `source-preview`, `study-ask`, `study-confirm`, `study-import`, `study-run`,
-`study-stop`, `study-tell`, `sweep`. Ten of them spend (`run`, `sweep`, `judge-score`, `judge-validate`, `arm-smoke`,
+`stats-bootstrap`, `capture`, `capture-restore`, `catalog`, `run-cost`, `data-move`, `data-set`, `data-delete`,
+`dataset-create`, `dataset-set`, `dataset-extend`, `dataset-from-capture`, `dataset-materialize`,
+`dataset-profile`, `dataset-publish`, `heldout-allow-counts`, `dataset-split`, `heldout-unseal`, `heldout-add`,
+`heldout-check`, `faithfulness`, `faithfulness-name`, `fieldset-propose`, `holdout`, `run-import`, `capture-check-importer`,
+`scorer-judge`, `scorer-validate`, `label-from-capture`, `label-from-run`, `label-import`, `label-sheet`, `run-add-metrics`, `migrate`,
+`model-onboard`, `pick`, `prompt-export`, `prompt-create`, `reference-manifest`, `reference-promote`, `rescore`,
+`round-carry`, `round-close`, `round-open`, `round-retire`, `run`, `run-promote`, `goal-score-preview`, `sheet-export`,
+`sheet-import`, `reference-calibrate`, `dataset-preview`, `study-ask`, `study-confirm`, `study-import`, `study-run`,
+`study-stop`, `study-tell`, `sweep`. Ten of them spend (`run`, `sweep`, `scorer-judge`, `scorer-validate`, `arm-smoke`,
 `model-onboard`, `faithfulness`, `study-run`, `study-tell`, `study-confirm`). The jobs' own routes (`/api/v1/jobs`,
 `/jobs/{id}`, its log, files, `stop` and `resume`) are refused as well: a deployed copy runs no job, and a job's log may
 quote a project's text.
@@ -81,21 +81,21 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 
 | Operation | Viewer | Why, and what it shows |
 | --------- | ------ | ---------------------- |
-| `activity-show`, `baselines`, `goal-leaderboard`, `goal-list`, `goal-show`, `goal-status`, `leaderboard`, `looks`, `metric-list`, `metric-show`, `overview-show`, `period-compare`, `periods`, `runs-list`, `run-compare`, `round-list`, `round-show`, `round-evidence`, `study-list`, `study-show` | yes | numbers, ids and the project's own text about a goal, a round or a study |
-| `arm-list`, `arm-show`, `capture-list`, `capture-show`, `dataset-list`, `dataset-show`, `dataset-card`, `reference-list`, `reference-show`, `label-set-list`, `tag-set-list`, `tag-set-show`, `deploy-sheet`, `setting-history`, `deployment-show`, `faithfulness-show`, `system-list`, `system-show`, `model-list`, `model-show`, `scorer-list`, `scorer-show`, `fieldset-list`, `fieldset-show`, `failure-modes-list`, `failure-modes-show`, `licences`, `picks`, `search` | yes | records and manifests; counts, ids, hashes |
+| `view-activity`, `baselines`, `goal-leaderboard`, `goal-list`, `goal-show`, `goal-status`, `leaderboard`, `looks`, `metric-list`, `metric-show`, `view-overview`, `period-compare`, `periods`, `run-list`, `run-compare`, `round-list`, `round-show`, `round-evidence`, `study-list`, `study-show` | yes | numbers, ids and the project's own text about a goal, a round or a study |
+| `arm-list`, `arm-show`, `capture-list`, `capture-show`, `dataset-list`, `dataset-show`, `dataset-card`, `reference-list`, `reference-show`, `label-list`, `tag-list`, `tag-show`, `system-deploy-sheet`, `history`, `deployment-show`, `faithfulness-show`, `system-list`, `system-show`, `model-list`, `model-show`, `scorer-list`, `scorer-show`, `fieldset-list`, `fieldset-show`, `failure-modes-list`, `failure-modes-show`, `licences`, `picks`, `search` | yes | records and manifests; counts, ids, hashes |
 | `dataset-items` (`-item`) | yes | an item's id and its fields; its text only where `text_shown` allows, and the item's own text input is not taken |
-| `label-set-show` (`-items`) | yes | the set's record; the per-item labels are not taken |
+| `label-show` (`-items`) | yes | the set's record; the per-item labels are not taken |
 | `comparison-show`, `comparison-crosstab` (`-group`, `-group_match`) | yes | the paired numbers; the grouping inputs, which could read a hidden field, are not taken |
 | `chart` (`-svg`) | yes | a chart's data; the rendered SVG is not taken |
-| `pair-test`, `family-test` (`-items`, `-permutations`), `rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
-| `lineage` | yes | the systems made from one another, each step a `pair-test` against its parent (RFC-042 D); the statements are the project's own text about a change |
+| `stats-pair`, `stats-family` (`-items`, `-permutations`), `stats-rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
+| `lineage` | yes | the systems made from one another, each step a `stats-pair` against its parent (RFC-042 D); the statements are the project's own text about a change |
 | `prompt-list`, `prompt-show`, `prompt-diff` | yes, with a question to the owner (below) | a prompt is the project's, not a dataset's, so `text: hidden` does not cover it |
 | `comparison-items` | no | the recorded texts: outputs, references and labels; with `--item`, an item's text and each arm's output |
 | `sheet-show` | no | the sheet shows outputs and labels |
-| `judge-verdicts` | no | a judge's reasons describe the outputs it judged |
-| `data-ls`, `data-show` | no | the project's files and a file's text are this machine's (UXS-004) |
-| `label-coverage-show`, `label-mutants` | no | they read a rules file by path and the captures |
-| `exposure`, `sealed-counts` | no | a held-out side's reads and counts are the project's own safety watch |
+| `scorer-verdicts` | no | a judge's reasons describe the outputs it judged |
+| `data-list`, `data-show` | no | the project's files and a file's text are this machine's (UXS-004) |
+| `label-coverage`, `label-mutants` | no | they read a rules file by path and the captures |
+| `exposure`, `heldout-counts` | no | a held-out side's reads and counts are the project's own safety watch |
 | `validate` | no | a public copy is not a whole project: it fails by design |
 
 That is 61 served and 10 refused, the same split the public MCP server makes (`mcp_server.read_ops(public=True)`), so
@@ -110,7 +110,7 @@ and URL fields. For a dataset that is not hidden, `--publish` decides: outputs a
 (`--publish outputs`, `--publish references`), as the item view does today (`catalog_serve.py:136-190`). As built, no
 `/api/v1` read carries an output's or a reference's text at all, published or not; the item view is where `--publish`
 decides (`test_workbench_viewer.py`, a dataset that is not hidden, under each `--publish`). An artifact is
-never public (RFC-038). Counts, scores and ids stay. A system's `params.prompt` (any prompt text its yaml carries) and a recorded prompt file's text (`prompt-show --text`, `prompt-diff`) are prompts: served, in the public MCP and in the catalog export only with `--publish prompts` / `catalog: {publish: [prompts]}`; a reference's promotion reason and a prompt version's note are project notes and stay public (owner, 2026-11-23).
+never public (RFC-038). Counts, scores and ids stay. A system's `params.prompt` (any prompt text its yaml carries) and a recorded prompt file's text (`evh prompt show --text`, `prompt-diff`) are prompts: served, in the public MCP and in the catalog export only with `--publish prompts` / `catalog: {publish: [prompts]}`; a reference's promotion reason and a prompt version's note are project notes and stay public (owner, 2026-11-23).
 
 **What the deployed copy holds** (checked 2026-11-23, `research/internal/PLAN_0.8.1.md`, F2): no item text (dataset
 records carry row numbers and hashes; `data/materialized/` is gitignored); the arms' outputs (313 `outputs.jsonl`,
@@ -142,7 +142,7 @@ When the page is served by a public server (as built: every `/api/v1` answer car
 - no control that acts: open, run, estimate, close, retire, carry in, promote, save, delete, and the screens that exist
   only to act (Jobs, Settings, bringing in a model, and the editing forms);
 - a line on every screen: "This is a read-only view of a published project." with how to run your own (`pip install`,
-  `evh init`, `evh catalog-serve`, linked to the Guide, where the install is);
+  `evh init`, `evh catalog serve`, linked to the Guide, where the install is);
 - each screen's command still shown as text, as UXS-005 requires everywhere, so a reader can see what the action would be.
 
 The page hides a control; it does not decide what is allowed. A request the page would not send is refused by the server.

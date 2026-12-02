@@ -57,7 +57,7 @@ make compare   EXP=scifact
 ```
 
 `LEVEL=baselines` runs only the floors (seconds); `ARMS=bm25,e5_base` picks arms by name.
-Reruns are throwaway runs in `harness/.build/scratch/runs/` (`evh run --scratch`), never
+Reruns are throwaway runs in `harness/.build/scratch/runs/` (`evh run create --scratch`), never
 mixed with the committed runs — those stay the record.
 
 Model weights download from Hugging Face on first use, at the revision the committed run
@@ -82,7 +82,7 @@ Put an [OpenRouter](https://openrouter.ai/) key in `harness/.env`:
 
 ```bash
 cp harness/.env.example harness/.env       # then set OPENROUTER_API_KEY=sk-or-...
-make -C harness env-check                  # says which route the hosted arms will take
+make -C harness check-env                  # says which route the hosted arms will take
 make plan      EXP=ag-news LEVEL=hosted    # what it billed when measured, arm by arm
 make reproduce EXP=ag-news LEVEL=hosted
 make compare   EXP=ag-news
@@ -94,7 +94,7 @@ goes straight to OpenRouter. If you run a [LiteLLM](https://docs.litellm.ai/) pr
 `examples/litellm.config.yaml` serves the same aliases; set `LITELLM_BASE_URL` and
 `LITELLM_API_KEY` and the proxy route is used.
 
-Re-measuring with the committed judge scorers (`evh judge-score`, `harness/data/scorers/`) needs
+Re-measuring with the committed judge scorers (`evh scorer judge`, `harness/data/scorers/`) needs
 that proxy: their judges declare `provider: litellm`, and a judge goes where its provider says.
 A judge with a `key_file` in its params (or in the system it names) uses that file's key, so judging can use its own
 key. `EVAL_JUDGE_LITELLM_API_KEY` is no longer read (removed in 0.9.0): a judge without a `key_file` is refused while it is set.

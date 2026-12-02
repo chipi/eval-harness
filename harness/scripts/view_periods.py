@@ -1,8 +1,8 @@
-"""evh periods: a code record's deployed periods, numbered, with how each was dated and its faithfulness (RFC-031 P2).
+"""evh period list: a code record's deployed periods, numbered, with how each was dated and its faithfulness (RFC-031 P2).
 
-    evh periods toy_filing [--system filing_replay_v1 --dataset filing_history_v1]
+    evh period list toy_filing [--system filing_replay_v1 --dataset filing_history_v1]
 
-Each period: its number (for `period-compare --period N`), from and to, the commit, how the deployment was dated
+Each period: its number (for `evh period compare --period N`), from and to, the commit, how the deployment was dated
 (`dated_by: pull` from the host's own pull time, `commit` from the commit's time when the pull is no longer
 recorded: approximate, RFC-031 X2) and the version's faithfulness summary. With a replay system and a dataset, how
 many of the dataset's items fall in each.

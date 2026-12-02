@@ -1,5 +1,5 @@
 """The model's and its deployments' operations (RFC-032 step 2): `evh model-*`, `evh deployment-*`, and the resources
-under /api/v1/models. Onboarding a deployment is `evh model-onboard`, a job of its own until work moves onto the model
+under /api/v1/models. Onboarding a deployment is `evh model onboard`, a job of its own until work moves onto the model
 (step 4)."""
 
 from __future__ import annotations
@@ -253,7 +253,7 @@ def say_model(r: dict[str, Any]) -> str:
             f"  {d['deployment']:<14} {d['record'].get('where', '')}: onboarding {on}, {d['state']['checks']} check(s)"
         )
     if not r["deployments"]:
-        lines.append("  no deployments: evh deployment-new <model> <id> --set where=...")
+        lines.append("  no deployments: evh deployment create <model> <id> --set where=...")
     return "\n".join(lines)
 
 
@@ -263,7 +263,7 @@ def say_deployment(r: dict[str, Any]) -> str:
     on = st["onboarding"]
     lines = [f"{r['model']}/{r['deployment']}: {rec.get('where', '')}"]
     lines.append(
-        f"  onboarding  {on['status']} at {on['at']}" if on else "  onboarding  none yet: evh model-onboard"
+        f"  onboarding  {on['status']} at {on['at']}" if on else "  onboarding  none yet: evh model onboard"
     )
     for cid, s in st["smokes"].items():
         lines.append(f"  smoke       {cid}: {s['status']} at {s['at']}")

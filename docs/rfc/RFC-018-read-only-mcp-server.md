@@ -8,7 +8,7 @@
 - **Related RFCs**: 0.8.0's RFC-013 (one declaration per command, `--json`, exit codes) and RFC-016 (the MCP server,
   skills, consent), on branch `070`: this is their first, read-only step, shipped early
 - **Related UX specs**: [UXS-003](../uxs/UXS-003-cli-and-onboarding.md) (the commands the tools are)
-- **Code**: new `harness/scripts/mcp_server.py` (`evh mcp`), `harness/scripts/_jsonout.py` (`--json` for the view
+- **Code**: new `harness/scripts/mcp_server.py` (`evh mcp serve`), `harness/scripts/_jsonout.py` (`--json` for the view
   commands), `catalog_views.py`, `cli.py`, `stats.py` (`EVH_P_CACHE`); `harness/pyproject.toml` (`requires-python`,
   the dependency), `harness/requirements.txt`, `.github/workflows/harness-package.yml`; the deployment in `infra/`
   (`compose.yml` service `mcp`, `mcp/hooks.py`, `mcp/requirements.txt`, `caddy/evals.caddy`, `deploy/render.sh`,
@@ -17,12 +17,12 @@
 
 ## Abstract
 
-`evh mcp` serves one project to an agent over MCP, on the official Python SDK: over **stdio** for an agent on the
+`evh mcp serve` serves one project to an agent over MCP, on the official Python SDK: over **stdio** for an agent on the
 machine that holds the project (a laptop, a workstation), or over **Streamable HTTP** (`--http`) for a shared server
 (a team's, or this repository's public one at `https://evals.humancopilot.eu/mcp`). Its tools are the harness's
-read operations, the same a person runs as commands: the catalog's views (`overview-show`, `dataset-list`, `dataset-items`, `arm-list`,
-`goal-list`, `reference-list`, `metric-list`, `activity-show`, `search`), the inspector in the terminal (`comparison-show`), `round-list`,
-`runs-list` and `validate`. Each call runs the operation in the server's own process, so a tool answers what the operation
+read operations, the same a person runs as commands: the catalog's views (`view-overview`, `dataset-list`, `dataset-items`, `arm-list`,
+`goal-list`, `reference-list`, `metric-list`, `view-activity`, `search`), the inspector in the terminal (`comparison-show`), `round-list`,
+`run-list` and `validate`. Each call runs the operation in the server's own process, so a tool answers what the operation
 returns. No tool writes project data, spends or runs a model (the one file a call writes is the goals' p cache
 in the project's ignored `.cache/`, below): running arms, promoting, retiring, judging and everything with a
 consequence stay commands a person runs, until 0.8.0 brings the declarations, the actor and consent they need.
@@ -45,7 +45,7 @@ consequence stay commands a person runs, until 0.8.0 brings the declarations, th
 
 ### The server
 
-- `evh mcp [--project DIR]` (default: the project the working directory is in, as every command finds it) starts a
+- `evh mcp serve [--project DIR]` (default: the project the working directory is in, as every command finds it) starts a
   stdio server on the SDK's low-level `Server` (`on_list_tools`, `on_call_tool`; `mcp.server.stdio.stdio_server`).
   Server name `evaluation-harness`, its version the harness's.
 - **As built, 0.8.0 (RFC-032 step 9):** the tools are the registry's read operations, named as the operation
@@ -55,10 +55,10 @@ consequence stay commands a person runs, until 0.8.0 brings the declarations, th
   "result"}`. The bullets below describe the first (0.5.0) design, which built each tool from a command's parser and
   ran it as a child process; the full change is in the [changelog](../../harness/CHANGELOG.md).
 - **The tools** are a fixed list in `mcp_server.READ_TOOLS`: the thirteen commands above. Not tools: anything that
-  writes, spends or never returns (`evh run`, `sweep`, `judge`, `rescore`, `run-promote`, the round commands,
+  writes, spends or never returns (`evh run create`, `sweep`, `judge`, `rescore`, `run-promote`, the round commands,
   `dataset-create`, `dataset-materialize`, `dataset-profile`, `reference-promote`, `catalog`, `catalog-serve`, `init`,
-  `mcp`), and, not yet, the report and statistics commands (`leaderboard`, `pair-test`, `family-test`,
-  `bootstrap-test`, `holdout`, `rank-stability`, `run-compare`, `cost-report`), which read but are left for 0.8.0's
+  `mcp`), and, not yet, the report and statistics commands (`leaderboard`, `stats-pair`, `stats-family`,
+  `stats-bootstrap`, `holdout`, `stats-rank-stability`, `run-compare`, `run-cost`), which read but are left for 0.8.0's
   declarations. A test fails when a command is in neither list, so a new command is decided, not forgotten.
 - **Each tool's description** is the command's one line in `cli.COMMANDS`, then its parser's description. **Its input
   schema** is generated from its `argparse` parser: each option becomes a property (its type, `choices` as an `enum`, a
@@ -91,7 +91,7 @@ consequence stay commands a person runs, until 0.8.0 brings the declarations, th
   `{"command": "datasets", "version": "0.5.0", "result": {"blocks": [{"lines": [...]}, {"columns": …, "rows": …}]}}`.
   It is the envelope RFC-013 names (`command`, `version`, `result`), and because it is the printing path, the JSON
   and the text cannot disagree.
-- `dataset-items --json` keeps the profile it already prints (inside the envelope). `round-list`, `runs-list` and
+- `evh dataset items --json` keeps the profile it already prints (inside the envelope). `round-list`, `run-list` and
   `validate` print text only in 0.5.0; their tools return the text.
 - **What 0.8.0 changes**: RFC-013 gives each command its own result and schema, computed before it is printed; the
   generic `blocks` form goes then. 0.5.0's release notes say so, so nothing builds on its shape.
@@ -106,7 +106,7 @@ nothing.
 
 ### A shared server: `--http`
 
-- `evh mcp --http [--bind A] [--port P] [--path /mcp]` serves the same tools over Streamable HTTP on the SDK's own
+- `evh mcp serve --http [--bind A] [--port P] [--path /mcp]` serves the same tools over Streamable HTTP on the SDK's own
   app (Starlette, run by uvicorn), **stateless** with JSON responses: every request stands alone, so a client needs no
   session, any number of replicas can serve it, and clients on every protocol revision since 2025-03-26 call tools
   (checked with 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28 requests). `<path>/health` answers
@@ -115,7 +115,7 @@ nothing.
   bind beyond it is refused unless `--allowed-host` names the host it answers (repeatable); `--allowed-origin` names
   the browser origins it accepts (a request without an Origin, which agents send, passes).
 - **`--public`**, for a server anyone can reach: the options that answer with an item's text or an arm's output are
-  left out of the schemas (`comparison-items --item`, `dataset-items --item`), and `validate` is not offered (a public copy of
+  left out of the schemas (`evh comparison items --item`, `evh dataset items --item`), and `validate` is not offered (a public copy of
   the data is not a whole project, so it would only report what was left out).
 - **Load**: `--concurrent N` commands at once (a call waiting 30 s for a slot is refused, "busy"), `--timeout` per
   call, `--rate N` calls a minute per caller and `--rate-total N` for all callers together, and over HTTP one call
@@ -136,7 +136,7 @@ nothing.
 - **Speed**: each call is a fresh process, and a view that shows the goals runs their paired tests (~500 here, ~50 s).
   `stats` keeps each estimated p on disk when `EVH_P_CACHE` names a file (the p read back exactly; a torn last line
   skipped); the server sets it to the project's ignored `.cache/evh-p.jsonl` unless the deployment names its own.
-  `goals`, `overview` and `arms` (measured then; now `goal-list`, `overview-show` and `arm-list`) went from ~52 s to ~1.6 s.
+  `goals`, `overview` and `arms` (measured then; now `goal-list`, `view-overview` and `arm-list`) went from ~52 s to ~1.6 s.
 - **Observability**, the deployment's (`--hooks`, the inspector's shape: `start`, `request` after every call,
   `error`, `routes` served beside the endpoint): a call is reported as its tool, its arguments' names (never their
   values), how it ended, its time, and to the hooks only, the caller's address and user agent. One JSON line per
@@ -167,7 +167,7 @@ nothing.
 
 ### For a team
 
-The same command serves a team: `evh mcp --http --bind 0.0.0.0 --allowed-host evals.team.example` behind the team's
+The same command serves a team: `evh mcp serve --http --bind 0.0.0.0 --allowed-host evals.team.example` behind the team's
 proxy, on a checkout of the project (with or without `--public`, as the team's data allows). 0.5.0 has no accounts:
 put it behind what the team already uses (a VPN, an authenticating proxy).
 
@@ -193,7 +193,7 @@ put it behind what the team already uses (a VPN, an authenticating proxy).
 
 - `harness/tests/test_mcp_server.py` (offline, the tutorial project): the server starts through the SDK's own stdio
   client; `tools/list` holds exactly `READ_TOOLS`, each read-only, each schema without `--adapter` or `--json`;
-  `dataset-list` returns the same text as `evh dataset-list` and a `structuredContent` whose tables hold its rows; a call with
+  `dataset-list` returns the same text as `evh dataset list` and a `structuredContent` whose tables hold its rows; a call with
   an unknown property is refused before it runs; a refusal (`goal-leaderboard` with an unknown goal) comes back as `isError` with
   the command's message; every command is in `READ_TOOLS` or in the list of commands that are not tools.
 - `harness/tests/test_mcp_http.py` (the SDK's streamable HTTP client): health; another Host refused (421);
@@ -201,7 +201,7 @@ put it behind what the team already uses (a VPN, an authenticating proxy).
   refuses the fourth call; the hooks see each call (tool, argument names, never values; the caller) and serve their
   route; a bind beyond the loopback without `--allowed-host` refused.
 - `harness/tests/test_p_cache.py`: a stored p is the computed one, read back by a fresh process, a torn line skipped.
-- `test_installed_commands.py`: `evh mcp --help` from the installed wheel.
+- `test_installed_commands.py`: `evh mcp serve --help` from the installed wheel.
 - The package job runs the suite on 3.10, 3.11 and 3.14.
 - The deployment, rehearsed before it ships: the rendered release in the pinned Alpine image on Docker, run as
   `compose.yml` runs it (user 65534, read-only root, 384m): health 200, `goals` in 5 s (measured then; now `goal-list`), 55 MB resident.

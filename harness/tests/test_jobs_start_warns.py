@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh jobs-start run-create` says at the start what the job cannot do (0.8.1 scenario, step 12).
+"""`evh job start run-create` says at the start what the job cannot do (0.8.1 scenario, step 12).
 
     python tests/test_jobs_start_warns.py
 
@@ -48,7 +48,7 @@ def serve() -> tuple[int, str]:
         sk.bind(("127.0.0.1", 0))
         port = sk.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HARNESS / "scripts" / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HARNESS / "scripts" / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -105,15 +105,15 @@ try:
         "systems/tickets_lead1_v1.yaml",
         (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
     check("setup: a dataset with no reference", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     PORT, TOKEN = serve()
     j = start_job(PORT, TOKEN, {"system": "tickets_lead1_v1", "dataset": "tickets_v1"})
     check(
         "the API's 202 carries the same warnings jobs-start prints: no reference, no goal",
         any(
-            "no reference set for tickets_v1" in w and "evh reference-promote" in w
+            "no reference set for tickets_v1" in w and "evh reference promote" in w
             for w in j.get("warnings", [])
         )
         and any("no goal" in w and "--arg goal=" in w for w in j.get("warnings", [])),
@@ -121,7 +121,8 @@ try:
     )
 
     start = (
-        "job-start",
+        "job",
+        "start",
         "--by",
         "person:t",
         "run-create",
@@ -138,7 +139,7 @@ try:
         and "WARNING" in r.stdout
         and "no reference set for tickets_v1" in r.stdout
         and "nothing will be scored" in r.stdout
-        and "evh reference-promote" in r.stdout,
+        and "evh reference promote" in r.stdout,
         r.stdout + r.stderr,
     )
     check(
@@ -148,10 +149,19 @@ try:
     )
 
     r = evh(
-        "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tickets_v1", "--set", "g", "--by", "o"
+        "label",
+        "import",
+        "--sheet",
+        str(KIT / "gold"),
+        "--dataset-id",
+        "tickets_v1",
+        "--set",
+        "g",
+        "--by",
+        "o",
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: gold promoted", r.returncode == 0, (r.stdout + r.stderr)[-300:])

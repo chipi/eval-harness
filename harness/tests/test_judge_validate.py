@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh judge-validate` (RFC-038 section 3): a judge measured against people's ratings, as ordinary runs.
+"""`evh scorer validate` (RFC-038 section 3): a judge measured against people's ratings, as ordinary runs.
 
     python tests/test_judge_validate.py
 
@@ -221,7 +221,8 @@ try:
     (proj / "judge_prompt.txt").write_text(PROMPT + "\n", encoding="utf-8")
     (proj / "rated_source.py").write_text(SOURCE_PY, encoding="utf-8")
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "rated_v1",
         "--source",
@@ -229,8 +230,8 @@ try:
         "--query",
         '{"answer": "answer"}',
     )
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "rated_v1")
-    r = r if r.returncode else evh("reference-promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold",
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "rated_v1")
+    r = r if r.returncode else evh("reference", "promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold",
                                    "--reason", "people rated them", "--by", "tester")  # fmt: skip
     check("setup: a rated dataset with its ratings as the gold reference", r.returncode == 0, out(r)[-400:])
     (proj / "plain").mkdir()
@@ -250,7 +251,8 @@ try:
         encoding="utf-8",
     )
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "rated_sub_v1",
         "--source",
@@ -258,15 +260,15 @@ try:
         "--query",
         '{"answer": "answer"}',
     )
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "rated_sub_v1")
-    r = r if r.returncode else evh("reference-promote", "--dataset-id", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated one dimension", "--by", "tester")  # fmt: skip
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "rated_sub_v1")
+    r = r if r.returncode else evh("reference", "promote", "--dataset-id", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated one dimension", "--by", "tester")  # fmt: skip
     check(
         "setup: a rated dataset whose ratings carry one of the scorer's two dimensions",
         r.returncode == 0,
         out(r)[-400:],
     )
-    r = evh("dataset-create", "--dataset-id", "plain_v1", "--source-dir", "plain")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "plain_v1")
+    r = evh("dataset", "create", "--dataset-id", "plain_v1", "--source-dir", "plain")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "plain_v1")
     check("setup: a plain dataset that is not rated", r.returncode == 0, out(r)[-400:])
     sc_grade, sc_pick, sc_pair = (
         scorer("vj_grade_v1"),
@@ -679,7 +681,7 @@ try:
         again = run_cmd(scorer=sid, dataset="rated_v1")
         return again[0] == 0 and len(CALLS) > before
 
-    attempt("without --resume the same command runs again, as evh run does", without_resume_runs_again)
+    attempt("without --resume the same command runs again, as evh run create does", without_resume_runs_again)
 
     def resume_after_the_prompt_changed():
         # A finished run made with another prompt is not this prompt's figure (RFC-038 review, 2026-12-01): it was
@@ -833,6 +835,7 @@ try:
             (proj / f"item_{i}.json").write_text(json.dumps(item_json(i)), encoding="utf-8")
         made = evh(
             "capture",
+            "create",
             "--importer",
             "rec_importer.py:Importer",
             "--query",
@@ -847,7 +850,7 @@ try:
             yaml.safe_dump({"system_id": "vj_rec_v1", "adapter": "scripts/judge_validation.py",
                             "params": {"provider": "recorded", "capture": "vj_cap", "mode": "grade", "task": TASK}}),
         )  # fmt: skip
-        ran = evh("run", "--system", "vj_rec_v1", "--dataset", "rated_v1")
+        ran = evh("run", "create", "--system", "vj_rec_v1", "--dataset", "rated_v1")
         runs = [r for r in _model_runs.run_ids() if r.startswith("vj_rec_v1_")]
         rec = _model_runs.record(_model_runs.first_score(runs[-1])) if runs else {}
         # item r0 has lengths 1,2,3,4: scores 1,2,3,4 rank like them (tau 1); r1 has 4,1,3,2: not
@@ -881,16 +884,16 @@ try:
             reference="set1",
         )
         why = run_cmd(scorer=sid, dataset="rated_v1", fill=True, reason="r")[2]
-        return "scorer-new" in why and "supersedes" in why
+        return "scorer create" in why and "supersedes" in why
 
     attempt(
-        "--fill on a scorer that has judged scores is refused, naming scorer-new --supersedes",
+        "--fill on a scorer that has judged scores is refused, naming scorer create --set supersedes",
         judged_scorer_refused,
     )
 
     def scorer_set_takes_a_list_of_objects():
         scorer("vj_setlist_v1")
-        r = evh("scorer-set", "vj_setlist_v1", "--by", "person:tester", "--set", "validation.dataset_id=rated_v1", "--set",
+        r = evh("scorer", "set", "vj_setlist_v1", "--by", "person:tester", "--set", "validation.dataset_id=rated_v1", "--set",
                 "validation.metric=tau", "--set", "validation.runs=[{judge: ja, run: r1, value: 0.5, min_metric: 0.1}]")  # fmt: skip
         got = js.load_scorer(proj / "data" / "scorers" / "vj_setlist_v1.yaml").get("validation") or {}
         return r.returncode == 0 and got.get("runs") == [
@@ -898,7 +901,7 @@ try:
         ], out(r)[-300:]
 
     attempt(
-        "`scorer-set --set validation.runs=[{...}]` takes a list of objects (the same write --fill makes)",
+        "`evh scorer set --set validation.runs=[{...}]` takes a list of objects (the same write --fill makes)",
         scorer_set_takes_a_list_of_objects,
     )
 
@@ -953,13 +956,13 @@ try:
     attempt("the operation: a work job that spends, with the command's inputs", ops)
 
     def cli_help():
-        r = evh("scorer-validate", "--help")
+        r = evh("scorer", "validate", "--help")
         return r.returncode == 0 and "--scorer" in out(r) and "--fill" in out(r) and "--floor-run" in out(r)
 
-    attempt("the command: `evh judge-validate --help`", cli_help)
+    attempt("the command: `evh scorer validate --help`", cli_help)
 
     def cli_refusal():
-        r = evh("scorer-validate", "--scorer", "vj_grade_v1", "--dataset", "plain_v1", "--dry-run")
+        r = evh("scorer", "validate", "--scorer", "vj_grade_v1", "--dataset", "plain_v1", "--dry-run")
         return r.returncode == 1 and "Traceback" not in out(r) and "outputs" in out(r)
 
     attempt("the command: a dataset that is not rated is refused on the command line, exit 1", cli_refusal)

@@ -2,12 +2,12 @@
 """Bring back the texts of `goyal2022_cnn_v1` and of its gold reference, which the repository does not redistribute.
 
     python examples/judge-validation-goyal/fetch.py [--dataset-id goyal2022_cnn_v1]
-    evh dataset-materialize --dataset-id goyal2022_cnn_v1
+    evh dataset materialize --dataset-id goyal2022_cnn_v1
 
 The dataset's record, its reference's manifest (the checksum of each text) and the runs are committed; the articles and
 summaries (CNN's, via Goyal, Li & Durrett 2022, CC BY 4.0) and the annotators' ranks are not. This reads the archive
 through the source (`source.py`, pinned by its sha256), writes each item's text under data/sources/<dataset>/ and its
-reference under data/references/gold/<dataset>/, and `evh validate` (V4, V16) checks every one against the committed
+reference under data/references/gold/<dataset>/, and `evh check` (V4, V16) checks every one against the committed
 hashes: a text that is not the one the dataset was frozen on is a different dataset.
 """
 
@@ -50,7 +50,7 @@ def main() -> int:
         )  # as reference-promote writes it
         n += 1
     print(
-        f"{n} items written: {sources}\n  gold {golds}\nNext: evh dataset-materialize --dataset-id {args.dataset_id}"
+        f"{n} items written: {sources}\n  gold {golds}\nNext: evh dataset materialize --dataset-id {args.dataset_id}"
     )
     return 0
 

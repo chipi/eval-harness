@@ -54,7 +54,7 @@ repository.
   adapter uses it._
 - _As an engineer, I can call OpenAI, Anthropic, OpenRouter or my LiteLLM proxy from the bundled
   adapter by setting a key, without installing anything else._
-- _As an engineer, I can check my environment and keys without printing them (`evh env-check`)._
+- _As an engineer, I can check my environment and keys without printing them (`evh check --env`)._
 - _As a team, I can check that the installed harness works here (`evh self-test`) after an
   upgrade._
 
@@ -78,7 +78,7 @@ repository.
   `--tutorial` adds the GUIDE's kit.
 - **FR2.2**: The project root is `EVAL_HOME`, else the nearest directory up with a `data/`
   folder; `EVAL_DATA_DIR` and `EVAL_GOALS_DIR` move the data and the
-  goals; `evh run --scratch` writes a throwaway pass under `.build/scratch/runs/`.
+  goals; `evh run create --scratch` writes a throwaway pass under `.build/scratch/runs/`.
 - **FR2.3**: `.env` is read when a command starts, not on import; importing the package changes
   nothing.
 - **FR2.4**: `evh self-test` in a project checks the installed harness: the paired test's own
@@ -104,7 +104,7 @@ repository.
   variable (`api_key_env`) and endpoint (`base_url`). A judge reads its own `key_file` when it names one (for its own
   key and budget), else `<VAR>`, sharing the arms' credentials. (Until 0.9.0 judges read `EVAL_JUDGE_<VAR>` first; see
   [ADR-0005](../adr/ADR-0005-credentials-per-role.md).)
-- **FR3.4**: `evh env-check` reports which keys are set by length and shape only, never the
+- **FR3.4**: `evh check --env` reports which keys are set by length and shape only, never the
   key, warns when a key is set and `EVAL_MAX_COST_USD` is not, and shows which providers
   arms and judges can call.
 

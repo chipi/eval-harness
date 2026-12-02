@@ -1,8 +1,8 @@
 """Promote labels to a reference (RFC-023, ADR-0022): the chosen labels, at the tier you decide, with a reason.
 
-    evh reference-promote --dataset-id tickets_v1 --labels owner_v1 --tier gold --by owner \\
+    evh reference promote --dataset-id tickets_v1 --labels owner_v1 --tier gold --by owner \\
         --reason "the owner's labels of all six tickets, checked twice"
-    evh reference-promote --dataset-id tickets_v2 --labels tickets_v1/author_v1 --tier silver --name tickets_v2_author \\
+    evh reference promote --dataset-id tickets_v2 --labels tickets_v1/author_v1 --tier silver --name tickets_v2_author \\
         --items t01_login --items t02_invoice --by owner --reason "the author model's answers on the two new tickets"
 
 A reference is made only this way. The labels are the dataset's in the named set (`SET`, made on this dataset, or
@@ -64,7 +64,7 @@ def _write_reference(
         **(
             {
                 "redistributed": False,
-                "source": f"{doc.get('rebuild')}, then evh reference-promote --dataset-id {args.dataset_id} --labels "
+                "source": f"{doc.get('rebuild')}, then evh reference promote --dataset-id {args.dataset_id} --labels "
                 f"{set_ds}/{set_name} --tier {args.tier} --reason … --by …"
                 + (f" --name {name}" if args.name else ""),
             }
@@ -82,7 +82,7 @@ def _write_reference(
 def body(**inputs: Any) -> int:
     """Promote a label set's labels to a reference set."""
     args = legacy.namespace(inputs, "reference-promote")
-    args.by = stated("evh reference-promote")
+    args.by = stated("evh reference promote")
     if len(args.reason.split()) < 3:
         die(
             'REFUSED: --reason must be a sentence, not a word. It answers "why is this the yardstick?" later.',
@@ -116,7 +116,7 @@ def body(**inputs: Any) -> int:
     }
     if not mine:
         die(
-            f"no labels of {set_ds}/{set_name} on {args.dataset_id}'s items (evh label-set-list {args.dataset_id})",
+            f"no labels of {set_ds}/{set_name} on {args.dataset_id}'s items (evh label list {args.dataset_id})",
             "not-found",
         )
     if args.items:
@@ -141,7 +141,7 @@ def body(**inputs: Any) -> int:
         ):
             die(
                 f"{ref_dir} exists, made by hand with no manifest, and its texts are not {set_ds}/{set_name}'s: a "
-                f"reference is never overwritten. To keep it, import it as the labels first (evh label-import --sheet "
+                f"reference is never overwritten. To keep it, import it as the labels first (evh label import --sheet "
                 f"{ref_dir} --dataset-id {args.dataset_id} --set S --by WHO) and promote those; or name another with "
                 "--name.",
                 "would-overwrite",

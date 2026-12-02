@@ -15,18 +15,18 @@ OUT ?=
 NOISE ?=
 TIER ?= silver
 
-.PHONY: help demo init env-check install venv-init catalog catalog-serve serve \
+.PHONY: help demo init check-env install venv-init catalog-build catalog-serve serve \
         round-open round-carry round-retire round-close \
         dataset-create dataset-materialize dataset-profile dataset-items reference-manifest \
-        mcp search self-test \
-        reference-promote arm-smoke model-onboard score-preview importer-check capture \
-        dataset-split capture-scrub label-sheet label-import sheet-import label-from-run label-from-capture pick \
-        picks dataset-extend deploy-sheet arm-from-capture dataset-from-capture \
-        holdout pair-test rank-stability \
-        run-dry-run run sweep \
-        runs-list run-compare leaderboard run-promote \
-        validate format-check judge judge-score check guide-check browser-install browser-check budget-check browser-real-check guard-check commands-check catalog-render-check upgrade-check stores-check coverage ci test smoke-fixture cost-report facts-dump reader-agreement-repo clean clean-cache \
-        bootstrap-test family-test import-run rescore silver-calibrate site site-check docs
+        mcp-serve search self-test \
+        reference-promote arm-smoke model-onboard goal-score-preview capture-check-importer capture-create \
+        dataset-split capture-scrub label-sheet label-import sheet-import label-from-run label-from-capture dataset-pick \
+        dataset-picks dataset-extend system-deploy-sheet arm-from-capture dataset-from-capture \
+        stats-holdout stats-pair stats-rank-stability \
+        run-dry-run run-create run-sweep \
+        run-list run-compare dataset-leaderboard run-promote \
+         format-check judge scorer-judge check guide-check browser-install browser-check budget-check browser-real-check guard-check commands-check catalog-render-check upgrade-check stores-check coverage ci test smoke-fixture run-cost facts-dump reader-agreement-repo clean clean-cache \
+        stats-bootstrap stats-family run-import run-rescore reference-calibrate site site-check docs
 
 # ── getting started ─────────────────────────────────────────────────────────
 help:
@@ -35,7 +35,7 @@ help:
 	@echo "START HERE"
 	@echo "  make install                  create $(VENV) and install deps"
 	@echo "  make demo                     the whole loop on bundled data (no API key)"
-	@echo "  make env-check                are my keys and caps set?"
+	@echo "  make check-env                are my keys and caps set?"
 	@echo ""
 	@echo "YOUR DATA"
 	@echo "  1. put your inputs in data/sources/"
@@ -43,53 +43,53 @@ help:
 	@echo "  3. make dataset-create  DATASET_ID=my_v1"
 	@echo "  4. make dataset-materialize DATASET_ID=my_v1"
 	@echo "  5. write adapter.py           call_system() -> YOUR system (copy scripts/adapter.py)"
-	@echo "  6. evh label-from-run --run <run_id of your best arm> --set best_v1"
-	@echo "     evh reference-promote --dataset-id my_v1 --labels best_v1 --tier silver --reason \"…\" --by <you>"
+	@echo "  6. evh label from-run --run <run_id of your best arm> --set best_v1"
+	@echo "     evh reference promote --dataset-id my_v1 --labels best_v1 --tier silver --reason \"…\" --by <you>"
 	@echo ""
 	@echo "MEASURE  (dry-run first — it costs nothing and tells you what the sweep will)"
 	@echo "  make run-dry-run SYSTEM=arm_a_v1 DATASET_ID=smoke_v1"
-	@echo "  make run     SYSTEM=arm_a_v1 DATASET_ID=smoke_v1 REPEAT=3"
-	@echo "  make sweep SYSTEMS=\"arm_a_v1 arm_b_v1\" DATASET_ID=smoke_v1 REPEAT=2"
+	@echo "  make run-create     SYSTEM=arm_a_v1 DATASET_ID=smoke_v1 REPEAT=3"
+	@echo "  make run-sweep SYSTEMS=\"arm_a_v1 arm_b_v1\" DATASET_ID=smoke_v1 REPEAT=2"
 	@echo ""
 	@echo "TRUST THE REFERENCE?  (free — no API calls)"
-	@echo "  make silver-calibrate DATASET_ID=my_v1 REF_MATCH=_v1 ARM_MATCH=_v2"
+	@echo "  make reference-calibrate DATASET_ID=my_v1 REF_MATCH=_v1 ARM_MATCH=_v2"
 	@echo "      does a model-authored reference rank arms the way GOLD does?"
 	@echo "      every arm on disk is tried as the silver author; read it against"
 	@echo "      the ceiling it prints, not against 1.0"
 	@echo ""
 	@echo "RE-MEASURE  (free — recomputes scores from stored outputs, no API calls)"
-	@echo "  make rescore DATASET_ID=my_v1 MATCH=_v2   after changing a metric (or GOAL=g ROUND=r1 WHY=\"...\")"
-	@echo "  make leaderboard DATASET_ID=my_v1 ARGS='--label \"rescored <scorer>\"'   the re-scores, under their label"
+	@echo "  make run-rescore DATASET_ID=my_v1 MATCH=_v2   after changing a metric (or GOAL=g ROUND=r1 WHY=\"...\")"
+	@echo "  make dataset-leaderboard DATASET_ID=my_v1 ARGS='--label \"rescored <scorer>\"'   the re-scores, under their label"
 	@echo ""
 	@echo "RE-MEASURE WITH A VALIDATED JUDGE  (BILLED and cost-capped; --dry-run first, it is free)"
-	@echo "  make judge-score DATASET_ID=my_v1 SCORER=<id> ARGS=--dry-run   calls, tokens, estimated cost"
-	@echo "  make judge-score DATASET_ID=my_v1 SCORER=<id>                  resumable; verdicts are stored"
-	@echo "  make leaderboard DATASET_ID=my_v1 ARGS='--label judged/<id>'          the verdicts, under their label"
+	@echo "  make scorer-judge DATASET_ID=my_v1 SCORER=<id> ARGS=--dry-run   calls, tokens, estimated cost"
+	@echo "  make scorer-judge DATASET_ID=my_v1 SCORER=<id>                  resumable; verdicts are stored"
+	@echo "  make dataset-leaderboard DATASET_ID=my_v1 ARGS='--label judged/<id>'          the verdicts, under their label"
 	@echo ""
 	@echo "ASK ONE QUESTION  (free — no API calls)"
-	@echo "  make pair-test DATASET_ID=my_v1 A=<arm> B=<arm> [FAMILY=n]"
-	@echo "  make family-test DATASET_ID=my_v1 A=<arm> AGAINST=<substring> [ITEMS=f]"
+	@echo "  make stats-pair DATASET_ID=my_v1 A=<arm> B=<arm> [FAMILY=n]"
+	@echo "  make stats-family DATASET_ID=my_v1 A=<arm> AGAINST=<substring> [ITEMS=f]"
 	@echo "      the pair: one pair you named BEFORE reading the table, sign-flip permutation"
 	@echo "      the family: one arm vs a family named in advance; real Holm step-down"
-	@echo "  make rank-stability DATASET_ID=my_200"
+	@echo "  make stats-rank-stability DATASET_ID=my_200"
 	@echo "      how many items before the ordering stops moving? measured, not assumed"
-	@echo "  make holdout DATASET_ID=my_200 EXCLUDE=my_20"
+	@echo "  make stats-holdout DATASET_ID=my_200 EXCLUDE=my_20"
 	@echo "      the same significance block, minus the items the smaller set already had"
 	@echo ""
 	@echo "DECIDE"
-	@echo "  make leaderboard DATASET_ID=my_v1        rank every arm: quality, cost, speed"
+	@echo "  make dataset-leaderboard DATASET_ID=my_v1        rank every arm: quality, cost, speed"
 	@echo "  make run-compare BASE=<run> CAND=<run> NOISE=<measured spread>"
 	@echo "  make run-promote RUN=<run> REASON=\"...\""
 	@echo ""
 	@echo "INSPECT / GATE"
-	@echo "  make runs-list | baselines-list | validate | judge (the panel)"
-	@echo "  make catalog | catalog-serve   pages over the runs; the run inspector on 127.0.0.1"
+	@echo "  make run-list | baselines-list | judge (the panel); evh check"
+	@echo "  make catalog-build | catalog-serve   pages over the runs; the run inspector on 127.0.0.1"
 	@echo "  make serve [STORE=sqlite] [FRESH=1]   the catalog on 127.0.0.1; in SQLite a copy of data/"
 	@echo ""
 	@echo "SCOPING  (a dataset accumulates arms across system versions)"
-	@echo "  make leaderboard DATASET_ID=my_v1 MATCH=_v2   only v2 arms"
-	@echo "  make leaderboard DATASET_ID=my_v1 ARGS='--label <label>'   one label's arms (runs-list names them)"
-	@echo "  make check                    validate + test + guide-check"
+	@echo "  make dataset-leaderboard DATASET_ID=my_v1 MATCH=_v2   only v2 arms"
+	@echo "  make dataset-leaderboard DATASET_ID=my_v1 ARGS='--label <label>'   one label's arms (runs-list names them)"
+	@echo "  make check                    evh check + test + guide-check"
 	@echo ""
 	@echo "Read docs/INTEGRATION.md first, then docs/RUNBOOK.md."
 
@@ -133,7 +133,7 @@ browser-check:
 # The catalog of this repository's own runs in Chromium (tests/test_catalog_real_browser.py): the
 # pages at the size the deployment serves. Reuses budget-check's catalog, else builds it.
 browser-real-check:
-	@test -f .build/budget-catalog/index.html || $(PYTHON) scripts/cli.py catalog --out .build/budget-catalog
+	@test -f .build/budget-catalog/index.html || $(PYTHON) scripts/cli.py catalog build --out .build/budget-catalog
 	EVAL_STORE=files $(PYTHON) tests/test_catalog_real_browser.py --catalog .build/budget-catalog
 	EVAL_STORE=sqlite $(PYTHON) tests/test_catalog_real_browser.py --catalog .build/budget-catalog
 
@@ -184,7 +184,7 @@ coverage:
 init:
 	$(PYTHON) scripts/init_project.py $(DIR) $(ARGS)
 
-env-check:
+check-env:
 	@$(PYTHON) scripts/env_check.py
 
 demo:
@@ -195,58 +195,58 @@ demo:
 	@test -f data/datasets/$(DATASET_ID).json || \
 	  $(MAKE) --no-print-directory dataset-create DATASET_ID=$(DATASET_ID) ARGS="--glob '*.txt'"
 	@$(MAKE) --no-print-directory dataset-materialize DATASET_ID=$(DATASET_ID)
-	@$(MAKE) --no-print-directory run SYSTEM=$(SYSTEM) DATASET_ID=$(DATASET_ID) REPEAT=3 ARGS="--scratch"
-	@$(MAKE) --no-print-directory validate
+	@$(MAKE) --no-print-directory run-create SYSTEM=$(SYSTEM) DATASET_ID=$(DATASET_ID) REPEAT=3 ARGS="--scratch"
+	@$(PYTHON) scripts/cli.py check
 	@echo ""
-	@echo "Now: read the spread the run printed above. It is a scratch pass under .build/scratch/runs: runs-list and leaderboard do not read it."
+	@echo "Now: read the spread the run printed above. It is a scratch pass under .build/scratch/runs: run-list and dataset-leaderboard do not read it."
 
 # ── data lifecycle ──────────────────────────────────────────────────────────
 dataset-create:
-	$(PYTHON) scripts/cli.py dataset-create --dataset-id $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset create --dataset-id $(DATASET_ID) $(ARGS)
 
 dataset-materialize:
-	$(PYTHON) scripts/cli.py dataset-materialize --dataset-id $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset materialize --dataset-id $(DATASET_ID) $(ARGS)
 
 # What is inside a dataset, without its text (data/profiles/<id>.json): written where it is
 # materialized, committed, read by the dataset page and dataset-items.
 dataset-profile:
-	$(PYTHON) scripts/cli.py dataset-profile --dataset-id $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset profile --dataset-id $(DATASET_ID) $(ARGS)
 
 dataset-items:
-	$(PYTHON) scripts/cli.py dataset-items $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py dataset items $(DATASET_ID) $(ARGS)
 
 # Gold a fetch script builds, promoted where it is: its manifest, with whose labels they are and why.
 reference-manifest:
-	$(PYTHON) scripts/cli.py reference-manifest $(ARGS)
+	$(PYTHON) scripts/cli.py reference manifest $(ARGS)
 
 # ── the commands added in 0.5.0 and 0.6.0, each with its own flags in ARGS ─────────────────────────────
 # promote a label set's labels to a reference, at a tier, with a reason
 reference-promote:
-	$(PYTHON) scripts/cli.py reference-promote $(ARGS)
+	$(PYTHON) scripts/cli.py reference promote $(ARGS)
 
 # smoke an arm on a few items before its full run: checks, projection, flags
 arm-smoke:
-	$(PYTHON) scripts/cli.py arm-smoke $(ARGS)
+	$(PYTHON) scripts/cli.py arm smoke $(ARGS)
 
 # onboard a model once: probe a deployment, write what was found into its record
 model-onboard:
-	$(PYTHON) scripts/cli.py model-onboard $(ARGS)
+	$(PYTHON) scripts/cli.py model onboard $(ARGS)
 
 # what the scorer in this tree would move in a goal's decision; writes nothing
-score-preview:
-	$(PYTHON) scripts/cli.py score-preview $(ARGS)
+goal-score-preview:
+	$(PYTHON) scripts/cli.py goal score-preview $(ARGS)
 
 # check an importer: its records are well-formed, ids unique, two reads the same
-importer-check:
-	$(PYTHON) scripts/cli.py importer-check $(ARGS)
+capture-check-importer:
+	$(PYTHON) scripts/cli.py capture check-importer $(ARGS)
 
 # keep a production system's records as a capture (data/captures/)
-capture:
-	$(PYTHON) scripts/cli.py capture $(ARGS)
+capture-create:
+	$(PYTHON) scripts/cli.py capture create $(ARGS)
 
 # split a dataset into <id>_validation and <id>_test, stable across versions
 dataset-split:
-	$(PYTHON) scripts/cli.py dataset-split $(ARGS)
+	$(PYTHON) scripts/cli.py dataset split $(ARGS)
 
 # run the project's own scrubber over a capture's records, and record it
 capture-scrub:
@@ -256,47 +256,47 @@ capture-scrub:
 
 # a sheet of a dataset's items to label, with what production or an arm decided
 label-sheet:
-	$(PYTHON) scripts/cli.py label-sheet $(ARGS)
+	$(PYTHON) scripts/cli.py label sheet $(ARGS)
 
 # a filled label sheet as a person's label set
 label-import:
-	$(PYTHON) scripts/cli.py label-import $(ARGS)
+	$(PYTHON) scripts/cli.py label import $(ARGS)
 
 # a sheet filled elsewhere, read back: labels as a label set, picks or scores as judged runs
 sheet-import:
-	$(PYTHON) scripts/cli.py sheet-import $(ARGS)
+	$(PYTHON) scripts/cli.py sheet import $(ARGS)
 
 # a finished run's outputs as a model's label set (calls nothing)
 label-from-run:
-	$(PYTHON) scripts/cli.py label-from-run $(ARGS)
+	$(PYTHON) scripts/cli.py label from-run $(ARGS)
 
 # rules over a capture's recorded outcomes as a rule label set
 label-from-capture:
-	$(PYTHON) scripts/cli.py label-from-capture $(ARGS)
+	$(PYTHON) scripts/cli.py label from-capture $(ARGS)
 
 # pick production items for the next version of governed datasets, or drop a pick
-pick:
-	$(PYTHON) scripts/cli.py pick $(ARGS)
+dataset-pick:
+	$(PYTHON) scripts/cli.py dataset pick $(ARGS)
 
 # the picks waiting: per target, where each came from, its labels, tags and note
-picks:
-	$(PYTHON) scripts/cli.py picks $(ARGS)
+dataset-picks:
+	$(PYTHON) scripts/cli.py dataset picks $(ARGS)
 
 # the next version of a dataset: its items and the picks you choose
 dataset-extend:
-	$(PYTHON) scripts/cli.py dataset-extend $(ARGS)
+	$(PYTHON) scripts/cli.py dataset extend $(ARGS)
 
 # what production must match to run a promoted arm, and whether a capture says it did
-deploy-sheet:
-	$(PYTHON) scripts/cli.py deploy-sheet $(SYSTEM) $(ARGS)
+system-deploy-sheet:
+	$(PYTHON) scripts/cli.py system deploy-sheet $(SYSTEM) $(ARGS)
 
 # production's recorded decisions as an arm, scored like any (no call)
 arm-from-capture:
-	$(PYTHON) scripts/cli.py arm-from-capture $(ARGS)
+	$(PYTHON) scripts/cli.py arm from-capture $(ARGS)
 
 # make a dataset version from a capture: choose records, freeze their bodies as items
 dataset-from-capture:
-	$(PYTHON) scripts/cli.py dataset-from-capture $(ARGS)
+	$(PYTHON) scripts/cli.py dataset from-capture $(ARGS)
 
 
 
@@ -306,19 +306,19 @@ self-test:
 
 # ── evals ───────────────────────────────────────────────────────────────────
 run-dry-run:
-	$(PYTHON) scripts/cli.py run --system $(SYSTEM) --dataset $(DATASET_ID) --repeat $(REPEAT) --dry-run
+	$(PYTHON) scripts/cli.py run create --system $(SYSTEM) --dataset $(DATASET_ID) --repeat $(REPEAT) --dry-run
 
-run:
-	$(PYTHON) scripts/cli.py run --system $(SYSTEM) --dataset $(DATASET_ID) --repeat $(REPEAT) $(ARGS)
+run-create:
+	$(PYTHON) scripts/cli.py run create --system $(SYSTEM) --dataset $(DATASET_ID) --repeat $(REPEAT) $(ARGS)
 
-# SYSTEMS is a list of system ids: make sweep SYSTEMS="arm_a_v1 arm_b_v1" DATASET_ID=smoke_v1
-sweep:
+# SYSTEMS is a list of system ids: make run-sweep SYSTEMS="arm_a_v1 arm_b_v1" DATASET_ID=smoke_v1
+run-sweep:
 	@test -n "$(SYSTEMS)" || { echo 'SYSTEMS="arm_a_v1 arm_b_v1" is required'; exit 1; }
-	$(PYTHON) scripts/cli.py sweep --systems $(SYSTEMS) --dataset $(DATASET_ID) --repeat $(REPEAT) $(ARGS)
+	$(PYTHON) scripts/cli.py run sweep --systems $(SYSTEMS) --dataset $(DATASET_ID) --repeat $(REPEAT) $(ARGS)
 
 # ── inspect and decide ──────────────────────────────────────────────────────
-runs-list:
-	@$(PYTHON) scripts/cli.py runs-list
+run-list:
+	@$(PYTHON) scripts/cli.py run list
 
 
 # Re-score finished runs from their stored outputs. No API calls, no money: the outputs
@@ -328,19 +328,19 @@ runs-list:
 # disk is already a candidate silver author, since "author silver with model X using the
 # same prompt and settings" is exactly what X produced. Read the result against the
 # CEILING it prints -- two runs against the same gold do not agree perfectly either.
-silver-calibrate:
-	$(PYTHON) scripts/cli.py silver-calibrate --dataset-id $(DATASET_ID) \
+reference-calibrate:
+	$(PYTHON) scripts/cli.py reference calibrate --dataset-id $(DATASET_ID) \
 	  $(if $(REF_MATCH),--ref-match $(REF_MATCH),) $(if $(ARM_MATCH),--arm-match $(ARM_MATCH),) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(GROUP_BY),--group-by $(GROUP_BY),)
 
 # Without OUT the re-scores land where the tool designates (data/runs-rescored/<scorer>/<source>/, RFC-022).
-rescore:
-	$(PYTHON) scripts/cli.py rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --why "$(WHY)",--dataset-id $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference-id $(REFERENCE),)
+run-rescore:
+	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --why "$(WHY)",--dataset-id $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference-id $(REFERENCE),)
 
 # What each arm actually cost, from `_meta.usage.cost` rather than the price table in
 # its yaml. Added because RUNBOOK §7b documented this verb before it existed.
-cost-report:
-	$(PYTHON) scripts/cli.py cost-report $(ARGS)
+run-cost:
+	$(PYTHON) scripts/cli.py run cost $(ARGS)
 
 # The facts every reader states (value, runs, direction, latest run, reference, cost state, baseline, public), from
 # `evh <command> --json` alone, as one JSON document: run it under each version a project has and compare with
@@ -356,22 +356,22 @@ reader-agreement-repo:
 	EVH_AGREE_PROJECT=$(PROJECT) $(PYTHON) tests/test_reader_agreement.py
 
 
-leaderboard:
-	$(PYTHON) scripts/cli.py leaderboard $(DATASET_ID) $(if $(MATCH),--match $(MATCH),) $(ARGS)
+dataset-leaderboard:
+	$(PYTHON) scripts/cli.py dataset leaderboard $(DATASET_ID) $(if $(MATCH),--match $(MATCH),) $(ARGS)
 
 # A dataset grown from a smaller one contains it. Arms chosen on the small set are being
 # re-measured on a set that still holds the items that chose them, so "it replicated" can
 # only be read on the rest.
-holdout:
-	$(PYTHON) scripts/cli.py holdout --dataset-id $(DATASET_ID) \
+stats-holdout:
+	$(PYTHON) scripts/cli.py stats holdout --dataset-id $(DATASET_ID) \
 	  $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) $(if $(METRIC),--metric $(METRIC),) \
 	  $(if $(MATCH),--match $(MATCH),)
 
 # How many items does a ranking actually need? Two DISJOINT halves of n items, ranked
 # independently, correlated against each other — neither treated as truth. Free: it reads
 # runs already on disk. The answer here was sobering, which is the point.
-rank-stability:
-	$(PYTHON) scripts/cli.py rank-stability $(DATASET_ID) \
+stats-rank-stability:
+	$(PYTHON) scripts/cli.py stats rank-stability $(DATASET_ID) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(MATCH),--match $(MATCH),)
 
 # ONE pair, named before the table was read. The leaderboard's Nemenyi line prices in all
@@ -379,9 +379,9 @@ rank-stability:
 # for the 275 nobody made. FAMILY=n applies BONFERRONI (alpha/n) -- one pair cannot do
 # Holm, which needs the whole family's p-values at once. Use family-test for that.
 # ITEMS=<file> restricts the test to one stratum, one item_id per line.
-pair-test:
+stats-pair:
 	@test -n "$(A)" -a -n "$(B)" || { echo 'A=<config_id> B=<config_id> are required'; exit 1; }
-	$(PYTHON) scripts/cli.py pair-test $(DATASET_ID) --a $(A) --b $(B) \
+	$(PYTHON) scripts/cli.py stats pair $(DATASET_ID) --a $(A) --b $(B) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
 	  $(if $(FAMILY),--family $(FAMILY),) \
 	  $(if $(ITEMS),--items $(ITEMS),) $(if $(ASC),--asc,)
@@ -389,9 +389,9 @@ pair-test:
 # MACRO-F1 and friends: metrics with no per-item value, so the sign-flip test cannot
 # take them. Paired bootstrap over items instead. ANTI-CONSERVATIVE relative to the exact
 # test (11 vs 8 separations on the same data) -- read the interval, not the p-value.
-bootstrap-test:
+stats-bootstrap:
 	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<config_id> AGAINST=<substring> are required'; exit 1; }
-	$(PYTHON) scripts/cli.py bootstrap-test --dataset-id $(DATASET_ID) --a $(A) --against $(AGAINST) \
+	$(PYTHON) scripts/cli.py stats bootstrap --dataset-id $(DATASET_ID) --a $(A) --against $(AGAINST) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
 	  $(if $(ITEMS),--items $(ITEMS),) $(if $(DRAWS),--draws $(DRAWS),)
 
@@ -399,22 +399,22 @@ bootstrap-test:
 # Bonferroni -- this has every p-value at once, so it can afford the looser later steps and
 # rejects at least everything Bonferroni would. AGAINST=<substring> names the family, and
 # naming it before reading the p-values is the honesty condition the correction assumes.
-family-test:
+stats-family:
 	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<config_id> AGAINST=<substring> are required'; exit 1; }
-	$(PYTHON) scripts/cli.py family-test $(DATASET_ID) --a $(A) --against $(AGAINST) \
+	$(PYTHON) scripts/cli.py stats family $(DATASET_ID) --a $(A) --against $(AGAINST) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
 	  $(if $(ITEMS),--items $(ITEMS),) \
 	  $(if $(ASC),--asc,)
 
 # Per-item scores made by ANOTHER tool, written as a run the tests above can read. Every
-# flag is required except where marked; see scripts/cli.py import-run for what it refuses.
-import-run:
-	$(PYTHON) scripts/cli.py import-run $(ARGS)
+# flag is required except where marked; see scripts/cli.py run import for what it refuses.
+run-import:
+	$(PYTHON) scripts/cli.py run import $(ARGS)
 
 run-compare:
-	@test -n "$(BASE)" || { echo "BASE=<run_id> is required (see: make runs-list)"; exit 1; }
-	@test -n "$(CAND)" || { echo "CAND=<run_id> is required (see: make runs-list)"; exit 1; }
-	$(PYTHON) scripts/cli.py run-compare --baseline $(BASE) --candidate $(CAND) \
+	@test -n "$(BASE)" || { echo "BASE=<run_id> is required (see: make run-list)"; exit 1; }
+	@test -n "$(CAND)" || { echo "CAND=<run_id> is required (see: make run-list)"; exit 1; }
+	$(PYTHON) scripts/cli.py run compare --baseline $(BASE) --candidate $(CAND) \
 	  $(if $(NOISE),--noise $(NOISE),) $(ARGS)
 
 # REASON reaches the script through the ENVIRONMENT, not the command line. Interpolated
@@ -424,14 +424,11 @@ run-compare:
 # value over verbatim, with no shell in between.
 run-promote: export EVAL_PROMOTE_REASON = $(REASON)
 run-promote:
-	@test -n "$(RUN)" || { echo "RUN=<run_id> is required (see: make runs-list)"; exit 1; }
+	@test -n "$(RUN)" || { echo "RUN=<run_id> is required (see: make run-list)"; exit 1; }
 	@test -n "$$EVAL_PROMOTE_REASON" || { echo 'REASON="why this run earned it" is required'; exit 1; }
-	$(PYTHON) scripts/cli.py run-promote --run $(RUN) --reason "$$EVAL_PROMOTE_REASON" $(ARGS)
+	$(PYTHON) scripts/cli.py run promote --run $(RUN) --reason "$$EVAL_PROMOTE_REASON" $(ARGS)
 
 # ── gates ───────────────────────────────────────────────────────────────────
-validate:
-	$(PYTHON) scripts/cli.py validate
-
 # The data is in the format this release reads (RFC-032): the deploy's gate (render.sh), met here first.
 format-check:
 	$(PYTHON) scripts/cli.py migrate --check
@@ -439,8 +436,8 @@ format-check:
 # THE CATALOG AND THE RUN INSPECTOR (ADR-0002): static pages over the runs, by dataset, into
 # .build/catalog/ (counts and means only; item text only where a profile publishes it); then a server on 127.0.0.1
 # that tests any arms on one dataset against a baseline with the same paired test as pair-test.
-catalog:
-	$(PYTHON) scripts/cli.py catalog $(ARGS)
+catalog-build:
+	$(PYTHON) scripts/cli.py catalog build $(ARGS)
 
 catalog-serve:  # renders its pages on request (RFC-040): nothing to build first
 	$(PYTHON) scripts/catalog_serve.py $(ARGS)
@@ -454,14 +451,14 @@ serve:
 ifeq ($(STORE),sqlite)
 	@if [ -n "$(FRESH)" ] || [ ! -f $(SERVE_COPY)/data/project.sqlite ]; then \
 	  rm -rf $(SERVE_COPY) && mkdir -p $(SERVE_COPY) && cp -r data $(SERVE_COPY)/data && \
-	  EVAL_DATA_DIR=$(SERVE_COPY)/data EVAL_STORE=sqlite $(PYTHON) scripts/cli.py data-migrate --to sqlite; fi
+	  EVAL_DATA_DIR=$(SERVE_COPY)/data EVAL_STORE=sqlite $(PYTHON) scripts/cli.py data move --to sqlite; fi
 	EVAL_DATA_DIR=$(SERVE_COPY)/data EVAL_STORE=sqlite $(PYTHON) scripts/catalog_serve.py --build-dir $(SERVE_COPY)/catalog $(ARGS)
 else
 	$(PYTHON) scripts/catalog_serve.py $(ARGS)
 endif
 
 # The read commands as MCP tools, for an agent (RFC-018): stdio, or ARGS="--http ..." for a team.
-mcp:
+mcp-serve:
 	$(PYTHON) scripts/mcp_server.py $(ARGS)
 
 # The catalog's search in the terminal: TEXT="words".
@@ -481,16 +478,16 @@ search:
 # make round-open GOAL=g DATASET_ID=d ARGS='--from r1 --hypothesis "..." --keep a,b --retire c --reason "..."'
 round-open:
 	@test -n "$(GOAL)" -a -n "$(DATASET_ID)" || { echo "GOAL=<goal_id> DATASET_ID=<dataset> are required"; exit 1; }
-	$(PYTHON) scripts/cli.py round-open --goal $(GOAL) --dataset $(DATASET_ID) $(ARGS)
+	$(PYTHON) scripts/cli.py round open --goal $(GOAL) --dataset $(DATASET_ID) $(ARGS)
 
 round-carry:
-	$(PYTHON) scripts/cli.py round-carry --goal $(GOAL) --round $(ROUND) $(ARGS)
+	$(PYTHON) scripts/cli.py round carry --goal $(GOAL) --round $(ROUND) $(ARGS)
 
 round-retire:
-	$(PYTHON) scripts/cli.py round-retire --goal $(GOAL) --round $(ROUND) $(ARGS)
+	$(PYTHON) scripts/cli.py round retire --goal $(GOAL) --round $(ROUND) $(ARGS)
 
 round-close:
-	$(PYTHON) scripts/cli.py round-close --goal $(GOAL) --round $(ROUND) $(ARGS)
+	$(PYTHON) scripts/cli.py round close --goal $(GOAL) --round $(ROUND) $(ARGS)
 
 
 # MATERIALIZE THE DEMO DATASET FIRST, or eleven assertions silently skip.
@@ -504,12 +501,12 @@ round-close:
 #
 # `-` so a machine that cannot materialize still runs the rest of the suite.
 smoke-fixture:
-	@test -d data/materialized/smoke_v1 || $(PYTHON) scripts/cli.py dataset-materialize --dataset-id smoke_v1 >/dev/null 2>&1 || true
+	@test -d data/materialized/smoke_v1 || $(PYTHON) scripts/cli.py dataset materialize --dataset-id smoke_v1 >/dev/null 2>&1 || true
 # ...and the summarisation slice when its sources are present, because the two
 # corpus tests need it materialized as well as fetched. The setup note said
 # `fetch.py` was enough; it is not. Found by external review.
 	@test ! -d data/sources/cnn_dailymail_200 || test -d data/materialized/cnn_dailymail_200 || \
-	  $(PYTHON) scripts/cli.py dataset-materialize --dataset-id cnn_dailymail_200 >/dev/null 2>&1 || true
+	  $(PYTHON) scripts/cli.py dataset materialize --dataset-id cnn_dailymail_200 >/dev/null 2>&1 || true
 
 test: smoke-fixture
 	$(PYTHON) tests/self_test.py
@@ -519,7 +516,9 @@ test: smoke-fixture
 guide-check:
 	$(PYTHON) tests/check_guide.py
 
-check: format-check validate test guide-check
+check: format-check
+	$(PYTHON) scripts/cli.py check
+	@$(MAKE) --no-print-directory test guide-check
 	@echo ""
 	@echo "check: tree valid, self-tests pass, the GUIDE runs as written"
 
@@ -545,9 +544,9 @@ ci: check catalog-render-check site-check
 # listwise and blind, into data/runs-judged/<SCORER>/. Billed, capped (the scorer's
 # cost_cap_usd, EVAL_MAX_COST_USD), resumable. ARGS=--dry-run prices it without calling
 # anything; ARGS=--no-calls re-reads stored verdicts for $0.
-judge-score:
+scorer-judge:
 	@test -n "$(SCORER)" || { echo 'SCORER=<id in data/scorers/> is required'; exit 1; }
-	$(PYTHON) scripts/cli.py judge-score --dataset-id $(DATASET_ID) --scorer $(SCORER) $(ARGS)
+	$(PYTHON) scripts/cli.py scorer judge --dataset-id $(DATASET_ID) --scorer $(SCORER) $(ARGS)
 
 # ── housekeeping ────────────────────────────────────────────────────────────
 clean:

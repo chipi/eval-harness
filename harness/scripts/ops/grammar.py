@@ -1,11 +1,11 @@
 """The command line's grammar (RFC-043): `evh <domain> <verb> [ID ...] [--options]`, or a root verb for what acts on the
 project or the installed harness.
 
-The domains fall in contexts (section 1), the standard verbs mean one thing in every domain (section 2), and `MAP` gives
-each command of 0.9.0 its command lines: one, or several where one operation is a verb of several domains (`history`).
-A command's id, which the registry, the MCP tool, the API and a job name it by, is its line joined by hyphens
-(`dataset-create`, `check-env`), or a shared verb alone (`history`): `COMMAND_LINES`. `problems` holds the commands to
-the grammar; tests/test_grammar.py runs it. Imports no project code, as the rest of `ops`.
+The domains fall in contexts (section 1), the standard verbs mean one thing in every domain (section 2), and
+`COMMAND_LINES` gives each command its lines. A command's id, which the registry, the MCP tool, the API, a job and a make
+target name it by, is its line joined by hyphens (`dataset-create`, `check-env`), or a shared verb alone (`history`);
+only the command line takes the line (`argv_for`). `problems` holds the commands to the grammar; tests/test_grammar.py
+runs it. Imports no project code, as the rest of `ops`.
 """
 
 from __future__ import annotations
@@ -68,26 +68,26 @@ SHARED: tuple[str, ...] = ("history",)
 
 _HISTORY_DOMAINS = ("goal", "model", "deployment", "system", "scorer", "fieldset", "failure-modes")
 
-#: command of 0.9.0 -> its command lines under RFC-043.
-MAP: dict[str, tuple[str, ...]] = {
+#: command id -> its command lines: one, or several where one operation is a verb of several domains (`history`).
+COMMAND_LINES: dict[str, tuple[str, ...]] = {
     "init": ("init",),
-    "env-check": ("check --env",),
-    "validate": ("check",),
+    "check-env": ("check --env",),
+    "check": ("check",),
     "migrate": ("migrate",),
     "search": ("search",),
     "openapi": ("openapi",),
     "self-test": ("self-test",),
     "docs": ("docs",),
-    "skills-install": ("skills",),
-    "data-ls": ("data list",),
+    "skills": ("skills",),
+    "data-list": ("data list",),
     "data-show": ("data show",),
-    "data-put": ("data set",),
-    "data-rm": ("data delete",),
-    "data-migrate": ("data move",),
+    "data-set": ("data set",),
+    "data-delete": ("data delete",),
+    "data-move": ("data move",),
     "dataset-list": ("dataset list",),
     "dataset-show": ("dataset show",),
     "dataset-create": ("dataset create",),
-    "dataset-describe": ("dataset set",),
+    "dataset-set": ("dataset set",),
     "dataset-materialize": ("dataset materialize",),
     "dataset-profile": ("dataset profile",),
     "dataset-items": ("dataset items",),
@@ -96,76 +96,76 @@ MAP: dict[str, tuple[str, ...]] = {
     "dataset-split": ("dataset split",),
     "dataset-publish": ("dataset publish",),
     "dataset-from-capture": ("dataset from-capture",),
-    "leaderboard": ("dataset leaderboard",),
-    "licences": ("dataset licences",),
-    "source-preview": ("dataset preview",),
-    "pick": ("dataset pick",),
-    "picks": ("dataset picks",),
-    "exposure": ("heldout list",),
-    "exposure-add": ("heldout add",),
-    "exposure-check": ("heldout check",),
-    "sealed-counts": ("heldout counts",),
-    "dataset-seal-counts": ("heldout allow-counts",),
-    "dataset-unseal": ("heldout unseal",),
-    "looks": ("heldout looks",),
+    "dataset-leaderboard": ("dataset leaderboard",),
+    "dataset-licences": ("dataset licences",),
+    "dataset-preview": ("dataset preview",),
+    "dataset-pick": ("dataset pick",),
+    "dataset-picks": ("dataset picks",),
+    "heldout-list": ("heldout list",),
+    "heldout-add": ("heldout add",),
+    "heldout-check": ("heldout check",),
+    "heldout-counts": ("heldout counts",),
+    "heldout-allow-counts": ("heldout allow-counts",),
+    "heldout-unseal": ("heldout unseal",),
+    "heldout-looks": ("heldout looks",),
     "label-sheet": ("label sheet",),
     "label-import": ("label import",),
     "label-from-run": ("label from-run",),
     "label-from-capture": ("label from-capture",),
-    "label-set-list": ("label list",),
-    "label-set-show": ("label show",),
-    "label-coverage-show": ("label coverage",),
+    "label-list": ("label list",),
+    "label-show": ("label show",),
+    "label-coverage": ("label coverage",),
     "label-mutants": ("label mutants",),
     "reference-list": ("reference list",),
     "reference-show": ("reference show",),
     "reference-promote": ("reference promote",),
     "reference-manifest": ("reference manifest",),
-    "silver-calibrate": ("reference calibrate",),
-    "tag-set-list": ("tag list",),
-    "tag-set-show": ("tag show",),
+    "reference-calibrate": ("reference calibrate",),
+    "tag-list": ("tag list",),
+    "tag-show": ("tag show",),
     "sheet-export": ("sheet export",),
     "sheet-import": ("sheet import",),
     "sheet-show": ("sheet show",),
-    "run": ("run create",),
-    "sweep": ("run sweep",),
-    "runs-list": ("run list",),
+    "run-create": ("run create",),
+    "run-sweep": ("run sweep",),
+    "run-list": ("run list",),
     "run-compare": ("run compare",),
     "run-promote": ("run promote",),
-    "import-run": ("run import",),
-    "rescore": ("run rescore",),
-    "metrics-add": ("run add-metrics",),
-    "cost-report": ("run cost",),
+    "run-import": ("run import",),
+    "run-rescore": ("run rescore",),
+    "run-add-metrics": ("run add-metrics",),
+    "run-cost": ("run cost",),
     "arm-list": ("arm list",),
     "arm-show": ("arm show",),
     "arm-smoke": ("arm smoke",),
     "arm-from-capture": ("arm from-capture",),
     "system-list": ("system list",),
     "system-show": ("system show",),
-    "system-new": ("system create",),
+    "system-create": ("system create",),
     "system-set": ("system set",),
-    "deploy-sheet": ("system deploy-sheet",),
-    "lineage": ("system lineage",),
+    "system-deploy-sheet": ("system deploy-sheet",),
+    "system-lineage": ("system lineage",),
     "model-list": ("model list",),
     "model-show": ("model show",),
-    "model-new": ("model create",),
+    "model-create": ("model create",),
     "model-set": ("model set",),
     "model-onboard": ("model onboard",),
     "deployment-show": ("deployment show",),
-    "deployment-new": ("deployment create",),
+    "deployment-create": ("deployment create",),
     "deployment-set": ("deployment set",),
     "deployment-accept": ("deployment accept",),
-    "faithfulness": ("faithfulness measure",),
+    "faithfulness-measure": ("faithfulness measure",),
     "faithfulness-show": ("faithfulness show",),
     "faithfulness-name": ("faithfulness name",),
-    "periods": ("period list",),
+    "period-list": ("period list",),
     "period-compare": ("period compare",),
     "goal-list": ("goal list",),
     "goal-show": ("goal show",),
-    "goal-new": ("goal create",),
+    "goal-create": ("goal create",),
     "goal-set": ("goal set",),
     "goal-status": ("goal status",),
     "goal-leaderboard": ("goal leaderboard",),
-    "score-preview": ("goal score-preview",),
+    "goal-score-preview": ("goal score-preview",),
     "round-list": ("round list",),
     "round-show": ("round show",),
     "round-open": ("round open",),
@@ -173,7 +173,7 @@ MAP: dict[str, tuple[str, ...]] = {
     "round-retire": ("round retire",),
     "round-carry": ("round carry",),
     "round-evidence": ("round evidence",),
-    "baselines": ("baseline list",),
+    "baseline-list": ("baseline list",),
     "baseline-rollback": ("baseline rollback",),
     "study-list": ("study list",),
     "study-show": ("study show",),
@@ -185,24 +185,24 @@ MAP: dict[str, tuple[str, ...]] = {
     "study-import": ("study import",),
     "scorer-list": ("scorer list",),
     "scorer-show": ("scorer show",),
-    "scorer-new": ("scorer create",),
+    "scorer-create": ("scorer create",),
     "scorer-set": ("scorer set",),
-    "judge-score": ("scorer judge",),
-    "judge-validate": ("scorer validate",),
-    "judge-verdicts": ("scorer verdicts",),
+    "scorer-judge": ("scorer judge",),
+    "scorer-validate": ("scorer validate",),
+    "scorer-verdicts": ("scorer verdicts",),
     "fieldset-list": ("fieldset list",),
     "fieldset-show": ("fieldset show",),
-    "fieldset-new": ("fieldset create",),
+    "fieldset-create": ("fieldset create",),
     "fieldset-set": ("fieldset set",),
     "fieldset-propose": ("fieldset propose",),
     "failure-modes-list": ("failure-modes list",),
     "failure-modes-show": ("failure-modes show",),
-    "failure-modes-new": ("failure-modes create",),
+    "failure-modes-create": ("failure-modes create",),
     "failure-modes-set": ("failure-modes set",),
-    "setting-history": tuple(f"{d} history" for d in _HISTORY_DOMAINS),
+    "history": tuple(f"{d} history" for d in _HISTORY_DOMAINS),
     "prompt-list": ("prompt list",),
     "prompt-show": ("prompt show",),
-    "prompt-version": ("prompt create",),
+    "prompt-create": ("prompt create",),
     "prompt-diff": ("prompt diff",),
     "prompt-export": ("prompt export",),
     "metric-list": ("metric list",),
@@ -210,28 +210,28 @@ MAP: dict[str, tuple[str, ...]] = {
     "comparison-show": ("comparison show",),
     "comparison-crosstab": ("comparison crosstab",),
     "comparison-items": ("comparison items",),
-    "pair-test": ("stats pair",),
-    "family-test": ("stats family",),
-    "bootstrap-test": ("stats bootstrap",),
-    "rank-stability": ("stats rank-stability",),
-    "holdout": ("stats holdout",),
-    "overview-show": ("view overview",),
-    "activity-show": ("view activity",),
-    "chart": ("view chart",),
-    "capture": ("capture create",),
+    "stats-pair": ("stats pair",),
+    "stats-family": ("stats family",),
+    "stats-bootstrap": ("stats bootstrap",),
+    "stats-rank-stability": ("stats rank-stability",),
+    "stats-holdout": ("stats holdout",),
+    "view-overview": ("view overview",),
+    "view-activity": ("view activity",),
+    "view-chart": ("view chart",),
+    "capture-create": ("capture create",),
     "capture-list": ("capture list",),
     "capture-show": ("capture show",),
     "capture-restore": ("capture restore",),
     "capture-scrub": ("capture scrub",),
-    "importer-check": ("capture check-importer",),
-    "catalog": ("catalog build",),
+    "capture-check-importer": ("capture check-importer",),
+    "catalog-build": ("catalog build",),
     "catalog-serve": ("catalog serve",),
-    "mcp": ("mcp serve",),
-    "jobs-start": ("job start",),
-    "jobs-status": ("job list",),
-    "jobs-logs": ("job logs",),
-    "jobs-stop": ("job stop",),
-    "jobs-resume": ("job resume",),
+    "mcp-serve": ("mcp serve",),
+    "job-start": ("job start",),
+    "job-list": ("job list",),
+    "job-logs": ("job logs",),
+    "job-stop": ("job stop",),
+    "job-resume": ("job resume",),
 }
 
 _WORD = re.compile(r"[a-z]+(-[a-z]+)*")
@@ -248,15 +248,16 @@ def command_id(line: str) -> str:
     return words[1] if len(words) == 2 and words[1] in SHARED else "-".join(words)
 
 
-#: command id -> its command lines.
-COMMAND_LINES: dict[str, tuple[str, ...]] = {command_id(ls[0]): ls for ls in MAP.values()}
-#: command of 0.9.0 -> its id now.
-RENAMED: dict[str, str] = {old: command_id(ls[0]) for old, ls in MAP.items()}
-
-
 def lines() -> dict[str, str]:
     """Each command line and the command it runs."""
     return {line: command for command, ls in COMMAND_LINES.items() for line in ls}
+
+
+def argv_for(command: str, args: list[str]) -> list[str]:
+    """The words that run a command by its id: its line, a shared verb after the domain its first argument names."""
+    if command in SHARED:
+        return [args[0], command, *args[1:]]
+    return [*COMMAND_LINES[command][0].split(), *args]
 
 
 def line_of(command: str) -> str:

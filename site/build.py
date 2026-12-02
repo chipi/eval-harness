@@ -1001,25 +1001,25 @@ def home(f: dict) -> str:
             "Round 1",
             "Shortlist",
             "Twenty candidates on a frozen dataset; the paired tests say which ten to drop.",
-            "evh round-open · round-retire",
+            "evh round open · round-retire",
         ),
         (
             "Round 2",
             "Change the scoring",
             "A rule was wrong: preview what it moves, re-score the round at $0.",
-            "evh score-preview · rescore --round",
+            "evh goal score-preview · rescore --round",
         ),
         (
             "Round 3",
             "Try a new prompt",
             "One more arm with the new prompt; the round records it beside the rest.",
-            "evh run",
+            "evh run create",
         ),
         (
             "Round 4",
             "Choose",
             "Close with a conclusion, and promote the run you keep as the baseline.",
-            "evh round-close --promote",
+            "evh round close --promote",
         ),
     ]
     after = [
@@ -1027,25 +1027,25 @@ def home(f: dict) -> str:
             "Capture",
             "What it decided",
             "What the deployed system decided (one version, or A and B), kept as records and hashed.",
-            "evh capture",
+            "evh capture create",
         ),
         (
             "Evaluate",
             "Against labels",
             "Production's decisions as an arm, scored against labels a person, a model or a rule gave.",
-            "evh arm-from-capture · label-sheet",
+            "evh arm from-capture · label-sheet",
         ),
         (
             "Pick",
             "What to keep",
             "The rows where it was wrong, or saw something new, picked for the dataset you govern.",
-            "evh sheet-show · pick",
+            "evh sheet show · pick",
         ),
         (
             "Round 5",
             "The next version",
             "v2 from v1 and the picks you choose; the deployed baseline against new candidates on it.",
-            "evh dataset-extend · round-open --from",
+            "evh dataset extend · round-open --from",
         ),
     ]
 
@@ -1230,12 +1230,12 @@ def home(f: dict) -> str:
     <figure><img src="assets/workbench-evidence.png" width="962" height="512" loading="lazy" alt="A round's evidence chart: each arm's difference in quality against its difference in cost from the run the round started from. Two arms are filled marks above zero; one is a hollow mark at zero."><figcaption>A round's evidence: a filled mark only where the paired test, Holm across the arms, supports the difference; a hollow one is not separated, whatever side it falls on.</figcaption></figure>
   </div>
   <div class="habits two">
-    <div class="habit-card"><span class="n">charts</span><b>The evidence, drawn</b><span>Gain against cost, each arm against the leader with its interval, a study's trials, rank stability, latency, agreement, the items where arms differ, a goal over time. A quadrant is named only when the test supports it. <code>evh chart</code> gives the same table and drawing.</span></div>
-    <div class="habit-card"><span class="n">judges</span><b>Judges that say why</b><span>A judge scorer asks each verdict for a short reason, kept beside its scores and read with <code>evh judge-verdicts</code>; a reason that copies the source is never committed.</span></div>
+    <div class="habit-card"><span class="n">charts</span><b>The evidence, drawn</b><span>Gain against cost, each arm against the leader with its interval, a study's trials, rank stability, latency, agreement, the items where arms differ, a goal over time. A quadrant is named only when the test supports it. <code>evh view chart</code> gives the same table and drawing.</span></div>
+    <div class="habit-card"><span class="n">judges</span><b>Judges that say why</b><span>A judge scorer asks each verdict for a short reason, kept beside its scores and read with <code>evh scorer verdicts</code>; a reason that copies the source is never committed.</span></div>
     <div class="habit-card"><span class="n">decisions</span><b>Decisions kept with their evidence</b><span>A promoted baseline keeps the test that justified it, in versions you can roll back; every record says who acted, a person or an agent and the person it acted for.</span></div>
     <div class="habit-card"><span class="n">test sets</span><b>Studies, and a test set that stays sealed</b><span>A study searches on a validation set and its winner is confirmed on a test set; every look at a test set counts against its limit.</span></div>
   </div>
-  <p class="dek-note">Served by <code>evh catalog-serve</code>: on your machine behind a token it prints, or read-only to a deployment's visitors (<code>--public</code>: nothing that writes or spends); <a href="docs/tutorials/8-the-workbench/">tutorial 8</a> walks it.</p>
+  <p class="dek-note">Served by <code>evh catalog serve</code>: on your machine behind a token it prints, or read-only to a deployment's visitors (<code>--public</code>: nothing that writes or spends); <a href="docs/tutorials/8-the-workbench/">tutorial 8</a> walks it.</p>
 </div></section>
 
 <section class="block" id="lasting" data-nav="Rounds"><div class="wrap">
@@ -1250,15 +1250,15 @@ def home(f: dict) -> str:
   <div class="eyebrow"><span class="num">06</span>For agents</div>
   <h2>Ask it from your agent.</h2>
   <div class="cols">
-    <div class="prose"><p>The harness is also an MCP server. <code>evh mcp</code> gives an agent the same read commands you use: datasets and what is inside them, goals and what they recommend, arms, reference sets, metrics, activity, the inspector's paired comparisons and its sheet of every item and arm, the label sets and how two agree, and what production decided (its captures, the deploy sheet, the picks waiting for a dataset's next version), each answering what the command's <code>--json</code> gives. Its tools only read, but two that your own server also offers, <code>study-ask</code> and <code>study-tell</code>, which write a study and run its next trial (<code>--no-agent-tools</code> leaves them out; a public server never has them); the one file a read keeps is a cache of the goals' tests.</p>
-    <p>On your machine it serves your own project; for a team, <code>evh mcp --http</code> serves one checkout to everyone. The worked examples above are served at <code>https://evals.humancopilot.eu/mcp</code>, read-only and without sign-in, answering what the site and the catalog publish and never an item's text (so without the sheet), for Claude, ChatGPT and the OpenAI API, Gemini, or any MCP client.</p>
-      <div class="btns"><a class="btn primary" href="docs/harness/INTEGRATION/#for-an-agent-evh-mcp">Connect an agent</a><a class="btn" href="{BLOB}/docs/rfc/RFC-018-read-only-mcp-server.md">How it works, on GitHub ↗</a></div></div>
+    <div class="prose"><p>The harness is also an MCP server. <code>evh mcp serve</code> gives an agent the same read commands you use: datasets and what is inside them, goals and what they recommend, arms, reference sets, metrics, activity, the inspector's paired comparisons and its sheet of every item and arm, the label sets and how two agree, and what production decided (its captures, the deploy sheet, the picks waiting for a dataset's next version), each answering what the command's <code>--json</code> gives. Its tools only read, but two that your own server also offers, <code>study-ask</code> and <code>study-tell</code>, which write a study and run its next trial (<code>--no-agent-tools</code> leaves them out; a public server never has them); the one file a read keeps is a cache of the goals' tests.</p>
+    <p>On your machine it serves your own project; for a team, <code>evh mcp serve --http</code> serves one checkout to everyone. The worked examples above are served at <code>https://evals.humancopilot.eu/mcp</code>, read-only and without sign-in, answering what the site and the catalog publish and never an item's text (so without the sheet), for Claude, ChatGPT and the OpenAI API, Gemini, or any MCP client.</p>
+      <div class="btns"><a class="btn primary" href="docs/harness/INTEGRATION/#for-an-agent-evh-mcp-serve">Connect an agent</a><a class="btn" href="{BLOB}/docs/rfc/RFC-018-read-only-mcp-server.md">How it works, on GitHub ↗</a></div></div>
 <pre class="term"><span class="c"># the worked examples, from Claude Code</span>
 <span class="p">$ </span>claude mcp add --transport http evals https://evals.humancopilot.eu/mcp
 <span class="c"># your own project, on your machine</span>
-<span class="p">$ </span>claude mcp add evh -- evh mcp
+<span class="p">$ </span>claude mcp add evh -- evh mcp serve
 <span class="c"># a team's server</span>
-<span class="p">$ </span>evh mcp --http --bind 0.0.0.0 --allowed-host evals.team.example</pre>
+<span class="p">$ </span>evh mcp serve --http --bind 0.0.0.0 --allowed-host evals.team.example</pre>
   </div>
 </div></section>
 
@@ -1273,11 +1273,11 @@ def home(f: dict) -> str:
 <span class="p">$ </span>evh init --store files --tutorial
 <span class="c"># then the guide walks the six tickets</span></pre></div>
     <div><h3>2 · On your own system</h3>
-<pre class="term"><span class="p">$ </span>evh dataset-create --dataset-id my_v1 \
+<pre class="term"><span class="p">$ </span>evh dataset create --dataset-id my_v1 \
     --source-dir data/sources
-<span class="p">$ </span>evh run --system arm_a_v1 --dataset my_v1
-<span class="p">$ </span>evh leaderboard my_v1
-<span class="p">$ </span>evh catalog && evh catalog-serve
+<span class="p">$ </span>evh run create --system arm_a_v1 --dataset my_v1
+<span class="p">$ </span>evh dataset leaderboard my_v1
+<span class="p">$ </span>evh catalog build && evh catalog serve
 <span class="c"># it prints the Workbench's link</span></pre></div>
     <div><h3>3 · Or the bundled demo</h3>
 <pre class="term"><span class="p">$ </span>git clone {REPO}
@@ -1434,7 +1434,7 @@ def landing(f: dict) -> str:
     <figure class="chart reveal">{both(slope(f["dailymail"]), slope(f["dailymail"], compact=True))}<figcaption>coverage of the five local summarisers on each slice. Dashed: BART trained on XSum.</figcaption></figure>
   </div>
   <p class="note" style="margin-top:48px"><b>No figure on this site is typed in by hand.</b> Every figure is recomputed from the committed runs each time the site is built, and every number the prose quotes must appear in the report it comes from, or the build fails. Behind the reports, a checker verifies {f["claims_checked"]} claims against the runs on every commit.</p>
-  <p class="note"><b>Or test it yourself, in your browser.</b> Every run behind these charts is in <a href="{CATALOG}">the catalog</a>, and its inspector re-runs any comparison on this site, item by item, with the same paired test. Each eval's page opens it on every arm against its leader. <b>Or ask your agent:</b> the same views answer over MCP at <code>https://evals.humancopilot.eu/mcp</code>, read-only, no sign-in (<a href="docs/harness/INTEGRATION/#for-an-agent-evh-mcp">how to connect</a>).</p>
+  <p class="note"><b>Or test it yourself, in your browser.</b> Every run behind these charts is in <a href="{CATALOG}">the catalog</a>, and its inspector re-runs any comparison on this site, item by item, with the same paired test. Each eval's page opens it on every arm against its leader. <b>Or ask your agent:</b> the same views answer over MCP at <code>https://evals.humancopilot.eu/mcp</code>, read-only, no sign-in (<a href="docs/harness/INTEGRATION/#for-an-agent-evh-mcp-serve">how to connect</a>).</p>
 </div></section>
 
 <section class="block" id="evals" data-nav="Evals"><div class="wrap">
@@ -1957,7 +1957,7 @@ def goal_note(x: dict) -> str:
         f'{e(g["measure"])}) {says}.{base} <a href="{CATALOG}{g["goal_page"]}">The goal page, with its reasons →</a> '
         f"An agent gets the same answer from the MCP server: the tool <code>goal-leaderboard</code> with "
         f"<code>goal: {e(Path(g['goal_page']).stem)}</code> at <code>https://evals.humancopilot.eu/mcp</code> "
-        f'(<a href="../docs/harness/INTEGRATION/#for-an-agent-evh-mcp">how to connect</a>).</p>'
+        f'(<a href="../docs/harness/INTEGRATION/#for-an-agent-evh-mcp-serve">how to connect</a>).</p>'
     )
 
 

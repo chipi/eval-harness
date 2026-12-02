@@ -62,7 +62,7 @@ def out(r):
 
 
 def listed():
-    r = evh("run-list", "--json")
+    r = evh("run", "list", "--json")
     return {x["run_id"] for x in (json.loads(r.stdout).get("result") or {}).get("runs", [])}
 
 
@@ -71,20 +71,29 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"
+            "label",
+            "import",
+            "--sheet",
+            str(KIT / "gold"),
+            "--dataset-id",
+            "tk_v1",
+            "--set",
+            "g",
+            "--by",
+            "t",
         )
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the test", "--by", "t",
         )
     )  # fmt: skip
@@ -94,7 +103,7 @@ try:
         "systems/a_v1.yaml",
         "system_id: a_v1\nadapter: adapter.py\nparams:\n  provider: echo\n",
     )
-    r = evh("run", "--system", "a_v1", "--dataset", "tk_v1", "--run-id", "a_killed", KILL_AT="3")
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "tk_v1", "--run-id", "a_killed", KILL_AT="3")
     check(
         "a run killed partway is not listed: its score is written last",
         r.returncode != 0
@@ -102,9 +111,10 @@ try:
         and not _runstore.exists(proj, "runs/a_killed/scores"),
         out(r)[-300:],
     )
-    r = evh("run", "--system", "a_v1", "--dataset", "tk_v1", "--run-id", "a_whole")
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "tk_v1", "--run-id", "a_whole")
     check("a run that ends is listed", r.returncode == 0 and "a_whole" in listed(), out(r)[-300:])
     r = evh(
+        "run",
         "rescore",
         "--dataset-id",
         "tk_v1",
@@ -120,7 +130,9 @@ try:
     )
 
     # A reference promotion that fails partway: the manifest write raises, in the command's own process.
-    r = evh("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g2", "--by", "t")
+    r = evh(
+        "label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g2", "--by", "t"
+    )
     check("setup: a second label set to promote", r.returncode == 0, out(r)[-300:])
     breaker = proj / "breaker.py"
     breaker.write_text(

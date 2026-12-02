@@ -5,9 +5,9 @@ pairwise comparisons. This runs each system in turn, keeps going when one
 fails — a provider outage on the third should not throw away the first two —
 and ends with the leaderboard.
 
-    evh sweep --systems arm_a_v1 arm_b_v1 --dataset smoke_v1 --repeat 2
-    evh sweep --systems arm_a_v1 arm_b_v1 --dataset smoke_v1 --dry-run
-    evh sweep --systems arm_a_v1 arm_b_v1 --dataset smoke_v1 --scratch   # a smoke: no run kept, nothing ranked
+    evh run sweep --systems arm_a_v1 arm_b_v1 --dataset smoke_v1 --repeat 2
+    evh run sweep --systems arm_a_v1 arm_b_v1 --dataset smoke_v1 --dry-run
+    evh run sweep --systems arm_a_v1 arm_b_v1 --dataset smoke_v1 --scratch   # a smoke: no run kept, nothing ranked
 
 Always dry-run first. It costs nothing and tells you what the sweep will.
 """
@@ -33,7 +33,7 @@ def body(**inputs: Any) -> int:
     known = set(SYSTEM.ids())
     missing = [s for s in args.systems if s not in known]
     if missing:
-        die(f"no system {', '.join(missing)} (evh system-list)", "not-found")
+        die(f"no system {', '.join(missing)} (evh system list)", "not-found")
     configs = list(dict.fromkeys(args.systems))
     dataset_id = args.dataset
 
@@ -52,7 +52,8 @@ def body(**inputs: Any) -> int:
         cmd = [
             py,
             str(CODE / "cli.py"),
-            "run-create",
+            "run",
+            "create",
             "--system",
             c,
             "--dataset",

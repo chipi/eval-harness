@@ -66,7 +66,7 @@ METRIC_DIRECTIONS = {
     "model_false_alarm": "lower",
     "model_escalated": "lower",
 }
-#: What each metric measures (the catalog's metric pages and `evh metric-list`), from score() and run() below.
+#: What each metric measures (the catalog's metric pages and `evh metric list`), from score() and run() below.
 METRIC_DESCRIPTIONS = {
     "triage_cost": {
         "summary": "One decision's cost: 5 for a missed real problem, 1 for a false alarm, 0 when right; lower is better."
@@ -139,7 +139,7 @@ def _fleet() -> Any:
             # The fleet's gateway is a LiteLLM proxy: most hosted model groups refuse reasoning_effort
             # (UnsupportedParamsError) unless the request names it (found onboarding, 2026-10-31).
             body["allowed_openai_params"] = ["reasoning_effort"]
-        # Each call measured for `evh arm-smoke` (RFC-020): time, tokens, reasoning, how it ended.
+        # Each call measured for `evh arm smoke` (RFC-020): time, tokens, reasoning, how it ended.
         rec: dict[str, Any] = {}
         t0 = time.monotonic()
         try:
@@ -369,7 +369,7 @@ def same(a: str, b: str) -> bool:
 
 
 def production_ran(record: dict) -> dict:
-    """What the ledger says production ran for one decision, for `evh deploy-sheet --capture` (RFC-023): the
+    """What the ledger says production ran for one decision, for `evh system deploy-sheet --capture` (RFC-023): the
     model and the prompt's hash, under the keys a run's items report them (`_meta`). A capture made before the
     importer kept the prompt has no hash: not recorded."""
     fields = record.get("fields") or {}

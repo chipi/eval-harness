@@ -163,7 +163,7 @@ def filter_dirt(status: str, data_rel: str | None) -> list:
     its spec and log and runs every trial, so nobody could commit between them (the 0.8.0 newcomer run's trials were
     all recorded dirty). Anything else still counts -- a modified tracked file anywhere else (a
     committed run included), and untracked files outside those, which could be code. A throwaway pass
-    (`evh run --scratch`) is under `.build/`, which git ignores.
+    (`evh run create --scratch`) is under `.build/`, which git ignores.
     Pure, so the rule is tested without a git tree.
     """
     dirt = []

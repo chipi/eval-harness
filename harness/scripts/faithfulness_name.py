@@ -1,10 +1,10 @@
 """Name a replay's disagreement with production whose cause is outside the system (RFC-030).
 
-    evh faithfulness-name --model signal_fleet --item d0412 --cause "the freezer lost this issue's labels" --by person:ana
+    evh faithfulness name --model signal_fleet --item d0412 --cause "the freezer lost this issue's labels" --by person:ana
 
 The name is appended beside the record (data/faithfulness/<model_id>/<n>.exceptions.jsonl, who and when), never edited
 into it, and every page and command that shows the record shows it. A named disagreement no longer holds back the gate.
-It is a person's decision: an agent is refused, as for `evh run --unfaithful`.
+It is a person's decision: an agent is refused, as for `evh run create --unfaithful`.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def body(**inputs: Any) -> int:
     nums = model_faithfulness.numbers(args.model)
     n = args.n or (nums[-1] if nums else None)
     if n is None:
-        die(f"no faithfulness record of {args.model}: run evh faithfulness first", "not-found")
+        die(f"no faithfulness record of {args.model}: run evh faithfulness measure first", "not-found")
     rec = model_faithfulness.load(args.model, n)
     if args.item not in {d["item_id"] for d in rec.get("disagreements") or []}:
         die(f"{args.item} is not a disagreement of record {args.model}/{n}", "not-found")

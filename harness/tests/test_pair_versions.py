@@ -46,12 +46,12 @@ def out(r):
 
 def version(ds: str, tickets: Path, gold: Path, arm: str = "lead1") -> subprocess.CompletedProcess:
     """A dataset of these tickets, gold from this directory, and the tutorial's arm on it."""
-    r = evh("dataset-create", "--dataset-id", ds, "--source-dir", str(tickets.relative_to(proj)))
+    r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", str(tickets.relative_to(proj)))
     for step in (
-        ("dataset-materialize", "--dataset-id", ds),
-        ("label-import", "--sheet", str(gold), "--dataset-id", ds, "--set", "owner_gold", "--by", "owner"),
+        ("dataset", "materialize", "--dataset-id", ds),
+        ("label", "import", "--sheet", str(gold), "--dataset-id", ds, "--set", "owner_gold", "--by", "owner"),
         (
-            "reference-promote", "--dataset-id", ds, "--labels", "owner_gold", "--tier", "gold",
+            "reference", "promote", "--dataset-id", ds, "--labels", "owner_gold", "--tier", "gold",
             "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
         ),
     ):  # fmt: skip
@@ -69,7 +69,7 @@ def arm_on(ds: str, arm: str) -> subprocess.CompletedProcess:
     sid = f"tickets_{arm}_{ds.split('_')[-1]}"
     cfg = cfg.replace(f"tickets_{arm}_v1", sid)
     _runstore.write_text(proj, f"systems/{sid}.yaml", cfg)
-    return evh("run", "--system", sid, "--dataset", ds, "--goal", ds)
+    return evh("run", "create", "--system", sid, "--dataset", ds, "--goal", ds)
 
 
 try:
@@ -111,7 +111,8 @@ try:
         r = version(ds, tickets, gold)
         check(f"setup: {ds} with its gold and an arm on it", r.returncode == 0, out(r)[-300:])
     base = [
-        "stats-pair",
+        "stats",
+        "pair",
         "tickets_v1",
         "--metric",
         "overlap_f1",
@@ -168,7 +169,7 @@ try:
         r.returncode != 0
         and "no_such_measure is not stored per item in tickets_lead1_v1's runs on tickets_v1" in r.stderr
         and "overlap_f1" in r.stderr
-        and "evh rescore" in r.stderr
+        and "evh run rescore" in r.stderr
         and "share no item id" not in r.stderr,
         out(r),
     )
@@ -240,7 +241,7 @@ try:
     )
     r = evh(*base, "tickets_lead1_v2", "--b-dataset", "tickets_v2", "--round", "r1")
     check("--b-dataset with --round: refused", r.returncode == 1 and "cannot be combined" in r.stderr, out(r))
-    r = evh("stats-pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b-dataset", "tickets_v2")
+    r = evh("stats", "pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b-dataset", "tickets_v2")
     check("--b-dataset without --b: refused", r.returncode == 1 and "needs a and b" in r.stderr, out(r))
 
     # An arm scored against a different metric direction on each side.

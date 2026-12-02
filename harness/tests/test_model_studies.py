@@ -45,6 +45,7 @@ for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR"):
     os.environ.pop(k, None)
 import _runstore  # noqa: E402
 from evaluation_harness._check import check, store_under_test, summary  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 env = dict(os.environ, EVH_ACTOR="person:tester", EVAL_BUILD_REF="test-model-studies")
 release = Path(tempfile.mkdtemp(prefix="evh-studies-release-"))
@@ -318,11 +319,11 @@ try:
     )
 
     # ── validate (V27) ────────────────────────────────────────────────────────────────────────────────────────────
-    v_ok = evh("validate")
+    v_ok = evh("check")
     put("studies/g/s1.yaml", GRID + "stoop: 1\n")
     put("studies/nogoal/s9.yaml", GRID)
     log("studies/g/s1.events.jsonl", [*EVENTS, trial(3, "kept", 0.3), {"event": "bogus"}])
-    v_bad = evh("validate")
+    v_bad = evh("check")
     put("studies/g/s1.yaml", GRID)
     _runstore.unlink(proj, "studies/nogoal/s9.yaml")
     log("studies/g/s1.events.jsonl", EVENTS)
@@ -415,20 +416,21 @@ try:
         "study-list": ("/goals/g/studies", ("g",)),
         "study-show": ("/goals/g/studies/s1", ("g", "s1")),
     }
-    got = {n: result(evh(n, *args, "--json")) for n, (_route, args) in pairs.items()}
+    got = {n: result(evh(*argv_for(n, list(args)), "--json")) for n, (_route, args) in pairs.items()}
     check(
-        "study-list and study-show answer the views' rows, and `evh goal-list` lists the study that ran",
+        "study-list and study-show answer the views' rows, and `evh goal list` lists the study that ran",
         got["study-list"] == {"goal": "g", "studies": sv.list_studies("g")}
         and got["study-show"] == json.loads(json.dumps(sv.show_study("g", "s1")))
-        and {x["study"] for g in result(evh("goal-list", "--json"))["goals"] for x in g["studies"]} == {"s1"}
-        and "g/s1" in evh("study-list", "g").stdout
-        and "round r1" in evh("study-show", "g", "s1").stdout,
-        (got["study-list"], evh("study-list", "g").stderr[-200:]),
+        and {x["study"] for g in result(evh("goal", "list", "--json"))["goals"] for x in g["studies"]}
+        == {"s1"}
+        and "g/s1" in evh("study", "list", "g").stdout
+        and "round r1" in evh("study", "show", "g", "s1").stdout,
+        (got["study-list"], evh("study", "list", "g").stderr[-200:]),
     )
     nogoal, nostudy, empty = (
-        evh("study-list", "no_such"),
-        evh("study-show", "g", "nope"),
-        evh("study-list", "h"),
+        evh("study", "list", "no_such"),
+        evh("study", "show", "g", "nope"),
+        evh("study", "list", "h"),
     )
     check(
         "a goal that does not exist and a study that does not exist are refused; a goal with no studies says so",
@@ -438,7 +440,7 @@ try:
         and "no study 'g/nope'" in nostudy.stderr,
         (nogoal.stderr[-200:], nostudy.stderr[-200:], empty.stdout, empty.stderr[-200:]),
     )
-    r = evh("catalog")
+    r = evh("catalog", "build")
     p, port = serve() if r.returncode == 0 else (None, 0)
     try:
         api = {n: call(port, route) for n, (route, _args) in pairs.items()} if p else {}

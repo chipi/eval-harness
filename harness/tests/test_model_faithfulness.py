@@ -4,7 +4,7 @@
     python tests/test_model_faithfulness.py
 
 In a project `evh init` makes, with a code record of three versions and two faithfulness records of it (the second a
-newer replay of two of the versions, with a disagreement a person named), written as `evh faithfulness` and
+newer replay of two of the versions, with a disagreement a person named), written as `evh faithfulness measure` and
 `faithfulness-name` write them:
 
 - the records list by `<model_id>/<n>`, read with their named exceptions, and the next one takes the next number;
@@ -223,7 +223,7 @@ try:
         refused = exc.kind
     check(
         "a record is checked against its schema: as written it holds; without its `system_id` (as recorded) or under "
-        "another model's folder it does not; a record is written by `evh faithfulness`, never edited",
+        "another model's folder it does not; a record is written by `evh faithfulness measure`, never edited",
         mf.FAITHFULNESS.problems("code1/1", good) == []
         and any(p["path"] == ["system_id"] for p in mf.FAITHFULNESS.problems("code1/1", short))
         and mf.FAITHFULNESS.problems("other/1", good)[0]["path"] == ["model_id"]
@@ -270,18 +270,18 @@ try:
     )
     rows = cm.version_rows(next(x for x in A_copy.models() if x["record"]["model_id"] == "code1")["record"])
     check(
-        "a version row says how many agreed, how many were named and the record (the page and `evh model-list --model`)",
+        "a version row says how many agreed, how many were named and the record (the page and `evh model list --model`)",
         rows[0][3].startswith("2 of 2 agreed")
         and "code1/3" in rows[0][3]
         and rows[2][3].startswith("9 of 10 agreed")
         and "code1/1" in rows[2][3],
         rows,
     )
-    shown = subprocess.run([sys.executable, str(HARNESS / "scripts" / "cli.py"), "period-list", "code1", "--json"],
+    shown = subprocess.run([sys.executable, str(HARNESS / "scripts" / "cli.py"), "period", "list", "code1", "--json"],
                            cwd=proj, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, encoding="utf-8")  # fmt: skip
     periods = json.loads(shown.stdout)["result"]["values"]["periods"] if shown.returncode == 0 else []
     check(
-        "`evh periods` reads each version's faithfulness from the records too",
+        "`evh period list` reads each version's faithfulness from the records too",
         [(x["commit"][:7], (x["faithfulness"] or {}).get("run")) for x in periods]
         == [(C1[:7], "code1/4"), (C2[:7], "code1/2"), (C3[:7], "code1/3")],
         (shown.stderr[-300:], periods),

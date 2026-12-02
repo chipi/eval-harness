@@ -117,7 +117,8 @@ try:
     _runstore.migrate_in(proj)
     q = {"ref": REF, "split": "test", "text": "text", "fields": ["label"], "offset": 1, "limit": 3}
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "n_v1",
         "--source",
@@ -155,7 +156,9 @@ try:
     # The dataset's own answers (API 3, owner 2026-11-17): `"answer": COLUMN` writes them as a label set of source
     # `dataset` at create, promoted to a reference like any label set; the preview shows them.
     qa = {**q, "fields": [], "answer": "label"}
-    pv = evh("dataset-preview", "--source", "huggingface", "--query", json.dumps(qa), "--rows", "2", "--json")
+    pv = evh(
+        "dataset", "preview", "--source", "huggingface", "--query", json.dumps(qa), "--rows", "2", "--json"
+    )
     pv_items = (json.loads(pv.stdout).get("result", {}).get("values", {}) if pv.returncode == 0 else {}).get(
         "items"
     )
@@ -164,7 +167,9 @@ try:
         [(i["item_id"], i.get("answer")) for i in pv_items or []] == [("row_1", "1"), ("row_2", "0")],
         (pv.returncode, pv.stderr[-300:], pv_items),
     )
-    r = evh("dataset-create", "--dataset-id", "n_ans", "--source", "huggingface", "--query", json.dumps(qa))
+    r = evh(
+        "dataset", "create", "--dataset-id", "n_ans", "--source", "huggingface", "--query", json.dumps(qa)
+    )
     has_set = r.returncode == 0 and _runstore.exists(proj, "labels/n_ans/answers/labels.json")
     doc = _runstore.read_json(proj, "labels/n_ans/answers/labels.json") if has_set else {}
     check(
@@ -180,7 +185,7 @@ try:
         (r.stdout + r.stderr)[-400:] + json.dumps(doc)[:300],
     )
     pr = evh(
-        "reference-promote", "--dataset-id", "n_ans", "--labels", "answers", "--tier", "gold",
+        "reference", "promote", "--dataset-id", "n_ans", "--labels", "answers", "--tier", "gold",
         "--reason", "The notes came with their labels.", "--by", "owner",
     )  # fmt: skip
     refs = (
@@ -193,7 +198,8 @@ try:
     )
     before = _runstore.read_json(proj, "datasets/n_ans.json")
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "n_ans",
         "--source",
@@ -211,7 +217,7 @@ try:
         r.stderr[-300:],
     )
     r = evh(
-        "dataset-create", "--dataset-id", "n_none", "--source", "huggingface",
+        "dataset", "create", "--dataset-id", "n_none", "--source", "huggingface",
         "--query", json.dumps({**qa, "answer": "no_such_column"}),
     )  # fmt: skip
     check(
@@ -236,7 +242,8 @@ try:
     if _runstore.exists(proj, "sources/n_v2"):
         _runstore.rmtree(proj, "sources/n_v2")
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "n_v2",
         "--source",
@@ -251,7 +258,8 @@ try:
     )
     STATE["converts"] = False
     r = evh(
-        "dataset-create",
+        "dataset",
+        "create",
         "--dataset-id",
         "n_v3",
         "--source",

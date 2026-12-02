@@ -1,6 +1,6 @@
 """Search the project's public repos for a held-out side's item ids (RFC-031 H1): a leak the register lacks.
 
-    evh exposure-check --dataset-id triage_v1_test [--out new-reads.tsv]
+    evh heldout check --dataset-id triage_v1_test [--out new-reads.tsv]
 
 config.yaml names what to search:
 
@@ -12,7 +12,7 @@ config.yaml names what to search:
 Each item's `item_id`, its natural ids and the hook's forms are searched in every commit of every branch (patches and
 messages, `git log --all -G` and `--grep`). A hit counts only in a commit made after the item's time (the split's time
 key: a commit can name an item before it was held out). A hit whose item is not in the register is a leak not yet
-recorded: the count is printed, and `--out` writes them as a TSV for `evh exposure-add --from` (ids are not printed:
+recorded: the count is printed, and `--out` writes them as a TSV for `evh heldout add --from` (ids are not printed:
 the terminal may be read by anyone). Exit 6 when there is one.
 
 What it cannot catch, said every time: a paraphrase, a title, a range or list written without the ids' prefix
@@ -137,7 +137,7 @@ def body(**inputs: Any) -> int:
         f"{args.dataset_id}: {hits} of {len(doc['items'])} held-out item(s) named in {len(repos)} public repo(s) "
         f"after their time; {len(leaks)} not in the register"
         + (
-            f" (written to {args.out}: evh exposure-add --dataset-id {args.dataset_id} --from {args.out})"
+            f" (written to {args.out}: evh heldout add --dataset-id {args.dataset_id} --from {args.out})"
             if args.out and leaks
             else ""
         )

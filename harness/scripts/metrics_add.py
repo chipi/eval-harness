@@ -1,6 +1,6 @@
 """Add per-item numbers to a finished run, as descriptive metrics (RFC-042 E).
 
-    evh metrics-add --run robotics_m2_20261102T100000Z --scores collision.jsonl \\
+    evh run add-metrics --run robotics_m2_20261102T100000Z --scores collision.jsonl \\
         --why "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
 
 WHY THIS EXISTS
