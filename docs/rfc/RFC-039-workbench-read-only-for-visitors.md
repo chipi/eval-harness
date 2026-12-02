@@ -1,6 +1,6 @@
 # RFC-039: The Workbench as a read-only viewer for visitors who are not signed in
 
-- **Status**: Accepted as a decision (owner, 2026-11-23); not built. Built in 0.8.1 (`research/internal/PLAN_0.8.1.md`, F2).
+- **Status**: Accepted (owner, 2026-11-23) and built in 0.8.1 (`research/internal/PLAN_0.8.1.md`, F2).
 - **Authors**: Marko Dragoljevic
 - **Related PRDs**: [PRD-017](../prd/PRD-017-workbench.md) (the Workbench; its non-goal and D8 are amended here)
 - **Related RFCs**: [RFC-026](RFC-026-an-api-for-every-command.md) (the API's token and "Who may call", amended),
