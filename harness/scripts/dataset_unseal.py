@@ -29,11 +29,11 @@ def _head(config_path: Path) -> dict:
 
 def body(**inputs: Any) -> int:
     """Open a sealed dataset to a candidate system."""
-    args = legacy.namespace(inputs, "dataset-unseal")
+    args = legacy.namespace(inputs, "heldout-unseal")
     ds_id = dataset_id_ok(args.dataset_id)
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
-    who = require_named("dataset-unseal")
+    who = require_named("heldout-unseal")
     doc = load_dataset(ds_id)
     if not doc.get("sealed"):
         die(f"{ds_id} is not sealed (dataset-split --seal seals a test side)", "not-allowed")

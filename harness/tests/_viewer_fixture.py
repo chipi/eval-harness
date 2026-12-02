@@ -72,15 +72,15 @@ def build(proj: Path, env: dict) -> None:
             proj, f"systems/{sid}.yaml", f"system_id: {sid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     evh(
-        "goal-new", GOAL, "--set", "title=Hidden ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        "goal-create", GOAL, "--set", "title=Hidden ticket summaries", "--set", "statement=A one-line summary of a ticket.",
         "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}",
         "--set", "datasets.0.role=validation", "--by", "person:owner",
     )  # fmt: skip
-    evh("model-new", "gem", "--set", "name=Gem model", "--set", "kind=llm", "--set", "weights=open",
+    evh("model-create", "gem", "--set", "name=Gem model", "--set", "kind=llm", "--set", "weights=open",
         "--set", "licence=Apache-2.0", "--set", 'aliases=["gem:1b"]', "--by", "person:owner")  # fmt: skip
     evh(
-        "deployment-new",
+        "deployment-create",
         "gem",
         "mac",
         "--set",
@@ -90,7 +90,7 @@ def build(proj: Path, env: dict) -> None:
         "--by",
         "person:owner",
     )
-    evh("prompt-version", "--name", f"{GOAL}/prompt", "--text", "Keep what support needs.", "--note", "the first wording",
+    evh("prompt-create", "--name", f"{GOAL}/prompt", "--text", "Keep what support needs.", "--note", "the first wording",
         "--by", "person:owner")  # fmt: skip
     for sid in SYSTEMS:
         evh("run", "--system", sid, "--dataset", DS, "--goal", GOAL)

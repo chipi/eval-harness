@@ -21,12 +21,12 @@ OPS = (
        "/systems/{system}", f"{_S}:show_system", f"{_S}:say_system", inputs={
            "dataset": {"type": "string", "description": "read what changed from the parent between the latest runs on this dataset (default: every dataset both ran on)"},
        }),
-    Op("lineage", "read", "the systems made from one another on a dataset: each step's paired difference from its parent (pair-test, one pair each), what changed, and the statement (RFC-042 D)",
+    Op("system-lineage", "read", "the systems made from one another on a dataset: each step's paired difference from its parent (pair-test, one pair each), what changed, and the statement (RFC-042 D)",
        "GET", "/lineage", f"{_S}:lineage", f"{_S}:say_lineage", required=("dataset",), inputs={
            "dataset": {"type": "string", "description": "the dataset the steps are tested on"},
            "measure": {"type": "string", "description": "the measure each step tests (default: the one that decides on the dataset, as pair-test reads it)"},
        }),
-    Op("system-new", "edit", "make a system (data/systems/<id>.yaml), checked against its schema", "POST",
+    Op("system-create", "edit", "make a system (data/systems/<id>.yaml), checked against its schema", "POST",
        "/systems/{system}", f"{_S}:new_system", f"{_S}:say_saved", inputs={"set": _SET}, required=("set",)),
     Op("system-set", "edit", "change a system's settings, checked; its comments kept", "PATCH", "/systems/{system}",
        f"{_S}:set_system", f"{_S}:say_saved", inputs={"set": _SET, "unset": _UNSET}),

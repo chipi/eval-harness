@@ -1767,7 +1767,7 @@ def real_call(message: str, params: dict[str, Any]) -> Any:
 
 def body(**inputs: Any) -> int:
     """Re-measure a frozen eval with a validated LLM judge."""
-    args = legacy.namespace(inputs, "judge-score")
+    args = legacy.namespace(inputs, "scorer-judge")
     # Piped or redirected to a log, stdout is block-buffered and the progress lines came all at once at the end
     # (as in `evh run`): a line is written when it is printed.
     for stream in (sys.stdout, sys.stderr):

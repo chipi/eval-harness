@@ -265,7 +265,7 @@ try:
               (r.stdout[:600], r.stderr[-200:]))  # fmt: skip
 
     # ── env-check: per system and key, which file; never the value ───────────
-    r = evh("env-check")
+    r = evh("check-env")
     out = r.stdout
     check("env-check: each system's key and where it came from (key_file, shell)",
           all(s in out for s in ("sys_a", "sys_b", "key_file keys/a.env", "key_file ~/b.env")),
@@ -287,7 +287,7 @@ try:
         "  - id: inline_j\n    params: {provider: openai, model: fake, family: a, key_file: keys/a.env}\n"
         "  - id: system_j\n    system: sys_lacks\n",
     )
-    out = evh("env-check", with_env={**env, "EVAL_JUDGE_OPENAI_API_KEY": KEY_B}).stdout
+    out = evh("check-env", with_env={**env, "EVAL_JUDGE_OPENAI_API_KEY": KEY_B}).stdout
     section = out.partition("judges that name a `key_file`")[2]
     check("env-check: a judge's own key_file, inline or through the system it names, is reported as a system's is",
           "judge-kf-v1/inline_j" in section and "key_file keys/a.env" in section
@@ -339,7 +339,7 @@ try:
             where in line,
             (line, r.stderr[-200:]),
         )
-    out = evh("env-check", with_env=shell_base).stdout
+    out = evh("check-env", with_env=shell_base).stdout
     row = next(
         (ln for ln in out.splitlines() if ln.startswith("  sys_keyonly") and "LITELLM_BASE_URL" in ln), ""
     )
@@ -365,7 +365,7 @@ try:
     r, seen = smoke("sys_project")
     check("a project adapter calling _providers.complete with the system's params: the key_file applies",
           r.returncode == 0 and carried(seen, KEY_A), (said(r)[-400:], seen))  # fmt: skip
-    files_line = next((ln for ln in evh("env-check").stdout.splitlines() if ln.startswith("files read")), "")
+    files_line = next((ln for ln in evh("check-env").stdout.splitlines() if ln.startswith("files read")), "")
     check("env-check: a key file two systems name is listed once in `files read`",
           files_line.count("keys/a.env") == 1, files_line)  # fmt: skip
 

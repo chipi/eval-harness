@@ -421,7 +421,7 @@ try:
     evh(
         "label-import", "--sheet", "one.csv", "--dataset-id", "tickets_v1", "--set", "one_v1", "--by", "owner"
     )
-    r = evh("label-set-list", "tickets_v1", "--json")
+    r = evh("label-list", "tickets_v1", "--json")
     pairs = {
         frozenset((p["a"], p["b"])): p
         for p in (json.loads(r.stdout)["result"] if r.returncode == 0 else {}).get("agreement", [])
@@ -432,7 +432,7 @@ try:
         p.get("both") == 2 and p.get("same") == 0 and p.get("share") == 1 and "agree" not in p,
         str(p) + r.stdout[-300:],
     )
-    r = evh("label-set-list", "tickets_v1")
+    r = evh("label-list", "tickets_v1")
     check(
         "label-set-list: each pair's matrix, the first set's labels down",
         r.returncode == 0 and "escalate or file" in r.stdout and "Cohen's kappa" in r.stdout,
@@ -540,7 +540,7 @@ try:
     )
 
     # ── labels ───────────────────────────────────────────────────────────────────────────
-    r = evh("label-set-list", "tickets_v1", "--json")
+    r = evh("label-list", "tickets_v1", "--json")
     v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     pair: dict = next(
         (
@@ -557,7 +557,7 @@ try:
         and pair == {"a": pair.get("a"), "b": pair.get("b"), "both": 3, "kind": "free text"},
         r.stdout[-400:],
     )
-    r = evh("label-set-list", "tickets_v1")
+    r = evh("label-list", "tickets_v1")
     check(
         "label-set-list: every set, with its source",
         "tickets_v1/owner_v1: person · owner" in r.stdout and "model · " in r.stdout,
@@ -574,7 +574,7 @@ try:
         "--from",
         "tickets_v1",
     )
-    r2 = evh("label-set-list", "tickets_v2", "--json")
+    r2 = evh("label-list", "tickets_v2", "--json")
     v2 = json.loads(r2.stdout)["result"] if r2.returncode == 0 else {}
     check(
         "labels follow the item: a new version with the same items has v1's labels",
@@ -596,7 +596,7 @@ try:
         "--from",
         "tickets_v1",
     )
-    r = evh("label-set-list", "tickets_v3", "--json")
+    r = evh("label-list", "tickets_v3", "--json")
     v3 = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     cover = {s["set"]: s["items"] for s in v3.get("coverage", [])}
     check(
@@ -988,7 +988,7 @@ try:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "run",
+            "run-create",
             "--system",
             "tickets_lead1_v1",
             "--dataset",

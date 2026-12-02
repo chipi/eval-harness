@@ -82,7 +82,7 @@ try:
         "--keep", "tickets_lead1_v1,tickets_lead2_v1",
     )  # fmt: skip
     check("setup: r1 open", r.returncode == 0, out(r)[-300:])
-    listed = json.loads(evh("runs-list", "--json").stdout)["result"]["runs"]
+    listed = json.loads(evh("run-list", "--json").stdout)["result"]["runs"]
     run_id = next((x["run_id"] for x in listed if x["system_id"] == "tickets_lead2_v1"), "")
     check("setup: the lead2 run is listed", bool(run_id), listed)
     r = evh(

@@ -26,7 +26,7 @@ from evaluation_harness.ops import legacy
 
 def body(**inputs: Any) -> int:
     """Run several systems on one dataset, then rank them."""
-    args = legacy.namespace(inputs, "sweep")
+    args = legacy.namespace(inputs, "run-sweep")
     from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
 
     # Every system is known before the first one runs: a typo found after three paid runs wastes them.
@@ -52,7 +52,7 @@ def body(**inputs: Any) -> int:
         cmd = [
             py,
             str(CODE / "cli.py"),
-            "run",
+            "run-create",
             "--system",
             c,
             "--dataset",
@@ -120,6 +120,8 @@ def body(**inputs: Any) -> int:
     # The ranking is the operation's own, printed as the command prints it, not a command line run in another process.
     from evaluation_harness import ops  # noqa: PLC0415
 
-    ops.OPS["leaderboard"].print_text(dataset=dataset_id, **({"sort": args.sort} if args.sort else {}))
+    ops.OPS["dataset-leaderboard"].print_text(
+        dataset=dataset_id, **({"sort": args.sort} if args.sort else {})
+    )
     _jsonout.values({"arms": configs, "not_finished": failed, "spent_usd": round(_spend.spent(), 8)})
     return EXIT_PARTLY if failed else 0

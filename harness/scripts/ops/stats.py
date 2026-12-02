@@ -36,7 +36,7 @@ _REDUCE = {
 _SEED = {"type": "integer", "description": "the permutations' seed (default 20260926)"}
 
 OPS = (
-    Op("leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
+    Op("dataset-leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
        "GET", "/datasets/{dataset}/leaderboard", f"{_S}:leaderboard", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer=f"{_S}:print_leaderboard", inputs={
            "sort": {"type": "string", "description": "metric to rank by (default: the first quality metric)"},
@@ -48,7 +48,7 @@ OPS = (
            "goal": {"type": "string", "description": "the goal that reads the dataset (default: the one that names it; with round, the round's goal)"},
            "wide": {"type": "boolean", "description": "print every metric column, however wide (default: as many as fit the terminal, the ranking metric first)"},
        }),
-    Op("pair-test", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
+    Op("stats-pair", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
        "GET", "/datasets/{dataset}/pair-test", f"{_S}:pair_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer=f"{_S}:print_pair_test", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
@@ -71,7 +71,7 @@ OPS = (
            "asc": _ASC,
            "desc": _DESC,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
-    Op("family-test", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
+    Op("stats-family", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
        "GET", "/datasets/{dataset}/family-test", f"{_S}:family_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer="evaluation_harness.family_test:text", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
@@ -90,7 +90,7 @@ OPS = (
            "round": {"type": "string", "description": "only opponents in play in this round of a goal (rN; ADR-0004)"},
            "goal": _GOAL,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
-    Op("rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
+    Op("stats-rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
        "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer=f"{_S}:print_rank_stability", inputs={
            "metric": {"type": "string", "description": "default: the metric that decides on the dataset: its goal's measure, else the runs' primary metric"},

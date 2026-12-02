@@ -168,10 +168,10 @@ try:
     read: dict = {}
     lb = evh("leaderboard", "headlines_v1")
     read["leaderboard"] = metric_in(lb.stdout)
-    pt = evh("pair-test", "headlines_v1", "--a", "h6_v1", "--b", "h12_v1")
-    read["pair-test"] = metric_in(pt.stdout) if pt.returncode == 0 else pt.stderr[-200:]
-    ft = evh("family-test", "headlines_v1", "--a", "h6_v1", "--against", "h9_v1,h12_v1")
-    read["family-test"] = metric_in(ft.stdout + ft.stderr) if ft.returncode == 0 else ft.stderr[-200:]
+    pt = evh("stats-pair", "headlines_v1", "--a", "h6_v1", "--b", "h12_v1")
+    read["stats-pair"] = metric_in(pt.stdout) if pt.returncode == 0 else pt.stderr[-200:]
+    ft = evh("stats-family", "headlines_v1", "--a", "h6_v1", "--against", "h9_v1,h12_v1")
+    read["stats-family"] = metric_in(ft.stdout + ft.stderr) if ft.returncode == 0 else ft.stderr[-200:]
     rs = evh("rank-stability", "headlines_v1", "--draws", "20")
     # Six items are too few for it to rank (it says so and stops): what matters here is that it got past choosing a metric.
     text = rs.stdout + rs.stderr

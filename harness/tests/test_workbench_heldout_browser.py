@@ -115,7 +115,7 @@ try:
         r
         if r.returncode
         else evh(
-            "prompt-version",
+            "prompt-create",
             "--name",
             "g/prompt",
             "--text",
@@ -175,7 +175,7 @@ try:
             ("reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason",
              "the first two sentences of each ticket", "--by", "person:owner"),
         )],
-        ("goal-new", "g", "--set", "title=Ticket summaries", "--set", "statement=A ticket's summary keeps what support needs.",
+        ("goal-create", "g", "--set", "title=Ticket summaries", "--set", "statement=A ticket's summary keeps what support needs.",
          "--set", "decision=Which summariser support uses.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=sup_v1",
          "--set", "datasets.0.role=validation", "--set", "datasets.1.dataset_id=tk_val", "--set", "datasets.1.role=validation",
@@ -433,7 +433,7 @@ try:
             page.wait_for_selector("#hr-out:has-text('Done.'), #hr-out [role=alert]", timeout=120000)
             again("#hr-out")
             page.wait_for_selector("text=the number that counts", timeout=30000)
-            cli = values(evh("pair-test", "sup_v1_test", "--a", "sup_cand_v1", "--b", "sup_base_v1", "--metric", "overlap_f1",
+            cli = values(evh("stats-pair", "sup_v1_test", "--a", "sup_cand_v1", "--b", "sup_base_v1", "--metric", "overlap_f1",
                              "--include-exposed", "--json"))  # fmt: skip
             conf = page.locator("main").inner_text()
             check(

@@ -172,7 +172,7 @@ try:
         r.returncode == 0 and "V14" in goal_page and "wer" in goal_page,
         (r.stdout + r.stderr)[-400:],
     )
-    r = evh("pair-test", "prose_v1", "--a", "a_v1", "--b", "b_v1")
+    r = evh("stats-pair", "prose_v1", "--a", "a_v1", "--b", "b_v1")
     check(
         "pair-test with no --metric reads the runs' own (wer), not the goal's prose",
         r.returncode == 0 and "wer" in r.stdout,

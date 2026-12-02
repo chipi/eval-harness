@@ -136,7 +136,7 @@ try:
     )
 
     # -- making and refusing
-    made = evh("scorer-new", "s_v1", *NEW)
+    made = evh("scorer-create", "s_v1", *NEW)
     doc = yaml.safe_load(stored("scorers/s_v1.yaml") or "{}")
     check(
         "scorer-new makes the scorer's own file, named by its id, a judge scorer",
@@ -144,10 +144,10 @@ try:
         and [j["id"] for j in doc["judges"]] == ["ja", "jb"],
         (made.stdout + made.stderr)[-300:],
     )  # fmt: skip
-    again = evh("scorer-new", "s_v1", *NEW)
-    bad = evh("scorer-new", "s_bad", "--set", "dataset_id=ds")
+    again = evh("scorer-create", "s_v1", *NEW)
+    bad = evh("scorer-create", "s_bad", "--set", "dataset_id=ds")
     ghost = evh(
-        "scorer-new",
+        "scorer-create",
         "s_ghost",
         *NEW,
         "--set",
@@ -169,13 +169,13 @@ try:
     gaps = {
         name: evh(name, *ids, "--set", f"{key}.2.id=x", "--by", "t")
         for name, ids, key in (
-            ("scorer-new", ["s_gap"], "judges"),
-            ("model-new", ["m_gap"], "deployments"),
-            ("deployment-new", ["m_gap", "d_gap"], "checks_x"),
-            ("system-new", ["sys_gap"], "params.list"),
-            ("fieldset-new", ["f_gap"], "fields"),
-            ("failure-modes-new", ["fm_gap"], "modes"),
-            ("goal-new", ["g_gap"], "datasets"),
+            ("scorer-create", ["s_gap"], "judges"),
+            ("model-create", ["m_gap"], "deployments"),
+            ("deployment-create", ["m_gap", "d_gap"], "checks_x"),
+            ("system-create", ["sys_gap"], "params.list"),
+            ("fieldset-create", ["f_gap"], "fields"),
+            ("failure-modes-create", ["fm_gap"], "modes"),
+            ("goal-create", ["g_gap"], "datasets"),
         )
     }
     check(
@@ -266,9 +266,9 @@ try:
     refused = [
         evh("scorer-set", "s_v1", "--set", "cost_cap_usd=5"),
         evh("scorer-set", "s_v1", "--set", "protocol.order_seed=3"),
-        evh("data-put", "--path", "scorers/s_v1.yaml", "--set", "cost_cap_usd=5"),
-        evh("data-rm", "--path", "scorers/s_v1.yaml"),
-        evh("data-rm", "--path", "scorers/s_v1.yaml", "--dry-run"),
+        evh("data-set", "--path", "scorers/s_v1.yaml", "--set", "cost_cap_usd=5"),
+        evh("data-delete", "--path", "scorers/s_v1.yaml"),
+        evh("data-delete", "--path", "scorers/s_v1.yaml", "--dry-run"),
     ]
     check(
         "a scorer that made judged scores is not changed or deleted: scorer-set, data-put and data-rm refuse, nothing written",
@@ -280,10 +280,10 @@ try:
     )  # fmt: skip
     whole = proj / "whole.yaml"
     whole.write_text(before + "cost_cap_usd: 9\n", encoding="utf-8")
-    changed = evh("data-put", "--path", "scorers/s_v1.yaml", "--file", str(whole))
-    checked = evh("data-put", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
+    changed = evh("data-set", "--path", "scorers/s_v1.yaml", "--file", str(whole))
+    checked = evh("data-set", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
     whole.write_text("# only a comment changes\n" + before, encoding="utf-8")
-    comment = evh("data-put", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
+    comment = evh("data-set", "--path", "scorers/s_v1.yaml", "--file", str(whole), "--check")
     check(
         "data-put of a whole file: a changed one is refused (saving or checking), one whose content is the same passes",
         changed.returncode == 1 and "not-allowed" in changed.stderr and checked.returncode == 1 and "not-allowed" in checked.stderr
@@ -293,7 +293,7 @@ try:
 
     # -- a new version is a new scorer
     two = evh(
-        "scorer-new",
+        "scorer-create",
         "s_v2",
         *NEW,
         "--set",
@@ -308,7 +308,7 @@ try:
         (two.stdout + two.stderr)[-300:],
     )
     changed2 = evh("scorer-set", "s_v2", "--set", "cost_cap_usd=3")
-    put2 = evh("data-put", "--path", "scorers/s_v2.yaml", "--set", "cost_cap_usd=4")
+    put2 = evh("data-set", "--path", "scorers/s_v2.yaml", "--set", "cost_cap_usd=4")
     same = evh("scorer-set", "s_v2", "--set", "cost_cap_usd=4")
     check(
         "a scorer with no judged score is changed: scorer-set and data-put save, the same value saves nothing",
@@ -316,7 +316,7 @@ try:
         and same.returncode == 0 and "unchanged" in same.stdout,
         (changed2.stderr[-160:], put2.stderr[-160:], same.stdout[-100:]),
     )  # fmt: skip
-    rm2 = evh("data-rm", "--path", "scorers/s_v2.yaml")
+    rm2 = evh("data-delete", "--path", "scorers/s_v2.yaml")
     check(
         "a scorer with no judged score is deleted",
         rm2.returncode == 0 and not stored("scorers/s_v2.yaml"),

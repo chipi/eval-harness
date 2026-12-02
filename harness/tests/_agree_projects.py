@@ -86,7 +86,7 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
         encoding="utf-8",
     )
     b.must(
-        "metrics-add", "--run", "s1_v1_20261110T130000Z", "--scores", proj / "reviewed.jsonl",
+        "run-add-metrics", "--run", "s1_v1_20261110T130000Z", "--scores", proj / "reviewed.jsonl",
         "--why", "which items a person looked at, from the review log", "--by", "ana",
     )  # fmt: skip
     # a run re-scored in place: its score's created_at is the re-score's time, its id keeps when it was measured
@@ -101,7 +101,7 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     rec["text"] = "hidden"
     _runstore.write_text(proj, "datasets/tk_hidden_v1.json", json.dumps(rec, indent=2) + "\n")
     b.must(
-        "goal-new", "tickets_summary", "--set", "title=Ticket summaries",
+        "goal-create", "tickets_summary", "--set", "title=Ticket summaries",
         "--set", "statement=A one-line summary of a support ticket for the person triaging it.",
         "--set", "decision=Which system writes the summary.", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
@@ -315,7 +315,7 @@ def scorers(proj: Path, env: dict[str, str]) -> dict[str, Any]:
                 encoding="utf-8",
             )  # fmt: skip
             b.must(
-                "import-run", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "score",
+                "run-import", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "score",
                 "--build-ref", "fixture-1", "--source", "elsewhere", "--scorer-id", scorer_id,
                 "--run-id", f"{system}_20261110T100000Z",
                 *(["--scorer-file", proj / f"scorer_{file}.py"] if file else []),

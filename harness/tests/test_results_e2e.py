@@ -305,7 +305,7 @@ def resumed(store: str) -> None:
                 and "ok   V3 every run identifies its build" in v3.stdout,
                 (p.run_json(c).get("build"), [x for x in v3.stdout.splitlines() if "V3" in x]),
             )
-            d = p.evh("data-rm", "--path", f"runs/{c}")
+            d = p.evh("data-delete", "--path", f"runs/{c}")
             check(f"{store}: {label}: the crashed run, resumed, is discarded", d.returncode == 0, tail(d))
         # Three plain runs of each system (the uninterrupted run, its resume, a finished run resumed), two measurements of
         # one system on purpose: what the project says in `duplicate_ok`. Their names (`_r1`..`_r3`) make no set.
@@ -404,7 +404,7 @@ def later(store: str) -> None:
         fake = "provider: fake, usd_per_mtok_in: 0, usd_per_mtok_out: 0"
         judges = f"[{{id: ja, params: {{{fake}, model: fake-a, family: vendor_a}}}}, {{id: jb, params: {{{fake}, model: fake-b, family: vendor_b}}}}]"
         made = p.evh(
-            "scorer-new", "judge_v1", "--set", "dataset_id=tickets_v1", "--set", f"judges={judges}",
+            "scorer-create", "judge_v1", "--set", "dataset_id=tickets_v1", "--set", f"judges={judges}",
             "--set", "prompt.file=judge_prompt.txt", "--set", "protocol.outputs_per_call=2",
             # the kit's task, which its prompt asks for (judge-score refuses a prompt that does not name the task's
             # dimensions; with no task the scorer read SummEval's, which this prompt never names)
@@ -412,7 +412,7 @@ def later(store: str) -> None:
             "--set", "task.dimensions=[accuracy, usefulness]", "--set", "task.scale=[1, 5]",
             "--set", "protocol.position_check_fraction=0.5", "--set", "protocol.noise_check_fraction=0.5", "--set", "cost_cap_usd=1",
         )  # fmt: skip
-        jr = p.evh("judge-score", "--dataset-id", "tickets_v1", "--scorer", "judge_v1", "--unvalidated")
+        jr = p.evh("scorer-judge", "--dataset-id", "tickets_v1", "--scorer", "judge_v1", "--unvalidated")
 
         def judged(run_id):
             return [s for s in p.scores(run_id) if s.name.startswith("judge_v1@")]
@@ -424,7 +424,7 @@ def later(store: str) -> None:
             (tail(made), tail(jr)),
         )
         if len(ja) == 1 and len(jb) == 1:
-            ok, why = shaped(ja[0], "judge-score")
+            ok, why = shaped(ja[0], "scorer-judge")
             check(
                 f"{store}: judge-score: its rows hold no setting equal to the run's `call`, keep the differing one, "
                 "usage slimmed",
@@ -440,7 +440,7 @@ def later(store: str) -> None:
                 brows[0]["_meta"],
             )
             judged_before = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
-            jr2 = p.evh("judge-score", "--dataset-id", "tickets_v1", "--scorer", "judge_v1", "--unvalidated")
+            jr2 = p.evh("scorer-judge", "--dataset-id", "tickets_v1", "--scorer", "judge_v1", "--unvalidated")
             judged_after = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
             check(
                 f"{store}: judge-score: again, no new calls and nothing rewritten, no other score set",

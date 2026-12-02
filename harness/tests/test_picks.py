@@ -179,7 +179,7 @@ try:
         "p1" not in picks() and "p3" in picks(),
         json.dumps(picks())[:200],
     )
-    r = evh("label-set-list", "tickets_v2", "--json")
+    r = evh("label-list", "tickets_v2", "--json")
     cov = (
         {s["set"]: s["items"] for s in json.loads(r.stdout)["result"]["coverage"]}
         if r.returncode == 0

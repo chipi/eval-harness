@@ -81,7 +81,7 @@ try:
         re.sub(r"^store: files\b", "store: sqlite", text, count=1, flags=re.M), encoding="utf-8"
     )  # the person's edit
     before = sorted(str(x.relative_to(proj / "data")) for x in (proj / "data").rglob("*") if x.is_file())
-    cli = evh("data-migrate", "--to", "sqlite", "--dry-run", "--json")
+    cli = evh("data-move", "--to", "sqlite", "--dry-run", "--json")
     counted = (
         (json.loads(cli.stdout.splitlines()[-1]).get("result") or {}).get("values") or {}
         if cli.returncode == 0

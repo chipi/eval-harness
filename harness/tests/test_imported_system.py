@@ -65,7 +65,7 @@ try:
         proj, "systems/m2a_b.yaml", "system_id: m2a_b\nmodel_record: m2a-model-200\ndeployment: lab\n"
     )
     r = evh(
-        "import-run", "--dataset-id", "toy_v1", "--system-id", "m2a_b", "--scores", "scores.jsonl",
+        "run-import", "--dataset-id", "toy_v1", "--system-id", "m2a_b", "--scores", "scores.jsonl",
         "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test", "--scorer-id", "wer",
         "--reference-id", "gold/toy_v1",
     )  # fmt: skip

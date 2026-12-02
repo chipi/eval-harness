@@ -111,7 +111,7 @@ try:
         check(
             f"{store}: a dataset is made with no EVAL_STORE", r.returncode == 0, (r.stdout + r.stderr)[-300:]
         )
-        r = evh(proj, "data-ls")
+        r = evh(proj, "data-list")
         check(
             f"{store}: data-ls names the store",
             r.returncode == 0 and f"store: {store}" in r.stdout,
@@ -199,7 +199,7 @@ try:
         (proj / "data").mkdir(parents=True)
         if cfgtext is not None:
             (proj / "config.yaml").write_text(cfgtext, encoding="utf-8")
-        r = evh(proj, "data-ls")
+        r = evh(proj, "data-list")
         check(
             f"a project with {label}: a data command is ERROR (not-configured) with the explanation",
             r.returncode == 1 and r.stderr.startswith("ERROR (not-configured)") and explains(r.stderr),
@@ -216,7 +216,7 @@ try:
             r.returncode != 0 and "not-configured" in r.stderr,
             (r.returncode, r.stderr[-200:]),
         )
-        r = evh(proj, "data-ls", EVAL_STORE="files")
+        r = evh(proj, "data-list", EVAL_STORE="files")
         check(
             f"a project with {label}: EVAL_STORE names the store, the command runs",
             r.returncode == 0,
@@ -224,13 +224,13 @@ try:
         )
 
     # EVAL_STORE wins over the file
-    r = evh(made["files"], "data-ls", EVAL_STORE="sqlite")
+    r = evh(made["files"], "data-list", EVAL_STORE="sqlite")
     check(
         "EVAL_STORE overrides config.yaml",
         r.returncode == 0 and "store: sqlite" in r.stdout,
         (r.stdout + r.stderr)[-300:],
     )
-    r = evh(made["files"], "data-ls", EVAL_STORE="tape")
+    r = evh(made["files"], "data-list", EVAL_STORE="tape")
     check(
         "EVAL_STORE with a name that is no store: ERROR (bad-argument)",
         r.returncode == 1 and r.stderr.startswith("ERROR (bad-argument)"),
@@ -252,7 +252,7 @@ try:
         ("--version",),
         ("--help",),
         ("licences",),
-        ("skills-install", "--target", str(nowhere / "skills")),
+        ("skills", "--target", str(nowhere / "skills")),
     ):
         r = evh(nowhere, *args)
         check(
@@ -264,7 +264,7 @@ try:
         "outside a project, skills-install wrote its skills",
         (nowhere / "skills/evh-evaluate-a-system/SKILL.md").is_file(),
     )
-    r = evh(nowhere, "env-check")
+    r = evh(nowhere, "check-env")
     check(
         "outside a project, env-check is not refused for a store",
         "names no store" not in r.stderr,

@@ -173,7 +173,7 @@ try:
     # preview a scoring change: nothing written
     set_bonus(0.5)
     before = files_under()
-    r = evh("score-preview", "--goal", "tickets_summary")
+    r = evh("goal-score-preview", "--goal", "tickets_summary")
     check(
         "score-preview: each arm before and after the change, and the decision",
         r.returncode == 0
@@ -183,7 +183,7 @@ try:
         out(r)[-900:],
     )
     check("score-preview: writes nothing to the project", files_under() == before)
-    r = evh("score-preview", "--goal", "tickets_summary", "--json")
+    r = evh("goal-score-preview", "--goal", "tickets_summary", "--json")
     got = json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}
     arms = (got.get("datasets") or {}).get("tickets_v1", {}).get("arms") or []
     check(
@@ -269,7 +269,7 @@ try:
         (m.group(0) if m else out(cat)[-300:]),
     )
     pt = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--round",
         "r1",

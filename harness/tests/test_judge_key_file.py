@@ -78,7 +78,7 @@ def said_of(argv: list[str]) -> tuple[int, str]:
     rc: object = 0
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            rc = ops_cli.main(ops.OPS["judge-score"], argv)
+            rc = ops_cli.main(ops.OPS["scorer-judge"], argv)
         except SystemExit as exc:
             rc = exc.code
     PRINTED.append(out.getvalue() + err.getvalue() + (rc if isinstance(rc, str) else ""))

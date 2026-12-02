@@ -318,7 +318,7 @@ try:
         (plain["hash"][:12], with_h["hash"][:12], other["hash"][:12]),
     )
 
-    r = evh("pair-test", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
+    r = evh("stats-pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
     check(
         "pair-test: A's hypothesis against B on the tested metric, named in advance (yes, the commit), agreement",
         r.returncode == 0
@@ -328,7 +328,7 @@ try:
         out(r)[-600:],
     )  # fmt: skip
     js = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -345,7 +345,7 @@ try:
         and hv.get("agrees") in ("yes", "no", "not shown"),
         hv,
     )  # fmt: skip
-    r = evh("pair-test", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1")
+    r = evh("stats-pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1")
     check(
         "pair-test: a pair no run has a hypothesis for prints what it always did",
         "named in advance" not in r.stdout and "uncorrected: valid only if this pair was named" in r.stdout,
@@ -381,7 +381,7 @@ try:
     )
     write_system("tickets_late_v1", 2, HYP)
     commit("late arm: hypothesis written after the results")
-    r = evh("pair-test", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
+    r = evh("stats-pair", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
     check(
         "pair-test: a hypothesis added to the config after the run reads 'no'",
         r.returncode == 0 and "named in advance   no (" in r.stdout and "added after" in r.stdout
@@ -391,7 +391,7 @@ try:
     # Final review 2026-11-04 (medium): the arm run again AFTER the hypothesis was committed read "yes ... valid
     # because the hypothesis was committed before the run", while the test averaged in the run made before it.
     evh("run", "--system", "tickets_late_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
-    r = evh("pair-test", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
+    r = evh("stats-pair", "tickets_v1", "--a", "tickets_late_v1", "--b", "tickets_lead1_v1")
     check(
         "pair-test: an arm with a run from before its hypothesis is not named in advance, though a later run is",
         r.returncode == 0 and "named in advance   no (" in r.stdout and "predate the hypothesis" in r.stdout
@@ -551,7 +551,7 @@ try:
     )  # fmt: skip
     check("setup: a round with three arms in play", r.returncode == 0, out(r)[-300:])
     base = [
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -587,7 +587,7 @@ try:
     check("pair-test --round --family 5: the caller's family stands", explicit["family"] == 5, explicit)
     for bad in ("0", "-2"):
         r = evh(
-            "pair-test",
+            "stats-pair",
             "tickets_v1",
             "--a",
             "tickets_lead2_v1",

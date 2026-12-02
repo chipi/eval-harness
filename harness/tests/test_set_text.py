@@ -46,9 +46,11 @@ def shown(*args: str) -> dict:
 try:
     r = evh("init", "--store", env["EVAL_STORE"])
     check("setup: a project", r.returncode == 0, out(r))
-    r = evh("model-new", "m2", "--set", "kind=llm", "--set", "aliases=[a, b]", "--set", "notes=duck: 50 Hz")
+    r = evh(
+        "model-create", "m2", "--set", "kind=llm", "--set", "aliases=[a, b]", "--set", "notes=duck: 50 Hz"
+    )
     rec = shown("model-show", "m2")
-    evh("model-new", "m1", "--set", "kind=llm", "--set", "aliases=[a, b]")
+    evh("model-create", "m1", "--set", "kind=llm", "--set", "aliases=[a, b]")
     check(
         "model-new: a text field is the text typed, a list field is YAML",
         rec.get("notes") == "duck: 50 Hz" and rec.get("aliases") == ["a", "b"],
@@ -75,7 +77,7 @@ try:
         out(r),
     )
     r = evh(
-        "data-put", "--path", "goals/g1.yaml", "--new", "--set", "goal_id=g1", "--set", "title=T", "--set", "statement=why: because",
+        "data-set", "--path", "goals/g1.yaml", "--new", "--set", "goal_id=g1", "--set", "title=T", "--set", "statement=why: because",
         "--set", "decision=d", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk",
     )  # fmt: skip

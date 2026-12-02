@@ -76,7 +76,7 @@ try:
 
     _common.project_root.cache_clear()
     jid = _jobs.new_id()
-    _jobs.create("prompt-version", {"name": "who_q", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q", True)], {}, None, jid)  # fmt: skip
+    _jobs.create("prompt-create", {"name": "who_q", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q", True)], {}, None, jid)  # fmt: skip
     _jobs.start(jid)
     end = time.monotonic() + 60
     pid = None
@@ -128,7 +128,7 @@ try:
     # job stop() then wrote `cancelled` after 5 s of waiting for a supervisor that had never seen the stop either.
     sleeper = subprocess.Popen(["sleep", "60"], start_new_session=True)
     jid2 = _jobs.new_id()
-    _jobs.create("prompt-version", {"name": "who_q2", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q2", True)], {}, None, jid2)  # fmt: skip
+    _jobs.create("prompt-create", {"name": "who_q2", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q2", True)], {}, None, jid2)  # fmt: skip
     d2 = _jobs.job_dir(jid2)
     lock = os.open(str(d2 / "supervisor.lock"), os.O_RDWR | os.O_CREAT, 0o644)
     fcntl.flock(lock, fcntl.LOCK_EX)  # a live supervisor's: the job reads queued, not lost

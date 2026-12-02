@@ -19,7 +19,7 @@ from evaluation_harness.sealed_counts import allowed
 
 def body(**inputs: Any) -> int:
     """Add a field."""
-    args = legacy.namespace(inputs, "dataset-seal-counts")
+    args = legacy.namespace(inputs, "heldout-allow-counts")
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
     who = require_named("widening what a held-out side's counts show")

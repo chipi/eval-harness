@@ -225,7 +225,7 @@ try:
     )
 
     r = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -242,7 +242,7 @@ try:
         out(r)[-400:],
     )
     r = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--round",
         "r1",
@@ -731,7 +731,7 @@ try:
         and ("git worktree add ../r3-harness" in r.stdout or "pip install evaluation-harness==" in r.stdout),
         out(r)[-800:],
     )
-    r = evh("pair-test", "tickets_v1", "--goal", "tickets_summary", "--round", "r3")
+    r = evh("stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r3")
     check(
         "pair-test --round on that round: its leader against the named baseline, no --b needed",
         r.returncode == 0
@@ -740,7 +740,7 @@ try:
         out(r)[-400:],
     )
     r = evh(
-        "pair-test", "tickets_v1", "--goal", "tickets_summary", "--round", "r3",
+        "stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r3",
         "--a", "tickets_lead1_v1",
     )  # fmt: skip
     check(
@@ -853,7 +853,7 @@ try:
         out(r)[-600:],
     )
     r = evh(
-        "pair-test", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1",
+        "stats-pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b", "tickets_lead2_v1",
         "--metric", "overlap_f1", "--json",
     )  # fmt: skip
     pj = json.loads(r.stdout) if r.returncode == 0 else {}
@@ -880,7 +880,7 @@ try:
         "round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1",
         "--keep", "tickets_lead1_v1", "--baseline", "tickets_lead1_v1",
     )  # fmt: skip
-    r4 = evh("pair-test", "tickets_v1", "--goal", "tickets_summary", "--round", "r4")
+    r4 = evh("stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r4")
     check(
         "pair-test --round on a round whose only arm is its baseline: says so, not that no baseline is recorded",
         r.returncode == 0
@@ -891,7 +891,7 @@ try:
     )
     # The fleet's retest (F3b): --a naming the baseline, in that same round, was told there is no other arm.
     r4a = evh(
-        "pair-test", "tickets_v1", "--goal", "tickets_summary", "--round", "r4",
+        "stats-pair", "tickets_v1", "--goal", "tickets_summary", "--round", "r4",
         "--a", "tickets_lead1_v1",
     )  # fmt: skip
     check(
@@ -918,9 +918,7 @@ try:
     opening = ("round-open", "--goal", "tickets_summary", "--dataset", "tickets_twin", "--from", "r4")
     refused = evh(*opening, "--keep", "tickets_lead1_v1")
     evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_twin")
-    on_twin = sorted(
-        m["run_id"] for m in result("runs-list")["runs"] if m.get("dataset_id") == "tickets_twin"
-    )
+    on_twin = sorted(m["run_id"] for m in result("run-list")["runs"] if m.get("dataset_id") == "tickets_twin")
     r5 = evh(*opening, "--keep", "tickets_lead1_v1")
     arms5 = (
         (yaml.safe_load(_runstore.read_text(proj, "rounds/tickets_summary/r5.yaml")) or {}).get("arms") or []
@@ -944,7 +942,7 @@ try:
     arm1 = next(a for a in r1doc["arms"] if a["system"] == sys1 and not a.get("retired"))
     runs_of_sys = lambda: sorted(  # noqa: E731
         m["run_id"]
-        for m in result("runs-list")["runs"]
+        for m in result("run-list")["runs"]
         if m.get("system_id") == sys1 and m.get("dataset_id") == "tickets_v1"
     )
     had = runs_of_sys()
@@ -962,7 +960,7 @@ try:
     )
     # A closed round reads the runs it recorded: a later run of one of its systems is named beside it, never read into it.
     pair_args = (
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--round",
         "r1",

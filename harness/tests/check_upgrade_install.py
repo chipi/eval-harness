@@ -138,12 +138,12 @@ def make_project(proj: Path, store: str, evh: Path, env: dict) -> list:
     must([evh, "dataset-materialize", "--dataset-id", "tickets_v1"], proj, env)
     for s in SYSTEMS:  # data-put works in both stores
         f = f"{s}.yaml"
-        must([evh, "data-put", "--path", f"systems/{f}", "--file", f"tutorial/systems/{f}"], proj, env)
+        must([evh, "data-set", "--path", f"systems/{f}", "--file", f"tutorial/systems/{f}"], proj, env)
     must(["git", "add", "-A"], proj, env)
     must(["git", "commit", "-qm", "the systems", "--allow-empty"], proj, env)
     for s in SYSTEMS:
         must([evh, "run", "--system", s, "--dataset", "tickets_v1"], proj, env)
-    out = must([evh, "runs-list"], proj, env)
+    out = must([evh, "run-list"], proj, env)
     return re.findall(r"^(tickets_\w+_\d{8}T\d{6}Z)\s", out, re.M)
 
 
@@ -186,7 +186,7 @@ def read_commands(
         )
     code, out = sh([evh, "validate"], proj, env)
     ok(code == 0 and "VALIDATION PASSED" in out, f"{label}: validate passes", out)
-    code, out = sh([evh, "runs-list"], proj, env)
+    code, out = sh([evh, "run-list"], proj, env)
     ok(
         code == 0 and all(r in out for r in run_ids),
         f"{label}: runs-list exits 0 and lists the {len(run_ids)} runs of the old release",

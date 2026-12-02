@@ -164,7 +164,7 @@ try:
     )
 
     r = evh(
-        "dataset-unseal",
+        "heldout-unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",
@@ -181,7 +181,7 @@ try:
     # there the unseal itself is the naming in advance, recorded as such.
     if not _runstore.sqlite():
         r = evh(
-            "dataset-unseal",
+            "heldout-unseal",
             "--dataset-id",
             "tk_v1_test",
             "--system",
@@ -196,7 +196,7 @@ try:
         )
     commit("the candidate and its hypothesis, before the held-out side is read")
     r = evh(
-        "dataset-unseal",
+        "heldout-unseal",
         "--dataset-id",
         "tk_v1_test",
         "--system",

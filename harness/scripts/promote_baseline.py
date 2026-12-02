@@ -140,7 +140,7 @@ def evidence(
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     try:
-        v = (ops.OPS["pair-test"].call(dataset=m["dataset_id"], **inputs).get("values")) or {}
+        v = (ops.OPS["stats-pair"].call(dataset=m["dataset_id"], **inputs).get("values")) or {}
     except Problem as exc:
         why = (f"ERROR ({exc.kind}): {exc}".splitlines() or ["pair-test refused"])[-1]
         out |= {"verdict": None, "not_comparable": [why]}

@@ -36,7 +36,7 @@ for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVH_ACTOR"):
 
 def validate():
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "validate"],
+        [sys.executable, str(HERE / "cli.py"), "check"],
         cwd=proj,
         env=env,
         capture_output=True,

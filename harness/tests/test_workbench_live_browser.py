@@ -207,17 +207,17 @@ try:
         ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
         ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
         ("run", "--system", "one_v1", "--dataset", "tk_v1"),
-        ("goal-new", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("goal-create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1", "--set", "datasets.0.role=pilot"),
         ("dataset-create", "--dataset-id", "rv1", "--source-dir", "tickets"),
-        ("goal-new", "rail_a", "--set", "title=Rail without a dataset", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal-create", "rail_a", "--set", "title=Rail without a dataset", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets=[]"),
-        ("goal-new", "rail_b", "--set", "title=Rail with a dataset", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal-create", "rail_b", "--set", "title=Rail with a dataset", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
-        ("goal-new", "rail_t", "--set", "title=Rail with a baseline only", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal-create", "rail_t", "--set", "title=Rail with a baseline only", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
         # a system filed for another goal: measured only on that goal's dataset (scenario 080b N12)
@@ -225,7 +225,7 @@ try:
         ("dataset-materialize", "--dataset-id", "ev1"),
         ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "ev1", "--set", "g", "--by", "t"),
         ("reference-promote", "--dataset-id", "ev1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
-        ("goal-new", "other_goal", "--set", "title=Another goal", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal-create", "other_goal", "--set", "title=Another goal", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=ev1", "--set", "datasets.0.role=validation"),
         ("run", "--system", "elsewhere_v1", "--dataset", "ev1", "--goal", "other_goal"),
@@ -2330,7 +2330,7 @@ try:
             page.wait_for_function(
                 "() => /\\d+–\\d+ of \\d+/.test(document.querySelector('main').textContent)", timeout=20000
             )
-            every = evh("jobs-status", "--json")
+            every = evh("job-list", "--json")
             total = len(json.loads(every.stdout.splitlines()[-1])["result"]["values"]["jobs"])
             check(
                 "the jobs: the newest page of them (GET /jobs), counted as evh jobs-status counts them",
@@ -2366,7 +2366,7 @@ try:
                 "(u) => fetch(u, {credentials: 'same-origin'}).then((r) => r.status)",
                 f"/api/v1/jobs/{jid}/files/{names[0]}" if names else "/none",
             )
-            said = evh("jobs-status", jid).stdout
+            said = evh("job-list", jid).stdout
             check(
                 "one job: its record, its result and its log, its files (a link each, which answers), the blind sheet's key "
                 "not among them (GET /jobs/{id}, its files, its log); evh jobs-status names the same files",
@@ -2386,7 +2386,7 @@ try:
                 """A run of the fake system as a job: each call waits at the gate, so it is still running when stopped."""
                 return page.evaluate(
                     """() => fetch('/api/v1/jobs', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type':
-                    'application/json', 'X-EVH-Data': '1'}, body: JSON.stringify({operation: 'run', inputs: {system:
+                    'application/json', 'X-EVH-Data': '1'}, body: JSON.stringify({operation: 'run-create', inputs: {system:
                     'fake-1b_here', dataset: 'tk_v1'}, by: 'person:tester', max_cost_usd: 1})}).then((r) => r.json())"""
                 )
 
@@ -2751,7 +2751,7 @@ try:
 
             # a goal with two deciding datasets: the rail follows the dataset the screen is on, and names it
             evh("dataset-create", "--dataset-id", "rv2", "--source-dir", "tickets")
-            evh("goal-new", "rail_c", "--set", "title=Rail with two datasets", "--set", "statement=s.", "--set", "decision=d.",
+            evh("goal-create", "rail_c", "--set", "title=Rail with two datasets", "--set", "statement=s.", "--set", "decision=d.",
                 "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
                 "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation",
                 "--set", "datasets.1.dataset_id=rv2", "--set", "datasets.1.role=validation")  # fmt: skip

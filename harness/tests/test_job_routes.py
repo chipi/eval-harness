@@ -275,7 +275,7 @@ try:
         "POST /systems/{system}/runs starts a run job: the system from the path, the run id the job's own, "
         "the cap in its environment, and the run ends succeeded ($0, an offline arm)",
         st == 202
-        and rec.get("operation") == "run"
+        and rec.get("operation") == "run-create"
         and rec.get("inputs", {}).get("system") == "tickets_lead1_v1"
         and str(rec.get("run_id", "")).startswith("tickets_lead1_v1_")
         and rec.get("env", {}).get("EVAL_MAX_COST_USD") == "1"
@@ -407,7 +407,7 @@ try:
         "a decision on a part: POST .../sealed-counts/allow (dataset-seal-counts) is a job that the harness refuses (not a "
         "sealed side), never the route; the reason is an input",
         st == 202
-        and rec["operation"] == "dataset-seal-counts"
+        and rec["operation"] == "heldout-allow-counts"
         and done.get("state") == "failed"
         and rec["inputs"]["reason"],
         (st, done.get("state"), done.get("refusal")),
@@ -423,7 +423,7 @@ try:
     check(
         "create: POST /captures/{capture} keeps a production system's records (capture): the captures' lock, exclusive",
         st == 202
-        and rec["operation"] == "capture"
+        and rec["operation"] == "capture-create"
         and locks_of(rec) == [("captures", True), ("project", False)]
         and done.get("state") == "succeeded"
         and _runstore.exists(proj, "captures/rc1/capture.json"),
@@ -659,9 +659,7 @@ try:
         and st_n == 400,
         (page.get("total"), st_b, bad, st_n, neg),
     )
-    r = evh(
-        "jobs-status", "--state", "failed", "--state", "cancelled", "--operation", "sheet-import", "--json"
-    )
+    r = evh("job-list", "--state", "failed", "--state", "cancelled", "--operation", "sheet-import", "--json")
     cli = (
         json.loads(r.stdout).get("result", {}).get("values", {}).get("jobs", []) if r.returncode == 0 else []
     )
@@ -724,7 +722,7 @@ try:
         ),
     )
     r = evh(
-        "judge-score",
+        "scorer-judge",
         "--dataset-id",
         "tickets_v1",
         "--scorer",
@@ -735,7 +733,7 @@ try:
     )
     check(
         "evh judge-score --json answers its envelope (exit 0)",
-        r.returncode == 0 and json.loads(r.stdout or "{}").get("command") == "judge-score",
+        r.returncode == 0 and json.loads(r.stdout or "{}").get("command") == "scorer-judge",
         (r.returncode, r.stderr[-400:]),
     )
     ids = sorted(p.stem for p in (proj / "tutorial" / "tickets").glob("*.txt"))

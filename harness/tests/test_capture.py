@@ -99,13 +99,13 @@ check(
 )
 
 # ── importer-check ──────────────────────────────────────────────────────────────────────────
-r = evh("importer-check", "--importer", "jsonl", "--query", json.dumps({"path": "rows.jsonl"}))
+r = evh("capture-check-importer", "--importer", "jsonl", "--query", json.dumps({"path": "rows.jsonl"}))
 check("importer-check: a good file passes", r.returncode == 0 and r.stdout.rstrip().endswith("PASS"), out(r))
 
 
 def bad_file(name, lines):
     (proj / name).write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
-    return evh("importer-check", "--importer", "jsonl", "--query", json.dumps({"path": name}))
+    return evh("capture-check-importer", "--importer", "jsonl", "--query", json.dumps({"path": name}))
 
 
 for label, lines, says in (
@@ -126,13 +126,13 @@ for label, lines, says in (
     "        yield {'id': 'f', 'body': str(random.random())}\n",
     encoding="utf-8",
 )
-r = evh("importer-check", "--importer", "flaky.py:Importer", "--query", "{}")
+r = evh("capture-check-importer", "--importer", "flaky.py:Importer", "--query", "{}")
 check(
     "importer-check: red when two reads differ",
     r.returncode == 6 and "FAIL two reads" in out(r),
     out(r)[-300:],
 )
-r = evh("importer-check", "--importer", "../escape", "--query", "{}")
+r = evh("capture-check-importer", "--importer", "../escape", "--query", "{}")
 check(
     "importer-check: a name that would leave data/ is refused",
     r.returncode != 0 and "lowercase" in out(r),
@@ -207,13 +207,15 @@ check(
     "            yield {'id': i, 'body': i, 'created_at': t}\n",
     encoding="utf-8",
 )
-r = evh("importer-check", "--importer", "deaf.py:Importer", "--query", "{}")
+r = evh("capture-check-importer", "--importer", "deaf.py:Importer", "--query", "{}")
 check(
     "importer-check: red on an importer that ignores since",
     r.returncode == 6 and "FAIL it keeps to since" in out(r),
     out(r)[-300:],
 )
-r = evh("importer-check", "--importer", "deaf.py:Importer", "--query", json.dumps({"since": "2026-10-04"}))
+r = evh(
+    "capture-check-importer", "--importer", "deaf.py:Importer", "--query", json.dumps({"since": "2026-10-04"})
+)
 check(
     "importer-check: red when a record falls outside the query's own window",
     r.returncode == 6 and "FAIL every record is inside the window" in out(r) and "a0" in out(r),
@@ -762,7 +764,7 @@ r = subprocess.run(
     [
         sys.executable,
         str(HERE / "cli.py"),
-        "importer-check",
+        "capture-check-importer",
         "--importer",
         "tools/imp.py:Importer",
         "--query",

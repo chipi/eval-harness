@@ -91,22 +91,22 @@ PREFERRED = (
 COMPARED = 4
 #: the commands, with the words their arguments take (CLI: positional or flag)
 ARGV: dict[str, Callable[..., list[str]]] = {
-    "runs-list": lambda label="": ["runs-list", "--label", label],
+    "run-list": lambda label="": ["runs-list", "--label", label],
     "arm-list": lambda: ["arm-list"],
     "arm-show": lambda label, dataset, system: ["arm-show", label, dataset, system],
     "comparison-show": lambda runs: ["comparison-show", "--runs", runs],
     "metric-list": lambda: ["metric-list"],
     "metric-show": lambda metric: ["metric-show", metric],
-    "leaderboard": lambda dataset: ["leaderboard", dataset],
-    "baselines": lambda: ["baselines"],
+    "dataset-leaderboard": lambda dataset: ["leaderboard", dataset],
+    "baseline-list": lambda: ["baselines"],
     "goal-list": lambda: ["goal-list"],
     "goal-leaderboard": lambda goal: ["goal-leaderboard", goal],
     "round-list": lambda goal: ["round-list", goal],
     "round-evidence": lambda goal, round: ["round-evidence", goal, round],
-    "chart": lambda kind, goal: ["chart", kind, "--goal", goal],
+    "view-chart": lambda kind, goal: ["chart", kind, "--goal", goal],
     "system-list": lambda: ["system-list"],
     "system-show": lambda system: ["system-show", system],
-    "lineage": lambda dataset: ["lineage", "--dataset", dataset],
+    "system-lineage": lambda dataset: ["lineage", "--dataset", dataset],
     "dataset-items": lambda dataset: ["dataset-items", dataset],
     "migrate": lambda: ["migrate", "--check"],
 }
@@ -606,7 +606,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
     # the runs, per label
     labels = [""]
     try:
-        first = read("runs-list", label="")
+        first = read("run-list", label="")
         labels += [lab for lab in first.get("labels") or [] if lab]
         c.add("runs-list", from_runs_list(first, ""))
     except Unavailable as exc:
@@ -616,7 +616,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         def of_label(r: dict[str, Any], lab: str = lab) -> list[Fact]:
             return from_runs_list(r, lab)
 
-        ask("runs-list", "runs-list", of_label, label=lab)
+        ask("runs-list", "run-list", of_label, label=lab)
     ask("arm-list", "arm-list", from_arm_list)
 
     arms = sorted(
@@ -652,13 +652,13 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
     many("metric-show", "metric-show", lambda r, _p: from_metric_show(r), [{"metric": m} for m in metrics])
     many(
         "leaderboard",
-        "leaderboard",
+        "dataset-leaderboard",
         lambda r, p: from_leaderboard(r, p["dataset"]),
         [{"dataset": d} for d in datasets],
     )
 
     if want("baselines"):
-        ask("baselines", "baselines", from_baselines)
+        ask("baselines", "baseline-list", from_baselines)
     goals: list[str] = []
     try:
         goals = (
@@ -690,7 +690,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
     )
     many(
         "chart-progression",
-        "chart",
+        "view-chart",
         lambda r, p: from_progression(r, p["goal"]),
         [{"kind": "progression", "goal": g} for g in sorted({g for g, _rnd in round_on})],
     )
@@ -706,7 +706,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
             if k[0] == "parent" and v != "none"
         ],
     )
-    many("lineage", "lineage", lambda r, _p: from_lineage(r), [{"dataset": d} for d in datasets])
+    many("lineage", "system-lineage", lambda r, _p: from_lineage(r), [{"dataset": d} for d in datasets])
     many(
         "dataset-items",
         "dataset-items",

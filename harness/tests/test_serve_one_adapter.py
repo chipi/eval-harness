@@ -71,7 +71,7 @@ try:
         *gold("tk_v1"),
         ("run", "--system", "one_v1", "--dataset", "tk_v1"),
         ("dataset-create", "--dataset-id", "rv1", "--source-dir", "tickets"),
-        ("goal-new", GOAL, "--set", "title=Rail", "--set", "statement=s.", "--set", "decision=d.",
+        ("goal-create", GOAL, "--set", "title=Rail", "--set", "statement=s.", "--set", "decision=d.",
          "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
          "--set", "datasets.0.dataset_id=rv1", "--set", "datasets.0.role=validation"),
     ):  # fmt: skip

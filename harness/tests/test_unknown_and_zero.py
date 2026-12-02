@@ -212,7 +212,7 @@ try:
         r.returncode == 0 and '"dirty_build": null' in r.stdout.replace('":null', '": null'),
         out(r)[-400:],
     )
-    r = evh("runs-list")
+    r = evh("run-list")
     rows = [ln for ln in r.stdout.splitlines() if "one_v1_gitnull" in ln]
     check("runs-list shows a ? for it", bool(rows) and "abc123def456?" in rows[0], rows)
     check(

@@ -171,7 +171,7 @@ def cmd_json(*args: str) -> tuple[dict | None, str, subprocess.CompletedProcess]
 def pair(name: str):
     sp = SHAPES[name]
     cluster = ["--cluster", sp["cluster"]] if sp.get("cluster") else []
-    return cmd_json("pair-test", f"e_{name}", "--a", f"e_{name}_a", "--b", f"e_{name}_b", *cluster)
+    return cmd_json("stats-pair", f"e_{name}", "--a", f"e_{name}_a", "--b", f"e_{name}_b", *cluster)
 
 
 def page_of(out: Path, name: str) -> tuple[str, str]:
@@ -481,7 +481,7 @@ try:
         '{"item_id": "i01", "q": NaN}\n{"item_id": "i02", "q": 0.5}\n{"item_id": "i03", "q": 0.5}\n',
         encoding="utf-8",
     )
-    r = evh("import-run", "--dataset-id", "e_three_items", "--system-id", "imp_nan", "--scores", "nan.jsonl",
+    r = evh("run-import", "--dataset-id", "e_three_items", "--system-id", "imp_nan", "--scores", "nan.jsonl",
             "--primary-metric", "q", "--build-ref", "abc123", "--source", "here", "--scorer-id", "imp")  # fmt: skip
     check(
         "import-run: a nan score is refused by name",

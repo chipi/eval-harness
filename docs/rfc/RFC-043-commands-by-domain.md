@@ -119,7 +119,8 @@ evh <domain> <verb> [ID ...] [--option value ...]
   `evh skills`. The list is closed; a new root verb needs this RFC changed.
 - The operation's id, which every other surface names, is `<domain>-<verb>` (`dataset-create`, `run-create`): the make
   target, the MCP tool, a job's operation, the registry key. Only the command line splits it in two. The one exception
-  is a shared standard verb (`history`, section 1), whose id is the verb.
+  is a shared standard verb (`history`, section 1), whose id is the verb. The API's own routes, which no command has,
+  take the domain's word too (`job-show`, `job-file`, `job-estimate`); `openapi-show` and `session-open` keep theirs.
 
 #### Standard verbs
 

@@ -189,7 +189,7 @@ try:
     ok = r.returncode == 0 and "Traceback" not in r.stderr
     check(
         "evh validate --json is parseable under the non-UTF-8 locale",
-        ok and json.loads(r.stdout)["command"] == "validate",
+        ok and json.loads(r.stdout)["command"] == "check",
         r.stdout[:200] + r.stderr[-300:],
     )
 

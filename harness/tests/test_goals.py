@@ -275,7 +275,7 @@ try:
         and ("recommended:" in r.stdout or "no single arm recommended" in r.stdout),
         r.stdout[-600:] + r.stderr[-300:],
     )
-    r = evh("overview-show")
+    r = evh("view-overview")
     check(
         "evh overview-show: the glance has the recommended column",
         r.returncode == 0 and "recommended" in r.stdout,
@@ -489,7 +489,7 @@ try:
         "The goal does not decide on tickets_v1 (validation)" in r.stdout and "recommended:" not in r.stdout,
         r.stdout[-700:],
     )
-    r = evh("overview-show")
+    r = evh("view-overview")
     glance = r.stdout.split("goals at a glance", 1)[-1].split("activity", 1)[0]
     check("decides: false: the glance leaves the dataset out", "tickets_v1" not in glance, glance)
     _runstore.write_text(proj, GOAL, original)
@@ -499,7 +499,7 @@ try:
     with _runstore._InProject(proj) as pdata:
         _store.copy_tree(pdata / "references" / "gold", proj / "gold-aside")
         _store.rmtree(pdata / "references" / "gold")
-    r = evh("overview-show")
+    r = evh("view-overview")
     check(
         "evh overview-show: a gold reference the checkout does not hold is still read as gold",
         r.returncode == 0 and "no gold" not in r.stdout and "tickets_summary" in r.stdout,

@@ -55,25 +55,28 @@ env.pop("EVAL_DATA_DIR", None)
 #: A read of each kind: words (`licences`), blocks (`runs-list`), a listing of the data's records (`goal-list`, `dataset-list`),
 #: the same with an argument (`looks`), and one that refuses (a dataset that is not there).
 CALLS: tuple[tuple[str, dict], ...] = (
-    ("licences", {}),
-    ("runs-list", {}),
+    ("dataset-licences", {}),
+    ("run-list", {}),
     ("goal-list", {}),
     ("dataset-list", {}),
-    ("looks", {}),
-    ("leaderboard", {"dataset": "nothing_v1"}),
+    ("heldout-looks", {}),
+    ("dataset-leaderboard", {"dataset": "nothing_v1"}),
 )
 
 
 async def session():
     params = StdioServerParameters(
-        command=sys.executable, args=[str(HERE / "cli.py"), "mcp", "--concurrent", "2"], cwd=str(tmp), env=env
+        command=sys.executable,
+        args=[str(HERE / "cli.py"), "mcp-serve", "--concurrent", "2"],
+        cwd=str(tmp),
+        env=env,
     )
     async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
         await s.initialize()
         tools = {t.name for t in (await s.list_tools()).tools}
         check(
             "the tools are named as the operations; the commands that were views are not tools",
-            {"goal-list", "dataset-list", "leaderboard", "comparison-show"} <= tools
+            {"goal-list", "dataset-list", "dataset-leaderboard", "comparison-show"} <= tools
             and not {"goals", "datasets", "inspect", "labels", "rounds", "overview"} & tools,
             sorted(tools)[:12],
         )
@@ -82,21 +85,23 @@ async def session():
             res = await s.call_tool(name, args)
             answers[name] = res
         ok = all(
-            not answers[n].is_error for n in ("licences", "runs-list", "goal-list", "dataset-list", "looks")
+            not answers[n].is_error
+            for n in ("dataset-licences", "run-list", "goal-list", "dataset-list", "heldout-looks")
         )
         check(
             "reads answer, with the operation's structured result in the envelope",
             ok
             and answers["goal-list"].structured_content["command"] == "goal-list"
             and answers["goal-list"].structured_content["result"] == {"goals": []}
-            and "licences" in answers["licences"].structured_content["result"]
-            and answers["runs-list"].structured_content["result"]["runs"] == [],
+            and "licences" in answers["dataset-licences"].structured_content["result"]
+            and answers["run-list"].structured_content["result"]["runs"] == [],
             {n: (a.is_error, (a.content[0].text if a.content else "")[:100]) for n, a in answers.items()},
         )
         check(
             "a refusal is the operation's own, an error to the caller",
-            answers["leaderboard"].is_error and "nothing_v1" in answers["leaderboard"].content[0].text,
-            answers["leaderboard"].content[0].text[:200],
+            answers["dataset-leaderboard"].is_error
+            and "nothing_v1" in answers["dataset-leaderboard"].content[0].text,
+            answers["dataset-leaderboard"].content[0].text[:200],
         )
 
 

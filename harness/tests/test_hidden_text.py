@@ -278,13 +278,13 @@ try:
         "how often two sets agree" in page_h and MARK["h"] not in page_h,
         [ln for ln in page_h.splitlines() if MARK["h"] in ln][:2],
     )
-    rc, out, err = run_command(proj, "label-set-list", {"dataset": "tickets_s"})
+    rc, out, err = run_command(proj, "label-list", {"dataset": "tickets_s"})
     check(
         "MCP public: label-set-list names the shown dataset's labels",
         rc == 0 and MARK["s"] in out,
         out[-300:],
     )
-    rc, out, err = run_command(proj, "label-set-list", {"dataset": "tickets_h"})
+    rc, out, err = run_command(proj, "label-list", {"dataset": "tickets_h"})
     check(
         "MCP public: label-set-list on the hidden dataset answers, with none of its labels' text",
         rc == 0 and "tickets_h" in out and MARK["h"] not in out + err,
@@ -328,17 +328,17 @@ try:
             }
         ),
     )
-    rc, out, err = run_command(proj, "tag-set-list", {"dataset": "tickets_h"})
+    rc, out, err = run_command(proj, "tag-list", {"dataset": "tickets_h"})
     check(
         "MCP public: tag-set-list counts the hidden dataset's modes, never a note",
         rc == 0 and "too-long" in out and MARK["h"] not in out + err,
         (out + err)[-300:],
     )
-    rc, out, err = run_command(proj, "label-set-list", {"dataset": "tickets_h"}, public=False)
+    rc, out, err = run_command(proj, "label-list", {"dataset": "tickets_h"}, public=False)
     check(
         "label-set-list, local: a hidden set's notes are listed on this machine", MARK["h"] in out, out[-300:]
     )
-    rc, out, err = run_command(proj, "label-set-list", {"dataset": "tickets_h"})
+    rc, out, err = run_command(proj, "label-list", {"dataset": "tickets_h"})
     check(
         "MCP public: label-set-list lists the hidden dataset's sets, never their notes",
         rc == 0 and "tickets_h" in out and MARK["h"] not in out + err,
@@ -443,7 +443,7 @@ try:
         "{id: jb, params: {provider: fake, model: fake-b, family: vendor_b, usd_per_mtok_in: 0, usd_per_mtok_out: 0}}]"
     )
     r = evh(
-        "scorer-new", "jx_v1", "--set", "dataset_id=tickets_h", "--set", f"judges={judges}",
+        "scorer-create", "jx_v1", "--set", "dataset_id=tickets_h", "--set", f"judges={judges}",
         "--set", "prompt.file=judge_prompt.txt", "--set", "protocol.outputs_per_call=2",
         "--set", "protocol.position_check_fraction=0.5", "--set", "protocol.noise_check_fraction=0.5",
     )  # fmt: skip

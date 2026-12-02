@@ -9,7 +9,7 @@ from __future__ import annotations
 from evaluation_harness.ops.registry import Op
 
 OPS = (
-    Op("run", "work", "run one arm over a dataset (--dry-run to cost it)",
+    Op("run-create", "work", "run one arm over a dataset (--dry-run to cost it)",
        "POST", "/systems/{system}/runs", "evaluation_harness.run:body", "",
        locks=(("system:{system}", True), ("dataset:{dataset}", False)), spends=True, resume=("resume", "run_id",), required=("system", "dataset",), inputs={
            "system": {"type": "string", "description": "the system to run: its id (evh system-list)", "x-ref": "system"},
@@ -29,7 +29,7 @@ OPS = (
            "unfaithful": {"type": "boolean", "description": "a replay (RFC-030) whose faithfulness record does not agree with production is scored anyway, by a person (an agent is refused); the run and every page showing it say so"},
            "allow_unpriced": {"type": "boolean", "description": "run an arm of a round with a budget although its system declares no price (usd_per_mtok_in / usd_per_mtok_out; 0 is a price): the budget leaves it out and the round records that. Without it the run is refused"},
        }),
-    Op("sweep", "work", "run several arms, then the leaderboard",
+    Op("run-sweep", "work", "run several arms, then the leaderboard",
        "POST", "/datasets/{dataset}/sweeps", "evaluation_harness.sweep:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:sweep_locks", spends=True, required=("systems", "dataset",), inputs={
            "systems": {"type": "array", "items": {"type": "string"}, "x-nargs": "+", "description": "the systems to run: their ids (evh system-list)", "x-ref": "system"},
@@ -42,7 +42,7 @@ OPS = (
            "sort": {"type": "string", "description": "leaderboard metric"},
            "allow_unpriced": {"type": "boolean", "description": "run an arm of a round with a budget although its system declares no price: the budget leaves it out and the round records that (each arm's run is refused without it)"},
        }),
-    Op("judge-score", "work", "re-measure frozen outputs with a validated LLM judge (--dry-run first)",
+    Op("scorer-judge", "work", "re-measure frozen outputs with a validated LLM judge (--dry-run first)",
        "POST", "/scorers/{scorer}/judge", "evaluation_harness.judge_score:body", "",
        locks=(("dataset:{dataset_id}", True),), spends=True, required=("dataset_id", "scorer",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose arms' frozen outputs are judged"},
@@ -54,7 +54,7 @@ OPS = (
            "match": {"type": "string", "description": "arm set: system_id substring (default: the scorer's arms_match, else every arm on the dataset)"},
            "arms": {"type": "string", "description": "comma-separated system_ids or substrings: judge only these arms (a subset is its own judging set id)"},
        }),
-    Op("rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
+    Op("run-rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
        "POST", "/runs/rescore", "evaluation_harness.rescore:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose runs to re-score (or --goal and --round)"},
@@ -87,7 +87,7 @@ OPS = (
            "system": {"type": "string", "description": "a system that runs the model (an ML model or a baseline): its id", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the dataset whose first items the system runs (with --system)"},
        }),
-    Op("faithfulness", "work", "replay a system at the commits production ran and compare it with production's arm, item by item",
+    Op("faithfulness-measure", "work", "replay a system at the commits production ran and compare it with production's arm, item by item",
        "POST", "/systems/{system}/faithfulness", "evaluation_harness.faithfulness:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset", "production",), inputs={
            "system": {"type": "string", "description": "the replay system (replay:, model_record: a code record): its id", "x-ref": "system"},
@@ -103,13 +103,13 @@ OPS = (
            "item": {"type": "string", "description": "the item whose disagreement is named"},
            "cause": {"type": "string", "description": "what outside the system caused it, in words"},
        }),
-    Op("score-preview", "work", "what the scorer in this tree would move in a goal's decision; writes nothing",
+    Op("goal-score-preview", "work", "what the scorer in this tree would move in a goal's decision; writes nothing",
        "POST", "/goals/{goal}/score-preview", "evaluation_harness.score_preview:body", "",
        locks=(), required=("goal",), inputs={
            "goal": {"type": "string", "description": "the goal whose decision is previewed"},
            "round": {"type": "string", "description": "only this round's arms (its own and those it carried)"},
        }),
-    Op("silver-calibrate", "work", "how far silver reference sets drift from gold",
+    Op("reference-calibrate", "work", "how far silver reference sets drift from gold",
        "POST", "/datasets/{dataset}/silver-calibration", "evaluation_harness.silver_calibrate:body", "",
        locks=(), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
@@ -119,7 +119,7 @@ OPS = (
            "metric": {"type": "string", "description": "default: the adapter's PRIMARY_METRIC"},
            "group_by": {"type": "string", "default": "family", "description": "params key for the sibling-bias report; '' to skip"},
        }),
-    Op("bootstrap-test", "work", "bootstrap intervals for corpus-level metrics",
+    Op("stats-bootstrap", "work", "bootstrap intervals for corpus-level metrics",
        "POST", "/datasets/{dataset}/bootstrap-tests", "evaluation_harness.bootstrap_test:body", "",
        locks=(), parts={"dataset": "dataset_id"}, tool_hidden=("items",), required=("dataset_id", "a", "against",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
@@ -133,7 +133,7 @@ OPS = (
            "items": {"type": "string", "format": "path", "description": "file of item_ids; restrict to exactly these"},
            "cluster": {"type": "string", "x-metavar": "FIELD", "description": "an item field whose items are not independent: resample whole clusters (values of it), not items"},
        }),
-    Op("holdout", "work", "tune on a pilot slice, confirm on the rest",
+    Op("stats-holdout", "work", "tune on a pilot slice, confirm on the rest",
        "POST", "/datasets/{dataset}/holdout", "evaluation_harness.holdout_significance:body", "",
        locks=(), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},

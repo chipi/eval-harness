@@ -74,7 +74,7 @@ def join(cap):
 
 
 def values(r):
-    """label-coverage-show's answer (its result is the coverage itself)."""
+    """label-coverage's answer (its result is the coverage itself)."""
     return json.loads(r.stdout)["result"] if r.returncode == 0 else {}
 
 
@@ -123,7 +123,7 @@ try:
         "- {when: {iss.count: 0}, min_age_days: 14, label: dismiss}\n",
         encoding="utf-8",
     )
-    r = evh("label-coverage-show", *COVER, "--capture", "dec", *join("iss"), "--json")
+    r = evh("label-coverage", *COVER, "--capture", "dec", *join("iss"), "--json")
     check(
         "label-coverage-show --outcomes: joined by key, window and identity; gone and not mature counted apart",
         values(r).get("counts")
@@ -194,7 +194,7 @@ try:
         and [o.get("within") for o in two_doc["source"]["outcomes"]] == ["-1m,+15m", None],
         said(r)[-400:] + json.dumps(two_labels),
     )
-    r = evh("label-coverage-show", *COVER, "--capture", "dec", "--outcomes-as", "iss", "--join", "fp=fp",
+    r = evh("label-coverage", *COVER, "--capture", "dec", "--outcomes-as", "iss", "--join", "fp=fp",
             "--within=-1m,+15m", "--identity", "first_seen=first_seen", "--outcomes", "iss", "--json")  # fmt: skip
     check(
         "one --outcomes: its options are its own wherever they stand (the MCP server writes them in name order)",
@@ -202,7 +202,7 @@ try:
         == {"labelled": 3, "skipped": 0, "not_mature": 1, "unmatched": 0, "no_record": 1, "gone": 1},
         said(r)[-400:],
     )
-    r = evh("label-coverage-show", *COVER, "--capture", "dec", "--outcomes", "iss", "--join", "fp=fp",
+    r = evh("label-coverage", *COVER, "--capture", "dec", "--outcomes", "iss", "--join", "fp=fp",
             "--outcomes", "gtrec", "--join", "fp=fp", "--outcomes-as", "iss")  # fmt: skip
     check(
         "two --outcomes read under one name are refused, naming it",
@@ -233,7 +233,7 @@ try:
     # A later read: item 1 has matured (no issue for 14 days), item 2 recurred inside the window.
     capture("dec2", [decision(i, NOW - 20 * DAY if i == 1 else None) for i in range(5)])
     capture("iss2", [*issues, issue("is2b", 2, 3 * MIN, closed=NOW - DAY)])
-    r = evh("label-coverage-show", *COVER, "--capture", "dec2", *join("iss2"), "--from-set", "s1", "--json")
+    r = evh("label-coverage", *COVER, "--capture", "dec2", *join("iss2"), "--from-set", "s1", "--json")
     rel = values(r).get("relabel") or {}
     check(
         "label-coverage-show --from-set: what a relabel would add and change today",
@@ -283,7 +283,7 @@ try:
     # X3: a capture holding the very objects the items name (GlitchTip's issues): a fingerprint none carries is gone.
     capture("gt", [{"id": f"g{i}", "created_at": iso(t[i]), "fp": f"fp{i}", "body": "x"} for i in (0, 1, 2)])
     r = evh(
-        "label-coverage-show",
+        "label-coverage",
         *COVER,
         "--capture",
         "dec",

@@ -118,7 +118,7 @@ try:
         sys.exit(summary())
 
     r = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -155,7 +155,7 @@ try:
         (r.stdout + r.stderr)[-400:],
     )
     r = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -168,7 +168,7 @@ try:
         "pair-test prints the clusters it tested", "clusters           5 by area" in r.stdout, r.stdout[-400:]
     )
     r = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -186,7 +186,7 @@ try:
     )
 
     r = evh(
-        "family-test",
+        "stats-family",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -217,7 +217,7 @@ try:
     )
 
     r = evh(
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--a",
         "tickets_lead2_v1",
@@ -254,7 +254,7 @@ try:
         ),
         "a second person's labels",
     )
-    r = evh("label-set-list", "tickets_v1", "--contested", "--json")
+    r = evh("label-list", "tickets_v1", "--contested", "--json")
     cont = (json.loads(r.stdout)["result"].get("contested") or {}) if r.returncode == 0 else {}
     worst = {x["item_id"]: (x["agree"], x["people"]) for x in cont.get("rows") or []}
     check(

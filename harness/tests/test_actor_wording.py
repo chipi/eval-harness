@@ -47,7 +47,7 @@ def shown(name: str, text: str) -> None:
 from evaluation_harness.ops.datasets import say_label_set  # noqa: E402
 
 shown(
-    "label-set-show",
+    "label-show",
     say_label_set(
         {"set": "g", "items": 3, "folder": "data/labels/d/g", "references": [], "record": {"actor": BEFORE}}
     ),

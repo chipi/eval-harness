@@ -8,7 +8,7 @@ from __future__ import annotations
 from evaluation_harness.ops.registry import Op
 
 OPS = (
-    Op("source-preview", "work", "what a dataset source holds: its description and first items, before a dataset is made from it; writes nothing",
+    Op("dataset-preview", "work", "what a dataset source holds: its description and first items, before a dataset is made from it; writes nothing",
        "POST", "/source-previews", "evaluation_harness.source_preview:body", "",
        locks=(), required=("source",), inputs={
            "source": {"type": "string", "x-metavar": "NAME", "description": "the dataset source: folder, manifest, huggingface, kaggle, zenodo, openml, croissant, the project's own (data/dataset_sources/NAME.py) or path/to/source.py:Class", "pattern": "^[a-z0-9][a-z0-9_]*$"},
@@ -41,7 +41,7 @@ OPS = (
            "update_fields": {"type": "boolean", "description": "replace the field values of an existing dataset; its items must be unchanged"},
            "lineage_only": {"type": "boolean", "description": "with --from: record which dataset an existing one was made from, its items untouched (a dataset already cited by runs gains the link; its version follows from it)"},
        }),
-    Op("dataset-describe", "work", "change a dataset's licence, description or use (evidence or selection), never its items or version",
+    Op("dataset-set", "work", "change a dataset's licence, description or use (evidence or selection), never its items or version",
        "POST", "/dataset-descriptions", "evaluation_harness.dataset_describe:body", "",
        locks=(("dataset:{dataset_id}", True),), required=(), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
@@ -76,7 +76,7 @@ OPS = (
            "count_by": {"type": "string", "description": "with --seal: item fields a counts-only report (evh sealed-counts) may group the held-out side by, comma-separated; fixed now, so whoever reads the counts does not choose what they show (RFC-031)"},
            "force": {"type": "boolean", "description": "overwrite the two datasets if nothing cites them yet"},
        }),
-    Op("dataset-unseal", "decision", "open a sealed test side to one candidate system whose hypothesis is committed (one look)",
+    Op("heldout-unseal", "decision", "open a sealed test side to one candidate system whose hypothesis is committed (one look)",
        "POST", "/datasets/{dataset}/unseal", "evaluation_harness.dataset_unseal:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:split_locks", why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "system", "reason",), inputs={
            "dataset_id": {"type": "string", "description": "the sealed dataset (a split's test side)"},
@@ -84,7 +84,7 @@ OPS = (
            "reason": {"type": "string", "description": "why this candidate, and why now: a sentence"},
            "confirm_extra_look": {"type": "boolean", "description": "past the set's limit of looks (RFC-029): the person's consent to look again (an agent cannot)"},
        }),
-    Op("dataset-seal-counts", "decision", "allow one more field in a held-out side's counts: a person's decision, recorded (RFC-031)",
+    Op("heldout-allow-counts", "decision", "allow one more field in a held-out side's counts: a person's decision, recorded (RFC-031)",
        "POST", "/datasets/{dataset}/sealed-counts/allow", "evaluation_harness.dataset_seal_counts:body", "",
        locks=(("dataset:{dataset_id}", True),), why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "add", "reason",), inputs={
            "dataset_id": {"type": "string", "description": "the held-out side"},
@@ -117,7 +117,7 @@ OPS = (
            "max_choices": {"type": "integer", "default": 20, "description": "at most this many values make a choice (default 20)"},
            "write": {"type": "boolean", "description": "write data/fields/<id>.yaml; refused when it exists"},
        }),
-    Op("pick", "work", "pick production items for the next version of governed datasets, or drop a pick",
+    Op("dataset-pick", "work", "pick production items for the next version of governed datasets, or drop a pick",
        "POST", "/datasets/{dataset}/picks", "evaluation_harness.pick:body", "",
        locks=(("picks", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "item",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset the items are in (usually a production one)"},
@@ -127,7 +127,7 @@ OPS = (
            "note": {"type": "string", "default": "", "description": "why it is worth keeping"},
            "drop": {"type": "boolean", "description": "take these items off the waiting list"},
        }),
-    Op("exposure-add", "work", "record reads of a held-out side's items: each is left out of every later score on it (RFC-031)",
+    Op("heldout-add", "work", "record reads of a held-out side's items: each is left out of every later score on it (RFC-031)",
        "POST", "/datasets/{dataset}/exposure", "evaluation_harness.exposure_add:body", "",
        locks=(("exposure:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the held-out side"},
@@ -137,7 +137,7 @@ OPS = (
            "read_by": {"type": "string", "description": "who read it: person:NAME or agent:NAME (default: who records it, as --by says)"},
            "from": {"type": "string", "format": "path", "description": "a TSV of reads (item_id, what, and optionally by, at)", "x-file": "upload"},
        }),
-    Op("exposure-check", "work", "search the project's public repos for a held-out side's item ids: leaks the register lacks (RFC-031)",
+    Op("heldout-check", "work", "search the project's public repos for a held-out side's item ids: leaks the register lacks (RFC-031)",
        "POST", "/exposure/check", "evaluation_harness.exposure_check:body", "",
        locks=(), required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the held-out side"},

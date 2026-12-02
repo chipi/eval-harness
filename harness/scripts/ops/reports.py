@@ -6,7 +6,7 @@ from __future__ import annotations
 from evaluation_harness.ops.registry import Op
 
 OPS = (
-    Op("cost-report", "work", "billed cost per arm, and what judging cost",
+    Op("run-cost", "work", "billed cost per arm, and what judging cost",
        "POST", "/reports/cost", "evaluation_harness.cost_report:body", "",
        locks=(), inputs={
            "dataset_id": {"type": "string", "description": "only this dataset; default every dataset"},

@@ -111,7 +111,7 @@ try:
         r = version(ds, tickets, gold)
         check(f"setup: {ds} with its gold and an arm on it", r.returncode == 0, out(r)[-300:])
     base = [
-        "pair-test",
+        "stats-pair",
         "tickets_v1",
         "--metric",
         "overlap_f1",
@@ -240,7 +240,7 @@ try:
     )
     r = evh(*base, "tickets_lead1_v2", "--b-dataset", "tickets_v2", "--round", "r1")
     check("--b-dataset with --round: refused", r.returncode == 1 and "cannot be combined" in r.stderr, out(r))
-    r = evh("pair-test", "tickets_v1", "--a", "tickets_lead1_v1", "--b-dataset", "tickets_v2")
+    r = evh("stats-pair", "tickets_v1", "--a", "tickets_lead1_v1", "--b-dataset", "tickets_v2")
     check("--b-dataset without --b: refused", r.returncode == 1 and "needs a and b" in r.stderr, out(r))
 
     # An arm scored against a different metric direction on each side.

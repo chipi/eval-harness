@@ -215,7 +215,7 @@ try:
         json.dumps((mc.get("scores") or {}).get("history_confound")),
     )
     pt = evh(
-        "pair-test", "filing_history_v1", "--a", "filing_candidate_v3_hidden",
+        "stats-pair", "filing_history_v1", "--a", "filing_candidate_v3_hidden",
         "--b", "filing_replay_hidden_v1", "--metric", "exact",
     )  # fmt: skip
     check(

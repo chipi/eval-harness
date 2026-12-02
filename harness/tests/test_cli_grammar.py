@@ -66,15 +66,14 @@ check(
 )
 
 check(
-    "a shared verb hands its operation the domain: `goal history G` is setting-history goal G",
-    cli.resolve(["goal", "history", "G", "--json"])
-    == ("setting-history", ["goal", "G", "--json"], "goal history"),
+    "a shared verb hands its operation the domain: `goal history G` is history goal G",
+    cli.resolve(["goal", "history", "G", "--json"]) == ("history", ["goal", "G", "--json"], "goal history"),
     cli.resolve(["goal", "history", "G", "--json"]),
 )
 check(
-    "`check --env` is env-check, without the flag; `check` is validate",
-    cli.resolve(["check", "--env"]) == ("env-check", [], "check --env")
-    and cli.resolve(["check", "--json"]) == ("validate", ["--json"], "check"),
+    "`check --env` is check-env, without the flag",
+    cli.resolve(["check", "--env"]) == ("check-env", [], "check --env")
+    and cli.resolve(["check", "--json"]) == ("check", ["--json"], "check"),
     (cli.resolve(["check", "--env"]), cli.resolve(["check", "--json"])),
 )
 

@@ -192,7 +192,7 @@ try:
         ("dataset-materialize", "--dataset-id", DS),
         ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
         ("reference-promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
-        ("goal-new", GOAL, "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("goal-create", GOAL, "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=pilot"),
         ("catalog",),
@@ -240,7 +240,7 @@ try:
                 page.wait_for_selector("#rn-out pre, #rn-out [role=alert]", state="attached", timeout=60000)
                 shown = page.locator("#rn-out").inner_text()
                 api_est = page.evaluate(
-                    "(i) => fetch('/api/v1/estimate', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-EVH-Data': '1'}, body: JSON.stringify({operation: 'sweep', inputs: i})}).then((r) => r.json())",
+                    "(i) => fetch('/api/v1/estimate', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-EVH-Data': '1'}, body: JSON.stringify({operation: 'run-sweep', inputs: i})}).then((r) => r.json())",
                     {"systems": [system], "dataset": DS, "goal": GOAL, "round": "r1"},
                 )
                 evidence(
@@ -264,7 +264,7 @@ try:
                 page.fill("#ev-by", "tester")
                 page.click("#rn-go")
                 page.wait_for_selector(f"#arms li:has-text('{system}')", timeout=180000)
-                jd, job = last_job("sweep")
+                jd, job = last_job("run-sweep")
                 return {
                     "shown": shown,
                     "reach": reach,
@@ -358,7 +358,7 @@ try:
                 (ma.get("build"), mb.get("build"), git("status", "--short").stdout),
             )
 
-            rl = evh("runs-list")
+            rl = evh("run-list")
             rows = {
                 s: [ln for ln in rl.stdout.splitlines() if ln.startswith(f"{s}_")]
                 for s in ("paid_a", "paid_b")

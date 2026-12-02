@@ -80,7 +80,7 @@ try:
         )
 
     # -- cost-report: 0 billed against 0 recorded ------------------------------------------------------------------
-    r = evh("cost-report", "--dataset-id", "free_v1")
+    r = evh("run-cost", "--dataset-id", "free_v1")
     text = r.stdout + r.stderr
     total = next((ln for ln in text.splitlines() if ln.strip().startswith("TOTAL")), "")
     rows = [ln for ln in text.splitlines() if re.match(r"\s+[abc]_v1\b", ln)]
@@ -96,7 +96,7 @@ try:
     check(
         "cost-report: the ratio keeps its column (every row as wide as the others)", len(widths) == 1, widths
     )
-    r = evh("cost-report", "--dataset-id", "free_v1", "--json")
+    r = evh("run-cost", "--dataset-id", "free_v1", "--json")
     check(
         "cost-report --json: parses, and has no NaN or Infinity",
         r.returncode == 0 and not BAD.search(r.stdout) and bool(json.loads(r.stdout)),

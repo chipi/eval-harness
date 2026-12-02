@@ -130,7 +130,7 @@ try:
     first = sorted(run_ids("fleet_v1"))
     check("setup: a --repeat 3 set", r.returncode == 0 and len(first) == 3, out(r)[-300:])
     r1, r3 = first[0], first[2]
-    r = evh("data-rm", "--path", f"runs/{r3}")
+    r = evh("data-delete", "--path", f"runs/{r3}")
     check("setup: the third pass is lost", r.returncode == 0 and len(run_ids("fleet_v1")) == 2, out(r)[-300:])
     r = evh("run", "--system", "fleet_v1", "--dataset", DS, "--purpose", "repeat", "--of", r1)
     ran = run_ids("fleet_v1")
@@ -151,14 +151,14 @@ try:
         list(arms) == ["runs/tickets_v1/fleet_v1"] and len(arms["runs/tickets_v1/fleet_v1"]) == 3,
         arms,
     )
-    lst = json.loads(evh("runs-list", "--json").stdout)["result"]
+    lst = json.loads(evh("run-list", "--json").stdout)["result"]
     check(
         "runs-list reads the three runs of the arm, and no `repeats` label",
         len([m for m in lst["runs"] if m["system_id"] == "fleet_v1"]) == 3
         and "repeats" not in (lst.get("labels") or []),
         ([m["run_id"] for m in lst["runs"]], lst.get("labels")),
     )
-    pv = values(evh("pair-test", DS, "--a", "fleet_v1", "--b", "other_v1", "--metric", "words", "--json"))
+    pv = values(evh("stats-pair", DS, "--a", "fleet_v1", "--b", "other_v1", "--metric", "words", "--json"))
     check(
         "pair-test reads the three runs of the arm",
         len(pv.get("run_ids_a") or []) == 3
@@ -172,7 +172,7 @@ try:
         [(a["arm"], a["n_runs"]) for a in lrows] == [("runs/tickets_v1/fleet_v1", 3)],
         lrows and [(a["arm"], a["n_runs"]) for a in lrows],
     )
-    cr = evh("cost-report", "--dataset-id", DS, "--json")
+    cr = evh("run-cost", "--dataset-id", DS, "--json")
     check(
         "cost-report lists the three runs of the arm, each its own row",
         sorted(set(re.findall(r"fleet_v1 r(\d)", out(cr)))) == ["1", "2", "3"],
@@ -471,7 +471,7 @@ try:
     r = evh("run", "--system", "build_v1", "--dataset", DS, "--purpose", "repeat", "--of", b1)
     lines = [ln for ln in out(r).splitlines() if ln.strip()]
     b2 = next((x for x in run_ids("build_v1") if x != b1), "")
-    listed = json.loads(evh("runs-list", "--json").stdout)["result"]["runs"]
+    listed = json.loads(evh("run-list", "--json").stdout)["result"]["runs"]
     mark = next((x.get("joined") for x in listed if x["run_id"] == b2), None)
     check(
         "a repeat made on another harness build joins its original's arm; `evh run` names the build in its first and "
@@ -529,7 +529,7 @@ try:
     (z0,) = run_ids("gone_v1")
     evh("run", "--system", "gone_v1", "--dataset", DS, "--purpose", "repeat", "--of", z0)
     f0 = next(x for x in run_ids("gone_v1") if x != z0)
-    evh("data-rm", "--path", f"runs/{z0}")
+    evh("data-delete", "--path", f"runs/{z0}")
     arms = arms_of("gone_v1")
     gone_why = R.repeat_reading(z0, {"dataset_id": DS, "system_id": "gone_v1", "fingerprint": {}})["why"]
     ok, text = v8()
@@ -661,7 +661,7 @@ try:
         evh("run", "--system", "many_v1", "--dataset", DS, "--repeat", n, "--run-id", f"many_v1_{x}")
         for x, n in (("A", "2"), ("B", "2"), ("C", "3"))
     ]
-    evh("data-rm", "--path", "runs/many_v1_A_r2")
+    evh("data-delete", "--path", "runs/many_v1_A_r2")
     allow()
     many = [(sd, rec) for sd, rec, _a in scores_of("many_v1")]
     check(
@@ -726,7 +726,7 @@ try:
         by_name(seen) == by_name(kept),
         by_name(seen),
     )
-    warned = evh("pair-test", "tickets_v2", "--a", "mixed_v1", "--b", "mixed_v1", "--metric", "words")
+    warned = evh("stats-pair", "tickets_v2", "--a", "mixed_v1", "--b", "mixed_v1", "--metric", "words")
     check(
         "a command that reads the arm names the run it left out, and why",
         left_name in out(warned) and "reference" in out(warned),
@@ -818,9 +818,9 @@ try:
             if self.how == "cli":
                 pos = [params[k] for k in ("label", "dataset", "system", "metric") if k in params]
                 opt = [
-                    x for k, v in params.items() if k == "label" and op == "runs-list" for x in ("--label", v)
+                    x for k, v in params.items() if k == "label" and op == "run-list" for x in ("--label", v)
                 ]
-                r = evh(op, *(pos if op != "runs-list" else []), *opt, "--json")
+                r = evh(op, *(pos if op != "run-list" else []), *opt, "--json")
                 if r.returncode:
                     raise LookupError(out(r)[-200:])
                 return json.loads(r.stdout)["result"]
@@ -871,9 +871,9 @@ try:
             )
             n_runs = 0
             unlisted: list[tuple] = []
-            labels = ["", *[x for x in rd.read("runs-list")["labels"] if x]]
+            labels = ["", *[x for x in rd.read("run-list")["labels"] if x]]
             for lab in labels:
-                for row in rd.read("runs-list", **({"label": lab} if lab else {}))["runs"]:
+                for row in rd.read("run-list", **({"label": lab} if lab else {}))["runs"]:
                     n_runs += 1
                     if row.get("arm") not in listed:
                         unlisted.append((lab, row["run_id"], row.get("arm")))
@@ -936,7 +936,7 @@ PRIMARY_METRIC = "words"
                 for d in rd.read("metric-show", metric="partial")["datasets"]
                 for a in d["arms"]
             }
-            lb = rd.read("leaderboard", dataset=DS)
+            lb = rd.read("dataset-leaderboard", dataset=DS)
             board = {a["arm"]: a["metrics"] for g in (lb.get("values") or lb)["groups"] for a in g["arms"]}
             got: tuple = (shown.get("partial"), metric.get(arm), (board.get(arm) or {}).get("partial"))
             check(

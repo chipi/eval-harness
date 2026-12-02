@@ -34,11 +34,11 @@ COMMANDS = {
         "init_project.py",
         "start a project: --store files|sqlite (required), data folders, a .gitignore, AGENTS.md; --tutorial adds the GUIDE's kit",
     ),
-    "skills-install": (
+    "skills": (
         "skills_install.py",
         "copy the agent skills (evaluate, compare, promote) into .claude/skills/ or --target",
     ),
-    "env-check": ("env_check.py", "check the Python environment and keys"),
+    "check-env": ("env_check.py", "check the Python environment and keys"),
     "docs": (
         "docs.py",
         "the docs that ship with the package (upgrading, runbook, integration): their paths and the docs site; --print shows one",
@@ -47,17 +47,17 @@ COMMANDS = {
         "capture_scrub.py",
         "run the project's own scrubber over a capture's records, and record it",
     ),
-    "jobs-start": (
+    "job-start": (
         "jobs_start.py",
         "start an operation as a job: detached, with its locks, log and state (RFC-026)",
     ),
-    "jobs-status": ("jobs_status.py", "the jobs, or one job: its state, what it waits for, how it ended"),
-    "jobs-logs": ("jobs_logs.py", "a job's log, from a byte on, or followed until it ends"),
-    "jobs-stop": ("jobs_stop.py", "stop a job: its process group, cancelled"),
-    "jobs-resume": ("jobs_resume.py", "resume a stopped or lost run job, as a new job"),
+    "job-list": ("jobs_status.py", "the jobs, or one job: its state, what it waits for, how it ended"),
+    "job-logs": ("jobs_logs.py", "a job's log, from a byte on, or followed until it ends"),
+    "job-stop": ("jobs_stop.py", "stop a job: its process group, cancelled"),
+    "job-resume": ("jobs_resume.py", "resume a stopped or lost run job, as a new job"),
     "openapi": ("openapi_doc.py", "the API's OpenAPI 3.1 description, made from the operations, as JSON"),
     "catalog-serve": ("catalog_serve.py", "serve the catalog and the run inspector on 127.0.0.1"),
-    "mcp": (
+    "mcp-serve": (
         "mcp_server.py",
         "the project's read commands as MCP tools for an agent (stdio, or --http for a team); a local server also has study-ask and study-tell, which write a study and run its trial: --no-agent-tools leaves them out",
     ),
@@ -104,9 +104,13 @@ def resolve(argv: list[str]) -> tuple[str, list[str], str] | None:
     if word in _grammar.domains() and rest and f"{word} {rest[0]}" in lines:
         line = f"{word} {rest[0]}"
         name = lines[line]
-        return name, ([word, *rest[1:]] if len(_grammar.MAP[name]) > 1 else rest[1:]), line
-    if word in COMMANDS and not (word in _grammar.domains() and rest and rest[0][:1].islower()):
+        return name, ([word, *rest[1:]] if name in _grammar.SHARED else rest[1:]), line
+    if word in _grammar.domains() and rest and rest[0][:1].islower():
+        return None
+    if word in COMMANDS:
         return word, rest, word
+    if word in _grammar.RENAMED:
+        return _grammar.RENAMED[word], rest, word
     return None
 
 
@@ -175,7 +179,11 @@ def main(argv: list[str] | None = None) -> int:
 
         print(__version__)
         return 0
-    if argv[0] in _grammar.domains() and argv[0] not in COMMANDS and argv[1:2] in ([], ["-h"], ["--help"]):
+    if (
+        argv[0] in _grammar.domains()
+        and argv[0] not in _grammar.RENAMED
+        and argv[1:2] in ([], ["-h"], ["--help"])
+    ):
         print(_domain_usage(argv[0]))
         return 0
     found = resolve(argv)

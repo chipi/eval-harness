@@ -1607,7 +1607,7 @@ def _resume_source(
 
 def body(**inputs: Any) -> int:
     """Run a system on a dataset."""
-    args = legacy.namespace(inputs, "run")
+    args = legacy.namespace(inputs, "run-create")
     # Redirected to a log, stdout is block-buffered and a watcher saw nothing for minutes (stderr, where --json sends
     # the progress, can be as well): a line is written when it is printed, whatever the stream is.
     for stream in (sys.stdout, sys.stderr):

@@ -126,7 +126,7 @@ def project(tmp: Path) -> tuple:
             encoding="utf-8",
         )
         evh(
-            "metrics-add",
+            "run-add-metrics",
             "--run",
             run_id,
             "--scores",
@@ -1487,7 +1487,7 @@ def main() -> int:
         server, base = serve(proj, env, tmp / "serve.log")
         art_server, art_base = serve(artifact_project(tmp, env), env, tmp / "serve-art.log")
         ov = subprocess.run(
-            [sys.executable, "-m", "evaluation_harness", "overview-show", "--period", "14d"],
+            [sys.executable, "-m", "evaluation_harness", "view-overview", "--period", "14d"],
             cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8",
         )  # fmt: skip
         drive(base, ov.stdout, art_base)

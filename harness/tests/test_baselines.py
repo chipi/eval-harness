@@ -111,7 +111,7 @@ try:
     r = evh("run-promote", "--run", run_of("two_v1"), "--reason", "two sentences, against one")
     v2 = version("g_one", 2)
     pt = evh(
-        "pair-test", "tk_v1", "--a", "two_v1", "--b", "one_v1", "--metric", "overlap_f1", "--desc", "--json"
+        "stats-pair", "tk_v1", "--a", "two_v1", "--b", "one_v1", "--metric", "overlap_f1", "--desc", "--json"
     )  # fmt: skip
     want = (json.loads(pt.stdout).get("result") or {}).get("values") or {} if pt.returncode == 0 else {}
     ev = v2.get("evidence") or {}

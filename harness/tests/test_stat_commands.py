@@ -242,7 +242,7 @@ def test_bootstrap_test_basic() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
+        "stats-bootstrap",
         "--dataset-id",
         dataset_id,
         "--a",
@@ -281,7 +281,7 @@ def test_bootstrap_test_refuses_non_classification() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
+        "stats-bootstrap",
         "--dataset-id",
         dataset_id,
         "--a",
@@ -383,7 +383,7 @@ def test_silver_calibrate_basic() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "silver-calibrate",
+        "reference-calibrate",
         "--dataset-id",
         dataset_id,
         "--ref-match",
@@ -433,7 +433,7 @@ def test_silver_calibrate_refuses_too_few_arms() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "silver-calibrate",
+        "reference-calibrate",
         "--dataset-id",
         dataset_id,
         "--ref-match",
@@ -492,7 +492,7 @@ def test_bootstrap_test_missing_opponent() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
+        "stats-bootstrap",
         "--dataset-id",
         dataset_id,
         "--a",
@@ -573,7 +573,7 @@ def mutation_test_silver_calibrate() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "silver-calibrate",
+        "reference-calibrate",
         "--dataset-id",
         dataset_id,
         "--ref-match",
@@ -619,7 +619,7 @@ def mutation_test_bootstrap_test() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
+        "stats-bootstrap",
         "--dataset-id",
         dataset_id,
         "--a",
@@ -722,13 +722,14 @@ def table_rows(env_: dict, first_column: str) -> list[dict]:
 def test_json_pair_test() -> int:
     """pair-test --json: the text's numbers by name; the text itself is unchanged."""
     tmp, _meta, env = json_tree()
-    base = ["scripts/cli.py", "pair-test", "dsj", "--a", "arm_a", "--b", "arm_b"]
+    base = ["scripts/cli.py", "stats-pair", "dsj", "--a", "arm_a", "--b", "arm_b"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
     v = e["result"]["values"]
     check(
-        "pair-test --json: one envelope on stdout, exit 0", js.returncode == 0 and e["command"] == "pair-test"
+        "pair-test --json: one envelope on stdout, exit 0",
+        js.returncode == 0 and e["command"] == "stats-pair",
     )
     check(
         "pair-test --json: a, b, metric, n, wins, ties",
@@ -793,13 +794,13 @@ def test_json_pair_test() -> int:
 def test_json_family_test() -> int:
     """family-test --json: the opponents as a table, Holm's adjusted p beside the text's threshold."""
     tmp, _meta, env = json_tree()
-    base = ["scripts/cli.py", "family-test", "dsj", "--a", "arm_a", "--against", "arm_"]
+    base = ["scripts/cli.py", "stats-family", "dsj", "--a", "arm_a", "--against", "arm_"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
     v = e["result"]["values"]
     rows = table_rows(e, "opponent")
-    check("family-test --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "family-test")
+    check("family-test --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "stats-family")
     check(
         "family-test --json: the family, alpha, metric, n and the counts the text ends with",
         (v["a"], v["against"], v["metric"], v["n"], v["family_size"], v["alpha"], v["correction"])
@@ -1009,7 +1010,7 @@ def test_json_rank_stability() -> int:
     rows = table_rows(e, "n_per_half")
     check(
         "rank-stability --json: one envelope, exit 0",
-        js.returncode == 0 and e["command"] == "rank-stability",
+        js.returncode == 0 and e["command"] == "stats-rank-stability",
         js.stderr,
     )
     check(
@@ -1068,13 +1069,13 @@ def test_json_rank_stability() -> int:
 def test_json_runs_list() -> int:
     """runs-list --json: a row per run, a row per baseline."""
     tmp, meta, env = json_tree()
-    text = run_script("scripts/cli.py", "runs-list", env=env, cwd=tmp)
-    js = run_script("scripts/cli.py", "runs-list", "--json", env=env, cwd=tmp)
+    text = run_script("scripts/cli.py", "run-list", env=env, cwd=tmp)
+    js = run_script("scripts/cli.py", "run-list", "--json", env=env, cwd=tmp)
     e = parsed(js)
     rows = e["result"]["runs"]
     check(
         "runs-list --json: one envelope, a row per run, the count beside them",
-        js.returncode == 0 and len(rows) == 4 and e["result"]["count"] == 4 and e["command"] == "runs-list",
+        js.returncode == 0 and len(rows) == 4 and e["result"]["count"] == 4 and e["command"] == "run-list",
         e["result"]["count"],
     )
     a = next(r for r in rows if r["run_id"] == "run_arm_a")

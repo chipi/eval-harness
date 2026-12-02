@@ -17,7 +17,7 @@ from evaluation_harness.ops import legacy
 
 def body(**inputs: Any) -> int:
     """Delete a setting or a run."""
-    args = legacy.namespace(inputs, "data-rm")
+    args = legacy.namespace(inputs, "data-delete")
     try:
         norm, _ = _data_page.resolve(args.path)
         if args.dry_run:

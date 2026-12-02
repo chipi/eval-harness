@@ -53,7 +53,7 @@ def _version_or_die(vid: str) -> tuple[dict[str, Any], bytes]:
 
 def version_body(**inputs: Any) -> int:
     """evh prompt-version: a version recorded from a file or text, with its parent and a note."""
-    a = legacy.namespace(inputs, "prompt-version")
+    a = legacy.namespace(inputs, "prompt-create")
     _prompts.check_name(a.name, "prompt-version")
     if a.from_file is not None:
         if not _store.is_file(a.from_file):

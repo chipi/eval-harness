@@ -211,7 +211,7 @@ def text(dataset: str, **given: Any) -> int:
     with (
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(err),
-        _jsonout.collect("family-test", False),
+        _jsonout.collect("stats-family", False),
     ):
         rc = _run(args)
     sys.stdout.write(out.getvalue())
@@ -285,7 +285,7 @@ def _run(args) -> int:
     warn_on_ambiguous_runs(args.label, args.dataset_id)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
     runs = runs_on(args.dataset_id, label=args.label)
-    refuse_run_level(runs, args.metric, "family-test")
+    refuse_run_level(runs, args.metric, "stats-family")
     values = None
     if args.round:
         from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415

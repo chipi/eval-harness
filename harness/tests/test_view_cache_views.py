@@ -46,7 +46,7 @@ SETS = [
 ]  # fmt: skip
 #: Every read computed from the arms' scores or the data's listings, with what it is asked.
 VIEWS: list[tuple[str, dict]] = [
-    ("overview-show", {}),
+    ("view-overview", {}),
     ("arm-list", {}),
     ("arm-list", {"dataset": DS}),
     ("arm-list", {"dataset": DS2}),
@@ -61,10 +61,10 @@ VIEWS: list[tuple[str, dict]] = [
     ("system-list", {}),
     ("reference-list", {}),
     ("round-list", {"goal": GOAL}),
-    ("activity-show", {}),
+    ("view-activity", {}),
     ("scorer-list", {}),
     ("model-list", {}),
-    ("leaderboard", {"dataset": DS}),
+    ("dataset-leaderboard", {"dataset": DS}),
     ("capture-list", {}),
 ]
 
@@ -122,7 +122,7 @@ try:
     r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", DS)
     r = r if r.returncode else evh("run", "--system", "two_v1", "--dataset", DS)
     r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", DS2)
-    r = r if r.returncode else evh("goal-new", GOAL, *(x for s in SETS for x in ("--set", s)))
+    r = r if r.returncode else evh("goal-create", GOAL, *(x for s in SETS for x in ("--set", s)))
     check(
         "setup: a project with a goal, a reference and two runs",
         r.returncode == 0,
@@ -218,10 +218,17 @@ try:
     vc.epoch()  # a look at the data has just been taken: the next one is due only when an operation starts
     # ── another process: a run, a goal ────────────────────────────────────────────────────────────────────────────
     r = evh(
-        "system-new", "three_v1", "--set", "params.provider=echo", "--set", "params.sentences=3", "--by", "t"
+        "system-create",
+        "three_v1",
+        "--set",
+        "params.provider=echo",
+        "--set",
+        "params.sentences=3",
+        "--by",
+        "t",
     )
     r = r if r.returncode else evh("run", "--system", "three_v1", "--dataset", DS)
-    r = r if r.returncode else evh("goal-new", "second_goal", "--set", "title=Second", "--set", "statement=Another one.", "--set", "decision=Which one.", "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=test")  # fmt: skip
+    r = r if r.returncode else evh("goal-create", "second_goal", "--set", "title=Second", "--set", "statement=Another one.", "--set", "decision=Which one.", "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=test")  # fmt: skip
     check("setup: another process made a run and a goal", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     later = answers()  # each operation looks at the data first (Op.call: begin())
     check(

@@ -73,7 +73,7 @@ try:
     (proj / "card.yaml").write_text(
         "dataUseCases: Testing the export.\ndataBiases: Four short notes.\n", encoding="utf-8"
     )
-    r = r if r.returncode else evh("dataset-describe", "--dataset-id", "n_v2", "--card", "card.yaml")
+    r = r if r.returncode else evh("dataset-set", "--dataset-id", "n_v2", "--card", "card.yaml")
     check(
         "setup: a dataset with a licence, a card, fields and a parent",
         r.returncode == 0,

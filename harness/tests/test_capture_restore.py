@@ -205,7 +205,7 @@ try:
     # used to be made under data/, which does not exist there (advisor review, 2026-11-06).
     (proj / "config.yaml").write_text("store: sqlite\n", encoding="utf-8")
     env["EVAL_STORE"] = "sqlite"
-    r = evh("data-migrate", "--to", "sqlite")
+    r = evh("data-move", "--to", "sqlite")
     check("setup: the project moved into its database", r.returncode == 0, out(r)[-300:])
     sys.path.insert(0, str(HERE.parent))
     os.environ.update(EVAL_HOME=str(proj), EVAL_STORE="sqlite")

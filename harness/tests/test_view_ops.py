@@ -162,14 +162,14 @@ try:
         "the routes: overview, arms (all, one), metrics (all, one), activity, compare, label coverage",
         {n: o.route for n, o in NEW.items()}
         == {
-            "overview-show": "/overview",
+            "view-overview": "/overview",
             "arm-list": "/arms",
             "arm-show": "/arms/{label}/{dataset}/{system}",
             "metric-list": "/metrics",
             "metric-show": "/metrics/{metric}",
-            "activity-show": "/activity",
+            "view-activity": "/activity",
             "comparison-show": "/compare",
-            "label-coverage-show": "/datasets/{dataset}/label-coverage",
+            "label-coverage": "/datasets/{dataset}/label-coverage",
         },
     )
 
@@ -181,12 +181,12 @@ try:
 
     check(
         "overview-show says what `evh overview-show` prints, for the default period and for all time",
-        same_text("overview-show", {}, [])
-        and same_text("overview-show", {"period": "all"}, ["--period", "all"]),
+        same_text("view-overview", {}, [])
+        and same_text("view-overview", {"period": "all"}, ["--period", "all"]),
     )
     check(
         "activity-show says what `evh activity-show` prints, with its period and its arms",
-        same_text("activity-show", {"period": "30d", "arms": "1"}, ["--period", "30d", "--arms", "1"]),
+        same_text("view-activity", {"period": "30d", "arms": "1"}, ["--period", "30d", "--arms", "1"]),
     )
     check(
         "metric-list and metric-show say what their commands print, whole and for one dataset and one metric",
@@ -216,7 +216,7 @@ try:
         ),
     )
 
-    ov = NEW["overview-show"].call(period="all")
+    ov = NEW["view-overview"].call(period="all")
     check(
         "overview-show: the period, the tiles, each goal at a glance, activity, spend, coverage and what was recorded",
         ov["period"]["key"] == "all"
@@ -228,7 +228,7 @@ try:
     )
     check(
         "overview-show: a period that is not one is refused",
-        refused(NEW["overview-show"].call, period="fortnight")[0] == "bad-argument",
+        refused(NEW["view-overview"].call, period="fortnight")[0] == "bad-argument",
     )
     arms = NEW["arm-list"].call()
     check(
@@ -300,13 +300,13 @@ try:
         "metric-show: a metric nothing records is refused as not found",
         refused(NEW["metric-show"].call, metric="nope")[0] == "not-found",
     )
-    act = NEW["activity-show"].call(period="all")
+    act = NEW["view-activity"].call(period="all")
     check(
         "activity-show: runs by dataset, by arm and by kind; the arms are as many as asked",
         {r["dataset"] for r in act["by_dataset"]} == {"ds1", "ds2"}
         and act["by_arm"]["active"] == 3
-        and len(NEW["activity-show"].call(period="all", arms="1")["by_arm"]["rows"]) == 1
-        and refused(NEW["activity-show"].call, arms="many")[0] == "bad-argument",
+        and len(NEW["view-activity"].call(period="all", arms="1")["by_arm"]["rows"]) == 1
+        and refused(NEW["view-activity"].call, arms="many")[0] == "bad-argument",
         act["by_arm"],
     )
     cmp_ = NEW["comparison-show"].call(runs="runs/ds1/arm_a,runs/ds1/arm_b", baseline="runs/ds1/arm_a")
@@ -355,7 +355,7 @@ try:
     (proj / "rules.yaml").write_text(
         "- {when: {verdict: y}, label: file}\n- {when: {verdict: n}, label: dismiss}\n", encoding="utf-8"
     )
-    lc = NEW["label-coverage-show"]
+    lc = NEW["label-coverage"]
     cov = lc.call(dataset="dec_v1", capture="dec", map="rules.yaml")
     check(
         "label-coverage-show: each item's class under the rules, counts, rules and the one item the capture lacks",
@@ -366,7 +366,7 @@ try:
         and cov["map"] == "rules.yaml",
         cov["counts"],
     )
-    cmd = evh("label-coverage-show", "dec_v1", "--capture", "dec", "--map", "rules.yaml")
+    cmd = evh("label-coverage", "dec_v1", "--capture", "dec", "--map", "rules.yaml")
     check(
         "label-coverage-show: says what `evh label-coverage-show` prints",
         cmd.returncode == 0 and lc.say(cov) == cmd.stdout.rstrip("\n"),
@@ -424,17 +424,17 @@ try:
         return json.loads(buf.getvalue())
 
     wanted = {
-        "overview-show": ("/overview?period=all", ["--period", "all"]),
+        "view-overview": ("/overview?period=all", ["--period", "all"]),
         "arm-list": ("/arms?dataset=ds1&systems=1", ["--dataset", "ds1", "--systems", "1"]),
         "arm-show": ("/arms/runs/ds1/arm_b", ["runs", "ds1", "arm_b"]),
         "metric-list": ("/metrics?period=7d", ["--period", "7d"]),
         "metric-show": ("/metrics/acc?dataset=ds1", ["acc", "--dataset", "ds1"]),
-        "activity-show": ("/activity?period=all&arms=2", ["--period", "all", "--arms", "2"]),
+        "view-activity": ("/activity?period=all&arms=2", ["--period", "all", "--arms", "2"]),
         "comparison-show": (
             "/compare?runs=runs/ds1/arm_a,runs/ds1/arm_b&baseline=runs/ds1/arm_a",
             ["--runs", "runs/ds1/arm_a,runs/ds1/arm_b", "--baseline", "runs/ds1/arm_a"],
         ),
-        "label-coverage-show": (
+        "label-coverage": (
             "/datasets/dec_v1/label-coverage?capture=dec&map=rules.yaml",
             ["dec_v1", "--capture", "dec", "--map", "rules.yaml"],
         ),
@@ -492,7 +492,7 @@ try:
     srv.shutdown()
 
     # -- the legacy commands are gone ---------------------------------------------------------------------------
-    for c in ("overview", "arms", "metrics", "activity", "inspect", "label-coverage"):
+    for c in ("overview", "arms", "metrics", "activity", "inspect"):
         check(f"`evh {c}` is not a command: its operation is", c not in COMMANDS and c not in NEW)
 finally:
     shutil.rmtree(proj, ignore_errors=True)

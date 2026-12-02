@@ -37,7 +37,7 @@ OPS = (
            "top": {"type": "integer", "minimum": 1, "description": "only the first N arms in the goal's own order"},
            "include_selection": {"type": "boolean", "description": "also the goal's selection-only datasets (use: selection, or the validation side of a split), marked selection; by default they are left out and named"},
        }),
-    Op("goal-new", "edit", "make a goal, checked against its schema and the datasets and references it names", "POST",
+    Op("goal-create", "edit", "make a goal, checked against its schema and the datasets and references it names", "POST",
        "/goals/{goal}", "evaluation_harness.ops.goals:new", "evaluation_harness.ops.goals:say_saved",
        inputs={"set": _SET}, required=("set",)),
     Op("goal-set", "edit", "change a goal's fields, checked as a new one is; its comments kept", "PATCH", "/goals/{goal}",

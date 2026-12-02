@@ -112,7 +112,7 @@ def imported(
     extra = {i: {"failed": 1.0 if i in (failed or set()) else 0.0} for i in success}
     f = scores_file(b.proj, run_id, success, "success", extra)
     b.must(
-        "import-run", "--dataset-id", dataset, "--system-id", system, "--scores", f, "--primary-metric", "success",
+        "run-import", "--dataset-id", dataset, "--system-id", system, "--scores", f, "--primary-metric", "success",
         "--build-ref", "c1", "--source", f"robotics/{system}", "--scorer-id", "walls_scorer", "--scorer-file",
         b.proj / SCORER, "--metric-kind", "failed=descriptive", "--run-id", run_id,
     )  # fmt: skip

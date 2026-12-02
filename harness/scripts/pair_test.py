@@ -370,7 +370,7 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
         args.family = 1
     _named_metric = bool(args.metric)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
-    refuse_run_level([*runs, *runs_b], args.metric, "pair-test")
+    refuse_run_level([*runs, *runs_b], args.metric, "stats-pair")
     if cross and not _named_metric:
         other = deciding_metric(args.b_dataset, label=args.label)
         if other != args.metric:

@@ -80,7 +80,7 @@ def _set_of(arm: str) -> str:
 
 def body(**inputs: Any) -> int:
     """Print what the scorer in this tree would change in a goal's decision, and give it as values; write nothing."""
-    args = legacy.namespace(inputs, "score-preview", {"round": "round_id"})
+    args = legacy.namespace(inputs, "goal-score-preview", {"round": "round_id"})
     goal = load_goals().get(args.goal)
     if goal is None:
         die(f"no goal {args.goal!r}", "not-found")

@@ -273,7 +273,7 @@ try:
         and want in out(real),
         (out(r)[-500:], out(real)[-300:]),
     )
-    listed = evh("runs-list", "--json")
+    listed = evh("run-list", "--json")
     check(
         "C: the real run refuses before it starts: no STOPPED run is left behind to delete (point B, fleet)",
         real.returncode != 0 and "STOPPED" not in out(real) and "raw_v1" not in listed.stdout,

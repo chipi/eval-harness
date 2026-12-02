@@ -28,7 +28,7 @@ from evaluation_harness.ops import legacy
 
 def body(**inputs: Any) -> int:
     """The significance tests, on only the items a previous dataset did not contain."""
-    args = legacy.namespace(inputs, "holdout")
+    args = legacy.namespace(inputs, "stats-holdout")
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
     warn_on_ambiguous_runs("", args.dataset_id)

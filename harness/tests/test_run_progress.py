@@ -268,7 +268,7 @@ try:
     cfg = system("slow", adapter="calls_adapter.py", provider="echo", sleep=0.5)
     started = time.perf_counter()
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "run", *cfg],
+        [sys.executable, str(HERE / "cli.py"), "run-create", *cfg],
         cwd=proj,
         env=env,
         stdout=subprocess.PIPE,
@@ -304,7 +304,7 @@ try:
         r.returncode == 0
         and done == [f"[{k}/6]" for k in range(1, 7)]
         and len(r.stdout.splitlines()) == 1
-        and json.loads(r.stdout)["command"] == "run",
+        and json.loads(r.stdout)["command"] == "run-create",
         r.stderr[-400:],
     )
 

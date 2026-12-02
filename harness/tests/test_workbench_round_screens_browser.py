@@ -84,7 +84,7 @@ try:
         ("dataset-split", "--dataset-id", "tk_v1", "--test", "0.4", "--seed", "3"),
         ("dataset-materialize", "--dataset-id", "tk_v1_validation"),
         ("run", "--system", "one_v1", "--dataset", "tk_v1_validation"),
-        ("goal-new", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("goal-create", "tickets_summary", "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk_v1",
          "--set", "datasets.0.role=pilot", "--set", "datasets.1.dataset_id=tk_v1_validation", "--set", "datasets.1.role=validation"),

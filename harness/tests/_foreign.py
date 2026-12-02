@@ -129,7 +129,7 @@ def imported(proj: Path, env: dict[str, str]) -> dict[str, Any]:
             cli
         ):  # the command itself; the rest go through its operation in one process (a process each took 0.8 s)
             b.must(
-                "import-run", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "wer",
+                "run-import", "--dataset-id", ds, "--system-id", system, "--scores", f, "--primary-metric", "wer",
                 *(["--asc"] if asc else []), "--build-ref", spec["build_ref"], "--source", spec["source"],
                 "--scorer-id", spec["scorer_id"], "--run-id", run_id,
             )  # fmt: skip

@@ -1162,7 +1162,7 @@ def sqlite_copy(cat: Path) -> Path:
     shutil.copytree(HARNESS / "data", root / "data")
     os.environ.update(EVAL_DATA_DIR=str(root / "data"), EVAL_STORE="sqlite")
     cli = [sys.executable, str(HARNESS / "scripts" / "cli.py")]
-    for args in (["data-migrate", "--to", "sqlite"], ["catalog", "--out", str(root / "catalog")]):
+    for args in (["data-move", "--to", "sqlite"], ["catalog", "--out", str(root / "catalog")]):
         r = subprocess.run(
             cli + args, cwd=HARNESS, capture_output=True, text=True, check=False, encoding="utf-8"
         )  # nosec B603

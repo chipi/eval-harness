@@ -131,7 +131,7 @@ SCORES = '{"item_id": "t01_login", "wer": 0.1}\n'
 
 
 def import_args(**more: object) -> tuple:
-    """import-run's arguments for the one-row scores file, with `more` (option name: value; None leaves it out)."""
+    """run-import's arguments for the one-row scores file, with `more` (option name: value; None leaves it out)."""
     given = {
         "dataset-id": DS,
         "system-id": "ext_v1",
@@ -142,7 +142,7 @@ def import_args(**more: object) -> tuple:
         "scorer-id": "ext",
         **{k.replace("_", "-"): v for k, v in more.items()},
     }
-    out: list[object] = ["import-run", "--allow-subset"]
+    out: list[object] = ["run-import", "--allow-subset"]
     for k, v in given.items():
         if v is not None:
             out += [f"--{k}", v]
@@ -328,7 +328,7 @@ refused(
 refused(
     "goal-new naming a dataset that is not there", P, E,
     (
-        "goal-new", "g_lost", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
+        "goal-create", "g_lost", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
         "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
         "--set", 'datasets=[{"dataset_id":"ghost_v1","role":"validation"}]',
     ),
@@ -351,7 +351,7 @@ refused(
     "import-run with a goal and a tier its reference contradicts",
     P2, E2, import_args(goal="triage_a", reference_id=REF, reference_tier="silver"), "mismatch", "silver",
 )  # fmt: skip
-for cmd in ("import-run", "run"):
+for cmd in ("run-import", "run"):
     helped = evh(P2, E2, cmd, "--help")
     check(
         f"evh {cmd} --help says what data/goals/policy.yaml holds: required_from, a date",
@@ -443,7 +443,7 @@ check(
 print("\n-- a goal the runs cannot answer is said, where it is written")
 P5, E5 = fresh()
 GOAL = (
-    "goal-new", "g_prose", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
+    "goal-create", "g_prose", "--set", "title=t", "--set", "statement=s", "--set", "decision=d", "--set", "status=active",
     "--set", "success_criteria.primary.measure=Prose measure", "--set", "success_criteria.primary.direction=non_inferior",
     "--set", f'datasets=[{{"dataset_id":"{DS}","role":"validation"}}]',
 )  # fmt: skip

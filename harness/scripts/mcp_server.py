@@ -55,19 +55,19 @@ MAX_OUT = 1_000_000
 AGENT_TOOLS = ("study-ask", "study-tell")
 
 NOT_TOOLS = {
-    "jobs-start": "starts a job: the agents act through the command line or the API (RFC-026)",
-    "jobs-status": "the jobs of this machine's project, not its data",
-    "jobs-logs": "a job's log, which can hold anything its command printed",
-    "jobs-stop": "stops a job",
-    "jobs-resume": "starts a job",
+    "job-start": "starts a job: the agents act through the command line or the API (RFC-026)",
+    "job-list": "the jobs of this machine's project, not its data",
+    "job-logs": "a job's log, which can hold anything its command printed",
+    "job-stop": "stops a job",
+    "job-resume": "starts a job",
     "init": "writes a project",
-    "skills-install": "writes the skills into a project",
-    "env-check": "reads the environment and keys, not the project",
+    "skills": "writes the skills into a project",
+    "check-env": "reads the environment and keys, not the project",
     "docs": "points at the package's own docs, not the project",
     "capture-scrub": "runs a project's command and writes",
     "catalog-serve": "never returns",
     "self-test": "runs the test suite",
-    "mcp": "this server",
+    "mcp-serve": "this server",
     "openapi": "the API's own description, made from the operations (RFC-032)",
 }
 NOT_TOOLS.update(

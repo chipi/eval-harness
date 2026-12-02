@@ -125,7 +125,7 @@ _COVERAGE = {
 }
 
 OPS = (
-    Op("overview-show", "read", "the catalog's home page: the period's tiles with trends, each goal's decision at a glance, runs per day, spend, what each dataset has, what was recorded",
+    Op("view-overview", "read", "the catalog's home page: the period's tiles with trends, each goal's decision at a glance, runs per day, spend, what each dataset has, what was recorded",
        "GET", "/overview", f"{_V}:overview", f"{_V}:say_overview", inputs={"period": _PERIOD}),
     Op("arm-list", "read", "every arm: how it was measured, its model and provider, its roles under the goals, its cost and speed; with systems, one row per system across the datasets it ran on",
        "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}),
@@ -135,13 +135,13 @@ OPS = (
        "GET", "/metrics", f"{_V}:list_metrics", f"{_V}:say_metrics", inputs={"dataset": _DATASET, "period": _PERIOD}),
     Op("metric-show", "read", "one metric in full: how it is computed, its kind, and the arms recording it on each dataset, best first",
        "GET", "/metrics/{metric}", f"{_V}:show_metric", f"{_V}:say_metric", inputs={"dataset": _DATASET}),
-    Op("activity-show", "read", "runs, spend and tokens in a period by dataset, by arm and by kind, against the period before",
+    Op("view-activity", "read", "runs, spend and tokens in a period by dataset, by arm and by kind, against the period before",
        "GET", "/activity", f"{_V}:activity", f"{_V}:say_activity",
        inputs={"period": _PERIOD, "arms": {"type": "string", "description": "how many arms to list, what moved most first (default 20)"}}),
     Op("comparison-show", "read", "arms compared on one metric: each tested against the baseline with the paired test, Holm across them, the conditions that differ and, with by, a breakdown; the inspector's /api/compare",
        "GET", "/compare", f"{_V}:comparison", f"{_V}:say_comparison", printer=f"{_V}:print_comparison", inputs=_COMPARE,
        one_of=("runs", "round")),
-    Op("label-coverage-show", "read", "how far an outcome rule set labels a dataset now: each item labelled, skipped, not yet mature (and when), unmatched or not in the capture; per rule, what it takes now and when mature",
+    Op("label-coverage", "read", "how far an outcome rule set labels a dataset now: each item labelled, skipped, not yet mature (and when), unmatched or not in the capture; per rule, what it takes now and when mature",
        "GET", "/datasets/{dataset}/label-coverage", f"{_V}:label_coverage", f"{_V}:say_label_coverage", printer=f"{_V}:print_label_coverage",
        inputs=_COVERAGE, required=("capture", "map"),
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),

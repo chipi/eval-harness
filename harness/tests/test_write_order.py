@@ -62,7 +62,7 @@ def out(r):
 
 
 def listed():
-    r = evh("runs-list", "--json")
+    r = evh("run-list", "--json")
     return {x["run_id"] for x in (json.loads(r.stdout).get("result") or {}).get("runs", [])}
 
 

@@ -111,7 +111,7 @@ OPS = (
            "kind": {"type": "string", "enum": ["person", "model", "rule"], "default": "person", "description": "the labels' source"},
            "reason": {"type": "string", "description": "why these labels are the yardstick (a sentence)"},
        }),
-    Op("import-run", "work", "per-item scores from another tool, as a run the tests can read",
+    Op("run-import", "work", "per-item scores from another tool, as a run the tests can read",
        "POST", "/datasets/{dataset}/runs/import", "evaluation_harness.import_run:body", "",
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "system_id", "scores", "primary_metric", "build_ref", "source", "scorer_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset the scores are on"},
@@ -130,14 +130,14 @@ OPS = (
            "run_id": {"type": "string", "description": "default: <system-id>_<timestamp>"},
            "goal": {"type": "string", "description": "the goal this run answers (data/goals/<goal_id>.yaml); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create)"},
        }),
-    Op("metrics-add", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
+    Op("run-add-metrics", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
        "POST", "/runs/{run}/metrics", "evaluation_harness.metrics_add:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:run_dataset_locks", required=("run", "scores", "why",), inputs={
            "run": {"type": "string", "description": "the finished run the metrics are added to"},
            "scores": {"type": "string", "format": "path", "description": "JSONL, as import-run reads it: item_id + a numeric column per metric (a key starting with _ is skipped); items of this run only", "x-file": "upload"},
            "why": {"type": "string", "description": "why these metrics are added and where they came from (recorded with who added them)"},
        }),
-    Op("capture", "work", "keep a production system's records as a capture (data/captures/)",
+    Op("capture-create", "work", "keep a production system's records as a capture (data/captures/)",
        "POST", "/captures/{capture}", "evaluation_harness.capture:body", "",
        locks=(("captures", True),), required=("importer", "query", "capture",), inputs={
            "importer": {"type": "string", "description": "a built-in name or a project importer's name (a code file, path.py:Class, is never taken by a job)", "pattern": "^[a-z0-9][a-z0-9_]*$"},
@@ -183,7 +183,7 @@ OPS = (
            "goal": {"type": "string", "description": "the goal its run is measured for"},
            "labels": {"type": "string", "x-metavar": "SET", "description": "score against this label set of the dataset (RFC-023)"},
        }),
-    Op("importer-check", "work", "check an importer: its records are well-formed, ids unique, two reads the same",
+    Op("capture-check-importer", "work", "check an importer: its records are well-formed, ids unique, two reads the same",
        "POST", "/importers/{importer}/check", "evaluation_harness.importer_check:body", "",
        locks=(), required=("importer", "query",), inputs={
            "importer": {"type": "string", "description": "a built-in name or a project importer's name (a code file, path.py:Class, is never taken by a job)", "pattern": "^[a-z0-9][a-z0-9_]*$"},

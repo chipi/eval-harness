@@ -74,7 +74,7 @@ OPS = (
            "goal": {"type": "string", "description": "the goal the study belongs to"},
            "study": {"type": "string", "description": "the study id to give it"},
        }),
-    Op("prompt-version", "work", "record a prompt version (RFC-028), from a file or a text, with its parent and a note",
+    Op("prompt-create", "work", "record a prompt version (RFC-028), from a file or a text, with its parent and a note",
        "POST", "/prompts/versions", f"{_P}:version_body", "",
        locks=(), required=("name", "note"), exclusive=(("from_file", "text"),), one_of=("from_file", "text"),
        inputs={

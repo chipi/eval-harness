@@ -35,7 +35,7 @@ def dry(extra: list[str] | None = None) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         rc = ops_cli.main(
-            ops.OPS["judge-score"],
+            ops.OPS["scorer-judge"],
             [
                 "--dataset-id",
                 "ds",
@@ -133,7 +133,7 @@ with tempfile.TemporaryDirectory() as tmp:
             try:
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     rc3 = ops_cli.main(
-                        ops.OPS["judge-score"],
+                        ops.OPS["scorer-judge"],
                         [
                             "--dataset-id",
                             "ds",

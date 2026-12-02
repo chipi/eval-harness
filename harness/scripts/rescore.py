@@ -600,7 +600,7 @@ def rescore_runs(
 
 def body(**inputs: Any) -> int:
     """Re-score finished runs from their stored outputs: no API calls, no money."""
-    args = legacy.namespace(inputs, "rescore", {"round": "round_id"})
+    args = legacy.namespace(inputs, "run-rescore", {"round": "round_id"})
     if args.labels:
         if args.reference_id or args.round_id:
             die("--labels is its own target: not with --reference-id or --round", "bad-argument")

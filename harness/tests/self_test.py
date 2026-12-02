@@ -363,10 +363,10 @@ def test_cli_help_works() -> None:
     for command in (
         "run-compare",
         "validate",
-        "runs-list",
+        "run-list",
         "leaderboard",
-        "pair-test",
-        "family-test",
+        "stats-pair",
+        "stats-family",
         "rank-stability",
         *(op.name for op in ops.OPS.values() if op.is_job()),
     ):
@@ -1175,12 +1175,16 @@ def test_example_scorer_suites_pass() -> None:
             "evh reads RFC-043's grammar (step 2): domains under contexts, a domain's verbs, a command's help as typed, a shared verb handed its domain, check --env, did you mean",
         ),
         (
+            "test_surface_ids.py",
+            "every surface names a command by its RFC-043 id (step 3): the MCP tools, the API's operationIds, a job's operation; no name of 0.9.0 left",
+        ),
+        (
             "test_job_operations.py",
             "a job names an operation and its typed inputs (P3): the record, locks, files, resume; cost-report and round-close through their routes, POST /jobs and jobs-start, refusals before a job exists, the OpenAPI document",
         ),
         (
             "test_jobs_start_warns.py",
-            "evh jobs-start run warns as the job starts when its dataset has no reference set or it names no goal, and stays quiet when it has both",
+            "evh jobs-start run-create warns as the job starts when its dataset has no reference set or it names no goal, and stays quiet when it has both",
         ),
         (
             "test_job_routes.py",
@@ -3016,7 +3020,7 @@ def test_the_reports_significance_counts_are_real() -> None:
             add_run(data, d)
         r = run(
             "scripts/cli.py",
-            "family-test",
+            "stats-family",
             "scifact_200",
             "--a",
             "sf_glm_s_v1",
@@ -3263,7 +3267,7 @@ def test_rank_stability_ranks_the_right_way_up() -> None:
                 ],
             )
         r = subprocess.run(
-            [PY, str(HERE / "cli.py"), "rank-stability", "rd_v1", "--draws", "20"],
+            [PY, str(HERE / "cli.py"), "stats-rank-stability", "rd_v1", "--draws", "20"],
             capture_output=True,
             text=True,
             env={**os.environ, "EVAL_HOME": str(tmp), "EVAL_DATA_DIR": "data"},
@@ -3731,7 +3735,7 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
         env = {"EVAL_HOME": td}
         argv = (
             "scripts/cli.py",
-            "family-test",
+            "stats-family",
             "tds",
             "--a",
             "a_x",
@@ -3769,7 +3773,7 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
         env = {"EVAL_HOME": str(proj), "EVAL_DATA_DIR": ""}
         gargv = (
             "scripts/cli.py",
-            "family-test",
+            "stats-family",
             "tds",
             "--a",
             "a_x",
@@ -3883,7 +3887,7 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
     def imp(arm: str, f: Path, *extra: str):
         return run(
             "scripts/cli.py",
-            "import-run",
+            "run-import",
             "--dataset-id",
             "proj_v1",
             "--system-id",
@@ -3989,7 +3993,7 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
 
     pt = run(
         "scripts/cli.py",
-        "pair-test",
+        "stats-pair",
         "proj_v1",
         "--a",
         "arm_lo",
@@ -4007,7 +4011,7 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
     )
     ft = run(
         "scripts/cli.py",
-        "family-test",
+        "stats-family",
         "proj_v1",
         "--a",
         "arm_lo",
@@ -4075,7 +4079,7 @@ def test_hints_name_the_command_the_user_has() -> None:
 
         created = evh("dataset-create", "--dataset-id", "h_v1", "--source-dir", "data/sources/h_v1")
         base = evh("baselines")
-        none = evh("runs-list")
+        none = evh("run-list")
         missing = evh("leaderboard", "nope_v1")
         outs = (created, base, none, missing)
         check(
@@ -4288,7 +4292,7 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             and echo_scores("gold/rs_v1") == kept,
             (again.stdout + again.stderr)[-300:],
         )
-        sc = evh("silver-calibrate", "--dataset-id", "rs_v1")
+        sc = evh("reference-calibrate", "--dataset-id", "rs_v1")
         check(
             "installed silver-calibrate: it finds the bundled adapter inside the package",
             sc.returncode == 0
@@ -4449,14 +4453,20 @@ def test_judge_score_runs_from_an_installed_package() -> None:
                 if sd.name.startswith(f"{scorer}@")
             )
 
-        refused = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1")
+        refused = evh("scorer-judge", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1")
         check(
             "installed judge-score: a fake-judge scorer is refused without --unvalidated",
             refused.returncode == 3 and "REFUSED" in refused.stderr and not judged_scores("judge-fake-v1"),
             refused.stderr[-300:],
         )
         dry = evh(
-            "judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated", "--dry-run"
+            "scorer-judge",
+            "--dataset-id",
+            "jds_v1",
+            "--scorer",
+            "judge-fake-v1",
+            "--unvalidated",
+            "--dry-run",
         )
         check(
             "installed judge-score: --dry-run counts the calls and writes nothing",
@@ -4466,7 +4476,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
             and not (data / "judge-verdicts").exists(),
             (dry.stderr + dry.stdout)[-300:],
         )
-        ran = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated")
+        ran = evh("scorer-judge", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated")
         runs = judged_scores("judge-fake-v1")
         m = (model_runs.record(runs[0]) or {}) if runs else {}
         check(
@@ -4530,7 +4540,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
             and board.stdout.count("no goal or adapter says which way is better") <= 1,
             board.stdout[-600:],
         )
-        again = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated")
+        again = evh("scorer-judge", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated")
         check(
             "installed judge-score: a rerun resumes from the stored verdicts (no new calls)",
             again.returncode == 0 and "calls 0," in again.stdout,
@@ -4572,7 +4582,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
             ),
             encoding="utf-8",
         )
-        task_ran = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-task-v1", "--unvalidated")
+        task_ran = evh("scorer-judge", "--dataset-id", "jds_v1", "--scorer", "judge-task-v1", "--unvalidated")
         tvals = [
             r["judge_score_unvalidated"]
             for d in judged_scores("judge-task-v1")

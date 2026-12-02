@@ -42,7 +42,7 @@ def ds(i):
 
 
 try:
-    r = evh("dataset-describe", "--card-template")
+    r = evh("dataset-set", "--card-template")
     check(
         "--card-template: every card key with its question, needing no dataset",
         r.returncode == 0
@@ -59,7 +59,7 @@ try:
         "dataUseCases: Testing the card.\ndataBiases: ''\ndataLimitations: Two items only.\n",
         encoding="utf-8",
     )
-    r = evh("dataset-describe", "--dataset-id", "c_v1", "--card", "card.yaml")
+    r = evh("dataset-set", "--dataset-id", "c_v1", "--card", "card.yaml")
     after = ds("c_v1")
     check(
         "--card records the answered questions, leaves out an empty one, keeps the items and version",
@@ -70,7 +70,7 @@ try:
         (r.stdout + r.stderr)[-300:] + json.dumps(after.get("card")),
     )
     (proj / "bad.yaml").write_text("motivation: not a Croissant key\n", encoding="utf-8")
-    r = evh("dataset-describe", "--dataset-id", "c_v1", "--card", "bad.yaml")
+    r = evh("dataset-set", "--dataset-id", "c_v1", "--card", "bad.yaml")
     check(
         "a key that is not a card key is refused, and nothing is written",
         r.returncode != 0

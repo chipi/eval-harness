@@ -91,7 +91,7 @@ METRICS = {"macro_f1": _macro_f1, "accuracy": _accuracy}
 
 def body(**inputs: Any) -> int:
     """Run bootstrap resampling test."""
-    args = legacy.namespace(inputs, "bootstrap-test")
+    args = legacy.namespace(inputs, "stats-bootstrap")
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
     warn_on_ambiguous_runs("", args.dataset_id)

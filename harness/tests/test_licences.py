@@ -84,7 +84,7 @@ try:
     )
     before = ds("l_v1")
     r = evh(
-        "dataset-describe",
+        "dataset-set",
         "--dataset-id",
         "l_v1",
         "--licence",
@@ -102,7 +102,7 @@ try:
         and after["version"] == before["version"] == "1.0",
         r.stdout[-300:] + r.stderr[-300:],
     )
-    r = evh("dataset-describe", "--dataset-id", "l_v1", "--licence", "none")
+    r = evh("dataset-set", "--dataset-id", "l_v1", "--licence", "none")
     check("--licence none takes it off", r.returncode == 0 and "licence" not in ds("l_v1"), r.stdout[-200:])
     doc = ds("l_v3")
     doc["licence"] = "free-ish"

@@ -70,7 +70,7 @@ try:
     evh("dataset-create", "--dataset-id", "d_v1", "--source-dir", str(src))
     evh("dataset-materialize", "--dataset-id", "d_v1")
     r = evh(
-        "goal-new", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
+        "goal-create", "g", "--set", "title=G", "--set", "statement=s", "--set", "decision=d",
         "--set", "success_criteria.primary.measure=score", "--set", "success_criteria.primary.direction=higher",
         "--set", "datasets.0.dataset_id=d_v1",
     )  # fmt: skip
@@ -85,7 +85,7 @@ try:
             encoding="utf-8",
         )
         r = evh(
-            "import-run", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
+            "run-import", "--dataset-id", "d_v1", "--system-id", arm, "--scores", str(f),
             "--primary-metric", "score", "--build-ref", "r1", "--source", "elsewhere",
             "--scorer-id", scorer_id, "--goal", "g", "--run-id", f"{arm}_20261101T000000Z",
             *(["--scorer-file", str(proj / file)] if file else []),

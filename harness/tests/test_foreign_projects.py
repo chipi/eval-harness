@@ -109,20 +109,20 @@ def table_row(html: str, key: str) -> list[str]:
 
 def common_reads(p: Project, datasets: list[str], compare: tuple[str, str] | None) -> None:
     """Every read command, on every project."""
-    p.read("runs-list", "runs-list")
-    p.read("runs-list --json", "runs-list", "--json")
+    p.read("run-list", "run-list")
+    p.read("runs-list --json", "run-list", "--json")
     listed = p.json_of(p.read("metric-list --json", "metric-list", "--json"))
     for m in [x["metric"] for x in listed.get("metrics", [])]:
         p.read(f"metric-show {m}", "metric-show", m)
     for ds in datasets:
         p.read(f"leaderboard {ds}", "leaderboard", ds, refusal_ok=True)
-        p.read(f"cost-report --dataset-id {ds}", "cost-report", "--dataset-id", ds)
-    p.read("cost-report", "cost-report")
+        p.read(f"cost-report --dataset-id {ds}", "run-cost", "--dataset-id", ds)
+    p.read("run-cost", "run-cost")
     p.read("goal-list", "goal-list")
     p.read("arm-list", "arm-list")
     p.read("arm-list --systems 1", "arm-list", "--systems", "1")
-    p.read("overview-show", "overview-show")
-    p.read("env-check", "env-check", refusal_ok=True)
+    p.read("view-overview", "view-overview")
+    p.read("check-env", "check-env", refusal_ok=True)
     if compare:
         p.read(
             "run-compare", "run-compare", "--baseline", compare[0], "--candidate", compare[1], refusal_ok=True
@@ -196,7 +196,7 @@ def imported() -> None:
         sa, sb = (re.sub(r"_2026\d{4}T\d{6}Z$", "", x) for x in (a, b))
         p.read(
             f"pair-test {ds}",
-            "pair-test",
+            "stats-pair",
             ds,
             "--a",
             sa,
@@ -217,7 +217,7 @@ def imported() -> None:
         first = min(runs[ds], key=lambda rid: _mean_wer(p, rid))
         second = max(runs[ds], key=lambda rid: _mean_wer(p, rid))
         sa, sb = (re.sub(r"_2026\d{4}T\d{6}Z$", "", x) for x in (first, second))
-        v = p.json_of(p.evh("pair-test", ds, "--a", sa, "--b", sb, "--metric", "wer", "--json")).get(
+        v = p.json_of(p.evh("stats-pair", ds, "--a", sa, "--b", sb, "--metric", "wer", "--json")).get(
             "values", {}
         )
         check(
@@ -279,7 +279,7 @@ def imported() -> None:
 
     # `dirty: null` on every run an import wrote: marked as unknown, never read as clean
     print("   RFC-041 F3 (unknown, none and zero)")
-    r = p.json_of(p.evh("runs-list", "--json"))
+    r = p.json_of(p.evh("run-list", "--json"))
     rows = r.get("runs", [])
     check(
         "RFC-041 F3: an import's run records dirty null, and runs-list --json says null (not false)",
@@ -317,8 +317,8 @@ def fleet() -> None:
     ds, x, y = f["dataset"], f["arm_lost"], f["arm_changed"]
     common_reads(p, [ds], (f["set"][0], f["no_goal"]))
     p.read(
-        "pair-test",
-        "pair-test",
+        "stats-pair",
+        "stats-pair",
         ds,
         "--a",
         x,
@@ -339,7 +339,7 @@ def fleet() -> None:
     print("   RFC-041 F2 (arm membership)")
     mine = sorted([*f["set"], f["joined"]])
     v = p.json_of(
-        p.evh("pair-test", ds, "--a", x, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
+        p.evh("stats-pair", ds, "--a", x, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
     ).get("values", {})
     check(
         f"RFC-041 F2: pair-test: {x} is its 3 runs (two of the set, and the repeat joined to it)",
@@ -358,7 +358,7 @@ def fleet() -> None:
         rows.get(x) == 3 and f"{x} · repeats" not in rows,
         rows,
     )
-    listed = p.json_of(p.evh("runs-list", "--json")).get("runs", [])
+    listed = p.json_of(p.evh("run-list", "--json")).get("runs", [])
     of_x = sorted(r["run_id"] for r in listed if r["system_id"] == x)
     check(f"RFC-041 F2: runs-list: {x}'s 3 runs, the joined repeat among them", of_x == mine, of_x)
     arm = out / "a" / f"runs-{ds}-{x}.html"
@@ -371,7 +371,7 @@ def fleet() -> None:
 
     print("   RFC-041 F2: a repeat made on a changed setting stays apart")
     v = p.json_of(
-        p.evh("pair-test", ds, "--a", y, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
+        p.evh("stats-pair", ds, "--a", y, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
     ).get("values", {})
     check(
         f"RFC-041 F2: pair-test: {y} is its first run only; the changed-setting repeat is not in it",
@@ -465,7 +465,7 @@ def bakeoff() -> None:
         "NONE" in shown[None] and "$1.00" in shown["1"],
         shown,
     )
-    r = p.evh("env-check", cap="0")
+    r = p.evh("check-env", cap="0")
     line = next((ln for ln in r.stdout.splitlines() if "EVAL_MAX_COST_USD" in ln), "")
     check(
         "RFC-041 F3: env-check with a cap of 0 shows $0.00 that spends nothing",

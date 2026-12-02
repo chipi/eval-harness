@@ -114,7 +114,7 @@ try:
     verdict(syn, "js-b-v1", "other-2arms-bbbb", "jc", "i0.primary.b0", 0.05, known=False)
     verdict(syn, "js-b-v1", "other-2arms-bbbb", "jc", "i1.primary.b0", 1.00)
 
-    r = evh(syn, "cost-report")
+    r = evh(syn, "run-cost")
     j = judging_lines(r.stdout + r.stderr)
     by = {cells(ln)[0]: cells(ln) for ln in j if "@" in ln}
     check(
@@ -149,7 +149,7 @@ try:
         r.stdout,
     )
 
-    r = evh(syn, "cost-report", "--dataset-id", "dsv")
+    r = evh(syn, "run-cost", "--dataset-id", "dsv")
     j = judging_lines(r.stdout)
     check(
         "--dataset-id keeps the judging sets of that dataset (a set names its dataset)",
@@ -158,7 +158,7 @@ try:
         and next(cells(ln) for ln in j if ln.startswith("  TOTAL"))[1:3] == ["5", "1.5000"],
         r.stdout,
     )
-    r = evh(syn, "cost-report", "--dataset-id", "other")
+    r = evh(syn, "run-cost", "--dataset-id", "other")
     check(
         "a dataset with judging and no run: the judging is reported, not 'no runs matched'",
         r.returncode == 0
@@ -166,13 +166,13 @@ try:
         and "arm_one_v1" not in r.stdout,
         r.stdout + r.stderr,
     )
-    r = evh(syn, "cost-report", "--dataset-id", "nothing")
+    r = evh(syn, "run-cost", "--dataset-id", "nothing")
     check(
         "a dataset with neither: refused as before",
         r.returncode != 0 and "no runs matched" in r.stdout + r.stderr,
         r.stdout + r.stderr,
     )
-    r = evh(syn, "cost-report", "--match", "arm_one")
+    r = evh(syn, "run-cost", "--match", "arm_one")
     check(
         "--match names arms: judging is left out",
         r.returncode == 0 and not judging_lines(r.stdout) and "arm_one_v1" in r.stdout,
@@ -180,7 +180,7 @@ try:
     )
 
     # --json: the lines are the text's, and the rows are there to read.
-    r = evh(syn, "cost-report", "--json")
+    r = evh(syn, "run-cost", "--json")
     doc = json.loads(r.stdout)
     blocks = [ln for b in doc["result"]["blocks"] for ln in b.get("lines", [])]
     text = [ln for ln in r.stderr.splitlines() if ln.strip()]
@@ -197,7 +197,7 @@ try:
         and {x["dataset"] for x in rows} == {"dsv", "other"},
         rows,
     )
-    r = evh(syn, "cost-report", "--dataset-id", "dsv", "--json")
+    r = evh(syn, "run-cost", "--dataset-id", "dsv", "--json")
     check(
         "--json with a dataset: only that dataset's rows",
         {x["dataset"] for x in json.loads(r.stdout)["result"]["values"]["judging"]} == {"dsv"},
@@ -223,7 +223,7 @@ try:
             sd2,
             [{"item_id": "i0", "acc": 0.5, "cost_usd": 0.001, "_meta": {"usage": {"cost": 0.001}}}],
         )
-        r = evh(empty, "cost-report")
+        r = evh(empty, "run-cost")
         check(
             "no verdicts: no judging section",
             r.returncode == 0 and "judging" not in r.stdout and "arm_one_v1" in r.stdout,
@@ -240,7 +240,7 @@ docs = [json.loads(f.read_text(encoding="utf-8")) for f in files]
 want_billed = sum(float(d.get("cost_usd") or 0) for d in docs if d.get("cost_known", True))
 want_est = sum(float(d.get("cost_usd") or 0) for d in docs if not d.get("cost_known", True))
 repo = {"EVAL_STORE": "files"}  # this repository's data is files
-r = evh(HARNESS, "cost-report", "--json", **repo)
+r = evh(HARNESS, "run-cost", "--json", **repo)
 rows = json.loads(r.stdout)["result"]["values"]["judging"]
 check(
     "this repository: every verdict is counted, and its cost is the sum of the files",
@@ -254,9 +254,9 @@ check(
     "this repository: per scorer and judging set, as many as there are folders",
     {(x["scorer"], x["set"]) for x in rows} == {(f.parts[-4], f.parts[-3]) for f in files},
 )
-r = evh(HARNESS, "cost-report", "--dataset-id", "cnn_dailymail_200", "--json", **repo)
+r = evh(HARNESS, "run-cost", "--dataset-id", "cnn_dailymail_200", "--json", **repo)
 rows_cnn = json.loads(r.stdout)["result"]["values"]["judging"]
-r = evh(HARNESS, "cost-report", "--dataset-id", "ag_news_200", "--json", **repo)
+r = evh(HARNESS, "run-cost", "--dataset-id", "ag_news_200", "--json", **repo)
 check(
     "this repository: the dataset filter goes through the judging set's dataset_id (every set is on cnn_dailymail_200)",
     sum(x["verdicts"] for x in rows_cnn) == len(files)

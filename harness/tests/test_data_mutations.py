@@ -263,9 +263,9 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
     """Every read command, with the arguments this copy gives it: the global ones, then one per dataset, metric, goal,
     system and arm (the first few of each, so the project of 64 arms does not take a minute a mutation)."""
     cmds: list[list[str]] = [
-        ["runs-list"], ["arm-list"], ["arm-list", "--systems", "1"], ["metric-list"], ["goal-list"], ["overview-show"],
-        ["baselines"], ["cost-report"], ["dataset-list"], ["system-list"], ["model-list"], ["activity-show"],
-        ["reference-list"], ["picks"], ["looks"], ["prompt-list"], ["scorer-list"], ["env-check"], ["migrate", "--check"],
+        ["run-list"], ["arm-list"], ["arm-list", "--systems", "1"], ["metric-list"], ["goal-list"], ["view-overview"],
+        ["baselines"], ["run-cost"], ["dataset-list"], ["system-list"], ["model-list"], ["view-activity"],
+        ["reference-list"], ["picks"], ["looks"], ["prompt-list"], ["scorer-list"], ["check-env"], ["migrate", "--check"],
     ]  # fmt: skip
     datasets = inv["datasets"]
     if datasets:
@@ -275,13 +275,13 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
     for ds in datasets:
         cmds += [
             ["leaderboard", ds], ["dataset-show", ds], ["dataset-items", ds], ["arm-list", "--dataset", ds],
-            ["cost-report", "--dataset-id", ds], ["dataset-card", ds], ["label-set-list", ds],
+            ["run-cost", "--dataset-id", ds], ["dataset-card", ds], ["label-list", ds],
         ]  # fmt: skip
         if first_items.get(ds):
             cmds.append(["dataset-items", ds, "--item", first_items[ds]])
         systems = sorted({r["system"] for r in runs.values() if r["dataset"] == ds})
         if len(systems) > 1:
-            cmds.append(["pair-test", ds, "--a", systems[0], "--b", systems[1], "--json"])
+            cmds.append(["stats-pair", ds, "--a", systems[0], "--b", systems[1], "--json"])
         ids = sorted(i for i, r in runs.items() if r["dataset"] == ds)
         if len(ids) > 1:
             cmds.append(["run-compare", "--baseline", ids[0], "--candidate", ids[-1]])
@@ -303,7 +303,7 @@ def read_commands(inv: dict[str, Any], oracle: dict[str, Any]) -> list[tuple[str
             ["goal-show", g],
             ["goal-status", g],
             ["goal-leaderboard", g],
-            ["setting-history", "goal", g],
+            ["history", "goal", g],
             ["round-list", g],
         ]
     cmds += [["system-show", s] for s in inv["systems"][:6]]
@@ -428,7 +428,7 @@ def process(mutation: Mutation, base: RA.Project) -> Outcome:
         o.reads = run_reads(c, read_commands(inv, o.oracle))
         r = evh(c, "validate")
         o.validate, o.validate_exit = r.stdout + r.stderr, r.returncode
-        r = evh(c, "runs-list", "--json")
+        r = evh(c, "run-list", "--json")
         o.runs_json = (json.loads(r.stdout).get("result") or {}).get("runs", []) if r.returncode == 0 else []
         if "EVH_PUBLIC" in mutation.env:
             o.extra["leaks"] = public_pass(c, o)
