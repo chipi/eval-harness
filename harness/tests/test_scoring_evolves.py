@@ -104,17 +104,15 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -124,7 +122,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -159,7 +156,6 @@ try:
     r = evh(
         "round",
         "open",
-        "--goal",
         "tickets_summary",
         "--dataset",
         "tickets_v1",
@@ -173,7 +169,7 @@ try:
         "tickets_lead1_v1" in r1 and "tickets_lead2_v1" in r1,
         out(r),
     )
-    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--adopt")
+    r = evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", "--adopt")
     check(
         "round-open --adopt: refused once the goal has a round",
         r.returncode != 0 and "has rounds" in out(r),
@@ -183,7 +179,7 @@ try:
     # preview a scoring change: nothing written
     set_bonus(0.5)
     before = files_under()
-    r = evh("goal", "score-preview", "--goal", "tickets_summary")
+    r = evh("goal", "score-preview", "tickets_summary")
     check(
         "score-preview: each arm before and after the change, and the decision",
         r.returncode == 0
@@ -193,7 +189,7 @@ try:
         out(r)[-900:],
     )
     check("score-preview: writes nothing to the project", files_under() == before)
-    r = evh("goal", "score-preview", "--goal", "tickets_summary", "--json")
+    r = evh("goal", "score-preview", "tickets_summary", "--json")
     got = json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}
     arms = (got.get("datasets") or {}).get("tickets_v1", {}).get("arms") or []
     check(
@@ -216,7 +212,7 @@ try:
         "tickets_summary",
         "--round",
         "r1",
-        "--why",
+        "--reason",
         "a bonus to see the scoring move",
     )
     placed = rescored_scores()
@@ -244,7 +240,6 @@ try:
     r = evh(
         "run",
         "promote",
-        "--run",
         seen_run,
         "--goal",
         "seen",
@@ -337,16 +332,14 @@ try:
     evh(
         "round",
         "close",
-        "--goal",
         "tickets_summary",
-        "--round",
         "r1",
         "--conclusion",
         "the bonus moved every arm alike",
     )
     set_bonus(1.0)
     r = evh(
-        "round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1", "--keep", "all",
+        "round", "open", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1", "--keep", "all",
         "--scoring", "a larger bonus, adopted from this round",
     )  # fmt: skip
     r2 = _runstore.read_text(proj, "rounds/tickets_summary/r2.yaml") if r.returncode == 0 else ""
@@ -378,7 +371,7 @@ try:
         "judged by:" in rs2.stdout and "scoring " in rs2.stdout and "a larger bonus" in rs2.stdout,
         rs2.stdout[-900:],
     )
-    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--keep", "all")
+    r = evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", "--keep", "all")
     check(
         "round-open --keep all: refused without --from",
         r.returncode != 0 and "needs --from" in out(r),
@@ -414,7 +407,7 @@ try:
     check(
         "validate: a round whose arms one adapter scored in two versions is noted, with what to run",
         "versions of that adapter" in v.stdout
-        and "evh goal score-preview --goal tickets_summary --round r2" in v.stdout,
+        and "evh goal score-preview tickets_summary --round r2" in v.stdout,
         v.stdout[-1200:],
     )
 
@@ -423,7 +416,7 @@ try:
     # own overlap_f1 (no bonus, at most 1) and re-scores with a bonus of 0.5 and of 1.0.
     carried = placed[0][0] if placed else ""
     rc = evh(
-        "round", "close", "--goal", "tickets_summary", "--round", "r2", "--conclusion",
+        "round", "close", "tickets_summary", "r2", "--conclusion",
         "The bonus moved every arm alike.", "--promote", carried, "--by", "t",
     )  # fmt: skip
     tr = evh("view", "chart", "trend", "--goal", "tickets_summary", "--json")

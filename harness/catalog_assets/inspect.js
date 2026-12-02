@@ -898,8 +898,8 @@
       const items = sel.map(i => '--item ' + i).join(' ');
       const fr = document.getElementById('sfor').value.trim(), tg = document.getElementById('stags').value.trim().split(/\s+/).filter(Boolean);
       const note = document.getElementById('snote').value.trim();
-      const pk = `evh dataset pick --dataset-id ${ds} ${items}` + (fr ? ` --for ${fr}` : '') + tg.map(x => ` --tag ${x}`).join('') + (note ? ` --note ${q(note)}` : '');
-      const sh = `evh label sheet --dataset-id ${ds} ${items} --out sheet.csv` + (d.runs.length ? ` --runs ${d.runs.join(',')}` : '');
+      const pk = `evh dataset pick ${ds} ${items}` + (fr ? ` --for ${fr}` : '') + tg.map(x => ` --tag ${x}`).join('') + (note ? ` --note ${q(note)}` : '');
+      const sh = `evh label sheet ${ds} ${items} --out sheet.csv` + (d.runs.length ? ` --runs ${d.runs.join(',')}` : '');
       const [a, b] = app.querySelectorAll('#spanel button.copy');
       document.getElementById('spick').textContent = pk; a.dataset.copy = pk;
       document.getElementById('ssheet').textContent = sh; b.dataset.copy = sh;

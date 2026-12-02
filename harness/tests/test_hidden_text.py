@@ -90,7 +90,6 @@ try:
         r = evh(
             "dataset",
             "create",
-            "--dataset-id",
             ds,
             "--source-dir",
             f"tutorial/{ds}",
@@ -100,7 +99,7 @@ try:
             f"{ds}_fields.csv",
         )
         check(f"setup: {ds} created", r.returncode == 0, said(r)[-300:])
-        evh("dataset", "materialize", "--dataset-id", ds)
+        evh("dataset", "materialize", ds)
         answers = proj / f"{ds}_gold"
         shutil.copytree(KIT / "gold", answers)
         for f in answers.glob("*.txt"):
@@ -108,12 +107,10 @@ try:
         r = evh(
             "label",
             "import",
+            ds,
+            "owner_gold",
             "--sheet",
             f"{ds}_gold",
-            "--dataset-id",
-            ds,
-            "--set",
-            "owner_gold",
             "--by",
             "owner",
         )
@@ -123,7 +120,6 @@ try:
             else evh(
                 "reference",
                 "promote",
-                "--dataset-id",
                 ds,
                 "--labels",
                 "owner_gold",
@@ -150,8 +146,8 @@ try:
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "project")
     # Both profiles carry their text: tickets_h's was written before it was marked hidden, the way
     # a dataset made public first and hidden later has one. Hiding it must hide that text too.
-    r = evh("dataset", "profile", "--dataset-id", "tickets_s", "--with-text")
-    r2 = evh("dataset", "profile", "--dataset-id", "tickets_h", "--with-text")
+    r = evh("dataset", "profile", "tickets_s", "--with-text")
+    r2 = evh("dataset", "profile", "tickets_h", "--with-text")
     check(
         "setup: both profiles are written with their text",
         r.returncode == 0
@@ -165,7 +161,7 @@ try:
         json.dumps({**_runstore.read_json(proj, "datasets/tickets_h.json"), "text": "hidden"}, indent=2)
         + "\n",
     )
-    r = evh("dataset", "profile", "--dataset-id", "tickets_h", "--with-text")
+    r = evh("dataset", "profile", "tickets_h", "--with-text")
     check(
         "dataset-profile --with-text is refused on a hidden dataset",
         r.returncode != 0 and "hidden" in said(r),
@@ -263,9 +259,7 @@ try:
             folder.mkdir()
             for n, i in enumerate(ids):
                 (folder / f"{i}.txt").write_text(f"{MARK[k]}{extra if n % 2 else ''}\n", encoding="utf-8")
-            r = evh(
-                "label", "import", "--sheet", str(folder), "--dataset-id", ds, "--set", name, "--by", "owner"
-            )
+            r = evh("label", "import", ds, name, "--sheet", str(folder), "--by", "owner")
             check(f"setup: {ds}'s short label set {name}", r.returncode == 0, said(r)[-300:])
     cat2 = proj / "cat2"
     r = evh("catalog", "build", "--out", str(cat2))

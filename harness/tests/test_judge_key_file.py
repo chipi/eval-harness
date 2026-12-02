@@ -86,7 +86,7 @@ def said_of(argv: list[str]) -> tuple[int, str]:
 
 
 def dry() -> tuple[int, str]:
-    return said_of(["--dataset-id", "ds", "--scorer", "judge-kf-test-v1", "--unvalidated", "--dry-run"])
+    return said_of(["--dataset", "ds", "judge-kf-test-v1", "--unvalidated", "--dry-run"])
 
 
 def judge_line(out: str, jid: str) -> str:
@@ -277,7 +277,7 @@ try:
                     and "not in" in gemma,
                     (gemma, missing),
                 )
-                rc, out = said_of(["--dataset-id", "ds", "--scorer", "judge-kf-test-v1", "--unvalidated"])
+                rc, out = said_of(["--dataset", "ds", "judge-kf-test-v1", "--unvalidated"])
                 check(
                     "judge-score on it is refused (not-configured) before any call",
                     rc != 0 and "not-configured" in out and not SEEN,

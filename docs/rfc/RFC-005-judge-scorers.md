@@ -41,7 +41,7 @@ home for it:
 
 | kind | what changes | cost | mechanism |
 | --- | --- | --- | --- |
-| new reference | what an output is scored against | $0 | `evh run rescore --reference-id …` |
+| new reference | what an output is scored against | $0 | `evh run rescore --reference …` |
 | new code scorer | the metric, as code | $0 | `evh run rescore` with the new scorer |
 | judge scorer | the metric, delivered by a model | billed | `evh scorer judge` (this RFC) |
 
@@ -71,7 +71,7 @@ runs it anyway and labels every number "unvalidated judge" (exit 3 without it). 
 judges never pass. The gate checks that a validation exists and is current, not that it
 transfers to the outputs being judged.
 
-### The pass (`evh scorer judge --dataset-id D --scorer S`)
+### The pass (`evh scorer judge S --dataset D`)
 
 1. **Gate**, as above.
 2. **Judging set**: one item is the source plus every arm's output for it (one run per arm, the

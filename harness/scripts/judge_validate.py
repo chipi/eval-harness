@@ -1,8 +1,8 @@
 """Validate a judge against people's ratings, as ordinary runs (RFC-038 section 3).
 
-    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1 --dry-run     # the calls, the estimate and the cap
-    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1               # the runs, and the block they make
-    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1 --fill --reason "..." --by person:ana
+    evh scorer validate my-judge-v1 --dataset my_rated_v1 --dry-run     # the calls, the estimate and the cap
+    evh scorer validate my-judge-v1 --dataset my_rated_v1               # the runs, and the block they make
+    evh scorer validate my-judge-v1 --dataset my_rated_v1 --fill --reason "..." --by person:ana
 
 The rated dataset is items {"source", "outputs"} with, as the reference of each, the people's ratings
 (`judge_validation.py` says the shape). The command makes one system per judge of the scorer,
@@ -250,7 +250,7 @@ def _load_rated(dataset_id: str) -> tuple[dict[str, str], dict[str, str | None]]
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
-                f"({how(f'evh dataset materialize --dataset-id {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
+                f"({how(f'evh dataset materialize {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
                 "not-materialized",
             )
         items[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")

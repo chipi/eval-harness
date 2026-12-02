@@ -5,7 +5,7 @@
 
 `use_threads=False` keeps pyarrow's CPU pool out; `pre_buffer=False` keeps its I/O pool out. With pre-buffering on,
 a read from a Python file object (io.BytesIO) leaves a background read holding a Python buffer: when the process
-exits first (`evh dataset preview --rows 2` stops early), that thread takes the GIL during finalization and the process
+exits first (`evh dataset preview --limit 2` stops early), that thread takes the GIL during finalization and the process
 aborts in pyarrow 26 (SIGABRT; the store matrix, 2026-11-26: core dump of `source-preview`, an arrow ThreadPool
 thread in ReadRangeCache -> PyBuffer::~PyBuffer -> PyGILState_Ensure -> pthread_exit -> std::terminate).
 """

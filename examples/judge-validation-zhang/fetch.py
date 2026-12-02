@@ -2,7 +2,7 @@
 """Bring back the texts of `zhang2023_cnndm_v1` and of its gold reference, which the repository does not redistribute.
 
     python examples/judge-validation-zhang/fetch.py [--dataset-id zhang2023_cnndm_v1]
-    evh dataset materialize --dataset-id zhang2023_cnndm_v1
+    evh dataset materialize zhang2023_cnndm_v1
 
 The dataset's record, its reference's manifest (the checksum of each text) and the runs are committed; the articles and
 summaries (CNN's, via Zhang et al. 2024, no licence stated) and the raters' ratings are not. This reads the archive
@@ -49,9 +49,7 @@ def main() -> int:
             golds / f"{it['item_id']}.txt", it["answer"] + "\n", encoding="utf-8"
         )  # as reference-promote writes it
         n += 1
-    print(
-        f"{n} items written: {sources}\n  gold {golds}\nNext: evh dataset materialize --dataset-id {args.dataset_id}"
-    )
+    print(f"{n} items written: {sources}\n  gold {golds}\nNext: evh dataset materialize {args.dataset_id}")
     return 0
 
 

@@ -166,7 +166,7 @@ try:
         "(on " not in page.stdout,
         page.stdout[-600:],
     )
-    report = evh("run", "cost", "--dataset-id", "ds_v1")
+    report = evh("run", "cost", "--dataset", "ds_v1")
     check(
         "cost-report: a run with no bill and a partial cost says what the cost covers",
         "$0.0120 (on 40 of 65 items)" in report.stdout,

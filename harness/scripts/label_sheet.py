@@ -1,9 +1,9 @@
 """A sheet of a dataset's items to label (RFC-023): what production or an arm decided, a proposal, an empty label.
 
-    evh label sheet --dataset-id tickets_v1 --out sheet.csv
-    evh label sheet --dataset-id prod_2026_11 --items disagree --runs production_2026_11,triage_lead_v1 \\
+    evh label sheet tickets_v1 --out sheet.csv
+    evh label sheet prod_2026_11 --items disagree --runs production_2026_11,triage_lead_v1 \\
         --propose issue_verdicts --choices file,dismiss,escalate,cleanup --out sheet.csv
-    evh label sheet --dataset-id prod_2026_11 --item a1 --item a7 --out sheet.csv
+    evh label sheet prod_2026_11 --item a1 --item a7 --out sheet.csv
 
 One row per item: `item_id`, `item` (the start of the item itself, when it is materialized here), one column per
 run in --runs (what it decided, its output), `proposal` (a label set's label, or a run's output) and the empty
@@ -113,7 +113,7 @@ def body(**inputs: Any) -> int:
     print(f"{args.out}: {len(rows)} item(s) of {n} to label")
     print(
         "  fill `label` (or `yes` for the proposal; answers just as right in `also right`, separated by |), "
-        f"then: evh label import --sheet {args.out} --dataset-id {args.dataset_id} --set <name> --by <you>"
+        f"then: evh label import {args.dataset_id} <name> --sheet {args.out} --by <you>"
     )
     return 0
 

@@ -188,10 +188,10 @@ try:
     r = evh("init", "--store", "files", "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset", "create", "--dataset-id", DS, "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", DS),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
+        ("dataset", "create", DS, "--source-dir", "tickets"),
+        ("dataset", "materialize", DS),
+        ("label", "import", DS, "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
         ("goal", "create", GOAL, "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=pilot"),

@@ -1,7 +1,7 @@
 """Add per-item numbers to a finished run, as descriptive metrics (RFC-042 E).
 
-    evh run add-metrics --run robotics_m2_20261102T100000Z --scores collision.jsonl \\
-        --why "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
+    evh run add-metrics robotics_m2_20261102T100000Z --scores collision.jsonl \\
+        --reason "wall hits from the simulator's own log, which the scorer never wrote" --by person:ana
 
 WHY THIS EXISTS
   A run is frozen. `rescore` needs the harness's adapter (an imported run has none) and replaces the arm in goals and
@@ -76,7 +76,7 @@ def body(**inputs: Any) -> int:
         )
     why = (args.why or "").strip()
     if not why:
-        die("--why: say why these metrics are added (it is recorded with who added them)", "bad-argument")
+        die("--reason: say why these metrics are added (it is recorded with who added them)", "bad-argument")
 
     in_run = {r["item_id"] for r in _runs.item_rows(sd, strict=False, meta=False)}
     seen: set[str] = set()

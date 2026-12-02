@@ -61,20 +61,18 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "o",
         )
@@ -83,7 +81,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's hand-written summaries", "--by", "o",
         )
     )  # fmt: skip
@@ -176,7 +174,7 @@ try:
     (proj / "adapter.py").write_text(
         ADAPTER.replace('"items_seen": len(items)', '"items_seen": len(items) + 100'), encoding="utf-8"
     )
-    r = evh("run", "rescore", "--match", "one_v1", "--dataset-id", "tickets_v1")
+    r = evh("run", "rescore", "--match", "one_v1", "--dataset", "tickets_v1")
     rs = [rec for _k, lb, rec in _runview.scores_of(proj, name) if lb.startswith("rescored ")]
     rm = rs[-1] if rs else {}
     check(

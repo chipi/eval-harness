@@ -83,7 +83,7 @@ any public surface.
 
 ### 2. Captures
 
-- **`evh capture create --importer NAME --query JSON --capture C`** writes two things:
+- **`evh capture create C --importer NAME --query JSON`** writes two things:
   - `data/captures/<C>/capture.json`: the importer, its code's sha256, the query verbatim, the window, when, and
     per record its id, link, `sha256` (the whole normalised record) and `body_sha256`;
   - `records/<id>.json`.
@@ -100,7 +100,7 @@ any public surface.
 
 ### 3. A dataset version from a capture
 
-- **The command:** `evh dataset from-capture --capture C --dataset-id D [--from D_prev] [--where F:V] [--dedup exact|text]
+- **The command:** `evh dataset from-capture D --capture C [--from D_prev] [--where F:V] [--dedup exact|text]
   [--one-per F] [--fieldset FS --field F] [--tag k=v]`. It selects; it does not sample (the capture does).
 - **Only the body becomes the item**, written to `data/sources/<D>/`, so an outcome never enters an item's bytes.
 - **The dataset is written through `dataset-create`'s own functions** and records `made_from`.
@@ -125,7 +125,7 @@ any public surface.
 ### 5. Reference sets from outcomes
 
 - **The command** (removed in 0.6.0 by RFC-023: `evh label from-capture` reads the same rules into a `rule` label
-  set): `evh label from-capture --dataset-id D --capture C --map rules.yaml --set S`, then `evh reference promote`.
+  set): `evh label from-capture S --dataset D --capture C --map rules.yaml`, then `evh reference promote`.
 - **The mapping** is an ordered list of rules over the **flat outcome fields** the project's importer computes.
   Each rule has `when`, `unless`, `exists`, `absent`, `range` (signed), `min_age_days`, and a `label` or `skip`.
   The first match wins; no match leaves the item unlabelled. A real mapping's time arithmetic and list logic are
@@ -143,7 +143,7 @@ any public surface.
 
 ### 6. Splits
 
-- **The command:** `evh dataset split --dataset-id D --test 0.3 [--split-by hash|time] [--key F] --seed S` writes `D_validation` and
+- **The command:** `evh dataset split D --test 0.3 [--split-by hash|time] [--key F] --seed S` writes `D_validation` and
   `D_test`, ordinary datasets with lineage.
 - **By hash** of the key (item id by default, or a field, so one fingerprint never lands on both sides): stable
   across versions.

@@ -12,7 +12,7 @@ under `data/` that are frozen once written; a change is a new id. The project's 
 (written by `evh init`) holds the rules; read it first. This skill is the procedure.
 
 A project keeps `data/` as files, or in one database (`store: sqlite`, RFC-025). Put a setting in
-with `evh data set --path <path under data/> --file <file>` and read one with `evh data show --text <path>`, never
+with `evh data set <path under data/> --file <file>` and read one with `evh data show --text <path>`, never
 with `cp` or `cat` on `data/`: those work in both stores, and they check a setting before it is
 kept. Edit a copy outside `data/` (here in a fresh temporary folder, `$D`), then put it in.
 
@@ -33,16 +33,16 @@ offline arms); use your own names in a real project. Every command takes `--help
 From files (one item per file):
 
 ```evh
-evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets
-evh dataset materialize --dataset-id tickets_v1
+evh dataset create tickets_v1 --source-dir tutorial/tickets
+evh dataset materialize tickets_v1
 ```
 
 From production records (a JSON-lines export; also `tsv`, `github`, `langfuse` importers):
 
 ```evh
-evh capture create --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' --capture desk_c1
-evh dataset from-capture --capture desk_c1 --dataset-id tickets_desk_v1
-evh dataset materialize --dataset-id tickets_desk_v1
+evh capture create desk_c1 --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}'
+evh dataset from-capture tickets_desk_v1 --capture desk_c1
+evh dataset materialize tickets_desk_v1
 ```
 
 `evh dataset create --limit 10` keeps a first pass cheap. Ten items is a smoke test, not evidence.
@@ -75,7 +75,7 @@ hypothesis:
   direction: better
   statement: "two leading sentences recover more of a ticket's gold summary than one"
 EOF
-for f in "$D"/tickets_*.yaml; do evh data set --path "systems/$(basename "$f")" --file "$f"; done
+for f in "$D"/tickets_*.yaml; do evh data set "systems/$(basename "$f")" --file "$f"; done
 rm -r "$D"
 git add -A && git commit -qm "tickets_v1: dataset and systems" --allow-empty
 ```
@@ -90,15 +90,15 @@ What each item is scored against. In order of strength:
 
 - **gold**: a person's labels (`evh label sheet` for them to fill, `evh label import` to read it).
   Never import labels you made as a person's.
-- **production's outcomes**: `evh label from-capture --dataset-id D --capture C --map rules.yaml --set S`.
+- **production's outcomes**: `evh label from-capture S --dataset D --capture C --map rules.yaml`.
 - **silver**: the best system's outputs, as a model's labels: good for ranking the rest, not for
   claiming correctness.
 
 ```evh
 RUN=$(evh run create --system tickets_author_v1 --dataset tickets_v1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["values"]["runs"][0]["run_id"])')
-evh label from-run --run "$RUN" --set author_v1
+evh label from-run author_v1 --run "$RUN"
 export EVH_ACTOR=agent:assistant EVH_FOR=person:operator
-evh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver --reason "the author arm ranks the others until a person writes gold"
+evh reference promote tickets_v1 --labels author_v1 --tier silver --reason "the author arm ranks the others until a person writes gold"
 git add -A && git commit -qm "silver/tickets_v1" --allow-empty
 ```
 
@@ -109,7 +109,7 @@ Cost first (`--dry-run`: one call per item, not an upper bound), a few items nex
 to cap from), then the full run. `--repeat 3` measures a system's own noise. A run names the goal it
 is for with `--goal G`.
 
-Working in rounds (one line of investigation each: `evh round open --goal G --dataset D --hypothesis
+Working in rounds (one line of investigation each: `evh round open G --dataset D --hypothesis
 "..."`)? Open the round **before** its systems run: a new one runs in it (`--goal G --round rN`); one
 already run joins through `--keep SYSTEM_ID` when the round opens or through `evh round carry` into an open round.
 
@@ -169,7 +169,7 @@ the baseline was measured (the same dataset, reference and repeats) and test it 
 The same on the tutorial kit, with `tickets_lead1_v1` standing as the baseline:
 
 ```evh
-evh data set --path goals/tickets_summary.yaml --file tutorial/goals/tickets_summary.yaml
+evh data set goals/tickets_summary.yaml --file tutorial/goals/tickets_summary.yaml
 evh goal leaderboard tickets_summary --json
 D=$(mktemp -d)
 evh data show --text systems/tickets_lead1_v1.yaml | sed -e 's/tickets_lead1_v1/tickets_lead3_v1/' -e 's/sentences: 1/sentences: 3/' > "$D"/tickets_lead3_v1.yaml
@@ -180,7 +180,7 @@ hypothesis:
   direction: better
   statement: "three leading sentences recover more of the gold summary than one"
 EOF
-evh data set --path systems/tickets_lead3_v1.yaml --file "$D"/tickets_lead3_v1.yaml && rm -r "$D"
+evh data set systems/tickets_lead3_v1.yaml --file "$D"/tickets_lead3_v1.yaml && rm -r "$D"
 git add -A && git commit -qm "tickets_lead3_v1: one change against lead1, its hypothesis" --allow-empty
 evh run create --system tickets_lead3_v1 --dataset tickets_v1 --dry-run
 evh arm smoke --system tickets_lead3_v1 --dataset tickets_v1

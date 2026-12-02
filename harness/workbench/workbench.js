@@ -333,7 +333,7 @@ success_criteria:
           <label class="choice"><input type="radio" name="role" value="test" ${(h.role || "test") === "test" ? "checked" : ""}> ${w("test")} <small>the final answer, kept untouched</small></label></div></div>
         <div class="actions" style="margin-top:0"><button class="btn primary" id="hfmake" type="button">Make the dataset</button><span class="muted" style="font-size:13px">a job: reads the ${esc(h.limit ?? 200)} rows and freezes each with its hash</span></div>
         <div id="hfjob"></div>`)}
-      ${cmd(`evh dataset create --source huggingface --dataset-id ${id} --licence ${src.licence} \\\n  --query '${JSON.stringify(query)}'`)}
+      ${cmd(`evh dataset create ${id} --source huggingface --licence ${src.licence} \\\n  --query '${JSON.stringify(query)}'`)}
     </div>`;
   }
   function wireHF() {
@@ -398,7 +398,7 @@ success_criteria:
       <div class="reader"><div class="pane"><div class="kicker">${w("item", "the item")} · article (first 600 characters)</div>${esc(it.article)}…</div>
         <div class="pane"><div class="kicker">its highlights</div>${esc(it.highlights)}</div></div>
       ${S.looked ? "" : `<div class="actions" style="margin-top:0"><button class="btn primary" id="looked" type="button">I've looked</button></div>`}
-      ${cmd(`evh dataset profile --dataset-id ${id}\nevh dataset items ${id}`)}`
+      ${cmd(`evh dataset profile ${id}\nevh dataset items ${id}`)}`
       : note("profile-only-cnn");
     const ways = [
       ["promote", "It came with answers", "promote the highlights as they are", "gold"],
@@ -410,12 +410,12 @@ success_criteria:
       <div class="kicker">Step 3 of 5 · ${esc(S.goal.goal_id)} · ${esc(id)}</div>
       <h1>Prepare ${esc(id)}</h1>
       <p class="lead hintable">Three things the dataset needs before anything runs. Each is done once per dataset. ${q("prepare")}</p>
-      ${part("a", "prepare.fetch", "Fetch its items", true, S.fetched ? `<div class="note">${n} of ${n} items fetched and checked against their hashes${cnn ? ` · items ${short(P.items_sha256)}` : ""}.</div>${cmd(`evh dataset materialize --dataset-id ${id}`)}`
-        : `<div class="actions" style="margin-top:0"><button class="btn primary" id="fetch" type="button">Fetch ${n} items</button></div><div id="fetchjob"></div>${cmd(`evh dataset materialize --dataset-id ${id}`)}`, S.fetched ? `${n} / ${n} checked` : "")}
+      ${part("a", "prepare.fetch", "Fetch its items", true, S.fetched ? `<div class="note">${n} of ${n} items fetched and checked against their hashes${cnn ? ` · items ${short(P.items_sha256)}` : ""}.</div>${cmd(`evh dataset materialize ${id}`)}`
+        : `<div class="actions" style="margin-top:0"><button class="btn primary" id="fetch" type="button">Fetch ${n} items</button></div><div id="fetchjob"></div>${cmd(`evh dataset materialize ${id}`)}`, S.fetched ? `${n} / ${n} checked` : "")}
       ${part("b", "prepare.look", "Look inside", S.fetched, look, S.looked ? "looked at" : "")}
       ${part("c", "prepare.reference", "Its reference set", S.fetched, ref ? `<div class="note"><span class="tag gold">${esc(ref.tier)}</span> <code>${esc(ref.id)}</code> · ${n} references · by ${esc(ref.by)} · “${esc(ref.why)}”</div>
           <div class="actions" style="margin-top:0"><a class="btn" href="#reference">Change the reference set</a><a class="btn" href="#label">Label items yourself</a></div>
-          ${cmd(`evh reference promote --dataset-id ${id} --labels ${id}_highlights --tier ${ref.tier} \\\n  --by ${ref.by} --reason "${ref.why}"`)}`
+          ${cmd(`evh reference promote ${id} --labels ${id}_highlights --tier ${ref.tier} \\\n  --by ${ref.by} --reason "${ref.why}"`)}`
         : `<div class="cards" role="radiogroup">${ways.map(([k, name, what]) => `<button type="button" class="card" data-way="${k}" aria-pressed="${S.way === k}"><b>${esc(name)}</b><span>${esc(what)}</span></button>`).join("")}</div>
           ${S.way === "promote" ? `<div class="field"><div class="name">Tier</div><div class="choices row"><label class="choice"><input type="radio" name="tier" value="gold" checked> ${w("gold")} <small>checked by people</small></label><label class="choice"><input type="radio" name="tier" value="silver"> ${w("silver")} <small>a model's answers</small></label></div></div>
             <div class="field"><div class="name">Who</div><div><input type="text" id="refby" value="you"></div></div>
@@ -498,7 +498,7 @@ success_criteria:
       ${part("c", "models.smoke", "Check each on three items", chosen.size > 0, smoke, checked.length ? `${checked.length} checked` : "")}
       <div class="actions"><span class="status ${checked.length >= 2 ? "ok" : ""}">Ready when: at least two arms checked (${checked.length})</span><span class="grow"></span>
         <a class="btn ${checked.length >= 2 ? "primary" : ""}" href="${checked.length >= 2 ? "#eval" : "#hub"}">${checked.length >= 2 ? "Next: the eval →" : "Back to the goal"}</a></div>
-      ${cmd(`# once per model, for every goal\nevh model onboard --model-id <model_id>\n# each arm, on the dataset's first three items\nevh arm smoke --system ${cfg ? cfg.arm : "<system>"} --dataset ${ds() || "cnn_dailymail_200"} --items 3`)}
+      ${cmd(`# once per model, for every goal\nevh model onboard <model_id>\n# each arm, on the dataset's first three items\nevh arm smoke --system ${cfg ? cfg.arm : "<system>"} --dataset ${ds() || "cnn_dailymail_200"} --items 3`)}
     </div>`;
   }
   function wireModels() {
@@ -683,7 +683,7 @@ success_criteria:
           ${r4.closed ? `<div class="note"><b>Closed.</b> Its conclusion is part of the answer at the top.</div>` : `<div class="field"><div class="name">The conclusion ${q("eval.close")}</div><div><textarea id="r4c" rows="2" placeholder="what the round showed, and what it decided">${esc(r4.draft || "")}</textarea></div></div>
           <div class="actions" style="margin-top:0"><button class="btn primary" id="closer4" type="button" ${words(r4.draft) >= 3 ? "" : "disabled"}>Close the round</button><span class="muted" style="font-size:13px">the baseline stays bart_l<span id="closehint">${words(r4.draft) >= 3 ? "" : " · write a sentence: what did the round show?"}</span></span></div><div id="closeconfirm"></div>`}</div>` : ""}</div>
       <div class="actions">${r4.closed ? `<a class="btn primary" href="#review">Review the outputs</a>${S.r5 ? "" : `<button class="btn" type="button" id="openr5">Open the next round</button>`}<a class="btn" href="#judge">Score with a judge too</a>` : `<a class="btn" href="#judge">Score with a judge too</a><a class="btn" href="#review">Review the outputs</a>`}</div>
-      ${cmd(`evh round open --goal ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r1 \\\n  --keep ${base.config_id} --hypothesis "${r4.question || "<the question>"}"\n# commit the round file before the runs; each run names its goal and round:\n${own.map((a) => `evh run create --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4 --dry-run`).join("\n")}\n${own.map((a) => `evh run create --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4`).join("\n")}${Object.entries(retired).map(([id, why]) => `\nevh round retire --goal ${M.goal.goal_id} --round r4 --arm ${id} --reason "${why}"`).join("")}\nevh round close --goal ${M.goal.goal_id} --round r4 --conclusion "${(r4.conclusion || r4.draft || "<what it showed and decided>").replace(/"/g, "'")}" --by person:<you>`)}`;
+      ${cmd(`evh round open ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r1 \\\n  --keep ${base.config_id} --hypothesis "${r4.question || "<the question>"}"\n# commit the round file before the runs; each run names its goal and round:\n${own.map((a) => `evh run create --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4 --dry-run`).join("\n")}\n${own.map((a) => `evh run create --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4`).join("\n")}${Object.entries(retired).map(([id, why]) => `\nevh round retire ${M.goal.goal_id} r4 --arm ${id} --reason "${why}"`).join("")}\nevh round close ${M.goal.goal_id} r4 --conclusion "${(r4.conclusion || r4.draft || "<what it showed and decided>").replace(/"/g, "'")}" --by person:<you>`)}`;
   }
   // r5, opened from r4's conclusion: its question and what it would run. The project has no runs past r4's re-runs,
   // so the round stops at its question and says so (a mockup shows only what the project holds).
@@ -692,7 +692,7 @@ success_criteria:
       <p class="muted" style="margin:8px 0 0;max-width:72ch">It starts from r4's conclusion: ${esc(S.r4.conclusion || "")}</p>
       <div class="form" style="margin-top:12px">${field("eval.question", `<input type="text" id="r5q" value="${esc(r5.question || "")}" placeholder="e.g. ${esc(H["eval.question"].example)}">`)}</div>
       ${note("r5-stops")}
-      ${cmd(`evh round open --goal ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r4 \\\n  --keep ${M.arms[0].config_id} --hypothesis "${r5.question || "<the question>"}"`)}`;
+      ${cmd(`evh round open ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r4 \\\n  --keep ${M.arms[0].config_id} --hypothesis "${r5.question || "<the question>"}"`)}`;
   }
   function wireEval() {
     main.querySelectorAll("[data-tab]").forEach((b) => {

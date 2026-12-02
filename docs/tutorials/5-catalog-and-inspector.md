@@ -22,7 +22,7 @@ is `required` and `public`. Values come from a CSV or JSONL, one row per item:
 
 ```bash
 cp tutorial/fields/tickets.yaml data/fields/
-evh dataset create --dataset-id tickets_v1 --update-fields --fieldset tickets \
+evh dataset create tickets_v1 --update-fields --fieldset tickets \
     --fields tutorial/ticket_fields.csv
 git add data/fields data/datasets && git commit -qm "tickets_v1: fields"
 ```
@@ -72,7 +72,7 @@ next page you open. `evh catalog build` writes the same pages as files, for a ho
 | the arms and systems page: every arm, grouped and filtered; every system with its rank on each goal | `evh arm list`, `evh arm list --systems 1` |
 | the catalog's datasets page: every dataset, its items, arms and references | `evh dataset list` |
 | a dataset page: its versions, references and every arm with its headline number | `evh dataset show tickets_v1` |
-| a dataset page's "what's inside": its items, their lengths and gold, each item's link | `evh dataset items tickets_v1` (after `evh dataset profile --dataset-id tickets_v1`) |
+| a dataset page's "what's inside": its items, their lengths and gold, each item's link | `evh dataset items tickets_v1` (after `evh dataset profile tickets_v1`) |
 | an arm page: its metrics, runs, system, conditions, rounds | `evh arm show LABEL DATASET tickets_lead1_v1` |
 | a reference set's page: its tier, the label set it was promoted from, by whom and why, every arm scored against it | `evh reference show silver tickets_v1` |
 | the labels page, and a dataset page's labels: every label set with its source (person, model, rule), its coverage, what it was promoted to, how often two agree | `evh dataset list`, `evh label list tickets_v1` |
@@ -295,7 +295,7 @@ per run, over the 6 row(s) shown:
 
 The winner per ticket is the best arm on the metric the sheet is read on (`--metric`, else the goal's measure,
 else the arms' primary), and the verdict is the goal's decision when a goal names the dataset, else the paired
-test against the leader. `evh sheet export --dataset-id D --runs … --csv FILE [--fill label|pick|scores|tags]` writes the sheet for a
+test against the leader. `evh sheet export D --runs … --out FILE [--fill label|pick|scores|tags]` writes the sheet for a
 spreadsheet, and adds columns to fill there (by person or tool), which `evh sheet import`
 reads back ([tutorial 6](6-datasets-from-production.md)). `evh sheet show` prints the sheet in the terminal. The inspector shows the same sheet, from the dataset
 page's "Open its sheet".

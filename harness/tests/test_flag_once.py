@@ -32,7 +32,7 @@ def parse(name: str, line: list[str]) -> tuple[argparse.Namespace | None, str]:
             return None, err.getvalue()
 
 
-base = ["--goal", "g", "--dataset", "d"]
+base = ["g", "--dataset", "d"]
 for flag in ("--keep", "--retire"):
     args, err = parse("round-open", [*base, flag, "a", flag, "b"])
     check(f"round-open {flag} twice is refused", args is None, err[-200:])

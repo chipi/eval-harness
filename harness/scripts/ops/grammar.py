@@ -265,6 +265,66 @@ def line_of(command: str) -> str:
     return COMMAND_LINES[command][0] if command in COMMAND_LINES else command
 
 
+#: A thing named with its owner (section 1, "Ownership"): the parts of the route that come first on its line.
+OWNERS: dict[str, tuple[str, ...]] = {
+    "round": ("goal",),
+    "arm": ("goal", "round"),
+    "study": ("goal",),
+    "faithfulness": ("model",),
+    "deployment": ("model",),
+    "stats": ("dataset",),
+    "label": ("dataset",),
+    "reference": ("dataset",),
+    "heldout": ("dataset",),
+    "sheet": ("dataset",),
+}
+
+#: A domain whose thing's own id is an input not named for the domain.
+OWN_ID: dict[str, str] = {"data": "path", "label": "set", "faithfulness": "n"}
+
+#: One name per option concept (section 2): the inputs whose option is not their name.
+OPTION: dict[str, str] = {
+    "top": "limit",
+    "rows": "limit",
+    "order": "sort",
+    "csv": "out",
+    "svg": "out",
+    "why": "reason",
+}
+#: One command's input named for that command alone (run import's scorer is who scored it: `--scored-by`). An input
+#: named for its own domain that is not the thing's id (sheet import's `--sheet` is a file) stays an option here.
+OPTION_OF: dict[tuple[str, str], str] = {
+    ("run-import", "scorer_id"): "scored-by",
+    ("prompt-export", "to"): "out",
+    ("dataset-extend", "dataset_id"): "as",
+    ("sheet-import", "sheet"): "sheet",
+    ("period-compare", "period"): "period",
+}
+
+
+def option(command: str, name: str, flag: str = "") -> str:
+    """The option of a command's input: `flag` when the input declares one, the section's one name for its concept,
+    another domain's thing by its domain (`--dataset`, never `--dataset-id`), else the input's name with dashes."""
+    if flag:
+        return flag
+    word = OPTION_OF.get((command, name)) or OPTION.get(name)
+    if word:
+        return f"--{word}"
+    stem = name.removesuffix("_id").replace("_", "-")
+    return f"--{stem}" if name.endswith("_id") and stem in domains() else f"--{name.replace('_', '-')}"
+
+
+def positionals(command: str, parts: Mapping[str, str], inputs: Mapping[str, object]) -> list[str]:
+    """The inputs a command takes as positionals (section 2, "Arguments"), after its route's parts that fill no input:
+    the parts naming its domain's thing or that thing's owner (a job's parts fill inputs), then the thing's own id when
+    it is an input (a `create` names the new thing by it; not an input `OPTION_OF` names)."""
+    domain = line_of(command).split()[0]
+    own = OWN_ID.get(domain)
+    out = [i for p, i in parts.items() if p in (domain, own, *OWNERS.get(domain, ()))]
+    out += [n for n in (own, domain, f"{domain}_id") if n and (command, n) not in OPTION_OF]
+    return list(dict.fromkeys(n for n in out if n in inputs))
+
+
 def verbs(domain: str) -> list[tuple[str, str]]:
     """A domain's verbs and their commands: the standard ones in their order, then the domain's own, sorted."""
     own = sorted((line.split()[1], command) for line, command in lines().items() if line.split()[0] == domain)

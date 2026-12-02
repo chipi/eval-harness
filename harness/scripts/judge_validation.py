@@ -1,6 +1,6 @@
 """The adapter of a judge's validation (RFC-038 section 3.2): a judge measured against people's ratings, as a system.
 
-    evh scorer validate --scorer my-judge-v1 --dataset my_rated_v1
+    evh scorer validate my-judge-v1 --dataset my_rated_v1
 
 `evh scorer validate` writes one system per judge of a scorer (`data/systems/<scorer>__<judge>__validation.yaml`) whose
 `adapter:` is this file (`scripts/judge_validation.py`), and runs each as an ordinary run over a rated dataset. The point

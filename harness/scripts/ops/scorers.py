@@ -181,7 +181,7 @@ def say_scorer(r: dict[str, Any]) -> str:
         lines += [f"    {d}: not validated on {x['dataset']}" for d in x.get("not_validated") or []]
     if r.get("rated_datasets"):
         lines.append(
-            f"  rated datasets  {', '.join(r['rated_datasets'])}  (evh scorer validate --scorer {r['scorer']} --dataset <one>)"
+            f"  rated datasets  {', '.join(r['rated_datasets'])}  (evh scorer validate {r['scorer']} --dataset <one>)"
         )
     for s in r["judging_sets"]:
         summ = s["summary"]

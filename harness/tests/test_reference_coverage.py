@@ -45,8 +45,8 @@ try:
     (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     _runstore.write_bytes(
         proj, "systems/tickets_lead1_v1.yaml", (KIT / "systems" / "tickets_lead1_v1.yaml").read_bytes()
@@ -60,12 +60,10 @@ try:
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "two",
         "--sheet",
         "gold_two",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "two",
         "--by",
         "owner",
     )
@@ -75,7 +73,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "two",
@@ -89,7 +86,7 @@ try:
     )
     check("setup: gold for two of the items, promoted", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
-    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "partial")
+    r = evh("run", "create", "partial", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1")
     out = r.stdout + r.stderr
     m = _runview.record_of(proj, "partial")[1] if r.returncode == 0 else {}
     check(
@@ -114,7 +111,7 @@ try:
     for n in _runstore.listdir(proj, gold):
         _runstore.unlink(proj, f"{gold}/{n}")
     _runstore.write_text(proj, f"{gold}/not_an_item.txt", "x")
-    r = evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--run-id", "none")
+    r = evh("run", "create", "none", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1")
     check(
         "a reference directory with no file for any item is refused before a call",
         r.returncode != 0
@@ -142,7 +139,7 @@ try:
         "system_id: own_v1\nadapter: adapter.py\nparams:\n  provider: echo\n",
     )
     env["PYTHONPATH"] = str(HERE)
-    r = evh("run", "create", "--system", "own_v1", "--dataset", "tickets_v1", "--run-id", "own")
+    r = evh("run", "create", "own", "--system", "own_v1", "--dataset", "tickets_v1")
     # A scorer that gives other numbers: the same scorer on the same references would be the score the run has.
     (proj / "adapter.py").write_text(
         (proj / "adapter.py")
@@ -150,7 +147,7 @@ try:
         .replace('{"overlap_f1": 0.5}', '{"overlap_f1": 0.75}'),
         encoding="utf-8",
     )
-    r2 = evh("run", "rescore", "--dataset-id", "tickets_v1", "--match", "own_v1")
+    r2 = evh("run", "rescore", "--dataset", "tickets_v1", "--match", "own_v1")
     # a re-score is a score under the run, read as "rescored <8 characters of the scorer>" (RFC-022)
     resc = [rec for _k, lb, rec in _runview.scores_of(proj, "own") if lb.startswith("rescored ")]
     mr = resc[-1] if r2.returncode == 0 and resc else {}

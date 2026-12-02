@@ -77,7 +77,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 - _As an engineer, I open the rows where production was wrong on something the governed dataset does not cover
   (`evh sheet show D --runs P,C --wrong-against S --new-vs V1`) and pick the ones worth keeping._
 - _As a dataset owner, a month later I make v2 of my dataset from v1 and seven of the picks waiting
-  (`evh dataset extend --dataset V1 --dataset-id V2 --pick …`), and promote its labels._
+  (`evh dataset extend V1 --as V2 --pick …`), and promote its labels._
 
 ## Functional Requirements
 
@@ -139,7 +139,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 
 ### FR7: Production as an arm, and agreement
 
-- **FR7.1**: `evh arm from-capture --dataset-id D --capture C --as NAME [--like SYSTEM] [--field F] [--goal G] [--labels SET]`
+- **FR7.1**: `evh arm from-capture --dataset D --capture C --as NAME [--like SYSTEM] [--field F] [--goal G] [--labels SET]`
   writes the arm's system (`provider: recorded`, the capture) and runs it with `evh run create`: each item's output
   is the capture's record of the same id, read by the adapter's `recorded_output(record)` (the deployed arm's
   adapter, from --like) or from the record's field `--field`; no system is called, the cost is 0, the capture's
@@ -162,7 +162,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 
 ### FR9: Picks
 
-- **FR9.1**: `evh dataset pick --dataset-id D --item … [--for V …] [--tag k=v …] [--note "…"] [--by WHO]` appends to the
+- **FR9.1**: `evh dataset pick D --item … [--for V …] [--tag k=v …] [--note "…"] [--by WHO]` appends to the
   project's one list, `data/picks.jsonl`: the item, its sha256, the dataset and capture it came from, its targets
   (several, or none yet; each a dataset), tags, note, who and when. The list is append-only; the latest line for an
   item wins (picking again retargets or retags); `--drop` takes it off the waiting list; a refused action writes
@@ -172,7 +172,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 
 ### FR10: The next version of a governed dataset
 
-- **FR10.1**: `evh dataset extend --dataset V1 --dataset-id V2 --picks|--pick ITEM …` makes V2 of V1's items and the chosen
+- **FR10.1**: `evh dataset extend V1 --as V2 --picks|--pick ITEM …` makes V2 of V1's items and the chosen
   picks (`--picks`: those waiting for V1; `--pick ITEM` or `DATASET:ITEM`: any), each copied as it was picked (its
   sha256 checked); V2 records `extended_from` (V1, and per added item its dataset, capture and note) and the lineage
   `evh dataset create --from` records; the picks used get a `used` line and leave the waiting list. An item already in

@@ -3,8 +3,8 @@
 
     python examples/triage-fleet/labels_from_verdicts.py --dataset-id orrery_triage_v1_labelled \\
         --verdicts data/sources/orrery_triage_v1.hf/verdicts.jsonl --source owner --out owner_labels/
-    evh label import owner_labels --dataset-id orrery_triage_v1_labelled --set owner_verdicts --by owner
-    evh reference promote --dataset-id orrery_triage_v1_labelled --labels owner_verdicts --tier gold \\
+    evh label import orrery_triage_v1_labelled owner_verdicts owner_labels --by owner
+    evh reference promote orrery_triage_v1_labelled --labels owner_verdicts --tier gold \\
         --reason "the owner's verdicts are what the arms are judged by" --by owner
 
 `--source owner` takes the owner's rows (owner-issue-verdict, owner-item-label); `--source fixture` the fleet's own
@@ -72,7 +72,7 @@ def main() -> int:
         shown = " or ".join(ACCEPT.get(label[i], [label[i]]))
         counts[shown] = counts.get(shown, 0) + 1
     print(f"{args.out}: {len(hit)} of {len(items)} item(s) labelled {json.dumps(counts, sort_keys=True)}")
-    print(f"  then: evh label import {args.out} --dataset-id {args.dataset_id} --set <name> --by <who>")
+    print(f"  then: evh label import {args.dataset_id} <name> {args.out} --by <who>")
     return 0
 
 

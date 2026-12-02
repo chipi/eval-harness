@@ -48,7 +48,7 @@ def main() -> int:
     """Run a self-test of the installed harness."""
     from evaluation_harness._common import EXIT_PROBLEMS, no_options  # noqa: PLC0415
 
-    no_options(__doc__)
+    no_options(__doc__, "--json")
     if in_checkout():
         return subprocess.run([sys.executable, str(HERE.parent / "tests" / "self_test.py")]).returncode
     print("evaluation-harness self-check (the installed package, in a scratch folder; $0, offline)\n")
@@ -104,14 +104,13 @@ def main() -> int:
                 if "noisy" not in f.name
             ]
             for key, src in puts:
-                step(f"data set {key}", [*evh, "data", "set", "--path", key, "--file", src], tmp, env)
+                step(f"data set {key}", [*evh, "data", "set", key, "--file", src], tmp, env)
             steps = [
                 (
                     "dataset create with fields",
                     [
                         "dataset",
                         "create",
-                        "--dataset-id",
                         "tickets_v1",
                         "--source-dir",
                         "tutorial/tickets",
@@ -121,18 +120,16 @@ def main() -> int:
                         "tutorial/ticket_fields.csv",
                     ],
                 ),
-                ("dataset materialize", ["dataset", "materialize", "--dataset-id", "tickets_v1"]),
+                ("dataset materialize", ["dataset", "materialize", "tickets_v1"]),
                 (
                     "label import: the tutorial's hand-written summaries, a person's labels",
                     [
                         "label",
                         "import",
+                        "tickets_v1",
+                        "owner_gold",
                         "--sheet",
                         "tutorial/gold",
-                        "--dataset-id",
-                        "tickets_v1",
-                        "--set",
-                        "owner_gold",
                         "--by",
                         "owner",
                     ],
@@ -142,7 +139,6 @@ def main() -> int:
                     [
                         "reference",
                         "promote",
-                        "--dataset-id",
                         "tickets_v1",
                         "--labels",
                         "owner_gold",
@@ -197,9 +193,9 @@ def main() -> int:
                     [
                         "run",
                         "rescore",
-                        "--dataset-id",
+                        "--dataset",
                         "tickets_v1",
-                        "--reference-id",
+                        "--reference",
                         "gold/tickets_v1",
                     ],
                 ),
@@ -223,4 +219,6 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    sys.exit(main())
+    from evaluation_harness import _jsonout
+
+    sys.exit(_jsonout.run_main("self-test", main))

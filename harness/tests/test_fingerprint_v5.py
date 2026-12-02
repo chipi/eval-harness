@@ -726,8 +726,8 @@ try:
     (proj / "data" / "models").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
     _model_records.put(
         proj,
@@ -804,9 +804,7 @@ try:
         (r.stdout + r.stderr)[-300:],
     )
     _model_records.put(proj, {"model_id": "lead", "kind": "baseline", "aliases": ["lead-5"]})
-    r = evh(
-        "model", "onboard", "--model-id", "lead", "--system", system("lead", ""), "--dataset", "tickets_v1"
-    )
+    r = evh("model", "onboard", "lead", "--system", system("lead", ""), "--dataset", "tickets_v1")
     lead = _model_records.view(proj, "lead")
     dep = (lead.get("deployments") or [{}])[0]
     check(

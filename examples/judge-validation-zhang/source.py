@@ -1,9 +1,9 @@
 """Zhang et al. (2024) as a rated dataset: crowd ratings of 19 summarisers on CNN/DailyMail articles.
 
-    evh dataset create --dataset-id zhang2023_cnndm_v1 --source examples/judge-validation-zhang/source.py:Source \\
+    evh dataset create zhang2023_cnndm_v1 --source examples/judge-validation-zhang/source.py:Source \\
         --query '{"answer": "ratings"}'
-    evh dataset materialize --dataset-id zhang2023_cnndm_v1
-    evh reference promote --dataset-id zhang2023_cnndm_v1 --labels answers --tier gold --reason "..." --by person:NAME
+    evh dataset materialize zhang2023_cnndm_v1
+    evh reference promote zhang2023_cnndm_v1 --labels answers --tier gold --reason "..." --by person:NAME
 
 "Benchmarking Large Language Models for News Summarization" (Zhang, Ladhak, Durmus, Liang, McKeown & Hashimoto, TACL
 2024) released Likert ratings of 19 summarisers on 100 CNN/DailyMail articles: GPT-3-era LLMs (zero- and few-shot),

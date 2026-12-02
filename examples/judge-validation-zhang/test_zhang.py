@@ -104,7 +104,6 @@ r = (
         os.environ,
         "dataset",
         "create",
-        "--dataset-id",
         "zhang_t",
         "--source",
         str(HERE / "source.py") + ":Source",
@@ -112,7 +111,7 @@ r = (
         json.dumps({"file": str(fpath), "answer": "ratings"}),
     )
 )
-r = r if r.returncode else _cli.run(proj, os.environ, "dataset", "materialize", "--dataset-id", "zhang_t")
+r = r if r.returncode else _cli.run(proj, os.environ, "dataset", "materialize", "zhang_t")
 r = (
     r
     if r.returncode
@@ -121,7 +120,6 @@ r = (
         os.environ,
         "reference",
         "promote",
-        "--dataset-id",
         "zhang_t",
         "--labels",
         "answers",

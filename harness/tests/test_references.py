@@ -58,7 +58,7 @@ try:
     _runstore.write_text(proj, f"{GOLD}/a.txt", "billing")
     _runstore.write_text(proj, f"{GOLD}/b.txt", "shipping")
 
-    r0 = evh("reference", "manifest", "--reference-id", "gold/toy_v1", "--source", "fetch.py")
+    r0 = evh("reference", "manifest", "gold/toy_v1", "--source", "fetch.py")
     check(
         "reference-manifest without a reason, who promotes and whose labels: refused (ADR-0022: a promotion)",
         r0.returncode != 0 and not _runstore.exists(proj, f"{GOLD}/manifest.json"),
@@ -67,7 +67,6 @@ try:
     r = evh(
         "reference",
         "manifest",
-        "--reference-id",
         "gold/toy_v1",
         "--source",
         "fetch.py",
@@ -138,9 +137,8 @@ try:
     r = evh(
         "reference",
         "manifest",
-        "--reference-id",
         "gold/toy_v1_adj1",
-        "--dataset-id",
+        "--dataset",
         "toy_v1",
         "--source",
         "adj.py",
@@ -182,8 +180,8 @@ try:
     (proj / "data" / "sources" / "toy").mkdir(parents=True)
     _runstore.write_text(proj, "sources/toy/a.txt", "I was charged twice.")
     _runstore.write_text(proj, "sources/toy/b.txt", "Where is my parcel?")
-    r = evh("dataset", "create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "toy_v1")
+    r = evh("dataset", "create", "toy_v1", "--source-dir", "data/sources/toy")
+    r = r if r.returncode else evh("dataset", "materialize", "toy_v1")
     _runstore.write_text(proj, f"{SILVER}/b.txt", "shipping")  # by hand: no newline at the end
     before = texts(SILVER)
     r = (
@@ -192,12 +190,10 @@ try:
         else evh(
             "label",
             "import",
+            "toy_v1",
+            "hand",
             "--sheet",
             "data/references/silver/toy_v1",
-            "--dataset-id",
-            "toy_v1",
-            "--set",
-            "hand",
             "--by",
             "me",
         )
@@ -208,7 +204,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "toy_v1",
             "--labels",
             "hand",
@@ -244,7 +239,6 @@ try:
     r = evh(
         "reference",
         "promote",
-        "--dataset-id",
         "toy_v1",
         "--labels",
         "hand",

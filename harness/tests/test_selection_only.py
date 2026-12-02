@@ -81,34 +81,32 @@ try:
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
 
     def dataset(ds, *extra):
-        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tickets", *extra)
+        r = evh("dataset", "create", ds, "--source-dir", "tickets", *extra)
         if r.returncode == 0:
-            b.must("dataset", "materialize", "--dataset-id", ds)
+            b.must("dataset", "materialize", ds)
         return r
 
     def gold(ds):
         b.must(
             "label",
             "import",
+            ds,
+            "g",
             "--sheet",
             str(_foreign.KIT / "gold"),
-            "--dataset-id",
-            ds,
-            "--set",
-            "g",
             "--by",
             "ana",
         )
         b.must(
-            "reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
 
     # -- the writers -------------------------------------------------------------------------------------------------
     dataset(EV)
     gold(EV)
-    b.must("dataset", "split", "--dataset-id", EV, "--test", "0.5", "--seed", "1", "--by", "person:ana")
-    b.must("dataset", "materialize", "--dataset-id", VAL)
+    b.must("dataset", "split", EV, "--test", "0.5", "--seed", "1", "--by", "person:ana")
+    b.must("dataset", "materialize", VAL)
     made = dataset(DEV, "--use", "selection")
     check(
         "dataset-create --use selection writes `use: selection`; the default writes no key",
@@ -122,7 +120,7 @@ try:
     scratch = "queue_scratch_v1"
     dataset(scratch)
     before = record(scratch)
-    d1 = evh("dataset", "set", "--dataset-id", scratch, "--use", "selection")
+    d1 = evh("dataset", "set", scratch, "--use", "selection")
     after = record(scratch)
     check(
         "dataset-describe --use selection marks it; its items, version and created_at are untouched",
@@ -134,33 +132,31 @@ try:
         and "use" in (d1.stdout + d1.stderr),
         (d1.stdout + d1.stderr)[-300:],
     )
-    d2 = evh("dataset", "set", "--dataset-id", scratch, "--use", "selection")
+    d2 = evh("dataset", "set", scratch, "--use", "selection")
     check(
         "dataset-describe --use again: already so, nothing written",
         d2.returncode == 0 and "already so" in d2.stdout,
         (d2.stdout + d2.stderr)[-300:],
     )
-    sp = evh(
-        "dataset", "split", "--dataset-id", scratch, "--test", "0.5", "--seed", "1", "--by", "person:ana"
-    )
+    sp = evh("dataset", "split", scratch, "--test", "0.5", "--seed", "1", "--by", "person:ana")
     check(
         "dataset-split of a selection dataset: its test side is selection-only too (its items were chosen on)",
         sp.returncode == 0 and record(f"{scratch}_test").get("use") == "selection",
         (sp.stdout + sp.stderr)[-300:],
     )  # fmt: skip
-    d3 = evh("dataset", "set", "--dataset-id", scratch, "--use", "evidence")
+    d3 = evh("dataset", "set", scratch, "--use", "evidence")
     check(
         "dataset-describe --use evidence takes the mark off (the default)",
         d3.returncode == 0 and "use" not in record(scratch),
         (d3.stdout + d3.stderr)[-300:],
     )
-    d4 = evh("dataset", "set", "--dataset-id", scratch, "--use", "decisive")
+    d4 = evh("dataset", "set", scratch, "--use", "decisive")
     check(
         "dataset-describe --use refuses a word that is neither",
         d4.returncode != 0 and "selection" in (d4.stdout + d4.stderr),
         (d4.stdout + d4.stderr)[-300:],
     )
-    d5 = evh("dataset", "set", "--dataset-id", VAL, "--use", "evidence")
+    d5 = evh("dataset", "set", VAL, "--use", "evidence")
     check(
         "dataset-describe --use evidence on a split's validation side says it stays selection-only",
         "validation side" in (d5.stdout + d5.stderr) and "selection" in (d5.stdout + d5.stderr),
@@ -188,10 +184,10 @@ try:
             if ds == DEV and j:
                 # A run's time is to the second: two made in one second tie, and the tie falls to the ids' order.
                 time.sleep(1.05)
-            b.must("run", "create", "--system", system, "--dataset", ds, "--goal", "g_sel", "--run-id", rid)
+            b.must("run", "create", rid, "--system", system, "--dataset", ds, "--goal", "g_sel")
             RUN[(ds, system)] = rid
     b.must(
-        "run", "promote", "--run", RUN[(EV, "arm_x_v1")], "--goal", "g_sel", "--reason",
+        "run", "promote", RUN[(EV, "arm_x_v1")], "--goal", "g_sel", "--reason",
         "The first arm leads on the evidence dataset.", "--allow-dirty", "--by", "ana",
     )  # fmt: skip
 
@@ -420,7 +416,7 @@ try:
     def run_promote():
         for ds in (VAL, DEV):
             r = evh(
-                "run", "promote", "--run", RUN[(ds, "arm_x_v1")], "--goal", "g_sel", "--reason",
+                "run", "promote", RUN[(ds, "arm_x_v1")], "--goal", "g_sel", "--reason",
                 "The first arm leads on the selection set.", "--allow-dirty", "--by", "ana",
             )  # fmt: skip
             said = r.stdout + r.stderr
@@ -439,7 +435,7 @@ try:
     @part
     def round_evidence_and_close():
         b.must(
-            "round", "open", "--goal", "g_sel", "--dataset", DEV, "--hypothesis", "two sentences or one", "--keep", "arm_x_v1,arm_s0_v1"
+            "round", "open", "g_sel", "--dataset", DEV, "--hypothesis", "two sentences or one", "--keep", "arm_x_v1,arm_s0_v1"
         )  # fmt: skip
         head = first_line(evh("round", "evidence", "g_sel", "r1"))
         ev = result(evh("round", "evidence", "g_sel", "r1", "--json"))
@@ -454,20 +450,18 @@ try:
             any("round close" in c for c in suggested) and not any("--promote" in c for c in suggested),
             suggested,
         )
-        evh(
-            "dataset", "set", "--dataset-id", DEV, "--use", "evidence"
-        )  # the control: the same round, as evidence
+        evh("dataset", "set", DEV, "--use", "evidence")  # the control: the same round, as evidence
         again = [
             s["command"] or "" for s in result(evh("round", "evidence", "g_sel", "r1", "--json"))["suggest"]
         ]
-        evh("dataset", "set", "--dataset-id", DEV, "--use", "selection")
+        evh("dataset", "set", DEV, "--use", "selection")
         check(
             "(control) the same round on an evidence dataset does suggest `--promote`",
             any("--promote" in c for c in again),
             again,
         )
         r = evh(
-            "round", "close", "--goal", "g_sel", "--round", "r1", "--conclusion", "The first arm leads on the dev set",
+            "round", "close", "g_sel", "r1", "--conclusion", "The first arm leads on the dev set",
             "--promote", RUN[(DEV, "arm_x_v1")],
         )  # fmt: skip
         said = r.stdout + r.stderr
@@ -484,18 +478,16 @@ try:
         b.must(
             "round",
             "close",
-            "--goal",
             "g_sel",
-            "--round",
             "r1",
             "--conclusion",
             "The first arm leads on the dev set",
         )
         b.must(
-            "round", "open", "--goal", "g_sel", "--dataset", VAL, "--hypothesis", "again on the split's side", "--keep", "arm_x_v1,arm_y_v1"
+            "round", "open", "g_sel", "--dataset", VAL, "--hypothesis", "again on the split's side", "--keep", "arm_x_v1,arm_y_v1"
         )  # fmt: skip
         r = evh(
-            "round", "close", "--goal", "g_sel", "--round", "r2", "--conclusion", "The first arm leads on the validation side",
+            "round", "close", "g_sel", "r2", "--conclusion", "The first arm leads on the validation side",
             "--promote", RUN[(VAL, "arm_x_v1")],
         )  # fmt: skip
         said = r.stdout + r.stderr
@@ -513,14 +505,13 @@ try:
         (extra / "t99_extra.txt").write_text(
             "The export button does nothing on large reports.\n", encoding="utf-8"
         )
-        b.must("dataset", "create", "--dataset-id", "queue_extra_v1", "--source-dir", "extra")
-        b.must("dataset", "pick", "--dataset-id", "queue_extra_v1", "--item", "t99_extra", "--for", DEV)
+        b.must("dataset", "create", "queue_extra_v1", "--source-dir", "extra")
+        b.must("dataset", "pick", "queue_extra_v1", "--item", "t99_extra", "--for", DEV)
         r = evh(
             "dataset",
             "extend",
-            "--dataset",
             DEV,
-            "--dataset-id",
+            "--as",
             "queue_dev_v2",
             "--pick",
             "queue_extra_v1:t99_extra",
@@ -530,13 +521,13 @@ try:
             r.returncode == 0 and record("queue_dev_v2").get("use") == "selection",
             (r.stdout + r.stderr)[-300:],
         )
-        r = evh("dataset", "create", "--dataset-id", "queue_dev_v3", "--source-dir", "tickets", "--from", DEV)
+        r = evh("dataset", "create", "queue_dev_v3", "--source-dir", "tickets", "--from", DEV)
         check(
             "dataset-create --from a selection dataset: the derived dataset is selection-only too",
             r.returncode == 0 and record("queue_dev_v3").get("use") == "selection",
             (r.stdout + r.stderr)[-300:],
         )
-        r = evh("dataset", "create", "--dataset-id", "queue_dev_v4", "--source-dir", "tickets", "--from", VAL)
+        r = evh("dataset", "create", "queue_dev_v4", "--source-dir", "tickets", "--from", VAL)
         check(
             "dataset-create --from a split's validation side: selection-only too",
             r.returncode == 0 and record("queue_dev_v4").get("use") == "selection",
@@ -545,7 +536,6 @@ try:
         r = evh(
             "dataset",
             "create",
-            "--dataset-id",
             "queue_dev_v5",
             "--source-dir",
             "tickets",
@@ -559,7 +549,7 @@ try:
             r.returncode == 0 and "use" not in record("queue_dev_v5"),
             (r.stdout + r.stderr)[-300:],
         )
-        r = evh("dataset", "create", "--dataset-id", "queue_ev_v2", "--source-dir", "tickets", "--from", EV)
+        r = evh("dataset", "create", "queue_ev_v2", "--source-dir", "tickets", "--from", EV)
         check(
             "dataset-create --from an evidence dataset: no mark",
             r.returncode == 0 and "use" not in record("queue_ev_v2"),

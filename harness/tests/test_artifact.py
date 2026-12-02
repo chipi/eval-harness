@@ -250,26 +250,24 @@ try:
     if not _runstore.sqlite():
         (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "owner",
         )
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the tutorial dataset and its gold", r.returncode == 0, (r.stdout + r.stderr)[-300:])
@@ -282,8 +280,7 @@ try:
     (proj / "artifacts" / "link").symlink_to("/etc")
 
     runs = {
-        sid: evh("run", "create", "--system", sid, "--dataset", "tickets_v1", "--run-id", f"r_{sid}")
-        for sid in SYSTEMS
+        sid: evh("run", "create", f"r_{sid}", "--system", sid, "--dataset", "tickets_v1") for sid in SYSTEMS
     }
     check(
         "every run finishes (a refused artifact does not fail an item)",

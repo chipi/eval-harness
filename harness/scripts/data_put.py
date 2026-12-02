@@ -1,11 +1,11 @@
 """Create or change a setting under data/, in either store, checked first (UXS-004: the data page's form).
 
-    evh data set --path systems/x.yaml --set params.sentences=2      one field, as the form's Save: the file's
-    evh data set --path goals/g.yaml --set datasets.0.role=test --unset context   comments and the rest are kept
-    evh data set --path goals/support_triage.yaml --file goal.yaml --check   only check a whole file: it parses,
+    evh data set systems/x.yaml --set params.sentences=2      one field, as the form's Save: the file's
+    evh data set goals/g.yaml --set datasets.0.role=test --unset context   comments and the rest are kept
+    evh data set goals/support_triage.yaml --file goal.yaml --check   only check a whole file: it parses,
                                                                        matches its schema, its id is its file name
-    evh data set --path goals/support_triage.yaml --file goal.yaml   check it, then save it (nothing saved on a problem)
-    evh data set --path systems/new_system.yaml --file arm.yaml --new   refuse a name already taken
+    evh data set goals/support_triage.yaml --file goal.yaml   check it, then save it (nothing saved on a problem)
+    evh data set systems/new_system.yaml --file arm.yaml --new   refuse a name already taken
 
 KEY is a dotted path (datasets.0.role: a list's item by its number); VALUE is read as YAML (3, 0.5, true, null, or
 text). A missing group or the next item of a list is made.

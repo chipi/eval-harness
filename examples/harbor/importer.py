@@ -3,9 +3,9 @@ is needed: a job directory is plain JSON and text.
 
     evh capture create --importer examples/harbor/importer.py:Importer \\
         --query '{"jobs_dir": "artifacts/harbor_oracle_v1"}' --capture harbor_2026_11
-    evh dataset from-capture --capture harbor_2026_11 --dataset-id harbor_hist_v1
-    evh dataset materialize --dataset-id harbor_hist_v1
-    evh arm from-capture --dataset-id harbor_hist_v1 --capture harbor_2026_11 --as harbor_recorded_v1 \\
+    evh dataset from-capture harbor_hist_v1 --capture harbor_2026_11
+    evh dataset materialize harbor_hist_v1
+    evh arm from-capture --dataset harbor_hist_v1 --capture harbor_2026_11 --as harbor_recorded_v1 \\
         --like harbor_oracle_v1
 
 A record per trial directory that holds a `result.json` (`<jobs_dir>/<job>/<task>__<id>/`):

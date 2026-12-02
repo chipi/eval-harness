@@ -77,7 +77,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
@@ -86,17 +85,15 @@ try:
         "--fields",
         str(KIT / "ticket_fields.csv"),
     )
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -106,7 +103,6 @@ try:
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",

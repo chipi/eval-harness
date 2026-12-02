@@ -389,7 +389,7 @@ tiles open it.
 - `picks waiting`, for a dataset some picks name as their target: one row per pick: **item**
   (opens the inspector's sheet on it), **from** (the production dataset, its capture), **labels** (source chips, or
   "none yet"), **tags**, **note**, **picked** (who, when), and a select box per row; the rows selected give the
-  command `evh dataset extend --dataset <this> --dataset-id <next> --pick … --pick …`, shown to copy. The page writes nothing.
+  command `evh dataset extend <this> --as <next> --pick … --pick …`, shown to copy. The page writes nothing.
 - `added from production`, for a version made by `dataset-extend`: each item it added, with the
   capture and production dataset it came from, the pick's note, and the labels it carried.
 - `item fields`, when the dataset declares a field set: "Declared in the field set `<id>`", then
@@ -439,7 +439,7 @@ The page explains the goal, then answers, then shows how it got there and the ev
    first), the line's **history (N)** folded (each older version with its date, run and reason, and
    what it restores), and the baseline's deploy sheet folded. Without a baseline: "No
    decision yet. When the tests separate an arm worth keeping, promote its run with the reason they
-   give: `evh run promote --run <run_id> --reason "…"`". Under the answer boxes, **the goal over
+   give: `evh run promote <run_id> --reason "…"`". Under the answer boxes, **the goal over
    time**: where the goal has rounds, its progression (`evh view chart progression --goal <id>`, RFC-042 C): the rounds
    in order, each arm's measure with its interval, the round's baseline as a dashed line, the leader's mark from
    `round-evidence`, each guard its own panel, a round on a selection-only dataset headed "selection only: not
@@ -786,9 +786,9 @@ is used. A models tile on the home page opens it, beside arms.
   its measurement and the flags that name it, the other flags, and **Accepted**: the flags it accepts, each with
   why (the record's `accepted`, and the deployment's own). For an LLM the report's default and chosen calls carry
   the time, tokens out, whether it reasoned and how it ended. A deployment never onboarded says so, with the
-  command (`evh model onboard --model-id <id> --deployment <id>`). Under the sections, what the model can do across its
+  command (`evh model onboard <id> --deployment <id>`). Under the sections, what the model can do across its
   deployments (its capabilities). A record with no deployment says so: "No deployment is recorded for this
-  model. Not onboarded yet: `evh model onboard --model-id <id>`".
+  model. Not onboarded yet: `evh model onboard <id>`".
 - `02 settings history`: **when**, **what changed** (from, to), **why**, newest first.
 - `03 arms`: every arm that uses it, by `model_record` or by an alias, one row per arm the goals read (an arm a
   re-score stands in for shows as the re-score, as on the goal pages): **arm** (linked), **deployment** (the one

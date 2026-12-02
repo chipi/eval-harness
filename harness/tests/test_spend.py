@@ -112,26 +112,24 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "pay.py").write_text(PAY, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "t",
         )
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "the kit's summaries, for the spend test", "--by", "t",
     )  # fmt: skip
     _runstore.write_text(
@@ -290,7 +288,7 @@ try:
     )
 
     # ── a round's budget ─────────────────────────────────────────────────────────────────────────────────────────
-    r = evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "the spend test",
+    r = evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", "--hypothesis", "the spend test",
             "--budget-usd", "0.1")  # fmt: skip
     check(
         "setup: round r1 of tickets_summary, with a $0.10 budget",
@@ -329,8 +327,8 @@ try:
     )
 
     # A killed run's paid items count against the budget; its reservation is read from what it wrote.
-    r = evh("round", "close", "--goal", "tickets_summary", "--round", "r1", "--conclusion", "the budget held")
-    r = r if r.returncode else evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1",
+    r = evh("round", "close", "tickets_summary", "r1", "--conclusion", "the budget held")
+    r = r if r.returncode else evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", "--from", "r1",
             "--hypothesis", "after the kill", "--budget-usd", "0.1")  # fmt: skip
     check("setup: round r2, a $0.10 budget", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     k = system(
@@ -365,10 +363,8 @@ try:
     )
 
     # ── as jobs: the supervisor closes a stopped run's reservation; the estimate is the command's --dry-run ─────────
-    r = evh(
-        "round", "close", "--goal", "tickets_summary", "--round", "r2", "--conclusion", "the kill was counted"
-    )
-    r = r if r.returncode else evh("round", "open", "--goal", "tickets_summary", "--dataset", "tickets_v1", "--from", "r2",
+    r = evh("round", "close", "tickets_summary", "r2", "--conclusion", "the kill was counted")
+    r = r if r.returncode else evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", "--from", "r2",
                                    "--hypothesis", "as a job", "--budget-usd", "0.1")  # fmt: skip
     r = r if r.returncode else evh("catalog", "build")
     check("setup: round r3 ($0.10) and the catalog", r.returncode == 0, (r.stdout + r.stderr)[-300:])

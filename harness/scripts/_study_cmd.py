@@ -1,12 +1,12 @@
 """The study operations' bodies (RFC-029; RFC-032 P3: they run as jobs, ops/study_jobs.py).
 
-    evh study run --study STUDY [--spec FILE] [--resume] [--dry-run]   open it and run the loop (grid, command); agent: open
-    evh study ask --study STUDY                                  the state for the agent sampler, with an ask id
-    evh study tell --study STUDY --ask ID --proposal FILE        the agent's proposal run as the next trial
-    evh study stop --study STUDY                                 the loop stops after its trial; the study ends
+    evh study run STUDY [--spec FILE] [--resume] [--dry-run]   open it and run the loop (grid, command); agent: open
+    evh study ask STUDY                                  the state for the agent sampler, with an ask id
+    evh study tell STUDY --ask ID --proposal FILE        the agent's proposal run as the next trial
+    evh study stop STUDY                                 the loop stops after its trial; the study ends
     evh study list G  ·  evh study show STUDY ID                 what the logs say
-    evh study confirm --study STUDY --test D --rule superiority|noninferiority [--trial K] [--dry-run]
-    evh study import --file FILE --goal G --study ID             Karpathy's results.tsv as a closed study
+    evh study confirm STUDY --test D --rule superiority|noninferiority [--trial K] [--dry-run]
+    evh study import G ID --file FILE             Karpathy's results.tsv as a closed study
 
 STUDY is <goal>/<study_id>, or the id when one goal has it.
 """
@@ -377,7 +377,7 @@ def _confirm(a: argparse.Namespace, require_named: Any) -> int:
           f"{_study.fmt_delta(vs.get('delta'))} on validation, "
           "where it was chosen: the optimizer's curse makes that one larger)")  # fmt: skip
     if outcome in ("better", "non-inferior"):
-        print(f"  suggested (never run): evh run promote --run {runs[trial_cid][-1]} --goal {goal} "
+        print(f"  suggested (never run): evh run promote {runs[trial_cid][-1]} --goal {goal} "
               f"--reason \"confirmed by {goal}/{sid} on {a.test}\"")  # fmt: skip
     _jsonout.values({"confirm": line})
     return 0

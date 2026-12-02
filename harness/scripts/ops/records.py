@@ -214,7 +214,7 @@ def say_licences(r: dict[str, Any]) -> str:
         f"{UNKNOWN:<{width}}  the source states no licence",
         f"{'LicenseRef-<name>':<{width}}  a licence of its own, described in the dataset's card",
         "",
-        "Set it: evh dataset create … --licence ID, or on a dataset: evh dataset set --dataset-id D --licence ID",
+        "Set it: evh dataset create D … --licence ID, or on a dataset: evh dataset set --licence ID",
     ]
     return "\n".join(out)
 
@@ -304,7 +304,7 @@ def say_picks(r: dict[str, Any]) -> str:
     """picks' answer as text: per target, a line a pick."""
     rows = r["picks"]
     if not rows:
-        return "No picks waiting (evh dataset pick --dataset-id D --item X --for V)."
+        return "No picks waiting (evh dataset pick D --item X --for V)."
     groups: dict[str, list] = {}
     for p in rows:
         for t in p.get("for") or [""]:
@@ -415,7 +415,7 @@ def say_baselines(r: dict[str, Any]) -> str:
     rows = r["baselines"]
     if not rows:
         return "no baselines yet: promote a run:  " + how(
-            'evh run promote --run <id> --reason "..."', 'make run-promote RUN=<id> REASON="..."'
+            'evh run promote <id> --reason "..."', 'make run-promote RUN=<id> REASON="..."'
         )
     out = []
     for b in rows:

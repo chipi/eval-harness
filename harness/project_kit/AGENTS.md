@@ -58,13 +58,13 @@ The procedures are skills: `evh skills` copies them into `.claude/skills/` (or
 
 ```bash
 evh init --store files|sqlite                   # done: folders, config.yaml, .gitignore, AGENTS.md, CLAUDE.md, data/project.yaml, prompts/judge_prompt_example.txt
-# production records -> a dataset (or files: evh dataset create --dataset-id D --source-dir data/sources/NAME)
-evh capture create --importer jsonl --query '{"path": "prod.jsonl"}' --capture prod_c1
-evh dataset from-capture --capture prod_c1 --dataset-id prod_v1
-evh dataset materialize --dataset-id prod_v1
+# production records -> a dataset (or files: evh dataset create D --source-dir data/sources/NAME)
+evh capture create prod_c1 --importer jsonl --query '{"path": "prod.jsonl"}'
+evh dataset from-capture prod_v1 --capture prod_c1
+evh dataset materialize prod_v1
 # what is right for each item: a person's labels (gold), production's outcomes, or yours (model)
-evh label from-capture --dataset-id prod_v1 --capture prod_c1 --map rules.yaml --set outcomes
-evh reference promote --dataset-id prod_v1 --labels outcomes --tier silver --reason "..." --by "<who>"
+evh label from-capture outcomes --dataset prod_v1 --capture prod_c1 --map rules.yaml
+evh reference promote prod_v1 --labels outcomes --tier silver --reason "..." --by "<who>"
 # systems: one per version of what you evaluate (data/systems/<system_id>.yaml), your adapter if it is yours
 git add -A && git commit -m "dataset, reference, systems"
 evh run create --system <system_id> --dataset prod_v1 --dry-run
@@ -74,7 +74,7 @@ git add -A && git commit -m "runs"
 # compare and decide
 evh dataset leaderboard prod_v1 --json
 evh stats pair prod_v1 --a <new_system_id> --b <baseline_system_id> --json
-evh run promote --run <run_id> --reason "<who asked>: <why>"
+evh run promote <run_id> --reason "<who asked>: <why>"
 ```
 
 A goal (`data/goals/<goal_id>.yaml`) says what the evaluation is for and which measure decides; a
@@ -106,7 +106,7 @@ Read the exit code and, on a refusal, the kind in `ERROR (<kind>): <why>`, not t
 | exit | what to do |
 | --- | --- |
 | `1` `not-found` | check the id: `evh dataset list`, `evh arm list`, `evh goal list`, `evh run list` list them |
-| `1` `not-materialized` | `evh dataset materialize --dataset-id D`, then the same command again |
+| `1` `not-materialized` | `evh dataset materialize D`, then the same command again |
 | `1` `not-configured` | `evh check --env` says which key, cap or build ref is missing |
 | `1` `not-allowed` | a rule refuses it (a dirty tree: commit first; a closed round): fix that, or hand it to your operator |
 | `2` | a flag is wrong: the command's own `--help` lists them |

@@ -61,8 +61,8 @@ try:
     (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, out(r)[-300:])
     (data / "goals").mkdir()
     _runstore.write_text(
@@ -85,7 +85,7 @@ try:
         )
         check(f"setup: the {arm} arm runs", r.returncode == 0, out(r)[-300:])
     author = next(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_author_v1_"))
-    r = evh("label", "from-run", "--run", author, "--set", "author_v1")
+    r = evh("label", "from-run", "author_v1", "--run", author)
     check("setup: a model's label set", r.returncode == 0, out(r)[-300:])
     with (proj / "sheet.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -96,12 +96,10 @@ try:
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "owner_v1",
         "--sheet",
         "sheet.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_v1",
         "--by",
         "owner",
     )
@@ -109,7 +107,6 @@ try:
     r = evh(
         "reference",
         "promote",
-        "--dataset-id",
         "tickets_v1",
         "--labels",
         "owner_v1",
@@ -139,24 +136,19 @@ try:
     r = evh(
         "capture",
         "create",
+        "prod_c1",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "prod.jsonl"}),
-        "--capture",
-        "prod_c1",
     )
-    r = (
-        r
-        if r.returncode
-        else evh("dataset", "from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1")
-    )
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "prod_v1")
+    r = r if r.returncode else evh("dataset", "from-capture", "prod_v1", "--capture", "prod_c1")
+    r = r if r.returncode else evh("dataset", "materialize", "prod_v1")
     check("setup: a capture and its dataset", r.returncode == 0, out(r)[-300:])
     r = evh(
         "arm",
         "from-capture",
-        "--dataset-id",
+        "--dataset",
         "prod_v1",
         "--capture",
         "prod_c1",
@@ -169,7 +161,6 @@ try:
     r = evh(
         "dataset",
         "pick",
-        "--dataset-id",
         "prod_v1",
         "--item",
         "p1",
@@ -178,16 +169,11 @@ try:
         "--note",
         "nothing like it",
     )
-    r = (
-        r
-        if r.returncode
-        else evh("dataset", "extend", "--dataset", "tickets_v1", "--dataset-id", "tickets_v2", "--picks")
-    )
+    r = r if r.returncode else evh("dataset", "extend", "tickets_v1", "--as", "tickets_v2", "--picks")
     check("setup: a version made from a pick", r.returncode == 0, out(r)[-300:])
     r = evh(
         "dataset",
         "pick",
-        "--dataset-id",
         "prod_v1",
         "--item",
         "p2",
@@ -200,9 +186,7 @@ try:
     )
     check("setup: a pick waiting", r.returncode == 0, out(r)[-300:])
     lead = sorted(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_lead1_v1_"))[0]
-    r = evh(
-        "run", "promote", "--run", lead, "--reason", "The lead sentence is enough, for the catalog's test."
-    )
+    r = evh("run", "promote", lead, "--reason", "The lead sentence is enough, for the catalog's test.")
     check("setup: a baseline promoted", r.returncode == 0, out(r)[-300:])
     r = evh("catalog", "build", "--out", "cat")
     check("the catalog builds", r.returncode == 0, out(r)[-600:])
@@ -278,7 +262,7 @@ try:
         and "capture prod_c1" in pick_row
         and "case=new" in pick_row
         and "owner" in pick_row
-        and 'data-prefix="evh dataset extend --dataset tickets_v1 --dataset-id &lt;next&gt;"' in dp
+        and 'data-prefix="evh dataset extend tickets_v1 --as &lt;next&gt;"' in dp
         and 'data-flag="--pick"' in dp
         and "sheet=1&item=p2" in pick_row,
         pick_row[:700],
@@ -323,7 +307,7 @@ try:
     )
     check(
         "a dataset with no labels says so, with the commands",
-        "No labels yet" in pp and "evh label sheet --dataset-id prod_v1" in pp,
+        "No labels yet" in pp and "evh label sheet prod_v1" in pp,
         "",
     )
     cp = page("captures.html")

@@ -12,7 +12,7 @@ Two inputs are the harness's own printed answers, saved first (both slow to comp
         --metric coverage, each local arm, after a "== <arm>" line   (build/pair_linux.txt)
     evh sheet show orrery_triage_v1_labelled_v2 --runs triage_baseline_pro_v2data_v1 \
         --wrong-against gold_orrery_triage_v1_labelled_v2 --csv build/prod_wrong.csv --fill label
-    evh label sheet --dataset-id cnn_dailymail_200 --out build/label_sheet_cnn200.csv --items all
+    evh label sheet cnn_dailymail_200 --out build/label_sheet_cnn200.csv --items all
     python workbench/mockup/round5_inputs.py                          (build/round5/: round 5's screens, see that file)
     python workbench/mockup/mock_data.py > workbench/mockup/mock.js          (all from harness/)
 """
@@ -390,7 +390,7 @@ wrong = [
     for r in wrong_rows
 ]
 
-# the label sheet `evh label sheet --dataset-id cnn_dailymail_200 --items all` writes
+# the label sheet `evh label sheet cnn_dailymail_200 --items all` writes
 sheet = (H / "build" / "label_sheet_cnn200.csv").read_text(encoding="utf-8-sig")
 
 

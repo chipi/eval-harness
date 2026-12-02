@@ -79,7 +79,7 @@ try:
         out(r),
     )
     r = evh(
-        "data", "set", "--path", "goals/g1.yaml", "--new", "--set", "goal_id=g1", "--set", "title=T", "--set", "statement=why: because",
+        "data", "set", "goals/g1.yaml", "--new", "--set", "goal_id=g1", "--set", "title=T", "--set", "statement=why: because",
         "--set", "decision=d", "--set", "success_criteria.primary.measure=overlap_f1",
         "--set", "success_criteria.primary.direction=higher", "--set", "datasets.0.dataset_id=tk",
     )  # fmt: skip

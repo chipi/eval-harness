@@ -1,6 +1,6 @@
 """A field set proposed from a dataset source's features, for a person to read and accept (PLAN_0.8.0 E8).
 
-    evh fieldset propose --source croissant --query '{"path": "croissant.json", "text": "text"}' --fieldset-id notes
+    evh fieldset propose notes --source croissant --query '{"path": "croissant.json", "text": "text"}'
     evh fieldset propose … --write          write data/fields/<id>.yaml (never over one that exists)
 
 Each feature the source describes (`describe(query)["features"]`, {name: type}) becomes a field: its type mapped to
@@ -72,7 +72,7 @@ def body(**inputs: Any) -> int:
     args = legacy.namespace(inputs, "fieldset-propose")
     if not _ids.SNAKE.ok(args.fieldset_id):
         die(
-            f"--fieldset-id {args.fieldset_id!r}: {_ids.SNAKE.problem(args.fieldset_id)} ({_ids.SNAKE.says()})",
+            f"{args.fieldset_id!r}: {_ids.SNAKE.problem(args.fieldset_id)} ({_ids.SNAKE.says()})",
             "bad-argument",
         )
     try:
@@ -126,7 +126,7 @@ def body(**inputs: Any) -> int:
     out = FIELDS / f"{args.fieldset_id}.yaml"
     if _store.exists(out):
         die(
-            f"{out} exists: a field set is not overwritten (name another --fieldset-id)",
+            f"{out} exists: a field set is not overwritten (name another field set)",
             "would-overwrite",
         )
     _store.mkdir(out.parent, parents=True, exist_ok=True)

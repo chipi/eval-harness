@@ -1,6 +1,6 @@
 """Promote the labels a script builds (a fetch script's gold) where they are, and write their manifest.
 
-    evh reference manifest --reference-id gold/<dataset> --source examples/<example>/fetch.py \\
+    evh reference manifest gold/<dataset> --source examples/<example>/fetch.py \\
         --labelled-by "the dataset's authors" --reason "…" --by <you> [--not-redistributed]
 
 A reference is made only by promoting labels (ADR-0022). Labels a script fetches are not a label set here (their
@@ -33,7 +33,7 @@ def body(**inputs: Any) -> int:
         )
     tier, _, name = args.reference_id.partition("/")
     if tier not in ("gold", "silver") or not name:
-        die(f"--reference-id {args.reference_id!r}: expected gold/<name> or silver/<name>", "bad-argument")
+        die(f"{args.reference_id!r}: expected gold/<name> or silver/<name>", "bad-argument")
     dataset_id = args.dataset_id or name
     ref_dir = _common.DATA / "references" / tier / name
     if not any(_store.glob(ref_dir, "*.txt")):

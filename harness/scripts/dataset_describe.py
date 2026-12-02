@@ -1,12 +1,12 @@
 """Change what describes a dataset, never its items: its licence, description, use or card (PLAN_0.8.0 E2, E3, E4;
 RFC-042 A).
 
-    evh dataset set --dataset-id D --licence CC-BY-SA-4.0
-    evh dataset set --dataset-id D --use selection       # for choosing, never evidence (evidence: take it off)
-    evh dataset set --dataset-id D --description "200 news articles, four topics, stratified"
-    evh dataset set --dataset-id D --licence none        # take the licence off
+    evh dataset set D --licence CC-BY-SA-4.0
+    evh dataset set D --use selection       # for choosing, never evidence (evidence: take it off)
+    evh dataset set D --description "200 news articles, four topics, stratified"
+    evh dataset set D --licence none        # take the licence off
     evh dataset set --card-template > card.yaml          # the card's questions, to fill
-    evh dataset set --dataset-id D --card card.yaml      # the filled card (it replaces the one there)
+    evh dataset set D --card card.yaml      # the filled card (it replaces the one there)
 
 The items, their hashes, the id and the version stay: a dataset described differently is the same dataset, so no
 run measured on it changes and no version is spent (E3). `evh dataset licences` lists the ids; `unknown` when the source
@@ -50,7 +50,7 @@ def body(**inputs: Any) -> int:
         print(_card.template(), end="")
         return 0
     if not args.dataset_id:
-        die("name the dataset: --dataset-id", "bad-argument")
+        die("name the dataset: evh dataset set D", "bad-argument")
     if args.licence is None and args.description is None and args.card is None and args.use is None:
         die("nothing to change: name --licence, --description, --use or --card", "bad-argument")
     card = _read_card(args.card) if args.card is not None else None

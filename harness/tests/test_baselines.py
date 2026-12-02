@@ -69,20 +69,18 @@ try:
                 title, f"title: {name} goal"
             ),
         )
-    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tk_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tk_v1",
-            "--set",
-            "g",
             "--by",
             "ana",
         )
@@ -91,7 +89,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's hand-written summaries", "--by", "ana",
         )
     )  # fmt: skip
@@ -105,7 +103,7 @@ try:
         r = evh("run", "create", "--system", cid, "--dataset", "tk_v1", *(["--goal", g] if g else []))
         check(f"setup: {cid} runs", r.returncode == 0, out(r)[-300:])
 
-    r = evh("run", "promote", "--run", run_of("one_v1"), "--reason", "the first arm, to start the line")
+    r = evh("run", "promote", run_of("one_v1"), "--reason", "the first arm, to start the line")
     v1 = version("g_one", 1)
     check(
         "the first promotion is version 1 of the goal's line, with no comparison",
@@ -117,7 +115,7 @@ try:
         out(r)[-400:],
     )
     before = _runstore.read_text(proj, "baselines/g_one/tk_v1/1.json")
-    r = evh("run", "promote", "--run", run_of("two_v1"), "--reason", "two sentences, against one")
+    r = evh("run", "promote", run_of("two_v1"), "--reason", "two sentences, against one")
     v2 = version("g_one", 2)
     pt = evh(
         "stats", "pair", "tk_v1", "--a", "two_v1", "--b", "one_v1", "--metric", "overlap_f1", "--desc", "--json"
@@ -145,7 +143,6 @@ try:
     r = evh(
         "run",
         "promote",
-        "--run",
         run_of("one_v1"),
         "--reason",
         "the first arm, for the second goal",
@@ -159,7 +156,7 @@ try:
         and version("g_one", 2).get("version") == 2,
         out(r)[-300:],
     )
-    r = evh("run", "promote", "--run", run_of("free_v1"), "--reason", "an ad-hoc experiment with no goal")
+    r = evh("run", "promote", run_of("free_v1"), "--reason", "an ad-hoc experiment with no goal")
     own = version("_dataset", 1)
     check(
         "a run with no goal goes to the dataset's own baselines, goal null",
@@ -229,9 +226,7 @@ try:
         r.returncode != 0 and "current one" in out(r),
         out(r)[-300:],
     )
-    r = evh(
-        "run", "promote", "--run", run_of("one_v1"), "--reason", "the same arm again, another of its runs"
-    )
+    r = evh("run", "promote", run_of("one_v1"), "--reason", "the same arm again, another of its runs")
     v4 = version("g_one", 4)
     check(
         "the same arm promoted again records no test, and why",

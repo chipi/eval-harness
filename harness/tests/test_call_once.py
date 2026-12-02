@@ -145,26 +145,24 @@ try:
     if not _runstore.sqlite():
         (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "owner",
         )
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the tutorial dataset and its gold", r.returncode == 0, (r.stdout + r.stderr)[-300:])
@@ -189,12 +187,11 @@ try:
     r = evh(
         "run",
         "create",
+        "A1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "A1",
         FAIL_ON="t02_invoice",
     )
     out = r.stdout + r.stderr
@@ -225,12 +222,11 @@ try:
     r = evh(
         "run",
         "create",
+        "P1",
         "--system",
         "plain_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "P1",
         FAIL_ON="t02_invoice",
     )
     check(
@@ -248,12 +244,11 @@ try:
     r = evh(
         "run",
         "create",
+        "C1",
         "--system",
         "on_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "C1",
         FAIL_ON="t02_invoice",
     )
     check(
@@ -265,12 +260,11 @@ try:
     r = evh(
         "run",
         "create",
+        "C2",
         "--system",
         "off_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "C2",
         FAIL_ON="t02_invoice",
     )
     check(
@@ -284,12 +278,11 @@ try:
     r = evh(
         "run",
         "create",
+        "M1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "M1",
         FAIL_ON="t02_invoice",
         FAIL_KIND="meta",
     )
@@ -311,7 +304,7 @@ try:
     # --- the warm-up is retried ---
     reset()
     (proj / "warm.log").unlink(missing_ok=True)
-    r = evh("run", "create", "--system", "warm_v1", "--dataset", "tickets_v1", "--run-id", "W1")
+    r = evh("run", "create", "W1", "--system", "warm_v1", "--dataset", "tickets_v1")
     check(
         "the warm-up of a call-once adapter is retried (a transient failure there does not end the run)",
         r.returncode == 0 and (proj / "warm.log").read_text(encoding="utf-8").count("w") == 2,
@@ -326,18 +319,15 @@ try:
     r1 = evh(
         "run",
         "create",
+        "R1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "R1",
         FAIL_ON="t02_invoice",
     )
     reset()
-    r2 = evh(
-        "run", "create", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "R2", "--resume", "R1"
-    )
+    r2 = evh("run", "create", "R2", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "R1")
     out = r2.stdout + r2.stderr
     check(
         "--resume of a call-once run: the failed item is not called again, and nothing else is",
@@ -365,12 +355,11 @@ try:
     r3 = evh(
         "run",
         "create",
+        "R3",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "R3",
         "--resume",
         "R2",
         "--recall-failed",
@@ -390,12 +379,11 @@ try:
         evh(
             "run",
             "create",
+            "R3b",
             "--system",
             "once_v1",
             "--dataset",
             "tickets_v1",
-            "--run-id",
-            "R3b",
             "--resume",
             "R3",
         ).returncode
@@ -438,12 +426,11 @@ try:
     r = evh(
         "run",
         "create",
+        "K1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "K1",
         KILL_ON="t03_export",
     )
     marks = [x.get("_started") for x in checkpoint_of("K1") if "_started" in x]
@@ -456,9 +443,7 @@ try:
         (r.returncode, marks, done),
     )
     reset()
-    r = evh(
-        "run", "create", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "K2", "--resume", "K1"
-    )
+    r = evh("run", "create", "K2", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "K1")
     out = r.stdout + r.stderr
     check(
         "--resume: the in-doubt item (a start mark, no row) is not called; the items never started are",
@@ -478,12 +463,11 @@ try:
             evh(
                 "run",
                 "create",
+                "K2b",
                 "--system",
                 "once_v1",
                 "--dataset",
                 "tickets_v1",
-                "--run-id",
-                "K2b",
                 "--resume",
                 "K2",
             ).returncode
@@ -496,12 +480,11 @@ try:
     r = evh(
         "run",
         "create",
+        "K3",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "K3",
         "--resume",
         "K2",
         "--recall-failed",
@@ -517,19 +500,16 @@ try:
     r = evh(
         "run",
         "create",
+        "X1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "X1",
         FAIL_ON="t03_export",
         FAIL_KIND="cap",
     )
     reset()
-    r2 = evh(
-        "run", "create", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "X2", "--resume", "X1"
-    )
+    r2 = evh("run", "create", "X2", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "X1")
     check(
         "the provider's cap raised inside a call-once item stops the run (exit 4) and the item is not called by --resume",
         r.returncode == 4 and "t03_export" not in calls() and "t03_export" in (r2.stdout + r2.stderr),
@@ -540,12 +520,11 @@ try:
     r = evh(
         "run",
         "create",
+        "Z1",
         "--system",
         "plain_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "Z1",
         "--resume",
         "P1",
         "--recall-failed",
@@ -555,9 +534,7 @@ try:
         r.returncode != 0 and "ERROR (bad-argument)" in r.stderr,
         (r.stdout + r.stderr)[-300:],
     )
-    r = evh(
-        "run", "create", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "Z2", "--recall-failed"
-    )
+    r = evh("run", "create", "Z2", "--system", "once_v1", "--dataset", "tickets_v1", "--recall-failed")
     check(
         "--recall-failed without --resume: ERROR (bad-argument)",
         r.returncode != 0 and "ERROR (bad-argument)" in r.stderr,
@@ -573,19 +550,16 @@ try:
     evh(
         "run",
         "create",
+        "F1",
         "--system",
         "flip_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "F1",
         FAIL_ON="t02_invoice",
     )
     flip.write_text(ADAPTERS["once"], encoding="utf-8")
     reset()
-    r = evh(
-        "run", "create", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F2", "--resume", "F1"
-    )
+    r = evh("run", "create", "F2", "--system", "flip_v1", "--dataset", "tickets_v1", "--resume", "F1")
     check(
         "an adapter that became call-once after a run: --resume retries the run's failed item, as that run would have",
         r.returncode == 0 and calls("t02_invoice") == 1 and "called once already" not in r.stdout,
@@ -595,18 +569,17 @@ try:
     evh(
         "run",
         "create",
+        "F3",
         "--system",
         "flip_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "F3",
         FAIL_ON="t02_invoice",
     )
     flip.write_text(ADAPTERS["plain"], encoding="utf-8")
     reset()
     r = evh(
-        "run", "create", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F4", "--resume", "F3", "--recall-failed"
+        "run", "create", "F4", "--system", "flip_v1", "--dataset", "tickets_v1", "--resume", "F3", "--recall-failed"
     )  # fmt: skip
     check(
         "an adapter that stopped being call-once after a call-once run: --recall-failed still calls its failed item",

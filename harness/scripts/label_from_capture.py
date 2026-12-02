@@ -1,8 +1,8 @@
 """Rules over a capture's recorded outcomes as a rule label set (RFC-023): what production recorded afterwards.
 
-    evh label from-capture --dataset-id triage_v1 --capture fleet_2026_10 --map outcomes.yaml --set issue_verdicts
+    evh label from-capture issue_verdicts --dataset triage_v1 --capture fleet_2026_10 --map outcomes.yaml
     evh label from-capture … --outcomes issues_2026_11 --join fingerprint=fingerprint --within -1m,+15m
-    evh label from-capture … --set issue_verdicts_2 --from-set issue_verdicts      # a relabel: adds what matured
+    evh label from-capture issue_verdicts_2 … --from-set issue_verdicts      # a relabel: adds what matured
 
 For each item of the dataset, the capture's record of the same id is read, and the mapping's rules are tried in
 order against its outcome's fields; the first that matches gives the item's label, or skips it; an item no rule

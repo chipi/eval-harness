@@ -1273,7 +1273,7 @@ def home(f: dict) -> str:
 <span class="p">$ </span>evh init --store files --tutorial
 <span class="c"># then the guide walks the six tickets</span></pre></div>
     <div><h3>2 · On your own system</h3>
-<pre class="term"><span class="p">$ </span>evh dataset create --dataset-id my_v1 \
+<pre class="term"><span class="p">$ </span>evh dataset create my_v1 \
     --source-dir data/sources
 <span class="p">$ </span>evh run create --system arm_a_v1 --dataset my_v1
 <span class="p">$ </span>evh dataset leaderboard my_v1

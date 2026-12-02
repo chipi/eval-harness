@@ -73,7 +73,7 @@ particular to yours. Every command from here runs from this folder.
 ## 1 · Create a dataset
 
 ```bash
-evh dataset create --dataset-id tickets_v1 --source-dir tutorial/tickets
+evh dataset create tickets_v1 --source-dir tutorial/tickets
 ```
 ```text
 data/datasets/tickets_v1.json  (6 item(s))
@@ -93,7 +93,7 @@ them: the dataset's hashes are the record either way). An untracked input makes 
 ## 2 · Materialize
 
 ```bash
-evh dataset materialize --dataset-id tickets_v1
+evh dataset materialize tickets_v1
 ```
 ```text
 data/materialized/tickets_v1  (6 item(s), all hashes verified)
@@ -121,7 +121,7 @@ cp tutorial/systems/tickets_*.yaml data/systems/
 ```
 
 In a `--store sqlite` project `data/` holds only `project.sqlite`, so `cp` has no folder to copy
-into. Put each file with `evh data set --path systems/<file> --file tutorial/systems/<file>`,
+into. Put each file with `evh data set systems/<file> --file tutorial/systems/<file>`,
 which works in both stores (for the goal below: `--path goals/tickets_summary.yaml`).
 
 The four systems: `lead1` (one sentence), `lead2` (two), `lead2_noisy` (two, with random word
@@ -174,7 +174,7 @@ evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_su
 ```text
   note: no reference set for tickets_v1; the run is not refused for it. It is scored without one: the bundled adapter records output_words only, and no quality score (overlap_f1 compares an output with a reference).
   To get a quality score, make a reference set (labels you promote, RFC-023) from:
-    a person's labels: evh label sheet --dataset-id tickets_v1 --out sheet.csv, then evh label import
+    a person's labels: evh label sheet tickets_v1 --out sheet.csv, then evh label import
   ...
 wrote 1 run(s) to .../my-evals/data/runs
 ```
@@ -189,8 +189,8 @@ A **label** says what is right for one item, and who said it: a person, a model 
 author arm's outputs become a model's labels, and you promote them:
 
 ```bash
-evh label from-run --run <the tickets_author_v1 run_id> --set author_v1
-evh reference promote --dataset-id tickets_v1 --labels author_v1 --tier silver \
+evh label from-run author_v1 --run <the tickets_author_v1 run_id>
+evh reference promote tickets_v1 --labels author_v1 --tier silver \
     --reason "The author arm's summaries rank the others until a person writes gold." --by me
 git add data/labels data/references && git commit -qm "silver/tickets_v1: the author arm's labels, promoted"
 ```
@@ -322,8 +322,8 @@ A baseline is the run future changes are measured against: a **decision**, recor
 reason. The reason has to say what the tests showed, not what you hoped:
 
 ```bash
-evh run promote --run <the tickets_lead2_v1 run_id> \
-  --reason "lead2 is closest to the author's silver on all six tickets but differs significantly from neither arm at n=6; working baseline until the dataset grows"
+evh run promote <the tickets_lead2_v1 run_id> \
+    --reason "lead2 is closest to the author's silver on all six tickets but differs significantly from neither arm at n=6; working baseline until the dataset grows"
 evh baseline list
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
 ```

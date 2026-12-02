@@ -1,7 +1,7 @@
 """Make a dataset version from a capture (RFC-019): choose records, freeze them as items.
 
-    evh dataset from-capture --capture fleet_2026_10 --dataset-id triage_v1 --fieldset triage --field evidence_level
-    evh dataset from-capture --capture fleet_2026_11 --dataset-id triage_v2 --from triage_v1 --where stage:propose
+    evh dataset from-capture triage_v1 --capture fleet_2026_10 --fieldset triage --field evidence_level
+    evh dataset from-capture triage_v2 --capture fleet_2026_11 --from triage_v1 --where stage:propose
 
 Only a record's BODY becomes the item: it is written to data/sources/<dataset>/<id>.txt (text) or
 .json (anything else, as canonical JSON), so its sha256 is the capture's `body_sha256`. Fields,
@@ -237,7 +237,7 @@ def body(**inputs: Any) -> int:
     print(
         "Next: "
         + how(
-            f"evh dataset materialize --dataset-id {args.dataset_id}",
+            f"evh dataset materialize {args.dataset_id}",
             f"make dataset-materialize DATASET_ID={args.dataset_id}",
         )
     )

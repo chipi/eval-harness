@@ -1,8 +1,8 @@
 """Production's recorded decisions as a system (RFC-023): scored and compared like any system, nothing called.
 
-    evh arm from-capture --dataset-id orrery_triage_2026_11 --capture orrery_2026_11 \\
+    evh arm from-capture --dataset orrery_triage_2026_11 --capture orrery_2026_11 \\
         --as production_2026_11_v1 --like triage_baseline_pro_v1 --goal triage_orrery
-    evh arm from-capture --dataset-id desk_v1 --capture desk_c1 --as desk_production_v1 --field resolution \\
+    evh arm from-capture --dataset desk_v1 --capture desk_c1 --as desk_production_v1 --field resolution \\
         --labels owner_v1
 
 It writes the system, data/systems/<as>.yaml, with `provider: recorded` and the capture, and runs it on the dataset:

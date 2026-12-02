@@ -1,11 +1,11 @@
 """A sheet filled elsewhere, read back: labels or judgements (RFC-023).
 
-    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by owner --set owner_2026_11
-    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by claude --kind model --set claude_labels
-    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by owner --scorer owner_picks
-    evh sheet import --sheet sheet.csv --dataset-id tickets_v1 --by owner --tags first --modes summaries
+    evh sheet import tickets_v1 --sheet sheet.csv --by owner --set owner_2026_11
+    evh sheet import tickets_v1 --sheet sheet.csv --by claude --kind model --set claude_labels
+    evh sheet import tickets_v1 --sheet sheet.csv --by owner --scorer owner_picks
+    evh sheet import tickets_v1 --sheet sheet.csv --by owner --tags first --modes summaries
 
-A person, or any AI tool, fills the empty columns of a sheet `evh sheet export … --csv sheet.csv --fill …` wrote,
+A person, or any AI tool, fills the empty columns of a sheet `evh sheet export … --out sheet.csv --fill …` wrote,
 and one command reads back whatever was filled. The records stay two kinds, because they mean different things: a
 label says what is right for the item and scores any arm, a later one too; a judgement says which of these arms did
 best and cannot score an arm added next week.
@@ -105,7 +105,7 @@ def body(**inputs: Any) -> int:
     rows, choices = read_csv(args.sheet)
     if not rows or "item_id" not in rows[0]:
         die(
-            f"{args.sheet}: a sheet has the column item_id (evh sheet export … --csv writes one)",
+            f"{args.sheet}: a sheet has the column item_id (evh sheet export … --out writes one)",
             "invalid-file",
         )
     head = list(rows[0])

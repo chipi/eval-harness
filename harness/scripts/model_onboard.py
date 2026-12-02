@@ -1,7 +1,7 @@
 """Onboard a model once, for every eval (RFC-020): probe it and write what was found into its record.
 
-    evh model onboard --model-id <model_id> --deployment <id>        an LLM: probes through the deployment's endpoint
-    evh model onboard --model-id <model_id> --system <id> --dataset <id>   an ML model or a baseline: through a system that runs it
+    evh model onboard <model_id> --deployment <id>        an LLM: probes through the deployment's endpoint
+    evh model onboard <model_id> --system <id> --dataset <id>   an ML model or a baseline: through a system that runs it
                                                           (--deployment names the deployment it is written to)
 
 An LLM is probed task-independently, through the endpoint its record gives for that deployment (a built-in

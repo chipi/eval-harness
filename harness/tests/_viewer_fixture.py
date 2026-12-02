@@ -60,10 +60,10 @@ def build(proj: Path, env: dict) -> None:
     ]
     (proj / "h_fields.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     for step in (
-        ("dataset", "create", "--dataset-id", DS, "--source-dir", "src_h", "--fieldset", "notes", "--fields", "h_fields.csv"),
-        ("dataset", "materialize", "--dataset-id", DS),
-        ("label", "import", "--sheet", "gold_h", "--dataset-id", DS, "--set", "owner_gold", "--by", "person:owner"),
-        ("reference", "promote", "--dataset-id", DS, "--labels", "owner_gold", "--tier", "gold", "--reason",
+        ("dataset", "create", DS, "--source-dir", "src_h", "--fieldset", "notes", "--fields", "h_fields.csv"),
+        ("dataset", "materialize", DS),
+        ("label", "import", DS, "owner_gold", "--sheet", "gold_h", "--by", "person:owner"),
+        ("reference", "promote", DS, "--labels", "owner_gold", "--tier", "gold", "--reason",
          "the kit's hand-written summaries decide", "--by", "person:owner"),
     ):  # fmt: skip
         evh(*step)
@@ -98,7 +98,6 @@ def build(proj: Path, env: dict) -> None:
     evh(
         "round",
         "open",
-        "--goal",
         GOAL,
         "--dataset",
         DS,
@@ -118,7 +117,7 @@ def build(proj: Path, env: dict) -> None:
         )
 
     # A held-out side, sealed, that the goal names: the screens of a held-out test read its counts and its register.
-    evh("dataset", "split", "--dataset-id", DS, "--test", "0.5", "--seal", "--by", "person:owner")
+    evh("dataset", "split", DS, "--test", "0.5", "--seal", "--by", "person:owner")
     evh(
         "goal",
         "set",
@@ -135,7 +134,7 @@ def build(proj: Path, env: dict) -> None:
     git("commit", "-qm", "project")
     # A profile with the items' text (it needs the text in git), then the dataset is hidden: a dataset made public first
     # and hidden later holds text a public surface must not show.
-    evh("dataset", "profile", "--dataset-id", DS, "--with-text")
+    evh("dataset", "profile", DS, "--with-text")
     for ds in (DS, f"{DS}_validation", f"{DS}_test"):
         doc = _runstore.read_json(proj, f"datasets/{ds}.json")
         _runstore.write_text(

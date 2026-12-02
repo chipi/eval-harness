@@ -16,7 +16,7 @@ Start from a project with the kit, under version control: `evh init --store file
 ## 1 · Capture
 
 ```bash
-evh capture create --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' --capture desk_2026_10
+evh capture create desk_2026_10 --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}'
 ```
 ```text
 data/captures/desk_2026_10: 6 record(s) from jsonl
@@ -49,8 +49,8 @@ A production export can hold what must not leave the project: `evh capture scrub
 ## 2 · A dataset from the capture
 
 ```bash
-evh dataset from-capture --capture desk_2026_10 --dataset-id tickets_desk_v1 --tag source=support-desk --tag channel=all
-evh dataset materialize --dataset-id tickets_desk_v1
+evh dataset from-capture tickets_desk_v1 --capture desk_2026_10 --tag source=support-desk --tag channel=all
+evh dataset materialize tickets_desk_v1
 ```
 ```text
 data/datasets/tickets_desk_v1.json  (6 item(s); 6 of 6 records kept)
@@ -68,8 +68,8 @@ tickets_desk_v1`.
 ## 3 · Labels from outcomes
 
 ```bash
-evh label from-capture --dataset-id tickets_desk_v1 --capture desk_2026_10 \
-    --map tutorial/production/outcomes.yaml --set desk_outcomes
+evh label from-capture desk_outcomes --dataset tickets_desk_v1 --capture desk_2026_10 \
+    --map tutorial/production/outcomes.yaml
 ```
 ```text
 data/labels/tickets_desk_v1/desk_outcomes: 5 of 6 item(s) labelled (1 skipped, 0 matched no rule, 0 not yet mature, 0 not in the capture)
@@ -85,7 +85,7 @@ data/labels/tickets_desk_v1/desk_outcomes: 5 of 6 item(s) labelled (1 skipped, 0
 
 Each label is what the desk did afterwards, not a person's judgement of what was right: the set's source is
 `rule`, the capture and the mapping's hash. Labels are not a reference. Score arms against them as they are
-(`evh run rescore --dataset-id tickets_desk_v1 --labels desk_outcomes`), or, when you decide they are the yardstick,
+(`evh run rescore --dataset tickets_desk_v1 --labels desk_outcomes`), or, when you decide they are the yardstick,
 promote them, at the tier you choose and with the reason
 ([ADR-0022](../adr/ADR-0022-references-are-promoted-labels.md)). They are what a classifier ("does this ticket
 need engineering?") would be scored against, beside a person's labels; the six-ticket summarisers are not.
@@ -94,7 +94,7 @@ need engineering?") would be scored against, beside a person's labels; the six-t
 ## 4 · Validation and test
 
 ```bash
-evh dataset split --dataset-id tickets_desk_v1 --test 0.34 --seed 7
+evh dataset split tickets_desk_v1 --test 0.34 --seed 7
 ```
 ```text
 data/datasets/tickets_desk_v1_validation.json  (5 item(s))
@@ -120,8 +120,8 @@ you hold move on (a ticket still open then is closed now). Each is its own captu
 **What came since.** `--since-capture` continues from where the earlier capture ended:
 
 ```bash
-evh capture create --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' \
-    --capture desk_2026_11 --since-capture desk_2026_10
+evh capture create desk_2026_11 --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' \
+    --since-capture desk_2026_10
 ```
 ```text
 data/captures/desk_2026_11: 0 record(s) from jsonl (1 already in desk_2026_10)
@@ -129,7 +129,7 @@ data/captures/desk_2026_11: 0 record(s) from jsonl (1 already in desk_2026_10)
 
 The query's `since` becomes the time the earlier capture ended, and records it already holds are skipped by
 id. The kit's export has nothing newer, so nothing is captured; on a live system this is where the next
-dataset version comes from (`dataset-from-capture desk_2026_11 --dataset-id tickets_desk_v2`). Every record must
+dataset version comes from (`evh dataset from-capture tickets_desk_v2 --capture desk_2026_11`). Every record must
 fall inside the window the capture records: one that doesn't (an importer that ignores `since`) is named and
 nothing is written. `--late` keeps the ones older than `since` that the earlier capture never saw, listed in
 `capture.json` as `late`. `evh capture check-importer` tests that your importer keeps to `since`.
@@ -138,10 +138,9 @@ nothing is written. `--late` keeps the ones older than `since` that the earlier 
 For newer outcomes of the same records, take a fresh capture of the same query and label from it:
 
 ```bash
-evh capture create --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}' \
-    --capture desk_2026_11_outcomes
-evh label from-capture --dataset-id tickets_desk_v1 --capture desk_2026_11_outcomes \
-    --map tutorial/production/outcomes.yaml --set desk_outcomes_2026_11
+evh capture create desk_2026_11_outcomes --importer jsonl --query '{"path": "tutorial/production/desk_export.jsonl"}'
+evh label from-capture desk_outcomes_2026_11 --dataset tickets_desk_v1 --capture desk_2026_11_outcomes \
+    --map tutorial/production/outcomes.yaml
 ```
 ```text
 data/captures/desk_2026_11_outcomes: 6 record(s) from jsonl
@@ -158,7 +157,7 @@ The desk's router sent each ticket somewhere when it arrived: the export's `rout
 decision, and it can be scored like any arm, against the outcome labels of §3:
 
 ```bash
-evh arm from-capture --dataset-id tickets_desk_v1 --capture desk_2026_10 --as desk_router_v1 \
+evh arm from-capture --dataset tickets_desk_v1 --capture desk_2026_10 --as desk_router_v1 \
     --field routed --labels desk_outcomes
 ```
 ```text
@@ -177,7 +176,7 @@ evh sheet show tickets_desk_v1 --runs desk_router_v1 --wrong-against desk_outcom
 ```text
 tickets_desk_v1: 2 of 6 item(s) (wrong) · wrong 2 · read on overlap_f1 (higher is better)
   ...
-label them: evh label sheet --dataset-id tickets_desk_v1 --item t01_login --item t04_api --out sheet.csv --runs desk_router_v1
+label them: evh label sheet tickets_desk_v1 --item t01_login --item t04_api --out sheet.csv --runs desk_router_v1
 ```
 
 Each row is a ticket: what each run wrote and its scores, every label it has with its source (the author's labels
@@ -189,11 +188,11 @@ Say the routing set you govern was frozen from the email tickets only. The route
 an API ticket it does not hold: pick them for it, and make its next version from the picks.
 
 ```bash
-evh dataset from-capture --capture desk_2026_10 --dataset-id tickets_routing_v1 --where channel:email
-evh dataset pick --dataset-id tickets_desk_v1 --item t01_login --item t04_api --for tickets_routing_v1 \
+evh dataset from-capture tickets_routing_v1 --capture desk_2026_10 --where channel:email
+evh dataset pick tickets_desk_v1 --item t01_login --item t04_api --for tickets_routing_v1 \
     --tag case=misrouted --note "routed to support; it needed engineering"
 evh dataset picks --for tickets_routing_v1
-evh dataset extend --dataset tickets_routing_v1 --dataset-id tickets_routing_v2 --picks
+evh dataset extend tickets_routing_v1 --as tickets_routing_v2 --picks
 ```
 ```text
 picked 2 item(s) of tickets_desk_v1 for tickets_routing_v1; evh dataset picks lists what waits

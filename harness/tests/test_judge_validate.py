@@ -223,15 +223,14 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "rated_v1",
         "--source",
         "rated_source.py:Source",
         "--query",
         '{"answer": "answer"}',
     )
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "rated_v1")
-    r = r if r.returncode else evh("reference", "promote", "--dataset-id", "rated_v1", "--labels", "answers", "--tier", "gold",
+    r = r if r.returncode else evh("dataset", "materialize", "rated_v1")
+    r = r if r.returncode else evh("reference", "promote", "rated_v1", "--labels", "answers", "--tier", "gold",
                                    "--reason", "people rated them", "--by", "tester")  # fmt: skip
     check("setup: a rated dataset with its ratings as the gold reference", r.returncode == 0, out(r)[-400:])
     (proj / "plain").mkdir()
@@ -253,22 +252,21 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "rated_sub_v1",
         "--source",
         "rated_sub_source.py:Source",
         "--query",
         '{"answer": "answer"}',
     )
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "rated_sub_v1")
-    r = r if r.returncode else evh("reference", "promote", "--dataset-id", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated one dimension", "--by", "tester")  # fmt: skip
+    r = r if r.returncode else evh("dataset", "materialize", "rated_sub_v1")
+    r = r if r.returncode else evh("reference", "promote", "rated_sub_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated one dimension", "--by", "tester")  # fmt: skip
     check(
         "setup: a rated dataset whose ratings carry one of the scorer's two dimensions",
         r.returncode == 0,
         out(r)[-400:],
     )
-    r = evh("dataset", "create", "--dataset-id", "plain_v1", "--source-dir", "plain")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "plain_v1")
+    r = evh("dataset", "create", "plain_v1", "--source-dir", "plain")
+    r = r if r.returncode else evh("dataset", "materialize", "plain_v1")
     check("setup: a plain dataset that is not rated", r.returncode == 0, out(r)[-400:])
     sc_grade, sc_pick, sc_pair = (
         scorer("vj_grade_v1"),
@@ -836,12 +834,11 @@ try:
         made = evh(
             "capture",
             "create",
+            "vj_cap",
             "--importer",
             "rec_importer.py:Importer",
             "--query",
             "{}",
-            "--capture",
-            "vj_cap",
             "--by",
             "tester",
         )
@@ -957,12 +954,12 @@ try:
 
     def cli_help():
         r = evh("scorer", "validate", "--help")
-        return r.returncode == 0 and "--scorer" in out(r) and "--fill" in out(r) and "--floor-run" in out(r)
+        return r.returncode == 0 and "SCORER" in out(r) and "--fill" in out(r) and "--floor-run" in out(r)
 
     attempt("the command: `evh scorer validate --help`", cli_help)
 
     def cli_refusal():
-        r = evh("scorer", "validate", "--scorer", "vj_grade_v1", "--dataset", "plain_v1", "--dry-run")
+        r = evh("scorer", "validate", "vj_grade_v1", "--dataset", "plain_v1", "--dry-run")
         return r.returncode == 1 and "Traceback" not in out(r) and "outputs" in out(r)
 
     attempt("the command: a dataset that is not rated is refused on the command line, exit 1", cli_refusal)

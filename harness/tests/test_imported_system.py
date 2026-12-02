@@ -47,7 +47,7 @@ try:
     (proj / "config.yaml").write_text(f"store: {STORE}\n", encoding="utf-8")
     for n, t in (("a", "billing"), ("b", "shipping")):
         _runstore.write_text(proj, f"sources/toy/{n}.txt", t)
-    r = evh("dataset", "create", "--dataset-id", "toy_v1", "--source-dir", "data/sources/toy")
+    r = evh("dataset", "create", "toy_v1", "--source-dir", "data/sources/toy")
     check("setup: a dataset", r.returncode == 0, out(r))
     (proj / "scores.jsonl").write_text(
         '{"item_id": "a", "wer": 0.1}\n{"item_id": "b", "wer": 0.2}\n', encoding="utf-8"
@@ -65,9 +65,9 @@ try:
         proj, "systems/m2a_b.yaml", "system_id: m2a_b\nmodel_record: m2a-model-200\ndeployment: lab\n"
     )
     r = evh(
-        "run", "import", "--dataset-id", "toy_v1", "--system-id", "m2a_b", "--scores", "scores.jsonl",
-        "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test", "--scorer-id", "wer",
-        "--reference-id", "gold/toy_v1",
+        "run", "import", "--dataset", "toy_v1", "--system", "m2a_b", "--scores", "scores.jsonl",
+        "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test", "--scored-by", "wer",
+        "--reference", "gold/toy_v1",
     )  # fmt: skip
     check("setup: an imported run of the system", r.returncode == 0, out(r))
 
@@ -94,7 +94,7 @@ try:
     )
 
     # B1: a system whose calls would go to the bundled demo adapter is not onboarded through it
-    r = evh("model", "onboard", "--model-id", "m2a-model-200", "--system", "m2a_b", "--dataset", "toy_v1")
+    r = evh("model", "onboard", "m2a-model-200", "--system", "m2a_b", "--dataset", "toy_v1")
     check(
         "B1 model-onboard: a system with no adapter of its own is refused (not-configured), not onboarded by the demo adapter",
         r.returncode != 0

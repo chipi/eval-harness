@@ -82,10 +82,10 @@ try:
         capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, encoding="utf-8",
     )  # fmt: skip
     steps = [
-        ("capture", "create", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
-        ("dataset", "from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+        ("capture", "create", "filing_prod", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"})),
+        ("dataset", "from-capture", "filing_history_v1", "--capture", "filing_prod", "--fieldset", "filing",
          "--field", "ts", "--field", "started", "--field", "production_issue"),
-        ("dataset", "materialize", "--dataset-id", "filing_history_v1"),
+        ("dataset", "materialize", "filing_history_v1"),
         ("run", "create", "--system", "filing_production_v1", "--dataset", "filing_history_v1", "--goal", "filing", "--json"),
         ("catalog", "build",),
     ]  # fmt: skip

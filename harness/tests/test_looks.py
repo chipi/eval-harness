@@ -142,35 +142,29 @@ try:
     (proj / ".gitignore").write_text(
         ".build/\n", encoding="utf-8"
     )  # as evh init writes it: locks and jobs are not the project's
-    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
             "label",
             "import",
+            "tk_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tk_v1",
-            "--set",
-            "g",
             "--by",
             "t",
         )
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
         "--reason", "the kit's summaries, for the looks test", "--by", "t",
     )  # fmt: skip
-    r = (
-        r
-        if r.returncode
-        else evh("dataset", "split", "--dataset-id", "tk_v1", "--test", "0.7", "--seed", "3", "--seal")
-    )
+    r = r if r.returncode else evh("dataset", "split", "tk_v1", "--test", "0.7", "--seed", "3", "--seal")
     for ds in ("tk_v1_validation", "tk_v1_test"):
-        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
+        r = r if r.returncode else evh("dataset", "materialize", ds)
     check("setup: a split whose test side is sealed", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     system("base_v1", 1)
     system("cand_v1", 2, against="base_v1")
@@ -182,7 +176,6 @@ try:
     u1 = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "cand_v1",
@@ -193,7 +186,6 @@ try:
     u1b = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "cand_v1",
@@ -204,7 +196,6 @@ try:
     u2 = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "cand2_v1",
@@ -235,7 +226,6 @@ try:
     refused = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "cand3_v1",
@@ -243,11 +233,11 @@ try:
         "a third arm, past the limit",
     )
     agent = evh(
-        "heldout", "unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
+        "heldout", "unseal", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
         "--confirm-extra-look", extra={"EVH_ACTOR": "agent:helper", "EVH_FOR": "person:test"},
     )  # fmt: skip
     person = evh(
-        "heldout", "unseal", "--dataset-id", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
+        "heldout", "unseal", "tk_v1_test", "--system", "cand3_v1", "--reason", "a third arm, past the limit",
         "--confirm-extra-look",
     )  # fmt: skip
     check(
@@ -266,9 +256,9 @@ try:
     for f in (KIT / "gold").iterdir():
         if f.stem in side:
             shutil.copy(f, gold / f.name)
-    g = evh("label", "import", "--sheet", str(gold), "--dataset-id", "tk_v1_test", "--set", "gt", "--by", "t")
+    g = evh("label", "import", "tk_v1_test", "gt", "--sheet", str(gold), "--by", "t")
     g = g if g.returncode else evh(
-        "reference", "promote", "--dataset-id", "tk_v1_test", "--labels", "gt", "--tier", "gold",
+        "reference", "promote", "tk_v1_test", "--labels", "gt", "--tier", "gold",
         "--reason", "the kit's summaries, for the test side", "--by", "t",
     )  # fmt: skip
     check("setup: the test side's gold", g.returncode == 0, (g.stdout + g.stderr)[-400:])
@@ -288,7 +278,6 @@ try:
     p1 = evh(
         "run",
         "promote",
-        "--run",
         run_of("base_v1"),
         "--goal",
         "g",
@@ -299,7 +288,6 @@ try:
     p2 = evh(
         "run",
         "promote",
-        "--run",
         run_of("cand_v1"),
         "--goal",
         "g",
@@ -308,7 +296,7 @@ try:
         "--allow-dirty",
     )
     p3 = evh(
-        "run", "promote", "--run", run_of("cand_v1"), "--goal", "g", "--reason", "the candidate, as named in advance",
+        "run", "promote", run_of("cand_v1"), "--goal", "g", "--reason", "the candidate, as named in advance",
         "--allow-dirty", "--override-no-evidence",
     )  # fmt: skip
     versions = _runstore.listdir(proj, "baselines/g/tk_v1_test")
@@ -327,16 +315,14 @@ try:
     )  # fmt: skip
 
     # round-close --promote on the test set: the same look rules, its flags passed to run-promote.
-    ro = evh("round", "open", "--goal", "g", "--dataset", "tk_v1_test", "--hypothesis", "one sentence against two",
+    ro = evh("round", "open", "g", "--dataset", "tk_v1_test", "--hypothesis", "one sentence against two",
              "--keep", "base_v1,cand_v1")  # fmt: skip
     commit("round r1")
     base_run = run_of("base_v1")
     rc1 = evh(
         "round",
         "close",
-        "--goal",
         "g",
-        "--round",
         "r1",
         "--conclusion",
         "the one-sentence arm after all",
@@ -344,7 +330,7 @@ try:
         base_run,
     )
     rc2 = evh(
-        "round", "close", "--goal", "g", "--round", "r1", "--conclusion", "the one-sentence arm after all",
+        "round", "close", "g", "r1", "--conclusion", "the one-sentence arm after all",
         "--promote", base_run, "--confirm-extra-look", "--override-no-evidence",
     )  # fmt: skip
     versions = sorted(_runstore.listdir(proj, "baselines/g/tk_v1_test"))

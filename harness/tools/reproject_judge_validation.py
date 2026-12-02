@@ -14,9 +14,9 @@ output form (`scripts/judge_validation.py`, in the dataset's item order), makes 
 the rated dataset the example's source builds: a run scored as a live one is, with the people's own agreement beside the
 judge's, and nothing called. Run it in this checkout after the datasets exist (the RUNBOOK's commands):
 
-    evh dataset create --dataset-id goyal2022_cnn_v1 --source ../examples/judge-validation-goyal/source.py:Source \\
+    evh dataset create goyal2022_cnn_v1 --source ../examples/judge-validation-goyal/source.py:Source \\
         --query '{"answer": "ratings"}'     (and zhang2023_cnndm_v1 with the Zhang source), then materialize, then
-    evh reference promote --dataset-id ... --labels answers --tier gold --reason "..." --by ...
+    evh reference promote ... --labels answers --tier gold --reason "..." --by ...
 
 The old reports and records stay as the research report's evidence; these runs are what the command reads.
 """
@@ -157,7 +157,7 @@ def main() -> int:
                 _folder, dataset = SOURCES[source]
                 cap, sid = capture_id(source, scorer, j["id"]), system_id(source, scorer, j["id"])
                 steps = [
-                    ["capture", "create", "--importer", f"{IMPORTER}:Importer", "--capture", cap,
+                    ["capture", "create", cap, "--importer", f"{IMPORTER}:Importer",
                      "--query", json.dumps({"scorer": scorer, "judge": j["id"], "source": source})],
                     ["run", "create", "--system", sid, "--dataset", dataset],
                 ]  # fmt: skip

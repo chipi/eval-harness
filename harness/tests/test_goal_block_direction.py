@@ -100,15 +100,13 @@ try:
             f"system_id: {name}_v1\nadapter: wer_adapter.py\nparams:\n  v: {v}\n",
         )
     for ds in ("tickets_v1", "tickets_b_v1"):
-        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", ds)
         for name, _v in ARMS:
             r = (
                 r
                 if r.returncode
-                else evh(
-                    "run", "create", "--system", f"{name}_v1", "--dataset", ds, "--run-id", f"{name}_{ds}"
-                )
+                else evh("run", "create", f"{name}_{ds}", "--system", f"{name}_v1", "--dataset", ds)
             )
         check(f"setup: three arms on {ds}", r.returncode == 0, r.stderr[-300:])
     write_goal("g_open", "{measure: wer}", "tickets_v1")

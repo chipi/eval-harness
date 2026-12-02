@@ -82,7 +82,7 @@ and step 5 of [tutorial 3](../tutorials/3-frontier-reference-and-judging.md).
 
 ### FR3: The pass
 
-- **FR3.1**: `evh scorer judge --dataset-id … --scorer …` builds a frozen judging set (one item:
+- **FR3.1**: `evh scorer judge … --dataset …` builds a frozen judging set (one item:
   the source and every arm's output for it), hides arm identities and shuffles their order per
   item with a recorded seed.
 - **FR3.2**: Every reply is stored; a rerun skips what is stored and `--no-calls` re-reads stored

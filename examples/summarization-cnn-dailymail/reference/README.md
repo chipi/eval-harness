@@ -27,5 +27,5 @@ Two concrete reasons, and the second is a correctness one:
 To use one as a reference-set author: run it as an arm, take its outputs as a model's labels, and promote them:
 
     evh run create --system cnn_anthropic_opus_v1 --dataset <id>
-    evh label from-run --run <that run> --set opus_silver --not-redistributed
-    evh reference promote --dataset-id <id> --labels opus_silver --tier silver --reason "…" --by <you>
+    evh label from-run opus_silver --run <that run> --not-redistributed
+    evh reference promote <id> --labels opus_silver --tier silver --reason "…" --by <you>

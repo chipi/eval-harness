@@ -37,9 +37,8 @@ def dry(extra: list[str] | None = None) -> tuple[int, str, str]:
         rc = ops_cli.main(
             ops.OPS["scorer-judge"],
             [
-                "--dataset-id",
+                "--dataset",
                 "ds",
-                "--scorer",
                 "judge-dry-test-v1",
                 "--unvalidated",
                 "--dry-run",
@@ -135,9 +134,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     rc3 = ops_cli.main(
                         ops.OPS["scorer-judge"],
                         [
-                            "--dataset-id",
+                            "--dataset",
                             "ds",
-                            "--scorer",
                             "judge-dry-test-v1",
                             "--unvalidated",
                             "--no-calls",

@@ -75,7 +75,7 @@ version. `evh baseline list` lists them with how to reproduce each (the `system-
   `INSERT` that fails on an existing key, in a `BEGIN IMMEDIATE` transaction, in SQLite), and a promotion that finds
   its `n` taken reads the new current version and computes again against it. A promotion from the terminal is not
   under RFC-026's locks, so the write itself must hold.
-- `evh run promote --run R --reason "…"` promotes into the run's own goal (its config's `goal:`); `--goal G` names
+- `evh run promote R --reason "…"` promotes into the run's own goal (its config's `goal:`); `--goal G` names
   another of the dataset's goals. `evh round close --promote` passes the round's goal, its `--by` and the round.
 - **A baseline with no goal** (owner, 2026-11-09: ad-hoc experiments need not be tied to a goal): a run whose config
   names none is promoted into the dataset's own baselines, `data/baselines/_dataset/<dataset_id>/<n>.json`, with

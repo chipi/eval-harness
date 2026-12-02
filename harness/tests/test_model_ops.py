@@ -136,7 +136,7 @@ try:
         and DEP.read_text(encoding="utf-8") == before,
         hand.stderr[-300:],
     )
-    short = evh("deployment", "accept", "gem", "mac", "--flag", "reasoning: 3 calls", "--why", "fine")
+    short = evh("deployment", "accept", "gem", "mac", "--flag", "reasoning: 3 calls", "--reason", "fine")
     check(
         "deployment-accept refuses a why that is not a sentence; nothing written",
         short.returncode == 1
@@ -151,7 +151,7 @@ try:
         "mac",
         "--flag",
         "reasoning: 3 calls",
-        "--why",
+        "--reason",
         "it cannot stop reasoning at all",
     )
     rec = stored(DEP)

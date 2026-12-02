@@ -11,13 +11,13 @@ what they were shown, and the verdict.
 Then write its manifest (the copied one describes the base set) and re-score every run
 against it, $0:
 
-    evh reference manifest --reference-id gold/ag_news_200_adj1 --dataset-id ag_news_200 \\
+    evh reference manifest gold/ag_news_200_adj1 --dataset ag_news_200 \\
         --source "examples/_shared/adjudicate.py examples/classification-ag-news/adjudication.json" \\
         --labelled-by "one reader's adjudication of the dataset's labels" --not-redistributed \\
         --reason "the adjudicated labels sit beside the dataset's own, never deciding alone" --by <you>
 
-    evh run rescore --dataset-id ag_news_200 \\
-        --reference-id gold/ag_news_200_adj1 --label adjudicated
+    evh run rescore --dataset ag_news_200 \\
+        --reference gold/ag_news_200_adj1 --label adjudicated
 """
 
 from __future__ import annotations
@@ -70,8 +70,8 @@ def main() -> int:
         changed += it["adjudicated"] != it["gold"]
     print(f"{dest.relative_to(REFS)}: {len(adj['items'])} adjudicated, {changed} changed")
     print(
-        f"its manifest:  evh reference manifest --reference-id {adj['reference_id']} "
-        f"--dataset-id {adj['base_reference'].split('/', 1)[1]} "
+        f"its manifest:  evh reference manifest {adj['reference_id']} "
+        f"--dataset {adj['base_reference'].split('/', 1)[1]} "
         f'--source "examples/_shared/adjudicate.py {sys.argv[1]}" --not-redistributed '
         '--labelled-by "one reader\'s adjudication of the dataset\'s labels" --reason "…" --by <you>'
     )

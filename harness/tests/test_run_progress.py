@@ -76,8 +76,8 @@ try:
         (proj / "data" / "models").mkdir()
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "calls_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
     # the dry run: a one-call adapter
@@ -131,7 +131,7 @@ try:
     )
     check(
         "dry run: with no run to label from, the advice offers a person's labels (label-sheet), not label-from-run",
-        "evh label sheet --dataset-id tickets_v1" in text and "label from-run" not in text,
+        "evh label sheet tickets_v1" in text and "label from-run" not in text,
         text[:900],
     )
     r_custom = evh("run", "create", *system("custom", adapter="calls_adapter.py", **priced), "--dry-run")
@@ -306,7 +306,7 @@ try:
         (prog[0][0] if prog else None, ended),
     )
 
-    r = evh("run", "create", *cfg, "--json", "--run-id", "slow_json")
+    r = evh("run", "create", "slow_json", *cfg, "--json")
     done = [ln.split()[0] for ln in r.stderr.splitlines() if ln.lstrip().startswith("[")]
     check(
         "progress under --json: the lines are on stderr, and stdout is one JSON object",
@@ -339,9 +339,9 @@ try:
         and all(_runstore.listdir(proj, f"runs/{m}") == ["MARKER"] for m in marked),
         (r.stderr[-300:], made),
     )
-    r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1", "--run-id", marked[0])
+    r = evh("run", "create", marked[0], "--system", "one_v1", "--dataset", "tickets_v1")
     check(
-        "run: --run-id naming a directory that exists is refused, and nothing is written into it",
+        "run create RUN naming a directory that exists is refused, and nothing is written into it",
         r.returncode != 0
         and "never written into another" in (r.stdout + r.stderr)
         and _runstore.listdir(proj, f"runs/{marked[0]}") == ["MARKER"],
@@ -354,7 +354,7 @@ try:
     r = evh("run", "create", *system("one", **dry_priced), "--dry-run")
     check(
         "dry run: once the dataset has a run, the advice offers label-from-run as well",
-        "evh label from-run --run" in r.stdout and "evh label sheet" in r.stdout,
+        "evh label from-run <name> --run" in r.stdout and "evh label sheet" in r.stdout,
         r.stdout[:900],
     )
     r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1")

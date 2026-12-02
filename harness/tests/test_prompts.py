@@ -95,8 +95,8 @@ try:
     (root / "__pycache__").mkdir()
     (root / "__pycache__" / "x.pyc").write_bytes(b"\0")
     (proj / ".gitignore").write_text(".build/\n", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     check("setup: a dataset and an adapter that answers with its prompts", r.returncode == 0, r.stderr[-300:])
 
     declared = (
@@ -244,8 +244,8 @@ try:
         and "already recorded" in evh("prompt", "create", "--name", "summary/user", "--text", "A fourth wording.\n", "--note", "x").stdout,
         (pv.stdout[-300:], pv.stderr[-300:]),
     )  # fmt: skip
-    ex = evh("prompt", "export", "--id", vs[-1]["id"] if vs else "x", "--to", "exported.txt")
-    bad = evh("prompt", "export", "--id", vid, "--to", str(proj / "venv/lib/site-packages/p.txt"))
+    ex = evh("prompt", "export", "--id", vs[-1]["id"] if vs else "x", "--out", "exported.txt")
+    bad = evh("prompt", "export", "--id", vid, "--out", str(proj / "venv/lib/site-packages/p.txt"))
     check(
         "prompt-export writes the bytes; a path inside an installed package is refused",
         ex.returncode == 0 and (proj / "exported.txt").read_text(encoding="utf-8") == "A fourth wording.\n"

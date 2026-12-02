@@ -77,8 +77,8 @@ COMMANDS.update({name: ("op_command.py", op.about) for name, op in _ops.OPS.item
 #: What a newcomer runs first, in order (tutorial 1 and the GUIDE): (command as typed, what it does).
 START_HERE = (
     ("evh init --store files", "make a project here: folders, config, an AGENTS.md"),
-    ("evh dataset create --dataset-id D --source-dir DIR", "freeze a folder of items as a dataset"),
-    ("evh dataset materialize --dataset-id D", "fetch the dataset's items onto this machine"),
+    ("evh dataset create D --source-dir DIR", "freeze a folder of items as a dataset"),
+    ("evh dataset materialize D", "fetch the dataset's items onto this machine"),
     (
         "evh run create --system S --dataset D --dry-run",
         "what a run would do and cost; without --dry-run it runs",

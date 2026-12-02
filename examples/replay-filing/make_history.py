@@ -319,13 +319,13 @@ def main() -> int:
     print(
         "\nnext:\n"
         f'  evh capture create --importer jsonl --query \'{{"path": "{rel(out / "rows.jsonl")}"}}\' --capture filing_prod\n'
-        "  evh dataset from-capture filing_prod --dataset-id filing_history_v1 --fieldset filing "
+        "  evh dataset from-capture filing_history_v1 filing_prod --fieldset filing "
         "--field ts --field started --field production_issue\n"
-        "  evh dataset materialize --dataset-id filing_history_v1\n"
+        "  evh dataset materialize filing_history_v1\n"
         "  evh run create --system filing_production_v1 --dataset filing_history_v1 --goal filing\n"
         "  evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production <that run>\n"
-        f"  evh label import {rel(gold)} --dataset-id filing_history_v1 --set gold --by person:you\n"
-        "  evh reference promote --dataset-id filing_history_v1 --labels gold --tier gold --reason '...' --by person:you\n"
+        f"  evh label import filing_history_v1 gold {rel(gold)} --by person:you\n"
+        "  evh reference promote filing_history_v1 --labels gold --tier gold --reason '...' --by person:you\n"
         "  evh run create --system filing_replay_v1 --dataset filing_history_v1 --goal filing\n"
         "  evh run create --system filing_candidate_v3 --dataset filing_history_v1 --goal filing\n"
         f"  python {rel(HERE / 'mutants.py')} --system {rel(out / 'system')} --production <that run>"

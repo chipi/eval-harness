@@ -43,10 +43,10 @@ data/sources/briefs_gold/b02_bakery.txt  A bakery on Mill Street won the regiona
 
 <!-- guide-check: skip -->
 ```bash
-evh dataset create --dataset-id briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
-evh dataset materialize --dataset-id briefs_v1
-evh label import --sheet data/sources/briefs_gold --dataset-id briefs_v1 --set my_gold --by me
-evh reference promote --dataset-id briefs_v1 --labels my_gold --tier gold \
+evh dataset create briefs_v1 --source-dir data/sources/briefs --glob "*.txt"
+evh dataset materialize briefs_v1
+evh label import briefs_v1 my_gold --sheet data/sources/briefs_gold --by me
+evh reference promote briefs_v1 --labels my_gold --tier gold \
     --reason "My own summaries are what the arms are judged by." --by me
 ```
 
@@ -204,7 +204,7 @@ You named the question before you looked: does the model beat the baseline?
 ```bash
 evh stats pair briefs_v1 --a briefs_flan_t5_small_v1 --b briefs_lead1_v1
 evh stats family briefs_v1 --a briefs_flan_t5_small_v1 --against briefs_
-evh run promote --run <run_id> --reason "<what the tests showed, and what it costs>"
+evh run promote <run_id> --reason "<what the tests showed, and what it costs>"
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
 ```
 

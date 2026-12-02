@@ -96,7 +96,7 @@ try:
                     for i in range(4)
                 ],
             )
-    r = evh(syn, "run", "cost", "--dataset-id", "dsv")
+    r = evh(syn, "run", "cost", "--dataset", "dsv")
     rows = [ln.split()[0:2] for ln in r.stdout.splitlines() if ln.strip().startswith("arm_")]
     check(
         "cost-report: each repeat of an arm is named r1, r2, r3; a single run keeps its name",
@@ -416,8 +416,8 @@ try:
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh(proj, "dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh(proj, "dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh(proj, "dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh(proj, "dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
@@ -425,12 +425,10 @@ try:
             proj,
             "label",
             "import",
+            "tickets_v1",
+            "owner_gold",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "owner_gold",
             "--by",
             "owner",
         )
@@ -442,7 +440,6 @@ try:
             proj,
             "reference",
             "promote",
-            "--dataset-id",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -474,7 +471,6 @@ try:
         proj,
         "round",
         "open",
-        "--goal",
         "tickets_summary",
         "--dataset",
         "tickets_v1",
@@ -633,7 +629,7 @@ try:
     )
 
     # rescore: outputs the stored runs ended at max_tokens are named, as evh run create names them
-    clean = evh(proj, "run", "rescore", "--dataset-id", "tickets_v1")
+    clean = evh(proj, "run", "rescore", "--dataset", "tickets_v1")
     check(
         "rescore: no cut-off output, no cut-off warning",
         clean.returncode == 0 and "stopped at max_tokens" not in clean.stdout,
@@ -665,7 +661,7 @@ try:
         cut_texts = _outputs.outputs(cut_run)
         cut_texts[preds[1]["item_id"]] = ""
         _outputs.write_all(cut_run, cut_texts, list(cut_texts))
-    cutr = evh(proj, "run", "rescore", "--dataset-id", "tickets_v1")
+    cutr = evh(proj, "run", "rescore", "--dataset", "tickets_v1")
     flat_cut = " ".join(cutr.stdout.split())
     check(
         "rescore: 2 of the stored outputs stopped at max_tokens: it says so, names them, and the closing line stays last",
@@ -682,7 +678,7 @@ try:
     )
 
     # score-preview with only re-scores
-    rsr = evh(proj, "run", "rescore", "--dataset-id", "tickets_v1")
+    rsr = evh(proj, "run", "rescore", "--dataset", "tickets_v1")
     check(
         "rescore: ends with a whole sentence and the command, for the reference the runs were measured on",
         rsr.returncode == 0
@@ -691,7 +687,7 @@ try:
         and rsr.stdout.rstrip().endswith(("See it with: evh goal list", "See it with: make catalog-build")),
         rsr.stdout[-500:],
     )
-    sp = evh(proj, "goal", "score-preview", "--goal", "tickets_summary")
+    sp = evh(proj, "goal", "score-preview", "tickets_summary")
     check(
         "score-preview: with measured runs, as before",
         sp.returncode == 0 and "nothing written" in sp.stdout and "no measured run" not in sp.stdout,
@@ -702,7 +698,7 @@ try:
         for sd in list(_store.glob(data / "runs", "*/scores/*")):
             if json.loads(_store.read_text(sd / "score.json")).get("first"):
                 _store.rmtree(sd)
-    sp = evh(proj, "goal", "score-preview", "--goal", "tickets_summary")
+    sp = evh(proj, "goal", "score-preview", "tickets_summary")
     check(
         "score-preview: no measured run says so, and that the runs are re-scores",
         sp.returncode == 0
@@ -733,10 +729,8 @@ try:
         )
         (jp / "tutorial").mkdir()
         shutil.copy(KIT / "judge_prompt.txt", jp / "tutorial")
-        steps: list[tuple[str, ...]] = [
-            ("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "src")
-        ]
-        steps += [("dataset", "materialize", "--dataset-id", "tickets_v1")]
+        steps: list[tuple[str, ...]] = [("dataset", "create", "tickets_v1", "--source-dir", "src")]
+        steps += [("dataset", "materialize", "tickets_v1")]
         for cfg in ("lead1", "lead2"):
             _runstore.write_text(
                 jp,
@@ -761,7 +755,7 @@ try:
             "js.real_call = slow\n"
             "from evaluation_harness import ops\n"
             "from evaluation_harness.ops import cli\n"
-            "sys.exit(cli.main(ops.OPS['scorer-judge'], ['--dataset-id', 'tickets_v1', '--scorer', 'tickets-judge-v1', '--unvalidated']))\n",
+            "sys.exit(cli.main(ops.OPS['scorer-judge'], ['--dataset', 'tickets_v1', 'tickets-judge-v1', '--unvalidated']))\n",
             encoding="utf-8",
         )
         started = time.perf_counter()

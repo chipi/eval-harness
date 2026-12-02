@@ -249,9 +249,7 @@ def verdicts(
     vroot = verdicts_dir(scorer_id, data)
     sets = [set] if set else judging_sets_of(scorer_id, data)
     if not sets:
-        raise Problem(
-            f"scorer {scorer_id} has judged nothing yet: evh scorer judge --scorer {scorer_id}", "not-found"
-        )
+        raise Problem(f"scorer {scorer_id} has judged nothing yet: evh scorer judge {scorer_id}", "not-found")
     rows: list[dict[str, Any]] = []
     for sid in sets:
         man = _read(judging_set_file(sid, data))

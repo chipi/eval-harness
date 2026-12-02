@@ -105,8 +105,8 @@ try:
         "systems/tickets_lead1_v1.yaml",
         (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: a dataset with no reference", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     PORT, TOKEN = serve()
     j = start_job(PORT, TOKEN, {"system": "tickets_lead1_v1", "dataset": "tickets_v1"})
@@ -151,17 +151,15 @@ try:
     r = evh(
         "label",
         "import",
+        "tickets_v1",
+        "g",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "g",
         "--by",
         "o",
     )
     r = r if r.returncode else evh(
-        "reference", "promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: gold promoted", r.returncode == 0, (r.stdout + r.stderr)[-300:])

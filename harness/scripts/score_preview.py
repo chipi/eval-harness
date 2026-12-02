@@ -1,12 +1,12 @@
 """What a scoring change would move, before anything is written (RFC-022).
 
-    evh goal score-preview --goal <goal_id> [--round rN] [--json]
+    evh goal score-preview <goal_id> [--round rN] [--json]
 
 Re-scores, in a temporary directory, every measured run the goal reads (or the round's arms), with the scorer in
 this tree, and prints per arm its deciding measure as the goal reads it now and as it would read it, whether it is
 still within the goal's limits, and then the decision before and after: the quality leader, how many contenders
 with it, the recommendation. Nothing is written to the project and nothing is spent: the tool for developing a
-scoring. Then `evh run rescore --goal G --round rN --why "..."` applies it to a round, or `evh round open --from rN
+scoring. Then `evh run rescore --goal G --round rN --reason "..."` applies it to a round, or `evh round open --from rN
 --scoring "..."` adopts it from the next one.
 """
 
@@ -200,6 +200,6 @@ def _print(goal: str, scorer: str, n: int, before: dict, after: dict, per_ds: di
     if not n:
         return
     print(
-        'Apply it: evh run rescore --goal G --round rN --why "..." (re-score a round), or evh round open --from rN '
+        'Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN '
         '--scoring "..." (adopt it from the next round).'
     )

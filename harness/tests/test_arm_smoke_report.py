@@ -90,8 +90,8 @@ try:
         "deployments": [{"id": "here", "where": "here"}],
     }
     put(proj, MREC)
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
 
     # arm-smoke: spend. 3 items + the determinism re-call of item 1 = 4 calls of $0.002.
@@ -381,9 +381,7 @@ try:
     # their plain runs are read, only in another reading of one of them (`silver`), and the comparison moved to
     # another metric in silence. Here the primary `late` is scored only against a reference.
     shutil.copytree(KIT / "gold", proj / "tutorial" / "gold")
-    r = evh(
-        "label", "import", "--sheet", "tutorial/gold", "--dataset-id", "tickets_v1", "--set", "g", "--by", "t"
-    )
+    r = evh("label", "import", "tickets_v1", "g", "--sheet", "tutorial/gold", "--by", "t")
     check("setup: a label set to score against", r.returncode == 0, r.stderr[-400:])
     (proj / "late_adapter.py").write_text(
         ADAPTER.replace(
@@ -417,7 +415,7 @@ try:
         and "no reference scores it (evh run rescore" in note,
         note,
     )
-    r = evh("run", "rescore", "--dataset-id", "tickets_v1", "--labels", "g", "--match", "late_a", "--by", "t")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--labels", "g", "--match", "late_a", "--by", "t")
     note = said()
     check(
         "comparison-show: and where another reading scores it (--label), and which arm has it nowhere",

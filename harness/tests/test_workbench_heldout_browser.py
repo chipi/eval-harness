@@ -168,12 +168,12 @@ try:
             encoding="utf-8",
         )
     steps = [
-        ("dataset", "create", "--dataset-id", "sup_v1", "--source-dir", "tickets", "--fieldset", "t", "--fields", "f.csv"),
+        ("dataset", "create", "sup_v1", "--source-dir", "tickets", "--fieldset", "t", "--fields", "f.csv"),
         *[step for ds, side in (("tk_val", "val"), ("tk_test", "test")) for step in (
-            ("dataset", "create", "--dataset-id", ds, "--source-dir", f"src_{side}"),
-            ("dataset", "materialize", "--dataset-id", ds),
-            ("label", "import", "--sheet", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "person:owner"),
-            ("reference", "promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason",
+            ("dataset", "create", ds, "--source-dir", f"src_{side}"),
+            ("dataset", "materialize", ds),
+            ("label", "import", ds, "g", "--sheet", f"gold_{side}", "--by", "person:owner"),
+            ("reference", "promote", ds, "--labels", "g", "--tier", "gold", "--reason",
              "the first two sentences of each ticket", "--by", "person:owner"),
         )],
         ("goal", "create", "g", "--set", "title=Ticket summaries", "--set", "statement=A ticket's summary keeps what support needs.",
@@ -370,16 +370,14 @@ try:
             r = evh(
                 "label",
                 "import",
+                "sup_v1_test",
+                "g",
                 "--sheet",
                 str(gold),
-                "--dataset-id",
-                "sup_v1_test",
-                "--set",
-                "g",
                 "--by",
                 "person:owner",
             )
-            r = r if r.returncode else evh("reference", "promote", "--dataset-id", "sup_v1_test", "--labels", "g", "--tier", "gold",
+            r = r if r.returncode else evh("reference", "promote", "sup_v1_test", "--labels", "g", "--tier", "gold",
                                            "--reason", "the kit's summaries for the held-out side", "--by", "person:owner")  # fmt: skip
             check(
                 "setup: the held-out side's reference, after the candidate was named",
@@ -449,10 +447,10 @@ try:
             )
 
             # a split made without --seal: its test side is a `role: test` dataset the screen offers to seal
-            r = evh("dataset", "create", "--dataset-id", "uns_v1", "--source-dir", "src_val")
+            r = evh("dataset", "create", "uns_v1", "--source-dir", "src_val")
             for uns_step in (
-                ("dataset", "materialize", "--dataset-id", "uns_v1"),
-                ("dataset", "split", "--dataset-id", "uns_v1", "--test", "0.4", "--seed", "3", "--by", "person:owner"),
+                ("dataset", "materialize", "uns_v1"),
+                ("dataset", "split", "uns_v1", "--test", "0.4", "--seed", "3", "--by", "person:owner"),
                 ("goal", "set", "g", "--set", "datasets.3.dataset_id=uns_v1_validation", "--set", "datasets.3.role=validation",
                  "--set", "datasets.4.dataset_id=uns_v1_test", "--set", "datasets.4.role=test"),
             ):  # fmt: skip
@@ -468,7 +466,7 @@ try:
                 r.returncode == 0
                 and "not sealed: role test" in seal_text
                 and "looks" in seal_text.lower()
-                and "evh dataset split --dataset-id uns_v1" in (page.locator("main").text_content() or ""),
+                and "evh dataset split uns_v1" in (page.locator("main").text_content() or ""),
                 (r.stderr[-300:], seal_text[:600]),
             )
             n_before = len(

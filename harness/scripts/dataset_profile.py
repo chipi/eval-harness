@@ -1,6 +1,6 @@
 """What is inside a dataset, without its text: `evh dataset profile` writes it, `evh dataset items` reads it.
 
-    evh dataset profile --dataset-id ag_news_200          # data/profiles/ag_news_200.json
+    evh dataset profile ag_news_200          # data/profiles/ag_news_200.json
     evh dataset items ag_news_200            # its shape, then one row per item
     evh dataset items ag_news_200 --item 00ea08cd9ddbc99f   # one item (its text when it is here)
 
@@ -174,7 +174,7 @@ def profile(dataset_id: str, with_text: bool) -> dict:
         if not _store.is_file(p):
             die(
                 f"{dataset_id} is not materialized here ({p} is missing): a profile is computed from the items. "
-                f"Fetch and materialize it first (`evh dataset materialize --dataset-id {dataset_id}`, or in "
+                f"Fetch and materialize it first (`evh dataset materialize {dataset_id}`, or in "
                 "this repository `make data EXP=<eval>`).",
                 "not-materialized",
             )
@@ -287,7 +287,7 @@ def load_profile(dataset_id: str) -> dict:
     f = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
         die(
-            f"no profile for {dataset_id} ({f}): write one with `evh dataset profile --dataset-id {dataset_id}` "
+            f"no profile for {dataset_id} ({f}): write one with `evh dataset profile {dataset_id}` "
             "where the dataset is materialized.",
             "not-materialized",
         )

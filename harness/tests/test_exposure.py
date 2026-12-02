@@ -100,7 +100,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "tk_v1",
         "--source-dir",
         "tickets",
@@ -111,12 +110,12 @@ try:
     )
     check("setup: a dataset whose items carry opened, kind and alert", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "dataset", "split", "--dataset-id", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
+        "dataset", "split", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
         "--seal", "--count-by", "kind,nope",
     )  # fmt: skip
     check("--count-by: a field no item has is refused", refused(r, "nope"), out(r)[-300:])
     r = evh(
-        "dataset", "split", "--dataset-id", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
+        "dataset", "split", "tk_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
         "--seal", "--count-by", "kind",
     )  # fmt: skip
     sealed = (
@@ -130,7 +129,7 @@ try:
         out(r)[-300:],
     )
     held = names[1:]
-    r = evh("dataset", "materialize", "--dataset-id", "tk_v1_test")
+    r = evh("dataset", "materialize", "tk_v1_test")
     check("setup: the sealed side materialized (reading it is not refused)", r.returncode == 0, out(r)[-300:])
 
     # H2: counts only, by the allowed fields
@@ -153,14 +152,11 @@ try:
         refused(r, "not a field this held-out side may be counted by"),
         out(r)[-300:],
     )
-    r = evh(
-        "heldout", "allow-counts", "--dataset-id", "tk_v1_test", "--add", "alert", "--reason", "x", e=AGENT
-    )
+    r = evh("heldout", "allow-counts", "tk_v1_test", "--add", "alert", "--reason", "x", e=AGENT)
     check("dataset-seal-counts: an agent is refused", refused(r, "an agent is refused"), out(r)[-300:])
     r = evh(
         "heldout",
         "allow-counts",
-        "--dataset-id",
         "tk_v1_test",
         "--add",
         "opened",
@@ -175,18 +171,18 @@ try:
     )
 
     # H1: the register
-    r = evh("heldout", "add", "--dataset-id", "tk_v1_test", "--item", "no_such_item", "--what", "x")
+    r = evh("heldout", "add", "tk_v1_test", "--item", "no_such_item", "--what", "x")
     check(
         "exposure-add: an id not in the side is refused, the id not printed",
         refused(r, "1 id(s) are not items"),
         out(r)[-300:],
     )
-    r = evh("heldout", "add", "--dataset-id", "tk_v1_validation", "--item", names[0], "--what", "x")
+    r = evh("heldout", "add", "tk_v1_validation", "--item", names[0], "--what", "x")
     check(
         "exposure-add: a side never sealed has no register", refused(r, "not a held-out side"), out(r)[-300:]
     )
     r = evh(
-        "heldout", "add", "--dataset-id", "tk_v1_test", "--item", held[0], "--what", "decision and reason",
+        "heldout", "add", "tk_v1_test", "--item", held[0], "--what", "decision and reason",
         "--read-by", "agent:homelab", "--at", "2026-11-11T09:00:00Z", e=AGENT,
     )  # fmt: skip
     reg = register()
@@ -217,7 +213,6 @@ try:
     r = evh(
         "heldout",
         "unseal",
-        "--dataset-id",
         "tk_v1_test",
         "--system",
         "cand_x_v1",
@@ -229,16 +224,13 @@ try:
     for f in (KIT / "gold").iterdir():
         if f.stem in held:
             shutil.copy(f, proj / "gold_test" / f.name)
-    r = evh(
-        "label", "import", "--sheet", "gold_test", "--dataset-id", "tk_v1_test", "--set", "g", "--by", "o"
-    )
+    r = evh("label", "import", "tk_v1_test", "g", "--sheet", "gold_test", "--by", "o")
     r = (
         r
         if r.returncode
         else evh(
             "reference",
             "promote",
-            "--dataset-id",
             "tk_v1_test",
             "--labels",
             "g",
@@ -298,7 +290,7 @@ try:
         + f"exposure:\n  public_repos: [{pub}]\n  ids: [alert]\n",
         encoding="utf-8",
     )
-    r = evh("heldout", "check", "--dataset-id", "tk_v1_test")
+    r = evh("heldout", "check", "--dataset", "tk_v1_test")
     check(
         "exposure-check: a commit before the item's time does not count",
         r.returncode == 0 and "0 not in the register" in r.stdout,
@@ -306,7 +298,7 @@ try:
     )
     (pub / "phase-2-plan.md").write_text("we read ALERT-5 and ALERT-4 again\n", encoding="utf-8")
     commit("a plan that names held-out alerts", cwd=pub)
-    r = evh("heldout", "check", "--dataset-id", "tk_v1_test", "--out", "leaks.tsv")
+    r = evh("heldout", "check", "--dataset", "tk_v1_test", "--out", "leaks.tsv")
     tsv = (proj / "leaks.tsv").read_text(encoding="utf-8") if (proj / "leaks.tsv").is_file() else ""
     check(
         "exposure-check: a later commit naming an unrecorded item exits 6, ids only in the --out file, misses said",
@@ -318,8 +310,8 @@ try:
         and held[3] not in r.stdout,
         out(r)[-500:] + tsv,
     )
-    r = evh("heldout", "add", "--dataset-id", "tk_v1_test", "--from", "leaks.tsv")
-    r2 = evh("heldout", "check", "--dataset-id", "tk_v1_test")
+    r = evh("heldout", "add", "tk_v1_test", "--from", "leaks.tsv")
+    r2 = evh("heldout", "check", "--dataset", "tk_v1_test")
     check(
         "exposure-add --from the leaks; then exposure-check passes",
         r.returncode == 0 and r2.returncode == 0,

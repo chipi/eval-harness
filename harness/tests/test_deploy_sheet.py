@@ -65,8 +65,8 @@ try:
     for d in ("systems", "models"):
         (data / d).mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: a dataset", r.returncode == 0, out(r)[-300:])
     (proj / "adapter.py").write_text(
         "from evaluation_harness.adapter import Result, score  # noqa: F401\n"
@@ -102,11 +102,9 @@ try:
             f"system_id: {cid}\nadapter: {adapter}\n"
             "params:\n  provider: echo\n  model: m-one-alias\n  usd_per_mtok_in: 1.0\n",
         )
-        r = evh(
-            "run", "create", "--system", cid, "--dataset", "tickets_v1", "--run-id", cid.replace("_v1", "")
-        )
+        r = evh("run", "create", cid.replace("_v1", ""), "--system", cid, "--dataset", "tickets_v1")
         check(f"setup: {cid} runs", r.returncode == 0, out(r)[-300:])
-    r = evh("run", "promote", "--run", "own", "--reason", "The arm we deploy, for the deploy sheet's test.")
+    r = evh("run", "promote", "own", "--reason", "The arm we deploy, for the deploy sheet's test.")
     check("setup: own_v1 is promoted", r.returncode == 0, out(r)[-300:])
     rows = [
         {"id": "d1", "body": "x", "created_at": "2026-11-01T00:00:00Z", "model": "m-one", "prompt_sha": "p1"},
@@ -124,24 +122,22 @@ try:
     r = evh(
         "capture",
         "create",
+        "prod",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "prod.jsonl"}),
-        "--capture",
-        "prod",
     )
     check("setup: a capture of what production ran", r.returncode == 0, out(r)[-300:])
     (proj / "good.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows[:2]), encoding="utf-8")
     r = evh(
         "capture",
         "create",
+        "good",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "good.jsonl"}),
-        "--capture",
-        "good",
     )
     check("setup: a capture where production ran the promoted arm", r.returncode == 0, out(r)[-300:])
     (proj / "partial.jsonl").write_text(
@@ -150,12 +146,11 @@ try:
     r = evh(
         "capture",
         "create",
+        "partial",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "partial.jsonl"}),
-        "--capture",
-        "partial",
     )
     check(
         "setup: a capture that matches where it says, and does not say the prompt once",

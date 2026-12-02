@@ -58,20 +58,20 @@ try:
     # ── a folder in the project: materialize from anywhere in it ──────────────────────────────────────────────
     for name, text in ITEMS.items():
         _runstore.write_text(proj, f"sources/demo_v1/{name}", text)
-    r = evh("dataset", "create", "--dataset-id", "demo_v1", "--source-dir", "data/sources/demo_v1")
+    r = evh("dataset", "create", "demo_v1", "--source-dir", "data/sources/demo_v1")
     check("a folder in the project: dataset-create", r.returncode == 0, out(r)[-300:])
     check(
         "  its record names it relative to the project, and nothing was copied",
         record("demo_v1").get("source_dir") == "data/sources/demo_v1" and "copied" not in out(r),
         record("demo_v1").get("source_dir"),
     )
-    r = evh("dataset", "materialize", "--dataset-id", "demo_v1")
+    r = evh("dataset", "materialize", "demo_v1")
     check(
         "  materialize from the project root",
         r.returncode == 0 and "hashes verified" in out(r),
         out(r)[-300:],
     )
-    r = evh("dataset", "materialize", "--dataset-id", "demo_v1", "--force", cwd=proj / "sub" / "deeper")
+    r = evh("dataset", "materialize", "demo_v1", "--force", cwd=proj / "sub" / "deeper")
     check(
         "  materialize --force from a subfolder: exit 0, hashes verified",
         r.returncode == 0 and "hashes verified" in out(r) and "MISSING" not in out(r),
@@ -86,7 +86,7 @@ try:
     # ── a failed materialize leaves what was there ────────────────────────────────────────────────────────────
     before = {f: _runstore.read_bytes(proj, f) for f in _runstore.files_under(proj, "materialized/demo_v1")}
     _runstore.write_text(proj, "sources/demo_v1/b.txt", "beta changed\n")
-    r = evh("dataset", "materialize", "--dataset-id", "demo_v1", "--force")
+    r = evh("dataset", "materialize", "demo_v1", "--force")
     check(
         "a changed item with --force: exit 1, CHANGED",
         r.returncode == 1 and "CHANGED  b.txt" in out(r),
@@ -95,7 +95,7 @@ try:
     after = {f: _runstore.read_bytes(proj, f) for f in _runstore.files_under(proj, "materialized/demo_v1")}
     check("  the old verified copy is untouched", after == before and bool(before), sorted(after))
     _runstore.unlink(proj, "sources/demo_v1/c.txt")
-    r = evh("dataset", "materialize", "--dataset-id", "demo_v1", "--force")
+    r = evh("dataset", "materialize", "demo_v1", "--force")
     check(
         "a missing item with --force: exit 1, MISSING",
         r.returncode == 1 and "MISSING  c.txt" in out(r),
@@ -110,7 +110,7 @@ try:
     )
 
     _runstore.rmtree(proj, "materialized/demo_v1")
-    r = evh("dataset", "materialize", "--dataset-id", "demo_v1")
+    r = evh("dataset", "materialize", "demo_v1")
     check(
         "a missing item, no copy yet: exit 1", r.returncode == 1 and "MISSING  c.txt" in out(r), out(r)[-300:]
     )
@@ -121,7 +121,7 @@ try:
     )
     _runstore.write_text(proj, "sources/demo_v1/c.txt", ITEMS["c.txt"])
     _runstore.write_text(proj, "sources/demo_v1/b.txt", ITEMS["b.txt"])
-    r = evh("dataset", "materialize", "--dataset-id", "demo_v1")
+    r = evh("dataset", "materialize", "demo_v1")
     check(
         "  the next run builds it (not `exists - nothing to do`)",
         r.returncode == 0
@@ -133,7 +133,7 @@ try:
     # ── a folder outside the project is copied in ─────────────────────────────────────────────────────────────
     for name, text in {**ITEMS, "README.md": "docs\n", "skip.csv": "x\n"}.items():
         (outside / name).write_text(text, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "ext_v1", "--source-dir", str(outside), "--glob", "*.txt")
+    r = evh("dataset", "create", "ext_v1", "--source-dir", str(outside), "--glob", "*.txt")
     check("an outside folder: dataset-create", r.returncode == 0, out(r)[-400:])
     rec = record("ext_v1") if r.returncode == 0 else {}
     check(
@@ -153,7 +153,7 @@ try:
         and all(_runstore.read_bytes(proj, f"sources/ext_v1/{n}") == t.encode() for n, t in ITEMS.items()),
         _runstore.files_under(proj, "sources/ext_v1"),
     )
-    r = evh("dataset", "materialize", "--dataset-id", "ext_v1")
+    r = evh("dataset", "materialize", "ext_v1")
     check(
         "  materialize from the project root: exit 0, hashes verified",
         r.returncode == 0 and "hashes verified" in out(r),
@@ -162,7 +162,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "ext_v1",
         "--source-dir",
         str(outside),
@@ -174,7 +173,7 @@ try:
 
     # refused before anything is written
     _runstore.write_text(proj, "sources/ext_v2/b.txt", "not beta\n")
-    r = evh("dataset", "create", "--dataset-id", "ext_v2", "--source-dir", str(outside), "--glob", "*.txt")
+    r = evh("dataset", "create", "ext_v2", "--source-dir", str(outside), "--glob", "*.txt")
     check(
         "data/sources/<id>/ holding other content: refused, exit 1, no traceback",
         r.returncode == 1 and "Traceback" not in out(r) and "data/sources/ext_v2" in out(r),
@@ -193,7 +192,6 @@ try:
     r = evh(
         "dataset",
         "create",
-        "--dataset-id",
         "ext_m1",
         "--source-dir",
         str(outside),
@@ -208,7 +206,7 @@ try:
         and _runstore.files_under(proj, "sources/ext_m1") == ["sources/ext_m1/a.txt", "sources/ext_m1/c.txt"],
         (rec.get("source_dir"), _runstore.files_under(proj, "sources/ext_m1")),
     )
-    r = evh("dataset", "materialize", "--dataset-id", "ext_m1", cwd=proj / "sub")
+    r = evh("dataset", "materialize", "ext_m1", cwd=proj / "sub")
     check(
         "  materialize from a subfolder: exit 0",
         r.returncode == 0 and "hashes verified" in out(r),
@@ -220,7 +218,7 @@ try:
     d["dataset_id"] = "abs_v1"
     d["source_dir"] = str(outside)
     _runstore.write_text(proj, "datasets/abs_v1.json", json.dumps(d))
-    r = evh("dataset", "materialize", "--dataset-id", "abs_v1")
+    r = evh("dataset", "materialize", "abs_v1")
     check(
         "a record naming an absolute folder is read there",
         r.returncode == 0 and "hashes verified" in out(r),

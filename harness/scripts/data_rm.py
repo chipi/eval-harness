@@ -1,8 +1,8 @@
 """Delete a setting, or a whole run, from the project's data, in either store (UXS-004: the data page's delete).
 
-    evh data delete --path goals/old_goal.yaml --dry-run   what would go
-    evh data delete --path goals/old_goal.yaml             the setting
-    evh data delete --path runs/arm_v1_20261106T101010Z    the run: its record, outputs, scores and rows
+    evh data delete goals/old_goal.yaml --dry-run   what would go
+    evh data delete goals/old_goal.yaml             the setting
+    evh data delete runs/arm_v1_20261106T101010Z    the run: its record, outputs, scores and rows
 
 Anything else under data/ is written by the harness's own commands and is refused here. A delete cannot be undone.
 """

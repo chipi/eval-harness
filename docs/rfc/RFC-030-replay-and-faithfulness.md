@@ -106,7 +106,7 @@ joining production's writes to its decisions, and mutants are example code (R3 t
   items digest, the record's versions hash, every commit and its count, the adapter-and-support hash, the counts
   (agree, differ, replay errors, items production has no output for), each disagreement with both sides, the
   coverage (below), and the actor; and writes each version's summary into the code record's `faithfulness`.
-- **Named exceptions**: `evh faithfulness name --model ID --item ITEM --cause "..."` names a disagreement whose cause
+- **Named exceptions**: `evh faithfulness name ID --item ITEM --cause "..."` names a disagreement whose cause
   is outside the system (a record production lost); appended beside the record (`<n>.exceptions.jsonl`) with who named
   it and when, shown on every page that shows the result, never hidden. A person's decision: an agent is refused.
 - **Coverage**: functions of the system's code (in the versions' copies) that the replay entered, traced with the
@@ -140,7 +140,7 @@ joining production's writes to its decisions, and mutants are example code (R3 t
 | command | what | served |
 | --- | --- | --- |
 | `evh faithfulness measure --system S --dataset D --production ARM [--dry-run]` | replay at the recorded versions, compare, record | job, spends |
-| `evh faithfulness name --model ID --item ITEM --cause "..."` | name a disagreement's outside cause | job, a decision |
+| `evh faithfulness name ID --item ITEM --cause "..."` | name a disagreement's outside cause | job, a decision |
 | `evh faithfulness show ID [--n N]` | a recorded result | read |
 | `evh model show ID` | the code record: its versions, when each ran, its latest faithfulness | read |
 

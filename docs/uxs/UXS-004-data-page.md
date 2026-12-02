@@ -20,8 +20,8 @@ form. There is no catalog page for the data: the catalog is read-only.
 
 - `evh data list [path]`: what the project keeps under `data/` (the overview, one folder, or the files a name matches)
 - `evh data show <path>`: a file's text, size, date and sha256, or a setting's fields
-- `evh data set --path <path> [--set KEY=VALUE …] [--file FILE]`: create or change a setting, checked first
-- `evh data delete --path <path>`: delete a setting, or a whole run
+- `evh data set <path> [--set KEY=VALUE …] [--file FILE]`: create or change a setting, checked first
+- `evh data delete <path>`: delete a setting, or a whole run
 
 ## Principles
 
@@ -67,7 +67,7 @@ Shows a file: its text, then its path, size, date and sha256 (first 12 character
 ### data-put
 
 ```text
-evh data set --path <path> [--set KEY=VALUE …] [--unset KEY …] [--file FILE] [--new] [--check] [--by WHO]
+evh data set <path> [--set KEY=VALUE …] [--unset KEY …] [--file FILE] [--new] [--check] [--by WHO]
 ```
 
 Creates or changes a setting. KEY is a dotted path (`datasets.0.role`); VALUE is read as YAML (`3`, `true`, `null`, text). Give a whole file (`--file`) or fields (`--set`, `--unset`), not both; a field edit keeps the file's comments. It prints `saved <path> · N bytes · sha256 <12>`, `<path>: nothing changed` when the text is the same, or `<path>: N problem(s); nothing saved` when the check fails.
@@ -83,7 +83,7 @@ Creates or changes a setting. KEY is a dotted path (`datasets.0.role`); VALUE is
 ### data-rm
 
 ```text
-evh data delete --path <path> [--dry-run] [--by WHO]
+evh data delete <path> [--dry-run] [--by WHO]
 ```
 
 Deletes a setting (`goals/x.yaml`) or a whole run (`runs/<run id>`: its record, outputs, scores and rows).
@@ -100,9 +100,9 @@ The Workbench's Settings screen (`#settings`, "Govern and maintain") has six row
 | 1 Where the project keeps its data | reads the `data-list` overview (the store, the database file and its size); counts what would move into the store `config.yaml` names, then moves it: "Move it" is offered only once the dry run counted something to move, and moving to the other store needs `store: <other>` set in `config.yaml` first | `evh data move --to <store> --dry-run`, `evh data move --to <store>` |
 | 2 Bring the data to this release's formats | compare the formats, what it would change, migrate | `evh migrate --check`, `evh migrate --dry-run`, `evh migrate` |
 | 3 Check the project | every integrity check: the failed ones listed, every check below | `evh check` |
-| 4 Its policies | `validate.json` or `goals/policy.yaml`: its text in a box, **Check it**, **Save** | `evh data show <path>`, `evh data set --path <path> --file - --check`, `evh data set --path <path> --file -` |
+| 4 Its policies | `validate.json` or `goals/policy.yaml`: its text in a box, **Check it**, **Save** | `evh data show <path>`, `evh data set <path> --file - --check`, `evh data set <path> --file -` |
 | 5 Budgets | says a round's cap is set when the round opens | `evh round open … --budget-usd N` |
-| 6 Publish a dataset | a dataset and an `owner/name` repo | `evh dataset publish --dataset-id <id> --to huggingface --query '{"repo": "owner/name"}'` |
+| 6 Publish a dataset | a dataset and an `owner/name` repo | `evh dataset publish <id> --to huggingface --query '{"repo": "owner/name"}'` |
 
 A job started from the screen names who asked: the "Who you are" field at the top (kept in the browser). `config.yaml` is not edited on the screen.
 

@@ -163,14 +163,13 @@ def test_list_runs(tmp: Path) -> None:
     r = evh_run(
         "dataset",
         "create",
-        "--dataset-id",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
         cwd=proj,
         env=env,
     )
-    r = evh_run("dataset", "materialize", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    r = evh_run("dataset", "materialize", "tickets_v1", cwd=proj, env=env)
     kit_system(proj, "tickets_lead1_v1.yaml")
     r = evh_run("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", cwd=proj, env=env)
     check("evh run create: succeeds", r.returncode == 0, r.stderr[:200])
@@ -232,14 +231,13 @@ def test_sweep(tmp: Path) -> None:
     evh_run(
         "dataset",
         "create",
-        "--dataset-id",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
         cwd=proj,
         env=env,
     )
-    evh_run("dataset", "materialize", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    evh_run("dataset", "materialize", "tickets_v1", cwd=proj, env=env)
     for arm in ("lead1", "lead2"):
         kit_system(proj, f"tickets_{arm}_v1.yaml")
 
@@ -299,19 +297,18 @@ def test_cost_report(tmp: Path) -> None:
     evh_run(
         "dataset",
         "create",
-        "--dataset-id",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
         cwd=proj,
         env=env,
     )
-    evh_run("dataset", "materialize", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    evh_run("dataset", "materialize", "tickets_v1", cwd=proj, env=env)
     kit_system(proj, "tickets_lead1_v1.yaml")
     evh_run("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", cwd=proj, env=env)
 
     # cost-report with no runs (nothing billed yet)
-    r = evh_run("run", "cost", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    r = evh_run("run", "cost", "--dataset", "tickets_v1", cwd=proj, env=env)
     check(
         "cost-report (empty runs): exits 0, says 'no runs matched' or empty table",
         r.returncode == 0 or "no runs matched" in r.stdout,

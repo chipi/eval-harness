@@ -86,8 +86,8 @@ try:
     for n in range(6):
         (src / f"t{n:02d}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (proj / "prose_adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "prose_v1", "--source-dir", "tutorial/items")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "prose_v1")
+    r = evh("dataset", "create", "prose_v1", "--source-dir", "tutorial/items")
+    r = r if r.returncode else evh("dataset", "materialize", "prose_v1")
     check("setup: a frozen dataset", r.returncode == 0, r.stderr[-300:])
     for name, v in WER.items():
         _runstore.write_text(
@@ -95,7 +95,7 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: prose_adapter.py\nparams:\n  v: {v}\n",
         )
-        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "prose_v1", "--run-id", name)
+        r = evh("run", "create", name, "--system", f"{name}_v1", "--dataset", "prose_v1")
         check(f"setup: the run {name} (wer {v})", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     goal("g_prose", PROSE, ["prose_v1"])
 

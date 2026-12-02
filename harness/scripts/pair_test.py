@@ -28,7 +28,7 @@ THE TEST
   the variance is between articles.
 
 TWO VERSIONS OF ONE DATASET (--b-dataset)
-  `--dataset-id D1 --a A --b B --b-dataset D2` tests A's runs on D1 against B's runs on D2, paired by
+  `stats pair D1 --a A --b B --b-dataset D2` tests A's runs on D1 against B's runs on D2, paired by
   item id. It is allowed only when the two datasets pair by item: every item the test uses is in both,
   the reference each arm was scored against says the same thing for each of them (compared item by item,
   by checksum), and both arms are scored on one metric in one direction. Otherwise it refuses and names

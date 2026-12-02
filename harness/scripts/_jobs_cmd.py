@@ -7,7 +7,7 @@
     evh job resume JOB_ID
 
 `--arg` names an input as the API does: the operation's input name (`evh OPERATION --help` shows it as the option, its
-dashes underscores: `--dataset-id` is `dataset_id`); a system by its id, `--arg repeat=3`, a flag as `--arg NAME=true`;
+dashes underscores: `--max-cost-usd` is `max_cost_usd`); a system by its id, `--arg repeat=3`, a flag as `--arg NAME=true`;
 repeated, it makes a list; `@FILE` uploads a file. A decision's reason is one of its inputs. A job started here is listed
 by the API and stopped by it, and one the Workbench started is followed here. No server is needed.
 """
@@ -108,8 +108,8 @@ def start_warnings(operation: str, inputs: dict[str, Any]) -> list[str]:
     if dataset and _reference_for(dataset)[1] is None:
         out.append(
             f"WARNING: no reference set for {dataset}: nothing will be scored, only the outputs kept. A reference set is "
-            f"labels you promote: evh label from-run --run <run_id> --set <name>, then evh reference promote "
-            f'--dataset-id {dataset} --labels <name> --tier gold|silver --reason "..." --by <you>'
+            f"labels you promote: evh label from-run <name> --run <run_id>, then evh reference promote "
+            f'{dataset} --labels <name> --tier gold|silver --reason "..." --by <you>'
         )
     if not inputs.get("goal"):
         out.append(

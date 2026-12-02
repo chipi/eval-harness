@@ -107,14 +107,14 @@ try:
     r = evh("init", "--store", store_under_test(), "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset", "create", "--dataset-id", DS, "--source-dir", "tickets"),
-        ("dataset", "materialize", "--dataset-id", DS),
-        ("label", "import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
-        ("reference", "promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the view cache's test", "--by", "t"),
+        ("dataset", "create", DS, "--source-dir", "tickets"),
+        ("dataset", "materialize", DS),
+        ("label", "import", DS, "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the view cache's test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
-    r = r if r.returncode else evh("dataset", "create", "--dataset-id", DS2, "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", DS2)
+    r = r if r.returncode else evh("dataset", "create", DS2, "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", DS2)
     for cid, n in (("one_v1", 1), ("two_v1", 2)):
         _runstore.write_text(
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"

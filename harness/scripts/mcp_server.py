@@ -176,19 +176,38 @@ def tools_for(public: bool, agent_tools: bool = True) -> tuple:
 
 def tool_schema(op: Any, public: bool) -> dict:
     """An operation's input as the tool's JSON Schema: the parts of its route, then its own inputs (and the inputs of which
-    a call names one, `anyOf`)."""
+    a call names one, `anyOf`). An input the command line names otherwise (RFC-043 section 2) has that name here."""
     own = op.schema(public)
     parts = op.path_params()
+    named = _argument_names(op)
     return {
         "type": "object",
         "properties": {
             **{p: {"type": "string", "description": f"the {p.replace('_', ' ')}'s id"} for p in parts},
-            **own["properties"],
+            **{named.get(k, k): v for k, v in own["properties"].items()},
         },
-        "required": [*parts, *own["required"]],
-        **({"anyOf": own["anyOf"]} if "anyOf" in own else {}),
+        "required": [*parts, *(named.get(k, k) for k in own["required"])],
+        **(
+            {"anyOf": [{"required": [named.get(k, k) for k in s["required"]]} for s in own["anyOf"]]}
+            if "anyOf" in own
+            else {}
+        ),
         "additionalProperties": False,
     }
+
+
+def _argument_names(op: Any) -> dict[str, str]:
+    """{input: the tool's argument} for the inputs whose option RFC-043 renamed (goal-leaderboard's `top` is `limit`)."""
+    from evaluation_harness.ops import grammar  # noqa: PLC0415
+
+    return {n: grammar.option(op.name, n)[2:].replace("-", "_") for n in op.inputs if n in grammar.OPTION}
+
+
+def inputs_of(op: Any, arguments: dict) -> tuple[dict, dict]:
+    """A call's arguments as the operation takes them: (the route's parts, its inputs by their own names)."""
+    back = {v: k for k, v in _argument_names(op).items()}
+    parts = {p: arguments[p] for p in op.path_params()}
+    return parts, {back.get(k, k): v for k, v in arguments.items() if k not in parts}
 
 
 def check_arguments(op: Any, arguments: dict, public: bool) -> None:
@@ -240,8 +259,7 @@ def run_op(op: Any, arguments: dict, public: bool) -> dict:
     from evaluation_harness._version import __version__  # noqa: PLC0415
     from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
 
-    parts = {p: arguments[p] for p in op.path_params()}
-    inputs = {k: v for k, v in arguments.items() if k not in parts}
+    parts, inputs = inputs_of(op, arguments)
     try:
         with _visibility.public_call(public), _jsonout.own_notes(), refusing():
             result = op.call(**parts, **inputs)

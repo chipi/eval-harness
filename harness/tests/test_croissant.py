@@ -49,7 +49,7 @@ try:
     for n in "abc":
         (proj / "src" / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (proj / "f.csv").write_text("item_id,words,channel\na,2,email\nb,2,chat\nc,2,email\n", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "n_v1", "--source-dir", "src", "--licence", "CC-BY-4.0")
+    r = evh("dataset", "create", "n_v1", "--source-dir", "src", "--licence", "CC-BY-4.0")
     (proj / "src" / "d.txt").write_text("item d\n", encoding="utf-8")
     r = (
         r
@@ -57,7 +57,6 @@ try:
         else evh(
             "dataset",
             "create",
-            "--dataset-id",
             "n_v2",
             "--source-dir",
             "src",
@@ -74,7 +73,7 @@ try:
     (proj / "card.yaml").write_text(
         "dataUseCases: Testing the export.\ndataBiases: Four short notes.\n", encoding="utf-8"
     )
-    r = r if r.returncode else evh("dataset", "set", "--dataset-id", "n_v2", "--card", "card.yaml")
+    r = r if r.returncode else evh("dataset", "set", "n_v2", "--card", "card.yaml")
     check(
         "setup: a dataset with a licence, a card, fields and a parent",
         r.returncode == 0,

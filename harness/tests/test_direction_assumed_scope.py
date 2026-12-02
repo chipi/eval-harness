@@ -63,8 +63,8 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "weird_adapter.py").write_text(ADAPTER, encoding="utf-8")
     for ds in ("tickets_v1", "briefs_v2"):
-        r = evh("dataset", "create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", ds)
         check(f"setup: the dataset {ds}", r.returncode == 0, r.stderr[-300:])
     for name, v in (("good", 0.1), ("bad", 0.4)):
         _runstore.write_text(
@@ -72,7 +72,7 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: weird_adapter.py\nparams:\n  v: {v}\n",
         )
-        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "briefs_v2", "--run-id", name)
+        r = evh("run", "create", name, "--system", f"{name}_v1", "--dataset", "briefs_v2")
         check(f"setup: the run {name} on briefs_v2", r.returncode == 0, r.stderr[-300:])
     _runstore.write_text(
         proj,

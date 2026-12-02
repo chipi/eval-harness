@@ -352,12 +352,11 @@ try:
     made = evh(
         "capture",
         "create",
+        "dec",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "dec.jsonl"}),
-        "--capture",
-        "dec",
     )
     check("setup: a capture of three decisions", made.returncode == 0, (made.stdout + made.stderr)[-300:])
     (proj / "rules.yaml").write_text(

@@ -811,7 +811,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
         buf = io.StringIO()
         with contextlib.redirect_stderr(buf):
-            rc = cli_main(["--dataset-id", real["dataset_id"], "--scorer", "judge-test-unval"])
+            rc = cli_main(["--dataset", real["dataset_id"], "judge-test-unval"])
     finally:
         js.SCORERS, sys.argv = old
     check("CLI: an unvalidated scorer exits 3 and says REFUSED", rc == 3 and "REFUSED" in buf.getvalue())
@@ -1070,7 +1070,7 @@ try:
 
     buf = io.StringIO()
     with contextlib.redirect_stderr(buf):
-        rc = cli_main(["--dataset-id", pw["dataset_id"], "--scorer", pw["scorer_id"]])
+        rc = cli_main(["--dataset", pw["dataset_id"], pw["scorer_id"]])
 finally:
     sys.argv = argv0
 check(

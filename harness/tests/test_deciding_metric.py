@@ -130,8 +130,8 @@ try:
     shutil.copytree(HARNESS / "tutorial" / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapters").mkdir()
     (proj / "adapters" / "headline.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "headlines_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset", "materialize", "--dataset-id", "headlines_v1")
+    r = evh("dataset", "create", "headlines_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "headlines_v1")
     _runstore.write_text(
         proj,
         "goals/headline_short.yaml",
@@ -150,12 +150,11 @@ try:
             else evh(
                 "run",
                 "create",
+                name,
                 "--system",
                 f"{name}_v1",
                 "--dataset",
                 "headlines_v1",
-                "--run-id",
-                name,
                 "--goal",
                 "headline_short",
             )

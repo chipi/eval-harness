@@ -12,10 +12,10 @@ so CNN/DailyMail's terms apply to them too.
 ## Use
 
 ```bash
-evh dataset create --dataset-id zhang2023_cnndm_v1 \
+evh dataset create zhang2023_cnndm_v1 \
     --source examples/judge-validation-zhang/source.py:Source --query '{"answer": "ratings"}'
-evh dataset materialize --dataset-id zhang2023_cnndm_v1
-evh reference promote --dataset-id zhang2023_cnndm_v1 --labels answers --tier gold \
+evh dataset materialize zhang2023_cnndm_v1
+evh reference promote zhang2023_cnndm_v1 --labels answers --tier gold \
     --reason "three crowd ratings per summary" --by person:NAME
 ```
 

@@ -16,14 +16,14 @@ From your project (with the example copied into it, so its adapter is the projec
 ```bash
 cp -r <harness>/examples/replay-filing examples/
 python examples/replay-filing/make_history.py --out replay-filing
-evh capture create --importer jsonl --query '{"path": "replay-filing/rows.jsonl"}' --capture filing_prod
-evh dataset from-capture --capture filing_prod --dataset-id filing_history_v1 --fieldset filing \
+evh capture create filing_prod --importer jsonl --query '{"path": "replay-filing/rows.jsonl"}'
+evh dataset from-capture filing_history_v1 --capture filing_prod --fieldset filing \
     --field ts --field started --field production_issue
-evh dataset materialize --dataset-id filing_history_v1
+evh dataset materialize filing_history_v1
 evh run create --system filing_production_v1 --dataset filing_history_v1 --goal filing   # production's arm
 evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production <that run>
-evh label import --sheet replay-filing/gold --dataset-id filing_history_v1 --set gold --by person:you
-evh reference promote --dataset-id filing_history_v1 --labels gold --tier gold \
+evh label import filing_history_v1 gold --sheet replay-filing/gold --by person:you
+evh reference promote filing_history_v1 --labels gold --tier gold \
     --reason "what each decision should have done" --by person:you
 evh run create --system filing_replay_v1 --dataset filing_history_v1 --goal filing       # the replay, scored
 evh run create --system filing_candidate_v3 --dataset filing_history_v1 --goal filing    # every decision at the third commit

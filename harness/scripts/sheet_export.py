@@ -3,7 +3,7 @@ to fill when --fill says so; read back by `evh sheet import`. An operation (`POS
 the sheet and its key are written in the job's folder; the sheet is served as the job's file, the key never is, and
 `evh sheet import --export-job` reads it there (owner, 2026-11-17: the Workbench submits a filled sheet).
 
-    evh sheet export --dataset-id D --runs A,B --csv sheet.csv [--fill label|pick|scores|tags]
+    evh sheet export D --runs A,B --out sheet.csv [--fill label|pick|scores|tags]
 
 The sheet's rows are what `evh sheet show D --runs A,B` shows (the same selection: --wrong-against, --new-vs, --disagree,
 --split, --unlabelled, --judge-disagrees, --where, --scores-only). Never over a file that exists. A blind fill (pick, scores) writes the key beside
@@ -24,7 +24,7 @@ from evaluation_harness.ops import legacy
 
 
 def _sheet_csv(args: Any, model: dict, shown: list) -> int:
-    """--csv FILE: the sheet written as CSV for a spreadsheet (UTF-8 with the mark Excel needs), with the columns to
+    """--out FILE: the sheet written as CSV for a spreadsheet (UTF-8 with the mark Excel needs), with the columns to
     fill when --fill says so; for a blind fill the key beside it (sheet.key.json). Never over a file that exists."""
 
     from evaluation_harness._common import write_json  # noqa: PLC0415
@@ -49,7 +49,7 @@ def _sheet_csv(args: Any, model: dict, shown: list) -> int:
         print(
             f"  fill each failure_modes cell with modes of {args.modes} ({', '.join(_tags.mode_ids(modes))}; mode|mode "
             "for several), `ok` when the output is fine, blank when not read; then: "
-            f"evh sheet import --sheet {args.csv} --dataset-id {args.dataset_id} --by <who> --tags <name> --modes {args.modes}"
+            f"evh sheet import {args.dataset_id} --sheet {args.csv} --by <who> --tags <name> --modes {args.modes}"
         )
         return 0
     if not blind:
@@ -67,7 +67,7 @@ def _sheet_csv(args: Any, model: dict, shown: list) -> int:
         if args.fill == "label":
             print(
                 "  fill `label` (answers just as right in `also right`, separated by |), then: "
-                f"evh sheet import --sheet {args.csv} --dataset-id {args.dataset_id} --by <you> --set <name>"
+                f"evh sheet import {args.dataset_id} --sheet {args.csv} --by <you> --set <name>"
             )
         return 0
     scale = (1, 5)
@@ -98,7 +98,7 @@ def _sheet_csv(args: Any, model: dict, shown: list) -> int:
     )
     what = "`pick` (the best letter, `A|B` for a tie)" if args.fill == "pick" else "`score: A`, `score: B`…"
     print(
-        f"  fill {what}, then: evh sheet import --sheet {args.csv} --dataset-id {args.dataset_id} --by <who> --scorer <name>"
+        f"  fill {what}, then: evh sheet import {args.dataset_id} --sheet {args.csv} --by <who> --scorer <name>"
     )
     return 0
 

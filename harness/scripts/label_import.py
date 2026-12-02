@@ -1,8 +1,8 @@
 """A filled label sheet, or a folder of answers, as a person's label set (RFC-023).
 
-    evh label import --sheet sheet.csv --dataset-id tickets_v1 --set owner_2026_11 --by owner
-    evh label import --sheet sheet.csv --dataset-id tickets_v1 --set owner_2026_11 --by owner --guideline labelling.md
-    evh label import --sheet answers/ --dataset-id tickets_v1 --set owner_gold --by owner
+    evh label import tickets_v1 owner_2026_11 --sheet sheet.csv --by owner
+    evh label import tickets_v1 owner_2026_11 --sheet sheet.csv --by owner --guideline labelling.md
+    evh label import tickets_v1 owner_gold --sheet answers/ --by owner
 
 A sheet: CSV as Excel saves it (UTF-8 with or without its mark, `,` or `;` between columns; a workbook is refused,
 saying how to save it as CSV). Every row with a `label` becomes one label; `yes` takes the row's `proposal`; a row

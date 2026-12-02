@@ -399,9 +399,9 @@ def judging_page(H, f: dict) -> str:
     <div class="btns"><a class="btn primary" href="../docs/tutorials/3-frontier-reference-and-judging/#5-re-measure-with-an-llm-judge-optional">Try it offline, $0</a><a class="btn" href="../docs/harness/RUNBOOK/#12-re-measure-with-a-validated-judge">The runbook</a><a class="btn" href="{H.BLOB}/docs/adr/ADR-0001-judge-scorers.md">The design</a><a class="btn" href="{H.BLOB}/{SUMM}">The summarisation report</a></div>
   </div>
 <pre class="term"><span class="c"># price it: builds the judging set, calls nothing</span>
-<span class="p">$ </span>evh scorer judge --dataset-id my_v1 --scorer my-judge --dry-run
+<span class="p">$ </span>evh scorer judge my-judge --dataset my_v1 --dry-run
 <span class="c"># judge, capped and resumable; refused until validated</span>
-<span class="p">$ </span>evh scorer judge --dataset-id my_v1 --scorer my-judge
+<span class="p">$ </span>evh scorer judge my-judge --dataset my_v1
 <span class="c"># rank and test on the judged scores</span>
 <span class="p">$ </span>evh dataset leaderboard my_v1 --label judged/my-judge</pre></div>
 </div></section>

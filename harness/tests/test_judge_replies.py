@@ -227,13 +227,13 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The V12 failure names the command that fixes it.
 msg = vt.reply_problems(
-    {"output": "", "output_sha256": "x"}, fix="evh scorer judge --dataset-id ds --scorer s --retry-unparsed"
+    {"output": "", "output_sha256": "x"}, fix="evh scorer judge s --dataset ds --retry-unparsed"
 )
 check(
     "V12 message names the exact recovery command",
     len(msg) == 1
     and "not bare JSON (0 chars)" in msg[0]
-    and "evh scorer judge --dataset-id ds --scorer s --retry-unparsed" in msg[0],
+    and "evh scorer judge s --dataset ds --retry-unparsed" in msg[0],
 )
 
 # The scorer's `reasoning` key reaches the request body of an OpenAI-shaped provider.

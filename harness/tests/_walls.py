@@ -60,7 +60,6 @@ def start(prefix: str, build_ref: str = "test-walls") -> tuple[Path, dict[str, s
     b.must(
         "dataset",
         "create",
-        "--dataset-id",
         DATASET,
         "--source-dir",
         src,
@@ -69,7 +68,7 @@ def start(prefix: str, build_ref: str = "test-walls") -> tuple[Path, dict[str, s
         "--fields",
         proj / "rooms.csv",
     )
-    b.must("dataset", "materialize", "--dataset-id", DATASET)
+    b.must("dataset", "materialize", DATASET)
     (proj / SCORER).write_text("def score(output, reference):\n    return {}\n", encoding="utf-8")
     return proj, env, b
 
@@ -113,9 +112,9 @@ def imported(
     extra = {i: {"failed": 1.0 if i in (failed or set()) else 0.0} for i in success}
     f = scores_file(b.proj, run_id, success, "success", extra)
     b.must(
-        "run", "import", "--dataset-id", dataset, "--system-id", system, "--scores", f, "--primary-metric", "success",
-        "--build-ref", "c1", "--source", f"robotics/{system}", "--scorer-id", "walls_scorer", "--scorer-file",
-        b.proj / SCORER, "--metric-kind", "failed=descriptive", "--run-id", run_id,
+        "run", "import", run_id, "--dataset", dataset, "--system", system, "--scores", f, "--primary-metric", "success",
+        "--build-ref", "c1", "--source", f"robotics/{system}", "--scored-by", "walls_scorer", "--scorer-file",
+        b.proj / SCORER, "--metric-kind", "failed=descriptive",
     )  # fmt: skip
     if repeat_of:
         rec = _runstore.read_json(b.proj, f"runs/{run_id}/run.json")

@@ -68,19 +68,19 @@ try:
         (src / d).mkdir(parents=True)
         for n in names:
             (src / d / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
-    r = evh("dataset", "create", "--dataset-id", "t_v1", "--source-dir", "src/a")
+    r = evh("dataset", "create", "t_v1", "--source-dir", "src/a")
     check("a first dataset is 1.0", r.returncode == 0 and ds("t_v1")["version"] == "1.0", r.stderr[-300:])
-    r = evh("dataset", "create", "--dataset-id", "t_v2", "--source-dir", "src/b", "--from", "t_v1")
+    r = evh("dataset", "create", "t_v2", "--source-dir", "src/b", "--from", "t_v1")
     check(
         "made from it with an item added: 1.1",
         r.returncode == 0 and ds("t_v2")["version"] == "1.1",
         r.stderr[-300:],
     )
-    r = evh("dataset", "create", "--dataset-id", "t_v3", "--source-dir", "src/c", "--from", "t_v2")
+    r = evh("dataset", "create", "t_v3", "--source-dir", "src/c", "--from", "t_v2")
     check(
         "then with items removed: 2.0", r.returncode == 0 and ds("t_v3")["version"] == "2.0", r.stderr[-300:]
     )
-    r = evh("dataset", "split", "--dataset-id", "t_v2", "--test", "0.4", "--seed", "1")
+    r = evh("dataset", "split", "t_v2", "--test", "0.4", "--seed", "1")
     sides = [
         n.removesuffix(".json")
         for n in _runstore.listdir(proj, "datasets")
@@ -114,12 +114,12 @@ try:
 
     # The fleet's feedback 16: a version made (and cited by runs) without --from gains its lineage afterwards,
     # its items untouched.
-    evh("dataset", "create", "--dataset-id", "t_v4", "--source-dir", "src/b", "--tag", "x")
+    evh("dataset", "create", "t_v4", "--source-dir", "src/b", "--tag", "x")
     _runstore.write_text(
         proj, "datasets/t_v4.json", json.dumps({**ds("t_v4"), "tags": {"purpose": "tuning"}})
     )
     before = ds("t_v4")
-    r = evh("dataset", "create", "--dataset-id", "t_v4", "--from", "t_v1", "--lineage-only")
+    r = evh("dataset", "create", "t_v4", "--from", "t_v1", "--lineage-only")
     after = ds("t_v4")
     check(
         "dataset-create --lineage-only: the lineage recorded, the version follows (1.0 -> 1.1), says so",
@@ -138,17 +138,13 @@ try:
         and after.get("tags") == {"purpose": "tuning"},
     )
     refusals = {
-        "no --from": evh("dataset", "create", "--dataset-id", "t_v4", "--lineage-only"),
-        "another parent": evh(
-            "dataset", "create", "--dataset-id", "t_v4", "--from", "t_v2", "--lineage-only"
-        ),
-        "a loop": evh("dataset", "create", "--dataset-id", "t_v1", "--from", "t_v4", "--lineage-only"),
-        "a split side": evh("dataset", "create", "--dataset-id", sides[0], "--from", "t_v1", "--lineage-only")
+        "no --from": evh("dataset", "create", "t_v4", "--lineage-only"),
+        "another parent": evh("dataset", "create", "t_v4", "--from", "t_v2", "--lineage-only"),
+        "a loop": evh("dataset", "create", "t_v1", "--from", "t_v4", "--lineage-only"),
+        "a split side": evh("dataset", "create", sides[0], "--from", "t_v1", "--lineage-only")
         if sides
         else evh("nope"),
-        "no such dataset": evh(
-            "dataset", "create", "--dataset-id", "t_v9", "--from", "t_v1", "--lineage-only"
-        ),
+        "no such dataset": evh("dataset", "create", "t_v9", "--from", "t_v1", "--lineage-only"),
     }
     said = {k: (x.stdout + x.stderr) for k, x in refusals.items()}
     check(
@@ -176,10 +172,10 @@ try:
     _runstore.write_text(
         proj, "systems/echo_v1.yaml", "system_id: echo_v1\nparams:\n  provider: echo\n  sentences: 1\n"
     )
-    r0 = evh("dataset", "materialize", "--dataset-id", "t_v1")
+    r0 = evh("dataset", "materialize", "t_v1")
     ran = evh("run", "create", "--system", "echo_v1", "--dataset", "t_v1")
     before = _runstore.read_text(proj, "datasets/t_v1.json")
-    r = evh("dataset", "create", "--dataset-id", "t_v1", "--source-dir", "src/b", "--force")
+    r = evh("dataset", "create", "t_v1", "--source-dir", "src/b", "--force")
     check(
         "dataset-create --force: refused when a run cites the dataset (would-overwrite, naming it and its runs), nothing rewritten",
         r0.returncode == 0
@@ -191,7 +187,7 @@ try:
         and _runstore.read_text(proj, "datasets/t_v1.json") == before,
         (ran.stderr[-200:], r.stdout[-200:], r.stderr[-300:]),
     )
-    r = evh("dataset", "create", "--dataset-id", "t_v2", "--source-dir", "src/b", "--from", "t_v1", "--force")
+    r = evh("dataset", "create", "t_v2", "--source-dir", "src/b", "--from", "t_v1", "--force")
     check(
         "dataset-create --force over a dataset nothing cites still overwrites",
         r.returncode == 0,
@@ -200,7 +196,7 @@ try:
     # --source-dir unset: the folder is data/sources/<dataset id>, as `--help` and the RUNBOOK say (it read data/sources)
     for name, text in (("a.txt", "first item"), ("b.txt", "second item")):
         _runstore.write_text(proj, f"sources/dflt_v1/{name}", text)
-    r = evh("dataset", "create", "--dataset-id", "dflt_v1")
+    r = evh("dataset", "create", "dflt_v1")
     check(
         "dataset-create with no --source-dir reads data/sources/<dataset id>",
         r.returncode == 0 and "2 item(s)" in r.stdout,

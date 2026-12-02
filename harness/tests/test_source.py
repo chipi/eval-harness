@@ -70,7 +70,7 @@ try:
         encoding="utf-8",
     )
     _runstore.migrate_in(proj)
-    r = evh("dataset", "create", "--dataset-id", "s_v1", "--source-dir", "data/sources/s_v1")
+    r = evh("dataset", "create", "s_v1", "--source-dir", "data/sources/s_v1")
     d = ds("s_v1") if r.returncode == 0 else {}
     by = {it["item_id"]: it for it in d.get("items") or []}
     check(
@@ -88,8 +88,8 @@ try:
         and "source_row" not in by.get("c", {}),
         json.dumps(list(by.values()))[:400],
     )
-    r = evh("dataset", "materialize", "--dataset-id", "s_v1")
-    r = r if r.returncode else evh("dataset", "profile", "--dataset-id", "s_v1")
+    r = evh("dataset", "materialize", "s_v1")
+    r = r if r.returncode else evh("dataset", "profile", "s_v1")
     prof = _runstore.read_json(proj, "profiles/s_v1.json") if r.returncode == 0 else {}
     links = {row["item_id"]: row.get("source_url") for row in prof.get("rows") or []}
     check(

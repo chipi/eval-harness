@@ -59,7 +59,7 @@ def said(r):
 def capture(name, rows):
     (proj / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     query = json.dumps({"path": f"{name}.jsonl"})
-    return evh("capture", "create", "--importer", "jsonl", "--query", query, "--capture", name)
+    return evh("capture", "create", name, "--importer", "jsonl", "--query", query)
 
 
 def labels_doc(name):
@@ -78,14 +78,14 @@ def values(r):
     return json.loads(r.stdout)["result"] if r.returncode == 0 else {}
 
 
-BASE = ("--dataset-id", "tickets_v1", "--map", "rules.yaml")
+BASE = ("--dataset", "tickets_v1", "--map", "rules.yaml")
 COVER = ("tickets_v1", "--map", "rules.yaml")
 try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    evh("dataset", "create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    evh("dataset", "materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "tickets_v1")
     items = sorted(p.stem for p in (proj / "tutorial" / "tickets").glob("*.txt"))
     t = {0: NOW - 30 * DAY, 1: NOW - 3 * DAY, 2: NOW - 30 * DAY, 3: NOW - 30 * DAY, 4: NOW - 30 * DAY}
     acts = {0: "file", 1: "dismiss", 2: "dismiss", 3: "dismiss", 4: "dismiss"}
@@ -130,7 +130,7 @@ try:
         == {"labelled": 3, "skipped": 0, "not_mature": 1, "unmatched": 0, "no_record": 1, "gone": 1},
         said(r)[-600:],
     )
-    r = evh("label", "from-capture", *BASE, "--capture", "dec", "--set", "s1", *join("iss"))
+    r = evh("label", "from-capture", "s1", *BASE, "--capture", "dec", *join("iss"))
     check(
         "label-from-capture: a rule with under: action needs --action-field",
         r.returncode != 0 and "--action-field" in said(r) and "Traceback" not in said(r),
@@ -139,11 +139,10 @@ try:
     r = evh(
         "label",
         "from-capture",
+        "s1",
         *BASE,
         "--capture",
         "dec",
-        "--set",
-        "s1",
         *join("iss"),
         "--action-field",
         "action",
@@ -180,8 +179,7 @@ try:
         encoding="utf-8",
     )
     two = [*join("iss"), "--outcomes", "gtrec", "--outcomes-as", "gt", "--join", "fp=fp"]
-    r = evh("label", "from-capture", "--dataset-id", "tickets_v1", "--map", "rules2.yaml", "--capture", "dec",
-            "--set", "s_two", *two)  # fmt: skip
+    r = evh("label", "from-capture", "s_two", "--dataset", "tickets_v1", "--map", "rules2.yaml", "--capture", "dec", *two)  # fmt: skip
     two_doc = labels_doc("s_two") if r.returncode == 0 else {}
     two_labels = {
         i: _runstore.read_text(proj, f"labels/tickets_v1/s_two/{i}.txt").strip()
@@ -243,7 +241,7 @@ try:
         said(r)[-500:],
     )
     r = evh(
-        "label", "from-capture", *BASE, "--capture", "dec2", "--set", "s2", *join("iss2"),
+        "label", "from-capture", "s2", *BASE, "--capture", "dec2", *join("iss2"),
         "--action-field", "action", "--from-set", "s1",
     )  # fmt: skip
     doc2 = labels_doc("s2") if r.returncode == 0 else {}
@@ -261,11 +259,10 @@ try:
     again = (
         "label",
         "from-capture",
+        "s3",
         *BASE,
         "--capture",
         "dec",
-        "--set",
-        "s3",
         *join("iss3"),
         "--action-field",
         "action",
@@ -318,7 +315,7 @@ try:
     r = evh(
         "arm",
         "from-capture",
-        "--dataset-id",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "decall",
@@ -338,7 +335,7 @@ try:
         r.returncode == r2.returncode == 0,
         said(r)[-300:] + said(r2)[-300:],
     )
-    r = evh("run", "rescore", "--dataset-id", "tickets_v1", "--labels", "s1")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--labels", "s1")
     check(
         "rescore against the set: the variant is not scored on the action-bound item, and says so; production is",
         r.returncode == 0

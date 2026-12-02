@@ -325,7 +325,7 @@
         <div class="field"><label class="name" for="dep-url">Its address</label><div><input type="text" id="dep-url" placeholder="http://host:11434/v1" inputmode="url"></div></div>
         ${byField("dep-by")}
         <div class="actions" style="margin-top:0"><button class="btn" type="button" id="dep-add" data-send>Add it</button>${mark}</div><div id="dep-out" data-out></div></div></section>
-      ${WB.cmd(`evh model show ${id}\nevh model onboard --model-id ${id} --deployment <deployment>\nevh deployment accept ${id} <deployment> --flag "<kind>" --why "<a sentence>"`)}
+      ${WB.cmd(`evh model show ${id}\nevh model onboard ${id} --deployment <deployment>\nevh deployment accept ${id} <deployment> --flag "<kind>" --reason "<a sentence>"`)}
       <div class="actions"><a class="btn" href="#models">The models</a></div></div>`;
   }
   async function follow(model, dep, jobId) {
@@ -593,7 +593,7 @@
         ${byField("ds-by")}
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="ds-make" data-send>Make the dataset</button><span class="unsent" data-unsent-mark hidden>not saved yet · kept in this browser until it is made</span></div>` : ""}
         <div id="ds-make-out" data-out></div></div></section>
-      ${WB.cmd(`evh dataset preview --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'\nevh dataset create --dataset-id ${d.id || "<id>"} --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'`)}
+      ${WB.cmd(`evh dataset preview --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'\nevh dataset create ${d.id || "<id>"} --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireDatasetNew() {
@@ -1246,7 +1246,7 @@
         ${byField("rv-by")}
         <div class="actions"><button class="btn primary" type="button" id="rv-make">Make the sheet</button><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div><div id="rv-out" data-out></div>
         <p class="muted">The expected answers are labelled on their own screen: <a href="#label/${enc(pickDs || "")}">label ${esc(pickDs || "")}'s items</a>.</p>
-        ${WB.cmd(`evh sheet export --dataset-id ${pickDs || "<dataset>"} --runs A,B --csv review.csv --fill pick`)}</div>`;
+        ${WB.cmd(`evh sheet export ${pickDs || "<dataset>"} --runs A,B --out review.csv --fill pick`)}</div>`;
     }
     const n = revDone(d);
     if (n) UNSENT.set("review-sheet", `${n} answer(s) on the review of ${goal}`);
@@ -1441,7 +1441,7 @@
             <input type="text" id="rf-prod" placeholder="production's run id" autocapitalize="off" spellcheck="false">
             <input type="number" id="rf-cap" min="0.01" step="0.01" value="1" inputmode="decimal" style="width:6rem" aria-label="spend at most (USD)">
             <button class="btn" type="button" id="rf-est">See the plan first</button><button class="btn primary" type="button" id="rf-go" data-send>Replay it</button>${mark}</div><div id="rf-out" data-out></div>` : '<p class="muted">No code record in this project (a model record of kind: code).</p>'}</div></section>
-      ${WB.cmd("evh capture create --importer jsonl --query '{...}' --capture <id>\nevh arm from-capture --capture <id> --dataset-id <d> --as <system>\nevh sheet show <d> --runs <production> --wrong-against <set>\nevh dataset pick --dataset-id <d> --item ... --note \"...\"\nevh dataset extend --dataset <v1> --dataset-id <v2> --picks")}
+      ${WB.cmd("evh capture create <id> --importer jsonl --query '{...}'\nevh arm from-capture --capture <id> --dataset <d> --as <system>\nevh sheet show <d> --runs <production> --wrong-against <set>\nevh dataset pick <d> --item ... --note \"...\"\nevh dataset extend <v1> --as <v2> --picks")}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireProduction() {
@@ -1576,7 +1576,7 @@
         <h3>Or label it</h3><div class="actions" style="margin-top:0"><a class="btn" href="#label/${enc(ds)}">Label it here</a></div>
         ${byField("pp-by")}</div></section>
       ${chartBox("rank-stability", { dataset: ds }, true, { part: true })}${chartBox("agreement", { dataset: ds }, true, { part: true })}
-      ${WB.cmd(`evh dataset materialize --dataset-id ${ds}\nevh dataset profile --dataset-id ${ds}\nevh reference promote --dataset-id ${ds} --labels <set> --tier gold --reason "..."`)}
+      ${WB.cmd(`evh dataset materialize ${ds}\nevh dataset profile ${ds}\nevh reference promote ${ds} --labels <set> --tier gold --reason "..."`)}
       <div class="actions"><a class="btn" href="#home">Your goals</a></div></div>`;
   }
   function wirePrepare() {
@@ -1679,7 +1679,7 @@
           ${roundIds.length ? `<div data-form="rescore-round"><h3>Apply it to a round</h3><div class="inline"><select id="rr-round" aria-label="the round">${opt(roundIds, sp.round)}</select>
             <input type="text" id="rr-why" placeholder="why the scoring changed" aria-label="why the scoring changed, recorded on the round" style="min-width:20rem"><button class="btn primary" type="button" id="rr-go" data-send>Re-score the round</button>${mark}</div><div id="rr-out" data-out></div></div>` : ""}`
           : '<p class="muted">No goal reads this dataset.</p>'}</div></section>
-      ${WB.cmd(`evh run rescore --dataset-id ${ds} --labels <set>\nevh dataset leaderboard ${ds}\nevh reference promote --dataset-id ${ds} --labels <set> --tier gold --reason "..."\nevh run rescore --dataset-id ${ds} --reference-id gold/${ds}\nevh goal score-preview --goal <goal>\nevh run rescore --goal <goal> --round rN --why "..."`)}
+      ${WB.cmd(`evh run rescore --dataset ${ds} --labels <set>\nevh dataset leaderboard ${ds}\nevh reference promote ${ds} --labels <set> --tier gold --reason "..."\nevh run rescore --dataset ${ds} --reference gold/${ds}\nevh goal score-preview <goal>\nevh run rescore --goal <goal> --round rN --reason "..."`)}
       <div class="actions"><a class="btn" href="#prepare/${enc(ds)}">Back to prepare</a></div></div>`;
   }
   function wireReference() {
@@ -1847,7 +1847,7 @@
       <section class="part"><div class="parthead"><span class="letter">f</span><h2>What it cost</h2></div><div class="body">
         <p class="muted">The billed cost of each arm, and what judging cost, from the runs and the judges' verdicts.</p>
         <div class="inline"><select id="cr-ds" aria-label="the dataset">${opt(dss)}</select><button class="btn" type="button" id="cr-go">Show the costs</button></div><div id="cr-out" data-out></div></div></section>
-      ${WB.cmd(`evh scorer list\nevh scorer create <id> --set dataset_id=... --set judges.0.system=... --set prompt.file=...\nevh scorer validate --scorer ${cur || "<id>"} --dataset <rated> --dry-run\nevh scorer validate --scorer ${cur || "<id>"} --dataset <rated>\nevh scorer validate --scorer ${cur || "<id>"} --dataset <rated> --fill --reason "..."\nevh scorer judge --dataset-id <d> --scorer ${cur || "<id>"} --dry-run\nevh scorer judge --dataset-id <d> --scorer ${cur || "<id>"}\nevh run cost --dataset-id <d>`)}
+      ${WB.cmd(`evh scorer list\nevh scorer create <id> --set dataset_id=... --set judges.0.system=... --set prompt.file=...\nevh scorer validate ${cur || "<id>"} --dataset <rated> --dry-run\nevh scorer validate ${cur || "<id>"} --dataset <rated>\nevh scorer validate ${cur || "<id>"} --dataset <rated> --fill --reason "..."\nevh scorer judge ${cur || "<id>"} --dataset <d> --dry-run\nevh scorer judge ${cur || "<id>"} --dataset <d>\nevh run cost --dataset <d>`)}
       <div class="actions"><a class="btn" href="#eval/${enc(goal)}">The eval</a><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   // What the judges said and why (RFC-034 §5), the lowest scores first: what failed, and the judge's reason for it.
@@ -2011,13 +2011,13 @@
           <p class="muted">${esc((SETTING_FILES.find(([f]) => f === path) || [])[2] || "")}${file && file.error ? " · not made yet: saving makes it" : ""}</p>
           ${text === null ? loading("the file") : `<div data-form="setting-file"><textarea id="sf-text" rows="8" style="width:100%" class="mono" aria-label="its text" spellcheck="false">${esc(text)}</textarea>
           <div class="actions" style="margin-top:0"><button class="btn" type="button" id="sf-check">Check it</button><button class="btn primary" type="button" id="sf-save" data-send>Save</button>${mark}</div></div><div id="sf-out" data-out></div>`}`,
-        `evh data show ${path}\nevh data set --path ${path} --file - --check\nevh data set --path ${path} --file -`)}
+        `evh data show ${path}\nevh data set ${path} --file - --check\nevh data set ${path} --file -`)}
       ${row(5, "Budgets", "A round's spending cap is set when the round opens, and checked before a run starts; a job that spends carries its own cap.",
-        '<p class="muted" style="margin:0">Open a round from a goal\'s eval.</p>', "evh round open --goal <goal> --dataset <dataset> --budget-usd 5 ...")}
+        '<p class="muted" style="margin:0">Open a round from a goal\'s eval.</p>', "evh round open <goal> --dataset <dataset> --budget-usd 5 ...")}
       ${row(6, "Publish a dataset", "To a new Hugging Face repo: private first, read back and checked by sha256. Needs a token with write access on this machine.",
         ds.error ? failed(ds) : `<div class="inline" data-form="publish"><select id="pb-ds" aria-label="the dataset">${opt(ds.datasets.map((x) => x.dataset))}</select>
           <input type="text" id="pb-repo" placeholder="owner/name" autocapitalize="off" spellcheck="false" aria-label="the repo"><button class="btn" type="button" id="pb-go" data-send>Publish</button>${mark}</div><div id="pb-out" data-out></div>`,
-        `evh dataset publish --dataset-id <id> --to huggingface --query '{"repo": "owner/name"}'`)}
+        `evh dataset publish <id> --to huggingface --query '{"repo": "owner/name"}'`)}
       <div class="actions"><a class="btn" href="#home">Your goals</a></div></div>`;
   }
   function wireSettings() {
@@ -2277,7 +2277,7 @@
         <label class="choice"><input type="checkbox" id="sp-seal" checked> seal the test side</label>
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="sp-go" data-send>Split it</button>${mark}</div><div id="sp-out" data-out></div></div></details>`;
     if (!side) return `<div class="screen wide">${head}${byField("ho-by")}<p class="muted">None of this goal's datasets is held out yet.</p>${splitForm}
-      ${WB.cmd("evh dataset split --dataset-id <dataset> --split-by time --key opened --at <T> --seal --count-by kind")}<div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
+      ${WB.cmd("evh dataset split <dataset> --split-by time --key opened --at <T> --seal --count-by kind")}<div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
     // The register is a sealed side's (the API refuses a side with no seal): a `role: test` side with none is not asked for it.
     const d = load(`dataset:${side}`, `/datasets/${enc(side)}`), ex = (byId[side] || {}).sealed ? load(`exposure:${side}`, `/exposure?dataset=${enc(side)}`) : {};
     const counts = (byId[side] || {}).sealed ? load(`sealedcounts:${side}`, `/datasets/${enc(side)}/sealed-counts`) : {}, lk = load(`looks:${side}`, `/looks?dataset=${enc(side)}`);
@@ -2302,7 +2302,7 @@
     const lookGroups = (() => { const m = new Map(); for (const x of look.looks || []) m.set(x.key ?? `${x.number}/${x.at}`, [...(m.get(x.key ?? `${x.number}/${x.at}`) || []), x]); return [...m.values()]; })();
     // Not sealed (a `role: test` side, or a split made without --seal): its state, its looks, and sealing it by the split's own rule.
     const rule = split.from ? split : null;
-    const sealCmd = rule ? `evh dataset split --dataset-id ${rule.from} --split-by ${rule.split_by}${rule.key ? ` --key ${rule.key}` : ""}${rule.split_by === "time" && rule.at ? ` --at ${rule.at}` : ` --test ${rule.test}`}${rule.split_by === "hash" ? ` --seed ${rule.seed ?? 0}` : ""} --seal --force` : "";
+    const sealCmd = rule ? `evh dataset split ${rule.from} --split-by ${rule.split_by}${rule.key ? ` --key ${rule.key}` : ""}${rule.split_by === "time" && rule.at ? ` --at ${rule.at}` : ` --test ${rule.test}`}${rule.split_by === "hash" ? ` --seed ${rule.seed ?? 0}` : ""} --seal --force` : "";
     const unsealedPart = part(1, "The seal", `<div class="stats"><div><b>${d.n_items}</b><span>test items</span></div><div><b>not sealed</b><span>sealed</span></div><div><b>${lookGroups.length}</b><span>${lookGroups.length === 1 ? "look" : "looks"} so far</span></div></div>
         <p class="note">not sealed: role ${esc(roleOf[side] || "test")}. A run or a label on it is not stopped; it counts as a test set for its looks (each at a stricter level), not for a seal.</p>
         ${lookGroups.length ? tbl(["look", "level", "what", "by", "at"], lookGroups.map((g) => { const x = g[0]; return `<tr><td class="num">${x.number}</td><td class="num">${pct(x.level)}</td><td>${esc(x.what || "")}${x.verdict ? ` · ${esc(x.verdict)}` : ""}${g.length > 1 ? ` <span class="muted">(${g.length} records of this look, the last ${esc(g[g.length - 1].at || "")})</span>` : ""}</td><td>${esc(x.actor && x.actor.name ? actorSaid(x.actor) : "")}</td><td class="mono">${esc(x.at || "")}</td></tr>`; })) : '<p class="muted">No look yet.</p>'}
@@ -2342,7 +2342,7 @@
           pv.with_exposed ? `<tr class="muted"><td>with the read items kept (not the one that counts)</td><td class="num">${pv.with_exposed.n}</td><td class="num">${pv.with_exposed.delta >= 0 ? "+" : ""}${fx(pv.with_exposed.delta)}</td><td class="num">—</td><td></td></tr>` : "",
         ])}<details><summary>As the harness says it</summary>${blocksView(pt)}</details>` : "") : ""}
       ${splitForm}
-      ${WB.cmd(`evh heldout list --dataset ${side}\nevh heldout add --dataset-id ${side} --item <id> --what "…" --read-by agent:<name>\nevh heldout check --dataset-id ${side} --out leaks.tsv\nevh heldout counts ${side}\nevh heldout unseal --dataset-id ${side} --system <candidate> --reason "…"\nevh stats pair ${side} --a <candidate> --b <against> --include-exposed`)}
+      ${WB.cmd(`evh heldout list --dataset ${side}\nevh heldout add ${side} --item <id> --what "…" --read-by agent:<name>\nevh heldout check --dataset ${side} --out leaks.tsv\nevh heldout counts ${side}\nevh heldout unseal ${side} --system <candidate> --reason "…"\nevh stats pair ${side} --a <candidate> --b <against> --include-exposed`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireHeldout() {
@@ -2486,7 +2486,7 @@
     const opt = (xs, sel) => xs.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
     const tbl = (h, rows) => `<div class="tablewrap"><table><thead><tr>${h.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     const part = (n, title, body, tag = "") => `<section class="part"><div class="parthead"><span class="letter">${n}</span><h2>${esc(title)}</h2><span class="grow"></span>${tag}</div><div class="body">${body}</div></section>`;
-    const cmd = WB.cmd(`evh study run --study ${goal}/<id> --spec study.yaml --dry-run\nevh study run --study ${goal}/<id> --spec study.yaml\nevh study list ${goal}\nevh study ask --study ${goal}/<id>\nevh study tell --study ${goal}/<id> --ask <id> --proposal-json '{...}'\nevh study stop --study ${goal}/<id>\nevh study confirm --study ${goal}/<id> --test <test set> --rule superiority`);
+    const cmd = WB.cmd(`evh study run ${goal}/<id> --spec study.yaml --dry-run\nevh study run ${goal}/<id> --spec study.yaml\nevh study list ${goal}\nevh study ask ${goal}/<id>\nevh study tell ${goal}/<id> --ask <id> --proposal-json '{...}'\nevh study stop ${goal}/<id>\nevh study confirm ${goal}/<id> --test <test set> --rule superiority`);
     if (!sid) {
       const draft = (WB._study || {})[goal] || specOf(vals[0] || "<dataset>", blSys || "<system>", measure, "grid");
       return `<div class="screen wide">${head}${byField("st6-by")}
@@ -2664,7 +2664,7 @@
       <section class="part"><div class="parthead"><span class="letter">4</span><h2>Write one out</h2></div><div class="body">
         <p class="muted">A version as a file, for a project that keeps its prompts in its own repository to commit.</p>
         <div class="inline"><select id="px-id" aria-label="the version">${opt(last.id)}</select><input type="text" id="px-to" value="${esc(name.split("/").pop())}.txt" aria-label="its file name" autocapitalize="off" spellcheck="false"><button class="btn" type="button" id="px-go">Write it out</button></div><div id="px-out" data-out></div></div></section>
-      ${WB.cmd(`evh prompt show --name ${name} --text\nevh prompt diff <id> <id>\nevh prompt create --name ${name} --text "..." --parent ${last.id} --note "..."\nevh prompt export --id <id> --to <file>`)}
+      ${WB.cmd(`evh prompt show --name ${name} --text\nevh prompt diff <id> <id>\nevh prompt create --name ${name} --text "..." --parent ${last.id} --note "..."\nevh prompt export --id <id> --out <file>`)}
       <div class="actions"><a class="btn" href="#prompts">Every prompt</a><a class="btn" href="#home">Your goals</a></div></div>`;
   }
   function wirePrompts() {
@@ -2741,7 +2741,7 @@
           <label class="choice"><input type="radio" name="lb-items" value="unlabelled" checked> not labelled yet</label><label class="choice"><input type="radio" name="lb-items" value="all"> all</label></div></div>
         ${byField("lb-by")}
         <div class="actions"><button class="btn primary" type="button" id="lb-make">Make the sheet</button><a class="btn" href="#prepare/${enc(ds)}">Back</a></div><div id="lb-make-out" data-out></div>
-        ${WB.cmd(`evh label sheet --dataset-id ${ds} --out sheet.csv`)}</div>`;
+        ${WB.cmd(`evh label sheet ${ds} --out sheet.csv`)}</div>`;
     }
     if (answered(d)) UNSENT.set("label-sheet", `${answered(d)} answer(s) for ${ds}`);
     const [header, ...rows] = d.sheet, at = (n) => header.findIndex((h) => h === n || h.startsWith(`${n} [`));
@@ -2758,7 +2758,7 @@
       ${byField("lb-by")}
       <div class="actions"><button class="btn primary" type="button" id="lb-submit" data-send>Submit</button><span class="unsent" data-unsent-mark hidden><span id="lb-count">${n}</span> answer(s) not submitted · kept in this browser</span>
         <button class="btn" type="button" id="lb-drop">Throw the sheet away</button></div><div id="lb-out" data-out></div>
-      ${WB.cmd(`evh label import --sheet sheet.csv --dataset-id ${ds} --set <name> --by <you>`)}</div>`;
+      ${WB.cmd(`evh label import ${ds} <name> --sheet sheet.csv --by <you>`)}</div>`;
   }
   function wireLabel() {
     const ds = WB.param || "";
@@ -2974,9 +2974,9 @@
     "model-new": ["Bring in a model", "Making a model's record and its first deployment.", "evh model create <id> --set name=... --set kind=llm\nevh deployment create <model> <deployment> --set where=..."],
     "goal-new": ["Set the goal", "The form that makes a goal.", "evh goal create <id> --set title=... --set statement=... --set decision=..."],
     "goal-edit": ["The goal", "The form that edits a goal.", "evh goal set <goal> --set KEY=VALUE"],
-    dataset: ["Add a dataset", "Choosing or making the examples a goal is tested on.", "evh dataset create --dataset-id <id> --source-dir <dir>\nevh goal set <goal> --set 'datasets.0.dataset_id=<id>'"],
-    label: ["Label it here", "Labelling a dataset's items by hand.", "evh label sheet --dataset-id <dataset>\nevh label import --sheet <dir> --dataset-id <dataset> --set <set>"],
-    reference: ["Change the reference set", "Seeing what another reference set moves, and promoting one.", "evh reference promote --dataset-id <dataset> --labels <set> --tier gold --reason \"...\""],
+    dataset: ["Add a dataset", "Choosing or making the examples a goal is tested on.", "evh dataset create <id> --source-dir <dir>\nevh goal set <goal> --set 'datasets.0.dataset_id=<id>'"],
+    label: ["Label it here", "Labelling a dataset's items by hand.", "evh label sheet <dataset>\nevh label import <dataset> <set> --sheet <dir>"],
+    reference: ["Change the reference set", "Seeing what another reference set moves, and promoting one.", "evh reference promote <dataset> --labels <set> --tier gold --reason \"...\""],
     review: ["Review the outputs", "The sheet puts each item's output and label side by side: outputs and labels are not shown publicly.", "evh sheet show <dataset> --runs <arm>,<arm>"],
   };
   const screenViewerOnly = (route) => () => {

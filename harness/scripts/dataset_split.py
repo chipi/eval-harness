@@ -1,9 +1,9 @@
 """Split a dataset into validation and test (RFC-019): two ordinary datasets, each a version of it.
 
-    evh dataset split --dataset-id triage_v1 --test 0.3 --seed 7
-    evh dataset split --dataset-id triage_v1 --test 0.3 --seed 7 --key fingerprint
-    evh dataset split --dataset-id triage_v1 --test 0.3 --split-by time --key decision_date
-    evh dataset split --dataset-id triage_v1 --split-by time --key decision_date --at 2026-11-07T00:00:00Z --seal
+    evh dataset split triage_v1 --test 0.3 --seed 7
+    evh dataset split triage_v1 --test 0.3 --seed 7 --key fingerprint
+    evh dataset split triage_v1 --test 0.3 --split-by time --key decision_date
+    evh dataset split triage_v1 --split-by time --key decision_date --at 2026-11-07T00:00:00Z --seal
 
 Writes <D>_validation and <D>_test. They point at the parent's own source files (nothing is copied),
 record the parent as `derived_from` (with the items each leaves out) and the rule as `split`, and a
@@ -206,9 +206,8 @@ def _promote_on_side(args: Any, side_id: str, carry: list[tuple[str, str, str, s
 
     for tier, name, set_ds, set_name in carry:
         side_name = name.replace(args.dataset_id, side_id) if args.dataset_id in name else f"{name}_{side_id}"
-        cmd = (
-            f'evh reference promote --dataset-id {side_id} --labels {set_ds}/{set_name} --tier {tier} --reason "…"'
-            + (f" --name {side_name}" if side_name != side_id else "")
+        cmd = f'evh reference promote {side_id} --labels {set_ds}/{set_name} --tier {tier} --reason "…"' + (
+            f" --name {side_name}" if side_name != side_id else ""
         )
         if sealed:
             print(f"  {tier}/{side_name}: not promoted on the sealed side; once it is unsealed: {cmd}")
