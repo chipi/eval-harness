@@ -69,6 +69,7 @@ COMMANDS = {
 # The commands made from the model's operations (RFC-032): one script runs each, told which by EVH_COMMAND. The ops
 # package imports no project code, so reading it here loads no .env early.
 from evaluation_harness import ops as _ops  # noqa: E402
+from evaluation_harness.ops import grammar as _grammar  # noqa: E402
 
 COMMANDS.update({name: ("op_command.py", op.about) for name, op in _ops.OPS.items()})
 
@@ -76,26 +77,86 @@ COMMANDS.update({name: ("op_command.py", op.about) for name, op in _ops.OPS.item
 #: What a newcomer runs first, in order (tutorial 1 and the GUIDE): (command as typed, what it does).
 START_HERE = (
     ("evh init --store files", "make a project here: folders, config, an AGENTS.md"),
-    ("evh dataset-create --dataset-id D --source-dir DIR", "freeze a folder of items as a dataset"),
-    ("evh dataset-materialize --dataset-id D", "fetch the dataset's items onto this machine"),
-    ("evh run --system S --dataset D --dry-run", "what a run would do and cost; without --dry-run it runs"),
-    ("evh leaderboard D", "which arm leads on the dataset"),
-    ("evh catalog-serve", "browse the results in a browser on 127.0.0.1"),
+    ("evh dataset create --dataset-id D --source-dir DIR", "freeze a folder of items as a dataset"),
+    ("evh dataset materialize --dataset-id D", "fetch the dataset's items onto this machine"),
+    (
+        "evh run create --system S --dataset D --dry-run",
+        "what a run would do and cost; without --dry-run it runs",
+    ),
+    ("evh dataset leaderboard D", "which arm leads on the dataset"),
+    ("evh catalog serve", "browse the results in a browser on 127.0.0.1"),
     ("evh docs", "where the runbook, the upgrade notes and the integration guide are"),
 )
+
+
+def resolve(argv: list[str]) -> tuple[str, list[str], str] | None:
+    """The command a line names, its arguments and the line as typed (RFC-043); None when the words name none.
+
+    A shared verb (`history`) hands its one operation the domain as its first argument. The names of 0.9.0 run too, until
+    the docs and tests are rewritten to the new lines (RFC-043 step 5)."""
+    lines = _grammar.lines()
+    word, rest = argv[0], argv[1:]
+    if word == "check" and "--env" in rest:
+        rest.remove("--env")
+        return lines["check --env"], rest, "check --env"
+    if word in _grammar.ROOT and word in lines:
+        return lines[word], rest, word
+    if word in _grammar.domains() and rest and f"{word} {rest[0]}" in lines:
+        line = f"{word} {rest[0]}"
+        name = lines[line]
+        return name, ([word, *rest[1:]] if len(_grammar.MAP[name]) > 1 else rest[1:]), line
+    if word in COMMANDS and not (word in _grammar.domains() and rest and rest[0][:1].islower()):
+        return word, rest, word
+    return None
+
+
+def _unknown(argv: list[str]) -> str:
+    import difflib  # noqa: PLC0415
+
+    word = argv[0]
+    if word in _grammar.domains():
+        verb = argv[1] if len(argv) > 1 else ""
+        near = difflib.get_close_matches(verb, [v for v, _ in _grammar.verbs(word)], n=1)
+        typed, guess = f"{word} {verb}", f"{word} {near[0]}" if near else ""
+    else:
+        near = difflib.get_close_matches(word, [*_grammar.domains(), *_grammar.ROOT], n=1)
+        typed, guess = word, near[0] if near else ""
+    hint = f"did you mean `evh {guess}`?" if guess else "`evh --help` lists them"
+    return f"evh: no command `{typed}`; {hint}"
+
+
+def _about(name: str) -> str:
+    return COMMANDS[name][1] if name in COMMANDS else ""
+
+
+def _domain_usage(domain: str) -> str:
+    verbs = _grammar.verbs(domain)
+    width = max(len(v) for v, _ in verbs)
+    rows = "\n".join(f"  {v:<{width}}  {_about(c)}" for v, c in verbs)
+    return f"usage: evh {domain} <verb> [args]\n\nverbs:\n{rows}\n\n`evh {domain} <verb> --help` for a verb's own options."
 
 
 def _usage() -> str:
     from evaluation_harness._version import __version__  # noqa: PLC0415
 
-    width = max(map(len, COMMANDS))
-    rows = "\n".join(f"  {name:<{width}}  {help_}" for name, (_, help_) in COMMANDS.items())
+    width = max(
+        len(d) for d in [*_grammar.domains(), *(f"evh {r}" for r in _grammar.ROOT), "evh check --env"]
+    )
+    contexts = "\n\n".join(
+        f"{context}: {about}\n"
+        + "\n".join(f"  {d:<{width}}  {', '.join(v for v, _ in _grammar.verbs(d))}" for d in domains)
+        for context, about, domains in _grammar.CONTEXTS
+    )
+    lines = _grammar.lines()
+    root = "\n".join(f"  {'evh ' + r:<{width}}  {_about(lines[r])}" for r in _grammar.ROOT)
+    root += f"\n  {'evh check --env':<{width}}  {_about(lines['check --env'])}"
     start = "\n".join(f"  {cmd}\n      {what}" for cmd, what in START_HERE)
     return (
-        f"evaluation-harness {__version__}\n\nusage: evh <command> [args]\n\n"
+        f"evaluation-harness {__version__}\n\nusage: evh <domain> <verb> [args], or evh <root verb> [args]\n\n"
         f"Start here (the first hour, in order; tutorial 1 and the GUIDE walk it):\n{start}\n\n"
-        f"All commands:\n{rows}\n\n"
-        f"`evh <command> --help` for a command's own options.\n"
+        f"The project and the harness:\n{root}\n\n"
+        f"{contexts}\n\n"
+        f"`evh <domain>` lists its verbs; `evh <domain> <verb> --help` gives a command's own options.\n"
         f"Data: EVAL_HOME (project root, default: the nearest directory up with data/), EVAL_DATA_DIR (default: data), EVAL_GOALS_DIR (default: <data>/goals)."
     )
 
@@ -114,10 +175,15 @@ def main(argv: list[str] | None = None) -> int:
 
         print(__version__)
         return 0
-    name, rest = argv[0], argv[1:]
-    if name not in COMMANDS:
-        print(f"evh: unknown command {name!r}\n\n{_usage()}", file=sys.stderr)
+    if argv[0] in _grammar.domains() and argv[0] not in COMMANDS and argv[1:2] in ([], ["-h"], ["--help"]):
+        print(_domain_usage(argv[0]))
+        return 0
+    found = resolve(argv)
+    if found is None:
+        print(_unknown(argv), file=sys.stderr)
         return 2
+    name, rest, line = found
+    os.environ["EVH_LINE"] = line  # the command as typed, which its --help names
     script = HERE / COMMANDS[name][0]
     # Before anything imports _common: it loads the project's .env at import, only for a harness
     # command, which it tells by argv[0]. Imported first, under the venv's bin/evh, it loaded none.
@@ -156,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:  # noqa: BLE001 -- anything uncaught, told apart from a refusal (1) by its number
         traceback.print_exc()
         print(
-            f"evh {name}: stopped by an error nothing caught (exit {EXIT_INTERNAL}); the traceback above says "
+            f"evh {line}: stopped by an error nothing caught (exit {EXIT_INTERNAL}); the traceback above says "
             "where: the harness, or the project's own code (an adapter, a scorer)",
             file=sys.stderr,
         )

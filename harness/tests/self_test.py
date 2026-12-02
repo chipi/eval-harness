@@ -1171,6 +1171,10 @@ def test_example_scorer_suites_pass() -> None:
             "the command line's grammar as data (RFC-043 step 1): every command in the map once, as a root verb or <domain> <verb>; standard verbs of their kinds; each rule failing on its planted defect",
         ),
         (
+            "test_cli_grammar.py",
+            "evh reads RFC-043's grammar (step 2): domains under contexts, a domain's verbs, a command's help as typed, a shared verb handed its domain, check --env, did you mean",
+        ),
+        (
             "test_job_operations.py",
             "a job names an operation and its typed inputs (P3): the record, locks, files, resume; cost-report and round-close through their routes, POST /jobs and jobs-start, refusals before a job exists, the OpenAPI document",
         ),

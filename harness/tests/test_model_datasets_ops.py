@@ -421,7 +421,7 @@ try:
     check(
         "no command edits a dataset, a label set, a tag set, a reference or a capture",
         all(
-            (got := evh(c, "x")).returncode == 2 and "unknown command" in got.stderr
+            (got := evh(*c.split(), "x")).returncode == 2 and "no command" in got.stderr
             for c in (
                 "dataset-set",
                 "dataset-new",
@@ -429,6 +429,10 @@ try:
                 "reference-set",
                 "capture-set",
                 "tag-set-set",
+                "label set",
+                "reference set",
+                "capture set",
+                "tag set",
             )
         ),
         got.stderr[:100],
