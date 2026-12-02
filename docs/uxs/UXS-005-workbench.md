@@ -236,7 +236,7 @@ After saving, the goal's page is the hub of the journey: where it stands, and th
   under its reply as a link to the directory the server serves read-only (`artifacts/` at the project root, with `nosniff`
   and `sandbox`); a path not served or not on this machine is said as text. The check is the only Workbench screen that shows
   one item's output of a system; the command beneath is `evh arm-smoke`, which prints the same path
-  (`evh comparison-item` shows an item of a finished run the same way, and its `--json` carries `artifacts`).
+  (`evh comparison-items --item` shows an item of a finished run the same way, and its `--json` carries `artifacts`).
 - Models come from the project's records with their state (`GET /models`, ADR-0021): **vetted** (every deployment's
   onboarding passed and a system on it passed its smoke), **onboarded** (onboarding passed, no system smoked yet),
   **check** (a probe flagged something to read), **none** (never probed). Vetted is computed, never approved by hand. A model
@@ -426,7 +426,7 @@ decision kept with its reason. This is where people spend most of their time (W1
   - a reload keeps the answers, in this browser only, and the screen says so;
   - on success the mark clears and the screen says what was written; on a refusal the mark stays and nothing is written.
 - **No artifact links here.** The sheet hides the arms, and an arm's artifact (RFC-038: a trial's directory) names it; a finished
-  run's item with its artifact link is read in the inspector and with `evh comparison-item`, and a system's check on three
+  run's item with its artifact link is read in the inspector and with `evh comparison-items --item`, and a system's check on three
   items (step 4) shows it too.
 - The failure modes are a named list (`failure-modes-list`, `failure-modes-show`), so tags are counted; a new list is made on the screen
   (`failure-modes-new`).
@@ -712,7 +712,7 @@ and `evh` give the same numbers.
 | Prompts | `prompt-list`, `prompt-show` (`text`), `prompt-diff`, `prompt-version`, `prompt-export` | every prompt with its versions and runs; two versions' diff; a new version made from the latest; a version written out as a file |
 | W5 Bring in a model | `model-new`, `deployment-new`, `model-onboard`, `model-show`, `deployment-accept` | a model, its deployments, the probes, an accepted flag; no "approve" |
 | 5 / W1 The eval | `round-list`, `round-show`, `round-evidence`, `round-open`, `round-carry`, `POST /estimate`, `sweep`, `round-retire`, `round-close` (`promote`), `baselines`, `baseline-rollback`, `chart` (gain-cost, intervals, items, latency) | the rounds as tabs, a round's question, arms, evidence and baseline versions; open one, carry an arm in, see a run's cost, run arms as one sweep under a cap, retire with a reason, close with a conclusion |
-| W2 Review, label, tag | `dataset-arm-list`, `failure-modes-list`, `failure-modes-show`, `failure-modes-new`, `sheet-export`, `sheet-import` (`export_job`) | two arms compared on a sheet made as a job, "which is better" blind, or "what went wrong" with a failure-mode list; answers kept in this browser until submitted |
+| W2 Review, label, tag | `arm-list --dataset`, `failure-modes-list`, `failure-modes-show`, `failure-modes-new`, `sheet-export`, `sheet-import` (`export_job`) | two arms compared on a sheet made as a job, "which is better" blind, or "what went wrong" with a failure-mode list; answers kept in this browser until submitted |
 | W3 Production | `capture-list`, `capture`, `dataset-from-capture`, `dataset-materialize`, `arm-from-capture`, `sheet-show` (`wrong_against`), `pick`, `dataset-extend`, `label-from-capture`, `label-coverage-show`, `periods`, `faithfulness-show`, `faithfulness` | records captured and made a dataset; production's decisions scored as an arm; the rows where it was wrong picked; the next version made from the picks; labels from what happened later; a code record's periods and faithfulness, a replay |
 | W6 Reference | `reference-list`, `label-set-list`, `reference-promote`, `leaderboard`, `score-preview`, `rescore` | what a label set moves, a promotion with why and the arms re-scored against it, a scoring change previewed and applied to a round with why |
 | W7 Judge | `scorer-list`, `scorer-show`, `scorer-new`, `scorer-set`, `judge-validate`, `judge-score`, `judge-verdicts`, `POST /estimate`, `cost-report` | the goal's judge scorers and one shown; changed until it judges, then a new version from it; its judges measured against people's ratings, the cost first, the runs, the block written; the cost first, then judging as a job under a cap; its verdicts and what it cost |

@@ -148,7 +148,7 @@ try:
         and GOAL.read_text(encoding="utf-8") == before,
         (bad.stderr[-300:], bad2.stderr[-300:]),
     )
-    h = result(evh("goal-history", "tickets_summary", "--json"))
+    h = result(evh("setting-history", "goal", "tickets_summary", "--json"))
     check(
         "each save is in the goal's history, newest first, with who made it and what it was",
         [x["by"] for x in h["saves"]] == ["person:tester", "person:tester"]
@@ -239,7 +239,8 @@ try:
             "PATCH changes the goal through the model, recorded as who sent it",
             code == 200
             and body["result"]["changed"]
-            and result(evh("goal-history", "tickets_summary", "--json"))["saves"][0]["by"] == "person:api",
+            and result(evh("setting-history", "goal", "tickets_summary", "--json"))["saves"][0]["by"]
+            == "person:api",
             (code, body),
         )
         refusals = {

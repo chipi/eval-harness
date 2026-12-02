@@ -238,7 +238,7 @@ every catalog table, and only the rows shown are drawn: "show 10 more", and "sho
 - **Where the judge and the gold disagree** (a judge on a validation, `evh judge-validate`: a run whose adapter is
   `judge_validation.py`, over a dataset the people rated). Above the arm's output, in the line that already names its
   run, one more entry, **judge vs gold**: `agrees (top1 1, chance 0.25)` or `disagrees (top1 0, chance 0.25)`; the page
-  and `evh comparison-item` print it the same way. **What agreement is** is the validation figure's own term for the
+  and `evh comparison-items --item` print it the same way. **What agreement is** is the validation figure's own term for the
   item, nothing added: the run's headline for the mode (`tau` for grade, `top1` for pick, `pair_agreement` for
   pairwise) is the mean of the item values, so the item's value is what it contributes to that figure; the item
   *disagrees* when its value is under the figure's chance level for it (`judge_validation.agreement`): `tau` under 0
@@ -310,7 +310,7 @@ browser, the same model.
 | a round's arms (the goal page's **inspect** button on a round) | `evh comparison-show --round rN [--goal g]`: the goal's measure, against the round's leader; arms with no score on it are named and left out |
 | filter, breakdown | `--where field:value` (repeatable), `--by field` |
 | notes, verdicts, conditions, breakdown | printed in that order (notes as `NOTE:` lines) |
-| the item view | `evh comparison-item --runs A,B --item <item_id>`: fields, the item itself, the reference, each arm's output under `(run <run_id>)`, or `(run <run_id> · shown the latest of N repeats; the score is the mean of all N)` for a repeated arm; an item whose adapter left something to open (a trial's directory: `meta["artifact"]`) adds `· artifact artifacts/…` to that line, and the page draws it as a link to the directory the server serves read-only (a path not served, one not on this machine and one refused are said as text; `--json` carries `views[arm].artifact` and `artifacts`) |
+| the item view | `evh comparison-items --runs A,B --item <item_id>`: fields, the item itself, the reference, each arm's output under `(run <run_id>)`, or `(run <run_id> · shown the latest of N repeats; the score is the mean of all N)` for a repeated arm; an item whose adapter left something to open (a trial's directory: `meta["artifact"]`) adds `· artifact artifacts/…` to that line, and the page draws it as a link to the directory the server serves read-only (a path not served, one not on this machine and one refused are said as text; `--json` carries `views[arm].artifact` and `artifacts`) |
 | the per-item table | `evh sheet-show D --runs a,b`: every item's score per arm (the sheet; `--scores-only` leaves the outputs out) |
 | only where they disagree | `--disagree 1` (an arm scored against a label set is chosen like any) |
 | the sheet | `evh sheet-show D --runs A,B [--metric M\|SCORER/M] [--wrong-against SET] [--new-vs V] [--disagree] [--split] [--unlabelled] [--judge-disagrees] [--where field:value] [--by field] [--scores-only]` |
@@ -323,7 +323,7 @@ browser, the same model.
 
 For an agent, each of these is an MCP tool named as its command: `comparison-show` (`runs`, `baseline`, `metric`,
 `where`, `by`, `disagree`, `analysis`, `x`, `round`, `goal`, `label`, `rescore`, `family`, `threshold`, `cluster`,
-`series`), `comparison-item` (`runs`, `item`),
+`series`), `comparison-items --item` (`runs`, `item`),
 `comparison-items` (`runs`, `disagree`, `where`, `baseline`, `max_chars`), `comparison-crosstab` (`runs`, `crosstab`,
 `group`, `group_match`, `where`, `max_ids`) and `sheet-show` (`dataset`, `runs`, `scores_only`, `wrong_against`,
 `new_vs`, `split`, `unlabelled`); `sheet-export`, which writes a file (an operation run as a job: `POST /api/v1/datasets/{dataset}/sheets`), is not a

@@ -689,10 +689,10 @@ tile opens it grouped by system (`arms.html?group=system`).
   group colour; speed's ticks read in ms or s. Under each chart, "the N points as a table" (folded): each arm, its
   quality and its value on the axis, best first, what a dot's tooltip says, for a keyboard and a screen reader too. On
   a phone a chart's words stay near 11px as the drawing scales down.
-- Command: `evh dataset-arm-list <id>
+- Command: `evh arm-list [--dataset <id>]
   [--where local|hosted] [--tier <tier>] [--weights open|proprietary] [--quality contender|below]
   [--period P]`, and `evh arm-list --systems 1` for `02`. It opens as the page does: grouped by dataset, in reading order,
-  three a group with "… and N more: evh dataset-arm-list <id>"; `evh dataset-arm-list <id>` lists every row of one dataset.
+  three a group with "… and N more: evh arm-list --dataset <id>"; `evh arm-list --dataset <id>` lists every row of one dataset.
   A derived arm's **how measured** carries its move, "(+0.033 vs measured)".
 
 ## The arm page
@@ -730,7 +730,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   hash, the adapter and its version, the dataset and reference it was promoted on), and, for each capture whose
   records say what production ran, "matches" or what differs on how many records. Command:
   `evh deploy-sheet <id> [--capture C]`.
-- Command: `evh arm-show LABEL DATASET <arm id or system id>`; `evh dataset-arm-list <id>` lists them.
+- Command: `evh arm-show LABEL DATASET <arm id or system id>`; `evh arm-list --dataset <id>` lists them.
 
 ## The models page
 

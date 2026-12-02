@@ -32,8 +32,6 @@ OPS = (
        f"{_M}:set_model", f"{_M}:say_saved", inputs={"set": _SET, "unset": _UNSET}),
     Op("deployment-show", "read", "one deployment: where it runs, its checks and its state", "GET",
        "/models/{model}/deployments/{deployment}", f"{_M}:show_deployment", f"{_M}:say_deployment"),
-    Op("deployment-history", "read", "a deployment's saves, newest first: when, by whom, what it was", "GET",
-       "/models/{model}/deployments/{deployment}/history", f"{_M}:deployment_history", f"{_M}:say_history"),
     Op("deployment-new", "edit", "make a deployment of a model (where it runs, its endpoint), checked", "POST",
        "/models/{model}/deployments/{deployment}", f"{_M}:new_deployment", f"{_M}:say_saved",
        inputs={"set": _SET}, required=("set",)),
@@ -205,15 +203,6 @@ def show_deployment(model: str, deployment: str) -> dict[str, Any]:
     }
 
 
-def deployment_history(model: str, deployment: str) -> dict[str, Any]:
-    """The deployment's saves."""
-    from evaluation_harness.model.models import DEPLOYMENT  # noqa: PLC0415
-
-    rid = f"{model}/{deployment}"
-    DEPLOYMENT.get(rid)
-    return {"model": model, "deployment": deployment, "saves": DEPLOYMENT.history(rid)}
-
-
 def new_deployment(model: str, deployment: str, set: dict[str, Any], by: str) -> dict[str, Any]:
     """Make the deployment from its fields."""
     from evaluation_harness.model.models import DEPLOYMENT  # noqa: PLC0415
@@ -281,13 +270,6 @@ def say_deployment(r: dict[str, Any]) -> str:
     for kind, why in st["accepted"].items():
         lines.append(f"  accepted    {kind}: {why}")
     return "\n".join(lines)
-
-
-def say_history(r: dict[str, Any]) -> str:
-    """deployment-history's answer as text."""
-    if not r["saves"]:
-        return f"{r['model']}/{r['deployment']}: no saves recorded (made by evh migrate or by hand)"
-    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 
 def say_saved(r: dict[str, Any]) -> str:

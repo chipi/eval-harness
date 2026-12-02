@@ -41,6 +41,9 @@ import _wblayout as L  # noqa: E402
 import yaml  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
+#: The side's arms, as the Workbench asks for them (arm-list for one dataset)
+SIDE_ARMS = re.compile(r".*/api/v1/arms\?dataset=sup_v1_test$")
+
 proj = Path(tempfile.mkdtemp(prefix="evh-wbheld-"))
 pub = Path(tempfile.mkdtemp(prefix="evh-wbheld-public-"))
 env = dict(
@@ -400,7 +403,7 @@ try:
             def hold_arms(route) -> None:
                 held_arms.append(route)
 
-            page.route("**/api/v1/datasets/sup_v1_test/arms", hold_arms)
+            page.route(SIDE_ARMS, hold_arms)
             page.evaluate("() => { delete LIVE.cache['arms:sup_v1_test']; }")
             page.goto(f"{base}#jobs")
             page.goto(f"{base}#heldout/g")
@@ -412,7 +415,7 @@ try:
                 page.wait_for_timeout(100)
             for route in held_arms:
                 route.continue_()
-            page.unroute("**/api/v1/datasets/sup_v1_test/arms")
+            page.unroute(SIDE_ARMS)
             page.wait_for_timeout(2000)
             check(
                 "the held-out screen: the side's arms landing after the screen is drawn leaves the cap the person set",

@@ -491,8 +491,8 @@ def main() -> int:
             ("metric-show", ["no_such_metric"], "no metric 'no_such_metric'"),
             ("arm-list", [], "ok:runs/tickets_v1/tickets_lead2_v1"),
             ("arm-list", ["--systems", "1"], "ok:rank on each goal"),
-            ("dataset-arm-list", ["tickets_v1"], "ok:runs/tickets_v1/tickets_lead2_v1"),
-            ("dataset-arm-list", ["no_such_v1"], "no dataset 'no_such_v1'"),
+            ("arm-list", ["--dataset", "tickets_v1"], "ok:runs/tickets_v1/tickets_lead2_v1"),
+            ("arm-list", ["--dataset", "no_such_v1"], "no dataset 'no_such_v1'"),
             ("arm-show", ["runs", "tickets_v1", "tickets_lead2_v1"], "ok:metrics:"),
             ("arm-show", ["runs", "tickets_v1", "no_such_v1"], "no arm"),
             (
@@ -523,7 +523,7 @@ def main() -> int:
             ("system-set", ["no_such_v1", "--set", "params.a=1"], "no system 'no_such_v1'"),
             ("goal-show", ["no_such_goal"], "no goal 'no_such_goal'"),
             ("goal-status", ["no_such_goal"], "no goal 'no_such_goal'"),
-            ("goal-history", ["no_such_goal"], "no goal 'no_such_goal'"),
+            ("setting-history", ["goal", "no_such_goal"], "no goal 'no_such_goal'"),
             ("goal-leaderboard", ["no_such_goal"], "no goal 'no_such_goal'"),
             ("goal-new", ["no_such_goal"], "goals/no_such_goal.yaml not saved"),
             ("goal-set", ["no_such_goal", "--set", "title=x"], "no goal 'no_such_goal'"),
@@ -533,7 +533,7 @@ def main() -> int:
             ("model-new", ["no_such_model", "--set", "kind=llm"], "models/no_such_model.yaml not saved"),
             ("model-set", ["no_such_model", "--set", "kind=llm"], "no model 'no_such_model'"),
             ("deployment-show", ["no_such_model", "x"], "no deployment 'no_such_model/x'"),
-            ("deployment-history", ["no_such_model", "x"], "no deployment 'no_such_model/x'"),
+            ("setting-history", ["deployment", "no_such_model/x"], "no deployment 'no_such_model/x'"),
             (
                 "deployment-new",
                 ["no_such_model", "x", "--set", "where=x"],
@@ -562,7 +562,7 @@ def main() -> int:
                 "ok:tickets_v1: 6 of 6",
             ),
             (
-                "comparison-item",
+                "comparison-items",
                 ["--runs", "tickets_lead1_v1,tickets_lead2_v1", "--item", "t01_login"],
                 "ok:(baseline)",
             ),

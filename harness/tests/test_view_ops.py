@@ -129,8 +129,8 @@ try:
     hand = {c for c, (script, _about) in COMMANDS.items() if script != "op_command.py"}
     others = [o for n, o in registry.OPS.items() if n not in NEW]
     check(
-        "the nine operations are reads, none named for a command that exists, none declared twice",
-        len(NEW) == 9
+        "the eight operations are reads, none named for a command that exists, none declared twice",
+        len(NEW) == 8
         and all(o.kind == "read" and o.method == "GET" for o in NEW.values())
         and not set(NEW) & hand
         and not set(NEW) & {o.name for o in others},
@@ -159,12 +159,11 @@ try:
         ),
     )
     check(
-        "the routes: overview, arms (all, a dataset's, one), metrics (all, one), activity, compare, label coverage",
+        "the routes: overview, arms (all, one), metrics (all, one), activity, compare, label coverage",
         {n: o.route for n, o in NEW.items()}
         == {
             "overview-show": "/overview",
             "arm-list": "/arms",
-            "dataset-arm-list": "/datasets/{dataset}/arms",
             "arm-show": "/arms/{label}/{dataset}/{system}",
             "metric-list": "/metrics",
             "metric-show": "/metrics/{metric}",
@@ -199,11 +198,11 @@ try:
         and same_text("metric-show", {"metric": "acc", "dataset": "ds1"}, ["acc", "--dataset", "ds1"]),
     )
     check(
-        "arm-list, dataset-arm-list and arm-show say what their commands print",
+        "arm-list and arm-show say what their commands print",
         same_text("arm-list", {}, [])
         and same_text("arm-list", {"systems": "1", "period": "30d"}, ["--systems", "1", "--period", "30d"])
         and same_text("arm-list", {"where": "local"}, ["--where", "local"])
-        and same_text("dataset-arm-list", {"dataset": "ds1"}, ["ds1"])
+        and same_text("arm-list", {"dataset": "ds1"}, ["--dataset", "ds1"])
         and same_text(
             "arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, ["runs", "ds1", "arm_b"]
         ),
@@ -244,8 +243,7 @@ try:
     check(
         "arm-list: a dataset, a place and the goal's quality narrow the rows",
         ids(dataset="ds2") == ["runs/ds2/arm_c"]
-        and [r["arm"] for r in NEW["dataset-arm-list"].call(dataset="ds1")["arms"]]
-        == ["runs/ds1/arm_a", "runs/ds1/arm_b"]
+        and ids(dataset="ds1") == ["runs/ds1/arm_a", "runs/ds1/arm_b"]
         and ids(where="hosted") == []
         and ids(where="local") == ["runs/ds1/arm_a", "runs/ds1/arm_b", "runs/ds2/arm_c"]
         and ids(quality="below") == ["runs/ds1/arm_a"]
@@ -261,8 +259,8 @@ try:
         and refused(NEW["arm-list"].call, period="fortnight")[0] == "bad-argument",
     )
     check(
-        "dataset-arm-list: a dataset that is not there is refused as not found",
-        refused(NEW["dataset-arm-list"].call, dataset="nope")[0] == "not-found",
+        "arm-list --dataset: a dataset that is not there is refused as not found",
+        refused(NEW["arm-list"].call, dataset="nope")[0] == "not-found",
     )
     one = NEW["arm-show"].call(label="runs", dataset="ds1", system="arm_b")
     check(
@@ -428,7 +426,6 @@ try:
     wanted = {
         "overview-show": ("/overview?period=all", ["--period", "all"]),
         "arm-list": ("/arms?dataset=ds1&systems=1", ["--dataset", "ds1", "--systems", "1"]),
-        "dataset-arm-list": ("/datasets/ds1/arms", ["ds1"]),
         "arm-show": ("/arms/runs/ds1/arm_b", ["runs", "ds1", "arm_b"]),
         "metric-list": ("/metrics?period=7d", ["--period", "7d"]),
         "metric-show": ("/metrics/acc?dataset=ds1", ["acc", "--dataset", "ds1"]),
@@ -444,7 +441,7 @@ try:
     }
     got = {n: (get(path), cli(n, *argv)) for n, (path, argv) in wanted.items()}
     check(
-        "the API's resource answers the command's --json: the same envelope and the same result, for all nine",
+        "the API's resource answers the command's --json: the same envelope and the same result, for all eight",
         all(
             st == 200 and body == env and env["command"] == n and set(env) == {"command", "version", "result"}
             for n, ((st, body), env) in got.items()
@@ -458,13 +455,13 @@ try:
             for n, kw, env in (
                 ("arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, got["arm-show"][0][1]),
                 ("metric-show", {"metric": "acc", "dataset": "ds1"}, got["metric-show"][0][1]),
-                ("dataset-arm-list", {"dataset": "ds1"}, got["dataset-arm-list"][0][1]),
+                ("arm-list", {"dataset": "ds1", "systems": "1"}, got["arm-list"][0][1]),
             )
         ),
     )
     st404 = {
         "arm": get("/arms/runs/ds1/nope"),
-        "dataset": get("/datasets/nope/arms"),
+        "dataset": get("/arms?dataset=nope"),
         "metric": get("/metrics/nope"),
         "label-coverage map": get("/datasets/dec_v1/label-coverage?capture=dec&map=../x.yaml"),
     }

@@ -259,7 +259,7 @@ recorded per item, and the command names what is).
 **One item**, as every arm saw it and what each wrote:
 
 ```bash
-evh comparison-item --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login
+evh comparison-items --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login
 ```
 ```text
   Area: account

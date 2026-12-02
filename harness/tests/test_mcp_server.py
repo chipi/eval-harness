@@ -495,7 +495,6 @@ try:
                     "data-ls",
                     "data-show",
                     "sheet-show",
-                    "comparison-item",
                     "comparison-items",
                     "exposure",
                     "sealed-counts",

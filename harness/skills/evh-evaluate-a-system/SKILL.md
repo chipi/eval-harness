@@ -140,7 +140,7 @@ a few:
 
 ```evh
 evh comparison-show --runs tickets_lead1_v1,tickets_lead2_v1 --disagree 1 --json
-evh comparison-item --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login
+evh comparison-items --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login
 ```
 
 Check that the frozen evidence holds only what the system could see when it decided. Evidence

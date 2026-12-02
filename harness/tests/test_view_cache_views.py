@@ -48,8 +48,8 @@ SETS = [
 VIEWS: list[tuple[str, dict]] = [
     ("overview-show", {}),
     ("arm-list", {}),
-    ("dataset-arm-list", {"dataset": DS}),
-    ("dataset-arm-list", {"dataset": DS2}),
+    ("arm-list", {"dataset": DS}),
+    ("arm-list", {"dataset": DS2}),
     ("arm-list", {"dataset": DS2, "systems": "1"}),
     ("goal-list", {}),
     ("goal-show", {"goal": GOAL}),
@@ -190,7 +190,7 @@ try:
 
     catalog_arms.gv.glance = spy
     try:
-        registry.get("dataset-arm-list").call(dataset=DS2)  # type: ignore[union-attr]
+        registry.get("arm-list").call(dataset=DS2)  # type: ignore[union-attr]
         one = list(seen)
         seen.clear()
         registry.get("arm-list").call()  # type: ignore[union-attr]

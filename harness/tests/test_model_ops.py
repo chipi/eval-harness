@@ -168,12 +168,28 @@ try:
         shown.returncode == 0 and "accepted    reasoning: it cannot stop reasoning at all" in shown.stdout,
         shown.stdout[-400:],
     )
-    h = result(evh("deployment-history", "gem", "mac", "--json"))
+    h = result(evh("setting-history", "deployment", "gem/mac", "--json"))
     check(
         "each save of the deployment is in its history, newest first, with who made it",
         [x["by"] for x in h["saves"]] == ["person:tester", "person:tester"] and h["saves"][1]["was"] is None,
         h,
     )
+    hm = result(evh("setting-history", "model", "gem", "--json"))
+    check(
+        "setting-history reads a model's saves as well: the model record, made once",
+        hm["kind"] == "model" and hm["id"] == "gem" and hm["saves"] and hm["saves"][-1]["was"] is None,
+        hm,
+    )
+    for argv, want in (
+        (("deployment", "gem/nope"), "no deployment 'gem/nope'"),
+        (("planet", "gem"), "planet"),
+    ):
+        r = evh("setting-history", *argv)
+        check(
+            f"setting-history {' '.join(argv)} is refused, naming {want!r}",
+            r.returncode != 0 and want in r.stderr,
+            r.stderr[-300:],
+        )
 
     srv, port = serve()
     try:
@@ -183,14 +199,14 @@ try:
                 ("model-list", ()),
                 ("model-show", ("gem",)),
                 ("deployment-show", ("gem", "mac")),
-                ("deployment-history", ("gem", "mac")),
+                ("setting-history", ("deployment", "gem/mac")),
             )
         }
         api = {
             "model-list": call(port, "GET", "/models")[1].get("result"),
             "model-show": call(port, "GET", "/models/gem")[1].get("result"),
             "deployment-show": call(port, "GET", "/models/gem/deployments/mac")[1].get("result"),
-            "deployment-history": call(port, "GET", "/models/gem/deployments/mac/history")[1].get("result"),
+            "setting-history": call(port, "GET", "/history?kind=deployment&id=gem/mac")[1].get("result"),
         }
         check("the API's resources give the command line's answers", api == cli, (api, cli))
         code, body = call(

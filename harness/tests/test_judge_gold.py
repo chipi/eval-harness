@@ -8,7 +8,7 @@ A judge validated against people's ratings is a run whose per-item score is the 
 chance level (`judge_validation.agreement`). Checked here:
 
 - the definition, per mode, and that an item it cannot read has none;
-- the item view says, for a validation run, whether the judge agreed (the same words in the terminal's `comparison-item`);
+- the item view says, for a validation run, whether the judge agreed (the same words in the terminal's `comparison-items --item`);
 - the sheet has a signal `judge` (flag `--judge-disagrees`, `only=judge`): exactly the disagreeing items, counted;
 - a public server shows the marker only where the deployment publishes the outputs and the references (the marker is a
   comparison of the verdict with the reference, and a public reader must not learn the reference from it).
@@ -183,9 +183,9 @@ try:
         got == want,
         (sorted(got), sorted(want)),
     )
-    r = gold.evh(tmp, env, "comparison-item", "--runs", arm, "--item", sorted(want)[0])
+    r = gold.evh(tmp, env, "comparison-items", "--runs", arm, "--item", sorted(want)[0])
     check(
-        "terminal: `evh comparison-item` prints the mark",
+        "terminal: `evh comparison-items --item` prints the mark",
         r.returncode == 0 and f"{MARK} disagrees" in r.stdout,
         (r.stdout + r.stderr)[-300:],
     )

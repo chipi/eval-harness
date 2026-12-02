@@ -1,6 +1,6 @@
 """The inspector's per-item reads as operations (RFC-032 step 9): what the inspect command answered besides the comparison
-(`comparison-show`): one item of the arms compared (`comparison-item`), two per-item scores crossed (`comparison-crosstab`),
-every item's outputs (`comparison-items`) and a dataset's sheet (`sheet-show`). The sheet as a CSV to fill in is the command
+(`comparison-show`): two per-item scores crossed (`comparison-crosstab`), every item's outputs or one item in full
+(`comparison-items`, `--item`) and a dataset's sheet (`sheet-show`). The sheet as a CSV to fill in is the command
 `sheet-export`, which writes a file.
 
 Each answer is what `--json` always gave, the printed lines and tables in order and the command's named values; the command
@@ -31,15 +31,6 @@ _WHERE = {
 _BASELINE = {"type": "string", "description": "the arm the others are compared to (default: the first)"}
 
 OPS = (
-    Op("comparison-item", "read", "one item of the arms compared: each arm's output beside the reference, the item itself, its fields and its labels",
-       "GET", "/compare/item", f"{_I}:comparison_item", f"{_I}:say_blocks", output=legacy.BLOCKS, printer=f"{_I}:print_comparison_item",
-       inputs={
-           "runs": _RUNS,
-           "item": {"type": "string", "description": "the item's id"},
-           "baseline": _BASELINE,
-           "label": _LABEL,
-       }, required=("runs", "item"),
-       public_dropped="an item's text and each arm's output are not served publicly"),
     Op("comparison-crosstab", "read", "two per-item scores of an arm crossed (per group, a table of item counts, A's values down, B's across, and the items off the diagonal); or one metric over two arms: the items that flipped between them, each side's k of n over its repeats, a failed call's rows left out and counted",
        "GET", "/compare/crosstab", f"{_I}:comparison_crosstab", f"{_I}:say_blocks", output=legacy.BLOCKS, printer=f"{_I}:print_comparison_crosstab",
        inputs={
@@ -51,10 +42,11 @@ OPS = (
            "where": _WHERE,
            "max_ids": {"type": "integer", "description": "item ids listed per cell (default 8; -1 for all)"},
        }, required=("runs", "crosstab"), public_hidden=("group", "group_match")),
-    Op("comparison-items", "read", "every item of the arms compared: each run's whole output and scores beside the reference and the labels; with disagree, only the items the runs decided differently from the first",
+    Op("comparison-items", "read", "every item of the arms compared: each run's whole output and scores beside the reference and the labels; with disagree, only the items the runs decided differently from the first; with item, that one item in full: each arm's output beside the reference, the item itself, its fields and its labels",
        "GET", "/compare/items", f"{_I}:comparison_items", f"{_I}:say_blocks", output=legacy.BLOCKS, printer=f"{_I}:print_comparison_items",
        inputs={
            "runs": _RUNS,
+           "item": {"type": "string", "description": "one item's id: that item in full, its text, fields and labels beside each arm's output"},
            "disagree": {"type": "boolean", "description": "only the items the runs decided differently from the first"},
            "baseline": {"type": "string", "description": "the arm the others are compared to: it goes first"},
            "label": _LABEL,
@@ -96,14 +88,6 @@ def _split(runs: str) -> list[str]:
     return [t.strip() for t in runs.split(",") if t.strip()]
 
 
-def _comparison_item_body(runs: str, item: str, baseline: str | None = None, label: str = "") -> None:
-    from evaluation_harness import catalog_views  # noqa: PLC0415
-
-    catalog_views.item_view(
-        _adapter(), SimpleNamespace(runs=runs, item=item, baseline=baseline, label=label or "")
-    )
-
-
 def _comparison_crosstab_body(
     runs: str,
     crosstab: str,
@@ -137,6 +121,7 @@ def _comparison_crosstab_body(
 
 def _comparison_items_body(
     runs: str,
+    item: str | None = None,
     disagree: bool = False,
     baseline: str | None = None,
     label: str = "",
@@ -149,6 +134,13 @@ def _comparison_items_body(
 
     if _visibility.public():
         die("items shows recorded texts: not served publicly", "not-public")
+    if item:
+        if disagree or metric or where:
+            die("item: one item in full; disagree, metric and where choose among items", "bad-argument")
+        catalog_views.item_view(
+            _adapter(), SimpleNamespace(runs=runs, item=item, baseline=baseline, label=label or "")
+        )
+        return
     catalog_views._items_out(
         _adapter(),
         SimpleNamespace(
@@ -184,7 +176,6 @@ def _sheet_show_body(dataset: str, runs: str, **given: Any) -> int:
     return catalog_views.sheet_view(_adapter(), args)
 
 
-comparison_item, print_comparison_item = legacy.pair(_comparison_item_body)
 comparison_crosstab, print_comparison_crosstab = legacy.pair(_comparison_crosstab_body)
 comparison_items, print_comparison_items = legacy.pair(_comparison_items_body)
 sheet_show, print_sheet_show = legacy.pair(_sheet_show_body)

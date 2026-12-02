@@ -110,10 +110,10 @@ try:
     dropped = [op for op in ops.of_kind("read") if op.public_dropped]
     acting = [op for op in ops.OPS.values() if op.kind != "read"]
     check(
-        "the registry has the split RFC-039 counts: 63 reads served, 11 left out; 14 edits, 1 in-process decision, 62 jobs",
+        "the registry has the split RFC-039 counts: 61 reads served, 10 left out; 14 edits, 1 in-process decision, 62 jobs",
         (len(served), len(dropped), len([o for o in acting if o.kind == "edit"]),
          len([o for o in acting if o.kind == "decision" and o.in_process]), len([o for o in acting if o.is_job()]))
-        == (63, 11, 14, 1, 62),
+        == (61, 10, 14, 1, 62),
         (len(served), len(dropped), len(acting)),
     )  # fmt: skip
 

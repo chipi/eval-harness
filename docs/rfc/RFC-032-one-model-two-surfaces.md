@@ -490,7 +490,7 @@ Quoted from the discussion, typing slips corrected.
     the store layer's keys and connection kept; measured on both, SQLite first.
   - built (P1, `tools/view_bench.py`): a second call in the same process 2.0 s (files) and 2.5 s (SQLite) to 0.00 to
     0.04 s, `goals` 0.3 s; a fresh process's first call 2.1 s on either store (SQLite was 2.4); catalog-serve keeps the
-    p cache, which it did not; `dataset-arm-list` decides its own dataset only (11 s to 4 s with an empty p cache).
+    p cache, which it did not; `arm-list --dataset` decides its own dataset only (11 s to 4 s with an empty p cache).
     `arm-list`, `goals` and the overview show who is a contender and the leader's lead, which are the tests: they keep
     them. MCP in the server's process is P2. Read through the store, a SQLite release on the box's read-only mount
     fails (the open sets the database up): the SQLite release is still to build.

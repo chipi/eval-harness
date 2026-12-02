@@ -118,7 +118,7 @@ try:
             tools = {t.name: t for t in (await s.list_tools()).tools}
             check(
                 "--public: no tool answers with an item's text, an output or a label (the sheet, an item, the items' outputs), and no input of one that remains does",
-                not {"sheet-show", "comparison-item", "comparison-items"} & set(tools)
+                not {"sheet-show", "comparison-items"} & set(tools)
                 and not {"group", "group_match"}
                 & set(tools["comparison-crosstab"].input_schema["properties"])
                 and "item" not in tools["dataset-items"].input_schema["properties"],
