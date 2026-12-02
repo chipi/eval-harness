@@ -47,7 +47,7 @@ What a change in each part of the code should read first.
 {{doc docs/rfc/RFC-032-one-model-two-surfaces.md | the registry, the surfaces, the steps that built them}}
 {{doc docs/rfc/RFC-026-an-api-for-every-command.md | the API and its jobs, as first designed}}
 {{doc docs/uxs/UXS-003-cli-and-onboarding.md | the command line as people use it}}
-{{doc docs/rfc/RFC-043-commands-by-domain.md | commands by domain, with standard verbs (draft)}}
+{{doc docs/rfc/RFC-043-commands-by-domain.md | commands by domain, with standard verbs (accepted)}}
 - **Stores, run records and formats** (`harness/scripts/_store.py`, `harness/scripts/_outputs.py`, `harness/scripts/_runs.py`, `harness/scripts/migrations/`):
 {{doc docs/rfc/RFC-025-runs-in-sqlite.md | the SQLite store, a project's choice}}
 {{doc docs/rfc/RFC-033-per-item-results-as-a-model.md | per-item results as a model, in both stores (its "As built")}}

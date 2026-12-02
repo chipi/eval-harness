@@ -1,9 +1,9 @@
 # RFC-043: Commands by domain, with standard verbs
 
-- **Status**: Draft (owner, 2026-12-02: "domain-specific commands, and each one should have domain-specific
+- **Status**: Accepted (owner, 2026-12-02: "Ok. I agree with all"; the request: "domain-specific commands, and each one should have domain-specific
   subcommands, and subcommands should also be standardized ... that should be the first thing on round 2"; the
   approach "Both": the domains by domain-driven design, the grammar by the practice of domain-specific languages;
-  "All of this is part of 0.9").
+  "All of this is part of 0.9"; "this is a greenfield project": no old name is kept or refused).
 - **Authors**: Marko Dragoljevic
 - **Related RFCs**: [RFC-026](RFC-026-an-api-for-every-command.md) (an API for every command),
   [RFC-032](RFC-032-one-model-two-surfaces.md) (one model, the command line and the API as its surfaces),
@@ -23,14 +23,16 @@ noun (`import-run`, `label-from-run`), a lone noun or verb (`leaderboard`, `run`
 (`pair-test`, `self-test`). The same act has several verbs, the same thing several words, and the same option several
 names. This RFC fixes it in two layers:
 
-- **The domain model** (domain-driven design): 34 domains in six contexts, one word for each concept on every surface,
-  taken from the glossaries the docs already keep.
+- **The domain model** (domain-driven design): 32 domains in six contexts, one word for each concept on every surface,
+  taken from the glossaries the docs already keep; the project is assumed, so its verbs are `evh`'s own (`evh init`).
 - **The grammar** (the command line as a small language): one sentence shape, `evh <domain> <verb> [ID ...]
   [--options]`; a closed set of standard verbs; one vocabulary of options; one set of conventions for help, errors,
   exit codes and output. A test holds every command to it.
 
-It is a rename: no command changes what it does, the API's routes stay. Two small additions come with it: `--json` on
-the five commands that end with a result and lack it, and a "did you mean" on a word `evh` does not know.
+It renames, and the API's routes stay. Three changes come with it: `env-check` and `validate` become one `evh check`
+(`--env` for the environment), `--json` on the commands that end with a result and lack it, and a "did you mean" on a
+word `evh` does not know. The project is greenfield: the old names are not kept as aliases, nor refused one by one;
+they are unknown words like any other.
 
 ## Problem
 
@@ -43,7 +45,7 @@ the five commands that end with a result and lack it, and a "did you mean" on a 
   set's guard is `exposure`, `sealed-counts`, `unseal` and `looks`; a reference's calibration is `silver-calibrate`.
 - **One option, several names.** Another domain's thing is `--dataset` in 20 commands and `--dataset-id` in 28 (also
   `system`/`system_id`, `model`/`model_id`, `run`/`run_id`, `scorer`/`scorer_id`); how many is `--limit`, `--top` or
-  `--rows`; the file written is `--out`, `--csv`, `--svg` or `--to`; why is `--reason` in 9 commands and `--why` in 3.
+  `--rows`; the file written is `--out`, `--csv`, `--svg` or `--to`; why is `--reason` in 11 commands and `--why` in 3.
 - **Positionals by kind, not by meaning.** A read or an edit takes the route's parts as positionals (`evh round-show G
   r3`); a decision or a job takes them as options (`evh round-close --goal G --round r3`), so the same goal and round
   are given two ways (`ops/cli.py:1-10`).
@@ -54,7 +56,7 @@ the five commands that end with a result and lack it, and a "did you mean" on a 
 
 #### Contexts
 
-A context is a part of the work with its own words. The 34 domains fall in six; `evh --help` lists the domains under
+A context is a part of the work with its own words. The 32 domains fall in six; `evh --help` lists the domains under
 these headings, and the RUNBOOK's "Every command" tables follow them.
 
 | context | what it is about | domains |
@@ -64,7 +66,7 @@ these headings, and the RUNBOOK's "Every command" tables follow them.
 | Measurement | how it is measured and what the numbers say | `run`, `scorer`, `metric`, `comparison`, `stats`, `faithfulness` |
 | Decisions | the loop's choices: what to try, what won, what ships | `goal`, `round`, `arm`, `study`, `baseline`, `period` |
 | Views | pages over all of it | `overview`, `activity`, `chart`, `catalog` |
-| The tool | the project, the installed harness and its servers | `project`, `harness`, `job`, `mcp` |
+| The tool | the project, the installed harness and its servers | `job`, `mcp`, and the root verbs (section 2) |
 
 #### One word per concept
 
@@ -110,6 +112,10 @@ evh <domain> <verb> [ID ...] [--option value ...]
 - `evh <domain>` or `evh <domain> --help` lists that domain's verbs: the standard ones first in the order of the
   table below, then the domain's own, each with its one-line description.
 - `evh <domain> <verb> --help` gives the command's arguments, as today.
+- **The project is assumed.** `evh` runs in one project (its `data/`, settings and `.build/`), so what acts on the
+  project or on the installed harness is a root verb, one word: `evh init`, `evh check` (the project's data; `--env`
+  for the Python, the keys and the store), `evh migrate`, `evh search`, `evh docs`, `evh openapi`, `evh self-test`,
+  `evh skills`. The list is closed; a new root verb needs this RFC changed.
 - The operation's id, which every other surface names, is `<domain>-<verb>` (`dataset-create`, `run-create`): the make
   target, the MCP tool, a job's operation, the registry key. Only the command line splits it in two. The one exception
   is a shared standard verb (`history`, section 1), whose id is the verb.
@@ -160,7 +166,7 @@ Every other verb is the domain's own (`round open`, `round close`, `study ask`, 
 | why, recorded | `--reason` | `--why` (`deployment accept`, `run add-metrics`, `run rescore`) |
 | who, recorded | `--by` | |
 | replace what is there | `--force` | |
-| a record's number | a positional (section "Arguments") | `--n` (`faithfulness show`, `faithfulness name`) |
+| a record's number | a positional (section "Arguments") | `faithfulness show --n` |
 | the result as data; cost it first; go on after a stop; a time window | `--json`, `--dry-run`, `--resume`, `--period` | |
 
 `--max-*` stay: each caps a different budget (`--max-cost-usd`, `--max-arms`, `--max-chars`) and the noun says which.
@@ -168,21 +174,20 @@ Every other verb is the domain's own (`round open`, `round close`, `study ask`, 
 #### Conventions
 
 - **Output.** The result goes to stdout; notes, warnings and errors go to stderr (as `cli.py` does today). Every command
-  whose result is data takes `--json`; five lack it today and gain it: `project check` (`env-check`), `project init`,
-  `harness test` (`self-test`), `capture scrub` and `harness skills` (`skills-install`). The two servers, `job logs` (a
-  stream), `harness docs` and `harness openapi` (a document) do not.
+  whose result is data takes `--json`; those that lack it today gain it: `evh check --env` (`env-check`), `evh init`,
+  `evh self-test`, `capture scrub` and `evh skills` (`skills-install`). The two servers, `job logs` (a stream), `evh
+  docs` and `evh openapi` (a document) do not.
 - **Exit codes** stay as `_common.py:1049-1059` sets them: 0 done, 1 refused, 2 usage, 3 an unvalidated judge, 4
   stopped early, 5 partly failed, 6 checks found problems, 7 measured nothing, 70 an uncaught error, 130 interrupted.
-  Every refusal this RFC adds is a usage error, 2.
+  An unknown command or option is a usage error, 2.
 - **A word `evh` does not know** is refused with the nearest one, by `difflib` (the standard library): `evh dataset
   creat` says "did you mean `evh dataset create`?"; `evh nosuch` lists the domains.
-- **An option that went** is refused with its new name: `--dataset-id` says "`--dataset-id` is now `--dataset`".
 
 #### The grammar test
 
 One test, beside `test_op_declarations`, reads the registry and `COMMANDS` and fails when:
 
-- a command is not two words, or its domain is not in the domain list, or its context is missing;
+- a command is not two words (or a root verb), or its domain is not in the domain list, or its context is missing;
 - a verb is neither standard nor declared by its domain, or a domain uses an own verb for a standard act (one that
   lists, shows, creates, sets, deletes, imports, exports, checks or reads history);
 - a standard verb's kind is not the table's;
@@ -190,13 +195,17 @@ One test, beside `test_op_declarations`, reads the registry and `COMMANDS` and f
 - a command whose result is data lacks `--json`;
 - an operation id is not `<domain>-<verb>` or a shared standard verb.
 
-`check_commands` keeps refusing the old command names in the docs (`REMOVED`) and adds the options that went.
+`check_commands` keeps every `evh` line in the docs to commands and options that exist; its `REMOVED` list goes,
+since an old name is just a command that does not exist.
 
 ### 3. The map
 
 Every command, by its new domain. A verb in parentheses is the old name where it is not `<domain>-<verb>` already.
-Checked against `cli.COMMANDS`: 162 commands, each once; 168 command lines, since `setting-history` is the `history`
-verb of seven domains; no new name twice.
+Checked against `cli.COMMANDS`: 162 commands, each once; 167 after, since `setting-history` is the `history` verb of
+seven domains and `env-check` and `validate` are one `evh check`; no new name twice.
+
+Root verbs: `init`, `check` (`validate`; `--env` is `env-check`), `migrate`, `search`, `docs`, `openapi`, `self-test`,
+`skills` (`skills-install`).
 
 | domain | verbs (old name) |
 | --- | --- |
@@ -214,7 +223,6 @@ verb of seven domains; no new name twice.
 | `faithfulness` | `measure` (`faithfulness`), `name`, `show` |
 | `fieldset` | `create` (`fieldset-new`), `history` (`setting-history`), `list`, `propose`, `set`, `show` |
 | `goal` | `create` (`goal-new`), `history` (`setting-history`), `leaderboard`, `list`, `score-preview` (`score-preview`), `set`, `show`, `status` |
-| `harness` | `docs` (`docs`), `openapi` (`openapi`), `skills` (`skills-install`), `test` (`self-test`) |
 | `heldout` | `add` (`exposure-add`), `allow-counts` (`dataset-seal-counts`), `check` (`exposure-check`), `counts` (`sealed-counts`), `list` (`exposure`), `looks` (`looks`), `unseal` (`dataset-unseal`) |
 | `job` | `list` (`jobs-status`), `logs` (`jobs-logs`), `resume` (`jobs-resume`), `start` (`jobs-start`), `stop` (`jobs-stop`) |
 | `label` | `coverage` (`label-coverage-show`), `from-capture`, `from-run`, `import`, `list` (`label-set-list`), `mutants`, `sheet`, `show` (`label-set-show`) |
@@ -223,7 +231,6 @@ verb of seven domains; no new name twice.
 | `model` | `create` (`model-new`), `history` (`setting-history`), `list`, `onboard`, `set`, `show` |
 | `overview` | `show` |
 | `period` | `compare`, `list` (`periods`) |
-| `project` | `check` (`env-check`), `init` (`init`), `migrate` (`migrate`), `search` (`search`), `validate` (`validate`) |
 | `prompt` | `create` (`prompt-version`), `diff`, `export`, `list`, `show` |
 | `reference` | `calibrate` (`silver-calibrate`), `list`, `manifest`, `promote`, `show` |
 | `round` | `carry`, `close`, `evidence`, `list`, `open`, `retire`, `show` |
@@ -249,9 +256,8 @@ What moved, and why, where it is not the old name split in two:
   is `system lineage` (what each system bought over its parent).
 - **A setting's history is its domain's `history`**: `setting-history goal G` is `goal history G`, and so for model,
   deployment, system, scorer, fieldset and failure-modes; there is no `setting` domain.
-- **The project and the installed harness**: `init`, `env-check`, `validate`, `migrate` and `search` are `project`;
-  `self-test`, `docs`, `skills-install` and `openapi` are `harness`; the two servers are `catalog serve` and `mcp
-  serve`.
+- **The project and the installed harness are assumed**: their commands are root verbs (section 2); `validate` and
+  `env-check` are one `evh check`. The two servers are `catalog serve` and `mcp serve`.
 - **Every `-new` is `create`; `dataset-describe` and `data-put` are `set`; `data-rm` is `delete`; `data-ls` is
   `list`.** `prompt-version` is `prompt create` (it records a new version).
 
@@ -262,27 +268,31 @@ What moved, and why, where it is not the old name split in two:
 | `evh` | the dispatcher reads two words; `evh <domain>` lists its verbs; the parser takes positionals by section 2 for every kind |
 | the API (`/api/v1`) | none: the routes are resources already and name no command; an input renamed in section 2 keeps its route part |
 | the MCP server | each tool is named for the operation's new id (`dataset-show`, `history`); its arguments follow section 2's names |
-| jobs | `evh job start <operation>` takes the new id; a job recorded under an old id (`.build/jobs/<id>/job.json`) is refused by `job resume` with the new id to use |
+| jobs | `evh job start <operation>` takes the new id; a job recorded under an old id is an unknown operation to `job resume` |
 | the Workbench | its calls are routes, unchanged; the job list's operation filter shows the new ids |
 | `make` in a checkout | each target is the operation's id (`make dataset-create`), as today for most |
 | docs, skills, examples, tests | every command line rewritten from the map by a script, then read; the RUNBOOK's "Every command" tables regrouped by context and domain |
 
-### 5. The old names
+### 5. How it is built
 
-`evh dataset-create` and every other old command name are refused (exit 2) with the new command:
+On `argparse`, as now: no command-line library is added.
 
-```text
-evh: `dataset-create` is now `evh dataset create` (RFC-043)
-```
-
-No old name runs: a script that still calls one stops at once and says what to write instead, rather than working
-until the old names go. The same holds for the options that went (section 2).
+- 148 of the 162 commands are operations, and their parsers are made from the registry by `ops/cli.py`. The grammar is
+  data there (each operation's domain, verb, positionals and option names), and `argparse` subparsers take `evh
+  <domain> <verb>` as they are. The dispatcher (`cli.py`) builds one subparser per domain from the same data.
+- The 14 commands that are not operations keep their own `argparse` parsers, renamed.
+- "Did you mean" is `difflib.get_close_matches` over the domains, a domain's verbs and a command's options.
+- Click is installed only as a dependency of `huggingface_hub` and `uvicorn`, not declared by the harness; Typer is not
+  installed. Either would be a new dependency, a rewrite of the generated parsers, and, for Typer, a decorator per
+  command where the registry generates them.
 
 ## Alternatives considered
 
-- **Aliases: the old names keep working.** Two names for each command is what this RFC removes, and the projects that
-  call `evh` are agents that read the refusal and its fix. Refusing them costs one edit per script; aliases cost every
-  reader the question of which name is current.
+- **Aliases, or refusing each old name with its new one.** The project is greenfield: nothing outside it calls the old
+  names, and either would keep a second vocabulary in the code.
+- **A `project` and a `harness` domain** (`evh project init`, `evh harness docs`). There is one project and one harness;
+  the extra word says nothing.
+- **A command-line library (Click, Typer).** Section 5.
 - **Verb first (`evh create dataset`).** Groups by act, so `evh show` would list 24 things; the subject is what a
   reader knows first.
 - **Only the shape, no standard verbs or option vocabulary.** Splitting today's names in two would leave `goal new`
@@ -301,17 +311,17 @@ until the old names go. The same holds for the options that went (section 2).
 
 Each step lands with its tests failing first.
 
-1. **The model as data**: one table in `ops/` (old id, new id; domain, context; each domain's own verbs; the options
-   that went). Test: every command is in it once; every new id is `<domain>-<verb>` with the domain in the list.
-2. **The dispatcher and the help**: `evh`, `evh <domain>`, `evh <domain> <verb>`; the refusals and "did you mean".
-   Tests: `evh dataset` lists its verbs in order; `evh dataset-create` exits 2 with the line above; `evh nosuch` and
-   `evh dataset creat` are refused naming what exists.
+1. **The model as data**: in `ops/`, each domain's context and own verbs, the root verbs, and the map (old id, new id)
+   that step 5's rewrite reads. Test: every command is in it once; every new id is `<domain>-<verb>` with the domain in the list.
+2. **The dispatcher and the help**: `evh`, `evh <domain>`, `evh <domain> <verb>`, the root verbs; "did you mean".
+   Tests: `evh dataset` lists its verbs in order; `evh nosuch` and `evh dataset creat` exit 2 naming what exists.
 3. **The registry renamed**: each `Op` takes its new id; `setting-history` becomes `history`, reached from seven
-   domains; the 14 commands that are not operations (`init`, `jobs-*`, `catalog-serve`, ...) renamed in `COMMANDS`.
+   domains; the 14 commands that are not operations (`init`, `jobs-*`, `catalog-serve`, ...) renamed in `COMMANDS`;
+   `validate` and `env-check` one `check`.
    Tests: `test_op_declarations`, `test_installed_commands`, `test_mcp_server` (tool names), the job tests.
 4. **Arguments and options** (section 2): positionals by the thing's id for every kind, the options renamed, `--json`
-   on the five. Tests: one per kind (`round close G r3`, `dataset materialize D`, `run create --system S --dataset
-   D`), a refusal of `--dataset-id` naming `--dataset`, and the grammar test.
+   where it lacks. Tests: one per kind (`round close G r3`, `dataset materialize D`, `run create --system S --dataset
+   D`), `--dataset-id` unknown, and the grammar test.
 5. **Every doc, skill, example and test** rewritten from the map, then `check_commands`, `check_shown_commands`,
    `make docs` and the covering tests.
 6. **Release notes and UPGRADING**: the map and the options as tables, old to new, in the 0.9 notes.
@@ -320,7 +330,8 @@ Each step lands with its tests failing first.
 
 1. **The one-command domains** (`overview show`, `activity show`, `chart show`, `mcp serve`): keep them, or one
    `view` domain for the three pages (`view overview`, `view activity`, `view chart KIND`)?
-2. **How long the refusal of an old name stays**: through 0.9, or until a later clean-up.
+2. **The statistics' dataset**: a test has no id of its own, so section 2 makes the dataset an option (`evh stats pair
+   --dataset D --a X --b Y`); or the dataset is positional for `stats`, as an exception (`evh stats pair D --a X --b Y`).
 
 ## Not covered
 
@@ -329,5 +340,5 @@ Each step lands with its tests failing first.
 - Shell completion (UXS-003 lists it as a non-goal).
 - The code's modules and the store's layout: they keep their names; only what a reader types and reads is renamed.
 - The MCP tools' descriptions and the `about` lines; they are reworded only where they name a command or an option.
-- Merging commands: this RFC renames only. Round 1 merged the duplicates it found (`dataset-arm-list`,
+- Merging commands, beyond `check`: round 1 merged the duplicates it found (`dataset-arm-list`,
   `goal-history`, `deployment-history`, `comparison-item`).
