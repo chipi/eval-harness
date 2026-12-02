@@ -550,8 +550,10 @@ try:
     (old / "outputs" / "i1.txt").write_text("x", encoding="utf-8")
     r = evh("data-migrate", "--to", "sqlite", store="sqlite")
     check(
-        "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate first)",
-        r.returncode != 0 and "evh migrate first" in r.stderr and (old / "outputs" / "i1.txt").is_file(),
+        "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate with 0.9.0 first)",
+        r.returncode != 0
+        and "evh migrate with eval-harness 0.9.0 first" in r.stderr
+        and (old / "outputs" / "i1.txt").is_file(),
         r.stderr[-300:],
     )
     shutil.rmtree(old)
@@ -651,7 +653,6 @@ ALLOWED = {
     "harness/scripts/_release_store.py": "a release's database file and its folder, on disk: what seals it and what checks it is sealed",
     "harness/scripts/_outputs.py": "its files store is the disk by definition (data-migrate reads the disk through it)",
     "harness/scripts/data_migrate.py": "moves between the disk and the database",
-    "harness/scripts/run_migrate.py": "reads the layout before 0.8.0 on disk",
     "harness/scripts/migrate.py": "copies the database file beside it before a migration, the undo (RFC-032)",
     "harness/scripts/exposure_check.py": "checks the public git checkouts config.yaml names: outside data/, on disk",
     "harness/scripts/_common.py": "finds the project on disk (data/, .env, config.yaml) before any store exists",

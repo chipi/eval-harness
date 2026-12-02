@@ -145,7 +145,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "reference_gone_dotted",
-        "the reference is gone, and the scores name it as migration m0004 left them (gold.name)",
+        "the reference is gone, and the scores name it as format 4's migration left them (gold.name)",
         "reference_gone_dotted",
         # a harness-scored run's: V30's failure, once; an imported run's: V16's note that the harness cannot find it
         names=r"reference '(gold|silver)/\S+' is not there|note: V16 references: \d+ run\(s\) scored against (gold|silver)/\S+, which is not under data/references",

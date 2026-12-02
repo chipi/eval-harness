@@ -166,12 +166,12 @@ try:
 finally:
     _store.rmtree(proj, ignore_errors=True)
 
-# No module but _outputs builds an outputs/ path (RFC-024: one reader); run_migrate reads the old one to move it.
+# No module but _outputs builds an outputs/ path (RFC-024: one reader).
 pat = re.compile(r'"outputs"\s*\)|/ "outputs"|"outputs/')
 stray = [
     f"{p.name}:{n}"
     for p in sorted(_store.glob(HERE, "*.py"))
-    if p.name not in ("_outputs.py", "run_migrate.py")  # the migration reads the old layout, by design
+    if p.name != "_outputs.py"
     for n, line in enumerate(_store.read_text(p).splitlines(), 1)
     if pat.search(line) and not line.lstrip().startswith("#")
 ]

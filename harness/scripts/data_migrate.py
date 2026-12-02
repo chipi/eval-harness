@@ -13,7 +13,7 @@ run with neither first), then the key, so a score set's id is its place in that 
 every older one: a release's rsync of the database stays small (RFC-033).
 Refused while the project's store (`store` in config.yaml, or EVAL_STORE) is not the target, while data/ holds Python
 (code is never in the database: keep it outside data/ and name it by path), and while a run is still in the layout
-before 0.8.0 (`evh migrate` first).
+before 0.8.0 (`evh migrate` with eval-harness 0.9.0 first).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jsonout, _outputs, _store
+from evaluation_harness import _common, _format, _jsonout, _outputs, _store
 from evaluation_harness._common import die
 from evaluation_harness.ops import legacy
 
@@ -138,7 +138,7 @@ def _refusals(data: Path, files: list[Path]) -> None:
     old = sorted({p.parent.parent for p in files if p.parent.name == "outputs" and _is_run(p.parent.parent)})
     if old:
         die(
-            f"{len(old)} run(s) in the layout before 0.8.0 (an outputs/ folder): evh migrate first",
+            f"{len(old)} run(s) in the layout before 0.8.0 (an outputs/ folder): evh migrate with {_format.OLDEST_BY} first",
             "not-allowed",
         )
 
@@ -253,7 +253,7 @@ def to_files(dry_run: bool) -> dict[str, int]:
     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if "rows" in have:
         die(
-            f"{path.name} still holds the per-item rows of an older format (table `rows`): evh migrate first",
+            f"{path.name} still holds the per-item rows of an older format (table `rows`): evh migrate with {_format.OLDEST_BY} first",
             "old-format",
         )
     disk = _outputs.store_named("files")

@@ -468,11 +468,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ): "the names a score already records, to refuse adding one again: the keys, not which way they go",
     (
         "F1/declared-directions-read",
-        "migrations/m0004_runs.py",
-        "",
-    ): "the score record's keys, which the migration moves",
-    (
-        "F1/declared-directions-read",
         "model/runs.py",
         "",
     ): "the score record's keys, which a score carries over from its run",
@@ -639,13 +634,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     # F6
     ("F6/baselines-folder", "_common.py", "_paths"): "defines the folder",
     ("F6/baselines-folder", "_common.py", ""): "the same",
-    ("F6/baselines-folder", "baselines_migrate.py", "plan"): "a migration reads the old layout",
-    ("F6/baselines-folder", "fingerprint_migrate.py", "step"): "a migration reads every version file",
-    (
-        "F6/baselines-folder",
-        "migrations/m0005_rounds.py",
-        "_baselines",
-    ): "a migration reads the layout of its day",
     ("F6/baselines-folder", "validate_tree.py", ""): "validate checks the files as they lie",
     ("F6/baselines-folder", "validate_tree.py", "v1_schemas"): "validate checks the files as they lie",
     ("F6/baselines-folder", "validate_tree.py", "v6_baselines"): "validate checks the files as they lie",

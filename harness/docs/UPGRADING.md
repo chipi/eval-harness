@@ -78,6 +78,7 @@ pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@<com
 3. **Keep the data in your project.** Run the commands from your project's root, or set `EVAL_HOME` to it; `EVAL_DATA_DIR`
    moves the data root when it is not `<project>/data`. Results your own code scored come in with `evh import-run`.
 4. **After every upgrade,** from your project's root: `evh --version`, `evh migrate --check` (and `evh migrate`, with
-   `--dry-run` first, when it says the data is behind), `evh validate`, `evh runs-list` and `evh leaderboard <dataset>`;
+   `--dry-run` first, when it says the data is behind; data older than format 7 is migrated with eval-harness 0.9.0
+   first), `evh validate`, `evh runs-list` and `evh leaderboard <dataset>`;
    then `evh self-test`. A number that moves is in the release's section above, or a change to understand before trusting
    new runs.

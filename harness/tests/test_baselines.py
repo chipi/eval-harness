@@ -248,7 +248,8 @@ try:
     )
     # G6 (fleet, 2026-11-18): a baseline `evh migrate` filled in printed "promoted 2026-10-31 by before 0.8.0"
     from evaluation_harness._actor import said
-    from evaluation_harness.baselines_migrate import BEFORE
+
+    BEFORE = {"type": "unknown", "name": "before 0.8.0", "from": "migration"}  # what 0.8.0's migration wrote
     from evaluation_harness.ops.records import say_baselines
 
     migrated = [dict(x, actor=BEFORE) for x in doc.get("baselines") or []][:1]

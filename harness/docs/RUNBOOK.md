@@ -182,7 +182,7 @@ MAJOR.MINOR, two integers (1.10 follows 1.9), and the harness computes it: a fir
 another (or by `dataset-extend`) that only adds items is the parent's MAJOR with MINOR + 1; one that removes or
 changes any item is MAJOR + 1, MINOR 0; the same items under a new id keep the parent's. Each side of a split is a
 new dataset at 1.0 and names its parent's version (`split.from_version`). A licence or description change is not a
-new version. `validate` (V22) recomputes the number; `evh migrate` writes it for records in the old layout.
+new version. `validate` (V22) recomputes the number.
 A source's own version (a Hub revision) is never this number.
 
 **A licence** is optional: `--licence ID` on `dataset-create`, or `evh dataset-describe --dataset-id D --licence ID`
@@ -825,7 +825,7 @@ corrected. Into SQLite it writes the outputs, the score sets and the `files` tab
 deploy's rsync of the database stays small.
 
 `data-migrate` refuses while the project's store is not the target, while `data/` holds Python, and
-while a run is still in the old layout (`evh migrate` first); a move a crash stopped is
+while a run is still in the layout before 0.8.0 (`evh migrate` with eval-harness 0.9.0 first); a move a crash stopped is
 finished by the next one. In SQLite mode a setting you write (a goal, a system) gets in through the
 `evh data-put` (below), and a folder of files through `data-migrate`. `validate` V23 names a database beside files, or files beside the database; V7 and V9, which
 read git, say why they do not apply. A release (`_release.py copy-data`, what a deployment ships) is files, or with
@@ -2349,15 +2349,16 @@ evh migrate --dry-run    # what each step would change, from the real steps on a
 evh migrate              # the steps the data needs, each recorded as it lands
 ```
 
-A project with no `project.yaml` is at format 0: the data in the old layout. Data a later release wrote is
-refused (`mismatch`), naming that release. The steps (`evaluation_harness/migrations/`) each bring the data one format
-on, and the format is recorded after each, so a step that fails leaves the project at the last one that held.
+This release reads format 7 and has no steps: `evh migrate` says "nothing to do" on format 7 data. Older data (a
+project with no `project.yaml` is at format 0) is refused (`old-format`), naming the release that migrates it:
+install eval-harness 0.9.0, run `evh migrate` there, then this release. Data a later release wrote is refused
+(`mismatch`), naming that release. A later format's steps (`evaluation_harness/migrations/`) each bring the data one
+format on, and the format is recorded after each, so a step that fails leaves the project at the last one that held.
 
 A dry run needs disk: it copies the data (and config.yaml and the config folders it names) into the project's ignored
 `.build/`, runs every step on the copy so that each reads what the one before wrote, prints each step's counts from it and
 deletes it. The copy is as large as the data while the dry run lasts (a SQLite project's database too); the project itself
-is never written. Format 7 (RFC-033) moves a SQLite project's per-item rows into tables and then vacuums the database,
-which needs free disk about the size of the database; a VACUUM that cannot run leaves the data moved and says so.
+is never written.
 
 Before its first change, `migrate` copies a SQLite project's database beside it
 (`data/project.sqlite-before-format-<n>-<time>`, `n` the format the data was at); restoring it is the undo, and once

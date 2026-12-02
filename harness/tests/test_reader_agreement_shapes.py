@@ -14,7 +14,6 @@ project's, and no run of one is made by this checkout's code):
   - podcast: every run imported (`goal` absent, `dirty: null`, free-text build refs, scorer `none`), no declared
              direction, goals whose measures and datasets are prose;
   - bakeoff: no run at all; zero-priced local models and one with no price; a custom adapter; datasets of 3 and 22 items;
-  - old:     tests/fixtures/formats/0, a project in the very first format, taken through `evh migrate` first.
 
 Each is copied, moved into the sqlite store when EVAL_STORE says so, and read by the CLI, the API, the MCP reads, the
 catalog export and the inspector (test_reader_agreement.py's own readers and comparison), once under TZ=UTC and once
@@ -41,10 +40,9 @@ from evaluation_harness._check import check, summary  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
 SHAPES = ("fleet", "podcast", "bakeoff")
-OLD = FIXTURES / "formats" / "0"
 UTC, FAR, FAR_WEST = "UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago"
 #: (shape, TZ) passes: every shape in UTC and in UTC+14; the shape with stamps either side of midnight also in UTC-11.
-PASSES = [(s, tz) for s in (*SHAPES, "old") for tz in (UTC, FAR)] + [("fleet", FAR_WEST)]
+PASSES = [(s, tz) for s in SHAPES for tz in (UTC, FAR)] + [("fleet", FAR_WEST)]
 #: Shapes with no run: the readers have no arm to agree on, and say so alike.
 NO_RUNS = {"bakeoff"}
 
@@ -60,17 +58,11 @@ class Fixture(RA.Project):
         for k in RA.LIMITS:
             self.env.pop(k, None)
         t = time.time()
-        if shape == "old":
-            shutil.copytree(OLD / "data", self.proj / "data")
-            (self.proj / "config.yaml").write_text("store: files\n", encoding="utf-8")
-            self.evh_must("migrate")
-        else:
-            RA.copy_project(FIXTURES / "shapes" / shape, self.proj)
+        RA.copy_project(FIXTURES / "shapes" / shape, self.proj)
         if RA.STORE == "sqlite":
             self.evh_must("data-migrate", "--to", "sqlite")
-        if shape != "old":
-            for ds in sorted(self.datasets()):
-                self.evh_must("dataset-profile", "--dataset-id", ds)
+        for ds in sorted(self.datasets()):
+            self.evh_must("dataset-profile", "--dataset-id", ds)
         RA.SPENT[self.name] = {"build": time.time() - t}
 
     def datasets(self) -> dict[str, int]:
@@ -169,7 +161,7 @@ def main() -> int:
                 RA.superseded_ranked(name, facts)
                 hand_checks(shape, name, facts)
         # one zone against another: nothing a reader states of a run depends on where it is read
-        for shape in (*SHAPES, "old"):
+        for shape in SHAPES:
             base = gathered[(shape, UTC)][0]
             for tz in [t for s, t in PASSES if s == shape and t != UTC]:
                 other = gathered[(shape, tz)][0]

@@ -2,8 +2,8 @@
 
 A project whose data is older is refused until `evh migrate` brings it to this release's format; one whose data is
 newer was written by a later release and is refused too. No record carries a version of its own: the project migrates
-whole, by numbered steps (`evaluation_harness.migrations`). A project with no `project.yaml` is at format 0, the data
-as releases before the format existed wrote it.
+whole, by numbered steps (`evaluation_harness.migrations`), from `OLDEST` on. A project with no `project.yaml` is at format
+0, the data as releases before the format existed wrote it.
 """
 
 from __future__ import annotations
@@ -21,6 +21,9 @@ from evaluation_harness._version import __version__
 
 #: The format this release reads and writes.
 FORMAT = 7
+#: The oldest format `evh migrate` of this release brings forward; older data is first brought to it by `OLDEST_BY`.
+OLDEST = 7
+OLDEST_BY = "eval-harness 0.9.0"
 NAME = "project.yaml"
 
 
@@ -69,6 +72,12 @@ def require(data: _Path | None = None) -> None:
     """Refuse a project (or a data folder) whose data is not in this release's format."""
     have = record(data)
     n = int(have.get("format", 0))
+    if n < OLDEST:
+        _common.die(
+            f"the project's data is at format {n}, this release reads {FORMAT} and migrates from {OLDEST}: run evh "
+            f"migrate with {OLDEST_BY} first, then this release",
+            "old-format",
+        )
     if n < FORMAT:
         _common.die(
             f"the project's data is at format {n}, this release reads {FORMAT}: run evh migrate (evh migrate --dry-run "
