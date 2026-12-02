@@ -453,11 +453,36 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def sha256_text(text: str) -> str:
+    """The SHA-256 digest of a text's UTF-8 bytes."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def read_json(path: Path) -> Any:
     """Parse and return the JSON object from a file."""
     from evaluation_harness import _store  # noqa: PLC0415
 
     return json.loads(_store.read_text(path, encoding="utf-8"))
+
+
+def json_dict(path: Path) -> dict[str, Any] | None:
+    """The JSON object in a file, or None when it is unreadable, not JSON or not an object."""
+    from evaluation_harness import _store  # noqa: PLC0415
+
+    try:
+        v = json.loads(_store.read_text(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def dig(d: Any, dotted: str) -> Any:
+    """A value by a dotted path through nested objects; None where the path stops."""
+    for part in dotted.split("."):
+        if not isinstance(d, dict):
+            return None
+        d = d.get(part)
+    return d
 
 
 def jsonl_lines(text: str) -> list[str]:

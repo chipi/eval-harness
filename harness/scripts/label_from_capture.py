@@ -27,19 +27,11 @@ from collections import Counter
 from typing import Any
 
 from evaluation_harness import _jsonout, _outcome_join, _store
-from evaluation_harness._common import CAPTURES, die, load_dataset, now, read_json
+from evaluation_harness._common import CAPTURES, die, dig, load_dataset, now, read_json
 from evaluation_harness._importers import parse_time
 from evaluation_harness._label_sets import answers, label_text, set_dir, write_set
 from evaluation_harness._outcome_rules import dates, load_rules, matches
 from evaluation_harness.ops import legacy
-
-
-def _dig(d: Any, dotted: str) -> Any:
-    for part in dotted.split("."):
-        if not isinstance(d, dict):
-            return None
-        d = d.get(part)
-    return d
 
 
 def _previous(dataset_id: str, name: str) -> tuple[dict[str, Any], dict[str, str]]:
@@ -142,7 +134,7 @@ def body(**inputs: Any) -> int:
             joined, is_gone = join.outcome(rec)
             if is_gone:
                 counts["gone"] += 1
-                gone[iid] = _dig(rec.get("fields") or {}, "last_seen") or rec.get("created_at")
+                gone[iid] = dig(rec.get("fields") or {}, "last_seen") or rec.get("created_at")
                 continue
             out |= joined
         t = parse_time(rec.get("created_at"))
@@ -166,7 +158,7 @@ def body(**inputs: Any) -> int:
             )
             row: dict[str, Any] = dict(dates(rule, out, t, as_of))
             if rule.get("under") == "action":
-                act = _dig(rec.get("fields") or {}, args.action_field) or _dig(rec, args.action_field)
+                act = dig(rec.get("fields") or {}, args.action_field) or dig(rec, args.action_field)
                 if act is None:
                     die(
                         f"{iid}: its record has no {args.action_field} (production's action), and its label holds "

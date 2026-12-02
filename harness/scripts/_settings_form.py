@@ -535,12 +535,6 @@ def project_check() -> dict[str, list[str]]:
     return failing
 
 
-def project_check_since(was: dict[str, list[str]]) -> list[dict[str, Any]]:
-    """What `evh validate` says now that it did not say in `was`: a check newly failing, or a failing check's new lines.
-    Any of it is the change's: the check ran on the project as it was, then again with the change written."""
-    return since(was, project_check())
-
-
 def since(was: dict[str, list[str]], now: dict[str, list[str]]) -> list[dict[str, Any]]:
     """What `now` says that `was` did not: a check newly failing, or a failing check's new lines. A check is told apart
     by its id (V5), not its label: a label carries counts (V5's guards, V10's scores) that the save itself changes, and

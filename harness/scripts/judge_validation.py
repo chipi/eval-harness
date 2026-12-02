@@ -42,7 +42,6 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
-import hashlib
 import itertools
 import json
 import math
@@ -53,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _providers, _store, judging
-from evaluation_harness._common import ROOT
+from evaluation_harness._common import ROOT, sha256_text
 from evaluation_harness.adapter import Result
 
 PAIRS_PER_ITEM = 8
@@ -72,10 +71,6 @@ OUT_TOKENS_ANSWER = 12
 OUT_TOKENS_WHY_PER_OUTPUT = 20
 OUT_TOKENS_WHY = 40
 CHARS_PER_TOKEN = 4
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 # ── what the system is asked ─────────────────────────────────────────────────
@@ -150,8 +145,8 @@ def _order(text: str, n: int, params: dict[str, Any]) -> list[int]:
         raise ValueError(f"order must be blinded or original, got {order!r}")
     if order == "original":
         return list(range(n))
-    seed, ident = params.get("order_seed", 0), _sha(text)
-    return sorted(range(n), key=lambda i: _sha(f"{seed}|{ident}|{i}"))
+    seed, ident = params.get("order_seed", 0), sha256_text(text)
+    return sorted(range(n), key=lambda i: sha256_text(f"{seed}|{ident}|{i}"))
 
 
 def _block_sizes(n: int, per_call: int) -> list[int]:
@@ -173,7 +168,7 @@ def _pairs(item: dict[str, Any], params: dict[str, Any]) -> list[tuple[int, int]
     of them, seeded by `pair_seed` and the item alone, so every judge sees the same pairs and none of them depends on
     the ratings."""
     n = len(item["outputs"])
-    ident = _sha("\x00".join([item["source"], *item["outputs"]]))
+    ident = sha256_text("\x00".join([item["source"], *item["outputs"]]))
     rng = random.Random(f"{params.get('pair_seed', PAIR_SEED)}:{ident}")
     chosen = rng.sample(list(itertools.combinations(range(n), 2)), pairs_per_item(params, n))
     return [(a, b) if rng.random() < 0.5 else (b, a) for a, b in chosen]
@@ -237,7 +232,7 @@ def _unparsed(res: Any, **where: Any) -> dict[str, Any]:
     out = res.output or ""
     return {
         **where,
-        "sha256": _sha(out),
+        "sha256": sha256_text(out),
         "finish_reason": (getattr(res, "meta", None) or {}).get("finish_reason"),
         "chars": len(out),
     }
@@ -341,7 +336,7 @@ def _floor(text: str, params: dict[str, Any]) -> Result:
     """The floor: verdicts of the mode's shape drawn at random, seeded by `seed` and the item alone."""
     item, mode, task = parse_item(text), _mode(params), _task(params)
     n = len(item["outputs"])
-    rng = random.Random(f"{params.get('seed', FLOOR_SEED)}:{_sha(text)}")
+    rng = random.Random(f"{params.get('seed', FLOOR_SEED)}:{sha256_text(text)}")
     if mode == "grade":
         lo, hi = task["scale"]
         verdict: dict[str, Any] = {
@@ -641,7 +636,7 @@ def fingerprint(params: dict[str, Any]) -> dict[str, Any]:
         "revision_source": "api-model-string",
         "temperature": params.get("temperature"),
         "reasoning": params.get("reasoning"),
-        "prompt_sha256": _sha(prompt_text(params)),
+        "prompt_sha256": sha256_text(prompt_text(params)),
         "mode": mode,
         "explain": _explain(params),
         "outputs_per_call": params.get("outputs_per_call"),

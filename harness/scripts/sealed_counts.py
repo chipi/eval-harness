@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from evaluation_harness import _exposure, _jsonout, _seal
-from evaluation_harness._common import die, load_dataset, load_module
+from evaluation_harness._common import die, dig, load_dataset, load_module
 from evaluation_harness._importers import parse_time
 
 SAID = "for safety only, never to judge effect (RFC-031): counts, no item"
@@ -30,14 +30,6 @@ def allowed(dataset_id: str) -> list[str]:
     return list(s.get("count_by") or []) + [
         x["field"] for x in s.get("count_by_added") or [] if x.get("field")
     ]
-
-
-def _dig(d: Any, dotted: str) -> Any:
-    for part in dotted.split("."):
-        if not isinstance(d, dict):
-            return None
-        d = d.get(part)
-    return d
 
 
 def _value(v: Any) -> str:
@@ -111,7 +103,7 @@ def body(dataset: str, by: str | None = None, capture: str | None = None, no_day
             day = "all" if args.no_day or t is None else t.date().isoformat()
             per_day[day]["n"] += 1
             for f in fields:
-                per_day[day][f"{f}={_value(_dig(values, f))}"] += 1
+                per_day[day][f"{f}={_value(dig(values, f))}"] += 1
         print(f"{name}: {len(rows)}")
         for day in sorted(per_day):
             c = per_day[day]

@@ -78,6 +78,7 @@ from evaluation_harness._common import (
     in_checkout,
     now,
     read_json,
+    sha256_text,
     write_json,
 )
 from evaluation_harness._fingerprint import seal
@@ -247,10 +248,6 @@ def cutoff_hint(cut_empty: int, calls: int, sc: dict[str, Any]) -> str:
         "`reasoning: {enabled: false}` in the judge's params (not for provider anthropic). Either "
         "changes the judge, so save it as a new scorer version (a new scorer_id) and run again."
     )
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def records_sha256(vdir: Path) -> str:
@@ -438,7 +435,7 @@ def validation_problems(
     metric = v.get("metric")
     named = {r.get("judge"): r for r in v["runs"] if isinstance(r, dict)}
     want = sc["prompt"].get("sha256_at_16") or ""
-    have = _sha(prompt_text(sc, prompt_root))
+    have = sha256_text(prompt_text(sc, prompt_root))
     if not want:
         out.append("prompt.sha256_at_16 is required once a `validation` block exists")
     elif want != have:
@@ -531,7 +528,7 @@ def block_sizes(n_outputs: int, per_call: int) -> list[int]:
 
 def shuffled(arm_ids: Sequence[str], seed: Any, salt: str, item_id: str) -> list[str]:
     """The arms in a hashed order: different for each item and pass (salt), the same on a rerun."""
-    return sorted(arm_ids, key=lambda a: _sha(f"{seed}|{salt}|{item_id}|{a}"))
+    return sorted(arm_ids, key=lambda a: sha256_text(f"{seed}|{salt}|{item_id}|{a}"))
 
 
 def blocks_for(arm_ids: Sequence[str], seed: Any, salt: str, item_id: str, per_call: int) -> list[list[str]]:
@@ -571,7 +568,7 @@ def pick_subset(item_ids: Sequence[str], frac: float, seed: Any, salt: str) -> l
     if not frac or frac <= 0:
         return []
     k = min(len(item_ids), max(1, round(frac * len(item_ids))))
-    chosen = set(sorted(item_ids, key=lambda i: _sha(f"{seed}|{salt}|{i}"))[:k])
+    chosen = set(sorted(item_ids, key=lambda i: sha256_text(f"{seed}|{salt}|{i}"))[:k])
     return [i for i in item_ids if i in chosen]
 
 
@@ -687,7 +684,7 @@ def build_manifest(
         items.append(
             {
                 "item_id": i,
-                "article_sha256": _sha(articles[i]),
+                "article_sha256": sha256_text(articles[i]),
                 **dict(zip(("primary", "position"), _blocks_of(mode, arm_ids, seed, i, per_call))),
             }
         )
@@ -699,7 +696,9 @@ def build_manifest(
                 "config_id": a["system_id"],  # the set id hashes this key: stored sets keep its name
                 "run": a["run"],
                 "family": a.get("family"),
-                "outputs_sha256": _sha(_canon([[i, _sha(outputs[a["system_id"]][i])] for i in item_ids])),
+                "outputs_sha256": sha256_text(
+                    _canon([[i, sha256_text(outputs[a["system_id"]][i])] for i in item_ids])
+                ),
             }
             for a in arms
         ],
@@ -709,7 +708,7 @@ def build_manifest(
             "order_seed": seed,
             "block_sizes": [2] if mode == "pairwise" else block_sizes(len(arm_ids), per_call),
         },
-        "prompt_sha256_at_16": _sha(base_prompt),
+        "prompt_sha256_at_16": sha256_text(base_prompt),
         # Only a declared task and a declared mode are hashed, so a grade scorer keeps the set id it had.
         **({"task": task_for(sc)} if sc.get("task") else {}),
         **({"mode": mode} if mode != DEFAULT_MODE else {}),
@@ -718,7 +717,7 @@ def build_manifest(
         "position_items": pick_subset(list(item_ids), pr["position_check_fraction"], seed, "position-subset"),
         "noise_items": pick_subset(list(item_ids), pr["noise_check_fraction"], seed, "noise-subset"),
     }
-    digest = _sha(_canon(body))
+    digest = sha256_text(_canon(body))
     return {
         "judging_set_id": f"{dataset_id}-{len(arm_ids)}arms-{digest[:12]}",
         "judging_set_sha256": digest,
@@ -728,7 +727,7 @@ def build_manifest(
 
 def manifest_hash(manifest: dict[str, Any]) -> str:
     """Recompute a stored manifest's hash: everything but the two identity fields."""
-    return _sha(
+    return sha256_text(
         _canon({k: v for k, v in manifest.items() if k not in ("judging_set_id", "judging_set_sha256")})
     )
 
@@ -780,7 +779,7 @@ def freeze(manifest: dict[str, Any], sets_dir: Path | None = None) -> Path:
 def judge_fingerprint(j: dict[str, Any]) -> str:
     """Identity of a judge: its params, without the credential that pays for its calls. The
     cost cap and the controls are not part of it."""
-    return _sha(_canon({"id": j["id"], "params": identity_params(j["params"])}))[:16]
+    return sha256_text(_canon({"id": j["id"], "params": identity_params(j["params"])}))[:16]
 
 
 def stale_judge_message(path: Path, j: dict[str, Any]) -> str:
@@ -976,9 +975,9 @@ def run_judging(
                         "pass": pass_name,
                         "block": block,
                         "n": n,
-                        "prompt_sha256": _sha(msg),
+                        "prompt_sha256": sha256_text(msg),
                         "output": None if why else res.output,
-                        "output_sha256": _sha(res.output or ""),
+                        "output_sha256": sha256_text(res.output or ""),
                         "output_withheld": bool(why),
                         **({"withheld_reason": why} if why else {}),
                         **answer,

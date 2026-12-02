@@ -291,18 +291,6 @@ def _harness_identity(root: Path, data_dir: Path | None = None) -> dict[str, Any
     }
 
 
-def sha256_file(path: Path) -> str | None:
-    """Content hash of one file, or None if unreadable."""
-    try:
-        h = hashlib.sha256()
-        with _store.open_file(path, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 20), b""):
-                h.update(chunk)
-        return h.hexdigest()
-    except OSError:
-        return None
-
-
 def _adapter_identity(
     adapter_path: Path | None, adapter_id: str, sha256: str | None = None
 ) -> dict[str, Any]:

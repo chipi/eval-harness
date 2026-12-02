@@ -53,7 +53,7 @@ from evaluation_harness import (
     _store,
 )
 from evaluation_harness import judge_score as js
-from evaluation_harness._common import DATA, die, write_bytes_atomic, write_text_atomic
+from evaluation_harness._common import DATA, die, sha256_text, write_bytes_atomic, write_text_atomic
 from evaluation_harness._retry import call_with_retries
 from evaluation_harness.judging import shingles, withheld_reason
 
@@ -336,7 +336,7 @@ def expected(base: str, aid: str, v: dict) -> tuple[list[str], str]:
     """(summary order for this article, sha256 of the message sent to the judge)."""
     so = order(aid)
     msg = js.build_message(base, v["article"], [v[s]["text"] for s in so])
-    return so, js._sha(msg)
+    return so, sha256_text(msg)
 
 
 def record_problem(rec: dict, so: list[str], sha: str, fp: str) -> str | None:

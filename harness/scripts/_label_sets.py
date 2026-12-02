@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _ids, _store
-from evaluation_harness._common import die, load_dataset, now, read_json, write_json
+from evaluation_harness._common import die, load_dataset, now, read_json, sha256_text, write_json
 from evaluation_harness.model import datasets as model_datasets
 
 SOURCES = ("person", "model", "rule", "dataset")
@@ -43,10 +43,6 @@ def set_dir(dataset_id: str, name: str) -> Path:
     if not SET_ID.ok(name):
         die(f"label set {name!r}: {SET_ID.problem(name)} ({SET_ID.says()})", "bad-argument")
     return model_datasets.label_set_dir(f"{dataset_id}/{name}")
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def answers(label: str) -> list[str]:
@@ -282,7 +278,7 @@ def write_set(
     rows: dict[str, dict[str, Any]] = {
         iid: {
             **{k: v for k, v in ((item_info or {}).get(iid) or {}).items() if v is not None},
-            "sha256": _sha(t),
+            "sha256": sha256_text(t),
             "item_sha256": str(items[iid].get("source_sha256") or ""),
         }
         for iid, t in texts.items()

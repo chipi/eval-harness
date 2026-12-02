@@ -278,6 +278,7 @@ try:
 
     judging.call_judge = scripted  # the whole suite pays nothing
     from evaluation_harness import judge_score as js
+    from evaluation_harness._common import sha256_text
 
     # ── the adapter ───────────────────────────────────────────────────────────────────────────────────────────────────
     def adapter():
@@ -438,7 +439,7 @@ try:
         return (
             a.primary_metric({"mode": "pick"}) == "top1" and a.primary_metric({"mode": "pairwise"}) == "pair_agreement"
             and a.primary_metric({}) == "tau"
-            and fp["prompt_sha256"] == js._sha(js.prompt_text(js.load_scorer(sc_grade)))
+            and fp["prompt_sha256"] == sha256_text(js.prompt_text(js.load_scorer(sc_grade)))
             and "tau" in a.METRIC_KINDS
         )  # fmt: skip
 
@@ -567,7 +568,7 @@ try:
         return (
             code == 3 and not why and v.get("metric") == metric and v.get("dataset_id") == "rated_v1" and set(runs) == {"ja", "jb"}
             and gate_wants_good and bool(CALLS) and "random" in text
-            and sc["prompt"]["sha256_at_16"] == js._sha(js.prompt_text(sc)) and v.get("what") == "the fixture"
+            and sc["prompt"]["sha256_at_16"] == sha256_text(js.prompt_text(sc)) and v.get("what") == "the fixture"
             and (mode == "grade" or v.get("mode") == mode),
             problems,
             f"exit {code} {why} | {text[-900:]}",

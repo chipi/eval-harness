@@ -29,19 +29,11 @@ import re
 from datetime import timedelta
 from typing import Any
 
-from evaluation_harness._common import die
+from evaluation_harness._common import die, dig
 from evaluation_harness._importers import parse_time
 
 _SPAN = re.compile(r"^([+-]?\d+(?:\.\d+)?)([smhd])$")
 _UNIT = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
-
-
-def _dig(d: Any, dotted: str) -> Any:
-    for part in dotted.split("."):
-        if not isinstance(d, dict):
-            return None
-        d = d.get(part)
-    return d
 
 
 def _pair(text: str | None, flag: str) -> tuple[str, str] | None:
@@ -63,7 +55,7 @@ def _span(text: str) -> timedelta:
 def _value(rec: dict, field: str) -> Any:
     """A record's field: its fields, else its outcome, else the record itself (id, created_at)."""
     for where in (rec.get("fields"), rec.get("outcome"), rec):
-        v = _dig(where or {}, field)
+        v = dig(where or {}, field)
         if v is not None:
             return v
     return None

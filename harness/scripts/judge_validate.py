@@ -37,6 +37,7 @@ from evaluation_harness._common import (
     how,
     load_dataset,
     now,
+    sha256_text,
 )
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.ops import legacy
@@ -608,10 +609,10 @@ def body(**inputs: Any) -> int:
         args.reason if args.fill else "",
         carried,
     )
-    shown = {"validation": block, "prompt": {"sha256_at_16": js._sha(base)}}
+    shown = {"validation": block, "prompt": {"sha256_at_16": sha256_text(base)}}
     print("\nthe `validation` block these runs make (and the prompt's sha256):")
     print("  " + yaml.safe_dump(shown, sort_keys=False).replace("\n", "\n  ").rstrip())
-    _jsonout.value("validation", {**block, "prompt_sha256": js._sha(base)})
+    _jsonout.value("validation", {**block, "prompt_sha256": sha256_text(base)})
     if not args.fill:
         print(
             '  write it into the scorer: re-run with --fill --reason "..." --by person:NAME (it reuses the runs with --resume)'
@@ -620,7 +621,7 @@ def body(**inputs: Any) -> int:
     from evaluation_harness.model.scorers import SCORER  # noqa: PLC0415
 
     by = _actor.stated("judge-validate --fill") or ""
-    SCORER.patch(sid_scorer, [("validation", block), ("prompt.sha256_at_16", js._sha(base))], [], by)
+    SCORER.patch(sid_scorer, [("validation", block), ("prompt.sha256_at_16", sha256_text(base))], [], by)
     print(f"\nwrote the block into data/scorers/{sid_scorer}.yaml, by {by}")
     problems = js.validation_problems(js.load_scorer(SCORERS / f"{sid_scorer}.yaml"))
     if not problems:

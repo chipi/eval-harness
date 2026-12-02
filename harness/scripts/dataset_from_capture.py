@@ -31,6 +31,7 @@ from evaluation_harness._common import (
     SOURCES,
     dataset_id_ok,
     die,
+    dig,
     how,
     load_dataset,
     read_json,
@@ -39,16 +40,6 @@ from evaluation_harness._common import (
 from evaluation_harness.dataset_create import _fieldset, _lineage, _relative_source_dir, _say_lineage, _write
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.ops import legacy
-
-
-def dig(fields: dict, path: str):
-    """A record field by name, or by a dotted path inside one."""
-    cur = fields
-    for part in path.split("."):
-        if not isinstance(cur, dict) or part not in cur:
-            return None
-        cur = cur[part]
-    return cur
 
 
 def load_capture(capture_id: str, captures_dir: Path | None = None) -> tuple[dict, list]:
