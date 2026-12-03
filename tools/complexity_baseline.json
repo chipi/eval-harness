@@ -1,0 +1,462 @@
+{
+ "functions": {
+  "examples/_shared/retrieval.py::parse_ranking": {
+   "C901": 17
+  },
+  "examples/ner-few-nerd/fetch.py::main": {
+   "PLR0915": 71
+  },
+  "examples/reproduce.py::compare": {
+   "PLR0915": 59
+  },
+  "examples/retrieval-scifact/fetch.py::main": {
+   "PLR0915": 81
+  },
+  "examples/retrieval-scifact/reparse.py::main": {
+   "C901": 18,
+   "PLR0915": 75
+  },
+  "examples/summeval-judging/human_ceiling.py::main": {
+   "C901": 29,
+   "PLR0915": 98
+  },
+  "harness/scripts/_fields.py::parse": {
+   "C901": 21
+  },
+  "harness/scripts/_prompts.py::resolve": {
+   "C901": 20,
+   "PLR0915": 68
+  },
+  "harness/scripts/_release.py::copy_data": {
+   "C901": 66,
+   "PLR0915": 158
+  },
+  "harness/scripts/_replay.py::prepare": {
+   "C901": 21,
+   "PLR0915": 59
+  },
+  "harness/scripts/_sheet.py::build": {
+   "C901": 37,
+   "PLR0915": 115
+  },
+  "harness/scripts/_sheet.py::flat": {
+   "C901": 17
+  },
+  "harness/scripts/_study_cmd.py::_confirm": {
+   "C901": 17,
+   "PLR0915": 72
+  },
+  "harness/scripts/_study_cmd.py::run_study_body": {
+   "C901": 18,
+   "PLR0915": 58
+  },
+  "harness/scripts/arm_smoke.py::_smoke": {
+   "C901": 33,
+   "PLR0915": 160
+  },
+  "harness/scripts/arm_smoke.py::flags_for": {
+   "C901": 17
+  },
+  "harness/scripts/axes.py::decide": {
+   "C901": 53,
+   "PLR0915": 186
+  },
+  "harness/scripts/bootstrap_test.py::body": {
+   "PLR0915": 61
+  },
+  "harness/scripts/capture.py::body": {
+   "C901": 18,
+   "PLR0915": 57
+  },
+  "harness/scripts/capture_restore.py::body": {
+   "C901": 17,
+   "PLR0915": 59
+  },
+  "harness/scripts/catalog_adapter.py::_flat_conditions": {
+   "C901": 22
+  },
+  "harness/scripts/catalog_arms.py::arm_rows": {
+   "C901": 23,
+   "PLR0915": 62
+  },
+  "harness/scripts/catalog_arms.py::render_arms": {
+   "C901": 20,
+   "PLR0915": 67
+  },
+  "harness/scripts/catalog_build.py::render_arm": {
+   "C901": 18,
+   "PLR0915": 85
+  },
+  "harness/scripts/catalog_build.py::render_dataset": {
+   "PLR0915": 64
+  },
+  "harness/scripts/catalog_build.py::render_goal": {
+   "C901": 19,
+   "PLR0915": 90
+  },
+  "harness/scripts/catalog_charts.py::progression": {
+   "C901": 29,
+   "PLR0915": 80
+  },
+  "harness/scripts/catalog_charts.py::scatter": {
+   "C901": 25,
+   "PLR0915": 83
+  },
+  "harness/scripts/catalog_charts.py::strip": {
+   "C901": 18
+  },
+  "harness/scripts/catalog_models.py::render_model": {
+   "PLR0915": 60
+  },
+  "harness/scripts/catalog_serve.py::Handler._api": {
+   "C901": 17
+  },
+  "harness/scripts/catalog_serve.py::Handler._jobs_route": {
+   "C901": 19
+  },
+  "harness/scripts/catalog_serve.py::Handler._model_route": {
+   "C901": 32,
+   "PLR0915": 84
+  },
+  "harness/scripts/catalog_serve.py::main": {
+   "PLR0915": 94
+  },
+  "harness/scripts/catalog_views.py::_crosstab": {
+   "C901": 19,
+   "PLR0915": 54
+  },
+  "harness/scripts/catalog_views.py::print_arm": {
+   "C901": 16
+  },
+  "harness/scripts/catalog_views.py::print_goal": {
+   "C901": 23,
+   "PLR0915": 55
+  },
+  "harness/scripts/charts.py::gain_cost": {
+   "PLR0915": 73
+  },
+  "harness/scripts/charts.py::progression": {
+   "C901": 16,
+   "PLR0915": 88
+  },
+  "harness/scripts/charts.py::trend": {
+   "C901": 16,
+   "PLR0915": 52
+  },
+  "harness/scripts/data_migrate.py::to_files": {
+   "C901": 20,
+   "PLR0915": 62
+  },
+  "harness/scripts/data_migrate.py::to_sqlite": {
+   "C901": 22,
+   "PLR0915": 58
+  },
+  "harness/scripts/dataset_create.py::_from_manifest": {
+   "C901": 20,
+   "PLR0915": 58
+  },
+  "harness/scripts/dataset_create.py::_from_source": {
+   "C901": 21,
+   "PLR0915": 73
+  },
+  "harness/scripts/dataset_create.py::body": {
+   "C901": 37,
+   "PLR0915": 109
+  },
+  "harness/scripts/dataset_describe.py::body": {
+   "C901": 19,
+   "PLR0915": 52
+  },
+  "harness/scripts/dataset_extend.py::body": {
+   "C901": 18,
+   "PLR0915": 62
+  },
+  "harness/scripts/dataset_from_capture.py::body": {
+   "C901": 19,
+   "PLR0915": 68
+  },
+  "harness/scripts/dataset_split.py::body": {
+   "C901": 26,
+   "PLR0915": 77
+  },
+  "harness/scripts/env_check.py::main": {
+   "C901": 19,
+   "PLR0915": 67
+  },
+  "harness/scripts/faithfulness.py::_faithfulness": {
+   "C901": 16,
+   "PLR0915": 66
+  },
+  "harness/scripts/family_test.py::_run": {
+   "C901": 21,
+   "PLR0915": 78
+  },
+  "harness/scripts/import_run.py::body": {
+   "C901": 18,
+   "PLR0915": 67
+  },
+  "harness/scripts/init_project.py::main": {
+   "C901": 21,
+   "PLR0915": 82
+  },
+  "harness/scripts/jobs_supervisor.py::main": {
+   "PLR0915": 54
+  },
+  "harness/scripts/judge_score.py::body": {
+   "C901": 32,
+   "PLR0915": 104
+  },
+  "harness/scripts/judge_score.py::run_judging": {
+   "C901": 25,
+   "PLR0915": 94
+  },
+  "harness/scripts/judge_score.py::validation_problems": {
+   "C901": 19
+  },
+  "harness/scripts/judge_validate.py::body": {
+   "C901": 39,
+   "PLR0915": 132
+  },
+  "harness/scripts/label_from_capture.py::body": {
+   "C901": 21,
+   "PLR0915": 81
+  },
+  "harness/scripts/leaderboard.py::_table": {
+   "C901": 27,
+   "PLR0915": 102
+  },
+  "harness/scripts/leaderboard.py::significance": {
+   "C901": 22,
+   "PLR0915": 78
+  },
+  "harness/scripts/mcp_server.py::build_server": {
+   "C901": 47,
+   "PLR0915": 161
+  },
+  "harness/scripts/mcp_server.py::build_server.<locals>.call_tool": {
+   "C901": 40,
+   "PLR0915": 128
+  },
+  "harness/scripts/metrics_add.py::body": {
+   "PLR0915": 53
+  },
+  "harness/scripts/model/compare.py::_warnings": {
+   "C901": 17
+  },
+  "harness/scripts/model/compare.py::compare": {
+   "C901": 17,
+   "PLR0915": 65
+  },
+  "harness/scripts/model/rounds.py::_evidence": {
+   "C901": 28,
+   "PLR0915": 114
+  },
+  "harness/scripts/model_onboard.py::body": {
+   "C901": 18,
+   "PLR0915": 71
+  },
+  "harness/scripts/ops/declarations.py::problems": {
+   "C901": 35,
+   "PLR0915": 56
+  },
+  "harness/scripts/ops/records.py::say_deploy_sheet": {
+   "C901": 16
+  },
+  "harness/scripts/ops/views.py::_compared": {
+   "PLR0915": 54
+  },
+  "harness/scripts/pair_test.py::_run": {
+   "C901": 42,
+   "PLR0915": 153
+  },
+  "harness/scripts/promote_baseline.py::body": {
+   "C901": 23,
+   "PLR0915": 84
+  },
+  "harness/scripts/reference_promote.py::body": {
+   "PLR0915": 54
+  },
+  "harness/scripts/rescore.py::_rescore_row": {
+   "C901": 16
+  },
+  "harness/scripts/rescore.py::rescore_one": {
+   "C901": 21,
+   "PLR0915": 89
+  },
+  "harness/scripts/rounds.py::open_body": {
+   "C901": 17,
+   "PLR0915": 54
+  },
+  "harness/scripts/run.py::_dry_run": {
+   "PLR0915": 82
+  },
+  "harness/scripts/run.py::_run": {
+   "C901": 75,
+   "PLR0915": 276
+  },
+  "harness/scripts/run.py::one_pass": {
+   "C901": 45,
+   "PLR0915": 168
+  },
+  "harness/scripts/sheet_import.py::_judgements": {
+   "C901": 18
+  },
+  "harness/scripts/sheet_import.py::body": {
+   "C901": 17
+  },
+  "harness/scripts/silver_calibrate.py::body": {
+   "C901": 26,
+   "PLR0915": 89
+  },
+  "harness/scripts/sweep.py::body": {
+   "PLR0915": 56
+  },
+  "harness/scripts/validate_tree.py::v14_goals": {
+   "C901": 57,
+   "PLR0915": 112
+  },
+  "harness/scripts/validate_tree.py::v21_failure_modes": {
+   "C901": 21,
+   "PLR0915": 63
+  },
+  "harness/scripts/validate_tree.py::v24_prompt_versions": {
+   "C901": 18
+  },
+  "harness/scripts/validate_tree.py::v26_faithfulness": {
+   "C901": 16
+  },
+  "harness/scripts/validate_tree.py::v9_no_committed_evidence_is_missing": {
+   "C901": 21,
+   "PLR0915": 59
+  },
+  "harness/tests/_agree_projects.py::tutorial": {
+   "PLR0915": 53
+  },
+  "harness/tests/_wbreview.py::run": {
+   "C901": 21,
+   "PLR0915": 205
+  },
+  "harness/tests/check_commands.py::check_line": {
+   "C901": 20
+  },
+  "harness/tests/check_upgrade_install.py::main": {
+   "PLR0915": 61
+  },
+  "harness/tests/self_test.py::_resume_scores_and_persists": {
+   "PLR0915": 82
+  },
+  "harness/tests/self_test.py::test_a_project_elsewhere_imports_runs_and_tests_them": {
+   "PLR0915": 72
+  },
+  "harness/tests/self_test.py::test_a_rescored_run_carries_the_current_parse": {
+   "C901": 17
+  },
+  "harness/tests/self_test.py::test_judge_score_runs_from_an_installed_package": {
+   "PLR0915": 65
+  },
+  "harness/tests/self_test.py::test_rescore_finds_the_bundled_adapter_from_an_installed_package": {
+   "PLR0915": 54
+  },
+  "harness/tests/test_catalog_real_browser.py::captures_table_has_no_empty_columns": {
+   "C901": 22
+  },
+  "harness/tests/test_catalog_real_browser.py::drive": {
+   "C901": 28,
+   "PLR0915": 229
+  },
+  "harness/tests/test_data_page.py::run_case": {
+   "PLR0915": 118
+  },
+  "harness/tests/test_inspector_browser.py::drive": {
+   "C901": 27,
+   "PLR0915": 512
+  },
+  "harness/tests/test_inspector_budget.py::main": {
+   "PLR0915": 85
+  },
+  "harness/tests/test_installed_commands.py::main": {
+   "C901": 23,
+   "PLR0915": 128
+  },
+  "harness/tests/test_judge_gold_browser.py::main": {
+   "PLR0915": 62
+  },
+  "harness/tests/test_mcp_server.py::session": {
+   "PLR0915": 64
+  },
+  "harness/tests/test_openapi.py::problems": {
+   "C901": 34,
+   "PLR0915": 53
+  },
+  "harness/tests/test_outputs.py::body": {
+   "PLR0915": 56
+  },
+  "harness/tests/test_reader_agreement.py::catalog_facts": {
+   "C901": 46,
+   "PLR0915": 135
+  },
+  "harness/tests/test_reader_agreement.py::hand_checks": {
+   "PLR0915": 67
+  },
+  "harness/tests/test_reader_agreement.py::main": {
+   "PLR0915": 56
+  },
+  "harness/tests/test_results_e2e.py::later": {
+   "PLR0915": 88
+  },
+  "harness/tests/test_rows_api.py::body": {
+   "PLR0915": 105
+  },
+  "harness/tests/test_settings_form.py::main": {
+   "C901": 18,
+   "PLR0915": 85
+  },
+  "harness/tests/test_stats_edges.py::check_shape": {
+   "PLR0915": 63
+  },
+  "harness/tests/test_workbench_browser.py::check_verdicts_and_reading": {
+   "PLR0915": 62
+  },
+  "harness/tools/extraction_report.py::_consensus": {
+   "C901": 20,
+   "PLR0915": 51
+  },
+  "harness/tools/extraction_report.py::main": {
+   "PLR0915": 60
+  },
+  "harness/tools/facts_dump.py::collect": {
+   "C901": 28,
+   "PLR0915": 70
+  },
+  "harness/tools/release_smoke.py::main": {
+   "PLR0915": 55
+  },
+  "harness/tools/retrieval_report.py::main": {
+   "PLR0915": 58
+  },
+  "harness/tools/validate_judge_goyal.py::main": {
+   "C901": 23,
+   "PLR0915": 104
+  },
+  "harness/tools/validate_judge_zhang.py::main": {
+   "C901": 16,
+   "PLR0915": 61
+  },
+  "harness/workbench/mockup/round5_inputs.py::tickets": {
+   "PLR0915": 68
+  },
+  "infra/deploy/headers_check.py::main": {
+   "PLR0915": 62
+  },
+  "infra/inspector/test_hooks_env.py::case": {
+   "PLR0915": 69
+  },
+  "site/test_browser.py::drive": {
+   "PLR0915": 56
+  }
+ },
+ "limits": {
+  "C901": 15,
+  "PLR0915": 50
+ }
+}
