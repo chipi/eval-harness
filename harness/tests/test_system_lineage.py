@@ -235,7 +235,7 @@ try:
                     "--json",
                 )
             )
-            want = cmp_["values"]["fingerprint"]
+            want = cmp_["fingerprint"]
             shown = result(evh("system", "show", name, "--dataset", EV, "--json"))["lineage"]
             one = shown["datasets"][0]
             seen.add(tuple(want["moved"]))

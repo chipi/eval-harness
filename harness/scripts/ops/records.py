@@ -93,6 +93,156 @@ _COUNTS = {
         },
     },
 }
+_MUTANTS = {
+    "type": "object",
+    "required": ["dataset", "capture", "joined", "labelled", "mutants", "survived"],
+    "properties": {
+        "dataset": _STR,
+        "capture": _STR,
+        "joined": {"type": ["string", "null"], "description": "the outside captures joined, if any"},
+        "labelled": {"type": "integer", "description": "the items the unchanged labeller labels"},
+        "mutants": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["mutant", "moved"],
+                "properties": {
+                    "mutant": _STR,
+                    "moved": {"type": "integer", "description": "the items whose class or label it moved"},
+                },
+            },
+        },
+        "survived": {
+            "type": "array",
+            "items": _STR,
+            "description": "the mutants that moved no label: a finding",
+        },
+    },
+}
+_MEAN = {"type": ["number", "null"]}
+_PERIOD_COMPARE = {
+    "type": "object",
+    "required": [
+        "dataset",
+        "period",
+        "from",
+        "to",
+        "time_field",
+        "items",
+        "metric",
+        "arms",
+        "production",
+        "as_run",
+        "candidate",
+        "counts",
+        "disagree",
+        "disagreeing",
+        "paired",
+        "delta",
+        "p",
+    ],
+    "properties": {
+        "dataset": _STR,
+        "period": {"type": "string", "description": "the period, as named: its number and dates, or from-to"},
+        "from": _STR,
+        "to": {"type": ["string", "null"], "description": "its end; null: up to now"},
+        "time_field": {"type": "string", "description": "the item field that dates an item"},
+        "items": {"type": "integer", "description": "the dataset's items in the period"},
+        "metric": _STR,
+        "arms": {
+            "type": "object",
+            "description": "the system or run compared on each side; production null when not given",
+            "properties": {"production": {"type": ["string", "null"]}, "as_run": _STR, "candidate": _STR},
+        },
+        "production": {**_MEAN, "description": "production's mean on the period's items"},
+        "as_run": {**_MEAN, "description": "the code that ran then (the replay): its mean"},
+        "candidate": {**_MEAN, "description": "the candidate's mean"},
+        "counts": {
+            "type": "boolean",
+            "description": "the replay agrees with production there (or is faithful): it counts",
+        },
+        "disagree": {"type": "integer", "description": "the items where the replay and production differ"},
+        "disagreeing": {"type": "array", "items": _STR, "description": "those items"},
+        "paired": {"type": "integer", "description": "the items both the replay and the candidate scored"},
+        "delta": {**_MEAN, "description": "candidate minus the code that ran, over the paired items"},
+        "p": {**_MEAN, "description": "its sign-flip p"},
+    },
+}
+_NUM = {"type": ["number", "null"]}
+_RUN_COMPARE = {
+    "type": "object",
+    "required": [
+        "dataset_id",
+        "baseline",
+        "candidate",
+        "baseline_build",
+        "candidate_build",
+        "same_build",
+        "dirty_build",
+        "fingerprint",
+        "metrics",
+        "noise",
+        "moved_beyond_noise",
+    ],
+    "properties": {
+        "dataset_id": _STR,
+        "baseline": _STR,
+        "candidate": _STR,
+        "baseline_build": _STR,
+        "candidate_build": _STR,
+        "same_build": {
+            "type": "boolean",
+            "description": "one build on both sides: a delta is the instrument or noise",
+        },
+        "dirty_build": {
+            "type": ["boolean", "null"],
+            "description": "a build was dirty; null: git could not say",
+        },
+        "fingerprint": {
+            "type": "object",
+            "description": "what moved between the runs' fingerprints",
+            "required": ["comparable", "match"],
+            "properties": {
+                "comparable": {"type": "boolean"},
+                "reason": {"type": "string", "description": "why the parts cannot be compared"},
+                "match": {"type": ["boolean", "null"]},
+                "moved": {"type": "array", "items": _STR, "description": "the parts that moved, in order"},
+                "detail": {"type": "array", "items": _STR, "description": "a line for each"},
+                "confounds": {
+                    "type": "array",
+                    "items": _STR,
+                    "description": "the moved parts that are not the arm",
+                },
+                "runner_differs": {"type": "boolean"},
+                "runner": {
+                    "type": ["string", "null"],
+                    "description": "how the runners differ (outside the hash)",
+                },
+                "commit": {
+                    "type": ["object", "null"],
+                    "description": "the project's commit moved under one installed harness",
+                    "properties": {"then": _STR, "now": _STR, "version": _STR},
+                },
+            },
+        },
+        "metrics": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["metric", "baseline", "candidate", "delta", "verdict"],
+                "properties": {
+                    "metric": _STR,
+                    "baseline": _NUM,
+                    "candidate": _NUM,
+                    "delta": {**_NUM, "description": "null: the metric is on one side only"},
+                    "verdict": _STR,
+                },
+            },
+        },
+        "noise": {**_NUM, "description": "the noise floor given"},
+        "moved_beyond_noise": {"type": "integer", "description": "the metrics judged better or worse"},
+    },
+}
 _HISTORY = {
     "goal": ("goals", "GOAL"),
     "model": ("models", "MODEL"),
@@ -136,8 +286,8 @@ OPS = (
            "dataset": {"type": "string", "description": "the dataset whose items are counted (with system)"},
        }),
     Op("period-compare", "read", "a past period at its own code, beside a candidate on the same items: production, the as-run replay and the candidate, with the paired test (RFC-031)",
-       "GET", "/systems/{system}/period-compare", f"{_R}:period_compare", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_period_compare", inputs={
+       "GET", "/systems/{system}/period-compare", f"{_R}:period_compare", f"{_R}:say_period_compare", output=_PERIOD_COMPARE,
+       inputs={
            "dataset": {"type": "string", "description": "the dataset the three runs are on"},
            "candidate": {"type": "string", "description": "the candidate: a run id, or a system id (its latest run on the dataset)"},
            "production": {"type": "string", "description": "production's recorded arm (arm-from-capture): a run id, as faithfulness takes, or a system id"},
@@ -151,8 +301,8 @@ OPS = (
        output=_FAITHFULNESS,
        inputs={"n": {"type": "integer", "description": "the faithfulness record's number (default: the newest)"}}),
     Op("label-mutants", "read", "mutation-test a labeller: each named change to the rules or the join must move some labels (RFC-031)",
-       "GET", "/datasets/{dataset}/label-mutants", f"{_R}:label_mutants", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_label_mutants", inputs={
+       "GET", "/datasets/{dataset}/label-mutants", f"{_R}:label_mutants", f"{_R}:say_label_mutants", output=_MUTANTS,
+       inputs={
            "capture": {"type": "string", "description": "the capture whose records hold the decisions"},
            "map": {"type": "string", "description": "the rules"},
            "outcomes": outcomes.OUTCOMES,
@@ -163,8 +313,8 @@ OPS = (
        "GET", "/validate", f"{_R}:validate", f"{_R}:say_blocks", output=legacy.BLOCKS, printer=f"{_R}:print_validate",
        status=f"{_R}:validate_status", public_dropped="a public copy is not a whole project: validate fails by design"),
     Op("run-compare", "read", "diff two runs, fingerprint first; refused when the comparison would be meaningless",
-       "GET", "/run-compare", f"{_R}:run_compare", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_run_compare", inputs={
+       "GET", "/run-compare", f"{_R}:run_compare", f"{_R}:say_run_compare", output=_RUN_COMPARE,
+       inputs={
            "baseline": {"type": "string", "description": "the baseline run's id"},
            "candidate": {"type": "string", "description": "the candidate run's id"},
            "noise": {"type": "number", "description": "the arm's own spread; deltas at or below it are reported as noise (0 means the arm is deterministic)"},
@@ -252,7 +402,19 @@ def say_periods(r: dict[str, Any]) -> str:
     return view_periods.say(r)
 
 
-period_compare, print_period_compare = legacy.of("evaluation_harness.period_compare")
+def period_compare(system: str, dataset: str, candidate: str, **given: Any) -> dict[str, Any]:
+    """period-compare's answer (`period_compare`)."""
+    from evaluation_harness import period_compare as pc  # noqa: PLC0415
+
+    with refusing():
+        return pc.compare(system, dataset, candidate, **given)
+
+
+def say_period_compare(r: dict[str, Any]) -> str:
+    """period-compare's answer as text."""
+    from evaluation_harness import period_compare as pc  # noqa: PLC0415
+
+    return pc.say(r)
 
 
 def faithfulness_show(model: str, n: int | None = None) -> dict[str, Any]:
@@ -270,14 +432,34 @@ def say_faithfulness_show(r: dict[str, Any]) -> str:
     return fs.say(r)
 
 
-label_mutants, print_label_mutants = legacy.of("evaluation_harness.label_mutants")
+def label_mutants(
+    dataset: str,
+    capture: str,
+    map: str,
+    mutants: str | None = None,
+    outcomes: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """label-mutants' answer (`label_mutants`)."""
+    from evaluation_harness import label_mutants as lm  # noqa: PLC0415
+
+    with refusing():
+        return lm.mutate(dataset, capture, map, mutants, outcomes)
+
+
+def say_label_mutants(r: dict[str, Any]) -> str:
+    """label-mutants' answer as text."""
+    from evaluation_harness import label_mutants as lm  # noqa: PLC0415
+
+    return lm.say(r)
+
+
 say_blocks = legacy.say_blocks
 validate, print_validate = legacy.of("evaluation_harness.validate_tree")
 
 
 def label_mutants_status(r: dict[str, Any]) -> int:
     """6 when a mutant survived: the labeller does not feel that change."""
-    return 6 if (r.get("values") or {}).get("survived") else 0
+    return 6 if r.get("survived") else 0
 
 
 def validate_status(r: dict[str, Any]) -> int:
@@ -287,15 +469,19 @@ def validate_status(r: dict[str, Any]) -> int:
     return 0 if (r.get("values") or {}).get("passed") else EXIT_PROBLEMS
 
 
-def _run_compare_body(baseline: str, candidate: str, noise: float | None = None) -> int:
-    import argparse  # noqa: PLC0415
-
+def run_compare(baseline: str, candidate: str, noise: float | None = None) -> dict[str, Any]:
+    """run-compare's answer (`compare_runs`)."""
     from evaluation_harness import compare_runs  # noqa: PLC0415
 
-    return compare_runs._run(argparse.Namespace(baseline=baseline, candidate=candidate, noise=noise))
+    with refusing():
+        return compare_runs.compare(baseline, candidate, noise)
 
 
-run_compare, print_run_compare = legacy.pair(_run_compare_body)
+def say_run_compare(r: dict[str, Any]) -> str:
+    """run-compare's answer as text."""
+    from evaluation_harness import compare_runs  # noqa: PLC0415
+
+    return compare_runs.say(r)
 
 
 def licences(search: str | None = None) -> dict[str, Any]:

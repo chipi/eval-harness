@@ -20,10 +20,9 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
-from evaluation_harness import _jsonout, _outcome_join
+from evaluation_harness import _outcome_join
 from evaluation_harness._common import die, load_module
 from evaluation_harness._outcome_rules import load_rules
 from evaluation_harness.label_coverage import coverage
@@ -71,20 +70,18 @@ def _signature(cov: dict[str, Any]) -> dict[str, tuple]:
     return {x["item_id"]: (x["class"], tuple(x.get("label") or ())) for x in cov["by_item"]}
 
 
-def body(
+def mutate(
     dataset: str,
     capture: str,
     map: str,
     mutants: str | None = None,
     outcomes: list[dict[str, Any]] | None = None,
-) -> int:
+) -> dict[str, Any]:
     """Run every mutant of a labeller and count the labels each moves."""
-    args = SimpleNamespace(
-        dataset_id=dataset, capture=capture, map=Path(map), mutants=Path(mutants) if mutants else None
-    )
-    rules = load_rules(args.map)
+    own = Path(mutants) if mutants else None
+    rules = load_rules(Path(map))
     join = _outcome_join.joins_of(outcomes)
-    base = _signature(coverage(args.dataset_id, args.capture, rules, join))
+    base = _signature(coverage(dataset, capture, rules, join))
     labelled = sum(1 for c, _l in base.values() if c == "labelled")
     plans: list[tuple[str, list[dict], Any]] = [(name, m, join) for name, m in builtin(rules)]
 
@@ -115,12 +112,11 @@ def body(
         return _outcome_join.Joins([make_join(j) if n == k else o for n, o in enumerate(joins)])
 
     mod = None
-    if args.mutants:
+    if own:
         from evaluation_harness import _common  # noqa: PLC0415
 
         mod = load_module(
-            (_common.ROOT / args.mutants).resolve() if not args.mutants.is_absolute() else args.mutants,
-            "evh_label_mutants",
+            (_common.ROOT / own).resolve() if not own.is_absolute() else own, "evh_label_mutants"
         )
     for k, one in enumerate(joins):
         jargs = describe(one)
@@ -139,7 +135,7 @@ def body(
             unread = sorted(set(j) - set(jargs)) if isinstance(j, dict) else []
             if not isinstance(j, dict) or unread:
                 die(
-                    f"--mutants {args.mutants}: join mutant {name!r} "
+                    f"--mutants {own}: join mutant {name!r} "
                     + (
                         f"has key(s) the join does not read: {', '.join(unread)}"
                         if unread
@@ -153,25 +149,37 @@ def body(
     if mod is not None:
         for name, m in getattr(mod, "mutants", lambda r: [])(copy.deepcopy(rules)) or []:
             plans.append((f"{name} (the project's)", m, join))
-    print(
-        f"{args.dataset_id}: {len(plans)} mutant(s) of the labeller over capture {args.capture}"
-        + (f" and {join.capture}" if join else "")
-        + f"; unchanged it labels {labelled} item(s)"
-    )
     results = []
     for name, m, j in plans:
-        sig = _signature(coverage(args.dataset_id, args.capture, m, j))
-        moved = sorted(i for i in base if sig.get(i) != base[i])
-        results.append({"mutant": name, "moved": len(moved)})
-        print(f"  {'SURVIVED' if not moved else 'killed  '}  {name}: {len(moved)} label(s) moved")
-    survivors = [r["mutant"] for r in results if not r["moved"]]
-    print(
-        f"{len(results) - len(survivors)} of {len(results)} killed"
-        + (
-            f"; {len(survivors)} survived: the labelled items do not reach what they change (a finding: read why)"
-            if survivors
-            else ""
-        )
+        sig = _signature(coverage(dataset, capture, m, j))
+        results.append({"mutant": name, "moved": sum(1 for i in base if sig.get(i) != base[i])})
+    return {
+        "dataset": dataset,
+        "capture": capture,
+        "joined": join.capture if join else None,
+        "labelled": labelled,
+        "mutants": results,
+        "survived": [r["mutant"] for r in results if not r["moved"]],
+    }
+
+
+def say(r: dict[str, Any]) -> str:
+    """A line for the labeller, one per mutant, then how many were killed."""
+    rows, survivors = r["mutants"], r["survived"]
+    return "\n".join(
+        [
+            f"{r['dataset']}: {len(rows)} mutant(s) of the labeller over capture {r['capture']}"
+            + (f" and {r['joined']}" if r["joined"] else "")
+            + f"; unchanged it labels {r['labelled']} item(s)",
+            *(
+                f"  {'SURVIVED' if not m['moved'] else 'killed  '}  {m['mutant']}: {m['moved']} label(s) moved"
+                for m in rows
+            ),
+            f"{len(rows) - len(survivors)} of {len(rows)} killed"
+            + (
+                f"; {len(survivors)} survived: the labelled items do not reach what they change (a finding: read why)"
+                if survivors
+                else ""
+            ),
+        ]
     )
-    _jsonout.values({"mutants": results, "survived": survivors, "labelled": labelled})
-    return 6 if survivors else 0

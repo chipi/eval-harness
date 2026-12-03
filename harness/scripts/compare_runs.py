@@ -17,10 +17,10 @@ to trust numbers that mean nothing:
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _jsonout, _store
+from evaluation_harness import _store
 from evaluation_harness._adapter import recorded_metric_kinds
 from evaluation_harness._common import (
     RUNS,
@@ -29,7 +29,7 @@ from evaluation_harness._common import (
     tree_state,
     verdict_for,
 )
-from evaluation_harness._runs import note_assumed
+from evaluation_harness._runs import assumed
 from evaluation_harness.model import runs as model_runs
 
 
@@ -119,7 +119,7 @@ def moved_names(a: dict, b: dict, parts: list[str]) -> list[str]:
     ]
 
 
-def _report_fingerprint_delta(a: dict, b: dict) -> None:
+def fingerprint_delta(a: dict, b: dict) -> dict[str, Any]:
     """Say WHICH PART changed between the two runs, not just that something did.
 
     "The fingerprints differ" is true and useless. A comparison is only an experiment if
@@ -128,80 +128,16 @@ def _report_fingerprint_delta(a: dict, b: dict) -> None:
     than "the model got faster". The runner (where evh ran) is outside the hash: it is shown as
     a condition, never as a mismatch.
     """
-    fa, fb = a.get("fingerprint"), b.get("fingerprint")
-    if not (fa and fb):
-        _jsonout.value(
-            "fingerprint",
-            {"comparable": False, "reason": not_comparable(a, b), "match": None},
-        )
-        print(
-            "\n  NOTE: at least one run predates fingerprinting, so what else changed"
-            "\n  between them cannot be checked — only asserted."
-        )
-        return
-    if fa.get("version") != fb.get("version"):
-        _jsonout.value(
-            "fingerprint",
-            {
-                "comparable": False,
-                "reason": not_comparable(a, b),
-                "match": None,
-            },
-        )
-        print(
-            f"\n  NOTE: fingerprint versions differ (v{fa.get('version')} vs v{fb.get('version')}):"
-            "\n  they hash different things, so no part can be compared. Re-run the older arm to put"
-            "\n  both on the same version."
-        )
-        return
-
+    why = not_comparable(a, b)
+    if why:
+        return {"comparable": False, "reason": why, "match": None}
     from evaluation_harness._fingerprint import PARTS  # noqa: PLC0415
 
+    fa, fb = a["fingerprint"], b["fingerprint"]
     delta = moved_between(a, b)
     moved, commit = delta["moved"], delta["commit"]
     ra, rb = fa.get("runner") or {}, fb.get("runner") or {}
-    _jsonout.value(
-        "fingerprint",
-        {
-            "comparable": True,
-            "match": not moved,
-            "moved": moved,
-            "detail": delta["detail"],
-            "confounds": [p for p in PARTS if p in moved and p in ("instrument", "data")],
-            "runner_differs": ra != rb,
-            **({"project_commit_moved": True} if commit else {}),
-        },
-    )
-    if not moved:
-        print(
-            "\n  Fingerprints MATCH: instrument, data, deployment and settings are identical,"
-            "\n  so any delta above is the run-to-run noise."
-        )
-    else:
-        print("\n  Fingerprints DIFFER. Parts that moved:")
-        for part in PARTS:
-            if part in moved:
-                marker = "   " if part in ("deployment", "settings") else " ! "
-                print(f"   {marker}{_what_moved(part, fa, fb)}")
-        confounds = [p for p in moved if p in ("instrument", "data")]
-        if confounds:
-            print(
-                f"\n  {len(confounds)} of those are NOT the arm (marked !). More than one thing"
-                "\n  changed, so this is not a controlled comparison — it is two observations."
-            )
-        elif len(moved) > 1:
-            print(
-                "\n  The deployment and the settings both moved: two things were varied, so a delta"
-                "\n  cannot be put on either alone."
-            )
-    if commit:
-        then, now, version = commit
-        what = (
-            f"the project's commit moved ({then} vs {now})"
-            if then != now
-            else f"the project's tree changed at {now}"
-        )
-        print(f"\n  {what}; the harness is the same (version {version})")
+    runner = None
     if ra != rb:
         diff = [k for k in sorted(set(ra) | set(rb)) if k != "libraries" and ra.get(k) != rb.get(k)]
         libs = sorted(
@@ -209,13 +145,66 @@ def _report_fingerprint_delta(a: dict, b: dict) -> None:
             for k in set(ra.get("libraries") or {}) | set(rb.get("libraries") or {})
             if (ra.get("libraries") or {}).get(k) != (rb.get("libraries") or {}).get(k)
         )
-        print(
-            "\n  Runner (where evh ran; a condition, outside the hash) differs: "
-            + (", ".join(f"{k} {_short(ra.get(k))} vs {_short(rb.get(k))}" for k in diff) or "libraries")
-            + (f"; libraries {', '.join(libs)}" if libs else "")
-            + "\n  Latency is the deployment's, measured from the runner: speed across runners is not"
-            "\n  the same measurement."
+        runner = (
+            ", ".join(f"{k} {_short(ra.get(k))} vs {_short(rb.get(k))}" for k in diff) or "libraries"
+        ) + (f"; libraries {', '.join(libs)}" if libs else "")
+    return {
+        "comparable": True,
+        "match": not moved,
+        "moved": moved,
+        "detail": delta["detail"],
+        "confounds": [p for p in PARTS if p in moved and p in ("instrument", "data")],
+        "runner_differs": ra != rb,
+        "runner": runner,
+        "commit": dict(zip(("then", "now", "version"), commit, strict=True)) if commit else None,
+    }
+
+
+def _say_fingerprint(fp: dict[str, Any]) -> list[str]:
+    """The fingerprint delta as the text says it."""
+    if not fp["comparable"]:
+        return [
+            "",
+            f"  NOTE: {fp['reason']}: no part can be compared, so what else changed cannot be checked.",
+        ]
+    moved = fp["moved"]
+    if not moved:
+        lines = [
+            "",
+            "  Fingerprints MATCH: instrument, data, deployment and settings are identical,",
+            "  so any delta above is the run-to-run noise.",
+        ]
+    else:
+        lines = ["", "  Fingerprints DIFFER. Parts that moved:"]
+        for part, line in zip(moved, fp["detail"], strict=True):
+            lines.append(f"   {'   ' if part in ('deployment', 'settings') else ' ! '}{line}")
+        if fp["confounds"]:
+            lines += [
+                "",
+                f"  {len(fp['confounds'])} of those are NOT the arm (marked !). More than one thing",
+                "  changed, so this is not a controlled comparison — it is two observations.",
+            ]
+        elif len(moved) > 1:
+            lines += [
+                "",
+                "  The deployment and the settings both moved: two things were varied, so a delta",
+                "  cannot be put on either alone.",
+            ]
+    if c := fp["commit"]:
+        what = (
+            f"the project's commit moved ({c['then']} vs {c['now']})"
+            if c["then"] != c["now"]
+            else f"the project's tree changed at {c['now']}"
         )
+        lines += ["", f"  {what}; the harness is the same (version {c['version']})"]
+    if fp["runner"]:
+        lines += [
+            "",
+            f"  Runner (where evh ran; a condition, outside the hash) differs: {fp['runner']}",
+            "  Latency is the deployment's, measured from the runner: speed across runners is not",
+            "  the same measurement.",
+        ]
+    return lines
 
 
 def load(run_id: str) -> dict:
@@ -234,14 +223,17 @@ def load(run_id: str) -> dict:
     return rec
 
 
-def _run(args: argparse.Namespace) -> int:
-    a, b = load(args.baseline), load(args.candidate)
+def compare(baseline: str, candidate: str, noise: float | None = None) -> dict[str, Any]:
+    """The two runs side by side: their builds, the parts of the fingerprint that moved, and each metric's verdict."""
+    from evaluation_harness.ops.notes import note  # noqa: PLC0415
+
+    a, b = load(baseline), load(candidate)
 
     if a["dataset_id"] != b["dataset_id"]:
         die(
             "REFUSED — different dataset_id:\n"
-            f"    {args.baseline:32} {a['dataset_id']}\n"
-            f"    {args.candidate:32} {b['dataset_id']}\n"
+            f"    {baseline:32} {a['dataset_id']}\n"
+            f"    {candidate:32} {b['dataset_id']}\n"
             "  A metric compared across two datasets is not a comparison, it is a\n"
             "  coincidence. Re-run one arm on the other's dataset_id. For two versions of one\n"
             "  dataset (same item ids, same reference), `evh stats pair D1 --a A --b B\n"
@@ -249,24 +241,8 @@ def _run(args: argparse.Namespace) -> int:
             "mismatch",
         )
 
-    print(f"dataset_id : {a['dataset_id']}")
-    print(f"baseline   : {args.baseline}  build={a['build']['ref'][:12]}")
-    print(f"candidate  : {args.candidate}  build={b['build']['ref'][:12]}")
-    if a["build"]["ref"] == b["build"]["ref"]:
-        print("\n  NOTE: identical build on both sides — any delta here is the")
-        print("  instrument or run-to-run noise, not a code change.")
     states = [tree_state(a["build"]), tree_state(b["build"])]
-    if True in states:
-        print("\n  NOTE: a build was DIRTY — its ref does not identify what ran.")
-    elif None in states:
-        print(
-            "\n  NOTE: git could not say whether a build's tree was clean — its ref may not identify what ran."
-        )
-
-    _report_fingerprint_delta(a, b)
-
     keys = sorted(set(a["scores"]) | set(b["scores"]))
-    w = max([len(k) for k in keys] + [6])
     # THE KINDS THE RUNS THEMSELVES RECORDED. `verdict_for` otherwise consults only the
     # built-in table, which knows the bundled adapter's metrics and nothing else -- so
     # every example's own metrics were judged "better"/"worse" by sign alone. An arm
@@ -281,7 +257,7 @@ def _run(args: argparse.Namespace) -> int:
     # another dataset flipped a verdict here (review, 2026-11-24).
     ask = {
         "kinds": kinds,
-        "runs": [(RUNS / args.baseline, a), (RUNS / args.candidate, b)],
+        "runs": [(RUNS / baseline, a), (RUNS / candidate, b)],
         "dataset": a["dataset_id"],
     }
 
@@ -296,8 +272,8 @@ def _run(args: argparse.Namespace) -> int:
         # `is not None`, not truthiness: NOISE=0 is the correct floor for a
         # deterministic arm, and treating it as "not given" nagged the user for
         # doing exactly the right thing.
-        if args.noise is not None and abs(d) <= args.noise:
-            verdict = f"NOISE (<= {args.noise})"
+        if noise is not None and abs(d) <= noise:
+            verdict = f"NOISE (<= {noise})"
         else:
             # Direction comes from _common, the same place leaderboard.py gets it.
             # Not `"better" if d > 0 else "worse"` for every metric: a
@@ -308,38 +284,67 @@ def _run(args: argparse.Namespace) -> int:
             # it inflated the number a reader uses to decide whether to care.
             if verdict in ("better", "worse"):
                 worth += 1
-                note_assumed(k, **ask)
+                if line := assumed(k, **ask):
+                    note(line)
         shown.append((k, av, bv, d, verdict))
 
-    if not _jsonout.table(["metric", "baseline", "candidate", "delta", "verdict"], shown):
-        print(f"\n  {'metric':{w}} {'baseline':>12} {'candidate':>12} {'delta':>12}   verdict")
-        for k, av, bv, d, verdict in shown:
-            if d is None:
-                print(f"  {k:{w}} {'—':>12} {'—':>12} {'—':>12}   {verdict}")
-            else:
-                print(f"  {k:{w}} {av:12.6f} {bv:12.6f} {d:+12.6f}   {verdict}")
-    _jsonout.values(
-        {
-            "dataset_id": a["dataset_id"],
-            "baseline": args.baseline,
-            "candidate": args.candidate,
-            "baseline_build": a["build"]["ref"],
-            "candidate_build": b["build"]["ref"],
-            "same_build": a["build"]["ref"] == b["build"]["ref"],
-            "dirty_build": True if True in states else (None if None in states else False),
-            "noise": args.noise,
-            "moved_beyond_noise": worth,
-        }
-    )
+    return {
+        "dataset_id": a["dataset_id"],
+        "baseline": baseline,
+        "candidate": candidate,
+        "baseline_build": a["build"]["ref"],
+        "candidate_build": b["build"]["ref"],
+        "same_build": a["build"]["ref"] == b["build"]["ref"],
+        "dirty_build": True if True in states else (None if None in states else False),
+        "fingerprint": fingerprint_delta(a, b),
+        "metrics": [
+            {"metric": k, "baseline": av, "candidate": bv, "delta": d, "verdict": verdict}
+            for k, av, bv, d, verdict in shown
+        ],
+        "noise": noise,
+        "moved_beyond_noise": worth,
+    }
 
-    if args.noise is None:
-        print(
-            "\n  --noise was not given, so nothing was judged against the arm's own\n"
+
+def say(r: dict[str, Any]) -> str:
+    """The runs and their builds, what moved between them, then a row per metric and how many moved."""
+    lines = [
+        f"dataset_id : {r['dataset_id']}",
+        f"baseline   : {r['baseline']}  build={r['baseline_build'][:12]}",
+        f"candidate  : {r['candidate']}  build={r['candidate_build'][:12]}",
+    ]
+    if r["same_build"]:
+        lines += [
+            "",
+            "  NOTE: identical build on both sides — any delta here is the",
+            "  instrument or run-to-run noise, not a code change.",
+        ]
+    if r["dirty_build"] is True:
+        lines += ["", "  NOTE: a build was DIRTY — its ref does not identify what ran."]
+    elif r["dirty_build"] is None:
+        lines += [
+            "",
+            "  NOTE: git could not say whether a build's tree was clean — its ref may not identify what ran.",
+        ]
+    lines += _say_fingerprint(r["fingerprint"])
+    w = max([len(m["metric"]) for m in r["metrics"]] + [6])
+    lines += ["", f"  {'metric':{w}} {'baseline':>12} {'candidate':>12} {'delta':>12}   verdict"]
+    for m in r["metrics"]:
+        if m["delta"] is None:
+            lines.append(f"  {m['metric']:{w}} {'—':>12} {'—':>12} {'—':>12}   {m['verdict']}")
+        else:
+            lines.append(
+                f"  {m['metric']:{w}} {m['baseline']:12.6f} {m['candidate']:12.6f} {m['delta']:+12.6f}   {m['verdict']}"
+            )
+    if r["noise"] is None:
+        lines += [
+            "",
+            "  --noise was not given, so nothing was judged against the arm's own",
             "  spread. Measure it first:  "
             + how(
                 "evh run create --system <id> --dataset <id> --repeat 3",
                 "make run-create SYSTEM=<id> DATASET_ID=<id> REPEAT=3",
-            )
-        )
-    print(f"\n  {worth} metric(s) moved beyond the stated noise floor")
-    return 0
+            ),
+        ]
+    lines += ["", f"  {r['moved_beyond_noise']} metric(s) moved beyond the stated noise floor"]
+    return "\n".join(lines)

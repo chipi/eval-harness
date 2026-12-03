@@ -241,15 +241,7 @@ def imported() -> None:
             (shown.get("better"), arms[:3]),
         )
         cmp_ = p.json_of(p.evh("run", "compare", "--baseline", first, "--candidate", second, "--json"))
-        verdict = next(
-            (
-                x["verdict"]
-                for b in cmp_.get("blocks", [])
-                for x in b.get("rows", [])
-                if x.get("metric") == "wer"
-            ),
-            None,
-        )
+        verdict = next((x["verdict"] for x in cmp_.get("metrics", []) if x.get("metric") == "wer"), None)
         check(
             f"RFC-041 F1: run-compare on {ds}: a higher wer than the baseline's is worse",
             verdict == "worse",

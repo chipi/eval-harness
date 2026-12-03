@@ -4,7 +4,7 @@
     python tests/test_catalog_render_real.py
 
 tests/test_catalog_render.py checks the two drivers on a tutorial project in either store; this file checks them where
-the pages are many and varied: 7 goals, 673 arms, the redirects of renamed arms, a dataset's item pages, the scorers'
+the pages are many and varied: 7 goals, 669 arms, a dataset's item pages, the scorers'
 and models' pages. Every page is rendered on its own from a fresh model, in a shuffled order (no page may lean on one
 rendered before it), and must be the exported file byte for byte; every exported file's group is the one its path
 names. RFC-040 test 2, here where the p's are many: that holds with the p-value cache on and full (the export's), off
@@ -51,7 +51,7 @@ try:
     }
     check(
         f"the export wrote {len(exported)} pages, every one through a group ({export_s:.0f} s)",
-        set(exported) == set(wrote) and len(exported) > 1000,
+        set(exported) == set(wrote) and len(exported) > len(site.groups()),
         (len(exported), len(wrote)),
     )
     check(

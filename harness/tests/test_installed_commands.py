@@ -49,6 +49,41 @@ def put(proj: Path, rel: str, content: bytes) -> None:
         _store.write_bytes(data / rel, content)
 
 
+def _imports(proj: Path, env: dict[str, str]) -> None:
+    """What importing the package loads."""
+    # Importing the package's modules, as INTEGRATION.md documents: `evaluation_harness.judging`
+    # did not import at all, and catalog_adapter + judging loaded `_common` twice. The harness's own `_common` is a
+    # bare one or one under evaluation_harness: Python 3.14's stdlib has its own compression._common, which is not the
+    # harness's and was counted as a second.
+    # `evh` reads the operations before it points argv[0] at the command's script; `_common` loads the project's
+    # .env at import, only for a harness command, so an ops module that imports it there loads none.
+    for label, probe, want in (
+        (
+            "import evaluation_harness.judging and .catalog_adapter: one _common",
+            (
+                "import sys, evaluation_harness.judging, evaluation_harness.catalog_adapter\n"
+                "print(sorted(m for m in sys.modules if m == '_common' or m.startswith('evaluation_harness.') and m.endswith('._common')))\n"
+            ),
+            "['evaluation_harness._common']",
+        ),
+        (
+            "import evaluation_harness.ops (every operation): no _common",
+            "import sys, evaluation_harness.ops\nprint('evaluation_harness._common' in sys.modules)",
+            "False",
+        ),
+    ):
+        r = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=proj,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            encoding="utf-8",
+        )
+        check(label, r.returncode == 0 and r.stdout.strip() == want, (r.stdout + r.stderr).strip()[-300:])
+
+
 def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="evh-commands-"))
     try:
@@ -80,48 +115,7 @@ def main() -> int:
                 encoding="utf-8",
             )
 
-        # Importing the package's modules, as INTEGRATION.md documents: `evaluation_harness.judging`
-        # did not import at all, and catalog_adapter + judging loaded `_common` twice.
-        import_probe = (
-            "import sys, evaluation_harness.judging, evaluation_harness.catalog_adapter\n"
-            # The harness's own: a bare `_common` or one under evaluation_harness. Python 3.14's stdlib
-            # has its own compression._common, which is not the harness's and was counted as a second.
-            "print(sorted(m for m in sys.modules if m == '_common' or m.startswith('evaluation_harness.') and m.endswith('._common')))\n"
-        )
-        r = subprocess.run(
-            [sys.executable, "-c", import_probe],
-            cwd=proj,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            encoding="utf-8",
-        )
-        check(
-            "import evaluation_harness.judging and .catalog_adapter: one _common",
-            r.returncode == 0 and r.stdout.strip() == "['evaluation_harness._common']",
-            (r.stdout + r.stderr).strip()[-300:],
-        )
-        # `evh` reads the operations before it points argv[0] at the command's script; `_common` loads the project's
-        # .env at import, only for a harness command, so an ops module that imports it there loads none.
-        r = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import sys, evaluation_harness.ops\nprint('evaluation_harness._common' in sys.modules)",
-            ],
-            cwd=proj,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            encoding="utf-8",
-        )
-        check(
-            "import evaluation_harness.ops (every operation): no _common",
-            r.returncode == 0 and r.stdout.strip() == "False",
-            (r.stdout + r.stderr).strip()[-300:],
-        )
+        _imports(proj, env)
 
         def setup(*args: str) -> None:
             r = evh(*args)
@@ -792,10 +786,8 @@ def main() -> int:
         r, e = as_json("run", "compare", "--baseline", base_id, "--candidate", run_id)
         check(
             "run-compare --json: the fingerprint result, and the metrics as rows",
-            values_of(e).get("fingerprint", {}).get("comparable") is True
-            and any(
-                "overlap_f1" in [x.get("metric") for x in b.get("rows", [])] for b in e["result"]["blocks"]
-            ),
+            e["result"].get("fingerprint", {}).get("comparable") is True
+            and "overlap_f1" in [x.get("metric") for x in e["result"].get("metrics", [])],
             r.stdout[-300:] + r.stderr[-300:],
         )
         r, e = as_json("run", "list")

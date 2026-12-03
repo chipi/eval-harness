@@ -198,6 +198,18 @@ def _fingerprints(node: Any) -> list[dict[str, Any]]:
 def plan() -> _Plan:
     """What the step changes, read from the stored records only."""
     p = _Plan()
+    docs = _read(p)
+    _shapes(p, docs)
+    ids, hexes = _set_ids(p, docs)
+    _moved_fingerprints(p, docs, _moved_refs(p, docs), hexes)
+    hexes = {a: b for a, b in hexes.items() if a != b}
+    p.counts["hashes moved"] = len(hexes)
+    _copies(p, docs, ids, hexes)
+    return p
+
+
+def _read(p: _Plan) -> dict[Path, Any]:
+    """The job records to remove, and every stored file's text (each JSON one parsed)."""
     for jid, rec in _jobs.records().items():
         if not rec.get("operation") or not rec.get("by"):
             p.old_jobs.append(jid)
@@ -211,37 +223,13 @@ def plan() -> _Plan:
                 docs[f] = json.loads(text)
             except ValueError:
                 pass
+    return docs
 
-    # 1. the records' own shape
+
+def _shapes(p: _Plan, docs: dict[Path, Any]) -> None:
+    """1. the records' own shape"""
     for f, doc in docs.items():
-        rel = f.relative_to(_common.DATA).as_posix()
-        new = p.system_ids(doc)
-        if rel.startswith(("judge-summaries/", "judging-sets/")):
-            new = _keys_now(new, p)
-        if isinstance(new, dict):
-            actor = new.get("actor")
-            if isinstance(actor, dict) and actor.get("from") == "migration":
-                if rel.startswith("baselines/"):
-                    new["actor"] = p.promoter()
-                    p.counts["baselines whose promoter was not recorded: promoted by who runs this step"] += 1
-                else:
-                    del new["actor"]
-                    p.counts["no recorded actor: dropped"] += 1
-            if new.pop("migrated", None):
-                if new.get("evidence") is None:
-                    new["evidence"] = {"compared_to": None}
-                p.counts["baselines promoted before evidence was kept"] += 1
-            if rel.startswith("references/") and rel.endswith("/manifest.json"):
-                if not new.get("promoted_by"):
-                    new["promoted_by"] = p.promoted_by()
-                    p.counts[
-                        "references whose promoter was not recorded: promoted by who runs this step"
-                    ] += 1
-                held = [k for k in UNPROMOTED if k in new]
-                for k in held:
-                    del new[k]
-                if held:
-                    p.counts["references holding authorship that promote does not write: dropped"] += 1
+        new = _shaped(p, f, doc)
         if new != doc:
             docs[f] = new
             p.text[f] = _dump_like(p.before[f], doc)(new)
@@ -270,7 +258,41 @@ def plan() -> _Plan:
             p.text[f] = "\n".join(lines)
             p.counts["record lines rewritten"] += 1
 
-    # 2. judging sets: a new id and sha256 from the new body
+
+def _shaped(p: _Plan, f: Path, doc: Any) -> Any:
+    """One JSON record in the current shape."""
+    rel = f.relative_to(_common.DATA).as_posix()
+    new = p.system_ids(doc)
+    if rel.startswith(("judge-summaries/", "judging-sets/")):
+        new = _keys_now(new, p)
+    if not isinstance(new, dict):
+        return new
+    actor = new.get("actor")
+    if isinstance(actor, dict) and actor.get("from") == "migration":
+        if rel.startswith("baselines/"):
+            new["actor"] = p.promoter()
+            p.counts["baselines whose promoter was not recorded: promoted by who runs this step"] += 1
+        else:
+            del new["actor"]
+            p.counts["no recorded actor: dropped"] += 1
+    if new.pop("migrated", None):
+        if new.get("evidence") is None:
+            new["evidence"] = {"compared_to": None}
+        p.counts["baselines promoted before evidence was kept"] += 1
+    if rel.startswith("references/") and rel.endswith("/manifest.json"):
+        if not new.get("promoted_by"):
+            new["promoted_by"] = p.promoted_by()
+            p.counts["references whose promoter was not recorded: promoted by who runs this step"] += 1
+        held = [k for k in UNPROMOTED if k in new]
+        for k in held:
+            del new[k]
+        if held:
+            p.counts["references holding authorship that promote does not write: dropped"] += 1
+    return new
+
+
+def _set_ids(p: _Plan, docs: dict[Path, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """2. judging sets: a new id and sha256 from the new body"""
     ids: dict[str, str] = {}
     hexes: dict[str, str] = {}
     for f in [x for x in docs if x.relative_to(_common.DATA).parts[0] == "judging-sets"]:
@@ -282,8 +304,11 @@ def plan() -> _Plan:
         new_id = f"{m['dataset_id']}-{len(m['arms'])}arms-{sha[:12]}"
         ids[old_id], hexes[old_sha] = new_id, sha
         p.counts["judging sets: new id"] += 1
+    return ids, hexes
 
-    # 3. references and label sets whose hashed bytes changed: their digest, then every fingerprint scored against them
+
+def _moved_refs(p: _Plan, docs: dict[Path, Any]) -> dict[str, tuple[str, str]]:
+    """3. references and label sets whose hashed bytes changed: their digest (before, after)"""
     changed_refs: dict[str, tuple[str, str]] = {}
     for f in p.text:
         parts = f.relative_to(_common.DATA).parts
@@ -311,6 +336,13 @@ def plan() -> _Plan:
                     "not-materialized",
                 )
             changed_refs[rid] = (before, after)
+    return changed_refs
+
+
+def _moved_fingerprints(
+    p: _Plan, docs: dict[Path, Any], changed_refs: dict[str, tuple[str, str]], hexes: dict[str, str]
+) -> None:
+    """3. then every fingerprint scored against them: each hash it moves, into `hexes`"""
     for doc in docs.values():
         for fp in _fingerprints(doc):
             data = fp.get("data") or {}
@@ -329,10 +361,10 @@ def plan() -> _Plan:
                 moved[f"{part}_sha256"] = hexes[fp[f"{part}_sha256"]]
             if fp.get("hash"):
                 hexes[fp["hash"]] = _sha({part: moved[f"{part}_sha256"] for part in PARTS})
-    hexes = {a: b for a, b in hexes.items() if a != b}
-    p.counts["hashes moved"] = len(hexes)
 
-    # 4. every copy of a moved hash or judging-set id, and the paths named by a set id
+
+def _copies(p: _Plan, docs: dict[Path, Any], ids: dict[str, str], hexes: dict[str, str]) -> None:
+    """4. every copy of a moved hash or judging-set id, and the paths named by a set id"""
     for f, text in p.text.items():
         new = HEX.sub(lambda m: hexes.get(m.group(0), m.group(0)), text)
         for a, b in ids.items():
@@ -346,7 +378,6 @@ def plan() -> _Plan:
         if to != rel:
             p.moves[f] = _common.DATA / to
     p.counts["files moved (a judging set's id in the path)"] = len(p.moves)
-    return p
 
 
 def _seed_as_drawn(f: Path, text: str, doc: Any) -> str:

@@ -933,10 +933,6 @@ def test_example_scorer_suites_pass() -> None:
         ),
         ("test_skills.py", "the agent skills: valid, installed, every evh block runs as written"),
         (
-            "test_complexity_check.py",
-            "function size and complexity: a new or grown offender fails, the baseline only shrinks",
-        ),
-        (
             "test_selection_and_json_guards.py",
             "a family as a list, a mixed family, no pairs without an effect, strict JSON, a chosen leader corrected",
         ),

@@ -194,9 +194,7 @@ try:
         read,
     )
     rc = result(evh("run", "compare", "--baseline", "h6", "--candidate", "h12", "--json"))
-    rows = {
-        x["metric"]: x["verdict"] for b in rc.get("blocks", []) for x in b.get("rows", []) if "verdict" in x
-    }
+    rows = {x["metric"]: x["verdict"] for x in rc.get("metrics", [])}
     check(
         "run-compare lists every metric, and judges words_out by the goal's direction (more words: worse)",
         rows.get("words_out") == "worse",

@@ -1615,6 +1615,49 @@ def new_run_id(system_id: str, runs: Path, repeat: int = 1) -> str:
     die(f"{runs}: every run id for {system_id} in the last 30 seconds is taken; run again", "failed")
 
 
+def _refuse_before_spending(cfg: dict[str, Any], config_path: Any, scratch: bool) -> Any:
+    """What a system must get right before a cent is spent: no key written into it, a goal that exists (one when goals
+    are required), a round that is open on its dataset, a hypothesis validate accepts. Returns the round."""
+    # A key written into the system would be copied into every run record (metrics.json), and
+    # from there onto pages: refused, with the way that keeps it out.
+    secrets = secret_params(dict(cfg.get("params") or {}))
+    if secrets:
+        die(
+            f"{config_path}: params {', '.join(secrets)} look like a credential written into the system. "
+            "Put the key in the environment (.env) and name the variable with api_key_env, or in a file and name it "
+            "with key_file, or let the provider read its usual variable; a key in a system is copied into every run "
+            "record.",
+            "not-configured",
+        )
+    _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
+
+    # A run names the goal it answers (data/goals/<goal_id>.yaml). Refused before a cent is
+    # spent when the goal does not exist: a run filed under a typo answers nothing.
+    if cfg.get("goal") and _store.is_dir(GOALS) and cfg["goal"] not in load_goals():
+        die(
+            f"--goal {cfg['goal']!r} is not in {GOALS} (known: {', '.join(sorted(load_goals())) or 'none'})",
+            "not-found",
+        )
+    if not cfg.get("goal") and not scratch and (since := goal_required_from()):
+        die(
+            f"goals are required from {since} (data/goals/policy.yaml): name the goal this run answers with --goal "
+            "(evh goal list)",
+            "bad-argument",
+        )
+    # A run may name a round of its goal (ADR-0004, optional): refused before a cent is spent
+    # when the round does not exist, is closed, or runs on another dataset.
+    from evaluation_harness import _rounds  # noqa: PLC0415
+
+    rnd = _rounds.config_round(cfg, config_path)
+    # A hypothesis (ADR-0025, optional) is refused with the same words validate V20 uses.
+    from evaluation_harness import _hypothesis  # noqa: PLC0415
+
+    bad_hypothesis = _hypothesis.problems(cfg, config_path)
+    if bad_hypothesis:
+        die(f"{config_path}: " + "; ".join(bad_hypothesis), "invalid-file")
+    return rnd
+
+
 def body(
     *,
     system: str,
@@ -1663,43 +1706,9 @@ def body(
         recorded = _recorded_outputs(cfg, adapter_path)
         warmup = None  # nothing is called, so nothing is warmed up
     declared_kinds = metric_kinds(adapter_path)
-    # A key written into the system would be copied into every run record (metrics.json), and
-    # from there onto pages: refused, with the way that keeps it out.
-    secrets = secret_params(dict(cfg.get("params") or {}))
-    if secrets:
-        die(
-            f"{config_path}: params {', '.join(secrets)} look like a credential written into the system. "
-            "Put the key in the environment (.env) and name the variable with api_key_env, or in a file and name it "
-            "with key_file, or let the provider read its usual variable; a key in a system is copied into every run "
-            "record.",
-            "not-configured",
-        )
-    _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
+    from evaluation_harness import _hypothesis, _rounds  # noqa: PLC0415
 
-    # A run names the goal it answers (data/goals/<goal_id>.yaml). Refused before a cent is
-    # spent when the goal does not exist: a run filed under a typo answers nothing.
-    if cfg.get("goal") and _store.is_dir(GOALS) and cfg["goal"] not in load_goals():
-        die(
-            f"--goal {cfg['goal']!r} is not in {GOALS} (known: {', '.join(sorted(load_goals())) or 'none'})",
-            "not-found",
-        )
-    if not cfg.get("goal") and not scratch and (since := goal_required_from()):
-        die(
-            f"goals are required from {since} (data/goals/policy.yaml): name the goal this run answers with --goal "
-            "(evh goal list)",
-            "bad-argument",
-        )
-    # A run may name a round of its goal (ADR-0004, optional): refused before a cent is spent
-    # when the round does not exist, is closed, or runs on another dataset.
-    from evaluation_harness import _rounds  # noqa: PLC0415
-
-    rnd = _rounds.config_round(cfg, config_path)
-    # A hypothesis (ADR-0025, optional) is refused with the same words validate V20 uses.
-    from evaluation_harness import _hypothesis  # noqa: PLC0415
-
-    bad_hypothesis = _hypothesis.problems(cfg, config_path)
-    if bad_hypothesis:
-        die(f"{config_path}: " + "; ".join(bad_hypothesis), "invalid-file")
+    rnd = _refuse_before_spending(cfg, config_path, scratch)
     ds = load_dataset(cfg["dataset_id"])
     # A replay (RFC-030): the system's own code at the commit each item came from, items in order, each called once.
     from evaluation_harness import _replay  # noqa: PLC0415

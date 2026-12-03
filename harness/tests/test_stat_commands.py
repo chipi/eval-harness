@@ -946,8 +946,8 @@ def test_json_run_compare() -> int:
     text = run_script(*base, "--noise", "0.1", env=env, cwd=tmp)
     js = run_script(*base, "--noise", "0.1", "--json", env=env, cwd=tmp)
     e = parsed(js)
-    v = e["result"]["values"]
-    rows = {r["metric"]: r for r in table_rows(e, "metric")}
+    v = e["result"]
+    rows = {r["metric"]: r for r in v["metrics"]}
     check("run-compare --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "run-compare")
     check(
         "run-compare --json: acc baseline, candidate, delta and verdict are the text's",
@@ -975,15 +975,15 @@ def test_json_run_compare() -> int:
     wide = parsed(run_script(*base, "--noise", "1000", "--json", env=env, cwd=tmp))
     check(
         "run-compare --json: a delta under the floor is NOISE, and counts for nothing",
-        {r["verdict"] for r in table_rows(wide, "metric")} == {"NOISE (<= 1000.0)"}
-        and wide["result"]["values"]["moved_beyond_noise"] == 0,
-        wide["result"]["values"],
+        {r["verdict"] for r in wide["result"]["metrics"]} == {"NOISE (<= 1000.0)"}
+        and wide["result"]["moved_beyond_noise"] == 0,
+        wide["result"],
     )
     rel = "runs/run_arm_b/run.json"
     m = _runstore.read_json(project(meta), rel)
     del m["fingerprint"]
     _runstore.write_text(project(meta), rel, json.dumps(m))
-    old = parsed(run_script(*base, "--json", env=env, cwd=tmp))["result"]["values"]
+    old = parsed(run_script(*base, "--json", env=env, cwd=tmp))["result"]
     check(
         "run-compare --json: a run that predates fingerprinting is not comparable, and says why",
         old["fingerprint"]["comparable"] is False

@@ -220,8 +220,7 @@ try:
         "--json",
     )
     names2 = [
-        m["mutant"]
-        for m in (json.loads(r.stdout)["result"]["values"] if r.stdout.strip() else {}).get("mutants") or []
+        m["mutant"] for m in (json.loads(r.stdout)["result"] if r.stdout.strip() else {}).get("mutants") or []
     ]
     check(
         "label-mutants over two joins: the windowed one's window moved, named by the capture it belongs to",
@@ -365,7 +364,7 @@ try:
     r = evh("label", "mutants", "tickets_v1", "--capture", "dec", "--map", "rules.yaml", *join("iss"),
             "--mutants", "mut.py", "--json")  # fmt: skip
     try:
-        mv = json.loads(r.stdout)["result"]["values"]
+        mv = json.loads(r.stdout)["result"]
     except ValueError:
         mv = {}
     names = {m["mutant"]: m["moved"] for m in mv.get("mutants") or []}

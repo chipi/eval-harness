@@ -290,7 +290,7 @@ try:
         "--candidate",
         "filing_candidate_v3_hidden",
     )
-    pv = values(pc)
+    pv = result(pc)
     check(
         "period-compare: period 1's eight items; the replay agrees with production there, so it counts; production "
         "and the code that ran score alike, 7 of 8 (gold fixes the info alert), the candidate beside them",
@@ -318,11 +318,11 @@ try:
     )  # fmt: skip
     check(
         "period-compare --production takes a run id too, with the same answer as its system id",
-        pc_id.returncode == 0 and values(pc_id).get("production") == pv.get("production"),
+        pc_id.returncode == 0 and result(pc_id).get("production") == pv.get("production"),
         said(pc_id)[-400:],
     )
     bad_pc = evh(
-        *PC,
+        *[x for x in PC if x != "--json"],
         "filing_candidate_v3_hidden",
         "--dataset",
         "filing_history_v1",
@@ -331,7 +331,7 @@ try:
     )
     check(
         "period-compare: a 'code that ran' that disagrees with production on the period (v3 merges d05) does not count",
-        bad_pc.returncode == 0 and values(bad_pc).get("counts") is False and "DOES NOT COUNT" in said(bad_pc),
+        bad_pc.returncode == 0 and "DOES NOT COUNT (disagrees on" in bad_pc.stdout,
         said(bad_pc)[-500:],
     )
 

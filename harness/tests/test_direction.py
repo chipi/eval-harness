@@ -279,12 +279,7 @@ try:
     )
 
     r = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
-    rows = {
-        x["metric"]: x["verdict"]
-        for b in result(r).get("blocks", [])
-        for x in b.get("rows", [])
-        if "verdict" in x
-    }
+    rows = {x["metric"]: x["verdict"] for x in result(r).get("metrics", [])}
     check(
         "run-compare: the candidate is worse on every measure that rose, whoever says lower (goal, axis, name table)",
         all(rows.get(m) == "worse" for m in EXPECTED),
@@ -294,12 +289,7 @@ try:
     # so the first goal alphabetically decided `my_rate`, which nothing about tickets_v1 declares.
     write_goal("a_elsewhere", "{measure: my_rate, direction: lower}", ["elsewhere_v1"])
     r = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
-    rate = {
-        x["metric"]: x["verdict"]
-        for b in result(r).get("blocks", [])
-        for x in b.get("rows", [])
-        if "verdict" in x
-    }
+    rate = {x["metric"]: x["verdict"] for x in result(r).get("metrics", [])}
     lb = result(evh("dataset", "leaderboard", "tickets_v1", "--sort", "my_rate", "--json"))
     lb_dir = ((lb.get("values", {}).get("groups") or [{}])[0]).get("direction")
     _runstore.unlink(proj, "goals/a_elsewhere.yaml")

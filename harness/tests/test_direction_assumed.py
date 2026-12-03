@@ -143,12 +143,7 @@ try:
     )
     check("run-compare: the NOTE once", said(r).count(LINE) == 1, said(r)[-500:])
     rj = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
-    verdicts = {
-        x["metric"]: x["verdict"]
-        for b in json.loads(rj.stdout).get("result", {}).get("blocks", [])
-        for x in b.get("rows", [])
-        if "verdict" in x
-    }
+    verdicts = {x["metric"]: x["verdict"] for x in json.loads(rj.stdout).get("result", {}).get("metrics", [])}
     check(
         "run-compare: the verdict is the default's (weird_score rose 0.1 -> 0.4, higher is better, so `better`)",
         verdicts.get("weird_score") == "better",

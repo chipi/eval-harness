@@ -48,7 +48,7 @@
   },
   "harness/scripts/_study_cmd.py::run_study_body": {
    "C901": 18,
-   "PLR0915": 58
+   "PLR0915": 57
   },
   "harness/scripts/arm_smoke.py::_smoke": {
    "C901": 33,
@@ -62,15 +62,15 @@
    "PLR0915": 186
   },
   "harness/scripts/bootstrap_test.py::body": {
-   "PLR0915": 61
+   "PLR0915": 60
   },
   "harness/scripts/capture.py::body": {
    "C901": 18,
-   "PLR0915": 57
+   "PLR0915": 56
   },
   "harness/scripts/capture_restore.py::body": {
    "C901": 17,
-   "PLR0915": 59
+   "PLR0915": 58
   },
   "harness/scripts/catalog_adapter.py::_flat_conditions": {
    "C901": 22
@@ -125,9 +125,6 @@
    "C901": 19,
    "PLR0915": 54
   },
-  "harness/scripts/catalog_views.py::print_arm": {
-   "C901": 16
-  },
   "harness/scripts/catalog_views.py::print_goal": {
    "C901": 23,
    "PLR0915": 55
@@ -144,8 +141,8 @@
    "PLR0915": 52
   },
   "harness/scripts/data_migrate.py::to_files": {
-   "C901": 20,
-   "PLR0915": 62
+   "C901": 19,
+   "PLR0915": 60
   },
   "harness/scripts/data_migrate.py::to_sqlite": {
    "C901": 22,
@@ -160,28 +157,28 @@
    "PLR0915": 73
   },
   "harness/scripts/dataset_create.py::body": {
-   "C901": 37,
-   "PLR0915": 109
+   "C901": 36,
+   "PLR0915": 107
   },
   "harness/scripts/dataset_describe.py::body": {
    "C901": 19,
-   "PLR0915": 52
+   "PLR0915": 51
   },
   "harness/scripts/dataset_extend.py::body": {
    "C901": 18,
-   "PLR0915": 62
+   "PLR0915": 61
   },
   "harness/scripts/dataset_from_capture.py::body": {
    "C901": 19,
-   "PLR0915": 68
+   "PLR0915": 67
   },
   "harness/scripts/dataset_split.py::body": {
    "C901": 26,
-   "PLR0915": 77
+   "PLR0915": 76
   },
   "harness/scripts/env_check.py::main": {
-   "C901": 19,
-   "PLR0915": 67
+   "C901": 17,
+   "PLR0915": 62
   },
   "harness/scripts/faithfulness.py::_faithfulness": {
    "C901": 16,
@@ -193,18 +190,18 @@
   },
   "harness/scripts/import_run.py::body": {
    "C901": 18,
-   "PLR0915": 67
+   "PLR0915": 66
   },
   "harness/scripts/init_project.py::main": {
    "C901": 21,
    "PLR0915": 82
   },
   "harness/scripts/jobs_supervisor.py::main": {
-   "PLR0915": 54
+   "PLR0915": 53
   },
   "harness/scripts/judge_score.py::body": {
    "C901": 32,
-   "PLR0915": 104
+   "PLR0915": 102
   },
   "harness/scripts/judge_score.py::run_judging": {
    "C901": 25,
@@ -215,7 +212,7 @@
   },
   "harness/scripts/judge_validate.py::body": {
    "C901": 39,
-   "PLR0915": 132
+   "PLR0915": 131
   },
   "harness/scripts/label_from_capture.py::body": {
    "C901": 21,
@@ -238,7 +235,7 @@
    "PLR0915": 128
   },
   "harness/scripts/metrics_add.py::body": {
-   "PLR0915": 53
+   "PLR0915": 52
   },
   "harness/scripts/model/compare.py::_warnings": {
    "C901": 17
@@ -253,7 +250,7 @@
   },
   "harness/scripts/model_onboard.py::body": {
    "C901": 18,
-   "PLR0915": 71
+   "PLR0915": 69
   },
   "harness/scripts/ops/declarations.py::problems": {
    "C901": 35,
@@ -271,10 +268,10 @@
   },
   "harness/scripts/promote_baseline.py::body": {
    "C901": 23,
-   "PLR0915": 84
+   "PLR0915": 83
   },
   "harness/scripts/reference_promote.py::body": {
-   "PLR0915": 54
+   "PLR0915": 53
   },
   "harness/scripts/rescore.py::_rescore_row": {
    "C901": 16
@@ -285,14 +282,14 @@
   },
   "harness/scripts/rounds.py::open_body": {
    "C901": 17,
-   "PLR0915": 54
+   "PLR0915": 53
   },
   "harness/scripts/run.py::_dry_run": {
    "PLR0915": 82
   },
-  "harness/scripts/run.py::_run": {
-   "C901": 75,
-   "PLR0915": 276
+  "harness/scripts/run.py::body": {
+   "C901": 73,
+   "PLR0915": 268
   },
   "harness/scripts/run.py::one_pass": {
    "C901": 45,
@@ -306,10 +303,10 @@
   },
   "harness/scripts/silver_calibrate.py::body": {
    "C901": 26,
-   "PLR0915": 89
+   "PLR0915": 88
   },
   "harness/scripts/sweep.py::body": {
-   "PLR0915": 56
+   "PLR0915": 55
   },
   "harness/scripts/validate_tree.py::v14_goals": {
    "C901": 57,
@@ -362,7 +359,7 @@
   },
   "harness/tests/test_catalog_real_browser.py::drive": {
    "C901": 28,
-   "PLR0915": 229
+   "PLR0915": 228
   },
   "harness/tests/test_data_page.py::run_case": {
    "PLR0915": 118
@@ -376,7 +373,7 @@
   },
   "harness/tests/test_installed_commands.py::main": {
    "C901": 23,
-   "PLR0915": 128
+   "PLR0915": 126
   },
   "harness/tests/test_judge_gold_browser.py::main": {
    "PLR0915": 62
@@ -435,8 +432,8 @@
    "PLR0915": 58
   },
   "harness/tools/validate_judge_goyal.py::main": {
-   "C901": 23,
-   "PLR0915": 104
+   "C901": 20,
+   "PLR0915": 93
   },
   "harness/tools/validate_judge_zhang.py::main": {
    "C901": 16,

@@ -352,9 +352,15 @@ _NOTED: set[tuple[str, tuple[str, ...]]] = set()
 
 
 def note_assumed(metric: str, **ask: Any) -> None:
-    """Print `assumed_note` for `metric` as a reader's NOTE line when `direction(metric, **ask)` is the bare default.
-    `ask` is what the reader asked `direction` with, so the line is true of the direction it used, and it names the
-    dataset, or the datasets of the runs, it asked about."""
+    """Print `assumed` for `metric` as a reader's NOTE line."""
+    if line := assumed(metric, **ask):
+        print(f"  NOTE: {line}")
+
+
+def assumed(metric: str, **ask: Any) -> str | None:
+    """`assumed_note` for `metric` when `direction(metric, **ask)` is the bare default and this process has not said it
+    yet, else None. `ask` is what the reader asked `direction` with, so the line is true of the direction it used, and
+    it names the dataset, or the datasets of the runs, it asked about."""
     ds = ask.get("dataset")
     covers = (
         [str(ds)]
@@ -364,7 +370,8 @@ def note_assumed(metric: str, **ask: Any) -> None:
     key = (metric, tuple(covers))
     if key not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
         _NOTED.add(key)
-        print(f"  NOTE: {line}")
+        return line
+    return None
 
 
 def direction_source(
