@@ -6,10 +6,17 @@ says can move a result, or stop a run, and what to do.
 ## From 0.8.3 to 0.9.0
 
 Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Nothing to migrate, and no
-run is re-scored or rewritten. The first three items can stop a run that worked before; the second and third, and the three
+run is re-scored or rewritten. The first four items can stop a run that worked before; the third and fourth, and the three
 after them, can move a result (a run read in one place before is read in another, or a round's verdict reads another
 baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
+- **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
+  A script, a Makefile or a doc that calls an old name stops (exit 2, naming the nearest command). Most names split in two
+  (`evh dataset create`); the others, and every option that changed, are in the tables of the release notes'
+  [Commands by domain](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md#commands-by-domain). The parts
+  of a thing's own id are positionals for every command (`evh round close G r3 --conclusion …`), and `--<domain>-id` is
+  `--<domain>`. `make` targets, MCP tools and `evh job start` take the operation's id, `<domain>-<verb>`; a job recorded under
+  an old id cannot be resumed, so start it again.
 - **`EVAL_JUDGE_<NAME>` is removed** (deprecated in 0.8.3). A judge with no `key_file` whose `EVAL_JUDGE_<NAME>` is set is refused
   before any call (`ERROR (not-configured)`), naming the variable; `evh scorer judge --dry-run` and `evh check --env` show it as
   MISSING in the same words. To keep the judge on its own key, give it `key_file: PATH` in its params, or in the system it names
