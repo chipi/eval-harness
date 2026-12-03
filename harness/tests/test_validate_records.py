@@ -46,6 +46,23 @@ def validate():
     return r.stdout + r.stderr
 
 
+#: `evh check` in this process with jsonschema's check of a schema counted, by the schema: the most times one was checked.
+COUNT_SCHEMA_CHECKS = r"""
+import atexit, hashlib, json, runpy, sys
+from collections import Counter
+import jsonschema
+seen = Counter()
+orig = jsonschema.Draft202012Validator.check_schema
+def counting(schema, *a, **k):
+    seen[hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()] += 1
+    return orig(schema, *a, **k)
+jsonschema.Draft202012Validator.check_schema = staticmethod(counting)
+atexit.register(lambda: print(f"SCHEMA CHECKS {max(seen.values(), default=0)} {len(seen)}", file=sys.stderr))
+sys.argv = [sys.argv[1], "check"]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
 def lines_of(out, tag):
     """One check's lines: the details it prints, then its result line (ok, FAIL or --)."""
     pending = []
@@ -136,6 +153,21 @@ try:
             lines_of(out, tag) and not failed(out, tag),
             "\n".join(lines_of(out, tag)),
         )
+
+    counted = subprocess.run(
+        [sys.executable, "-c", COUNT_SCHEMA_CHECKS, str(HERE / "cli.py")],
+        cwd=proj,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    most = next((ln.split() for ln in counted.stderr.splitlines() if ln.startswith("SCHEMA CHECKS")), [])
+    check(
+        "evh check checks each schema once, not once a document (4,990 checks were 90 s of the six evals' 100 s)",
+        len(most) == 4 and most[2] == "1" and int(most[3]) > 1,
+        (most, counted.stderr[-300:]),
+    )
 
     # ── planted defects ───────────────────────────────────────────────────────────────────────────────────────
     dataset("lost_v1", made_from={"capture": "nocap"})
