@@ -26,7 +26,7 @@ that lists every document with its status.
 
 ## Decisions and specs
 
-- [ADRs](docs/adr/index.md): the decisions that shape the architecture; 19 documents, each with its status (16 built, 3 accepted)
+- [ADRs](docs/adr/index.md): the decisions that shape the architecture; 20 documents, each with its status (16 built, 4 accepted)
 - [RFCs](docs/rfc/index.md): the technical designs, with their alternatives; 32 documents, each with its status (28 built, 3 draft, 1 superseded)
 - [PRDs](docs/prd/index.md): what users need, and why; 11 documents, each with its status (11 built)
 - [UXS](docs/uxs/index.md): what users see and type; 5 documents, each with its status (5 active)
@@ -35,6 +35,7 @@ The decisions every change must respect:
 
 - [ADR-0029 — One data model; the command line, the API and MCP made from one registry](docs/adr/ADR-0029-one-model-two-surfaces.md): one model; the command line, the API, MCP and OpenAPI are made from one registry of operations (status: Accepted (owner, 2026-11-13, RFC-032))
 - [ADR-0030 — Per-item results as tables in the SQLite store; the files store stays JSONL](docs/adr/ADR-0030-per-item-results-as-tables.md): per-item results: tables in the SQLite store, JSONL in the files store (status: Accepted (owner, 2026-11-15, RFC-033))
+- [ADR-0031 — Operation results are typed; the blocks form goes](docs/adr/ADR-0031-operation-results-are-typed.md): operation results: typed, one schema each; no blocks form (status: Accepted (owner, 2026-12-03: the answers on item 1A of the 0.9 trimming))
 - [ADR-0024 — Several projects run on one machine, and share nothing](docs/adr/ADR-0024-several-projects-on-one-machine.md): several projects on one machine: each its own stable port, each named where two could be confused (status: Accepted (owner, 2026-11-01), with RFC-023)
 - [ADR-0021 — A deployment, not a model, is what is vetted and fingerprinted](docs/adr/ADR-0021-a-deployment-is-vetted.md): what is fingerprinted and vetted is a deployment, not a model (status: Accepted (owner, 2026-10-31), built in 0.6.0)
 - [ADR-0026 — A contender is shown no worse than the leader; a strategy is a default margin](docs/adr/ADR-0026-contenders-by-non-inferiority.md): how a goal decides: contenders shown no worse than the leader (status: Accepted (owner, 2026-11-05))

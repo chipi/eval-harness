@@ -31,6 +31,7 @@ The decisions every change must respect:
 
 {{doc docs/adr/ADR-0029-one-model-two-surfaces.md | one model; the command line, the API, MCP and OpenAPI are made from one registry of operations}}
 {{doc docs/adr/ADR-0030-per-item-results-as-tables.md | per-item results: tables in the SQLite store, JSONL in the files store}}
+{{doc docs/adr/ADR-0031-operation-results-are-typed.md | operation results: typed, one schema each; no blocks form}}
 {{doc docs/adr/ADR-0024-several-projects-on-one-machine.md | several projects on one machine: each its own stable port, each named where two could be confused}}
 {{doc docs/adr/ADR-0021-a-deployment-is-vetted.md | what is fingerprinted and vetted is a deployment, not a model}}
 {{doc docs/adr/ADR-0026-contenders-by-non-inferiority.md | how a goal decides: contenders shown no worse than the leader}}

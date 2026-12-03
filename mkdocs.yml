@@ -140,6 +140,7 @@ nav:
           - "ADR-0028: From 10,000 items a paired test's p is its normal limit (proposed, 0.8.0)": adr/ADR-0028-large-samples-use-the-normal-limit.md
           - "ADR-0029: One data model; the CLI, API and MCP made from one registry (accepted, 0.8.0)": adr/ADR-0029-one-model-two-surfaces.md
           - "ADR-0030: Per-item results as tables in the SQLite store; the files store stays JSONL (accepted, 0.8.0)": adr/ADR-0030-per-item-results-as-tables.md
+          - "ADR-0031: Operation results are typed; the blocks form goes (accepted, 0.9)": adr/ADR-0031-operation-results-are-typed.md
   - The evals:
       - Reproduce it: REPRODUCE.md
       - Protocol: PROTOCOL.md
