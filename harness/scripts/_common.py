@@ -455,7 +455,12 @@ def sha256(path: Path) -> str:
 
 def sha256_text(text: str) -> str:
     """The SHA-256 digest of a text's UTF-8 bytes."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return sha256_bytes(text.encode("utf-8"))
+
+
+def sha256_bytes(data: bytes) -> str:
+    """The SHA-256 digest of bytes."""
+    return hashlib.sha256(data).hexdigest()
 
 
 def read_json(path: Path) -> Any:
@@ -465,10 +470,12 @@ def read_json(path: Path) -> Any:
     return json.loads(_store.read_text(path, encoding="utf-8"))
 
 
-def json_dict(path: Path) -> dict[str, Any] | None:
-    """The JSON object in a file, or None when it is unreadable, not JSON or not an object."""
+def json_dict(path: Path | None) -> dict[str, Any] | None:
+    """The JSON object in a file, or None when there is no file, it is unreadable, not JSON or not an object."""
     from evaluation_harness import _store  # noqa: PLC0415
 
+    if path is None:
+        return None
     try:
         v = json.loads(_store.read_text(path, encoding="utf-8"))
     except (OSError, ValueError):
@@ -476,9 +483,10 @@ def json_dict(path: Path) -> dict[str, Any] | None:
     return v if isinstance(v, dict) else None
 
 
-def dig(d: Any, dotted: str) -> Any:
-    """A value by a dotted path through nested objects; None where the path stops."""
-    for part in dotted.split("."):
+def dig(d: Any, dotted: str | tuple[str, ...]) -> Any:
+    """A value by a dotted path (or the keys as a tuple, when a key may hold a dot) through nested objects; None where
+    the path stops."""
+    for part in dotted.split(".") if isinstance(dotted, str) else dotted:
         if not isinstance(d, dict):
             return None
         d = d.get(part)

@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from evaluation_harness import _common, _format, _store
-from evaluation_harness._common import jsonl_lines
+from evaluation_harness._common import jsonl_lines, sha256_text
 from evaluation_harness.model import results as _results
 
 FILE = "outputs.jsonl"
@@ -246,13 +246,8 @@ _ROWS_CACHE: _Kept = (
 _ROWS_INDEX: _Kept = _Kept()
 
 
-def sha256(text: str) -> str:
-    """The sha256 of an output's UTF-8 bytes."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _line(item_id: str, text: str) -> str:
-    return json.dumps({"item_id": item_id, "text": text, "sha256": sha256(text)}, ensure_ascii=False)
+    return json.dumps({"item_id": item_id, "text": text, "sha256": sha256_text(text)}, ensure_ascii=False)
 
 
 def _forget_rows(path: Path) -> None:
@@ -990,7 +985,7 @@ class SqliteStore:
             assert conn is not None
             k = self.key(run_dir)
             conn.execute(
-                "INSERT OR REPLACE INTO outputs VALUES (?, ?, ?, ?)", (k, item_id, text, sha256(text))
+                "INSERT OR REPLACE INTO outputs VALUES (?, ?, ?, ?)", (k, item_id, text, sha256_text(text))
             )
             self._cache.pop(k, None)
             _store.wrote()
@@ -1003,7 +998,7 @@ class SqliteStore:
             conn = self._db(create=True)
             assert conn is not None
             k = self.key(run_dir)
-            rows = [(k, item, texts[item], sha256(texts[item])) for item in order if item in texts]
+            rows = [(k, item, texts[item], sha256_text(texts[item])) for item in order if item in texts]
             conn.execute("BEGIN IMMEDIATE")
             try:
                 conn.execute("DELETE FROM outputs WHERE run = ?", (k,))

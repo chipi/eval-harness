@@ -13,13 +13,12 @@ run with neither first), then the key, so a score set's id is its place in that 
 every older one: a release's rsync of the database stays small (RFC-033).
 Refused while the project's store (`store` in config.yaml, or EVAL_STORE) is not the target, while data/ holds Python
 (code is never in the database: keep it outside data/ and name it by path), and while a run is still in the layout
-before 0.8.0 (`evh migrate` with eval-harness 0.9.0 first).
+before 0.8.0 (`evh migrate` with eval-harness 0.8.3 first).
 """
 
 from __future__ import annotations
 
 import datetime
-import hashlib
 import json
 import os
 import sqlite3
@@ -33,10 +32,6 @@ from evaluation_harness.ops import legacy
 #: The per-item files of a run (its outputs, its checkpoint) and of each of its scores (their rows): kept in the
 #: database's per-item tables, not as files.
 PER_ITEM = (_outputs.FILE, _outputs.PREDICTIONS, _outputs.ROWS)
-
-
-def _sha(b: bytes) -> str:
-    return hashlib.sha256(b).hexdigest()
 
 
 def _disk_files(data: Path) -> list[Path]:
@@ -173,7 +168,7 @@ def to_sqlite(dry_run: bool) -> dict[str, int]:
             )
         if there is None:
             _store.write_bytes(p, b, p.stat().st_mtime_ns)  # the file's own time, not the migration's
-        if _sha(_store.read_bytes(p)) != _sha(b):
+        if _common.sha256_bytes(_store.read_bytes(p)) != _common.sha256_bytes(b):
             die(f"{p.relative_to(data)}: read back from the database differs; it stays a file", "mismatch")
         p.unlink()
     for d in runs:
@@ -181,7 +176,7 @@ def to_sqlite(dry_run: bool) -> dict[str, int]:
         n["runs"] += d.parent.name != "scores"
         n["outputs"] += len(outs)
         texts = [(o["item_id"], o["text"], o["sha256"]) for o in outs]
-        bad = [i for i, t, s in texts if _outputs.sha256(t) != s]
+        bad = [i for i, t, s in texts if _common.sha256_text(t) != s]
         if bad:
             die(
                 f"{d.relative_to(data)}: output(s) whose text does not match its sha256: {', '.join(bad[:5])}",
@@ -261,7 +256,7 @@ def to_files(dry_run: bool) -> dict[str, int]:
         "SELECT path, data, sha256, mtime_ns FROM files ORDER BY path"
     ).fetchall():
         b = bytes(blob)
-        if _sha(b) != sha:
+        if _common.sha256_bytes(b) != sha:
             die(f"{key}: its bytes in the database do not match their sha256", "mismatch")
         n["files"] += 1
         n["bytes"] += len(b)
