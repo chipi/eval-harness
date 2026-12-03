@@ -14,7 +14,7 @@
   `harness/tests/check_commands.py`
 
 Paths are relative to `harness/scripts` unless they start with `harness/` or `docs/`. Read 2026-12-02 on branch
-`091-simplify-r1` (0.9.0 and round 1 of the simplification: 162 commands, 283 option names).
+`090-trimming` (0.9.0 and round 1 of the simplification: 162 commands, 283 option names).
 
 ## Abstract
 
