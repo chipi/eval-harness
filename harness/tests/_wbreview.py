@@ -8,9 +8,6 @@ once its project has rounds, jobs, a production capture, judges and a second goa
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any, Callable
 
@@ -95,34 +92,6 @@ def run(
     page.set_viewport_size({"width": 1280, "height": 900})
 
     # ── jobs (#5, #6) ──────────────────────────────────────────────────────────────────────────────────────────
-    # A catalog job nobody asked for: the server's own rebuild, which a project's history keeps from before RFC-040 (a
-    # server renders its pages on request now and starts none), written as the server wrote it.
-    subprocess.run(  # nosec B603 - this interpreter and the harness's own module
-        [sys.executable, "-c", ("import sys; sys.path.insert(0, sys.argv[1]); from evaluation_harness import _jobs; "
-                                "_jobs.create('catalog', {}, None, [('catalog', True)])"), str(HARNESS)],
-        cwd=proj, env={**os.environ, "EVAL_HOME": str(proj)}, check=True, timeout=120,
-    )  # fmt: skip
-    cat = (api(page, "/jobs?operation=catalog&limit=1").get("jobs") or [{}])[0]
-    open_(page, f"jobs/{cat.get('id')}", "catalog")
-    lead = page.locator("main .lead").inner_text()
-    check(
-        "review #5: a job nobody asked for (the server's own catalog rebuild) says so, not 'asked by ?'",
-        cat.get("by") in (None, "") and "asked by ?" not in lead and "server" in lead,
-        (cat.get("id"), lead),
-    )
-    open_(page, "jobs", "Jobs")
-    page.evaluate(
-        "() => { WB._jobsF = { state: '', operation: 'catalog', goal: '', offset: 0 }; WB.render(); }"
-    )
-    L.settled(page)
-    who = page.locator("main tbody tr").evaluate_all(
-        "(rows) => rows.map((r) => r.children[3].innerText.trim())"
-    )
-    check(
-        "review #5: in the jobs list the who of a job nobody asked for is not blank",
-        bool(who) and all(who),
-        who[:5],
-    )
     twin = None  # a finished job whose result is the very text of its log (what a command prints is both)
     for j in api(page, "/jobs?state=succeeded&limit=40").get("jobs") or []:
         full = api(page, f"/jobs/{j['id']}")

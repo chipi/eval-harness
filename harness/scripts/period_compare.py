@@ -14,10 +14,9 @@ nothing is called here). A period is a code record's deployed period (`evh perio
 from __future__ import annotations
 
 import statistics
-from types import SimpleNamespace
 from typing import Any
 
-from evaluation_harness import _coderec, _fields, _jsonout, _outputs, _runs
+from evaluation_harness import _coderec, _fields, _outputs, _runs
 from evaluation_harness._adapter import same_of
 from evaluation_harness._common import die, load_dataset
 from evaluation_harness.model import runs as _model_runs
@@ -61,30 +60,21 @@ def window_of(rec: dict, period: int | None, start: str | None, end: str | None)
     return f, t, f"{start} to {end or 'now'}"
 
 
-def body(system: str, dataset: str, candidate: str, **given: Any) -> int:
+def compare(system: str, dataset: str, candidate: str, **given: Any) -> dict[str, Any]:
     """Compare a past period's production, as-run replay and a candidate on the period's items."""
-    args = SimpleNamespace(
-        system=system,
-        dataset=dataset,
-        candidate=candidate,
-        production=given.get("production"),
-        period=given.get("period"),
-        start=given.get("from"),
-        end=given.get("to"),
-        metric=given.get("metric"),
-    )
+    production, metric = given.get("production"), given.get("metric")
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
-    cfg, _path = arm_of(args.system, args.dataset)
+    cfg, _path = arm_of(system, dataset)
     spec = cfg.get("replay") or {}
     tf = spec.get("time_field")
     if not spec or not tf or not cfg.get("model_record"):
         die(
-            f"{args.system}: a replay system with replay.time_field and model_record (RFC-030)",
+            f"{system}: a replay system with replay.time_field and model_record (RFC-030)",
             "invalid-file",
         )
     rec = _coderec.load(str(cfg["model_record"]))
-    start, end, called = window_of(rec, args.period, args.start, args.end)
+    start, end, called = window_of(rec, given.get("period"), given.get("from"), given.get("to"))
     ds = load_dataset(cfg["dataset_id"])
     items = [
         it["item_id"]
@@ -96,14 +86,14 @@ def body(system: str, dataset: str, candidate: str, **given: Any) -> int:
     if not items:
         die(f"no item of {ds['dataset_id']} falls in {called}", "not-enough")
     rd, rm = _latest(ds["dataset_id"], cfg["system_id"])
-    cd, cm = _latest(ds["dataset_id"], args.candidate)
-    metric = args.metric or _runs.deciding_metric(ds["dataset_id"], runs=[(rd, rm)])
+    cd, cm = _latest(ds["dataset_id"], candidate)
+    metric = metric or _runs.deciding_metric(ds["dataset_id"], runs=[(rd, rm)])
     same = same_of(rm.get("adapter"))
     counts = True
     disagree: list[str] = []
     prod: dict[str, float] = {}
-    if args.production:
-        pd, pm = _latest(ds["dataset_id"], args.production)
+    if production:
+        pd, pm = _latest(ds["dataset_id"], production)
         for i in items:
             a, b = _outputs.output(rd, i), _outputs.output(pd, i)
             if a is None or b is None or not same(a, b):
@@ -120,21 +110,6 @@ def body(system: str, dataset: str, candidate: str, **given: Any) -> int:
         vals = [v[i] for i in items if i in v]
         return statistics.fmean(vals) if vals else None
 
-    print(f"{ds['dataset_id']}, {called}: {len(items)} item(s) whose {tf} falls in it; {metric}")
-    rows = [
-        ("production (recorded)", args.production or "-", mean(prod) if args.production else None),
-        ("the code that ran then (replay)", cfg["system_id"], mean(asrun)),
-        ("the candidate", args.candidate, mean(cand)),
-    ]
-    for what, cid, v in rows:
-        print(f"  {what:<34} {cid:<32} {'-' if v is None else f'{v:.4f}'}")
-    if args.production:
-        print(
-            f"  the replay agrees with production on {len(items) - len(disagree)} of {len(items)}"
-            + ("" if counts else f": DOES NOT COUNT (disagrees on {', '.join(disagree[:5])})")
-        )
-    elif not counts:
-        print("  the replay run is not faithful (its faithfulness record): DOES NOT COUNT")
     p = delta = None
     if len(shared) >= 2:
         from evaluation_harness.stats import sign_flip_p  # noqa: PLC0415
@@ -142,21 +117,48 @@ def body(system: str, dataset: str, candidate: str, **given: Any) -> int:
         deltas = [cand[i] - asrun[i] for i in shared]
         delta = statistics.fmean(deltas)
         p = sign_flip_p(deltas)
-        print(f"  candidate - the code that ran: {delta:+.4f} on {len(shared)} item(s), sign-flip p {p:.4f}")
-    _jsonout.values(
-        {
-            "period": called,
-            "from": start.isoformat(),
-            "to": end.isoformat() if end else None,
-            "items": len(items),
-            "metric": metric,
-            "production": mean(prod) if args.production else None,
-            "as_run": mean(asrun),
-            "candidate": mean(cand),
-            "counts": counts,
-            "disagree": len(disagree),
-            "delta": delta,
-            "p": p,
-        }
-    )
-    return 0
+    return {
+        "dataset": ds["dataset_id"],
+        "period": called,
+        "from": start.isoformat(),
+        "to": end.isoformat() if end else None,
+        "time_field": tf,
+        "items": len(items),
+        "metric": metric,
+        "arms": {"production": production, "as_run": cfg["system_id"], "candidate": candidate},
+        "production": mean(prod) if production else None,
+        "as_run": mean(asrun),
+        "candidate": mean(cand),
+        "counts": counts,
+        "disagree": len(disagree),
+        "disagreeing": disagree,
+        "paired": len(shared),
+        "delta": delta,
+        "p": p,
+    }
+
+
+def say(r: dict[str, Any]) -> str:
+    """The period, a row per arm, whether the replay counts, then the paired difference."""
+    arms = r["arms"]
+    lines = [
+        f"{r['dataset']}, {r['period']}: {r['items']} item(s) whose {r['time_field']} falls in it; {r['metric']}"
+    ]
+    for what, cid, v in (
+        ("production (recorded)", arms["production"] or "-", r["production"]),
+        ("the code that ran then (replay)", arms["as_run"], r["as_run"]),
+        ("the candidate", arms["candidate"], r["candidate"]),
+    ):
+        lines.append(f"  {what:<34} {cid:<32} {'-' if v is None else f'{v:.4f}'}")
+    if arms["production"]:
+        lines.append(
+            f"  the replay agrees with production on {r['items'] - r['disagree']} of {r['items']}"
+            + ("" if r["counts"] else f": DOES NOT COUNT (disagrees on {', '.join(r['disagreeing'][:5])})")
+        )
+    elif not r["counts"]:
+        lines.append("  the replay run is not faithful (its faithfulness record): DOES NOT COUNT")
+    if r["delta"] is not None:
+        lines.append(
+            f"  candidate - the code that ran: {r['delta']:+.4f} on {r['paired']} item(s), sign-flip p {r['p']:.4f}"
+        )
+    return "\n".join(lines)

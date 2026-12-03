@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"  # the core modules (this file is in tests/)
@@ -285,6 +286,17 @@ def serve(proj: Path, env: dict, log: Path) -> tuple:
     return p, f"http://127.0.0.1:{port}/.build/catalog/"
 
 
+def _period_link(page: Any, base: str) -> None:
+    """A link to another page of the period carries it in the query; the datasets page, for the last 30 days."""
+    period_link = page.get_attribute("a[data-period-link]", "href") or ""
+    check(
+        "home: a link to another page of the period carries it in the query",
+        "period=lastmonth" in period_link and "#p" not in period_link,
+        period_link,
+    )
+    page.goto(base + "datasets.html?period=30d")
+
+
 def drive(base: str, overview: str = "", art_base: str = "") -> None:
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
 
@@ -373,13 +385,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             and not page.locator("#feeda").is_visible()
             and "No measured run in this period" in page.locator("#activity").inner_text(),
         )
-        period_link = page.get_attribute("a[data-period-link]", "href") or ""
-        check(
-            "home: a link to another page of the period carries it in the query",
-            "period=lastmonth" in period_link and "#p" not in period_link,
-            period_link,
-        )
-        page.goto(base + "datasets.html?period=30d")
+        _period_link(page, base)
         check(
             "datasets page: the dataset is listed",
             "tickets_v1" in page.locator("table#datasets").inner_text(),

@@ -358,7 +358,7 @@ try:
                     and got == want
                     and res.structured_content == want
                     and want["command"] == tool
-                    and ("values" in want["result"] or tool in ("run-list", "round-list")),
+                    and ("values" in want["result"] or tool in ("run-list", "round-list", "run-compare")),
                     res.content[0].text[:300],
                 )
             pv = json.loads((await s.call_tool("stats-pair", asked["stats-pair"][0])).content[0].text)[

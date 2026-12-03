@@ -74,8 +74,7 @@ def body(
         return str(v)
 
     if split_by == "hash":
-        assert test is not None  # no --at: the share was checked above
-        assign = {it["item_id"]: side(seed, key_of(it), test) for it in items}
+        assign = {it["item_id"]: side(seed, key_of(it), float(test or 0)) for it in items}
     elif boundary is not None:
         when = {it["item_id"]: parse_time(key_of(it)) for it in items}
         bad = [i for i, t in when.items() if t is None]
@@ -84,8 +83,7 @@ def body(
         assign = {i: "test" if t >= boundary else "validation" for i, t in when.items()}  # type: ignore[operator]
     else:
         order = sorted(items, key=lambda it: (key_of(it), it["item_id"]))
-        assert test is not None
-        n_held = round(len(order) * test)
+        n_held = round(len(order) * float(test or 0))
         newest = {it["item_id"] for it in order[len(order) - n_held :]}
         assign = {it["item_id"]: "test" if it["item_id"] in newest else "validation" for it in items}
 

@@ -5,9 +5,7 @@ run-compare naming the part that moved.
 python tests/test_fingerprint_v5.py
 """
 
-import contextlib
 import hashlib
-import io
 import json
 import os
 import subprocess
@@ -18,7 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from evaluation_harness import _fingerprint as fpmod  # noqa: E402
-from evaluation_harness import _jsonout, _models, compare_runs  # noqa: E402
+from evaluation_harness import _models, compare_runs  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.catalog_adapter import _flat_conditions  # noqa: E402
 
@@ -415,10 +413,9 @@ with tempfile.TemporaryDirectory() as td:
 
 # ── run-compare names the part that moved ────────────────────────────────────
 def report(a, b):
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        compare_runs._report_fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
-    return buf.getvalue()
+    return "\n".join(
+        compare_runs._say_fingerprint(compare_runs.fingerprint_delta({"fingerprint": a}, {"fingerprint": b}))
+    )
 
 
 on_dgx = build({**base_params})
@@ -488,9 +485,8 @@ def with_harness(fp, **over):
 
 
 def report_json(a, b):
-    with _jsonout.capture() as c:
-        compare_runs._report_fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
-    return "\n".join(ln for blk in c.blocks for ln in blk.get("lines", [])), c.values["fingerprint"]
+    fp = compare_runs.fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
+    return "\n".join(compare_runs._say_fingerprint(fp)), fp
 
 
 inst_a = with_harness(on_dgx, commit="aaaaaaaaaaaa", dirty=False)
@@ -510,7 +506,8 @@ check(
     "instrument" not in fpj["moved"]
     and "instrument" not in fpj["confounds"]
     and fpj["match"] is True
-    and fpj.get("project_commit_moved") is True,
+    and (fpj["commit"] or {}).get("then") == "aaaaaaaaaaaa"
+    and fpj["commit"]["now"] == "bbbbbbbbbbbb",
     fpj,
 )
 out, fpj = report_json(inst_a, with_harness(on_dgx, commit="aaaaaaaaaaaa", dirty=False, code_sha256="f" * 64))

@@ -205,6 +205,7 @@ shell:
 # tools/complexity_baseline.json holds it at or above its number, and the baseline only shrinks. radon's report
 # follows, for reading.
 complexity:
+	$(PY) harness/tests/test_complexity_check.py
 	$(PY) tools/complexity_check.py
 	$(BIN)/radon cc harness/scripts harness/tests harness/tools -nc -s --total-average
 
