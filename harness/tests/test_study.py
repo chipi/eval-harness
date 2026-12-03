@@ -500,6 +500,13 @@ try:
         imp2.returncode == 0 and len(study_of("g", "karpathy2").get("trials", [])) == 3,
         imp2.stderr[-300:],
     )
+    ci = evh("study", "confirm", "g/karpathy", "--test", "tk_test", "--rule", "superiority", "--dry-run")
+    check(
+        "study-confirm refuses an imported study by name (one number a trial, no dataset), never a crash",
+        ci.returncode == 1 and "ERROR (not-allowed)" in ci.stderr and "imported" in ci.stderr
+        and "Traceback" not in ci.stderr,
+        (ci.returncode, ci.stderr[-400:]),
+    )  # fmt: skip
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())
