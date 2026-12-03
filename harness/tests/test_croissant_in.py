@@ -152,6 +152,27 @@ try:
         json.dumps({**q, "limit": 2, "fields": []}),
     )
     check("limit holds", r.returncode == 0 and len(ds("c_v2")["items"]) == 2, (r.stdout + r.stderr)[-300:])
+    (proj / "notes_fields.csv").write_text("item_id,label\nn1,b\nn3,b\n", encoding="utf-8")
+    r = evh(
+        "dataset",
+        "create",
+        "c_vf",
+        "--source",
+        "croissant",
+        "--query",
+        json.dumps(q),
+        "--fieldset",
+        "notes",
+        "--fields",
+        str(proj / "notes_fields.csv"),
+    )
+    d5 = ds("c_vf") if r.returncode == 0 else {}
+    check(
+        "--source with --fields: the file's values land on the items, over the source's own (never ignored)",
+        [(it["item_id"], it.get("fields")) for it in d5.get("items") or []]
+        == [("n1", {"label": "b"}), ("n2", {"label": "b"}), ("n3", {"label": "b"})],
+        (r.stdout + r.stderr)[-300:] + json.dumps(d5.get("items"))[:300],
+    )
     (proj / "croissant.json").write_text(json.dumps(description("0" * 64)), encoding="utf-8")
     r = evh(
         "dataset",

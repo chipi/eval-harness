@@ -697,6 +697,8 @@ def body(**inputs: Any) -> int:
                     "would-overwrite",
                 )
         items, said = _from_source(args.source_name, args.query, args.dataset_id, fieldset, args.force)
+        if args.fields:
+            _attach(items, fieldset, args.fields)
         answers = said.pop("answers", {})
         if column and not answers:
             die(
