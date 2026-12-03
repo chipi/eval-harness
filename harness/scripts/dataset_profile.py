@@ -286,6 +286,8 @@ def load_profile(dataset_id: str) -> dict:
     """data/profiles/<dataset_id>.json, or a refusal saying how to write it."""
     f = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
+        if not _store.is_file(_datasets.record_file(dataset_id)):
+            die(f"no dataset {dataset_id!r} (evh dataset list)", "not-found")
         die(
             f"no profile for {dataset_id} ({f}): write one with `evh dataset profile {dataset_id}` "
             "where the dataset is materialized.",

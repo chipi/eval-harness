@@ -76,6 +76,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 
 from evaluation_harness import (  # noqa: E402
+    _actor,
     _artifact,
     _common,
     _store,
@@ -1357,6 +1358,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return True
             inputs: dict = {}
             optional = False
+            acting: tuple[str, str | None] | None = (
+                None  # a write's actor: by, and for an agent whom it acts for
+            )
             if op.kind == "read":
                 q = parse_qs(url.query)
                 # `optional=1`: the caller shows the answer only when there is one (a Workbench chart, a file a project
@@ -1399,6 +1403,7 @@ class Handler(SimpleHTTPRequestHandler):
                     )
                 inputs = body
                 inputs["by"] = by.strip() + (f" for {for_.strip()}" if by.startswith("agent:") else "")
+                acting = (by.strip(), for_.strip() if isinstance(for_, str) else None)
             try:
                 if public:  # as the public MCP server checks a call: the tool's own schema, and the sizes
                     mcp_server.check_arguments(op, {**params, **inputs}, public=True)
@@ -1417,9 +1422,12 @@ class Handler(SimpleHTTPRequestHandler):
                     200, {"command": name, "version": __version__, "result": None, "empty": why, "kind": kind}
                 )
 
-            def call(op=op, params=params, inputs=inputs):
+            def call(op=op, params=params, inputs=inputs, acting=acting):
                 if not public:
-                    return op.call(**params, **inputs)
+                    if acting is None:
+                        return op.call(**params, **inputs)
+                    with _actor.calling(*acting):
+                        return op.call(**params, **inputs)
                 with (
                     _COMPUTE,
                     _visibility.public_call(True),
@@ -1537,10 +1545,15 @@ class Handler(SimpleHTTPRequestHandler):
                         found = _jobs.list_jobs(
                             q.get("state"), (q.get("operation") or [None])[0], (q.get("goal") or [None])[0]
                         )
-                        offset = int((q.get("offset") or ["0"])[0])
-                        limit = int((q.get("limit") or ["0"])[0])
-                        if offset < 0 or limit < 0:
-                            raise ValueError("offset and limit are 0 or more")
+                        page = {k: (q.get(k) or ["0"])[0] for k in ("offset", "limit")}
+                        if not all(v.isascii() and v.isdigit() for v in page.values()):
+                            raise ValueError(
+                                "offset and limit are whole numbers, 0 or more, not "
+                                + ", ".join(
+                                    f"{k}={v!r}" for k, v in page.items() if not (v.isascii() and v.isdigit())
+                                )
+                            )
+                        offset, limit = int(page["offset"]), int(page["limit"])
                     except ValueError as exc:
                         return self._json(400, {"error": f"jobs: {exc}"}, cache=False)
                     shown = found[offset : offset + limit] if limit else found[offset:]

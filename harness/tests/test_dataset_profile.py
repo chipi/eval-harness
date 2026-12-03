@@ -235,10 +235,18 @@ try:
         and any(t in r.stdout for t in ("the market fell", "the team won", "a new chip", "rates rose")),
         r.stdout[-300:],
     )
+    made = evh("dataset", "create", "unprofiled", "--source-dir", "src/topics")
+    r = evh("dataset", "items", "unprofiled")
+    check(
+        "dataset-items: a dataset with no profile is refused, saying how to write one",
+        made.returncode == 0 and r.returncode != 0 and "dataset profile" in r.stderr,
+        (made.stderr[-200:], r.stderr[-200:]),
+    )
     r = evh("dataset", "items", "nothing")
     check(
-        "dataset-items: no profile is refused, saying how to write one",
-        r.returncode != 0 and "dataset profile" in r.stderr,
+        "dataset-items: a dataset that does not exist is refused as not found, not told to write its profile",
+        r.returncode != 0 and "ERROR (not-found)" in r.stderr and "dataset profile" not in r.stderr,
+        r.stderr[-200:],
     )
 
     r = evh("check")

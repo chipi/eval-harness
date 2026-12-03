@@ -55,6 +55,44 @@ def _systems_exist(ids: list[str]) -> None:
         raise Refused(f"no system {', '.join(repr(i) for i in missing)} (evh system list)", 404)
 
 
+#: A job posted under a record's own path (POST /datasets/{dataset}/materialize, /runs/{run}/promote) works on that record:
+#: it exists, else the call is refused (404) before a job is made, not answered 202 with a job that fails. A create's route
+#: ends at the part (POST /datasets/{dataset}), so it is not one. Captures, models and scorers are left out: a capture is
+#: restored when its folder is gone, a model onboarded before it has a record, a judge may be a built-in scorer's.
+_PARENTS = ("datasets", "runs", "goals")
+
+
+def _parent_exists(kind: str, rid: str) -> bool:
+    from evaluation_harness import _store  # noqa: PLC0415
+    from evaluation_harness.model import runs  # noqa: PLC0415
+    from evaluation_harness.model.datasets import DATASET  # noqa: PLC0415
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.model.goals import GOAL  # noqa: PLC0415
+
+    if kind == "runs":
+        return _store.is_file(runs.run_dir(rid) / runs.RUN)
+    try:
+        return _store.is_file((DATASET if kind == "datasets" else GOAL).path(rid))
+    except Problem:
+        return False
+
+
+def _parents_exist(op: Any, inputs: dict[str, Any]) -> None:
+    """Each record a job's route is under exists, else refused (404) before a job is made. A route whose parts make
+    one input (a study's `<goal>/<id>`) is the job's to check."""
+    if op.parts_fn:
+        return
+    segs = op.route.strip("/").split("/")
+    for i in range(len(segs) - 2):
+        part = segs[i + 1]
+        if segs[i] not in _PARENTS or not (part.startswith("{") and part.endswith("}")):
+            continue
+        v = inputs.get((op.parts or {}).get(part[1:-1], part[1:-1]))
+        if isinstance(v, str) and not _parent_exists(segs[i], v):
+            kind = segs[i][:-1]
+            raise Refused(f"{op.name}: no {kind} {v!r} (evh {kind} list)", 404)
+
+
 def token_path() -> Path:
     """Where the server writes its token: the project's .build/, readable by its owner only."""
     return _common.project_root() / ".build" / "api-token"
@@ -187,6 +225,7 @@ def operation_inputs(op: Any, inputs: Any, job_id: str) -> dict[str, Any]:
         for v in given if isinstance(given, list) else [given]:
             if isinstance(v, str) and id_problem(v):
                 raise Refused(f"{op.name}: {name} {v!r}: {id_problem(v)}")
+    _parents_exist(op, inputs)
     out = op.with_defaults(inputs)
     budget = [0]
     for name, spec in op.inputs.items():
