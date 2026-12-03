@@ -33,6 +33,14 @@ env.pop("EVAL_DATA_DIR", None)
 import _cli  # noqa: E402
 
 
+def schema_errors(doc):
+    """What capture.schema.json says is wrong with a capture.json, one line each."""
+    import jsonschema  # noqa: PLC0415
+
+    schema = json.loads((HERE.parent / "schemas" / "capture.schema.json").read_text(encoding="utf-8"))
+    return [f"{list(e.path)}: {e.message}" for e in jsonschema.Draft202012Validator(schema).iter_errors(doc)]
+
+
 def evh(*args):
     return _cli.run(proj, env, *args)
 
@@ -271,6 +279,11 @@ check(
     doc4.get("late") == ["a0"] and sorted(x["id"] for x in doc4.get("records", [])) == ["a0", "a3"],
     out(r)[-300:] + json.dumps(doc4)[:300],
 )
+check(
+    "capture --late: capture.json, `late` included, passes its schema",
+    schema_errors(doc4) == [],
+    schema_errors(doc4),
+)
 _runstore.rmtree(proj, "captures/c4")
 
 # ── dataset-from-capture ────────────────────────────────────────────────────────────────────
@@ -426,6 +439,11 @@ check(
     and d1.get("sample") == {"rate": 0.1, "seed": 7, "read": 1000, "kept": len(got1)}
     and "a sample of" in out(r),
     out(r)[-300:],
+)
+check(
+    "capture --sample-rate: capture.json, `sample` included, passes its schema",
+    schema_errors(d1) == [],
+    schema_errors(d1),
 )
 (proj / "pushdown.py").write_text(
     "import json\n"

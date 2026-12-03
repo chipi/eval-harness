@@ -15,6 +15,19 @@
     "n_records": {"type": "integer", "minimum": 0},
     "skipped_as_already_captured": {"type": "integer", "minimum": 0},
     "continues": {"type": ["string", "null"], "description": "The capture this one continues (--since-capture)."},
+    "sample": {
+      "type": "object",
+      "description": "--sample-rate R --seed S: the rule (kept by a continued capture), how many records were read and how many kept.",
+      "required": ["rate", "seed"],
+      "additionalProperties": false,
+      "properties": {
+        "rate": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "seed": {"type": "integer"},
+        "read": {"type": "integer", "minimum": 0},
+        "kept": {"type": "integer", "minimum": 0}
+      }
+    },
+    "late": {"type": "array", "items": {"type": "string"}, "description": "--late: the ids kept although older than since."},
     "scrubbed": {
       "type": "object",
       "description": "evh capture-scrub: the project's scrubber, run over the records.",
