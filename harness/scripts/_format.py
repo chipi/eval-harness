@@ -23,7 +23,7 @@ from evaluation_harness._version import __version__
 FORMAT = 7
 #: The oldest format `evh migrate` of this release brings forward; older data is first brought to it by `OLDEST_BY`.
 OLDEST = 7
-OLDEST_BY = "eval-harness 0.9.0"
+OLDEST_BY = "eval-harness 0.8.3"
 NAME = "project.yaml"
 
 

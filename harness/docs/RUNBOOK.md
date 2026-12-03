@@ -875,7 +875,7 @@ corrected. Into SQLite it writes the outputs, the score sets and the `files` tab
 deploy's rsync of the database stays small.
 
 `data-move` refuses while the project's store is not the target, while `data/` holds Python, and
-while a run is still in the layout before 0.8.0 (`evh migrate` with eval-harness 0.9.0 first); a move a crash stopped is
+while a run is still in the layout before 0.8.0 (`evh migrate` with eval-harness 0.8.3 first); a move a crash stopped is
 finished by the next one. In SQLite mode a setting you write (a goal, a system) gets in through the
 `evh data set` (below), and a folder of files through `data-move`. `validate` V23 names a database beside files, or files beside the database; V7 and V9, which
 read git, say why they do not apply. A release (`_release.py copy-data`, what a deployment ships) is files, or with

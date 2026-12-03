@@ -5,10 +5,11 @@ says can move a result, or stop a run, and what to do.
 
 ## From 0.8.3 to 0.9.0
 
-Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Nothing to migrate, and no
-run is re-scored or rewritten. The first four items can stop a run that worked before; the third and fourth, and the three
-after them, can move a result (a run read in one place before is read in another, or a round's verdict reads another
-baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
+Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Nothing to migrate from
+0.8.x (data from before 0.8.0 is refused: 0.9.0 dropped the seven steps that brought it forward, so run `evh migrate` with
+0.8.3 first), and no run is re-scored or rewritten. The first four items can stop a run that worked before; the third and
+fourth, and the three after them, can move a result (a run read in one place before is read in another, or a round's
+verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
   A script, a Makefile or a doc that calls an old name stops (exit 2, naming the nearest command). Most names split in two
@@ -85,7 +86,7 @@ pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@<com
 3. **Keep the data in your project.** Run the commands from your project's root, or set `EVAL_HOME` to it; `EVAL_DATA_DIR`
    moves the data root when it is not `<project>/data`. Results your own code scored come in with `evh run import`.
 4. **After every upgrade,** from your project's root: `evh --version`, `evh migrate --check` (and `evh migrate`, with
-   `--dry-run` first, when it says the data is behind; data older than format 7 is migrated with eval-harness 0.9.0
+   `--dry-run` first, when it says the data is behind; data older than format 7 is migrated with eval-harness 0.8.3
    first), `evh check`, `evh run list` and `evh dataset leaderboard <dataset>`;
    then `evh self-test`. A number that moves is in the release's section above, or a change to understand before trusting
    new runs.
