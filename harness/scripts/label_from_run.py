@@ -97,9 +97,9 @@ def _from_run(
     allow_dirty: bool,
     allow_cut_off: bool,
 ) -> tuple[list, dict]:
-    """A finished run's outputs, and the provenance its reference carries.
+    """A finished run's outputs, and the provenance its label set carries.
 
-    The refusals are run-promote's: a reference is a decision every later score depends on,
+    The refusals are `evh run promote`'s: a reference is a decision every later score depends on,
     so it must name the code and the system that produced it.
     """
     run_dir, m = _finished(run_id)
@@ -155,21 +155,13 @@ def _from_run(
     _refuse_unusable(rows, params.get("max_tokens"), allow_cut_off, f"Run {run_id}.")
     source = {
         "run_id": run_id,
-        "config_id": m.get("system_id"),  # hashed: a label set whole, a reference through from_run
+        "system_id": m.get("system_id"),
         "fingerprint_hash": (m.get("fingerprint") or {}).get("hash"),
         "build": build,
         "reference_tier": m.get("reference_tier"),
         "cost_usd": (m.get("scores") or {}).get("total_cost_usd"),
     }
-    meta = {
-        "authored_by": m.get("system_id"),
-        "authored_with": m.get("adapter"),
-        "model": params.get("model", params.get("provider", "unknown")),
-        "system_under_test": (m.get("fingerprint") or {}).get("deployment"),
-        "params": params,
-        "from_run": source,
-        "cost_usd": 0.0,
-    }
+    meta = {"model": params.get("model", params.get("provider", "unknown")), "from_run": source}
     return rows, meta
 
 

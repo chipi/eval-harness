@@ -1,11 +1,5 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
-  "authored_by": "cnn_anthropic_l_n200_v1",
-  "authored_with": "examples/summarization-cnn-dailymail/adapter.py",
+  "authored_by": "cnn_anthropic_l_v2",
   "caveat": "SILVER: promoted as silver from a model's run, its outputs (model \u00b7 cnn_anthropic_l_n200_v1_20260926T063645Z): consistent, not a claim that any arm is right. Good enough to RANK arms against each other; say so wherever a number scored against it is published.",
   "created_at": "2026-10-25T16:22:49Z",
   "dataset_id": "cnn_dailymail_200",
@@ -15,11 +9,11 @@
       "ref": "eval-harness-scenario",
       "source": "EVAL_BUILD_REF"
     },
-    "config_id": "cnn_anthropic_l_n200_v1",
     "cost_usd": 1.965235,
     "fingerprint_hash": "4d51bc32eb91710aa0babb831a63b442310ae241f4193b5c30032e8793c3ad9e",
     "reference_tier": "gold",
-    "run_id": "cnn_anthropic_l_n200_v1_20260926T063645Z"
+    "run_id": "cnn_anthropic_l_n200_v1_20260926T063645Z",
+    "system_id": "cnn_anthropic_l_v2"
   },
   "items_sha256": {
     "012819ffa2547138101055add33deebe7beaa3d4": "98900857c026b3e609c3e03fda662d7f7aa56440d65700f4fb9d8905fe65854d",
@@ -225,20 +219,7 @@
   },
   "model": "eval-opus-5",
   "n_items": 200,
-  "params": {
-    "family": "anthropic",
-    "max_tokens": 1200,
-    "model": "eval-opus-5",
-    "price_tier": "large",
-    "prompt_file": "prompt.txt",
-    "provider": "litellm",
-    "reasoning": {
-      "enabled": false
-    },
-    "temperature": 0.0,
-    "usd_per_mtok_in": 5.0,
-    "usd_per_mtok_out": 25.0
-  },
+  "promoted_by": "person:marko",
   "promoted_from": {
     "dataset_id": "cnn_dailymail_200",
     "labels": null,
@@ -248,30 +229,15 @@
         "ref": "eval-harness-scenario",
         "source": "EVAL_BUILD_REF"
       },
-      "config_id": "cnn_anthropic_l_n200_v1",
       "fingerprint_hash": "4d51bc32eb91710aa0babb831a63b442310ae241f4193b5c30032e8793c3ad9e",
       "kind": "model",
       "model": "eval-opus-5",
-      "run_id": "cnn_anthropic_l_n200_v1_20260926T063645Z"
+      "run_id": "cnn_anthropic_l_n200_v1_20260926T063645Z",
+      "system_id": "cnn_anthropic_l_v2"
     }
   },
   "reason": "promoted before labels existed (0.6.0): its tier was given when it was made",
   "redistributed": false,
   "source": "the outputs of run cnn_anthropic_l_n200_v1_20260926T063645Z, byte for byte: write each line of data/runs/cnn_anthropic_l_n200_v1_20260926T063645Z/outputs.jsonl here as <item_id>.txt (its text) to restore its texts (V16 checks them against items_sha256); made by reference-create before 0.6.0",
-  "system_under_test": {
-    "alias": "eval-opus-5",
-    "endpoint": "http://127.0.0.1:4001",
-    "id": "openrouter/anthropic/claude-opus-5",
-    "id_source": "proxy-model-info",
-    "identity_declared": true,
-    "prompt_sha256": "d98ecfbd4054a47476257c2a48ab9f9fc8731098afe4bc1093c69e89c0cbe2f0",
-    "provider_routing": null,
-    "reasoning": {
-      "enabled": false
-    },
-    "revision": null,
-    "revision_source": "api-model-string",
-    "temperature": 0.0
-  },
   "tier": "silver"
 }

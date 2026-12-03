@@ -844,7 +844,7 @@ window.MOCK = {
  "prompt": "Summarise this news article in 2-3 short sentences, in the terse style of a news wire summary. Output only the summary.",
  "arms": [
   {
-   "config_id": "cnn_bart_l_n200_v1",
+   "system_id": "cnn_bart_l_v1",
    "arm": "bart_l",
    "rank": 1,
    "coverage": 0.346,
@@ -891,7 +891,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_deepseek_m_n200_v1",
+   "system_id": "cnn_deepseek_m_v2",
    "arm": "deepseek_m",
    "rank": 2,
    "coverage": 0.346,
@@ -938,7 +938,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_llama_l_n200_v1",
+   "system_id": "cnn_llama_l_v2",
    "arm": "llama_l",
    "rank": 3,
    "coverage": 0.339,
@@ -985,7 +985,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_llama_m_n200_v1",
+   "system_id": "cnn_llama_m_v2",
    "arm": "llama_m",
    "rank": 4,
    "coverage": 0.338,
@@ -1032,7 +1032,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_bart_m_n200_v1",
+   "system_id": "cnn_bart_m_v1",
    "arm": "bart_m",
    "rank": 5,
    "coverage": 0.337,
@@ -1079,7 +1079,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_llama_s_n200_v1",
+   "system_id": "cnn_llama_s_v2",
    "arm": "llama_s",
    "rank": 6,
    "coverage": 0.333,
@@ -1126,7 +1126,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_deepseek_l_n200_v1",
+   "system_id": "cnn_deepseek_l_v2",
    "arm": "deepseek_l",
    "rank": 7,
    "coverage": 0.332,
@@ -1173,7 +1173,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_glm_m_n200_v1",
+   "system_id": "cnn_glm_m_v2",
    "arm": "glm_m",
    "rank": 8,
    "coverage": 0.332,
@@ -1220,7 +1220,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_deepseek_s_n200_v1",
+   "system_id": "cnn_deepseek_s_v2",
    "arm": "deepseek_s",
    "rank": 9,
    "coverage": 0.328,
@@ -1267,7 +1267,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_bart_s_n200_v1",
+   "system_id": "cnn_bart_s_v1",
    "arm": "bart_s",
    "rank": 10,
    "coverage": 0.328,
@@ -1314,7 +1314,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_openai_m_n200_v1",
+   "system_id": "cnn_openai_m_v2",
    "arm": "openai_m",
    "rank": 11,
    "coverage": 0.327,
@@ -1361,7 +1361,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_openai_l_n200_v1",
+   "system_id": "cnn_openai_l_v2",
    "arm": "openai_l",
    "rank": 12,
    "coverage": 0.327,
@@ -1408,7 +1408,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_mistral_s_n200_v1",
+   "system_id": "cnn_mistral_s_v2",
    "arm": "mistral_s",
    "rank": 13,
    "coverage": 0.326,
@@ -1455,7 +1455,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_anthropic_s_n200_v1",
+   "system_id": "cnn_anthropic_s_v2",
    "arm": "anthropic_s",
    "rank": 14,
    "coverage": 0.324,
@@ -1502,7 +1502,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_anthropic_m_n200_v1",
+   "system_id": "cnn_anthropic_m_v2",
    "arm": "anthropic_m",
    "rank": 15,
    "coverage": 0.324,
@@ -1549,7 +1549,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_gemma_l_n200_v1",
+   "system_id": "cnn_gemma_l_v2",
    "arm": "gemma_l",
    "rank": 16,
    "coverage": 0.32,
@@ -1596,7 +1596,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_openai_s_n200_v1",
+   "system_id": "cnn_openai_s_v2",
    "arm": "openai_s",
    "rank": 17,
    "coverage": 0.317,
@@ -1643,7 +1643,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_anthropic_l_n200_v1",
+   "system_id": "cnn_anthropic_l_v2",
    "arm": "anthropic_l",
    "rank": 18,
    "coverage": 0.315,
@@ -1690,7 +1690,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_glm_s_n200_v1",
+   "system_id": "cnn_glm_s_v2",
    "arm": "glm_s",
    "rank": 19,
    "coverage": 0.314,
@@ -1737,7 +1737,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_gemma_m_n200_v1",
+   "system_id": "cnn_gemma_m_v2",
    "arm": "gemma_m",
    "rank": 20,
    "coverage": 0.314,
@@ -1784,7 +1784,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_glm_l_n200_v1",
+   "system_id": "cnn_glm_l_v2",
    "arm": "glm_l",
    "rank": 21,
    "coverage": 0.312,
@@ -1831,7 +1831,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_gemma_s_n200_v1",
+   "system_id": "cnn_gemma_s_v2",
    "arm": "gemma_s",
    "rank": 22,
    "coverage": 0.312,
@@ -1878,7 +1878,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_qwen_l_n200_v1",
+   "system_id": "cnn_qwen_l_v2",
    "arm": "qwen_l",
    "rank": 23,
    "coverage": 0.311,
@@ -1925,7 +1925,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_mistral_l_n200_v1",
+   "system_id": "cnn_mistral_l_v2",
    "arm": "mistral_l",
    "rank": 24,
    "coverage": 0.308,
@@ -1972,7 +1972,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_qwen_s_n200_v1",
+   "system_id": "cnn_qwen_s_v2",
    "arm": "qwen_s",
    "rank": 25,
    "coverage": 0.307,
@@ -2019,7 +2019,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_mistral_m_n200_v1",
+   "system_id": "cnn_mistral_m_v2",
    "arm": "mistral_m",
    "rank": 26,
    "coverage": 0.304,
@@ -2066,7 +2066,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_qwen_m_n200_v1",
+   "system_id": "cnn_qwen_m_v2",
    "arm": "qwen_m",
    "rank": 27,
    "coverage": 0.303,
@@ -2113,7 +2113,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_lead3_n200_v1",
+   "system_id": "cnn_lead3_v1",
    "arm": "lead3",
    "rank": 28,
    "coverage": 0.272,
@@ -2160,7 +2160,7 @@ window.MOCK = {
    ]
   },
   {
-   "config_id": "cnn_bart_l_xsum_n200_v1",
+   "system_id": "cnn_bart_l_xsum_v1",
    "arm": "bart_l_xsum",
    "rank": 29,
    "coverage": 0.207,
@@ -3079,13 +3079,13 @@ window.MOCK = {
   }
  },
  "reruns": {
-  "cnn_bart_l_n200_v1": {
+  "cnn_bart_l_v1": {
    "run_id": "cnn_bart_l_n200_v1_20260930T152617Z",
    "coverage": 0.3461,
    "p50_ms": 6265.427,
    "created_at": "2026-09-30T15:48:17Z"
   },
-  "cnn_bart_l_xsum_n200_v1": {
+  "cnn_bart_l_xsum_v1": {
    "run_id": "cnn_bart_l_xsum_n200_v1_20260930T150959Z",
    "coverage": 0.2071,
    "p50_ms": 3938.039,
@@ -3093,7 +3093,7 @@ window.MOCK = {
    "delta": -0.139,
    "p": "<0.0001"
   },
-  "cnn_bart_m_n200_v1": {
+  "cnn_bart_m_v1": {
    "run_id": "cnn_bart_m_n200_v1_20260930T145345Z",
    "coverage": 0.3367,
    "p50_ms": 4120.604,
@@ -3101,7 +3101,7 @@ window.MOCK = {
    "delta": -0.0095,
    "p": "0.1607"
   },
-  "cnn_bart_s_n200_v1": {
+  "cnn_bart_s_v1": {
    "run_id": "cnn_bart_s_n200_v1_20260930T144134Z",
    "coverage": 0.3276,
    "p50_ms": 3389.068,
@@ -3109,7 +3109,7 @@ window.MOCK = {
    "delta": -0.0186,
    "p": "0.0158"
   },
-  "cnn_lead3_n200_v1": {
+  "cnn_lead3_v1": {
    "run_id": "cnn_lead3_n200_v1_20260930T144131Z",
    "coverage": 0.2718,
    "p50_ms": 0.063,
@@ -3370,20 +3370,80 @@ window.MOCK = {
    "promoted_at": "2026-10-25T14:08:24Z",
    "reason": "bart_l (BART-large-CNN, MIT, $0 on a CPU) leads on coverage at 0.3461, not significantly different from deepseek_m (0.3460, p = 0.99), for CNN-style text; rent deepseek_m if you need speed. REPORT_SUMMARIZATION, executive summary.",
    "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
+    "type": "person",
+    "name": "marko",
+    "from": "flag"
    },
-   "history": [],
-   "migrated": true
+   "history": []
   },
   "baselines": 8,
   "study": {
-   "goal": "g",
-   "study": "s1",
+   "study": "g/s1",
+   "file": "data/studies/g/s1.yaml",
+   "spec": {
+    "dataset": "tk_val",
+    "baseline": {
+     "system": "one_v1"
+    },
+    "measure": "overlap_f1",
+    "sampler": "grid",
+    "accept": {
+     "point": {
+      "min_gain": 0
+     }
+    },
+    "stop": {
+     "trials": 5
+    },
+    "space": {
+     "groups": [
+      {
+       "name": "length",
+       "reason": "how much of a ticket to keep",
+       "params": {
+        "sentences": [
+         2,
+         3,
+         4
+        ]
+       }
+      }
+     ]
+    }
+   },
    "status": "ended",
    "round": "r1",
    "baseline": "one_v1",
+   "spent_usd": 0.0,
+   "rows": [
+    {
+     "k": 1,
+     "hypothesis": "sentences = 2 (how much of a ticket to keep)",
+     "change": "sentences = 2",
+     "outcome": "kept",
+     "reason": "beat the best so far by 0.25 (needed more than 0)",
+     "delta": 0.2500000000000001,
+     "cost_usd": 0.0
+    },
+    {
+     "k": 2,
+     "hypothesis": "sentences = 3 (how much of a ticket to keep)",
+     "change": "sentences = 3",
+     "outcome": "dropped",
+     "reason": "gained -0.1667 on the best so far, not more than 0",
+     "delta": -0.16666666666666674,
+     "cost_usd": 0.0
+    },
+    {
+     "k": 3,
+     "hypothesis": "sentences = 4 (how much of a ticket to keep)",
+     "change": "sentences = 4",
+     "outcome": "dropped",
+     "reason": "gained -0.2593 on the best so far, not more than 0",
+     "delta": -0.2592592592592593,
+     "cost_usd": 0.0
+    }
+   ],
    "trials": [
     {
      "actor": {
@@ -3391,14 +3451,13 @@ window.MOCK = {
       "name": "owner",
       "type": "person"
      },
-     "at": "2026-11-12T14:49:23Z",
+     "at": "2026-12-03T13:38:13Z",
      "change": {
       "params": {
        "sentences": 2
       },
       "prompts": []
      },
-     "config_id": "s1-t1",
      "cost_usd": 0.0,
      "event": "trial",
      "from": "one_v1",
@@ -3409,9 +3468,10 @@ window.MOCK = {
      "rationale": "grid: the next value of the group",
      "reason": "beat the best so far by 0.25 (needed more than 0)",
      "runs": [
-      "s1-t1_20261112T144922Z"
+      "s1-t1_20261203T133813Z"
      ],
      "shown": [],
+     "system_id": "s1-t1",
      "vs_baseline": {
       "delta": 0.2500000000000001,
       "error": null,
@@ -3434,14 +3494,13 @@ window.MOCK = {
       "name": "owner",
       "type": "person"
      },
-     "at": "2026-11-12T14:49:24Z",
+     "at": "2026-12-03T13:38:14Z",
      "change": {
       "params": {
        "sentences": 3
       },
       "prompts": []
      },
-     "config_id": "s1-t2",
      "cost_usd": 0.0,
      "event": "trial",
      "from": "s1-t1",
@@ -3452,9 +3511,10 @@ window.MOCK = {
      "rationale": "grid: the next value of the group",
      "reason": "gained -0.1667 on the best so far, not more than 0",
      "runs": [
-      "s1-t2_20261112T144924Z"
+      "s1-t2_20261203T133814Z"
      ],
      "shown": [],
+     "system_id": "s1-t2",
      "vs_baseline": {
       "delta": 0.08333333333333337,
       "error": null,
@@ -3477,14 +3537,13 @@ window.MOCK = {
       "name": "owner",
       "type": "person"
      },
-     "at": "2026-11-12T14:49:26Z",
+     "at": "2026-12-03T13:38:16Z",
      "change": {
       "params": {
        "sentences": 4
       },
       "prompts": []
      },
-     "config_id": "s1-t3",
      "cost_usd": 0.0,
      "event": "trial",
      "from": "s1-t1",
@@ -3495,9 +3554,10 @@ window.MOCK = {
      "rationale": "grid: the next value of the group",
      "reason": "gained -0.2593 on the best so far, not more than 0",
      "runs": [
-      "s1-t3_20261112T144925Z"
+      "s1-t3_20261203T133816Z"
      ],
      "shown": [],
+     "system_id": "s1-t3",
      "vs_baseline": {
       "delta": -0.00925925925925919,
       "error": null,
@@ -3515,80 +3575,16 @@ window.MOCK = {
      "group": "length"
     }
    ],
-   "best": {
-    "actor": {
-     "from": "environment",
-     "name": "owner",
-     "type": "person"
-    },
-    "at": "2026-11-12T14:49:23Z",
-    "change": {
-     "params": {
-      "sentences": 2
-     },
-     "prompts": []
-    },
-    "config_id": "s1-t1",
-    "cost_usd": 0.0,
-    "event": "trial",
-    "from": "one_v1",
-    "hypothesis": "sentences = 2 (how much of a ticket to keep)",
-    "k": 1,
-    "nominal": true,
-    "outcome": "kept",
-    "rationale": "grid: the next value of the group",
-    "reason": "beat the best so far by 0.25 (needed more than 0)",
-    "runs": [
-     "s1-t1_20261112T144922Z"
-    ],
-    "shown": [],
-    "vs_baseline": {
-     "delta": 0.2500000000000001,
-     "error": null,
-     "n": 12,
-     "p": 0.00048828125,
-     "verdict": "SIGNIFICANT"
-    },
-    "vs_best": {
-     "delta": 0.2500000000000001,
-     "error": null,
-     "n": 12,
-     "p": 0.00048828125,
-     "verdict": "SIGNIFICANT"
-    },
-    "group": "length"
-   },
-   "start": {
-    "actor": {
-     "from": "environment",
-     "name": "owner",
-     "type": "person"
-    },
-    "at": "2026-11-12T14:49:22Z",
-    "baseline": "one_v1",
-    "event": "start",
-    "instruction": null,
-    "references_sha256": "fb3a6d8ac4975e4c11739561e7824fbe734044c23a651c468e94a5b113f3bc54",
-    "round": "r1",
-    "scorer_sha256": "15394244a7b57ce51e2eca655b823ee14faa917513db9214049f13b6680426e7",
-    "spec_sha256": "3854e527aa28c7c70d18836261e06ddc02a74d706d9a934d2cd60479c65975d0"
-   },
-   "spent_usd": 0.0,
+   "best": "s1-t1",
    "open_ask": null,
-   "end": {
-    "actor": {
-     "from": "environment",
-     "name": "owner",
-     "type": "person"
-    },
-    "at": "2026-11-12T14:49:26Z",
-    "event": "end",
-    "reason": "the space is exhausted",
-    "spent_usd": 0.0,
-    "summary": "3 trial(s), 1 kept; best: s1-t1 (sentences = 2 (how much of a ticket to keep)). Research: no evidence; study-confirm on a test set is the one step that gives it."
-   },
+   "end": "the space is exhausted",
+   "summary": "3 trial(s), 1 kept; best: s1-t1 (sentences = 2 (how much of a ticket to keep)). Research: no evidence; study-confirm on a test set is the one step that gives it.",
    "confirms": [],
-   "started_at": "2026-11-12T14:49:22Z"
+   "trial_systems": [
+    "s1-t1",
+    "s1-t2",
+    "s1-t3"
+   ]
   },
   "confirm": {
    "at": "2026-11-12T14:49:27Z",
@@ -3607,11 +3603,11 @@ window.MOCK = {
    "p_one_sided": 0.000244140625,
    "n": 12,
    "runs": {
-    "s1-t1-on-tk_test": [
-     "s1-t1-on-tk_test_20261112T144926Z"
+    "s1-t1": [
+     "s1-t1_20261203T133817Z"
     ],
-    "one_v1-on-tk_test": [
-     "one_v1-on-tk_test_20261112T144927Z"
+    "one_v1": [
+     "one_v1_20261203T133818Z"
     ]
    },
    "validation_delta": 0.2500000000000001,
@@ -3665,8 +3661,7 @@ window.MOCK = {
     ],
     "next": 2,
     "next_level": 0.0037995443865876674,
-    "limit": 10,
-    "prior_use": 0
+    "limit": 10
    }
   ],
   "prompts": [
@@ -3679,22 +3674,18 @@ window.MOCK = {
   ],
   "jobs": [
    {
-    "argv": [
-     "--run-id",
-     "one_v1_20261112T144928-3c3199",
-     "--config",
-     "data/configs/one_v1.yaml"
-    ],
     "by": "person:owner",
-    "command": "run-create",
-    "created_at": "2026-11-12T14:49:28Z",
-    "harness": "0.8.0",
-    "id": "20261112T144928-3c3199",
+    "created_at": "2026-12-03T13:38:19Z",
+    "harness": "0.9.0",
+    "id": "20261203T133819-ae3fd5",
+    "inputs": {
+     "dataset": "tk_val",
+     "purpose": "run",
+     "repeat": 1,
+     "run_id": "one_v1_20261203T133819-ae3fd5",
+     "system": "one_v1"
+    },
     "locks": [
-     [
-      "config:one_v1",
-      true
-     ],
      [
       "dataset:tk_val",
       false
@@ -3702,40 +3693,49 @@ window.MOCK = {
      [
       "project",
       false
+     ],
+     [
+      "system:one_v1",
+      true
      ]
     ],
-    "reason": null,
-    "run_id": "one_v1_20261112T144928-3c3199",
-    "ended_at": "2026-11-12T14:49:29Z",
+    "operation": "run-create",
+    "run_id": "one_v1_20261203T133819-ae3fd5",
+    "ended_at": "2026-12-03T13:38:20Z",
     "exit": 0,
-    "pgid": 1659828,
+    "pgid": 4148765,
     "refusal": null,
-    "started_at": "2026-11-12T14:49:28Z",
+    "started_at": "2026-12-03T13:38:19Z",
     "state": "succeeded",
-    "supervisor_pid": 1659826,
-    "waiting_for": null
+    "supervisor_pid": 4148691,
+    "waiting_for": null,
+    "state_label": "succeeded",
+    "progress": {
+     "done": 12,
+     "total": 12,
+     "at": "2026-12-03T13:38:20Z"
+    },
+    "spent_usd": null,
+    "files": []
    }
   ],
   "job_started": {
-   "argv": [
-    "--run-id",
-    "one_v1_20261112T144928-3c3199",
-    "--config",
-    "data/configs/one_v1.yaml"
-   ],
    "by": "person:owner",
-   "command": "run-create",
-   "created_at": "2026-11-12T14:49:28Z",
+   "created_at": "2026-12-03T13:38:19Z",
    "env": {
-    "EVAL_MAX_COST_USD": "1.0"
+    "EVAL_MAX_COST_USD": "1.0",
+    "EVH_ACTOR_FROM": "environment"
    },
-   "harness": "0.8.0",
-   "id": "20261112T144928-3c3199",
+   "harness": "0.9.0",
+   "id": "20261203T133819-ae3fd5",
+   "inputs": {
+    "dataset": "tk_val",
+    "purpose": "run",
+    "repeat": 1,
+    "run_id": "one_v1_20261203T133819-ae3fd5",
+    "system": "one_v1"
+   },
    "locks": [
-    [
-     "config:one_v1",
-     true
-    ],
     [
      "dataset:tk_val",
      false
@@ -3743,13 +3743,21 @@ window.MOCK = {
     [
      "project",
      false
+    ],
+    [
+     "system:one_v1",
+     true
     ]
    ],
-   "reason": null,
-   "run_id": "one_v1_20261112T144928-3c3199",
+   "operation": "run-create",
+   "run_id": "one_v1_20261203T133819-ae3fd5",
    "state": "queued",
    "waiting_for": null,
-   "result": null
+   "state_label": "queued",
+   "progress": null,
+   "spent_usd": null,
+   "result": null,
+   "files": []
   },
   "sealed_counts": {
    "counts": {
@@ -3834,7 +3842,6 @@ window.MOCK = {
     "0deb11044f5a85f6d5c1b4d318dc6dfb139ffd45": 6,
     "035e0b768f721d968788397796f4f6f7703eac2a": 6
    },
-   "adapter": null,
    "coverage": {
     "035e0b768f721d968788397796f4f6f7703eac2a": {
      "files": 1,
@@ -3859,7 +3866,8 @@ window.MOCK = {
      "never": [],
      "never_count": 0
     }
-   }
+   },
+   "adapter_sha256": "ba5d88617a77a5edab7de3636e74c5534ba15affbab44e233ab4eed931ff64ca"
   },
   "replay_scores": {
    "replay": 0.95,
@@ -3973,16 +3981,38 @@ window.MOCK = {
   "code_records": [
    {
     "model": "toy_filing",
+    "name": null,
     "kind": "code",
-    "where": "—",
-    "weights": "—",
-    "build": "035e0b768f72",
-    "deployments": "—",
+    "weights": null,
+    "deployments": 0,
+    "state": "none",
+    "licence": null,
+    "deployment_ids": [],
+    "versions": {
+     "n": 3,
+     "checked": 3
+    },
+    "hosting": null,
+    "status": "none",
+    "onboarded": null,
+    "flags": [],
+    "build": [
+     "035e0b768f72"
+    ],
+    "differs": false,
     "settings": "defaults",
-    "onboarding": "3 version(s), 3 checked for faithfulness",
     "arms": 2,
-    "goals": "filing",
-    "best result": "filing #2 of 3"
+    "goals": [
+     "filing"
+    ],
+    "best": [
+     {
+      "goal": "filing",
+      "dataset": "filing_history_v1",
+      "rank": 2,
+      "of": 3
+     }
+    ]
    }
   ],
   "label_coverage": {

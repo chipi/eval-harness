@@ -156,8 +156,9 @@ try:
         shutil.rmtree(f)
     (cfgs / "tickets_guard_v1.yaml").unlink()
 
-    # The fleet's beta (F2): a guard's runs made before 0.8.0 do not carry the declaration, and runs are frozen. The
-    # config's own `expect_identical_to` declares it for them: V5 reads the pair as the guard, not as a copied result.
+    # The fleet's beta (F2): runs made before their system declared a guard do not carry the declaration, and runs are
+    # frozen. The system's own `expect_identical_to` declares it for them: V5 reads the pair as the guard, not as a
+    # copied result.
     (cfgs / "tickets_oldguard_v1.yaml").write_text(
         "system_id: tickets_oldguard_v1\nparams:\n  provider: echo\n  sentences: 1\n  commit: 8213775\n",
         encoding="utf-8",

@@ -270,8 +270,8 @@ def write_set(
             'Several right answers are written {"accept": ["escalate", "file"]}.',
             "invalid-file",
         )
-    # Everything that can refuse is checked before anything is written (a missing --guideline used to be
-    # found after the texts were on disk, and the half set then blocked its own name), and the set is
+    # Everything that can refuse is checked before anything is written (a missing --guideline found after the texts
+    # were on disk would leave a half set that blocks its own name), and the set is
     # written into a hidden folder beside it, then renamed into place: never a half set.
     guide = guideline_of(guideline)
     texts = {iid: label_text(answers(str(labels[iid]))) + "\n" for iid in sorted(labels)}
@@ -444,7 +444,7 @@ def item_labels(dataset_id: str, item: str, data: Path | None = None) -> list[di
                 {
                     "set": f"{doc['dataset_id']}/{doc['set']}",
                     "kind": src.get("kind", ""),
-                    "by": src.get("by") or src.get("config_id") or src.get("capture") or "",
+                    "by": src.get("by") or src.get("system_id") or src.get("capture") or "",
                     "text": label_line(_store.read_text(t, encoding="utf-8")) if _store.is_file(t) else None,
                     "note": (row or {}).get("note") or "",
                 }

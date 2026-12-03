@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     "scores": {"coverage": 0.3},
                     "metric_kinds": {"coverage": "quality"},
                     "params": {"family": "x"},
-                    "fingerprint": {"hash": "abc", "arm": {"config_id": name}},
+                    "fingerprint": {"hash": "abc", "arm": {"system_id": name}},
                 },
                 [{"item_id": "itemA", "coverage": 0.3}],
             )

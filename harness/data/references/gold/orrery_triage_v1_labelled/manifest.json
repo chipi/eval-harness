@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "caveat": "GOLD: promoted as gold from orrery_triage_v1_labelled/gold_orrery_triage_v1_labelled (person \u00b7 owner): the answers a decision rests on.",
   "created_at": "2026-10-30T12:24:57Z",
   "dataset_id": "orrery_triage_v1_labelled",
@@ -75,6 +70,7 @@
     "orrery-ORRERY-U-2026-09-28T22:39:27Z": "b09e710e641f0a4b8dfc942068ac368d86acf134b3a795db5d4b305bbcb8dc13"
   },
   "n_items": 65,
+  "promoted_by": "person:marko",
   "promoted_from": {
     "dataset_id": "orrery_triage_v1_labelled",
     "labels": "gold_orrery_triage_v1_labelled",

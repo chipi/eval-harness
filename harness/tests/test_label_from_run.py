@@ -221,7 +221,7 @@ try:
         "the set's source names the run, its config, fingerprint and build",
         s.get("kind") == "model"
         and s.get("run_id") == author
-        and s.get("config_id") == "tickets_author_v1"
+        and s.get("system_id") == "tickets_author_v1"
         and s.get("fingerprint_hash") == run_m["fingerprint"]["hash"]
         and s.get("build") == run_m["build"],
         json.dumps(s),

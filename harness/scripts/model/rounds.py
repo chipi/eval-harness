@@ -262,7 +262,7 @@ def _silver_authors(A, ds: str) -> list[tuple[str, str]]:
         if not rid.startswith("silver/"):
             continue
         m = read_json(model_datasets.reference_dir(rid, data) / "manifest.json")
-        cid = _common.system_now((m.get("from_run") or {}).get("config_id") or m.get("authored_by"))
+        cid = (m.get("from_run") or {}).get("system_id") or m.get("authored_by")
         if m.get("dataset_id") == ds and cid and _arm(A, ds, cid) in known:
             out.append((rid, _arm(A, ds, cid)))
     return out

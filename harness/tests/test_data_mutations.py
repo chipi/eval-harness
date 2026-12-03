@@ -163,7 +163,7 @@ MUTATIONS: tuple[Mutation, ...] = (
         "a goal's primary measure the runs record only as a boolean (no score)",
         "goal_measure_boolean",
         names=rf"primary measure '{MUT.NO_SUCH_MEASURE}' is recorded by no run",
-        verdict=(0, ""),
+        verdict=(6, "V1"),
     ),
     Mutation(
         "no_fingerprint",

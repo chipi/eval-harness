@@ -97,7 +97,7 @@ goes straight to OpenRouter. If you run a [LiteLLM](https://docs.litellm.ai/) pr
 Re-measuring with the committed judge scorers (`evh scorer judge`, `harness/data/scorers/`) needs
 that proxy: their judges declare `provider: litellm`, and a judge goes where its provider says.
 A judge with a `key_file` in its params (or in the system it names) uses that file's key, so judging can use its own
-key. `EVAL_JUDGE_LITELLM_API_KEY` is no longer read (removed in 0.9.0): a judge without a `key_file` is refused while it is set.
+key.
 
 Each hosted arm is capped at twice what it was billed when measured
 (`EVAL_MAX_COST_USD`, enforced on actual spend); a run that hits the cap stops, keeps what

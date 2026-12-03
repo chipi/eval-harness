@@ -31,7 +31,7 @@ if(g&&g!=='set')a.push('--by '+(g==='scored'?'scored':g));
 const only={};(q.get('only')||'').split(',').filter(Boolean).forEach(x=>{const i=x.indexOf(':');(only[x.slice(0,i)]=only[x.slice(0,i)]||[]).push(x.slice(i+1));});
 const flag={where:'where',tier:'tier',weights:'weights',quality:'quality'},val={quality:{'a contender':'contender','below the leader':'below'}};
 const dropped=[];Object.entries(only).forEach(([k,v])=>{if(flag[k]&&v.length===1)a.push(`--${flag[k]} ${(val[k]||{})[v[0]]||v[0]}`);else if(flag[k])dropped.push(k);});
-const p=q.get('period')||(location.hash.match(/^#p([a-z0-9]+)$/)||[])[1];if(p&&p!=='14d')a.push('--period '+p);term.textContent=a.join(' ');
+const p=q.get('period');if(p&&p!=='14d')a.push('--period '+p);term.textContent=a.join(' ');
 let note=term.parentElement.querySelector('[data-cmd-note]');if(!note){note=document.createElement('small');note.dataset.cmdNote='';note.className='muted';term.after(note);}
 note.textContent=dropped.length?` (the terminal takes one chip of a kind: ${dropped.join(', ')} left out)`:'';}
 viewCmd();window.addEventListener('hashchange',viewCmd);if(window.Period)Period.on(()=>setTimeout(viewCmd,0));document.addEventListener('click',()=>setTimeout(viewCmd,0));

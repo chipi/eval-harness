@@ -55,9 +55,8 @@ try:
         (len(exported), len(wrote)),
     )
     check(
-        "the redirects, a dataset's item pages, the models' and the scorers' pages are among them",
-        any(wrote[p] == "redirects" for p in wrote)
-        and any("~items-" in p for p in wrote)
+        "a dataset's item pages, the models' and the scorers' pages are among them",
+        any("~items-" in p for p in wrote)
         and any(p.startswith("models/") for p in wrote)
         and any(p.startswith("scorers/") for p in wrote),
         sorted({g.partition(":")[0] for g in wrote.values()}),

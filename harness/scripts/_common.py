@@ -144,7 +144,7 @@ def load_dotenv(path: Path | None = None) -> int:
 
 
 #: The variables `.env` set when this command started (one already exported was left as it was): env-check says which
-#: came from where (the 0.8.0 newcomer run could not tell its shell's keys from its .env's).
+#: came from where, so a person can tell their shell's keys from their .env's.
 DOTENV_SET: set[str] = set()
 
 
@@ -166,7 +166,7 @@ def dotenv_pairs(path: Path) -> list[tuple[str, str]]:
 
 def env_origin(var: str) -> str:
     """Where a set variable came from: the project's .env, the shell, or the shell over a .env value (an exported
-    variable wins, so the file's is not used: the 0.8.0 newcomer run could not tell which keys were its .env's)."""
+    variable wins, so the file's is not used)."""
     if var in DOTENV_SET:
         return ".env"
     return "shell, over .env" if var in {k for k, _v in dotenv_pairs(project_root() / ".env")} else "shell"
@@ -623,21 +623,6 @@ def tree_state(build: dict[str, Any]) -> bool | None:
     if dirty is None and build.get("source", "git") == "git":
         return None
     return bool(dirty)
-
-
-def system_now(system_id: Any) -> Any:
-    """The id a system has now, for an id a frozen record keeps (a reference's author, a judging set's arm): the
-    systems a migration renamed (data/renames.json, RFC-032 step 3) by their new id, any other as it is."""
-    from evaluation_harness import _store  # noqa: PLC0415
-
-    if not isinstance(system_id, str):
-        return system_id
-    f = _paths()["DATA"] / "renames.json"
-    try:
-        renamed = (read_json(f).get("systems") or {}) if _store.is_file(f) else {}
-    except (OSError, ValueError):
-        renamed = {}
-    return renamed.get(system_id, system_id)
 
 
 def system_files() -> list[Path]:

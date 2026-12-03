@@ -68,7 +68,6 @@ def body(
                 "replaces",
                 "restores",
                 "evidence",
-                "migrated",
             )
         }
         return keep | {

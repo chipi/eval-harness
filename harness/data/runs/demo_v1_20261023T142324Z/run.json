@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "scripts/adapter.py",
   "build": {
     "dirty": false,
@@ -15,7 +10,7 @@
   "dataset_id": "smoke_v1",
   "fingerprint": {
     "arm": {
-      "config_id": "demo_v1",
+      "system_id": "demo_v1",
       "labels": null
     },
     "data": {

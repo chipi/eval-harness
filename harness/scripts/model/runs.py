@@ -10,9 +10,8 @@ dataset, each score of it under it.
 A score's key is `<scorer>@<reference>`: the scorer an adapter's 12 characters of sha256 or a judge scorer's id, the
 reference `gold.<dataset>`, `silver.<dataset>`, `labels.<dataset>.<set>` or, for a judge, its judging set.
 
-`record(score)` is what one record of a scored run says, the run's facts with the score's over them, as a run's
-metrics.json said before this step: every reader takes `(score directory, record)` pairs. The run's first score reads its
-run's `metrics-added.json` too (`_metrics_added`, RFC-042 E): the metrics added to a frozen run, as descriptive ones. What a folder used to mean
+`record(score)` is what one record of a scored run says, the run's facts with the score's over them: every reader takes `(score directory, record)` pairs. The run's first score reads its
+run's `metrics-added.json` too (`_metrics_added`, RFC-042 E): the metrics added to a frozen run, as descriptive ones. What a folder would mean
 is a field: the run's `purpose` (run, repeat, pair, retime) and `machine`, the score's `label` ("silver",
 "rescored cd35dc1f", "judged/judge-summ-v1"). The arm a view reads is a system on a dataset under one label, the
 score's and the run's purpose's joined ("rescored cd35dc1f, repeats")."""
@@ -27,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _common, _metrics_added, _store
-from evaluation_harness._number import counted, is_number, is_scored
 
 RUN = "run.json"
 SCORE = "score.json"
@@ -148,29 +146,8 @@ def record(score_dir: Path) -> dict[str, Any] | None:
         "created_at"
     ):  # when it was measured, whatever a re-score or a migration wrote over it (`measured`)
         out["created_at"] = measured(out, bool(m.get("first")))[1]
-    scores = out.get("scores")
-    if isinstance(scores, dict) and any(not is_number(v) for v in scores.values()):
-        out["scores"] = _means_counted(sd, scores)
     if (added := _metrics_added.of_score(sd, bool(m.get("first")))) is not None:
         out = _metrics_added.merge_record(out, added)
-    return out
-
-
-def _means_counted(score_dir: Path, scores: dict[str, Any]) -> dict[str, Any]:
-    """A run's means with every one that is not a number (a run recorded before RFC-041 F7, whose mean over an item with
-    no number in it is NaN) worked again over its items, each item's score as `_number.counted` reads it (a failed
-    item's 0), as `evh run create` records the mean now. A mean that no item row carries (a run-level metric, `score_run`,
-    whose mean is NaN) is left out and read as unknown: there are no items to count as failed, and `aggregate_scores`
-    refuses such a mean at write time. No "nan" in a table."""
-    from evaluation_harness import _outputs  # noqa: PLC0415
-
-    rows = _outputs.rows(Path(score_dir), errors="replace", meta=False) or []
-    out: dict[str, Any] = {}
-    for k, v in scores.items():
-        if is_number(v):
-            out[k] = v
-        elif held := [counted(r[k]) for r in rows if "item_id" in r and k in r and is_scored(r[k])]:
-            out[k] = round(sum(held) / len(held), 6)
     return out
 
 

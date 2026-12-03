@@ -1,5 +1,5 @@
 # A paired side run, not an arm: the gemma_l judge (same settings as
-# arm_gemma_l_n100.yaml) given UniEval's published copy of each article and its 16
+# se_gemma_l_n100_v1.yaml) given UniEval's published copy of each article and its 16
 # summaries -- the same text, cased and tokenised as that file has it. It asks whether
 # this eval's lower-cased text held the judges back, as it held UniEval back by
 # 0.0241. Committed under harness/data/runs-pair/, so it is not on the leaderboard.

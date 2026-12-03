@@ -281,8 +281,8 @@ def confirm_body(
 
 
 def cannot_show(n: int, reach: float | None, level: float, rule: str, margin: float) -> str:
-    """Why `n` test items cannot confirm at this look, and how many can: the refusal's reason, in numbers (0.8.1
-    scenario: 5 items of a 20-item dataset split 0.4 were refused and the message never said how many are enough)."""
+    """Why `n` test items cannot confirm at this look, and how many can: the refusal's reason, in numbers (5 items of a 20-item
+    dataset split 0.4 are refused, and the message must say how many are enough)."""
     from evaluation_harness import stats  # noqa: PLC0415
 
     least = stats.least_items(level, rule, margin)

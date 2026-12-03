@@ -273,8 +273,7 @@ def _run(args: argparse.Namespace) -> int:
     # that hallucinated more document ids was reported as improved.
     # THE ADAPTER'S CURRENT DECLARATION WINS, as it does in `leaderboard`. A run
     # freezes the metric kinds declared when it was measured, so fixing a misdeclared
-    # metric changed nothing for any comparison of runs made before the fix. Round 2
-    # fixed this in leaderboard.py and not here. Found by external review.
+    # metric would change nothing for any comparison of runs made before the fix.
     kinds = {**(a.get("metric_kinds") or {}), **(b.get("metric_kinds") or {})}
     for run in (a, b):
         kinds.update(recorded_metric_kinds(run.get("adapter")) or {})
@@ -301,8 +300,8 @@ def _run(args: argparse.Namespace) -> int:
             verdict = f"NOISE (<= {args.noise})"
         else:
             # Direction comes from _common, the same place leaderboard.py gets it.
-            # This used to be `"better" if d > 0 else "worse"` for every metric, so a
-            # run that got FASTER or CHEAPER was reported as worse.
+            # Not `"better" if d > 0 else "worse"` for every metric: a
+            # run that got FASTER or CHEAPER would be reported as worse.
             verdict = verdict_for(k, d, **ask)
             # Only a real regression or improvement counts toward "moved beyond the
             # noise floor". A descriptive metric moving is not a verdict, and counting

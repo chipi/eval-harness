@@ -18,7 +18,7 @@ hit it. This checks, in every fenced block and inline code span of the current d
     upgrade notes or the design records, which name variables as they were or as proposed).
 
 History is not checked: the research journal, the CHANGELOG and a release's full notes (docs/releases/, the
-CHANGELOG's long form since 0.8.1) describe commands as they were when written, and so does RFC-043, the rename's
+CHANGELOG's long form) describe commands as they were when written, and so does RFC-043, the rename's
 record: its map gives each command's 0.8.3 name and its alternatives the forms never built. Nor is a proposal: an ADR or RFC whose status is Proposed or Draft describes commands
 that do not exist yet; it is checked once accepted. Nor is a part of a shipped doc marked planned: a heading,
 list item (with what is indented under it), table row or paragraph that says "(0.6.0, planned" describes work
@@ -283,7 +283,6 @@ def check_line(cmd: str) -> list:
 
 
 ENV = re.compile(r"\b(?:EVAL|EVH)_[A-Z0-9_]+")
-JUDGE = "EVAL_JUDGE_"
 #: Docs that name variables as they were, or as they are proposed: the upgrade notes list what was removed, and
 #: the design records (ADR, RFC, PRD, UXS) keep their history.
 ENV_SKIP_DIRS = {"adr", "rfc", "prd", "uxs"}
@@ -320,16 +319,14 @@ def make_help(mk: Path) -> str:
 
 
 def unread_env(text: str, code: str, skipped: set | frozenset = frozenset()) -> list:
-    """(line, name) for each EVAL_*/EVH_* variable a doc names that the code never reads. A judge's
-    `EVAL_JUDGE_<NAME>` counts as read when the code reads the prefix and names <NAME> (`_providers.JUDGE_PREFIX`)."""
+    """(line, name) for each EVAL_*/EVH_* variable a doc names that the code never reads."""
     read = set(ENV.findall(code))
-    words = set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", code))
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         if n in skipped:
             continue
         for name in ENV.findall(line):
-            if name in read or (name.startswith(JUDGE) and JUDGE in read and name[len(JUDGE) :] in words):
+            if name in read:
                 continue
             out.append((n, name))
     return out
@@ -443,15 +440,14 @@ def self_check() -> list:
     want_left = ["nosuch-a", "nosuch-d", "nosuch-g"]
     if got != want_left:
         bad.append(f"self-check: planned parts skipped wrongly: left {got}, want {want_left}")
-    code = 'os.environ.get("EVAL_HOME")\nJUDGE_PREFIX = "EVAL_JUDGE_"\nKEY = "ANTHROPIC_API_KEY"\n'
+    code = 'os.environ.get("EVAL_HOME")\nKEY = "ANTHROPIC_API_KEY"\n'
     env_doc = (
-        "`EVAL_HOME` and `EVAL_JUDGE_ANTHROPIC_API_KEY` are read\n"
-        "`EVAL_RUNS_DIR=x evh dataset leaderboard my_v1` and `EVAL_JUDGE_NOSUCH_KEY` are not\n"
+        "`EVAL_HOME` is read\n`EVAL_RUNS_DIR=x evh dataset leaderboard my_v1` and `EVAL_NOSUCH_KEY` are not\n"
     )
     got_env = [name for _, name in unread_env(env_doc, code)]
-    if got_env != ["EVAL_RUNS_DIR", "EVAL_JUDGE_NOSUCH_KEY"]:
+    if got_env != ["EVAL_RUNS_DIR", "EVAL_NOSUCH_KEY"]:
         bad.append(
-            f"self-check: variables nothing reads: reported {got_env}, want EVAL_RUNS_DIR, EVAL_JUDGE_NOSUCH_KEY"
+            f"self-check: variables nothing reads: reported {got_env}, want EVAL_RUNS_DIR, EVAL_NOSUCH_KEY"
         )
     env_example = "# the host\n#   EVAL_HOME=x\nEVAL_HOME=\n# gone\nEVAL_RUNS_DIR=\n"
     got_example = [(n, name) for n, name in unread_env(env_example, code)]

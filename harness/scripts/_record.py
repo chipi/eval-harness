@@ -192,7 +192,7 @@ def derived_record(
     kept as source_created_at. A source that was itself derived keeps its block, nested as
     `derived.source`. `drop` removes source fields that do not describe the new scores;
     `changes` sets fields (metric_kinds, primary_metric, fingerprint, ...). `source_dir` is the run the score is of:
-    `derived.from_dir` names it, `runs/<id>`. The fields a run holds for what a folder used to mean (purpose,
+    `derived.from_dir` names it, `runs/<id>`. The fields a run holds in place of a folder's meaning (purpose,
     machine, of) are the run's, not the score's: left off."""
     if kind not in DERIVED_KINDS:
         raise ValueError(f"unknown derivation {kind!r}; one of {', '.join(DERIVED_KINDS)}")

@@ -36,8 +36,8 @@ def label_parser(adapter_spec: str | None):
 
     Returns None when it cannot -- on a machine without the example's venv, or for a
     run whose adapter has moved -- and the caller then falls back to the frozen
-    `_meta.predicted`. Degrading to the old behaviour is correct; silently reporting
-    two different parsers in one table was not.
+    `_meta.predicted`. Degrading to the frozen value is correct; silently reporting
+    two different parsers in one table is not.
     """
     task = getattr(adapter_module(adapter_spec), "TASK", None)
     return getattr(task, "parse_label", None) if task is not None else None

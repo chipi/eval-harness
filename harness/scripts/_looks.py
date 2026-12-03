@@ -7,7 +7,7 @@ digest, the two systems, the measure and the rule, and a decision whose key is a
 
 Look k is tested one-sided at α·6/(π²k²) (α = 2.5%; 1.52%, 0.38%, 0.17%, ...; the sum over every look is α). Past the
 protective limit (10, or a goal's `test_looks`), a look needs the person running the command to consent; an agent
-cannot. Before 0.8.0 nothing counts: an unseal without a `look` record is prior use.
+cannot.
 """
 
 from __future__ import annotations
@@ -128,13 +128,6 @@ def recorded(dataset_id: str, data: Path | None = None) -> list[dict[str, Any]]:
     return found
 
 
-def prior_use(dataset_id: str, data: Path | None = None) -> int:
-    """Unseals made before looks were counted (no `look` record): shown beside the levels, never counted."""
-    return sum(
-        1 for u in _record(dataset_id, data).get("unsealed") or [] if not isinstance(u.get("look"), dict)
-    )
-
-
 def next_number(dataset_id: str, k: str | None = None, data: Path | None = None) -> tuple[int, bool]:
     """(the number a look with key `k` takes, whether it reuses a recorded one)."""
     seen: dict[str, int] = {}
@@ -190,7 +183,7 @@ def taking(dataset_id: str, k: str, consent: bool = False):
 
 
 def summary(dataset_id: str, data: Path | None = None) -> dict[str, Any]:
-    """A set's looks: each recorded, the next number and level, the limit, prior use."""
+    """A set's looks: each recorded, the next number and level, the limit."""
     looks = recorded(dataset_id, data)
     n, _ = next_number(dataset_id, data=data)
     return {
@@ -200,7 +193,6 @@ def summary(dataset_id: str, data: Path | None = None) -> dict[str, Any]:
         "next": n,
         "next_level": level(n),
         "limit": limit(dataset_id, data),
-        "prior_use": prior_use(dataset_id, data),
     }
 
 
@@ -221,6 +213,5 @@ def said(dataset_id: str, data: Path | None = None) -> str | None:
     return (
         f"test set: {taken} look(s) of {s['limit']}; a decision here is look {s['next']}, one-sided at "
         f"{s['next_level']:.4%}"
-        + (f"; used {s['prior_use']} time(s) before looks were counted" if s["prior_use"] else "")
-        + " (evh heldout looks)"
+        " (evh heldout looks)"
     )

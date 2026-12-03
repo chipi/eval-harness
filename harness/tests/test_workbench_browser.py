@@ -207,7 +207,7 @@ def check_round(browser, base: str) -> None:
     cmds = page.locator("details.cmd").last.inner_text()
     check(
         "workbench: r4's commands carry the round: bart_l kept, each run naming its round (--round r4)",
-        "--keep cnn_bart_l_n200_v1" in cmds and "--round r4" in cmds and "--promote" not in cmds,
+        "--keep cnn_bart_l_v1" in cmds and "--round r4" in cmds and "--promote" not in cmds,
         cmds[:300],
     )
     page.locator("#r4c").fill("bart_l stays")

@@ -43,7 +43,7 @@ for scorer_id in ("judge-summ-v1", "judge-summ-pick-v1"):
         articles = {i: (mat / f"{i}.txt").read_text(encoding="utf-8", errors="replace") for i in need}
         arms = [{"run": a["run"], "dir": str(model_runs.run_dir(a["run"], data=DATA))} for a in man["arms"]]
         outputs = {
-            a["config_id"]: js.read_outputs(arm, sorted(need))
+            a["system_id"]: js.read_outputs(arm, sorted(need))
             for a, arm in zip(man["arms"], arms, strict=True)
         }
         bad = []

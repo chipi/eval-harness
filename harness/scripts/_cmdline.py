@@ -73,7 +73,7 @@ def _run(
     env = dict(os.environ)
     # The command runs in the project, so a relative path the caller set is made absolute from where the
     # caller stands: render.sh ran `EVAL_HOME=_release/inspector`, the commands resolved it inside the project
-    # and read an empty one, and every answer written ahead for 0.6.2 to 0.7.1 said there were no goals.
+    # and read an empty one, so every answer written ahead said there were no goals.
     for k in PATH_VARS:
         if env.get(k) and not os.path.isabs(env[k]):
             env[k] = os.path.abspath(env[k])

@@ -1,5 +1,5 @@
 /* The catalog's period, shared by every page that has one (#period): the chips, the line saying
-   what trends compare with, the period in the link (page.html#p30d), and, on tables marked
+   what trends compare with, the period in the link (page.html?period=30d), and, on tables marked
    data-period-rows, the new badge, the in-period columns and the all / new / active chips.
    Periods are counted from today, the viewer's date; scripts/catalog_periods.py computes the
    same for evh. window.PERIOD (periods.js) holds the periods; window.PERIOD_ROWS each row's
@@ -36,9 +36,8 @@ const amount=(v,unit)=>unit==='tokens'?Math.round(v).toLocaleString('en-US')+' t
 const label=Object.fromEntries(P.periods.map(([k,l,c])=>[k,[l,c]]));
 const keys=P.periods.map(p=>p[0]);
 const listeners=[];let key=P.default;
-/* the period lives in the address beside a page's other state (?period=); an older link's #p<key> still reads */
-const fromHash=()=>{const q=new URLSearchParams(location.search).get('period');if(q&&keys.includes(q))return q;
-const m=/^#p([a-z0-9]+)$/.exec(location.hash);return m&&keys.includes(m[1])?m[1]:null;};
+/* the period lives in the address beside a page's other state (?period=) */
+const fromQuery=()=>{const q=new URLSearchParams(location.search).get('period');return q&&keys.includes(q)?q:null;};
 /* rows: [data-key] rows of a table[data-period-rows], their runs [[day, arm]], spend [[day, usd]] and
    events [[day, html]] (the build writes that html, its names already escaped and linked) */
 const R=window.PERIOD_ROWS||{};
@@ -100,18 +99,16 @@ document.querySelectorAll('.row-chips button[data-rows]').forEach(x=>x.setAttrib
 /* links to the other period pages carry the period */
 /* a feed table (data-period-feed) keeps the rows of the period's days */
 function feeds(b){const s=[b.since,b.until];document.querySelectorAll("table[data-period-feed]").forEach(t=>{let n=0;[...t.tBodies[0].rows].forEach(r=>{const ok=within(r.dataset.made||"",s);r.hidden=!ok;n+=ok;});const none=document.querySelector(`[data-feed-empty="${t.id}"]`);if(none)none.hidden=n>0;t.closest(".scroll-x").hidden=!n;if(t._repage)t._repage();});}
-function links(){document.querySelectorAll('a[data-period-link]').forEach(a=>{a.href=a.getAttribute('href').replace(/#.*$/,'')+'#p'+key;});}
+function links(){document.querySelectorAll('a[data-period-link]').forEach(a=>{const u=new URL(a.getAttribute('href'),location.href);u.searchParams.set('period',key);a.href=u.href;});}
 function show(k,push){key=k;const b=bounds(key,today,P.first);
 pick.querySelectorAll('button.chip').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.period===key)));
 const more=pick.querySelector('select.more');if(more){const inMore=[...more.options].some(o=>o.value===key);more.value=inMore?key:'';more.classList.toggle('on',inMore);}
 const sp=document.getElementById('period-span');if(sp){sp.textContent=b.prev?`▲▼ compared with ${label[key][1]}`:`since ${b.since}`;
 sp.title=`${label[key][0]}: ${b.since} to ${b.until}`+(b.prev?`; compared with ${b.prev[0]} to ${b.prev[1]}`:'');}
 if(push!==false&&history.replaceState){const q=new URLSearchParams(location.search);q.set('period',key);
-history.replaceState(null,'',location.pathname+'?'+q+(/^#p[a-z0-9]+$/.test(location.hash)?'':location.hash));}
+history.replaceState(null,'',location.pathname+'?'+q+location.hash);}
 rows(b);feeds(b);links();listeners.forEach(fn=>fn(key,b));}
 window.Period={DAY,iso,at,esc,today,bounds,within,trend,short,daysOf,amount,label,on:fn=>{listeners.push(fn);fn(key,bounds(key,today,P.first));},get key(){return key;}};
 pick.hidden=false;pick.addEventListener('click',ev=>{const c=ev.target.closest('button.chip');if(c)show(c.dataset.period);});
 pick.querySelector('select.more')?.addEventListener('change',ev=>{if(ev.target.value)show(ev.target.value);});
-/* a link to the same page with another period (#p30d) changes only the hash: follow it */
-addEventListener("hashchange",()=>{const k=fromHash();if(k&&k!==key)show(k,false);});
-show(fromHash()||P.default,false);})();
+show(fromQuery()||P.default,false);})();

@@ -12,10 +12,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-28T22:23:08Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-28T23:15:10Z'
     reason: a paired side run, not on the leaderboard; data/runs is the record
@@ -26,10 +22,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-28T22:23:08Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-28T23:15:10Z'
     reason: a paired side run, not on the leaderboard; data/runs is the record
@@ -40,10 +32,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-28T22:23:08Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-28T23:15:10Z'
     reason: a paired side run, not on the leaderboard; data/runs is the record
@@ -54,20 +42,12 @@ arms:
   entered:
     how: ran
     at: '2026-09-28T22:23:08Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-28T23:15:10Z'
     reason: a paired side run, not on the leaderboard; data/runs is the record
 status: closed
 opened_at: '2026-09-28T22:23:08Z'
 closed_at: '2026-09-28T23:15:10Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: 'glm_s reranking e5_base''s candidates scores 0.7891, inside the registered range and +0.0700
     over e5_base alone (p 0.0001): one run, under a different adapter from the main table. (REPORT_RETRIEVAL

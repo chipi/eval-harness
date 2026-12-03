@@ -46,7 +46,7 @@ SMALLEST = 5
 def sizes_for(n_items: int) -> list[int]:
     """The half sizes measured on a dataset of `n_items`, in the order they are drawn: the SIZES that fit, then SMALLEST
     and the largest half (n_items // 2) when they are not among them. 20 items give a line (5, 10) rather than one
-    point (the 0.8.0 newcomer run: one row, no line to flatten), and a dataset past 200 items is measured at its own
+    point (one row gives no line to flatten), and a dataset past 200 items is measured at its own
     size too."""
     fixed = [n for n in SIZES if 2 * n <= n_items]
     extra = {n for n in (SMALLEST, n_items // 2) if n >= SMALLEST and 2 * n <= n_items} - set(fixed)

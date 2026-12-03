@@ -184,7 +184,7 @@ def _keep_withheld(record: Path, text: str) -> Path:
 
 def unnamed_dimensions(sc: dict[str, Any], prompt: str) -> list[str]:
     """A grade scorer's dimensions its prompt does not name (case aside): asked for scores without the keys, a judge
-    invents its own, and every reply comes back unparsed (the 0.8.0 newcomer run paid for 80). A pick or a pairwise
+    invents its own, and every reply comes back unparsed (an unparsed reply is still paid for). A pick or a pairwise
     message carries its own shape, so they need none."""
     if mode_of(sc) != DEFAULT_MODE:
         return []
@@ -197,8 +197,8 @@ def unparsed_cause(
 ) -> str:
     """Why a reply gave no verdict, for the line judge-score prints: empty, cut off at the
     token limit, not JSON, or JSON of the wrong shape, with its character count. Of the wrong shape, a grade names the
-    keys the reply had and the dimensions the prompt must ask for (the 0.8.0 newcomer run: a prompt that did not name
-    them got 80 replies of the judges' own keys, every one unparsed, and the line did not say what was expected)."""
+    keys the reply had and the dimensions the prompt must ask for (a prompt that did not name
+    them got 80 replies of the judges' own keys, every one unparsed, and the line must say what was expected)."""
     n = len(output or "")
     cut = finish_reason == "length"
     if not output:
@@ -629,29 +629,6 @@ def read_outputs(arm: dict[str, Any], item_ids: Sequence[str]) -> dict[str, str]
     return out
 
 
-def as_judged(dataset_id: str, arms: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The arms under the ids a stored judging set of exactly these runs gave them, when there is one (owner,
-    2026-11-13: a judging set is frozen evidence and keeps the ids it was judged under, RFC-032 step 3). Its arm order
-    and its blocks are made of those ids, so the set rebuilt from them is the stored one and its verdicts are found;
-    a judged run still takes its run's own id (its metrics are its source run's)."""
-    runs = {a["run"] for a in arms}
-    for f in sorted(_store.glob(SETS, f"{dataset_id}-*.json")) if _store.is_dir(SETS) else []:
-        # a stored set names an arm by config_id (its id hashes the key); a system id is read from it
-        by_run = {x.get("run"): x.get("config_id") for x in read_json(f).get("arms") or []}
-        if set(by_run) == runs and any(by_run[a["run"]] != a["system_id"] for a in arms):
-            return sorted(({**a, "system_id": by_run[a["run"]]} for a in arms), key=lambda a: a["system_id"])
-    return arms
-
-
-def set_arms(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    """A stored judging set's arms as the rest of the harness reads an arm: the `config_id` the set keeps (its id
-    hashes the key) is the arm's `system_id`."""
-    return [
-        {**{k: v for k, v in a.items() if k != "config_id"}, "system_id": a["config_id"]}
-        for a in manifest["arms"]
-    ]
-
-
 def build_manifest(
     sc: dict[str, Any],
     dataset_id: str,
@@ -692,7 +669,7 @@ def build_manifest(
         "dataset_items_sha256": items_sha256,
         "arms": [
             {
-                "config_id": a["system_id"],  # the set id hashes this key: stored sets keep its name
+                "system_id": a["system_id"],
                 "run": a["run"],
                 "family": a.get("family"),
                 "outputs_sha256": sha256_text(
@@ -1023,7 +1000,7 @@ def run_judging(
                     cut_empty += 1 if (not res.output and fr == "length") else 0
                     # A judge whose first replies all come back empty at the token limit will do so for the whole
                     # pass (a reasoning model spending its max_tokens thinking): stop after EARLY_CUTOFF calls, not
-                    # after paying for every one (the 0.7.1 newcomer run: tutorial 3's thinking judge at 400).
+                    # after paying for every one (tutorial 3's thinking judge at 400).
                     first = first_replies.setdefault(j["id"], [])
                     if len(first) < EARLY_CUTOFF:
                         first.append(not res.output and fr == "length")
@@ -1675,7 +1652,7 @@ PRICE_DRIFT = 1.2
 def price_drift(sc: dict[str, Any], vdir: Path) -> list[str]:
     """Per judge whose provider billed its calls: the bill against what the scorer's declared prices give for the same
     tokens, a line when they differ by more than PRICE_DRIFT. The dry run estimates at the declared prices, so stale
-    ones make every later estimate wrong (the 0.8.0 newcomer run: eval-gpt-mini billed 2.5x the prices it was given,
+    ones make every later estimate wrong (eval-gpt-mini billed 2.5x the prices it was given,
     and the dry run estimated half the bill)."""
     out = []
     for j in sc["judges"]:
@@ -1720,7 +1697,7 @@ def effective_cap(sc: dict[str, Any]) -> float | None:
 def judge_access(sc: dict[str, Any]) -> list[tuple[str, str, list[str]]]:
     """(judge id, where its calls go and which key pays, what is missing) for every judge,
     resolved without a call: its `key_file` alone when it names one, else the
-    arms' <NAME>; it says which, and refuses a judge for a set EVAL_JUDGE_<NAME> (removed in 0.9.0)."""
+    arms' <NAME>; it says which."""
     out: list[tuple[str, str, list[str]]] = []
     for j in sc["judges"]:
         p = j["params"]
@@ -1834,7 +1811,6 @@ def body(
             "judged as two arms. Narrow it with --match _v2 (or the scorer's arms_match) if that "
             "is not what you mean."
         )
-    arm_runs = as_judged(dataset_id, arm_runs)
     outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arm_runs}
     base = prompt_text(sc)
     unnamed = [] if no_calls else unnamed_dimensions(sc, base)

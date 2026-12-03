@@ -58,7 +58,7 @@ def estimate(deltas, rng, perms=stats.PERMUTATIONS):
 r = random.Random(7)
 d40 = [r.gauss(0.1, 1) for _ in range(40)]
 check(
-    "above 30 items: the pre-0.4.0 seeded estimate, bit for bit",
+    "above 30 items: the seeded estimate, bit for bit",
     stats.sign_flip_p(d40) == estimate(d40, random.Random(stats.SEED)),
 )
 shared, again = random.Random(5), random.Random(5)

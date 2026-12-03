@@ -184,10 +184,9 @@ def body(
 
     ref_id = reference_id
     # GOLD WHEN IT EXISTS -- the rule every run follows (run._reference_for).
-    # The default used to be whichever reference the first run in glob order recorded, so a
-    # dataset whose early runs predate its gold set was "calibrated" against SILVER: a
-    # proxy measured against a proxy, printed as if against ground truth. Found by writing
-    # the tutorial (docs/GUIDE.md) and following it.
+    # The reference the first run in glob order recorded as the default would "calibrate" a
+    # dataset whose early runs predate its gold set against SILVER: a
+    # proxy measured against a proxy, printed as if against ground truth.
     if not ref_id and _store.is_dir(REFERENCES / "gold" / dataset_id):
         ref_id = f"gold/{dataset_id}"
     if not ref_id:

@@ -35,15 +35,15 @@ ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "harness"
 EX = ROOT / "examples"
 
-#: (config path, conversion-PR revision, "bert" | "bart")
+#: (system file, the recorded run its outputs are compared with, conversion-PR revision, "bert" | "bart")
 ARMS = [
-    ("classification-ag-news/configs/arm_bert_base_ta_n200.yaml", "refs/pr/1", "bert"),
-    ("classification-ag-news/configs/arm_bert_base_fy_n200.yaml", "refs/pr/1", "bert"),
-    ("classification-dbpedia-14/configs/arm_bert_base_fy_n200.yaml", "refs/pr/1", "bert"),
-    ("summarization-cnn-dailymail/configs/arm_bart_m_n200.yaml", "refs/pr/29", "bart"),
-    ("summarization-cnn-dailymail/configs/arm_bart_s_n200.yaml", "refs/pr/2", "bart"),
-    ("summarization-cnn-dailymail/configs/arm_bart_l_xsum_n200.yaml", "refs/pr/9", "bart"),
-]
+    ("classification-ag-news/systems/ag_bert_base_ta_v1.yaml", "ag_bert_base_ta_n200_v1_20260930T094555Z", "refs/pr/1", "bert"),
+    ("classification-ag-news/systems/ag_bert_base_fy_v1.yaml", "ag_bert_base_fy_n200_v1_20260930T094519Z", "refs/pr/1", "bert"),
+    ("classification-dbpedia-14/systems/db_bert_base_fy_v1.yaml", "db_bert_base_fy_n200_v1_20260930T091006Z", "refs/pr/1", "bert"),
+    ("summarization-cnn-dailymail/systems/cnn_bart_m_v1.yaml", "cnn_bart_m_n200_v1_20260930T083949Z", "refs/pr/29", "bart"),
+    ("summarization-cnn-dailymail/systems/cnn_bart_s_v1.yaml", "cnn_bart_s_n200_v1_20260930T091438Z", "refs/pr/2", "bart"),
+    ("summarization-cnn-dailymail/systems/cnn_bart_l_xsum_v1.yaml", "cnn_bart_l_xsum_n200_v1_20260930T092945Z", "refs/pr/9", "bart"),
+]  # fmt: skip
 
 
 def _adapter(path: Path):
@@ -52,13 +52,6 @@ def _adapter(path: Path):
     sys.modules[spec.name] = mod  # a @dataclass in the adapter looks itself up here
     spec.loader.exec_module(mod)
     return mod
-
-
-def _recorded_run(config_id: str) -> Path:
-    hits = sorted((HARNESS / "data" / "runs").glob(f"{config_id}_*"))
-    if len(hits) != 1:
-        sys.exit(f"expected one recorded run for {config_id}, found {len(hits)}")
-    return hits[0]
 
 
 def _main_refused(model: str, kind: str) -> str:
@@ -104,18 +97,19 @@ def main() -> int:
         "arms": {},
     }
     print(f"torch {torch.__version__}  transformers {transformers.__version__}")
-    for rel, rev, kind in ARMS:
+    for rel, run_id, rev, kind in ARMS:
         cfg_path = EX / rel
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
         params = dict(cfg["params"])
         adapter = _adapter((cfg_path.parent / cfg["adapter"]).resolve())
-        run = _recorded_run(cfg["config_id"])
-        items = json.loads(
-            (HARNESS / "data" / "datasets" / f"{cfg['dataset_id']}.json").read_text(encoding="utf-8")
-        )["items"]
+        run = HARNESS / "data" / "runs" / run_id
+        ds = json.loads((run / "run.json").read_text(encoding="utf-8"))["dataset_id"]
+        items = json.loads((HARNESS / "data" / "datasets" / f"{ds}.json").read_text(encoding="utf-8"))[
+            "items"
+        ]
         if kind == "bart":
             items = items[: args.bart_items]
-        mat = HARNESS / "data" / "materialized" / cfg["dataset_id"]
+        mat = HARNESS / "data" / "materialized" / ds
 
         refused = _main_refused(params["model"], kind)
         params["revision"] = rev
@@ -143,10 +137,10 @@ def main() -> int:
             rec["loaded_dtype"] = str(next(pipe.model.parameters()).dtype)
             pipe.model.float()
             rec["fp32_cast"] = _compare(adapter, params, items, mat, run)
-        out["arms"][cfg["config_id"]] = rec
+        out["arms"][cfg["system_id"]] = rec
         res = rec.get("fp32_cast", rec)
         print(
-            f"{cfg['config_id']:28s} main: {refused[:40]!s:42s} {rev:11s} "
+            f"{cfg['system_id']:28s} main: {refused[:40]!s:42s} {rev:11s} "
             f"{rec['loaded_dtype']}  {res['byte_identical']}/{len(items)} byte-identical"
             + ("  (only after an fp32 cast)" if "fp32_cast" in rec else "")
         )

@@ -33,11 +33,9 @@ def web(url: Any) -> bool:
 
 
 def block(given: dict[str, Any]) -> dict[str, Any]:
-    """A source block with every key, in order: what was given, null for the rest. An older fetcher's `name` is its
-    `ref`; a provider not given is the URL's host (huggingface.co is `huggingface`)."""
+    """A source block with every key, in order: what was given, null for the rest; a provider not given is the URL's
+    host (huggingface.co is `huggingface`)."""
     src = {k: given.get(k) for k in KEYS}
-    if src["ref"] is None and given.get("name"):
-        src["ref"] = given["name"]
     if src["provider"] is None and web(src["url"]):
         host = urlparse(src["url"]).hostname or ""
         src["provider"] = "huggingface" if host in ("huggingface.co", "hf.co") else host or None

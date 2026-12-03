@@ -95,7 +95,7 @@
       "libraries": null
     },
     "arm": {
-      "config_id": "judge-summ-v1__gemma_l__validation_goyal",
+      "system_id": "judge-summ-v1__gemma_l__validation_goyal",
       "labels": null
     },
     "instrument_sha256": "7f873aabd2719def70086be39993602830b9e038f12225812e3cb40932fd55b7",

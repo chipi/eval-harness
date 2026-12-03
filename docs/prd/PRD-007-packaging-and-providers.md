@@ -102,8 +102,7 @@ repository.
 - **FR3.3**: Keys come from the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
   `OPENROUTER_API_KEY`, `LITELLM_API_KEY` with `LITELLM_BASE_URL`); a system can name another
   variable (`api_key_env`) and endpoint (`base_url`). A judge reads its own `key_file` when it names one (for its own
-  key and budget), else `<VAR>`, sharing the arms' credentials. (Until 0.9.0 judges read `EVAL_JUDGE_<VAR>` first; see
-  [ADR-0005](../adr/ADR-0005-credentials-per-role.md).)
+  key and budget), else `<VAR>`, sharing the arms' credentials.
 - **FR3.4**: `evh check --env` reports which keys are set by length and shape only, never the
   key, warns when a key is set and `EVAL_MAX_COST_USD` is not, and shows which providers
   arms and judges can call.

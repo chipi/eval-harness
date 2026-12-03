@@ -71,9 +71,8 @@ def main(job_id: str) -> int:
     env["EVH_SPENT_LIVE"] = str(d / "spent.json")
     # How far it has got (items done of how many), kept as it goes, for the job's record (RFC-032: a job reports progress).
     env["EVH_PROGRESS_LIVE"] = str(d / "progress.json")
-    by = job.get("by")
-    if by:  # who acted (RFC-027): a job has no terminal, so the actor comes from the call
-        env["EVH_ACTOR"] = by if ":" in by else f"person:{by}"
+    by = job["by"]  # who acted (RFC-027): a job has no terminal, so the actor comes from the call
+    env["EVH_ACTOR"] = by if ":" in by else f"person:{by}"
     # A stop ends the supervisor with SIGTERM while no group is recorded (a queued job's way). One that lands between
     # the command's start and the write of its group would leave the command running under a `cancelled` job, its
     # locks held: until the group is recorded the signal is only noted, and the command stopped then.

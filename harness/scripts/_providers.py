@@ -16,14 +16,13 @@ from), `key_file` (a file to read it from, below), `temperature` (default 0) and
 `reasoning`, `reasoning_effort` and `provider_routing` in the request body.
 
 KEYS BY ROLE. A judge is a system with its own `key_file` (below): that is how judging runs on its own key, budget
-and spend log. Without one it reads `<NAME>`, sharing the arms', with no setting at all. `EVAL_JUDGE_<NAME>` is not
-read (removed in 0.9.0): a judge with no `key_file` is refused while one is set, never moved to the arms' key. A credential is where a call is billed,
-not what was measured: `api_key_env` and `key_file` are left out of every identity hash (`identity_params`).
+and spend log. Without one it reads `<NAME>`, sharing the arms', with no setting at all. A credential is where a call
+is billed, not what was measured: `api_key_env` and `key_file` are left out of every identity hash (`identity_params`).
 
 KEY FILE. A system or a judge may name `key_file`, a dotenv-format file (a path from the project root, or absolute; `~`
 expanded) its credentials come from. For a call by that system the provider's key is read from that file and from
 nowhere else: a file that lacks the key variable is refused (`not-configured`, naming the file and the variable) and the
-shell's and .env's key is never used in its place (0.8.3; in 0.8.2 it was). The address (`LITELLM_BASE_URL`, ...) is
+shell's and .env's key is never used in its place. The address (`LITELLM_BASE_URL`, ...) is
 taken from the file first, then the system's `base_url`, the shell and .env as for any system. A file that cannot be
 read is refused (`check_key_file`, and `problems` for any caller) before a call is made. A project adapter that calls
 `complete` with the system's params gets the same.
@@ -51,7 +50,6 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, NamedTuple, NoReturn
 
 ROLES = ("arm", "judge")
-JUDGE_PREFIX = "EVAL_JUDGE_"
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 #: Params that say which credential pays for a call. They never enter an identity hash: the
 #: same model asked the same way is the same measurement whichever key was used.
@@ -219,28 +217,6 @@ def warn_key_file_uncovered(params: dict[str, Any], who: str) -> None:
         )
 
 
-def removed_judge_vars(params: dict[str, Any], role: str) -> list[str]:
-    """The EVAL_JUDGE_<NAME> variables that are set for a judge that would have read them (no `key_file`): removed in
-    0.9.0, and never a reason to fall back to the arms' key silently, which would change whose key and bill a judge
-    runs on. [] for an arm, a judge with a `key_file`, or an unknown provider."""
-    provider = params.get("provider")
-    if role != "judge" or params.get("key_file") is not None or provider not in SPECS:
-        return []
-    spec = SPECS[provider]
-    names = [str(params.get("api_key_env") or spec.key_env)]
-    if spec.base_env and not params.get("base_url"):
-        names.append(spec.base_env)
-    return [JUDGE_PREFIX + n for n in names if os.environ.get(JUDGE_PREFIX + n)]
-
-
-def removed_judge_var_said(var: str) -> str:
-    """What a judge refused for a set EVAL_JUDGE_<NAME> is told (env-check says the same)."""
-    return (
-        f"{var} is set and is no longer read (removed in 0.9.0): give the judge `key_file: PATH` in its params (or in "
-        f"the system it names, `system: <id>`), or unset {var} to use the arms' {var.removeprefix(JUDGE_PREFIX)}"
-    )
-
-
 def _lookup(
     name: str, role: str, key_file: KeyFile | None = None, *, is_key: bool = False
 ) -> tuple[str, str | None, str]:
@@ -361,8 +337,6 @@ def problems(params: dict[str, Any], role: str) -> list[str]:
     spec, r = SPECS[provider], route(params, role)
     if why := key_file_problem(params):
         return [*out, f"provider {provider}: {why}"]  # a key the file would have held is not "not set"
-    if gone := removed_judge_vars(params, role):
-        return [*out, *(f"provider {provider}: {removed_judge_var_said(v)}" for v in gone)]
     if not r.key:
         named = str(params.get("api_key_env") or spec.key_env)
         kf = key_file_of(params)
@@ -561,9 +535,9 @@ def complete(prompt: str, params: dict[str, Any], *, role: str, max_tokens: int)
     if found:
         from evaluation_harness._common import die  # noqa: PLC0415
 
-        tail = "" if removed_judge_vars(params, role) else " Set it in the project's .env or the environment;"
         die(
-            "; ".join(found) + f".{tail} `evh check --env` shows what each role reads.",
+            "; ".join(found)
+            + ". Set it in the project's .env or the environment; `evh check --env` shows what each role reads.",
             "not-configured",
         )
     params = {**params, "max_tokens": params.get("max_tokens", max_tokens)}
@@ -583,8 +557,8 @@ def complete(prompt: str, params: dict[str, Any], *, role: str, max_tokens: int)
     return done
 
 
-#: A 403 whose words are about the model, not the key: a gateway key that may use other models (the 0.9.0 scenario's
-#: LiteLLM said "key not allowed to access model"). The key is valid; calling it wrong sends the person to the wrong place.
+#: A 403 whose words are about the model, not the key: a gateway key that may use other models (a LiteLLM gateway
+#: said "key not allowed to access model"). The key is valid; calling it wrong sends the person to the wrong place.
 _MODEL_REFUSED = re.compile(r"model", re.IGNORECASE)
 _NOT_ALLOWED = re.compile(r"not allowed|not permitted|no access|cannot access|permission", re.IGNORECASE)
 

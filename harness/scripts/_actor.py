@@ -4,7 +4,7 @@
     EVH_ACTOR=agent:fleet EVH_FOR=person:ana evh run create --system c --dataset d
 
 The actor is a recorded claim, not an identity: `from` says where it came from (`flag`, `environment`, `terminal`,
-`api`, `migration`). In order: a command's `--by` (`person:NAME`, `agent:NAME`, or a bare name, a person); else `EVH_ACTOR`,
+`api`). In order: a command's `--by` (`person:NAME`, `agent:NAME`, or a bare name, a person); else `EVH_ACTOR`,
 with `EVH_FOR` required for an agent; else the operating-system user, a `person` when stdin is a terminal and
 `unknown` when it is not (an agent's shell, a script, CI, a job: a job carries `EVH_ACTOR_FROM`, where its starter got the name). A decision (promote, roll back, close a round,
 unseal) refuses an `unknown` actor.
@@ -127,12 +127,9 @@ def actor() -> dict[str, Any]:
 
 
 def said(who: dict[str, Any] | None) -> str:
-    """A recorded actor in words, after "by": its name (and whom an agent acted for); a record `evh migrate` filled in,
-    whose maker nobody recorded, as that, not as the migration's placeholder name ("by before 0.8.0")."""
+    """A recorded actor in words, after "by": its name (and whom an agent acted for)."""
     if not isinstance(who, dict) or not who.get("name"):
         return "?"
-    if who.get("from") == "migration":
-        return f"nobody recorded ({who['name']})"
     return f"{who['name']}" + (f" for {who['for']}" if who.get("for") else "")
 
 

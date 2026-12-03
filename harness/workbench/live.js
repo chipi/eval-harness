@@ -241,8 +241,8 @@
   }
   const sent = (form) => UNSENT.delete(form);
   const enc = encodeURIComponent;
-  // A recorded actor in words, as the CLI's `_actor.said`: a record `evh migrate` filled in names nobody.
-  const actorSaid = (a) => !a || !a.name ? "?" : a.from === "migration" ? `nobody recorded (${a.name})` : a.name + (a.for ? ` for ${a.for}` : "");
+  // A recorded actor in words, as the CLI's `_actor.said`.
+  const actorSaid = (a) => !a || !a.name ? "?" : a.name + (a.for ? ` for ${a.for}` : "");
   const STATE_TAG ={ vetted: "pass", onboarded: "pass", check: "check", none: "none" };
   const stateTag = (s) => `<span class="tag onb-${STATE_TAG[s] || "none"}">${esc(s)}</span>`;
 
@@ -950,8 +950,8 @@
     const tabs = rounds.length ? `<div class="tabs" role="tablist">${rounds.map((r) => `<a role="tab" class="tab" aria-selected="${r.round_id === cur}" href="#eval/${enc(goal)}/${enc(r.round_id)}">${esc(r.round_id)} · ${esc(r.status)}</a>`).join("")}</div>` : "";
     const datasets = (rec.record.datasets || []).map((x) => x.dataset_id);
     const last = rounds[rounds.length - 1];
-    // Each arm still in play in the last round, chosen one by one (all by default): the newcomer run could carry every
-    // arm or none, so a round of two of them meant running one again.
+    // Each arm still in play in the last round, chosen one by one (all by default): carrying every
+    // arm or none would make a round of two of them mean running one again.
     const lastRec = last && !open && cur === last.round_id ? load(`round:${goal}/${last.round_id}`, `/goals/${enc(goal)}/rounds/${enc(last.round_id)}`) : null;
     const inPlayLast = lastRec && !lastRec.error ? lastRec.round.arms.filter((a) => !a.retired).map((a) => a.system) : [];
     // An arm carried from a round on another dataset is read through its runs on this one (PRD-017): only an arm with
@@ -2101,11 +2101,8 @@
   // The label is the server's (`state_label`: exit 6 is "checked, flagged", the command's answer, not a failure): one definition.
   const stateTagOf = (st, label) => `<span class="verdict ${st === "succeeded" ? "v-lead" : RUNNING.includes(st) ? "v-ns" : label && label !== st ? "v-ns" : "v-worse"}">${esc(label || st)}</span>`;
   const progressOf = (p) => (p ? `${p.done ?? p.n ?? "?"} / ${p.total ?? "?"}${p.unit ? ` ${esc(p.unit)}` : ""}` : "—");
-  // What a job spent, one way on the list and on its page. A catalog job nobody asked for is the server's own, from before
-  // 0.8.1: it rebuilt the pages when the data changed; since RFC-040 it renders them on request and starts none.
-  const SERVER_JOBS = ["catalog"];
   const sameLines = (a, b) => { const n = (t) => String(t).split("\n").map((x) => x.trim()).filter(Boolean).join("\n"); return n(a) === n(b); };
-  const askedBy = (j) => (j.by ? `asked by <span class="mono">${esc(j.by)}</span>` : SERVER_JOBS.includes(j.operation) ? "started by the server, which rebuilt the catalog when the data changed (before 0.8.1)" : "asked by nobody recorded");
+  const askedBy = (j) => `asked by <span class="mono">${esc(j.by)}</span>`;
   function screenJobs(param) {
     const id = String(param || "");
     if (id) return screenJob(id);
@@ -2126,7 +2123,7 @@
     const opt = (xs, sel, none) => `<option value="">${esc(none)}</option>` + xs.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
     const from = (f.offset || 0) + 1, to = (f.offset || 0) + js.jobs.length;
     const rows = js.jobs.map((j) => `<tr><td class="mono"><a href="#jobs/${enc(j.id)}">${esc(j.id)}</a></td><td class="mono">${esc(j.operation)}</td><td>${stateTagOf(j.state, j.state_label)}${j.waiting_for ? ` <small class="muted">waits for ${esc(j.waiting_for)}</small>` : ""}</td>
-      <td class="mono">${esc(j.by || (SERVER_JOBS.includes(j.operation) ? "the server" : "—"))}</td><td class="num">${esc((j.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="num">${progressOf(j.progress)}</td><td class="num">${usd(j.spent_usd)}</td></tr>`).join("");
+      <td class="mono">${esc(j.by)}</td><td class="num">${esc((j.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="num">${progressOf(j.progress)}</td><td class="num">${usd(j.spent_usd)}</td></tr>`).join("");
     return `<div class="screen wide">${head}
       <div class="inline"><select id="jf-state" aria-label="state">${STATE_SETS.map(([v, t]) => `<option value="${esc(v)}" ${v === f.state ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
         <select id="jf-op" aria-label="operation">${opt(ops, f.operation, "every operation")}</select><select id="jf-goal" aria-label="goal">${opt(goalIds, f.goal, "every goal")}</select></div>

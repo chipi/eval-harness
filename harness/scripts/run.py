@@ -111,20 +111,18 @@ class _Resumed:
     def __init__(self, output: str, prior: dict[str, Any] | None = None) -> None:
         """`prior` is the item's row from the run being resumed, when one was found.
 
-        WHAT CHANGED AND WHY. Every field here used to be None, on the reasoning in the
-        docstring above -- a replayed item spent no time and no money IN THIS PASS. That
-        is true of this pass and false of the results, and the results are what the run
-        reports. The consequences were concrete:
+        EVERY FIELD CARRIES THE PRIOR PASS'S NUMBER, NOT NONE. A replayed item spent no time and no money IN THIS
+        PASS, per the docstring above. That is true of this pass and false of the results, and the results are what
+        the run reports. None would lose them:
 
-          - the money vanished. A resumed run reported $0.03 for $0.05 of actual spend,
+          - the money vanishes. A resumed run would report $0.03 for $0.05 of actual spend,
             because the items paid for in the first pass reported nothing.
-          - `_meta` vanished with it. For retrieval that is `llm_raw`, `first_stage` and
+          - `_meta` vanishes with it. For retrieval that is `llm_raw`, `first_stage` and
             `ranking`; without them a resumed retrieval or NER run cannot be reported at
             all, and the diagnostics this repo added specifically to explain an arm's
             behaviour are gone for exactly the items that were hardest to get.
 
-        Carrying the ORIGINAL numbers is not the same as reporting zeros, which is what
-        the old docstring was arguing against. They were measured, on the same machine,
+        Carrying the ORIGINAL numbers is not the same as reporting zeros. They were measured, on the same machine,
         against the same item, by the pass that produced the output being replayed. A
         resumed run should look like the run that would have happened without the crash,
         and `resumed` flags every replayed row so a reader can separate them.
@@ -136,14 +134,14 @@ class _Resumed:
         self.tokens_in = prior.get("tokens_in")
         self.tokens_out = prior.get("tokens_out")
         # The adapter's own call-time numbers -- `input_truncated`, `truncated`,
-        # `reasoning_tokens`, `llm_parsed` -- ride in `Result.extra`, and used to be
-        # dropped here. The aggregate averages only the rows that carry a key, so a
-        # resumed `bart_s` reported input_truncated 0.75: 3 of the 4 items computed
+        # `reasoning_tokens`, `llm_parsed` -- ride in `Result.extra`, and are carried
+        # here. The aggregate averages only the rows that carry a key, so dropped, a
+        # resumed `bart_s` would report input_truncated 0.75: 3 of the 4 items computed
         # fresh, against a true 46 of 200.
         #
-        # The first fix carried every numeric key of the prior row that the core does not
-        # own. That also carried the prior pass's SCORES, and any score the current scorer
-        # no longer emits -- references absent, a metric renamed -- then reached the
+        # Carrying every numeric key of the prior row that the core does not own would also
+        # carry the prior pass's SCORES, and any score the current scorer
+        # no longer emits -- references absent, a metric renamed -- would then reach the
         # aggregate from the replayed rows alone, reported as if measured. A prior row
         # cannot tell an extra from a score by looking at it, so every row records its
         # extras under `_extra` (empty when it has none), and exactly that is carried.
@@ -305,7 +303,7 @@ def _unreachable(res: Any) -> str | None:
 
 def _first_sentence(text: str, most: int = 160) -> str:
     """The reason's first sentence for the STOPPED line, cut at a word with "…" past `most` characters: the full message
-    follows it, and a cut inside a word ("for another acc") read as a broken message (the 0.9.0 scenario)."""
+    follows it, and a cut inside a word ("for another acc") read as a broken message."""
     text = " ".join(text.split())
     end = text.find(". ")
     first = text[: end + 1] if end >= 0 else text
@@ -470,7 +468,7 @@ PRICE_DRIFT = 1.2
 
 def price_drift(rows: Iterable[dict[str, Any]], params: dict[str, Any]) -> str | None:
     """A note when the provider's bill for these item rows strays from what the system's declared prices give for the
-    same tokens: every dry run estimates at those prices (the 0.8.0 newcomer run's judge, billed 2.5x its prices, was
+    same tokens: every dry run estimates at those prices (a judge billed 2.5x its prices was
     estimated at half its bill). None when the system declares no prices or no row carries a bill."""
     if not is_priced(params):
         return None
@@ -510,7 +508,7 @@ def progress_line(
 ) -> str:
     """`[n/N] <item_id> <outcome> <seconds>s`, plus the running cost once there is one, and with `elapsed` (the pass's
     seconds so far) the time left at its pace so far, when that is SAY_LEFT_FROM_S or more: a CPU model at 6 to 31 s an
-    item said nothing of the 5.7 minutes its 20 items took (the 0.8.0 newcomer run)."""
+    item said nothing of the 5.7 minutes its 20 items took."""
     line = f"  [{n}/{total}] {item_id} {outcome} {seconds:.1f}s"
     line += f"  ${spent:.4f} so far" if spent else ""
     left = (elapsed / n) * (total - n) if elapsed is not None and n else 0.0
@@ -810,8 +808,7 @@ def one_pass(
         row.update(extra)
         # The extras again, by name, so a later `--resume` can carry exactly these and
         # never mistake a score for one. `_`-prefixed, so never aggregated.
-        # On EVERY row, empty or not: written only when non-empty, a row with no extras read
-        # on resume as one from before `_extra` existed.
+        # On EVERY row, empty or not.
         row["_extra"] = extra
         if resumed:
             n_replayed += 1
@@ -1481,8 +1478,8 @@ def _refuse_repeat_of_retired(rnd: dict[str, Any], system_id: str, label: str, o
 def _refuse_repeat_beside_run(system_id: str, dataset_id: str, repeat: int) -> None:
     """Refuse, before any call, a --repeat set of a system on a dataset where it already has a plain run: the set is
     meant to be the arm's measurement, so beside the run it makes two measurements of one system id, which every
-    reader averages and validate's V8 fails once committed. The 0.8.0 newcomer run paid for a --repeat 3 after its
-    plain run, then failed V8; repeating the run it has is what measures its noise. Other runs of a system already
+    reader averages and validate's V8 fails once committed. A --repeat 3 paid for after a
+    plain run then fails V8; repeating the run it has is what measures its noise. Other runs of a system already
     run (a changed prompt, a replay at a new commit, another reference) are the harness's own paths and are not refused
     here. A pair the project allows (`duplicate_ok` in validate.json) passes."""
     # validate.json read here, not through validate_tree: a checker imported by a run would join the code a run's
@@ -1587,15 +1584,8 @@ def _resume_source(
         )  # a torn final line from a kill mid-append is skipped
         if got is None:
             continue
-        src = at / (_outputs.ROWS if partial else _outputs.PREDICTIONS)
         for r in got:
             if r.get("item_id"):
-                if not isinstance(r.get("_extra"), dict):
-                    die(
-                        f"cannot resume: {src} has rows without `_extra`; it was not written "
-                        f"by this version of the harness",
-                        "invalid-file",
-                    )
                 # A finished run's rows have the run's settings taken off (RFC-033): put back, or the resumed run that
                 # replays them holds rows without them and has no `call` to hoist.
                 prior_rows.setdefault(

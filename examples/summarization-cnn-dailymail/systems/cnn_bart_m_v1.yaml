@@ -7,7 +7,7 @@
 #
 # 12 encoder layers and 6 decoder layers against bart-large-cnn's 12 and 12 (config.json),
 # a 1.22GB checkpoint against 1.63GB. Distilled FROM bart-large-cnn, so a delta against
-# `cnn_bart_l_n200_v1` is close to a clean read on what the distillation cost — same
+# `cnn_bart_l_v1` is close to a clean read on what the distillation cost — same
 # architecture, same training data, same task, half the decoder.
 #
 # CANNOT RUN ON x86_64 macOS. This checkpoint ships pytorch_model.bin and no safetensors,

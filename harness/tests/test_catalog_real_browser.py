@@ -84,8 +84,7 @@ def serve(cat: Path, log: Path) -> tuple:
 
 def ready(page) -> None:
     """The page as a reader sees it: its main, and its scripts run. `main` alone can be there before catalog.js has
-    stacked the tables at phone width; a slow runner measured that page 283 px too wide (CI, 2026-11-29, through a
-    renamed arm's refresh to its new page)."""
+    stacked the tables at phone width; a slow runner measured that page 283 px too wide (CI, 2026-11-29)."""
     page.wait_for_selector("main", timeout=30000)
     page.wait_for_load_state("load")
 
@@ -621,7 +620,7 @@ def drive(cat: Path, base: str) -> None:
             check(f"1100 px width: {sel} on {path} fits", not over, str(over))
 
         # The arms page at full size: all time, every row shown.
-        page.goto(base + "arms.html#pall")
+        page.goto(base + "arms.html?period=all")
         page.wait_for_selector("table#arms")
         hero = page.locator(".hero").first.inner_text()
         m = re.search(r"(\d+) arms from (\d+) systems", hero)
@@ -664,7 +663,7 @@ def drive(cat: Path, base: str) -> None:
             0 < feed < n_arms,
         )
 
-        page.goto(base + "datasets.html#pall")
+        page.goto(base + "datasets.html?period=all")
         page.click('.group-chips[data-for="datasets"] [data-group-by="goal"]')
         n_goals = len(list((cat / "g").glob("*.html")))
         goal_heads = page.locator("table#datasets tr.grouphead").all_inner_texts()
@@ -673,7 +672,7 @@ def drive(cat: Path, base: str) -> None:
             len(goal_heads) >= n_goals,
             " | ".join(goal_heads),
         )
-        page.goto(base + "metrics.html#pall")
+        page.goto(base + "metrics.html?period=all")
         page.click('.group-chips[data-for="metrics"] [data-group-by="role"]')
         roles = {t.split()[1] for t in page.locator("table#metrics tr.grouphead").all_inner_texts()}
         check(
@@ -682,7 +681,7 @@ def drive(cat: Path, base: str) -> None:
             str(roles),
         )
 
-        page.goto(base + "activity.html#p90d")
+        page.goto(base + "activity.html?period=90d")
         page.wait_for_selector("table#actarms")
         moved = page.evaluate(
             """[...document.querySelectorAll('table#actarms tbody tr [data-flow="runs"]')].slice(0,10)
@@ -1103,14 +1102,7 @@ def drive(cat: Path, base: str) -> None:
             runs = q.split("runs=", 1)[1].split("&", 1)[0].split(",")
             ds = runs[0].split("/")[1]
             m = HARNESS / "data" / "references" / "silver" / ds / "manifest.json"
-            from evaluation_harness._common import system_now  # noqa: PLC0415
-
-            # the author by the id its system has now (a migration renamed systems; the manifest keeps the old one)
-            who = (
-                system_now(json.loads(m.read_text(encoding="utf-8")).get("authored_by"))
-                if m.is_file()
-                else None
-            )
+            who = json.loads(m.read_text(encoding="utf-8")).get("authored_by") if m.is_file() else None
             arm = f"silver/{ds}/{who}"
             return (
                 q.replace("runs=" + ",".join(runs), "runs=" + ",".join([*runs, arm]), 1)

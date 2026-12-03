@@ -29,7 +29,6 @@ from evaluation_harness import stats as _stats
 from evaluation_harness._common import (
     no_options,
 )
-from evaluation_harness._common import system_now as _system_now
 from evaluation_harness._console import degrade_unencodable
 from evaluation_harness._runs import AmbiguousRuns, item_rows, read_metrics, runs_by_arm, runs_on
 from evaluation_harness.cost_report import billed_and_recorded
@@ -221,8 +220,7 @@ def check(label: str, cond: object, detail: str = "") -> None:
     print(f"  {'ok  ' if cond else 'FAIL'} {label}{('   ' + detail) if detail and not cond else ''}")
 
 
-#: {label: [(score dir, record)]}: the scores read under a label, by run id. A record carries the system's present
-#: id (RFC-032 step 3, data/renames.json), so a run is found by what its record says.
+#: {label: [(score dir, record)]}: the scores read under a label, by run id; a run is found by what its record says.
 _RUNS_READ: dict = {}
 _DATASET_OF_PREFIX = {e["prefix"]: e["dataset"] for e in _EVALS}
 
@@ -349,10 +347,7 @@ for label, claimed, (b1, c1, m1), (b2, c2, m2) in DELTAS:
 
 COST_REPORTS = {e["report"]: (e["prefix"], e["dataset"]) for e in _EVALS if e.get("costs")}
 
-#: The suffix every system id ends with: a version, and on the ids no merge touched (SummEval's) the size token before
-#: it. It was a literal "_n200_v1" at each call site, which is right for the five 200-item datasets and silently
-#: wrong for SummEval's 100 articles: "se_openai_l_n100_v1" kept its suffix, matched no arm name, and every SummEval
-#: row would have been skipped rather than checked.
+#: The suffix every system id ends with: a version, on some ids (SummEval's "se_openai_l_n100_v1") after a size token.
 _SIZE_SUFFIX = re.compile(r"(?:_n\d+)?_v\d+$")
 
 
@@ -1392,7 +1387,7 @@ check(
     _is(_JF["bart_l_judge_score"], 3.87)
     and _is(_hlo, 4.53)
     and _is(_hhi, 4.98)
-    and _JF["hosted_leader"] == "cnn_anthropic_l_n200_v1"
+    and _JF["hosted_leader"] == "cnn_anthropic_l_v2"
     and _JF["hosted_all_above_every_bart"]
     and f"`bart_l` scores {_JF['bart_l_judge_score']:.2f} of 5" in _SUMM
     and f"which score {_hlo:.2f}–{_hhi:.2f}, with `anthropic_l` first" in _SUMM,
@@ -1555,14 +1550,18 @@ def _judged_family(scorer, a):
     _pj = _js.project(_sc, _js.load_scores(_m, _sc, _vd), _ids)
     held = [
         (
-            arm["config_id"],
+            arm["system_id"],
             arm["run"],
-            [{"item_id": i, "judge_score": _pj[i][arm["config_id"]]["_mean"]} for i in _ids if i in _pj],
+            [{"item_id": i, "judge_score": _pj[i][arm["system_id"]]["_mean"]} for i in _ids if i in _pj],
         )
         for arm in _m["arms"]
     ]
     return (
-        _family_on("cnn_dailymail_200", held, ["--a", a, "--against", "_n200_v1", "--metric", "judge_score"])
+        _family_on(
+            "cnn_dailymail_200",
+            held,
+            ["--a", a, "--against", ",".join(x[0] for x in held if x[0] != a), "--metric", "judge_score"],
+        )
         or ""
     )
 
@@ -1572,7 +1571,7 @@ def _significant_from(stdout):
     return (int(_mm.group(1)), int(_mm.group(2))) if _mm else (None, None)
 
 
-_ft1 = _judged_family("judge-summ-v1", "cnn_bart_l_n200_v1")
+_ft1 = _judged_family("judge-summ-v1", "cnn_bart_l_v1")
 check(
     "summarisation: on judge-summ-v1, bart_l differs significantly from all 28 others (below all 24 hosted)",
     _significant_from(_ft1) == (28, 28) and "is significantly below all 24 hosted LLMs" in _SUMM,
@@ -1594,22 +1593,22 @@ check(
     and _is(_lo2, 4.04)
     and _is(_hi2, 4.89)
     and _JF2["hosted_all_above_every_bart"]
-    and _JF2["hosted_leader"] == "cnn_anthropic_l_n200_v1"
+    and _JF2["hosted_leader"] == "cnn_anthropic_l_v2"
     and "200 of 200 articles" in _V2
     and "`bart_l` scores 3.82 of 5" in _V2
     and "4.04–4.89" in _V2,
     f"derived {_JF2['calls']} calls ${_JF2['billed_usd']}, {_JF2['items_scored']}, bart_l "
     f"{_JF2['bart_l_judge_score']}, hosted {_lo2}-{_hi2}",
 )
-_ft2b = _judged_family("judge-summ-v2", "cnn_bart_l_n200_v1")
-_ft2a = _judged_family("judge-summ-v2", "cnn_anthropic_l_n200_v1")
+_ft2b = _judged_family("judge-summ-v2", "cnn_bart_l_v1")
+_ft2a = _judged_family("judge-summ-v2", "cnn_anthropic_l_v2")
 _ns2 = [ln.split()[0] for ln in _ft2a.splitlines() if ln.strip().endswith("--")]
 check(
     "summarisation, frontier judges: bart_l significantly different from all 28; anthropic_l from 27 of 28, "
     "all but deepseek_m",
     _significant_from(_ft2b) == (28, 28)
     and _significant_from(_ft2a) == (27, 28)
-    and _ns2 == ["cnn_deepseek_m_n200_v1"]
+    and _ns2 == ["cnn_deepseek_m_v2"]
     and "significantly different from 27 of its 28 opponents, all but `deepseek_m`" in _V2,
     f"derived bart_l {_significant_from(_ft2b)}, anthropic_l {_significant_from(_ft2a)} not {_ns2}",
 )
@@ -1635,7 +1634,7 @@ def _arm_means(scorer):
     _vd = HERE.parent / "data" / "judge-verdicts" / scorer / _m["judging_set_id"]
     _pj = _js.project(_sc, _js.load_scores(_m, _sc, _vd), [i["item_id"] for i in _m["items"]])
     return {
-        a["config_id"]: statistics.fmean(_pj[i][a["config_id"]]["_mean"] for i in _pj) for a in _m["arms"]
+        a["system_id"]: statistics.fmean(_pj[i][a["system_id"]]["_mean"] for i in _pj) for a in _m["arms"]
     }
 
 
@@ -1681,7 +1680,7 @@ def _self_gap(scorer):
     _vd = HERE.parent / "data" / "judge-verdicts" / scorer / _m["judging_set_id"]
     _s = _js.load_scores(_m, _sc, _vd)
     _pj = _js.project(_sc, _s, [i["item_id"] for i in _m["items"]])
-    _sm = _js.summarise(_m, _sc, _js.set_arms(_m), _s, _pj, {}, "recomputed", True, _vd)
+    _sm = _js.summarise(_m, _sc, _m["arms"], _s, _pj, {}, "recomputed", True, _vd)
     return {j: v["own_minus_others"] for j, v in _sm["self_family_gap"].items()}
 
 
@@ -2132,9 +2131,7 @@ if not _store.is_file(_CPR):
     print("  --   conversion PRs: the capture is absent — skipped")
 else:
     _cpr = json.loads(_store.read_text(_CPR))
-    _arms = {
-        _system_now(k): v for k, v in (_cpr.get("arms") or {}).items()
-    }  # a capture keeps the ids it was made with
+    _arms = _cpr.get("arms") or {}
     _repro = {k: v for k, v in _arms.items() if v.get("error") is None}
     _failed = {k: v for k, v in _arms.items() if v.get("error") is not None}
     check(

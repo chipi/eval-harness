@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_hosted_gpt_oss_120b_v1",
       "labels": {
         "usd_per_mtok_in": 0.15,
         "usd_per_mtok_out": 0.6
-      }
+      },
+      "system_id": "triage_hosted_gpt_oss_120b_v1"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

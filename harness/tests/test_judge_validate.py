@@ -43,7 +43,6 @@ for k in (
     "EVAL_GOALS_DIR",
     "EVAL_MAX_COST_USD",
     "EVAL_JUDGE_MAX_COST_USD",
-    "EVAL_JUDGE_OPENAI_API_KEY",
 ):
     os.environ.pop(k, None)
 

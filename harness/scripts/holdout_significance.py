@@ -1,7 +1,6 @@
 """The significance block, restricted to items a previous dataset did NOT contain.
 
-    python scripts/holdout_significance.py --dataset-id cnn_dailymail_200 \
-        --exclude-dataset cnn_dailymail_20 --metric coverage
+    evh stats holdout cnn_dailymail_200 --exclude-dataset cnn_dailymail_20 --metric coverage
 
 WHY THIS EXISTS
   `fetch.py --n 200` pages from offset 0 of the same split, so the 20-article slice is

@@ -492,8 +492,8 @@ def mixed_versions(system_ids: Iterable[str]) -> dict[str, list[str]]:
     return {base: sorted(v) for base, v in sorted(seen.items()) if len(v) > 1}
 
 
-#: What to do about runs averaged into one row that nothing tells apart: said with the commands that do it (the 0.8.0
-#: newcomer run was told to edit run.json by hand). A second plain run of a system is refused (evh run create); these are
+#: What to do about runs averaged into one row that nothing tells apart: said with the commands that do it (otherwise a person
+#: is told to edit run.json by hand). A second plain run of a system is refused (evh run create); these are
 #: runs made before that, or copied in.
 AMBIGUOUS_HOW = (
     "           They are averaged together below, and validate fails V8 once they are committed. Keep one measurement:\n"
@@ -552,7 +552,7 @@ def deciding_metric(
          when False).
 
     `runs` is what is read (the dataset's under `label` and `match` by default); `goals` {goal_id: goal} the project's.
-    It used to be `default_metric`, the runs' primary alone: `pair-test` refused where `leaderboard` read the goal."""
+    Not `default_metric`, the runs' primary alone: that made `pair-test` refuse where `leaderboard` read the goal."""
     from collections import Counter  # noqa: PLC0415
 
     runs = list(runs_on(dataset_id, label=label, match=match) if runs is None else runs)
@@ -644,7 +644,7 @@ def warn_on_ambiguous_runs(read_as: str = "", dataset_id: str | None = None, lab
     """Say loudly when two runs share a system_id for reasons other than --repeat.
 
     Every loader in this repo groups runs by `system_id` and then averages or picks --
-    `leaderboard` printed `sf_llama_l_n200_v1 runs=2 0.683350`, the mean of 0.7281 and
+    `leaderboard` printed `sf_llama_l_v1 runs=2 0.683350`, the mean of 0.7281 and
     0.6386, a number in no run and no report; `pair_test`, `family_test`,
     `rank_stability` and `holdout_significance` averaged per item across both; the
     report scripts silently took whichever the filesystem returned last. None of it

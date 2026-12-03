@@ -97,7 +97,6 @@ VARS = (
 def clear() -> None:
     for v in VARS:
         os.environ.pop(v, None)
-        os.environ.pop("EVAL_JUDGE_" + v, None)
 
 
 def refused(fn) -> str:
@@ -195,7 +194,6 @@ check(
 os.environ.pop("OPENROUTER_API_KEY")
 msg = refused(lambda: adapter.call_system("text", {"provider": "openrouter", "model": "m"}))
 check("openrouter: a missing key names OPENROUTER_API_KEY", "OPENROUTER_API_KEY" in msg, msg)
-check("an arm is not told about judge variables", "EVAL_JUDGE_" not in msg, msg)
 
 os.environ["LITELLM_API_KEY"] = "k-litellm"
 msg = refused(lambda: adapter.call_system("t", {"provider": "litellm", "model": "eval-x"}))
@@ -259,37 +257,10 @@ check(
     and jr.extra.get("truncated") == 0.0,
     f"{jr}",
 )
-# 0.9.0 removed EVAL_JUDGE_<NAME>: a judge that would have read it is refused, never moved to the arms' key.
 seen.clear()
-os.environ["EVAL_JUDGE_LITELLM_API_KEY"] = "k-judging"
-msg = refused(lambda: judging.call_judge("judge this", jp))
-check(
-    "judge: a set EVAL_JUDGE_<NAME> and no key_file is refused before any call, naming the variable and the way on",
-    "EVAL_JUDGE_LITELLM_API_KEY" in msg
-    and "removed in 0.9.0" in msg
-    and "key_file: PATH" in msg
-    and "Set it in" not in msg
-    and not seen,
-    f"{msg} {seen}",
-)
-os.environ["EVAL_JUDGE_LITELLM_BASE_URL"] = "http://judging.invalid"
-adapter.call_system("t", {"provider": "litellm", "model": "eval-x"})
-check(
-    "an arm never reads a judge's key",
-    seen.get("api_key") == "k-litellm" and seen.get("base_url") == "http://127.0.0.1:4001/v1",
-)
-os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
-seen.clear()
-msg = refused(lambda: judging.call_judge("judge this", jp))
-check(
-    "judge: so is a set EVAL_JUDGE_<BASE_URL>, which was read as well",
-    "EVAL_JUDGE_LITELLM_BASE_URL" in msg and "removed in 0.9.0" in msg and not seen,
-    f"{msg} {seen}",
-)
-os.environ.pop("EVAL_JUDGE_LITELLM_BASE_URL")
 judging.call_judge("judge this", jp)
 check(
-    "judge: with neither variable set, the arms' key and proxy as before",
+    "judge: with no key_file, the arms' key and proxy",
     seen.get("api_key") == "k-litellm" and seen.get("base_url") == "http://127.0.0.1:4001/v1",
     str(seen),
 )
@@ -297,7 +268,7 @@ os.environ.pop("ANTHROPIC_API_KEY")
 msg = refused(lambda: judging.call_judge("x", {"provider": "anthropic", "model": "c"}))
 check(
     "judge: a missing key names the one variable a judge reads",
-    "ANTHROPIC_API_KEY is not set" in msg and "EVAL_JUDGE_" not in msg,
+    "ANTHROPIC_API_KEY is not set" in msg,
     msg,
 )
 msg = refused(lambda: judging.call_judge("x", {"provider": "openrouterr", "model": "m"}))
@@ -403,11 +374,7 @@ clear()
 import subprocess  # noqa: E402
 
 with tempfile.TemporaryDirectory() as proj:
-    base_env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith("EVAL_") and k not in VARS and not k.startswith("EVAL_JUDGE_")
-    }
+    base_env = {k: v for k, v in os.environ.items() if not k.startswith("EVAL_") and k not in VARS}
     script = str(Path(__file__).resolve().parents[1] / "scripts" / "env_check.py")
     ran = subprocess.run(
         [sys.executable, script],

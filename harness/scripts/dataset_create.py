@@ -10,8 +10,8 @@ the comparison contract:
 Sources are immutable. If an item changes, that is a NEW dataset (`_v2`), never
 an edit in place — every number already published was measured on the old bytes.
 
-    python scripts/dataset_create.py --dataset-id smoke_v1
-    python scripts/dataset_create.py --dataset-id smoke_v1 --limit 3 --tag quick
+    evh dataset create smoke_v1
+    evh dataset create smoke_v1 --limit 3 --tag quick
 
 Items can carry fields a project declares (ADR-0003), and can live at a URL:
 

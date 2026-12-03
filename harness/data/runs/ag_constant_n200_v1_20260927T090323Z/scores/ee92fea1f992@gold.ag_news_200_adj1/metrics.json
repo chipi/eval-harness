@@ -12,12 +12,12 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "ag_constant_v1",
       "labels": {
         "family": "baseline",
         "label": "World",
         "price_tier": "free"
-      }
+      },
+      "system_id": "ag_constant_v1"
     },
     "data": {
       "dataset_id": "ag_news_200",

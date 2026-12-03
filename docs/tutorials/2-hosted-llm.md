@@ -39,10 +39,6 @@ writing `key_file` into a scorer that has judged scores: a scorer is hashed as w
 a new scorer. Where a key is kept is in no fingerprint: the judge's is the same with its key in a file or in the
 environment.
 
-`EVAL_JUDGE_<NAME>` (a judge's own variable, read before `<NAME>`) was the old way and is **removed** (0.9.0): it is
-no longer read, and a judge with no `key_file` is refused while one is set, naming the variable and the `key_file` way.
-Unset it, or give the judge a `key_file`.
-
 Every provider takes `model`, `temperature` (default 0), `max_tokens`, `base_url` (an address
 that overrides the environment's) and `api_key_env` (another variable to read the key from).
 `model` is the provider's own name for it: on OpenRouter the id on the model's page; on an
@@ -80,7 +76,6 @@ With only the `.env` above, its provider table reads:
 .env: loaded 2 var(s)   (/path/to/your/project/.env)
 
 hosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>
-(EVAL_JUDGE_<NAME> is no longer read: removed in 0.9.0)
   provider    variable             arms                                           judges
   openai      OPENAI_API_KEY       not set                                        not set
               OPENAI_BASE_URL      not set (the default address)                  not set (the default address)

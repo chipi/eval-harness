@@ -102,7 +102,7 @@ def body(
     if split_by == "hash":
         rule["seed"] = seed
     # Each side gets the parent's references, promoted from the same label sets at the same tiers (owner, 2026-11-19:
-    # the 0.8.0 newcomer run copied each side's gold files by hand). A promotion records who made it, so a parent
+    # otherwise each side's gold files are copied by hand). A promotion records who made it, so a parent
     # with references is split only by someone named, before anything is written.
     carry = parent_references(dataset_id)
     if carry and not stated():

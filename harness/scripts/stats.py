@@ -8,8 +8,8 @@ and the inspector cannot disagree (ADR-0002). `spearman` is the one copy rank_st
 summeval_analysis, silver_calibrate and the judge scorer (judging.py) use.
 
 EXACT UP TO 30 ITEMS. The two-sided p is counted over all 2^n sign patterns (meet in the
-middle: two halves of at most 2^15 sums each, so it is instant). Before 0.4.0 the harness
-estimated it by Monte Carlo at every n, and near a threshold the estimate can land on either
+middle: two halves of at most 2^15 sums each, so it is instant). A Monte Carlo
+estimate at every n would not do: near a threshold it can land on either
 side: one pair is p 0.0254 exactly (26 of 1024 patterns, not significant at a 0.025 Holm
 step) against a 20,000-permutation estimate of 0.0237 (significant). Above 30 items it is the
 seeded estimate, unchanged: p = (hits + 1) / (permutations + 1). From LARGE_SAMPLE (10,000) units
@@ -110,9 +110,7 @@ def _signed_sums(xs: list) -> list:
 
 def counted(xs: list) -> list:
     """The values as the tests count them (`_number.counted`): a number as it is, a NaN, an infinity or a None as 0, the
-    score of a failed item; a boolean or text is no score and is left out, as `_runs.score_of` leaves it. A run recorded
-    before a score that is not a number became a failed item (RFC-041 F7) can still hold one, and the tests read it as
-    `evh run create` records it now, instead of answering a p above 1 or NaN."""
+    score of a failed item; a boolean or text is no score and is left out, as `_runs.score_of` leaves it."""
     return [_counted(x) for x in xs if is_scored(x)]
 
 
@@ -209,7 +207,7 @@ def _count_hits(deltas: list, a: float, signs: Any) -> int:
     pattern is the integer 2·(the kept ones) − (all of them), exact; an int divided by an int is correctly rounded, as
     fsum is, so (that integer / the denominator) is the float fsum gave. One C-level sum of small ints a pattern, no
     chain of two compresses into fsum: about four times faster (PLAN_0.8.0, family-test). A delta that is not finite
-    is summed the old way."""
+    is summed with fsum."""
     n = len(deltas)
     try:
         ratios = [d.as_integer_ratio() for d in deltas]
@@ -404,7 +402,7 @@ def _cache(cache: OrderedDict, key: Any, v: Any, most: int) -> Any:
 #: deployment precomputes it). Unset: nothing is stored. A file that cannot be read is no cache.
 _DISK: dict | None = None
 #: Part of every key: a change to how a p is computed (the draw, the exact cut-off) is a new key,
-#: so a file written by the old code is never read as the new code's answer.
+#: so a file written by other code is never read as this code's answer.
 _P_ALGO = f"sign-flip-1:exact<={EXACT_UP_TO}"
 
 
@@ -701,7 +699,7 @@ def cluster_ci(totals: list, sizes: list, alpha: float = ALPHA):
 
 
 #: The one-sided level of a non-inferiority test, and the fewest items (or clusters) a continuous measure needs
-#: before one is run (RFC-015, research/internal/stats-0.8.0: below 100 the bootstrap-t did not hold its level).
+#: before one is run (RFC-015, research/internal/stats-0.8.0: below 100 the bootstrap-t does not hold its level).
 NONINF_LEVEL = 0.025
 NONINF_MIN_UNITS = 100
 #: The floor when clusters differ in size, on their effective number: sizes 1-20 with a heavy tail of cluster losses
@@ -1089,7 +1087,7 @@ def compare(
     groups: p and the interval then come from one sign per cluster (`clustered`), and each row says how
     many clusters it had. Returns {"items": [...], "rows": [...]} where each row has n (shared items),
     mean, baseline_mean, delta (arm - baseline), wins/losses/ties (by direction), p, ci, threshold,
-    verdict, and with clusters "clusters". An item either arm scored with a value that is not a number (a run from before RFC-041 F7) counts as 0, as a failed
+    verdict, and with clusters "clusters". An item either arm scored with a value that is not a number counts as 0, as a failed
     item does, and the row says how many (`non_finite`, `note`).
     """
     base = arms.get(baseline) or {}

@@ -399,12 +399,12 @@ def promoted_from_html(r: dict, up: str = "", arm: str = "") -> str:
         out = label_set_html(f"{pf.get('dataset_id')}/{pf['labels']}", kind, up)
     elif kind:
         # A model's run is named once, below, as the arm.
-        who = src.get("by") or ("" if kind == "model" else src.get("config_id")) or ""
+        who = src.get("by") or ("" if kind == "model" else src.get("system_id")) or ""
         out = source_chip(kind) + (f" <small>{e(who)}</small>" if who else "")
     else:
         return "—"
-    if kind == "model" and src.get("config_id"):
-        named = arm or f"<code>{e(src['config_id'])}</code>"
+    if kind == "model" and src.get("system_id"):
+        named = arm or f"<code>{e(src['system_id'])}</code>"
         out += f" <small>the arm: {named}</small>"
     return out
 
@@ -729,53 +729,6 @@ def write(out: Path, rel: str, content: str) -> None:
     p = out / rel
     _store.mkdir(p.parent, parents=True, exist_ok=True)
     _store.write_text(p, content, encoding="utf-8")
-
-
-def _redirect(out: Path, rel: str, to: str, was: str, now: str) -> None:
-    """A page at `rel` that sends the reader to `to`; nothing is written over a page that exists (inside a Site's
-    render: a page its model names, or one this render already kept)."""
-    pages = getattr(_RENDER, "pages", None)
-    if pages is not None:
-        if rel in pages or rel in _RENDER.taken:
-            return
-    elif _store.exists(out / rel):
-        return
-    write(
-        out,
-        rel,
-        '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">'
-        f'<link rel="canonical" href="{e(to)}"><meta http-equiv="refresh" content="0; url={e(to)}">'
-        f"<title>{e(was)} is now {e(now)}</title>"
-        f'<p>{e(was)} is now <a href="{e(to)}">{e(now)}</a>.</p>\n',
-    )
-
-
-def write_redirects(A: Adapter, by_ds: dict, out: Path) -> None:
-    """An arm page under an old id sends the reader to the page under its new id, so a link someone kept still
-    arrives: a system a migration renamed (RFC-032 step 3), and an arm whose id changed when the runs folders became
-    labels (RFC-032 step 4, `renamed_arms`: the copies kept once go to the run's own arm)."""
-    fn = getattr(A, "renamed_systems", None)
-    renamed = fn() if callable(fn) else {}
-    olds: dict[str, list[str]] = {}
-    for old, new in renamed.items():
-        olds.setdefault(new, []).append(old)
-    fn = getattr(A, "renamed_arms", None)
-    moved = fn() if callable(fn) else {}
-    for v in by_ds.values():
-        for a in v["arms"]:
-            prefix, _, cid = a["arm"].rpartition("/")
-            to = arm_page(a["arm"]).split("/", 1)[1]
-            for old in olds.get(cid, []):
-                _redirect(out, arm_page(f"{prefix}/{old}"), to, old, cid)
-    here = {a["arm"]: a for v in by_ds.values() for a in v["arms"]}
-    for old, new in moved.items():
-        if new in here:
-            to = arm_page(new).split("/", 1)[1]
-            _redirect(out, arm_page(old), to, old, here[new]["label"])
-            # A page under both old names (the old folder, the system's id before step 3) arrives too.
-            old_prefix, _, cid = old.rpartition("/")
-            for o in olds.get(cid, []):
-                _redirect(out, arm_page(f"{old_prefix}/{o}"), to, f"{old_prefix}/{o}", here[new]["label"])
 
 
 def write_periods(A: Adapter, by_ds: dict, out: Path) -> None:
@@ -2770,9 +2723,7 @@ def _baseline_facts(A: Adapter, b: dict) -> str:
     by = e(actor_said(b.get("actor"))) if b.get("actor") else ""
     ev = b.get("evidence") or {}
     vd = ev.get("verdict")
-    if b.get("migrated"):
-        said = "promoted before 0.8.0: its evidence was not recorded"
-    elif ev.get("compared_to") is None:
+    if ev.get("compared_to") is None:
         said = "the first version: nothing to compare with"
     elif vd:
         said = (
@@ -3328,8 +3279,8 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                     )
                 # Retired arms stay in the table (history) but are not tested again: the link names the leader's
                 # live rivals, and says how many it leaves out. The arm that wrote the reference is left out too: it
-                # is scored against its own outputs, so against the leader it is always "better" (the 0.8.0 newcomer
-                # run's silver group tested it, p <0.0001), as the leaderboard leaves it out of its ordering test.
+                # is scored against its own outputs, so against the leader it is always "better" (a silver group
+                # tested it, p <0.0001), as the leaderboard leaves it out of its ordering test.
                 author = [r for r in rows if r.get("wrote") and r is not leader]
                 live = [
                     r["arm"]
@@ -4552,7 +4503,7 @@ def render_reference_index(A: Adapter, by_ds: dict, out: Path, nav: list) -> Non
                         (
                             promoted_from_html(r, arm=_author_link(r, v, ""))
                             if r.get("author")
-                            and ((r.get("promoted_from") or {}).get("source") or {}).get("config_id")
+                            and ((r.get("promoted_from") or {}).get("source") or {}).get("system_id")
                             == r["author"]
                             else promoted_from_html(r)
                             + (f" <small>{_author_link(r, v, '')}</small>" if r.get("author") else "")
@@ -5163,7 +5114,7 @@ class Site:
         return [
             "periods", "home", "activity", "arms", "models", "scorers", "datasets",
             *(g for ds, v in self.by_ds.items() for g in (f"dataset:{ds}", *(f"arm:{a['arm']}" for a in v["arms"]))),
-            "redirects", "goals", *(f"goal:{gid}" for gid in self.goals), "metrics",
+            "goals", *(f"goal:{gid}" for gid in self.goals), "metrics",
             *(f"metric:{m}" for m in self.metrics),
             "references", "captures", "prompts", "labels", "reference-index", "search", "pick", "inspect",
         ]  # fmt: skip
@@ -5177,8 +5128,6 @@ class Site:
         if m := _DATASET_PAGE.fullmatch(path):
             ds = self._datasets.get(m.group(1))
             return None if ds is None else f"dataset:{ds}"
-        if path.startswith("a/") and path.endswith(".html"):
-            return "redirects"
         for folder, group in (("models/", "models"), ("scorers/", "scorers"), ("r/", "references")):
             if path.startswith(folder):
                 return group
@@ -5303,7 +5252,6 @@ class Site:
             "models": lambda: render_models(A, by_ds, out, nav, self.arms_rows),
             "scorers": lambda: render_scorers(A, by_ds, out, nav),
             "datasets": lambda: render_datasets(A, by_ds, out, nav),
-            "redirects": lambda: write_redirects(A, by_ds, out),
             "goals": lambda: render_goals(A, by_ds, out, nav, pages=False),
             "metrics": lambda: render_metrics(A, by_ds, out, nav),
             "references": lambda: render_references(A, by_ds, out, nav),
