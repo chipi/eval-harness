@@ -273,6 +273,31 @@ try:
         {"dataset": "tickets_v1", "by": "person:ana", "max_cost_usd": 1},
     )
     check("a run of a system that does not exist is refused (404)", st == 404, (st, e))
+    unknown = {
+        route: call("POST", f"/api/v1{route}", {**body, "by": "person:ana"})
+        for route, body in (
+            ("/datasets/no_such_v1/materialize", {}),
+            ("/runs/no_such_run/promote", {"reason": "a b c d"}),
+            ("/goals/no_such_goal/rounds", {"dataset": "tickets_v1"}),
+        )
+    }
+    check(
+        "work under a dataset, run or goal that does not exist is refused (404, naming it) before a job exists",
+        all(st == 404 and "no_such" in e.get("error", "") and "id" not in e for st, e in unknown.values()),
+        unknown,
+    )
+    st, e = call("POST", "/api/v1/jobs", {"operation": "dataset-profile", "inputs": {"dataset_id": "no_such_v1"},
+                                           "by": "person:ana"})  # fmt: skip
+    check("POST /jobs of work on a dataset that does not exist: refused (404)", st == 404, (st, e))
+    st, e = call("GET", "/api/v1/jobs?limit=abc")
+    check(
+        "GET /jobs?limit=abc: refused (400) in the harness's words, not Python's",
+        st == 400 and "invalid literal" not in e.get("error", "") and "limit" in e.get("error", ""),
+        (st, e),
+    )
+    st, e = call("GET", "/api/v1/datasets/no_such_v1/items")
+    check("the items of a dataset that does not exist: 404 not-found", st == 404 and e.get("kind") == "not-found",
+          (st, e))  # fmt: skip
     st, rec, done = post("/systems/tickets_lead1_v1/runs", {"dataset": "tickets_v1", "max_cost_usd": 1})
     check(
         "POST /systems/{system}/runs starts a run job: the system from the path, the run id the job's own, "

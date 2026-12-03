@@ -13,9 +13,12 @@ unseal) refuses an `unknown` actor.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import contextvars
 import getpass
 import os
 import sys
+from collections.abc import Iterator
 from typing import Any
 
 from evaluation_harness._common import die
@@ -23,6 +26,9 @@ from evaluation_harness._common import die
 TYPES = ("person", "agent")
 ORIGINS = ("api", "flag", "environment", "terminal")  # what a job's EVH_ACTOR_FROM may say
 _FLAG: list[str] = []  # the value of this process's --by, set by the option's action
+# An API call's actor, for the thread that serves it: the server's own process has no --by and no EVH_ACTOR of the
+# caller's, and its terminal user is not who sent the call.
+_CALL: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("evh_api_actor", default=None)
 
 
 class _By(argparse.Action):
@@ -68,8 +74,29 @@ def _os_user() -> str:
         return "unknown"
 
 
+@contextlib.contextmanager
+def calling(by: str, for_: str | None = None) -> Iterator[None]:
+    """An API call's actor while it is served: `by` (person:NAME or agent:NAME) and, for an agent, `for_`
+    (person:NAME), both checked by the server; recorded as `from: api`."""
+    kind, name = _parse(by, "by")
+    who: dict[str, Any] = {"type": kind, "name": name, "from": "api"}
+    if kind == "agent":
+        k, n = _parse(for_ or "", "for")
+        if k != "person":
+            die(f"for {for_!r}: an agent acts for a person (person:NAME)", "bad-argument")
+        who["for"] = n
+    token = _CALL.set(who)
+    try:
+        yield
+    finally:
+        _CALL.reset(token)
+
+
 def actor() -> dict[str, Any]:
-    """This process's actor: {"type", "name", "for", "from"} (`for` only for an agent)."""
+    """This process's actor: {"type", "name", "for", "from"} (`for` only for an agent); an API call's, while one is
+    served (`calling`)."""
+    if (served := _CALL.get()) is not None:
+        return dict(served)
     flag = _FLAG[0] if _FLAG else None
     env = os.environ.get("EVH_ACTOR", "").strip()
     if flag:

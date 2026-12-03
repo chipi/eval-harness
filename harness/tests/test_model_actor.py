@@ -15,11 +15,13 @@ import os
 import shutil
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _cli
+import _serve
 from evaluation_harness._check import check, summary
 
 proj = Path(tempfile.mkdtemp(prefix="evh-model-actor-"))
@@ -64,6 +66,40 @@ try:
     got = json.loads(evh("model", "show", "m1", "--json").stdout)["result"]["record"]
     check(
         "model-set that changes nothing leaves the actor", got.get("actor", {}).get("name") == "ana", out(r)
+    )
+    srv, port, _lines = _serve.start(proj, env)
+    try:
+        token = (proj / ".build" / "api-token").read_text(encoding="utf-8").strip()
+        saved = {}
+        for name, by in (
+            ("person", {"by": "person:api"}),
+            ("agent", {"by": "agent:bot", "for": "person:ana"}),
+        ):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/v1/models/m1",
+                data=json.dumps({"set": {"name": f"Model by {name}"}, **by}).encode(),
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-EVH-Data": "1",
+                    "Content-Type": "application/json",
+                },
+                method="PATCH",
+            )
+            with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310 - the test's own server  # nosec B310
+                resp.read()
+            saved[name] = json.loads(evh("model", "show", "m1", "--json").stdout)["result"]["record"].get(
+                "actor"
+            )
+    finally:
+        _serve.stop(srv, proj)
+    check(
+        "a save through the API: the record names who the call said acted (from api), not the server's user",
+        saved
+        == {
+            "person": {"type": "person", "name": "api", "from": "api"},
+            "agent": {"type": "agent", "name": "bot", "for": "ana", "from": "api"},
+        },
+        json.dumps(saved),
     )
     r = evh("check", **AGENT)
     check(

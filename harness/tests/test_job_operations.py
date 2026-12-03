@@ -538,11 +538,11 @@ try:
     st, nope = call(
         "POST", "/api/v1/goals/no_such_goal/rounds/r1/close", {"conclusion": conclusion, "by": "person:ana"}
     )
-    dn = until(nope.get("id"))
     check(
-        "a goal that does not exist is the job's refusal, not the route's: 202, then failed with refusal not-found",
-        st == 202 and dn.get("state") == "failed" and dn.get("refusal") == "not-found",
-        (st, dn.get("state"), dn.get("refusal"), log_of(nope.get("id", ""))[-200:]),
+        "a goal that does not exist is refused at the route (404, naming it), as a system that does not exist is: no "
+        "job is made to fail",
+        st == 404 and "no_such_goal" in nope.get("error", "") and "id" not in nope,
+        (st, nope),
     )
 
     # POST /jobs: the generic way, and what it refuses
