@@ -33,6 +33,7 @@ from typing import Any
 
 from evaluation_harness import _jsonout, _outputs, _progress, _runs, _store
 from evaluation_harness._adapter import load_recorded_adapter, score_wants_source
+from evaluation_harness._codeid import file_sha256
 from evaluation_harness._common import (
     DATA,
     DATASETS,
@@ -280,7 +281,7 @@ def _rescored_fingerprint(
     fp = json.loads(json.dumps(source_fp))
     fp.setdefault("instrument", {})["adapter"] = {
         "id": adapter_id,
-        "sha256": _sha(adapter_path),
+        "sha256": file_sha256(adapter_path),
     }
     # THE REFERENCE HASH DESCRIBED THE WRONG BYTES. `data.references_sha256`
     # was copied from the source run, where it records the references as they
@@ -366,7 +367,7 @@ def current_scorer(m: dict, adapters: dict[str, Any] | None = None) -> str:
         if found is None:
             return ""
         adapters[spec] = found
-    return _sha(adapters[spec][3])[:12]
+    return (file_sha256(adapters[spec][3]) or "")[:12]
 
 
 def measured_runs(dataset_id: str, configs: set[str] | None = None) -> list[tuple[Path, dict]]:
@@ -493,7 +494,7 @@ def rescore_one(
     # Provenance of the RESCORE itself: which run it came from, and which scorer
     # produced these numbers. Without this a rescored run is indistinguishable from
     # a measured one, which is the whole risk of having this script at all.
-    provenance: dict = {"adapter": adapter_id, "sha256": _sha(adapter_path)}
+    provenance: dict = {"adapter": adapter_id, "sha256": file_sha256(adapter_path)}
     # The adapter FILE's hash does not cover a scorer that lives in a shared module.
     # An adapter may expose `scorer_id()` -- no params, no network -- naming the
     # hashes that identify its scoring rule; without it, an extraction.py-only change
@@ -760,10 +761,3 @@ def _descriptions(path):
     from evaluation_harness._adapter import metric_descriptions  # noqa: PLC0415
 
     return metric_descriptions(path)
-
-
-def _sha(path):
-    from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
-
-    # By behaviour: an adapter whose docstrings or METRIC_DESCRIPTIONS changed scores the same.
-    return file_sha256(Path(path)) if path else None

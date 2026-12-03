@@ -13,7 +13,6 @@ ever written.
 from __future__ import annotations
 
 import fnmatch
-import hashlib
 import json
 import re
 import shutil
@@ -31,11 +30,6 @@ SKIP_SUFFIXES = (".pyc", ".pyo")
 def prompts_dir(data: Path | None = None) -> Path:
     """Where the versions live: data/prompts/ (in either store), of the project or of `data` (another data directory)."""
     return (_common.DATA if data is None else Path(data)) / "prompts"
-
-
-def sha256(data: bytes) -> str:
-    """The hex sha256 of a prompt's bytes."""
-    return hashlib.sha256(data).hexdigest()
 
 
 def _project_path(path: Any) -> Path:
@@ -77,7 +71,7 @@ def record(
     """The version these bytes are, recorded when new: (its record, whether this call recorded it)."""
     from evaluation_harness import _actor  # noqa: PLC0415
 
-    sha = sha256(data)
+    sha = _common.sha256_bytes(data)
     d = prompts_dir() / name
     meta_path, text_path = d / f"{sha[:16]}.json", d / f"{sha[:16]}.txt"
     if _store.is_file(meta_path):
@@ -195,8 +189,8 @@ def _root_files(root: Path, include: list[str]) -> list[str]:
 
 def root_digest(root: Path, include: list[str]) -> str:
     """One sha256 over a root's files: their sorted relative paths and each file's sha256."""
-    body = [(rel, sha256((root / rel).read_bytes())) for rel in _root_files(root, include)]
-    return hashlib.sha256(json.dumps(body).encode()).hexdigest()
+    body = [(rel, _common.sha256_bytes((root / rel).read_bytes())) for rel in _root_files(root, include)]
+    return _common.sha256_text(json.dumps(body))
 
 
 def resolve(
@@ -221,7 +215,7 @@ def resolve(
             _common.die(f"{config_path}: prompt {name}: no file at {shown}", "not-found")
         data = path.read_bytes()
         if dry:
-            doc = {"id": version_id(name, sha256(data)), "sha256": sha256(data)}
+            doc = {"id": version_id(name, _common.sha256_bytes(data)), "sha256": _common.sha256_bytes(data)}
         else:
             doc, new = record(
                 name,
@@ -250,7 +244,7 @@ def resolve(
                 _common.die(
                     f"{config_path}: prompts.{name}: no recorded version {spec['version']}", "not-found"
                 )
-            shas[name] = sha256(data)
+            shas[name] = _common.sha256_bytes(data)
             given[name] = {"text": data.decode("utf-8", errors="replace"), "path": None,
                            "version": str(spec["version"]), "sha256": shas[name]}  # fmt: skip
             continue
@@ -290,7 +284,7 @@ def resolve(
                         "not-found",
                     )
                 swapped[rel] = data
-                shas[name] = sha256(data)
+                shas[name] = _common.sha256_bytes(data)
                 given[name] = {"text": data.decode("utf-8", errors="replace"), "path": None,
                                "version": str(versions[rel]), "sha256": shas[name]}  # fmt: skip
                 continue

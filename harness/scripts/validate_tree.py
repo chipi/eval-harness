@@ -118,6 +118,7 @@ from evaluation_harness._common import (
     SCHEMAS,
     data_rel,
     die,
+    dig,
     goal_policy,
     json_dict,
     jsonl_lines,
@@ -125,6 +126,7 @@ from evaluation_harness._common import (
     load_module,
     read_json,
     sha256,
+    sha256_bytes,
     system_files,
 )
 from evaluation_harness._runs import (
@@ -941,13 +943,6 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
         for src in policy().get("scorer_sources") or []
     ]
 
-    def _dig(d, path):
-        for k in path:
-            if not isinstance(d, dict):
-                return None
-            d = d.get(k)
-        return d
-
     by_arm = arms()
     for directory, pat, path, modfile, fn in SOURCES:
         runs = [(sd, rec) for sd, rec in by_arm.get(directory, []) if fnmatch(_mr.run_of(sd).name, pat)]
@@ -981,7 +976,7 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
                 if len(_mr.scores_of(_mr.run_of(sd))) > 1
                 else _mr.run_of(sd).name
             )
-            rec = _dig(doc, path)
+            rec = dig(doc, path)
             if rec is None:
                 silent.append(name)
                 continue
@@ -2096,7 +2091,7 @@ def v24_prompt_versions() -> None:
             except (FileNotFoundError, ValueError):
                 bad.append(f"{name}/{sha16}: its text file is missing")
                 continue
-            if _prompts.sha256(data) != v.get("sha256") or v.get("id") != f"{name}/{sha16}":
+            if sha256_bytes(data) != v.get("sha256") or v.get("id") != f"{name}/{sha16}":
                 bad.append(f"{name}/{sha16}: its bytes do not hash to its name and record")
             known.add((name, str(v.get("sha256"))))
             parent = v.get("parent")

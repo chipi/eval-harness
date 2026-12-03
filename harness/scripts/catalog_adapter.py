@@ -57,6 +57,7 @@ from evaluation_harness import (  # noqa: E402
 from evaluation_harness._common import (  # noqa: E402
     BOOKKEEPING_PREFIXES,
     ModuleNotLoadable,
+    json_dict,
     load_goals,
     load_module,
 )
@@ -397,15 +398,6 @@ def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
     return out
 
 
-def _json(p: Path | None):
-    if p is None:
-        return None
-    try:
-        return json.loads(_store.read_text(p, encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def _numeric(row: dict) -> dict:
     """Every score on a row, read as pair-test reads one (`_runs.score_of`), so the inspector's
     p and pair-test's are the same computation, not two that agree on clean data."""
@@ -685,7 +677,7 @@ class HarnessAdapter:
         ref = ((m.get("fingerprint") or {}).get("data") or {}).get("reference_id", "")
         if (ref or "").startswith(_common.LABELS_PREFIX):
             # A label set a model's run made (RFC-023): its arm scored against it is graded against its own outputs.
-            src = (_json(self._labels_file(ref.removeprefix(_common.LABELS_PREFIX))) or {}).get(
+            src = (json_dict(self._labels_file(ref.removeprefix(_common.LABELS_PREFIX))) or {}).get(
                 "source"
             ) or {}
             author = src.get("config_id") if src.get("kind") == "model" else None
@@ -888,7 +880,7 @@ class HarnessAdapter:
         out = []
         for tier in ("gold", "silver"):
             for rid in (i for i in ids if i.split("/", 1)[0] == tier):
-                mf = _json(ent.path(rid)) or {}
+                mf = json_dict(ent.path(rid)) or {}
                 out.append(
                     {
                         "id": rid,
@@ -1115,7 +1107,7 @@ class HarnessAdapter:
     def item_text(self, dataset: str, item: str) -> dict:
         """The item every arm read, from the dataset's materialized copy (the local inspector
         only shows it)."""
-        ds = _json(self._dataset_file(dataset)) or {}
+        ds = json_dict(self._dataset_file(dataset)) or {}
         rel = next(
             (it.get("source_path") or it["item_id"] for it in ds.get("items") or [] if it["item_id"] == item),
             None,
@@ -1136,7 +1128,7 @@ class HarnessAdapter:
 
     def dataset_items(self, dataset: str) -> int | None:
         """Return how many items a dataset has, or None if not recorded."""
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         return len(ds.get("items") or []) if isinstance(ds, dict) else None
 
     @_memo
@@ -1249,13 +1241,13 @@ class HarnessAdapter:
 
     def dataset_lineage(self, dataset: str) -> dict | None:
         """The version this dataset was made from (`derived_from`), or None."""
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         got = ds.get("derived_from") if isinstance(ds, dict) else None
         return got if isinstance(got, dict) and got.get("dataset_id") else None
 
     def dataset_created(self, dataset: str) -> str:
         """When the dataset was frozen (`created_at`), or "" when its file does not say."""
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         got = ds.get("created_at") if isinstance(ds, dict) else None
         return got if isinstance(got, str) else ""
 
@@ -1263,7 +1255,7 @@ class HarnessAdapter:
         """The dataset's `tags`, and its origin in a few words: a capture it was made from (with the
         selection; `capture` names it, for the link to it), or the version it was derived from; {} when its file
         says neither."""
-        got = _json(self._dataset_file(dataset))
+        got = json_dict(self._dataset_file(dataset))
         if not isinstance(got, dict):
             return {}
         ds: dict = got
@@ -1290,10 +1282,10 @@ class HarnessAdapter:
     def dataset_profile(self, dataset: str) -> dict | None:
         """data/profiles/<dataset>.json (`evh dataset profile`), with "stale": True when the dataset's
         items no longer match the version it was computed on; None without one."""
-        p = _json(model_datasets.profile_file(dataset, self.data_dir))
+        p = json_dict(model_datasets.profile_file(dataset, self.data_dir))
         if not isinstance(p, dict) or not p.get("rows"):
             return None
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         now = items_digest(ds) if isinstance(ds, dict) else None
         return dict(p, stale=bool(now and p.get("items_sha256") and now != p["items_sha256"]))
 
@@ -1385,7 +1377,7 @@ class HarnessAdapter:
     @_memo
     def item_fields(self, dataset: str) -> dict:
         """Return a dataset's declared fields and items' values."""
-        ds = _json(self._dataset_file(dataset)) or {}
+        ds = json_dict(self._dataset_file(dataset)) or {}
         fid = ds.get("fieldset")
         fs = load_fieldset(fid, model_datasets.FIELDSET.under(self.data_dir).base()) if fid else None
         # A field set that breaks its schema drives no page; validate (V15) names what is wrong.

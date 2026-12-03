@@ -1326,7 +1326,7 @@ def _prompt_versions(
     out: dict[str, str] = {}
     for name, text in sorted(adapter_prompts(adapter_path, dict(cfg.get("params") or {})).items()):
         data = text.encode("utf-8")
-        if _prompts.sha256(data) != declared:
+        if _common.sha256_bytes(data) != declared:
             print(
                 f"  note: prompt {name}: not the prompt the fingerprint declares (prompt_sha256): not recorded"
             )
