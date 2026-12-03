@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from evaluation_harness.ops import legacy
+from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
 _S = "evaluation_harness.ops.stats"
@@ -34,6 +35,59 @@ _REDUCE = {
     "description": "how an arm's repeats make one score per item: mean (the default), majority or at_least_K, for 0/1 scores (with round: default the goal's primary.reduce)",
 }
 _SEED = {"type": "integer", "description": "the permutations' seed (default 20260926)"}
+_RATE = {"type": ["number", "null"]}
+#: stats-rank-stability's answer: a row per half size (rank_stability.measure).
+_RANK_STABILITY = {
+    "type": "object",
+    "required": [
+        "dataset",
+        "metric",
+        "arms",
+        "items",
+        "draws",
+        "seed",
+        "leader",
+        "rows",
+        "worst_ties",
+        "saturated",
+    ],
+    "properties": {
+        "dataset": _STR,
+        "metric": _STR,
+        "arms": {"type": "integer"},
+        "items": {"type": "integer", "description": "the items every arm has"},
+        "draws": {"type": "integer"},
+        "seed": {"type": "integer"},
+        "leader": {"type": "string", "description": "the full set's best arm"},
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n_per_half": {"type": "integer"},
+                    "rho_mean": {**_RATE, "description": "null: every draw tied every arm"},
+                    "rho_5th_pct": _RATE,
+                    "p_same_winner": {**_RATE, "description": "of the decided draws; null: none decided"},
+                    "median_rank_move": {"type": "number"},
+                    "arms_tied_first": {"type": "number"},
+                    "ties_decide": {
+                        "type": "boolean",
+                        "description": "two or more arms tie first on average",
+                    },
+                    "undecided_draws": {"type": "integer"},
+                },
+            },
+        },
+        "worst_ties": {
+            "type": "number",
+            "description": "the most arms tied first, from the sizes where ties mean something",
+        },
+        "saturated": {
+            "type": "boolean",
+            "description": "worst_ties is 2 or more: read the tie column before rho",
+        },
+    },
+}
 
 OPS = (
     Op("dataset-leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
@@ -91,8 +145,8 @@ OPS = (
            "goal": _GOAL,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
     Op("stats-rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
-       "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_S}:print_rank_stability", inputs={
+       "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_rank_stability",
+       output=_RANK_STABILITY, inputs={
            "metric": {"type": "string", "description": "default: the metric that decides on the dataset: its goal's measure, else the runs' primary metric"},
            "match": {"type": "string", "description": "only arms whose system_id contains this substring"},
            "draws": {"type": "integer", "minimum": 1, "description": "random halves drawn per size (default 400)"},
@@ -115,5 +169,19 @@ def family_test(dataset: str, **given: Any) -> dict[str, Any]:
     return module.replayed(dataset, given, lambda: _family_run(dataset=dataset, **given))
 
 
-rank_stability, print_rank_stability = legacy.of("evaluation_harness.rank_stability", as_json="as_json")
+def rank_stability(dataset: str, **given: Any) -> dict[str, Any]:
+    """stats-rank-stability's answer."""
+    from evaluation_harness import rank_stability as rs  # noqa: PLC0415
+
+    with refusing():
+        return rs.stability(dataset, **given)
+
+
+def say_rank_stability(r: dict[str, Any]) -> str:
+    """stats-rank-stability's answer as text."""
+    from evaluation_harness import rank_stability as rs  # noqa: PLC0415
+
+    return rs.say(r)
+
+
 say_blocks = legacy.say_blocks

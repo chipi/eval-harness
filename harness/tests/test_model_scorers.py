@@ -125,7 +125,7 @@ try:
     empty = evh("scorer", "list")
     check(
         "scorer-list of a project with none says how to make one",
-        empty.returncode == 0 and "no judge scorers yet" in empty.stdout and result(evh("scorer", "list", "--json")) == {"scorers": []},
+        empty.returncode == 0 and "no judge scorers yet" in empty.stdout and result(evh("scorer", "list", "--json")) == {"scorers": [], "notes": []},
         empty.stdout[-200:],
     )  # fmt: skip
     nope = evh("scorer", "show", "nope_v1")

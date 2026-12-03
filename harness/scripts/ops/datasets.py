@@ -234,7 +234,7 @@ def list_label_sets(dataset: str, contested: bool = False) -> dict[str, Any]:
     from evaluation_harness._label_sets import agreement, agreement_all, coverage  # noqa: PLC0415
     from evaluation_harness._label_sets import contested as contested_items  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     with refusing():
         rows = v.list_label_sets(dataset)

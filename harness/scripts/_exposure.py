@@ -202,12 +202,6 @@ def line(dataset_id: str | None, data: Path | None = None) -> str | None:
     )
 
 
-def say() -> None:
-    """Print said() (to stdout, where the scores went)."""
-    for line in said():
-        print(f"  note: {line}")
-
-
 def aware(adapter):
     """The adapter, its `scores` leaving out a held-out side's read items (RFC-031 H1): every page, goal, round and
     inspector answer reads scores through it, a project's own adapter's too, so the read items count in none of them.

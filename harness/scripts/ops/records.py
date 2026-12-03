@@ -9,7 +9,9 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
-from evaluation_harness.ops import legacy
+from evaluation_harness import _console
+from evaluation_harness.ops import legacy, outcomes
+from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
 
@@ -23,6 +25,74 @@ def _num(v: Any) -> Any:
 _R = "evaluation_harness.ops.records"
 _STR = {"type": "string"}
 #: setting-history's kinds: each the module and the entity whose saves it reads.
+#: period-list's answer.
+_PERIODS = {
+    "type": "object",
+    "required": ["model", "periods"],
+    "properties": {
+        "model": _STR,
+        "periods": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["period", "from", "to", "commit", "dated_by", "items", "faithfulness"],
+                "properties": {
+                    "period": {
+                        "type": "integer",
+                        "description": "its number, for `evh period compare --period`",
+                    },
+                    "from": {"type": "string", "description": "its start (ISO)"},
+                    "to": {"type": ["string", "null"], "description": "its end (ISO); null: it runs now"},
+                    "commit": _STR,
+                    "dated_by": {
+                        "type": ["string", "null"],
+                        "description": "pull: the host's pull time; commit: the commit's time, approximate (RFC-031 X2)",
+                    },
+                    "items": {
+                        "type": ["integer", "null"],
+                        "description": "the dataset's items in the period (with system and dataset)",
+                    },
+                    "faithfulness": {
+                        "type": ["object", "null"],
+                        "description": "its version's faithfulness summary",
+                    },
+                },
+            },
+        },
+    },
+}
+#: faithfulness-show's answer: the record as written (RFC-030).
+_FAITHFULNESS = {
+    "type": "object",
+    "required": ["model", "n", "record"],
+    "properties": {
+        "model": _STR,
+        "n": {"type": "integer", "description": "the record's number"},
+        "record": {
+            "type": "object",
+            "description": "the faithfulness record: counts, disagreements, the exceptions that name them, coverage",
+        },
+    },
+}
+#: heldout-counts' answer: counts, never an item (RFC-031 H2).
+_COUNTS = {
+    "type": "object",
+    "required": ["dataset", "said", "fields", "counts"],
+    "properties": {
+        "dataset": _STR,
+        "said": {"type": "string", "description": "what the counts are for: safety, never effect"},
+        "fields": {"type": "array", "items": _STR, "description": "the allowed fields counted by"},
+        "counts": {
+            "type": "object",
+            "description": "by group (held-out items; a capture since the boundary; project: the project's own counts), "
+            "then by day (all: totals only), then n and field=value counts",
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {"type": "object", "additionalProperties": {"type": "integer"}},
+            },
+        },
+    },
+}
 _HISTORY = {
     "goal": ("goals", "GOAL"),
     "model": ("models", "MODEL"),
@@ -54,15 +124,14 @@ OPS = (
        },
        tool_hidden=("ids",), public_dropped="a held-out side's reads are the project's own"),
     Op("heldout-counts", "read", "counts over a held-out side by the fields it was sealed with: for safety, never to judge effect (RFC-031)",
-       "GET", "/datasets/{dataset}/sealed-counts", f"{_R}:sealed_counts", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_sealed_counts", inputs={
+       "GET", "/datasets/{dataset}/sealed-counts", f"{_R}:sealed_counts", f"{_R}:say_sealed_counts", output=_COUNTS,
+       inputs={
            "by": {"type": "string", "description": "the allowed fields to group by, comma-separated (default: every allowed one)"},
            "capture": {"type": "string", "description": "also count this capture's records on the held-out side of the boundary"},
            "no_day": {"type": "boolean", "description": "totals only, not per day"},
        }, public_dropped="a held-out side's counts are for the project's own safety watch"),
     Op("period-list", "read", "a code record's deployed periods, numbered, dated, with their faithfulness (RFC-031)",
-       "GET", "/models/{model}/periods", f"{_R}:periods", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_periods", inputs={
+       "GET", "/models/{model}/periods", f"{_R}:periods", f"{_R}:say_periods", output=_PERIODS, inputs={
            "system": {"type": "string", "description": "a replay system: count the dataset's items per period by its time field"},
            "dataset": {"type": "string", "description": "the dataset whose items are counted (with system)"},
        }),
@@ -78,15 +147,15 @@ OPS = (
            "metric": {"type": "string", "description": "the measure (default: the metric that decides on the dataset: its goal's measure, else the replay run's primary metric)"},
        }, required=("dataset", "candidate")),
     Op("faithfulness-show", "read", "a faithfulness record of a code record: its counts, every disagreement and who named which, and its coverage (RFC-030)",
-       "GET", "/models/{model}/faithfulness", f"{_R}:faithfulness_show", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_faithfulness_show",
+       "GET", "/models/{model}/faithfulness", f"{_R}:faithfulness_show", f"{_R}:say_faithfulness_show",
+       output=_FAITHFULNESS,
        inputs={"n": {"type": "integer", "description": "the faithfulness record's number (default: the newest)"}}),
     Op("label-mutants", "read", "mutation-test a labeller: each named change to the rules or the join must move some labels (RFC-031)",
        "GET", "/datasets/{dataset}/label-mutants", f"{_R}:label_mutants", f"{_R}:say_blocks", output=legacy.BLOCKS,
        printer=f"{_R}:print_label_mutants", inputs={
            "capture": {"type": "string", "description": "the capture whose records hold the decisions"},
            "map": {"type": "string", "description": "the rules"},
-           "outcomes": legacy.OUTCOMES,
+           "outcomes": outcomes.OUTCOMES,
            "mutants": {"type": "string", "description": "a project's own mutants (FILE.py: mutants(rules), join_mutants(join))"},
        }, required=("capture", "map"), tool_hidden=("mutants",), status=f"{_R}:label_mutants_status",
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),
@@ -150,10 +219,57 @@ OPS = (
        required=("text",), positional=("text",)),
 )  # fmt: skip
 
-sealed_counts, print_sealed_counts = legacy.of("evaluation_harness.sealed_counts")
-periods, print_periods = legacy.of("evaluation_harness.view_periods")
+
+def sealed_counts(
+    dataset: str, by: str | None = None, capture: str | None = None, no_day: bool = False
+) -> dict[str, Any]:
+    """heldout-counts' answer."""
+    from evaluation_harness import sealed_counts as sc  # noqa: PLC0415
+
+    with refusing():
+        return sc.counts(dataset, by, capture, no_day)
+
+
+def say_sealed_counts(r: dict[str, Any]) -> str:
+    """heldout-counts' answer as text."""
+    from evaluation_harness import sealed_counts as sc  # noqa: PLC0415
+
+    return sc.say(r)
+
+
+def periods(model: str, system: str | None = None, dataset: str | None = None) -> dict[str, Any]:
+    """period-list's answer (`view_periods`)."""
+    from evaluation_harness import view_periods  # noqa: PLC0415
+
+    with refusing():
+        return view_periods.periods(model, system, dataset)
+
+
+def say_periods(r: dict[str, Any]) -> str:
+    """period-list's answer as text."""
+    from evaluation_harness import view_periods  # noqa: PLC0415
+
+    return view_periods.say(r)
+
+
 period_compare, print_period_compare = legacy.of("evaluation_harness.period_compare")
-faithfulness_show, print_faithfulness_show = legacy.of("evaluation_harness.faithfulness_show")
+
+
+def faithfulness_show(model: str, n: int | None = None) -> dict[str, Any]:
+    """faithfulness-show's answer."""
+    from evaluation_harness import faithfulness_show as fs  # noqa: PLC0415
+
+    with refusing():
+        return fs.show(model, n)
+
+
+def say_faithfulness_show(r: dict[str, Any]) -> str:
+    """faithfulness-show's answer as text."""
+    from evaluation_harness import faithfulness_show as fs  # noqa: PLC0415
+
+    return fs.say(r)
+
+
 label_mutants, print_label_mutants = legacy.of("evaluation_harness.label_mutants")
 say_blocks = legacy.say_blocks
 validate, print_validate = legacy.of("evaluation_harness.validate_tree")
@@ -402,7 +518,7 @@ def baselines(**inputs: Any) -> dict[str, Any]:
     goal, no_goal = inputs.get("goal"), bool(inputs.get("no_goal"))
     if goal and no_goal:
         raise Problem("goal and no_goal: one or the other", "bad-argument")
-    with legacy.refusing():
+    with refusing():
         rows = lines(goal, no_goal, inputs.get("dataset"), bool(inputs.get("all_versions")))
     return {"schema": SCHEMA, "baselines": rows}
 
@@ -465,7 +581,7 @@ def deploy_sheet(system: str, capture: str | None = None) -> dict[str, Any]:
     from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import deploy_sheet as ds  # noqa: PLC0415
 
-    with legacy.refusing():
+    with refusing():
         s = ds.sheet(system)
         c = ds.check(s, capture) if capture else None
     out = {k: v for k, v in s.items() if not k.startswith("_")}
@@ -808,7 +924,7 @@ def dataset_card(dataset: str, format: str = "text", creator: str | None = None)
 
     if format not in ("text", "croissant", "hf-readme"):
         raise Problem(f"format: one of text, croissant, hf-readme; got {format!r}", "bad-argument")
-    with legacy.refusing():
+    with refusing():
         f = DATASETS / f"{dataset_id_ok(dataset)}.json"
         if not _store.is_file(f):
             raise Problem(f"no dataset {dataset!r} (evh dataset list lists them)", "not-found")
@@ -860,7 +976,7 @@ def dataset_items(dataset: str, item: str | None = None) -> dict[str, Any]:
     from evaluation_harness.dataset_profile import load_profile  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
-    with legacy.refusing():
+    with refusing():
         p = load_profile(dataset)
     if _visibility.public() and _visibility.hidden(dataset):
         if item:
@@ -891,7 +1007,7 @@ def say_dataset_items(p: dict[str, Any]) -> str:
     """dataset-items' answer as text: the profile, and with an item its text."""
     from evaluation_harness.dataset_profile import render  # noqa: PLC0415
 
-    with legacy.refusing():
+    with refusing():
         return render(p, p.get("item"))
 
 
@@ -930,7 +1046,7 @@ def say_search(r: dict[str, Any]) -> str:
     if not r["hits"]:
         return "No match."
     return "\n".join(
-        legacy.table_text(
+        _console.table_text(
             ["kind", "name", "about", "see it with"],
             [[x["k"], x["t"], x["d"], _SEE[x["k"]](x)] for x in r["hits"]],
         )

@@ -14,6 +14,7 @@ import sys
 from typing import Any
 
 from evaluation_harness._console import dump_json
+from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import OPS, Op
 
 #: A refusal of the model's, as an HTTP status (the kinds are `_common.REFUSALS`).
@@ -200,6 +201,11 @@ def _operation(op: Op) -> dict[str, Any]:
     if op.is_job():
         return _job_operation(op)
     result = op.output or {"type": "object"}
+    # Every answer has the runner's `notes` (ADR-0031), and what its scores left out, whatever its own schema says.
+    result = {
+        **result,
+        "properties": {**(result.get("properties") or {}), "notes": notes.SCHEMA, **notes.LEFT_OUT},
+    }
     envelope = {
         "type": "object",
         "properties": {

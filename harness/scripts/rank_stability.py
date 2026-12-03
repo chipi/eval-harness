@@ -23,7 +23,6 @@ READING IT
 
 from __future__ import annotations
 
-import argparse
 import random
 import statistics
 from pathlib import Path
@@ -31,9 +30,8 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 
-from evaluation_harness import _jsonout  # noqa: E402
 from evaluation_harness._common import die  # noqa: E402
-from evaluation_harness._runs import deciding_metric, matrix, ranks_lower, runs_on, warn_on_ambiguous_runs  # noqa: E402  # noqa: E402
+from evaluation_harness._runs import ambiguous_runs, deciding_metric, matrix, ranks_lower, runs_on  # noqa: E402
 from evaluation_harness.stats import spearman  # noqa: E402 - midranks of midranks are the midranks: same rho
 
 #: The half sizes always measured (two disjoint halves of n items each). They are drawn first, in this order, so
@@ -104,31 +102,6 @@ def tied_at_top(M, arms, items) -> int:
     mu = {a: statistics.fmean(M[a][i] for i in items) for a in arms}
     best = max(mu.values())
     return sum(1 for a in arms if mu[a] == best)
-
-
-def body(
-    dataset: str,
-    metric: str | None = None,
-    match: str | None = None,
-    draws: int = 400,
-    seed: int = 20260926,
-    asc: bool = False,
-    desc: bool = False,
-    as_json: bool = False,
-) -> int:
-    """Measure how many items it takes before the ranking stops moving."""
-    return _run(
-        argparse.Namespace(
-            dataset_id=dataset,
-            metric=metric,
-            match=match,
-            draws=draws,
-            seed=seed,
-            asc=asc,
-            desc=desc,
-            json=as_json,
-        )
-    )
 
 
 def measure(
@@ -212,95 +185,82 @@ def measure(
     }
 
 
-def _run(args: argparse.Namespace) -> int:
+def stability(
+    dataset: str,
+    metric: str | None = None,
+    match: str | None = None,
+    draws: int = 400,
+    seed: int = 20260926,
+    asc: bool = False,
+    desc: bool = False,
+) -> dict[str, Any]:
+    """`measure`, with each row's `ties_decide` (two or more arms tied first on average), the worst tie count from the
+    sizes where ties mean something, and whether the metric is saturated. Refused with fewer than 3 arms, or too few
+    items for two halves of SMALLEST."""
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.ops.notes import note  # noqa: PLC0415
 
-    # Two runs sharing a system_id are averaged together below without
-    # saying so. See _runs.warn_on_ambiguous_runs.
-    warn_on_ambiguous_runs("", args.dataset_id)
+    # Two runs sharing a system_id are averaged together below; the answer says so.
+    for line in ambiguous_runs("", dataset):
+        note(line)
     try:
-        m = measure(args.dataset_id, args.metric, args.match, args.draws, args.seed, args.asc, args.desc)
+        m = measure(dataset, metric, match, draws, seed, asc, desc)
     except Problem as exc:
         die(str(exc), "not-enough")  # measure refuses only fewer than 3 arms
-    args.metric = m["metric"]
     if not m["rows"]:
-        too_few = (
-            f"  {m['items']} items shared by the {m['arms']} arms: too few for two disjoint halves of "
-            f"{SMALLEST}, the smallest size measured. Rank stability needs at least {2 * SMALLEST}."
+        die(
+            f"{m['items']} items shared by the {m['arms']} arms: too few for two disjoint halves of {SMALLEST}, the "
+            f"smallest size measured. Rank stability needs at least {2 * SMALLEST}.",
+            "not-enough",
         )
-        if args.json:  # a refusal: its message on stderr, nothing on stdout
-            die(too_few.strip(), "not-enough")
-        print(too_few)
-        return 1
-    print(f"  {m['arms']} arms, {m['items']} items, metric={args.metric}, {args.draws} draws per size\n")
-    # Under --json the rows are kept and handed over as one table; the lines are for text.
-    if not args.json:
-        print(
-            f"  {'n per half':>11} {'rho(half A, half B)':>21} {'5th pct':>9} "
-            f"{'P(same winner)':>15} {'median |rank move|':>19} {'arms tied 1st':>14}"
-        )
-    table_rows: list[list] = []
+    rows = [{**r, "ties_decide": r["arms_tied_first"] >= 2.0} for r in m["rows"]]
+    # Saturation is read from the sizes of SIZES up, where a metric's ties mean something: halves of SMALLEST tie for
+    # most metrics (their row says so), and counting them called SciFact saturated. A dataset too small for those is
+    # read from what it has.
+    judged = [r for r in rows if r["n_per_half"] >= SIZES[0]] or rows
+    worst_ties = max(r["arms_tied_first"] for r in judged)
+    return {**m, "rows": rows, "worst_ties": worst_ties, "saturated": worst_ties >= 2.0}
+
+
+def say(r: dict[str, Any]) -> str:
+    """The table, a row per half size, then how to read it; a saturated metric's warning last."""
 
     def shown(v: float | None, spec: str, width: int) -> str:
         # No rho when every draw tied every arm, no rate when no draw had a unique winner in both halves: unknown,
         # which is neither 0 nor nan.
         return f"{'—':>{width}}" if v is None else f"{v:>{width}{spec}}"
 
-    for r in m["rows"]:
-        n, undecided, mean_ties = r["n_per_half"], r["undecided_draws"], r["arms_tied_first"]
-        rho_m, rho_5, pw = r["rho_mean"], r["rho_5th_pct"], r["p_same_winner"]
-        if args.json:
-            table_rows.append(
-                [n, rho_m, rho_5, pw, r["median_rank_move"], mean_ties, mean_ties >= 2.0, undecided]
-            )
-        else:
-            print(
-                f"  {n:>11} {shown(rho_m, '.3f', 21)} {shown(rho_5, '.3f', 9)} "
-                f"{shown(pw, '.2f', 15)} {r['median_rank_move']:>19.2f} "
-                f"{mean_ties:>14.1f}{'  <- ties decide' if mean_ties >= 2.0 else ''}"
-                + (f"   [{undecided}/{args.draws} draws undecided]" if undecided else "")
-            )
-    # Saturation is read from the sizes of SIZES up, where a metric's ties mean something: halves of SMALLEST tie for
-    # most metrics (their row says so), and counting them called SciFact saturated. A dataset too small for those is
-    # read from what it has.
-    judged = [r for r in m["rows"] if r["n_per_half"] >= SIZES[0]] or m["rows"]
-    worst_ties = max(r["arms_tied_first"] for r in judged)
-    _jsonout.table(
-        [
-            "n_per_half",
-            "rho_mean",
-            "rho_5th_pct",
-            "p_same_winner",
-            "median_rank_move",
-            "arms_tied_first",
-            "ties_decide",
-            "undecided_draws",
-        ],
-        table_rows,
-    )
-    _jsonout.values(
-        {
-            "dataset_id": args.dataset_id,
-            "metric": args.metric,
-            "arms": m["arms"],
-            "items": m["items"],
-            "draws": args.draws,
-            "seed": args.seed,
-            "sizes": [r["n_per_half"] for r in m["rows"]],
-            "leader": m["leader"],
-            "worst_ties": worst_ties,
-            "saturated": worst_ties >= 2.0,
-        }
-    )
-    print(f"\n  full-{m['items']} ordering's leader: {m['leader']}")
-    print("  'P(same winner)' = of the draws where BOTH halves had a UNIQUE best arm, how")
-    print("  often it was the same one. Draws where either half's top was tied are counted")
-    print("  as undecided and excluded, never as agreement. 'rank move' = median")
-    print("  positions an arm sits from its full-set rank, in a half of that size.")
-    print("  'arms tied 1st' = how many arms share the best score. Tied arms share a")
-    print("  midrank, so where this is large rho has little order to agree about and most")
-    print("  draws are undecided.")
-    if worst_ties >= 2.0:
-        print(f"\n  WARNING: up to {worst_ties:.1f} arms tie for first in a half. This")
-        print("  metric is saturated at these sizes; read the tie column before rho.")
-    return 0
+    lines = [
+        f"  {r['arms']} arms, {r['items']} items, metric={r['metric']}, {r['draws']} draws per size",
+        "",
+        (
+            f"  {'n per half':>11} {'rho(half A, half B)':>21} {'5th pct':>9} "
+            f"{'P(same winner)':>15} {'median |rank move|':>19} {'arms tied 1st':>14}"
+        ),
+    ]
+    for row in r["rows"]:
+        undecided = row["undecided_draws"]
+        lines.append(
+            f"  {row['n_per_half']:>11} {shown(row['rho_mean'], '.3f', 21)} {shown(row['rho_5th_pct'], '.3f', 9)} "
+            f"{shown(row['p_same_winner'], '.2f', 15)} {row['median_rank_move']:>19.2f} "
+            f"{row['arms_tied_first']:>14.1f}{'  <- ties decide' if row['ties_decide'] else ''}"
+            + (f"   [{undecided}/{r['draws']} draws undecided]" if undecided else "")
+        )
+    lines += [
+        "",
+        f"  full-{r['items']} ordering's leader: {r['leader']}",
+        "  'P(same winner)' = of the draws where BOTH halves had a UNIQUE best arm, how",
+        "  often it was the same one. Draws where either half's top was tied are counted",
+        "  as undecided and excluded, never as agreement. 'rank move' = median",
+        "  positions an arm sits from its full-set rank, in a half of that size.",
+        "  'arms tied 1st' = how many arms share the best score. Tied arms share a",
+        "  midrank, so where this is large rho has little order to agree about and most",
+        "  draws are undecided.",
+    ]
+    if r["saturated"]:
+        lines += [
+            "",
+            f"  WARNING: up to {r['worst_ties']:.1f} arms tie for first in a half. This",
+            "  metric is saturated at these sizes; read the tie column before rho.",
+        ]
+    return "\n".join(lines)

@@ -128,7 +128,7 @@ try:
             page.wait_for_selector("#rp-read", timeout=20000)
             page.select_option("#rp-model", code)
             page.click("#rp-read")
-            page.wait_for_selector("#rp-out pre", timeout=60000)
+            page.wait_for_selector("#rp-out h3", timeout=60000)
             periods = page.locator("#rp-out").inner_text()
             check(
                 "the code record's periods and faithfulness are read on the production screen (periods, faithfulness-show)",

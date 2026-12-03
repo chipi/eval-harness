@@ -1,0 +1,96 @@
+"""What a person should know about an answer that is not one of its fields: a default taken, a run left out (ADR-0031).
+
+An operation says it with `note`; the runner (`Op.call`, through `answered`) adds what was said to the result's `notes`,
+which every result schema reserves (`SCHEMA`), with what its scores left out. Imports no project code at import, as the
+rest of the ops package.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import sys
+from collections.abc import Callable
+from typing import Any
+
+_SAID: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("evh_notes", default=None)
+
+#: `notes` in every result's schema.
+SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "what a person should know that is not a field: a default taken, a run left out",
+}
+_COUNTS = {"type": "object", "additionalProperties": {"type": "integer"}}
+#: What an answer's scores left out, each a field beside `notes` when there is some (RFC-031).
+LEFT_OUT: dict[str, Any] = {
+    "left_out_exposed": {
+        **_COUNTS,
+        "description": "per dataset, the held-out items left out: read on the held-out side",
+    },
+    "not_scorable": {**_COUNTS, "description": "per arm, the items not scorable under its variant"},
+    "history_confound": {
+        "type": "object",
+        "description": "per replay arm, how many of its items met a human reaction to an action production took",
+        "additionalProperties": {
+            "type": "object",
+            "properties": {"items": {"type": "integer"}, "of": {"type": "integer"}},
+        },
+    },
+}
+
+
+def note(text: str) -> None:
+    """Say it beside the answer of the operation running now; a script run outside one prints it on stderr."""
+    said = _SAID.get()
+    if said is None:
+        print(text, file=sys.stderr)
+    else:
+        said.append(text)
+
+
+def scores_left_out() -> tuple[list[str], dict[str, Any]]:
+    """What this call's scores left out: (a line for each, the `LEFT_OUT` fields there is something in)."""
+    from evaluation_harness import _exposure, _runs  # noqa: PLC0415
+
+    unscorable, confound, left = _runs.not_scorable(), _runs.confound(), _exposure.left()
+    lines = [
+        f"{cid}: {len(ids)} item(s) not scorable under this variant (its action differs from production's, under which "
+        "their labels hold; RFC-031)"
+        for cid, ids in sorted(unscorable.items())
+    ]
+    lines += [
+        f"{cid}: history confound: {hc['items']} of {hc['of']} item(s) met a human reaction to an action production "
+        "took and this variant did not (RFC-031)"
+        for cid, hc in sorted(confound.items())
+    ]
+    lines += _exposure.said()
+    fields: dict[str, Any] = {}
+    if unscorable:
+        fields["not_scorable"] = {c: len(ids) for c, ids in sorted(unscorable.items())}
+    if confound:
+        fields["history_confound"] = dict(sorted(confound.items()))
+    if left:
+        fields["left_out_exposed"] = {ds: len(ids) for ds, ids in sorted(left.items())}
+    return lines, fields
+
+
+def answered(run: Callable[[], Any]) -> Any:
+    """`run()`'s result with its notes: what it said, then what its scores left out, after the result's own `notes`;
+    and the `LEFT_OUT` fields. What a call says and leaves out is its own, whatever else the process answers. A result
+    that is not an object is as it was."""
+    from evaluation_harness import _exposure, _runs  # noqa: PLC0415
+
+    said: list[str] = []
+    own_said, left = _SAID.set(said), _exposure._LEFT.set({})
+    unscorable, confound = _runs._NOT_SCORABLE.set({}), _runs._CONFOUND.set({})
+    try:
+        result = run()
+        if not isinstance(result, dict):
+            return result
+        lines, fields = scores_left_out()
+        return {**result, "notes": [*(result.get("notes") or []), *said, *lines], **fields}
+    finally:
+        _runs._CONFOUND.reset(confound)
+        _runs._NOT_SCORABLE.reset(unscorable)
+        _exposure._LEFT.reset(left)
+        _SAID.reset(own_said)

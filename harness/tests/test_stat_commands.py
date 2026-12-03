@@ -1009,22 +1009,23 @@ def test_json_run_compare() -> int:
 
 
 def test_json_rank_stability() -> int:
-    """rank-stability --json: its table and conclusion; too few items is a refusal under --json."""
+    """rank-stability --json: its table and conclusion; too few items is a refusal; two runs claiming one system are
+    the answer's notes."""
     tmp, meta, env = json_tree()
     base = ["scripts/cli.py", "stats", "rank-stability", "dsj", "--draws", "30"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
-    v = e["result"]["values"]
-    rows = table_rows(e, "n_per_half")
+    v = e["result"]
+    rows = v["rows"]
     check(
         "rank-stability --json: one envelope, exit 0",
         js.returncode == 0 and e["command"] == "stats-rank-stability",
         js.stderr,
     )
     check(
-        "rank-stability --json: arms, items, draws, the sizes measured and the leader",
-        (v["arms"], v["items"], v["draws"], v["sizes"], v["leader"]) == (4, 40, 30, [5, 10, 20], "arm_a")
+        "rank-stability --json: arms, items, draws, the leader, and no notes",
+        (v["arms"], v["items"], v["draws"], v["leader"], v["notes"]) == (4, 40, 30, "arm_a", [])
         and "4 arms, 40 items, metric=acc, 30 draws per size" in text.stdout
         and f"full-40 ordering's leader: {v['leader']}" in text.stdout,
         v,
@@ -1036,7 +1037,8 @@ def test_json_rank_stability() -> int:
             f"{r['n_per_half']:>11} {r['rho_mean']:>21.3f} {r['rho_5th_pct']:>9.3f}" in text.stdout
             for r in rows
         )
-        and all(f"{r['arms_tied_first']:>14.1f}" in text.stdout for r in rows),
+        and all(f"{r['arms_tied_first']:>14.1f}" in text.stdout for r in rows)
+        and all(r["ties_decide"] == (r["arms_tied_first"] >= 2.0) for r in rows),
         rows,
     )
     check(
@@ -1051,14 +1053,29 @@ def test_json_rank_stability() -> int:
     t = run_script(*small, env=env, cwd=tmp)
     j = run_script(*small, "--json", env=env, cwd=tmp)
     check(
-        "rank-stability: too few items prints its message on stdout and exits 1, as ever",
-        t.returncode == 1 and "too few for two disjoint halves of 5" in t.stdout,
-        t.stdout,
+        "rank-stability: too few items is a refusal: stderr, nothing on stdout, exit 1",
+        t.returncode == 1 and t.stdout == "" and "too few for two disjoint halves of 5" in t.stderr,
+        (t.stdout, t.stderr),
     )
     check(
         "rank-stability --json: too few items is a refusal: stderr, nothing on stdout, exit 1",
         j.returncode == 1 and j.stdout == "" and "too few for two disjoint halves of 5" in j.stderr,
         (j.stdout, j.stderr),
+    )
+    many = [f"k{i:02d}" for i in range(12)]
+    for run_id, arm in (("run_n_a1", "n_a"), ("run_n_a2", "n_a"), ("run_n_b", "n_b"), ("run_n_c", "n_c")):
+        write_run(
+            meta, run_id, "dsn", arm, {"acc": 0.5}, outputs={i: {"acc": float(i < "k06")} for i in many}
+        )
+    twice = ["scripts/cli.py", "stats", "rank-stability", "dsn", "--draws", "10"]
+    nt, nj = run_script(*twice, env=env, cwd=tmp), run_script(*twice, "--json", env=env, cwd=tmp)
+    said = parsed(nj)["result"]["notes"] if nj.returncode == 0 else []
+    check(
+        "rank-stability: two runs claiming one system are a note of the answer, and the text's WARNING",
+        len(said) == 1
+        and said[0].startswith("2 runs claim system_id 'n_a' — run_n_a1, run_n_a2.")
+        and f"NOTE: {said[0]}" in nt.stdout,
+        (said, nt.stdout[:600], nj.stderr[-300:]),
     )
     # The 0.8.0 newcomer run: 20 items gave one row, no line to flatten. The fixed sizes are drawn first, in their
     # order, so adding sizes moves none of their numbers; then the smallest half and the largest one.
@@ -1072,7 +1089,7 @@ def test_json_rank_stability() -> int:
         and sizes_for(12) == [5, 6],
         (sizes_for(20), sizes_for(280), sizes_for(9), sizes_for(12)),
     )
-    return 8
+    return 9
 
 
 def test_json_runs_list() -> int:
@@ -1104,7 +1121,7 @@ def test_json_runs_list() -> int:
     none = parsed(run_script("scripts/cli.py", "baseline", "list", "--json", env=env, cwd=tmp))["result"]
     check(
         "evh baseline list --json: no baselines is an empty list",
-        none == {"schema": "evh-baselines/1", "baselines": []},
+        none == {"schema": "evh-baselines/1", "baselines": [], "notes": []},
         none,
     )
     if not _runstore.sqlite():

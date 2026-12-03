@@ -1423,6 +1423,10 @@ def test_example_scorer_suites_pass() -> None:
             "the catalog's views as API resources: overview, arms, metrics, activity, a comparison, label coverage; each the command's text and JSON",
         ),
         (
+            "test_op_notes.py",
+            "every answer's notes: what the operation said, what its scores left out, each its own; the text ends with them",
+        ),
+        (
             "test_data_root_reads.py",
             "exposure, seals, looks, prompts and spend read any data directory: a copy's register, not the project's",
         ),

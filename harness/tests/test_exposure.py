@@ -134,11 +134,7 @@ try:
 
     # H2: counts only, by the allowed fields
     r = evh("heldout", "counts", "tk_v1_test", "--no-day", "--json")
-    counts = (
-        (json.loads(r.stdout)["result"]["values"]["counts"]["held-out items"]["all"])
-        if r.returncode == 0
-        else {}
-    )
+    counts = (json.loads(r.stdout)["result"]["counts"]["held-out items"]["all"]) if r.returncode == 0 else {}
     check(
         "sealed-counts: counts by kind, no id printed, said to be for safety only",
         counts == {"n": 5, "kind=bug": 3, "kind=question": 2}

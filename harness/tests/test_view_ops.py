@@ -52,10 +52,10 @@ from evaluation_harness.catalog_adapter import load_catalog_adapter, scores_once
 from evaluation_harness.cli import COMMANDS  # noqa: E402
 from evaluation_harness.model.entity import Problem  # noqa: E402
 from evaluation_harness.ops import cli as ops_cli  # noqa: E402
-from evaluation_harness.ops import legacy, registry, views  # noqa: E402
+from evaluation_harness.ops import outcomes, registry, views  # noqa: E402
 from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
-_outcomes_items = legacy.OUTCOMES["items"]
+_outcomes_items = outcomes.OUTCOMES["items"]
 
 NEW = {op.name: op for op in views.OPS}
 registry.OPS.update(NEW)  # what `ops/registry.py` does once it lists views

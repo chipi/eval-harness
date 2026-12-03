@@ -1374,6 +1374,17 @@
   // version of the dataset made from them ────────────────────────────────────────────────────────────────────────────
   const IMPORTERS = ["jsonl", "tsv", "github", "langfuse"];
   const blocksView = (res) => `<pre class="reply">${esc((((res || {}).blocks) || []).flatMap((b) => b.lines || []).join("\n"))}</pre>`;
+  // period-list's answer: each deployed period, how it was dated, its items and its version's faithfulness
+  const periodsView = (r) => `<div class="tablewrap"><table><thead><tr><th class="num">period</th><th>from</th><th>to</th><th>commit</th><th>dated by</th><th class="num">items</th><th>faithful</th></tr></thead><tbody>${(r.periods || []).map((p) => `<tr><td class="num">${p.period}</td><td class="mono">${esc(p.from)}</td><td class="mono">${esc(p.to || "now")}</td><td class="mono">${esc((p.commit || "").slice(0, 12))}</td><td>${esc(p.dated_by || "")}${p.dated_by === "commit" ? " (approximate)" : ""}</td><td class="num">${p.items ?? ""}</td><td>${p.faithfulness && p.faithfulness.items != null ? `${p.faithfulness.agreed} of ${p.faithfulness.items}` : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  // faithfulness-show's answer: the record's counts, each disagreement and who named it
+  const faithView = (r) => {
+    const rec = r.record || {}, c = rec.counts || {}, named = Object.fromEntries((rec.exceptions || []).map((e) => [e.item_id, e]));
+    const unnamed = (rec.disagreements || []).filter((d) => !named[d.item_id]).length;
+    return `<p>${esc(r.model)}/${r.n}: replay of <b>${esc(rec.system_id)}</b> on ${esc(rec.dataset_id)} against ${esc(rec.production_run)}, ${esc(rec.at)}</p>
+    <p>${c.agree} of ${c.items} agree; ${c.differ} differ, ${c.replay_errors} replay error(s), ${c.production_missing} without a production output; ${Object.keys(named).length} named, ${unnamed} unnamed</p>
+    ${(rec.disagreements || []).length ? `<div class="tablewrap"><table><thead><tr><th>kind</th><th>item</th><th>named</th></tr></thead><tbody>${rec.disagreements.map((d) => `<tr><td>${esc(d.kind)}</td><td class="mono">${esc(d.item_id)}</td><td>${named[d.item_id] ? `by ${esc((named[d.item_id].actor || {}).name || "?")}: ${esc(named[d.item_id].cause)}` : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  };
+  const replayRead = (rp) => `<h3>Its periods</h3>${rp.periods ? periodsView(rp.periods) : `<p class="note">${esc(rp.periods_error)}</p>`}<h3>Its newest faithfulness record</h3>${rp.faith ? faithView(rp.faith) : `<p class="note">${esc(rp.faith_error)}</p>`}`;
   // label-coverage-show answers values (label_coverage.show prints them): the classes counted, each rule's reach
   const coverageView = (c) => `<p class="muted">${esc(c.dataset_id)}: ${c.items} item(s) over capture ${esc(c.capture)}</p>
     <div class="tablewrap"><table><thead><tr><th>class</th><th class="num">items</th></tr></thead><tbody>${Object.entries(c.counts || {}).map(([k, n]) => `<tr><td>${esc(k.replace(/_/g, " "))}</td><td class="num">${n}</td></tr>`).join("")}</tbody></table></div>
@@ -1436,7 +1447,7 @@
       <section class="part"><div class="parthead"><span class="letter">6</span><h2>Replay the code that ran</h2></div><div class="body">
         <p class="muted">A code record's periods, each at the commit production ran; a replay of a system at those commits compared with production's arm, item by item.</p>
         ${codeIds.length ? `<div class="inline"><select id="rp-model" aria-label="the code record">${opt(codeIds, rp.model)}</select><button class="btn" type="button" id="rp-read">Show its periods and faithfulness</button></div>
-          <div id="rp-out" data-out>${rp.periods ? `<h3>Its periods</h3>${blocksView(rp.periods)}` : ""}${rp.faith ? `<h3>Its newest faithfulness record</h3>${blocksView(rp.faith)}` : ""}</div>
+          <div id="rp-out" data-out>${rp.model ? replayRead(rp) : ""}</div>
           <h3>Replay a system</h3><div class="inline" data-form="replay"><select id="rf-sys" aria-label="the replay system">${opt(sysIds)}</select><select id="rf-ds" aria-label="the dataset">${opt(dsIds)}</select>
             <input type="text" id="rf-prod" placeholder="production's run id" autocapitalize="off" spellcheck="false">
             <input type="number" id="rf-cap" min="0.01" step="0.01" value="1" inputmode="decimal" style="width:6rem" aria-label="spend at most (USD)">
@@ -1513,8 +1524,8 @@
       box.innerHTML = '<p class="muted">reading…</p>';
       const get = (path) => fetch(`/api/v1${path}`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}));
       const [per, fa] = await Promise.all([get(`/models/${enc(m)}/periods`), get(`/models/${enc(m)}/faithfulness`)]);
-      WB._replay = { model: m, periods: per.result || { blocks: [{ lines: [per.error || "no periods"] }] }, faith: fa.result || { blocks: [{ lines: [fa.error || "no faithfulness record yet"] }] } };
-      box.innerHTML = `<h3>Its periods</h3>${blocksView(WB._replay.periods)}<h3>Its newest faithfulness record</h3>${blocksView(WB._replay.faith)}`;
+      WB._replay = { model: m, periods: per.result, faith: fa.result, periods_error: per.error || "no periods", faith_error: fa.error || "no faithfulness record yet" };
+      box.innerHTML = replayRead(WB._replay);
     });
     holds("replay", () => `Replay ${v("rf-sys") || "…"}`);
     const replayInputs = () => ({ dataset: v("rf-ds"), production: v("rf-prod") });
@@ -2282,7 +2293,7 @@
     const r = (d.record || {}), seal = r.sealed || {}, split = r.split || {}, opened = r.unsealed || [];
     const exs = ((ex.sides || []).find((x) => x.dataset_id === side)) || { items: d.n_items, exposed: 0, reads: 0, by: {}, what: {} };
     const look = ((lk.sets || []).find((x) => x.dataset_id === side)) || {};
-    const cnt = ((((counts || {}).values || {}).counts) || {})["held-out items"] || {};
+    const cnt = (((counts || {}).counts) || {})["held-out items"] || {};
     const days = Object.keys(cnt).sort(), keys = [...new Set(days.flatMap((x) => Object.keys(cnt[x]).filter((k) => k !== "n")))].sort();
     const last = opened[opened.length - 1];
     const cand = st.cand || (last || {}).system_id, against = st.against || ((last || {}).hypothesis || {}).against, measure = ((last || {}).hypothesis || {}).measure;

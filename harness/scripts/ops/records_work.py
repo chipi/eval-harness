@@ -5,7 +5,7 @@ production system's records and what is made from one. Each is a POST on its res
 
 from __future__ import annotations
 
-from evaluation_harness.ops import legacy
+from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
 OPS = (
@@ -83,7 +83,7 @@ OPS = (
            "capture": {"type": "string", "description": "the capture whose records hold the decisions (and outcomes)"},
            "map": {"type": "string", "format": "path", "description": "the mapping: YAML rules", "x-file": "upload"},
            "set": {"type": "string", "description": "the label set's name (lowercase, _ . -)"},
-           "outcomes": legacy.OUTCOMES,
+           "outcomes": outcomes.OUTCOMES,
            "from_set": {"type": "string", "description": "a relabel: keep this earlier set's labels and add what matured since"},
            "keep_vanished": {"type": "boolean", "description": "with --from-set: keep an earlier label today's rules no longer give (said), instead of refusing"},
            "reproduced_by": {"type": "string", "description": "a replay run at the recorded versions (RFC-030): keep a label only where it reproduces production's decision (with --production); a version dated by commit time counts as approximate (RFC-031 X2)"},

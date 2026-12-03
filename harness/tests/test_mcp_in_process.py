@@ -92,7 +92,7 @@ async def session():
             "reads answer, with the operation's structured result in the envelope",
             ok
             and answers["goal-list"].structured_content["command"] == "goal-list"
-            and answers["goal-list"].structured_content["result"] == {"goals": []}
+            and answers["goal-list"].structured_content["result"] == {"goals": [], "notes": []}
             and "licences" in answers["dataset-licences"].structured_content["result"]
             and answers["run-list"].structured_content["result"]["runs"] == [],
             {n: (a.is_error, (a.content[0].text if a.content else "")[:100]) for n, a in answers.items()},

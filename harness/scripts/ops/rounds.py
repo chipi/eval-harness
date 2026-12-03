@@ -216,7 +216,6 @@ def say_evidence(r: dict[str, Any]) -> str:
         f"  against {x['label']} ({x['other'].rsplit('/', 1)[-1]}): {x['verdict']}, delta {x['delta']:+.4f}, p {fmt_p(x['p'])}"
         for x in r["against"]
     ]
-    lines += [f"  NOTE: {n}" for n in r["notes"]]
     for s in r["suggest"]:
         lines.append(f"  next: {s['what']}" + (f"\n        {s['command']}" if s["command"] else ""))
     return "\n".join(lines)

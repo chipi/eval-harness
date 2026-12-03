@@ -419,8 +419,8 @@ try:
     got = {n: result(evh(*argv_for(n, list(args)), "--json")) for n, (_route, args) in pairs.items()}
     check(
         "study-list and study-show answer the views' rows, and `evh goal list` lists the study that ran",
-        got["study-list"] == {"goal": "g", "studies": sv.list_studies("g")}
-        and got["study-show"] == json.loads(json.dumps(sv.show_study("g", "s1")))
+        got["study-list"] == {"goal": "g", "studies": sv.list_studies("g"), "notes": []}
+        and got["study-show"] == {**json.loads(json.dumps(sv.show_study("g", "s1"))), "notes": []}
         and {x["study"] for g in result(evh("goal", "list", "--json"))["goals"] for x in g["studies"]}
         == {"s1"}
         and "g/s1" in evh("study", "list", "g").stdout

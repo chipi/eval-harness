@@ -169,7 +169,7 @@ def body(dataset: str, **given: Any) -> int:
 def replayed(dataset: str, given: dict[str, Any], compute: Any) -> dict[str, Any]:
     """The operation's answer (`compute()`: the blocks and values), replayed from the project's cache when the exact same
     test has run, as `text` replays the printed one (EVAL_NO_CACHE=1 forces a recomputation)."""
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     with refusing():
         args = _args(dataset, given)

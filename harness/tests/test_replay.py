@@ -50,6 +50,13 @@ def evh(*args, extra=None):
     return _cli.run(proj, {**env, **(extra or {})}, *args)
 
 
+def result(r):
+    try:
+        return json.loads(r.stdout).get("result") or {}
+    except ValueError:
+        return {}
+
+
 def values(r):
     try:
         return (json.loads(r.stdout).get("result") or {}).get("values") or {}
@@ -362,7 +369,7 @@ try:
         "faithfulness-show prints the record; an agent cannot name a disagreement; a person names each (twice is "
         "refused); with every one named the replay is scored, and the run says how many were named",
         show.returncode == 0
-        and (values(show).get("record") or {}).get("n") == 2
+        and (result(show).get("record") or {}).get("n") == 2
         and ag_name.returncode != 0
         and all(x.returncode == 0 for x in names)
         and again.returncode != 0
@@ -489,7 +496,7 @@ try:
     view = evh("model", "show", "toy_filing")
     versions = yaml.safe_load(_runstore.read_text(proj, "models/toy_filing.yaml"))["versions"]
     periods = evh("period", "list", "toy_filing", "--json")
-    summary_ = [x.get("faithfulness") or {} for x in values(periods).get("periods") or []]
+    summary_ = [x.get("faithfulness") or {} for x in result(periods).get("periods") or []]
     check(
         "the code record keeps no summary of a version's faithfulness; the latest (record 2, its named disagreements) "
         "is read from the records, by `evh period list` and `evh model show`",
