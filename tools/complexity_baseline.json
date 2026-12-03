@@ -331,7 +331,7 @@
   },
   "harness/tests/_wbreview.py::run": {
    "C901": 21,
-   "PLR0915": 205
+   "PLR0915": 195
   },
   "harness/tests/check_commands.py::check_line": {
    "C901": 20
