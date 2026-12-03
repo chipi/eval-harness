@@ -20,7 +20,6 @@ Three things are refused, because each produces a baseline nobody can act on:
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from evaluation_harness import _baselines, _common, _jsonout, _store
@@ -225,55 +224,42 @@ def guard_reasons(
 
 
 def body(
+    *,
     run: str,
-    reason: str | None = None,
-    goal: str | None = None,
-    no_goal: bool = False,
-    round: str | None = None,
-    allow_dirty: bool = False,
-    confirm_extra_look: bool = False,
-    override_no_evidence: bool = False,
-    allow_unknown_build: bool = False,
-    unfaithful: bool = False,
-    override_guard: bool = False,
-    reference: str | None = None,
+    reason: str,
+    goal: str | None,
+    no_goal: bool,
+    round_: str | None,
+    allow_dirty: bool,
+    confirm_extra_look: bool,
+    override_no_evidence: bool,
+    allow_unknown_build: bool,
+    unfaithful: bool,
+    override_guard: bool,
+    reference: str | None,
 ) -> int:
     """Promote a run to baseline status: print what was written, answer the exit code. A refusal is `die`."""
-    args = argparse.Namespace(
-        run=run,
-        reason=reason,
-        goal=goal,
-        no_goal=no_goal,
-        round=round,
-        allow_dirty=allow_dirty,
-        confirm_extra_look=confirm_extra_look,
-        override_no_evidence=override_no_evidence,
-        allow_unknown_build=allow_unknown_build,
-        unfaithful=unfaithful,
-        override_guard=override_guard,
-        reference=reference,
-    )
-    if not (args.reason or "").strip():
+    if not reason.strip():
         die('a reason is required: --reason "..."', "bad-argument")
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
     who = require_named("run-promote")
 
-    m = run_record(args.run, args.reference)
-    if m is None and args.reference is not None and run_record(args.run) is not None:
+    m = run_record(run, reference)
+    if m is None and reference is not None and run_record(run) is not None:
         scored = sorted(
-            model_runs.meta(sd).get("reference") or "(none)" for sd in model_runs.scores_of(RUNS / args.run)
+            model_runs.meta(sd).get("reference") or "(none)" for sd in model_runs.scores_of(RUNS / run)
         )
         die(
-            f"{args.run} has no score against {args.reference or '(no reference)'}: it is scored against "
+            f"{run} has no score against {reference or '(no reference)'}: it is scored against "
             f"{', '.join(scored)}",
             "not-found",
         )
     if m is None:
-        die(f"no scored run {args.run!r} (looked for {RUNS / args.run})", "not-found")
+        die(f"no scored run {run!r} (looked for {RUNS / run})", "not-found")
     # The reference the promoted score is against: a line holds one baseline per reference (ADR-0031).
-    promoted = _baselines.score_of(args.run, args.reference)
-    reference = str((model_runs.meta(promoted) if promoted else {}).get("reference") or "")
+    promoted = _baselines.score_of(run, reference)
+    promoted_ref = str((model_runs.meta(promoted) if promoted else {}).get("reference") or "")
     if model_datasets.selection_only(m["dataset_id"]):
         die(
             f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
@@ -284,10 +270,10 @@ def body(
         )
     from evaluation_harness import _faith  # noqa: PLC0415
 
-    faith = _faith.allow_scoring(m, "promoting", args.unfaithful)
+    faith = _faith.allow_scoring(m, "promoting", unfaithful)
 
     build = m.get("build") or {}
-    if build.get("ref", "unknown") == "unknown" and not args.allow_unknown_build:
+    if build.get("ref", "unknown") == "unknown" and not allow_unknown_build:
         die(
             "REFUSED — this run does not identify its build.\n"
             "  A baseline whose build is unknown cannot be attributed to any code.\n"
@@ -298,25 +284,21 @@ def body(
             "not-configured",
         )
     # No ref at all (not a git project) was refused above, and --allow-unknown-build already says so: one flag, not two.
-    if (
-        _common.tree_state(build) is None
-        and build.get("ref", "unknown") != "unknown"
-        and not args.allow_dirty
-    ):
+    if _common.tree_state(build) is None and build.get("ref", "unknown") != "unknown" and not allow_dirty:
         die(
-            f"REFUSED — git could not say whether the tree run {args.run} came from was clean.\n"
+            f"REFUSED — git could not say whether the tree run {run} came from was clean.\n"
             f"  build.ref={build.get('ref', '?')[:12]} is not proven to describe what actually ran.\n"
             "  Re-run where git works and promote that — or --allow-dirty and say why in --reason.",
             "not-allowed",
         )
-    if build.get("dirty") and not args.allow_dirty:
+    if build.get("dirty") and not allow_dirty:
         die(
-            f"REFUSED — run {args.run} was produced by a DIRTY tree.\n"
+            f"REFUSED — run {run} was produced by a DIRTY tree.\n"
             f"  build.ref={build.get('ref', '?')[:12]} does not describe what actually ran.\n"
             "  Commit, re-run, and promote that — or --allow-dirty and say why in --reason.",
             "not-allowed",
         )
-    if len(args.reason.split()) < 3:
+    if len(reason.split()) < 3:
         die(
             "REFUSED — --reason must be a sentence, not a word. It is the answer to "
             '"why is this the baseline?" in six months.',
@@ -327,9 +309,9 @@ def body(
     # repeats, while a baseline is promoted from one run. Record which runs the arm has and their
     # mean beside the run's own scores (V6 keeps comparing `scores` with the run), and say so.
     repeats = _repeats(m)
-    if args.goal and args.no_goal:
+    if goal and no_goal:
         die("--goal and --no-goal: one or the other", "bad-argument")
-    goal_id = None if args.no_goal else (args.goal or m.get("goal"))
+    goal_id = None if no_goal else (goal or m.get("goal"))
     goal_doc = None
     if goal_id:
         goal_doc = load_goals().get(goal_id)
@@ -351,28 +333,28 @@ def body(
             )
     look_ctx: dict = {}
     in_round: dict = {}
-    if args.round and goal_id:
+    if round_ and goal_id:
         from evaluation_harness import _rounds  # noqa: PLC0415
         from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
 
-        rnd = _rounds.find(goal_id, args.round)
+        rnd = _rounds.find(goal_id, round_)
         held = next((a for a in model_rounds.arms(rnd or {}) if m["run_id"] in (a.get("runs") or [])), None)
-        in_round = {"round": args.round, **({"arm": held["system"]} if held else {})}
+        in_round = {"round": round_, **({"arm": held["system"]} if held else {})}
 
     # The goal's axis limits, as the goal's decision reads them (RFC-042 B1): an arm out on one is not promoted unless
     # the person says so, and the baseline then records what was overridden beside the promotion's own reason. A run that
     # is none of the round's arms has no round evidence: it is read as the goal page reads it, never let through unread.
-    read_in = args.round if in_round.get("arm") else None
-    if args.round and goal_doc is not None and not read_in:
+    read_in = round_ if in_round.get("arm") else None
+    if round_ and goal_doc is not None and not read_in:
         print(
-            f"  {m['run_id']} is none of round {args.round}'s arms: its limits are read as the goal page reads them"
+            f"  {m['run_id']} is none of round {round_}'s arms: its limits are read as the goal page reads them"
         )
-    out_on = guard_reasons(m, str(goal_id), goal_doc, read_in, args.reference) if goal_doc is not None else []
-    if out_on and not args.override_guard:
+    out_on = guard_reasons(m, str(goal_id), goal_doc, read_in, reference) if goal_doc is not None else []
+    if out_on and not override_guard:
         die(
             f"REFUSED — {m['system_id']} is out on goal {goal_id}'s limits"
             + (f" in round {read_in}" if read_in else "")
-            + (f" ({m['run_id']} is none of round {args.round}'s arms)" if args.round and not read_in else "")
+            + (f" ({m['run_id']} is none of round {round_}'s arms)" if round_ and not read_in else "")
             + f": {'; '.join(out_on)}.\n"
             "  The goal's decision rules it out; --override-guard promotes it anyway, and the baseline records that.",
             "not-allowed",
@@ -384,17 +366,17 @@ def body(
 
     def make(_line: dict | None, n: int) -> dict:
         # Against the current baseline on the same reference: another reference's is another line of evidence.
-        cur = _baselines.current_for(goal_id, m["dataset_id"], reference)
-        ev = evidence(m, cur, goal_doc, args.round, look_ctx.get("look"))
+        cur = _baselines.current_for(goal_id, m["dataset_id"], promoted_ref)
+        ev = evidence(m, cur, goal_doc, round_, look_ctx.get("look"))
         doc = {
             "dataset_id": m["dataset_id"],
             "goal": goal_id,
             "promoted_from": m["run_id"],
-            "reference": reference,
+            "reference": promoted_ref,
             **in_round,
             "promoted_at": now(),
             "actor": who,
-            "reason": args.reason,
+            "reason": reason,
             "replaces": cur["version"] if cur else None,
             "evidence": ev,
             "scores": m["scores"],
@@ -413,14 +395,14 @@ def body(
     # lock while the version is written, tested one-sided at the look's level; one question is one look.
     from evaluation_harness import _looks  # noqa: PLC0415
 
-    cur = _baselines.current_for(goal_id, m["dataset_id"], reference)
+    cur = _baselines.current_for(goal_id, m["dataset_id"], promoted_ref)
     b_cfg = _config_of(cur["promoted_from"]) if cur else None
     if cur and b_cfg and b_cfg != m["system_id"] and _looks.is_test_set(m["dataset_id"]):
         prim = ((goal_doc or {}).get("success_criteria") or {}).get("primary") or {}
         measure = prim.get("measure") or m.get("primary_metric")
         k = _looks.key(m["dataset_id"], m["system_id"], b_cfg, measure, "superiority")
-        with _looks.taking(m["dataset_id"], k, consent=args.confirm_extra_look) as look:
-            look_ctx["look"] = {**look, "override": args.override_no_evidence}
+        with _looks.taking(m["dataset_id"], k, consent=confirm_extra_look) as look:
+            look_ctx["look"] = {**look, "override": override_no_evidence}
             print(
                 f"  look {look['number']} at test set {m['dataset_id']}, one-sided at {look['level']:.4%}"
                 + (" (the same question as before: its look reused)" if look["reused"] else "")
@@ -429,7 +411,7 @@ def body(
     else:
         doc = _baselines.write_next(goal_id, m["dataset_id"], make)
     line = f"{goal_id or 'the dataset'}'s baseline on {m['dataset_id']}" + (
-        f", against {reference}" if reference else ""
+        f", against {promoted_ref}" if promoted_ref else ""
     )
     out = _baselines.folder(goal_id, m["dataset_id"]) / f"{doc['version']}.json"
     print(f"{out}  version {doc['version']} of {line}")

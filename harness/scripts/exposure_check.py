@@ -30,7 +30,6 @@ from typing import Any
 from evaluation_harness import _exposure, _jsonout, _seal, _store
 from evaluation_harness._common import die, load_dataset, load_module
 from evaluation_harness._importers import parse_time
-from evaluation_harness.ops import legacy
 
 MISSES = "not caught: a paraphrase, a title, a range or list written without the ids' prefix, a private repo, a transcript"
 
@@ -78,11 +77,14 @@ def _commits(repo: Path, needle: str) -> list[datetime]:
     return out
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    out: Path | None,
+) -> int:
     """Search, count, write the new reads."""
-    args = legacy.namespace(inputs, "heldout-check")
-    if not _exposure.applies(args.dataset_id):
-        die(f"{args.dataset_id} is not a held-out side (no seal)", "not-allowed")
+    if not _exposure.applies(dataset_id):
+        die(f"{dataset_id} is not a held-out side (no seal)", "not-allowed")
     conf = settings()
     repos = [Path(str(r)).expanduser() for r in conf.get("public_repos") or []]
     if not repos:
@@ -95,11 +97,11 @@ def body(**inputs: Any) -> int:
         die(f"not a git checkout: {', '.join(bad)}", "not-found")
     fields = [str(f) for f in conf.get("ids") or []]
     forms = _hook(conf.get("ids_hook"))
-    doc = load_dataset(args.dataset_id)
+    doc = load_dataset(dataset_id)
     key = (
         ((doc.get("split") or {}).get("key")) if (doc.get("split") or {}).get("split_by") == "time" else None
     )
-    registered = _exposure.exposed(args.dataset_id)
+    registered = _exposure.exposed(dataset_id)
     leaks: list[dict[str, str]] = []
     hits = 0
     for it in doc["items"]:
@@ -128,21 +130,17 @@ def body(**inputs: Any) -> int:
                     "at": first.isoformat(),
                 }
             )
-    if args.out and leaks:
+    if out and leaks:
         lines = ["item_id\twhat\tby\tat"] + [
             f"{x['item_id']}\t{x['what']}\t{x['by']}\t{x['at']}" for x in leaks
         ]
-        _store.write_text(args.out, "\n".join(lines) + "\n", encoding="utf-8")
+        _store.write_text(out, "\n".join(lines) + "\n", encoding="utf-8")
     print(
-        f"{args.dataset_id}: {hits} of {len(doc['items'])} held-out item(s) named in {len(repos)} public repo(s) "
+        f"{dataset_id}: {hits} of {len(doc['items'])} held-out item(s) named in {len(repos)} public repo(s) "
         f"after their time; {len(leaks)} not in the register"
-        + (
-            f" (written to {args.out}: evh heldout add {args.dataset_id} --from {args.out})"
-            if args.out and leaks
-            else ""
-        )
+        + (f" (written to {out}: evh heldout add {dataset_id} --from {out})" if out and leaks else "")
     )
     print(f"  {MISSES}")
-    sealed_at = _seal.record_of(args.dataset_id).get("sealed", {}).get("at")
-    _jsonout.values({"dataset_id": args.dataset_id, "named": hits, "new": len(leaks), "sealed_at": sealed_at})
+    sealed_at = _seal.record_of(dataset_id).get("sealed", {}).get("at")
+    _jsonout.values({"dataset_id": dataset_id, "named": hits, "new": len(leaks), "sealed_at": sealed_at})
     return 6 if leaks else 0

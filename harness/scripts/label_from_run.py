@@ -15,17 +15,14 @@ set whose texts are not here writes them again from the run and checks them agai
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _outputs, _runs, _store
 from evaluation_harness._common import die, load_dataset, read_json, tree_state
 from evaluation_harness._label_sets import set_dir, write_set
 from evaluation_harness._record import empty_at_cap_note
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 
 def _at_cap(tokens_out: object, max_tokens: object) -> bool:
@@ -91,7 +88,15 @@ def _finished(run_id: str) -> tuple[Path, dict]:
     return run_dir, m
 
 
-def _from_run(run_id: str, dataset_id: str, items: list[dict], args: argparse.Namespace) -> tuple[list, dict]:
+def _from_run(
+    run_id: str,
+    dataset_id: str,
+    items: list[dict],
+    *,
+    allow_unknown_build: bool,
+    allow_dirty: bool,
+    allow_cut_off: bool,
+) -> tuple[list, dict]:
     """A finished run's outputs, and the provenance its reference carries.
 
     The refusals are run-promote's: a reference is a decision every later score depends on,
@@ -107,7 +112,7 @@ def _from_run(run_id: str, dataset_id: str, items: list[dict], args: argparse.Na
             "not-allowed",
         )
     build = m.get("build") or {}
-    if build.get("ref", "unknown") == "unknown" and not args.allow_unknown_build:
+    if build.get("ref", "unknown") == "unknown" and not allow_unknown_build:
         die(
             f"REFUSED: run {run_id} does not identify its build, so the reference could not say\n"
             "  which system wrote it. Set EVAL_BUILD_REF and run the arm again\n"
@@ -115,7 +120,7 @@ def _from_run(run_id: str, dataset_id: str, items: list[dict], args: argparse.Na
             "not-configured",
         )
     # No ref at all (not a git project) was refused above, and --allow-unknown-build already says so: one flag, not two.
-    if tree_state(build) is None and build.get("ref", "unknown") != "unknown" and not args.allow_dirty:
+    if tree_state(build) is None and build.get("ref", "unknown") != "unknown" and not allow_dirty:
         die(
             f"REFUSED: git could not say whether the tree run {run_id} came from was clean; "
             f"build.ref={str(build.get('ref', '?'))[:12]}\n"
@@ -123,7 +128,7 @@ def _from_run(run_id: str, dataset_id: str, items: list[dict], args: argparse.Na
             "  (--allow-dirty overrides).",
             "not-allowed",
         )
-    if build.get("dirty") and not args.allow_dirty:
+    if build.get("dirty") and not allow_dirty:
         die(
             f"REFUSED: run {run_id} was produced by a dirty tree; build.ref={str(build.get('ref', '?'))[:12]}\n"
             "  does not describe what ran. Commit, run the arm again, and use that run\n"
@@ -147,7 +152,7 @@ def _from_run(run_id: str, dataset_id: str, items: list[dict], args: argparse.Na
             "not-enough",
         )
     params = dict(m.get("params") or {})
-    _refuse_unusable(rows, params.get("max_tokens"), args.allow_cut_off, f"Run {run_id}.")
+    _refuse_unusable(rows, params.get("max_tokens"), allow_cut_off, f"Run {run_id}.")
     source = {
         "run_id": run_id,
         "config_id": m.get("system_id"),  # hashed: a label set whole, a reference through from_run
@@ -193,30 +198,41 @@ def _rebuild(dataset_id: str, name: str, rows: list) -> bool:
     return True
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    run: str,
+    set_: str,
+    guideline: Path | None,
+    allow_cut_off: bool,
+    allow_dirty: bool,
+    allow_unknown_build: bool,
+    not_redistributed: bool,
+) -> int:
     """Take a finished run's outputs as a model's label set."""
-    args = legacy.namespace(inputs, "label-from-run", {"set": "name"})
-    dataset_id = _finished(args.run)[1].get("dataset_id")
+    dataset_id = _finished(run)[1].get("dataset_id")
     if not dataset_id:
-        die(f"run {args.run} names no dataset", "invalid-file")
-    rows, meta = _from_run(args.run, dataset_id, load_dataset(dataset_id)["items"], args)
-    if _rebuild(dataset_id, args.name, rows):
+        die(f"run {run} names no dataset", "invalid-file")
+    rows, meta = _from_run(
+        run,
+        dataset_id,
+        load_dataset(dataset_id)["items"],
+        allow_unknown_build=allow_unknown_build,
+        allow_dirty=allow_dirty,
+        allow_cut_off=allow_cut_off,
+    )
+    if _rebuild(dataset_id, set_, rows):
         return 0
     source = {"kind": "model", **meta["from_run"], "model": meta.get("model")}
-    rebuild = (
-        f"evh label from-run {args.name} --run {args.run} --not-redistributed"
-        if args.not_redistributed
-        else None
-    )
+    rebuild = f"evh label from-run {set_} --run {run} --not-redistributed" if not_redistributed else None
     doc = write_set(
         dataset_id,
-        args.name,
+        set_,
         {item: text for item, text, _ in rows},
         source,
-        args.guideline,
+        guideline,
         rebuild=rebuild,
     )
-    print(f"data/labels/{dataset_id}/{args.name}: {doc['n_items']} label(s), source model · {args.run}")
+    print(f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s), source model · {run}")
     if rebuild:
         print(f"  its texts are kept out of git; commit labels.json. They are rebuilt with: {rebuild}")
     print(f"  every set on it: evh label list {dataset_id}")

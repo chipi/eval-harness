@@ -9,18 +9,18 @@ Anything else under data/ is written by the harness's own commands and is refuse
 
 from __future__ import annotations
 
-from typing import Any
-
 from evaluation_harness import _data_page, _jsonout
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    path: str,
+    dry_run: bool,
+) -> int:
     """Delete a setting or a run."""
-    args = legacy.namespace(inputs, "data-delete")
     try:
-        norm, _ = _data_page.resolve(args.path)
-        if args.dry_run:
+        norm, _ = _data_page.resolve(path)
+        if dry_run:
             kind = _data_page.deletable(norm)  # refuses what remove would refuse, deleting nothing
             if kind == "run":
                 s = _data_page.run_summary(norm)

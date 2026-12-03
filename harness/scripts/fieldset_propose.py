@@ -20,7 +20,6 @@ from typing import Any
 import yaml
 from evaluation_harness import _fields, _ids, _jsonout, _sources, _store
 from evaluation_harness._common import FIELDS, die, write_text_atomic
-from evaluation_harness.ops import legacy
 
 #: A source's feature types (schema.org's, Hugging Face's and Python's spellings) as the field set's types.
 TYPES = {
@@ -67,33 +66,40 @@ def propose(
     return out
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    source: str,
+    query: str,
+    fieldset_id: str,
+    sample: int,
+    max_choices: int,
+    write: bool,
+) -> int:
     """Print (or write) a field set proposed from a source's features."""
-    args = legacy.namespace(inputs, "fieldset-propose")
-    if not _ids.SNAKE.ok(args.fieldset_id):
+    if not _ids.SNAKE.ok(fieldset_id):
         die(
-            f"{args.fieldset_id!r}: {_ids.SNAKE.problem(args.fieldset_id)} ({_ids.SNAKE.says()})",
+            f"{fieldset_id!r}: {_ids.SNAKE.problem(fieldset_id)} ({_ids.SNAKE.says()})",
             "bad-argument",
         )
     try:
-        query = json.loads(args.query)
+        query_doc = json.loads(query)
     except ValueError as e:
         die(f"--query is not JSON: {e}", "bad-argument")
     # The text is the item, the id its identity and the answer its reference (dataset-create's label set): none is a
     # field of it.
-    skip = {query.get("text"), query.get("id"), query.get("answer")} - {None}
-    cls, _path = _sources.resolve(args.source)
+    skip = {query_doc.get("text"), query_doc.get("id"), query_doc.get("answer")} - {None}
+    cls, _path = _sources.resolve(source)
     src = cls({})
     try:
-        features = (src.describe(query) or {}).get("features") or {}
+        features = (src.describe(query_doc) or {}).get("features") or {}
         samples = []
         if features:
             names = {NAME.sub("_", str(k).rsplit("/", 1)[-1].lower()).strip("_") for k in features}
             keep = sorted(names - skip)
-            items = src.items({**query, "fields": keep})
+            items = src.items({**query_doc, "fields": keep})
             try:
                 for n, it in enumerate(items):
-                    if n >= args.sample:
+                    if n >= sample:
                         break
                     samples.append(it.get("fields") or {})
             finally:
@@ -102,28 +108,28 @@ def body(**inputs: Any) -> int:
                 if close:
                     close()
     except (ValueError, OSError) as e:
-        die(f"--source {args.source}: {e}", "invalid-file")
+        die(f"--source {source}: {e}", "invalid-file")
     if not features:
-        die(f"--source {args.source}: it describes no features to propose fields from", "not-enough")
-    fields = propose(features, samples, skip, args.max_choices)
+        die(f"--source {source}: it describes no features to propose fields from", "not-enough")
+    fields = propose(features, samples, skip, max_choices)
     doc = {
-        "fieldset_id": args.fieldset_id,
-        "description": f"proposed from source {args.source}; read before accepting",
+        "fieldset_id": fieldset_id,
+        "description": f"proposed from source {source}; read before accepting",
         "fields": fields,
     }
-    problems = _fields.fieldset_problems(args.fieldset_id, doc)
+    problems = _fields.fieldset_problems(fieldset_id, doc)
     if problems:
         die("the proposal is not a valid field set: " + "; ".join(problems[:5]), "invalid-file")
     text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
-    _jsonout.values({"fieldset": doc, "written": bool(args.write)})
-    if not args.write:
+    _jsonout.values({"fieldset": doc, "written": bool(write)})
+    if not write:
         print(text, end="")
         print(
             f"# {len(fields)} field(s). Read it; to accept: the same command with --write",
             file=sys.stderr,
         )
         return 0
-    out = FIELDS / f"{args.fieldset_id}.yaml"
+    out = FIELDS / f"{fieldset_id}.yaml"
     if _store.exists(out):
         die(
             f"{out} exists: a field set is not overwritten (name another field set)",
@@ -131,5 +137,5 @@ def body(**inputs: Any) -> int:
         )
     _store.mkdir(out.parent, parents=True, exist_ok=True)
     write_text_atomic(out, text)
-    print(f"wrote {out}: {len(fields)} field(s); use it: dataset-create … --fieldset {args.fieldset_id}")
+    print(f"wrote {out}: {len(fields)} field(s); use it: dataset-create … --fieldset {fieldset_id}")
     return 0

@@ -514,7 +514,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "arm_runs",
     ): "the adapter's listing, oldest first as its contract says; "
     "the latest run of an arm is `_latest`, which is `model.runs.latest`",
-    ("F2/purpose-or-label", "run.py", "_run"): "a writer: asks where a repeat will be read before it runs "
+    ("F2/purpose-or-label", "run.py", "body"): "a writer: asks where a repeat will be read before it runs "
     "(`_repeat_reading`, the owner's); R4 is on the writers",
     (
         "F2/purpose-or-label",
@@ -536,7 +536,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "run.py",
         "_run_id_taken",
     ): "a writer: names the passes of `--repeat N`; membership is `repeat_index` (`model.runs.set_of`)",
-    ("F2/run-id-suffix", "run.py", "_run"): "the same",
+    ("F2/run-id-suffix", "run.py", "body"): "the same",
     # F3
     ("F3/cost-or-zero", "_spend.py", "run_child"): "a total of what a child recorded",
     (
@@ -569,7 +569,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "rescore.py",
         "_rescore_row",
     ): "compares a bill with the old recorded cost to say a row was re-costed (a writer)",
-    ("F3/cost-or-zero", "run.py", "_run"): "a total of the runs made (a writer)",
+    ("F3/cost-or-zero", "run.py", "body"): "a total of the runs made (a writer)",
     ("F3/cost-truth", "_spend.py", "add"): "adding 0 or nothing to the running total changes nothing",
     ("F3/cost-truth", "_spend.py", "net"): "the same",
     ("F3/cost-truth", "catalog_adapter.py", "smoke_spend"): "a smoke that spent nothing is no spend event",

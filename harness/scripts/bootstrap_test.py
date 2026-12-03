@@ -64,7 +64,7 @@ THE HONESTY CONDITION IS THE SAME
 from __future__ import annotations
 
 import random
-from typing import Any
+from pathlib import Path
 
 from evaluation_harness._common import (
     die,
@@ -73,7 +73,6 @@ from evaluation_harness._common import (
 )
 from evaluation_harness._labels import per_class, predictions, reference_labels
 from evaluation_harness._runs import warn_on_ambiguous_runs
-from evaluation_harness.ops import legacy
 from evaluation_harness.stats import holm
 
 
@@ -89,59 +88,70 @@ def _accuracy(pairs: list, labels: list) -> float:
 METRICS = {"macro_f1": _macro_f1, "accuracy": _accuracy}
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    a: str,
+    against: str,
+    metric: str,
+    draws: int,
+    alpha: float,
+    seed: int,
+    exclude_dataset: str | None,
+    items: Path | None,
+    cluster: str | None,
+) -> int:
     """Run bootstrap resampling test."""
-    args = legacy.namespace(inputs, "stats-bootstrap")
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
-    warn_on_ambiguous_runs("", args.dataset_id)
+    warn_on_ambiguous_runs("", dataset_id)
 
-    gold = reference_labels(args.dataset_id, "gold")
+    gold = reference_labels(dataset_id, "gold")
     labels = sorted(set(gold.values()))
     # FOR CLASSIFICATION ONLY. Its gold is one label per item from a small set; a gold set of
     # free text (summaries, answers) makes every item its own "class", and macro-F1 over that
     # is a number with no meaning. Refused rather than computed.
     if len(gold) >= 4 and len(labels) > len(gold) / 2:
         die(
-            f"bootstrap-test is for classification: {args.dataset_id}'s gold has {len(labels)} distinct "
+            f"bootstrap-test is for classification: {dataset_id}'s gold has {len(labels)} distinct "
             f"labels over {len(gold)} items, so it reads as free text, not labels. For a per-item "
             "score, pair-test and family-test are the exact tests.",
             "not-allowed",
         )
-    preds = predictions(args.dataset_id, None)
-    if args.a not in preds:
-        die(f"no runs for {args.a} on {args.dataset_id}", "not-found")
+    preds = predictions(dataset_id, None)
+    if a not in preds:
+        die(f"no runs for {a} on {dataset_id}", "not-found")
 
-    drop, keep = item_selection(args.exclude_dataset, args.items)
+    drop, keep = item_selection(exclude_dataset, items)
 
-    opponents = sorted(c for c in preds if c != args.a and args.against in c and preds[c])
+    opponents = sorted(c for c in preds if c != a and against in c and preds[c])
     if not opponents:
-        die(f"no opponents matching {args.against!r}", "not-found")
+        die(f"no opponents matching {against!r}", "not-found")
 
-    fn = METRICS[args.metric]
-    keys = item_clusters(args.dataset_id, args.cluster) if args.cluster else {}
-    rng = random.Random(args.seed)
+    fn = METRICS[metric]
+    keys = item_clusters(dataset_id, cluster) if cluster else {}
+    rng = random.Random(seed)
     rows = []
     for opp in opponents:
-        items = sorted((set(preds[args.a]) & set(preds[opp]) & set(gold)) - drop)
+        shared = sorted((set(preds[a]) & set(preds[opp]) & set(gold)) - drop)
         if keep is not None:
-            items = [i for i in items if i in keep]
-        if len(items) < 10:
+            shared = [i for i in shared if i in keep]
+        if len(shared) < 10:
             continue
-        a_pairs = {i: (gold[i], preds[args.a][i]) for i in items}
-        b_pairs = {i: (gold[i], preds[opp][i]) for i in items}
+        a_pairs = {i: (gold[i], preds[a][i]) for i in shared}
+        b_pairs = {i: (gold[i], preds[opp][i]) for i in shared}
         observed = fn(list(a_pairs.values()), labels) - fn(list(b_pairs.values()), labels)
 
         deltas = []
-        n = len(items)
+        n = len(shared)
         # The unit resampled: an item, or with --cluster every item of a cluster together (an item with
         # no value for the field is a cluster of its own).
         groups: dict = {}
-        for i in items:
+        for i in shared:
             groups.setdefault(keys.get(i, ("item", i)), []).append(i)
         # Without --cluster the units are the items in their order, so the draws are the ones 0.7 made.
-        units = [groups[k] for k in sorted(groups, key=str)] if keys else [[i] for i in items]
-        for _ in range(args.draws):
+        units = [groups[k] for k in sorted(groups, key=str)] if keys else [[i] for i in shared]
+        for _ in range(draws):
             # ONE resample, BOTH arms. Drawing separately for each arm would throw away
             # the pairing and inflate the variance of the difference by roughly two.
             draw = [i for _ in range(len(units)) for i in units[rng.randrange(len(units))]]
@@ -152,30 +162,30 @@ def body(**inputs: Any) -> int:
         below = sum(1 for d in deltas if d <= 0) / len(deltas)
         # Two-sided, and floored at 1/draws: a bootstrap cannot report a p smaller than
         # its own resolution, and printing 0.0000 would claim precision it does not have.
-        p = max(2 * min(below, 1 - below), 1.0 / args.draws)
+        p = max(2 * min(below, 1 - below), 1.0 / draws)
         rows.append({"opp": opp, "n": n, "units": len(units), "delta": observed, "lo": lo, "hi": hi, "p": p})
 
     if not rows:
         die(
-            f"no opponent shares at least 10 items with {args.a} (a percentile bootstrap needs them); "
+            f"no opponent shares at least 10 items with {a} (a percentile bootstrap needs them); "
             f"opponents tried: {', '.join(opponents)}",
             "not-enough",
         )
 
     m = len(rows)
     rows.sort(key=lambda r: r["p"])
-    verdicts = holm({r["opp"]: r["p"] for r in rows}, alpha=args.alpha)
+    verdicts = holm({r["opp"]: r["p"] for r in rows}, alpha=alpha)
     for r in rows:
         r["thresh"], r["sep"] = verdicts[r["opp"]]
 
-    print(f"  {args.a}  vs family '{args.against}'   metric={args.metric}  {rows[0]['n']} items")
-    print(f"  paired bootstrap, {args.draws} draws, seed {args.seed}")
-    if args.cluster:
+    print(f"  {a}  vs family '{against}'   metric={metric}  {rows[0]['n']} items")
+    print(f"  paired bootstrap, {draws} draws, seed {seed}")
+    if cluster:
         print(
-            f"  resampling clusters by {args.cluster}: {rows[0]['units']} clusters, items of one cluster drawn together"
+            f"  resampling clusters by {cluster}: {rows[0]['units']} clusters, items of one cluster drawn together"
         )
     print(f"  family size m={m}, declared before the p-values were read")
-    print(f"  Holm step-down at alpha={args.alpha}\n")
+    print(f"  Holm step-down at alpha={alpha}\n")
     w = max(len(r["opp"]) for r in rows) + 2
     print(f"    {'opponent':{w}} {'delta':>9} {'95% CI':>20} {'p':>8} {'thresh':>8}   verdict")
     for r in rows:

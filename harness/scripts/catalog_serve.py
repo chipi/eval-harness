@@ -1939,7 +1939,17 @@ def main() -> int:
         die("--public and --behind-proxy are two deployments: one at a time", "bad-argument")
     from evaluation_harness import catalog_build  # noqa: PLC0415
 
-    catalog_build.SECTIONS = catalog_build.configure(args)
+    catalog_build.SECTIONS = catalog_build.configure(
+        api=args.api,
+        brand=args.brand,
+        head=args.head,
+        about=args.about,
+        repo=args.repo,
+        mcp=args.mcp,
+        mcp_howto=args.mcp_howto,
+        card=args.card,
+        link=args.link,
+    )
     if args.port is None:
         from evaluation_harness._common import project_port  # noqa: PLC0415
 

@@ -25,7 +25,6 @@ from evaluation_harness._common import die, load_goals
 from evaluation_harness._runs import runs_on
 from evaluation_harness.catalog_adapter import HarnessAdapter, load_catalog_adapter
 from evaluation_harness.model import goal_views as gv
-from evaluation_harness.ops import legacy
 
 
 def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
@@ -78,20 +77,19 @@ def _set_of(arm: str) -> str:
     return " (repeats)" if "repeats" in arm.rsplit("/", 2)[0] else ""
 
 
-def body(**inputs: Any) -> int:
+def body(*, goal: str, round_: str | None) -> int:
     """Print what the scorer in this tree would change in a goal's decision, and give it as values; write nothing."""
-    args = legacy.namespace(inputs, "goal-score-preview", {"round": "round_id"})
-    goal = load_goals().get(args.goal)
-    if goal is None:
-        die(f"no goal {args.goal!r}", "not-found")
-    datasets = [d["dataset_id"] for d in goal.get("datasets") or [] if d.get("dataset_id")]
+    goal_doc = load_goals().get(goal)
+    if goal_doc is None:
+        die(f"no goal {goal!r}", "not-found")
+    datasets = [d["dataset_id"] for d in goal_doc.get("datasets") or [] if d.get("dataset_id")]
     configs = None
-    if args.round_id:
-        rnd = _rounds.find(args.goal, args.round_id)
+    if round_:
+        rnd = _rounds.find(goal, round_)
         if rnd is None:
-            die(f"no round {args.round_id} of {args.goal}", "not-found")
+            die(f"no round {round_} of {goal}", "not-found")
         datasets, configs = [rnd["dataset_id"]], set(_rounds.arms_of(rnd))
-    before = decisions(load_catalog_adapter(None), goal)
+    before = decisions(load_catalog_adapter(None), goal_doc)
     with tempfile.TemporaryDirectory(prefix="evh-score-preview-") as tmp:
         root = Path(tmp)
         adapters: dict = {}
@@ -107,10 +105,10 @@ def body(**inputs: Any) -> int:
                     if rs.rescore_one(d, m, adapters=adapters, quiet=True, preview=True):
                         n += 1
                         per_ds[ds] += 1
-        after = decisions(HarnessAdapter(runs_root=root), goal)
+        after = decisions(HarnessAdapter(runs_root=root), goal_doc)
         scorer = next((rs.current_scorer({"adapter": k}, adapters) for k in adapters), "")
-    _print(args.goal, scorer, n, before, after, per_ds)
-    _jsonout.values(result(args.goal, scorer, n, before, after, per_ds))
+    _print(goal, scorer, n, before, after, per_ds)
+    _jsonout.values(result(goal, scorer, n, before, after, per_ds))
     return 0
 
 

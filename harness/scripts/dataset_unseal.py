@@ -11,12 +11,10 @@ system is still refused. Each unseal is one look at the held-out side.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import yaml
 from evaluation_harness import _hypothesis, _seal, _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, load_dataset, now, write_json
-from evaluation_harness.ops import legacy
 
 
 def _head(config_path: Path) -> dict:
@@ -27,33 +25,38 @@ def _head(config_path: Path) -> dict:
     return {"source": "git", "ref": ref} if ref else {}
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    system: str,
+    reason: str,
+    confirm_extra_look: bool,
+) -> int:
     """Open a sealed dataset to a candidate system."""
-    args = legacy.namespace(inputs, "heldout-unseal")
-    ds_id = dataset_id_ok(args.dataset_id)
+    ds_id = dataset_id_ok(dataset_id)
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
     who = require_named("heldout-unseal")
     doc = load_dataset(ds_id)
     if not doc.get("sealed"):
         die(f"{ds_id} is not sealed (dataset-split --seal seals a test side)", "not-allowed")
-    if len(args.reason.split()) < 3:
+    if len(reason.split()) < 3:
         die("--reason is a sentence: why this candidate, and why now?", "bad-argument")
     ids = _hypothesis.system_ids()
-    path = ids.get(args.system)
+    path = ids.get(system)
     if path is None:
-        die(f"--system {args.system}: no system with that id (evh system list)", "not-found")
+        die(f"--system {system}: no system with that id (evh system list)", "not-found")
     cfg = yaml.safe_load(_store.read_text(path, encoding="utf-8")) or {}
     hyp = _hypothesis.of(cfg)
     if not hyp:
         die(
-            f"{args.system} names no hypothesis: write one in it (against, measure, direction, statement; "
+            f"{system} names no hypothesis: write one in it (against, measure, direction, statement; "
             "ADR-0025) and commit it, so the comparison is named before the held-out side is read",
             "not-allowed",
         )
     bad = _hypothesis.problems(cfg, path, ids)
     if bad:
-        die(f"{args.system}: " + "; ".join(bad), "invalid-file")
+        die(f"{system}: " + "; ".join(bad), "invalid-file")
     # The project's database keeps its systems out of git (RFC-025): no commit can speak for one, so the unseal
     # itself, timestamped before any run it allows, is the naming in advance, and the look says so.
     if _store.sqlite() and _store.rel(path) is not None:
@@ -66,22 +69,22 @@ def body(**inputs: Any) -> int:
         named = _hypothesis.named_before(path, hyp, _head(path), now())
         if named.get("named") is not True:
             die(
-                f"{args.system}'s hypothesis is not committed: {named.get('why')}. Commit the system first.",
+                f"{system}'s hypothesis is not committed: {named.get('why')}. Commit the system first.",
                 "not-allowed",
             )
-    opened = sorted({args.system, str(hyp["against"])} - _seal.opened_for(doc))
+    opened = sorted({system, str(hyp["against"])} - _seal.opened_for(doc))
     # Each unseal is a look at the set (RFC-029): numbered under the set's lock while it is written, its level
     # the look's; the question is the candidate against its hypothesis's arm, on its measure, in its direction.
     from evaluation_harness import _looks  # noqa: PLC0415
 
     rule = "noninferiority" if hyp.get("direction") == "no-worse" else "superiority"
-    k = _looks.key(ds_id, args.system, str(hyp["against"]), hyp.get("measure"), rule)
-    with _looks.taking(ds_id, k, consent=args.confirm_extra_look) as taken:
+    k = _looks.key(ds_id, system, str(hyp["against"]), hyp.get("measure"), rule)
+    with _looks.taking(ds_id, k, consent=confirm_extra_look) as taken:
         doc = load_dataset(ds_id)
         entry = {
-            "system_id": args.system,
+            "system_id": system,
             "at": now(),
-            "reason": args.reason,
+            "reason": reason,
             "hypothesis": hyp,
             "commit": named.get("commit") or "not determinable",
             "actor": who,
@@ -92,7 +95,7 @@ def body(**inputs: Any) -> int:
     n = taken["number"]
     print(f"  look {n}: decisions on it are tested one-sided at {taken['level']:.4%} (evh heldout looks)")
     print(
-        f"data/datasets/{ds_id}.json  unsealed for {args.system} against {hyp['against']} "
+        f"data/datasets/{ds_id}.json  unsealed for {system} against {hyp['against']} "
         + (
             f"(look {n} at this held-out side; hypothesis committed {str(named.get('commit'))[:8]})"
             if named.get("commit")

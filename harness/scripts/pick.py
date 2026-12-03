@@ -18,24 +18,28 @@ from typing import Any
 from evaluation_harness import _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, load_dataset
 from evaluation_harness._picks import append, state
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    item: list[Any],
+    targets: list[Any],
+    tag: list[Any],
+    note: str,
+    drop: bool,
+) -> int:
     """Pick items, or drop picks."""
-    args = legacy.namespace(inputs, "dataset-pick")
     from evaluation_harness._actor import actor, stated  # noqa: PLC0415
 
-    ds = load_dataset(args.dataset_id)
+    ds = load_dataset(dataset_id)
     items = {it["item_id"]: it for it in ds.get("items") or []}
-    unknown = sorted(set(args.item) - set(items))
+    unknown = sorted(set(item) - set(items))
     if unknown:
-        die(f"not in {args.dataset_id}: {', '.join(unknown[:8])}", "not-found")
-    if args.drop:
+        die(f"not in {dataset_id}: {', '.join(unknown[:8])}", "not-found")
+    if drop:
         now_state = state()
-        missing = [
-            i for i in args.item if (now_state.get((args.dataset_id, i)) or {}).get("action") != "pick"
-        ]
+        missing = [i for i in item if (now_state.get((dataset_id, i)) or {}).get("action") != "pick"]
         if missing:
             die(f"not waiting, so nothing to drop: {', '.join(missing[:8])} (evh dataset picks)", "not-found")
         append(
@@ -43,22 +47,22 @@ def body(**inputs: Any) -> int:
                 {
                     "action": "drop",
                     "item": i,
-                    "from": args.dataset_id,
+                    "from": dataset_id,
                     "by": stated(),
                     "actor": actor(),
                 }
-                for i in args.item
+                for i in item
             ]
         )
-        print(f"dropped {len(args.item)} pick(s) of {args.dataset_id}")
+        print(f"dropped {len(item)} pick(s) of {dataset_id}")
         return 0
     tags = {}
-    for t in args.tag:
+    for t in tag:
         k, sep, v = t.partition("=")
         if not sep or not k:
             die(f"--tag {t!r}: KEY=VALUE", "bad-argument")
         tags[k] = v
-    for t in args.targets:
+    for t in targets:
         if not _store.is_file(DATASETS / f"{dataset_id_ok(t)}.json"):
             die(f"--for {t}: no such dataset", "not-found")
     capture = (ds.get("made_from") or {}).get("capture")
@@ -67,18 +71,18 @@ def body(**inputs: Any) -> int:
             {
                 "action": "pick",
                 "item": i,
-                "from": args.dataset_id,
+                "from": dataset_id,
                 "sha256": items[i].get("source_sha256"),
                 "capture": capture,
-                "for": sorted(set(args.targets)),
+                "for": sorted(set(targets)),
                 "tags": tags,
-                "note": args.note or None,
+                "note": note or None,
                 "by": stated(),
                 "actor": actor(),
             }
-            for i in args.item
+            for i in item
         ]
     )
-    where = f" for {', '.join(sorted(set(args.targets)))}" if args.targets else " (no target yet)"
-    print(f"picked {len(args.item)} item(s) of {args.dataset_id}{where}; evh dataset picks lists what waits")
+    where = f" for {', '.join(sorted(set(targets)))}" if targets else " (no target yet)"
+    print(f"picked {len(item)} item(s) of {dataset_id}{where}; evh dataset picks lists what waits")
     return 0

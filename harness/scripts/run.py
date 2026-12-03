@@ -24,7 +24,6 @@ half stays generic.
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 import time
@@ -87,7 +86,6 @@ from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import results as _results
 from evaluation_harness.model import rounds as _model_rounds
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 
 class _Resumed:
@@ -1268,7 +1266,15 @@ def _dry_run(
 
 
 def _faithfulness_gate(
-    plan: Any, ds: dict[str, Any], adapter_id: str, adapter_path: Path | None, ref_tier: str | None, args: Any
+    plan: Any,
+    ds: dict[str, Any],
+    adapter_id: str,
+    adapter_path: Path | None,
+    ref_tier: str | None,
+    *,
+    dry_run: bool,
+    unfaithful: bool,
+    system: str,
 ) -> dict[str, Any]:
     """A replay's faithfulness (RFC-030), as the run records it: refused when it is scored (a reference or a label
     set) and the latest record does not let it be, unless a person passes --unfaithful."""
@@ -1288,12 +1294,12 @@ def _faithfulness_gate(
         + (f"the candidate {plan.candidate[:12]}" if plan.candidate else f"{len(commits)} recorded commit(s)")
     )
     print(f"  {_faith.said(state)}")
-    if state["faithful"] or not ref_tier or args.dry_run:
+    if state["faithful"] or not ref_tier or dry_run:
         return state
-    if not args.unfaithful:
+    if not unfaithful:
         die(
             f"{_faith.said(state)}.\n  A replay is scored against a reference only once it reproduces production "
-            f"(RFC-030): evh faithfulness measure --system {args.system} --production <production's arm>, then name each "
+            f"(RFC-030): evh faithfulness measure --system {system} --production <production's arm>, then name each "
             f"disagreement whose cause is outside the system (evh faithfulness name {plan.model_id} --item "
             "ITEM --cause ...), or score it anyway as a person with --unfaithful.",
             "not-allowed",
@@ -1442,7 +1448,7 @@ def _says_repeat(of: str, reading: dict[str, Any], subset: tuple[int, int] | Non
 
 
 def _repeat_line(
-    args: argparse.Namespace,
+    of: str,
     fingerprint: dict[str, Any],
     cfg: dict[str, Any],
     label_as: str,
@@ -1452,10 +1458,10 @@ def _repeat_line(
 ) -> tuple[tuple[str, str], bool]:
     """(the two lines `_says_repeat` tells, whether the run joins RUN's arm) for a `--purpose repeat --of RUN` run, as a
     run and its dry run both say it."""
-    reading = _repeat_reading(args.of, fingerprint, cfg, label_as, build)
+    reading = _repeat_reading(of, fingerprint, cfg, label_as, build)
     if reading["joins"] and rnd is not None:
-        _refuse_repeat_of_retired(rnd, cfg["system_id"], reading["label"], args.of)
-    return _says_repeat(args.of, reading, subset), reading["joins"]
+        _refuse_repeat_of_retired(rnd, cfg["system_id"], reading["label"], of)
+    return _says_repeat(of, reading, subset), reading["joins"]
 
 
 def _refuse_repeat_of_retired(rnd: dict[str, Any], system_id: str, label: str, of: str) -> None:
@@ -1619,24 +1625,37 @@ def new_run_id(system_id: str, runs: Path, repeat: int = 1) -> str:
     die(f"{runs}: every run id for {system_id} in the last 30 seconds is taken; run again", "failed")
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    system: str,
+    dataset: str,
+    goal: str | None,
+    round_: str | None,
+    labels: str | None,
+    repeat: int,
+    purpose: str,
+    of: str | None,
+    scratch: bool,
+    run_id: str | None,
+    items: Path | None,
+    dry_run: bool,
+    resume: str | None,
+    recall_failed: bool,
+    unfaithful: bool,
+    allow_unpriced: bool,
+) -> int:
     """Run a system on a dataset."""
-    args = legacy.namespace(inputs, "run-create")
     # Redirected to a log, stdout is block-buffered and a watcher saw nothing for minutes (stderr, where --json sends
     # the progress, can be as well): a line is written when it is printed, whatever the stream is.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure") and not stream.isatty():
             stream.reconfigure(line_buffering=True)
-    return _run(args)
-
-
-def _run(args: argparse.Namespace) -> int:
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
-    if args.run_id:
-        plain_id_ok(args.run_id, "RUN")
+    if run_id:
+        plain_id_ok(run_id, "RUN")
 
-    cfg, args.config = arm_of(args.system, args.dataset, args.goal, args.round)
+    cfg, config_path = arm_of(system, dataset, goal, round_)
     # A system may name a model record (RFC-020, optional): its settings come from the record, under the
     # system's own params, so every arm of that model runs the way it was onboarded. With `deployment:` it
     # also names where it runs (RFC-021): the fingerprint takes the deployment's facts from the record.
@@ -1645,9 +1664,9 @@ def _run(args: argparse.Namespace) -> int:
     try:
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
-        die(f"{args.config}: {exc}", "invalid-file")
+        die(f"{config_path}: {exc}", "invalid-file")
     call_system, score, adapter_id, adapter_path, warmup, model_fingerprint = load_adapter(
-        cfg.get("adapter"), Path(args.config)
+        cfg.get("adapter"), Path(config_path)
     )
     recorded = None
     if (cfg.get("params") or {}).get("provider") == "recorded":
@@ -1659,7 +1678,7 @@ def _run(args: argparse.Namespace) -> int:
     secrets = secret_params(dict(cfg.get("params") or {}))
     if secrets:
         die(
-            f"{args.config}: params {', '.join(secrets)} look like a credential written into the system. "
+            f"{config_path}: params {', '.join(secrets)} look like a credential written into the system. "
             "Put the key in the environment (.env) and name the variable with api_key_env, or in a file and name it "
             "with key_file, or let the provider read its usual variable; a key in a system is copied into every run "
             "record.",
@@ -1674,7 +1693,7 @@ def _run(args: argparse.Namespace) -> int:
             f"--goal {cfg['goal']!r} is not in {GOALS} (known: {', '.join(sorted(load_goals())) or 'none'})",
             "not-found",
         )
-    if not cfg.get("goal") and not args.scratch and (since := goal_required_from()):
+    if not cfg.get("goal") and not scratch and (since := goal_required_from()):
         die(
             f"goals are required from {since} (data/goals/policy.yaml): name the goal this run answers with --goal "
             "(evh goal list)",
@@ -1684,25 +1703,25 @@ def _run(args: argparse.Namespace) -> int:
     # when the round does not exist, is closed, or runs on another dataset.
     from evaluation_harness import _rounds  # noqa: PLC0415
 
-    rnd = _rounds.config_round(cfg, args.config)
+    rnd = _rounds.config_round(cfg, config_path)
     # A hypothesis (ADR-0025, optional) is refused with the same words validate V20 uses.
     from evaluation_harness import _hypothesis  # noqa: PLC0415
 
-    bad_hypothesis = _hypothesis.problems(cfg, args.config)
+    bad_hypothesis = _hypothesis.problems(cfg, config_path)
     if bad_hypothesis:
-        die(f"{args.config}: " + "; ".join(bad_hypothesis), "invalid-file")
+        die(f"{config_path}: " + "; ".join(bad_hypothesis), "invalid-file")
     ds = load_dataset(cfg["dataset_id"])
     # A replay (RFC-030): the system's own code at the commit each item came from, items in order, each called once.
     from evaluation_harness import _replay  # noqa: PLC0415
 
     if _replay.is_replay(cfg):
-        _replay.refuse_flags(args)
+        _replay.refuse_flags(resume=resume, items=items, repeat=repeat)
         if recorded is not None:
             die(
-                f"{args.config}: a replay calls the system's code; provider recorded calls nothing",
+                f"{config_path}: a replay calls the system's code; provider recorded calls nothing",
                 "invalid-file",
             )
-    plan = _replay.prepare(cfg, args.config, ds, adapter_path)
+    plan = _replay.prepare(cfg, config_path, ds, adapter_path)
     # CALL ONCE (RFC-038): the adapter says each item's call has an effect that a retry would repeat. A recorded arm calls
     # nothing, so it is not call-once whatever its adapter says.
     declared_once = recorded is None and call_once(adapter_path, dict(cfg.get("params") or {}))
@@ -1710,10 +1729,10 @@ def _run(args: argparse.Namespace) -> int:
     # Whether the run a resume continues was call-once is its record's, not today's adapter's: an adapter that dropped
     # CALL_ONCE since still leaves that run's held items for --recall-failed (RFC-038 review, 2026-12-01).
     resumed_once = bool(
-        args.resume and (_model_runs.run(_model_runs.root(args.scratch) / args.resume) or {}).get("call_once")
+        resume and (_model_runs.run(_model_runs.root(scratch) / resume) or {}).get("call_once")
     )
-    if args.recall_failed:
-        if not args.resume:
+    if recall_failed:
+        if not resume:
             die(
                 "--recall-failed names the items an earlier run called once and did not finish, to call them again: "
                 "it goes with --resume RUN",
@@ -1722,17 +1741,15 @@ def _run(args: argparse.Namespace) -> int:
         if not (declared_once or resumed_once):
             die(
                 f"--recall-failed: {cfg['system_id']} is not call-once (its adapter declares no CALL_ONCE or "
-                f"call_once(params)), nor was {args.resume}: its failed items were retried, and --resume calls them "
+                f"call_once(params)), nor was {resume}: its failed items were retried, and --resume calls them "
                 "again without a flag",
                 "bad-argument",
             )
     subset: tuple[int, int] | None = None
-    if args.items is not None:
-        if not _store.is_file(args.items):
-            die(f"--items {args.items}: no such file", "not-found")
-        wanted = [
-            ln.strip() for ln in _store.read_text(args.items, encoding="utf-8").splitlines() if ln.strip()
-        ]
+    if items is not None:
+        if not _store.is_file(items):
+            die(f"--items {items}: no such file", "not-found")
+        wanted = [ln.strip() for ln in _store.read_text(items, encoding="utf-8").splitlines() if ln.strip()]
         known_ids = {it["item_id"] for it in ds.get("items") or []}
         missing = sorted(set(wanted) - known_ids)
         if missing:
@@ -1741,7 +1758,7 @@ def _run(args: argparse.Namespace) -> int:
                 "not-found",
             )
         if not wanted:
-            die(f"--items {args.items}: no item ids in it", "not-enough")
+            die(f"--items {items}: no item ids in it", "not-enough")
         keep = set(wanted)
         ds = {**ds, "items": [it for it in ds["items"] if it["item_id"] in keep]}
         subset = (len(ds["items"]), len(known_ids))
@@ -1754,29 +1771,29 @@ def _run(args: argparse.Namespace) -> int:
     build = build_info()
     ref_dir, ref_tier = _reference_for(cfg["dataset_id"])
     ref_id = str(ref_dir.relative_to(REFERENCES)) if ref_dir else None
-    if args.labels:
+    if labels:
         from evaluation_harness._common import LABELS_TIER, labels_reference, scored_against_dir  # noqa: PLC0415
 
-        ref_id = labels_reference(args.labels, cfg["dataset_id"])
+        ref_id = labels_reference(labels, cfg["dataset_id"])
         ref_dir, ref_tier = scored_against_dir(ref_id), LABELS_TIER
     # A run scored against a label set is a run like any other; its score is read as an arm of its own, as a
     # re-score against one is (its label names the set).
-    runs = _model_runs.root(args.scratch)
-    label_as = _datasets.label_of(ref_id.removeprefix(LABELS_PREFIX)) if args.labels and ref_id else ""
-    if args.of and not _model_runs.run(args.of):
-        die(f"--of {args.of}: no run of that id in {runs}", "not-found")
-    if args.of and args.purpose != "run":
-        _refuse_unrelated_of(args.of, cfg, args.purpose)
-    if args.purpose == "repeat" and not args.of and not args.scratch:
+    runs = _model_runs.root(scratch)
+    label_as = _datasets.label_of(ref_id.removeprefix(LABELS_PREFIX)) if labels and ref_id else ""
+    if of and not _model_runs.run(of):
+        die(f"--of {of}: no run of that id in {runs}", "not-found")
+    if of and purpose != "run":
+        _refuse_unrelated_of(of, cfg, purpose)
+    if purpose == "repeat" and not of and not scratch:
         die(
             "--purpose repeat names the run it repeats: add --of RUN (a run with no --of is read under `repeats`, "
             "joined to no arm, so nothing says what it repeats)",
             "bad-argument",
         )
-    if args.purpose == "run" and args.of:
+    if purpose == "run" and of:
         die("--of names the run a re-run re-does: give its --purpose (repeat, retime, pair)", "bad-argument")
-    if args.purpose == "run" and args.repeat > 1 and not args.resume and not args.scratch and not args.labels:
-        _refuse_repeat_beside_run(cfg["system_id"], cfg["dataset_id"], args.repeat)
+    if purpose == "run" and repeat > 1 and not resume and not scratch and not labels:
+        _refuse_repeat_beside_run(cfg["system_id"], cfg["dataset_id"], repeat)
     # HOW MANY ITEMS HAVE A REFERENCE, counted before any call. A metric scored against a
     # missing reference is not computed, so with gold for 20 of 200 items the run's mean is a
     # mean over 20, recorded as a 200-item gold run. None is a refusal (nothing would be
@@ -1799,56 +1816,65 @@ def _run(args: argparse.Namespace) -> int:
                 f"mean over those {have}, and the run records that (reference_coverage)."
             )
     no_reference: list[str] | None = None
-    if args.labels:
+    if labels:
         print(f"  scoring against the label set {ref_id} (labels, not a reference)")
     elif ref_tier:
         print(f"  scoring against {ref_tier.upper()} references for {cfg['dataset_id']}")
     else:
         # A note of what will happen, not a failure: a dry run prints it under its own header.
         no_reference = _no_reference_note(cfg["dataset_id"], adapter_id)
-        if not args.dry_run:
+        if not dry_run:
             print("\n".join(no_reference))
     if build["ref"] == "unknown":
         print("  WARNING: could not identify the build — this run is not attributable")
     faith = (
-        _faithfulness_gate(plan, ds, adapter_id, adapter_path, ref_tier, args) if plan is not None else None
+        _faithfulness_gate(
+            plan,
+            ds,
+            adapter_id,
+            adapter_path,
+            ref_tier,
+            dry_run=dry_run,
+            unfaithful=unfaithful,
+            system=system,
+        )
+        if plan is not None
+        else None
     )
 
     _refuse_unmaterialized(cfg["dataset_id"])
-    if args.dry_run:
+    if dry_run:
         calls_only, note = None, None
-        if args.resume and (
-            declared_once or resumed_once
-        ):  # what the resume would call, not the whole dataset
-            rdir, prows = _resume_source(args.resume, cfg, runs)
+        if resume and (declared_once or resumed_once):  # what the resume would call, not the whole dataset
+            rdir, prows = _resume_source(resume, cfg, runs)
             assert rdir is not None
             done = _outputs.outputs(rdir)
             held = _held_items(ds["items"], done, prows, _outputs.started(rdir))
             fresh = [it for it in ds["items"] if it["item_id"] not in done and it["item_id"] not in held]
-            calls_only = len(fresh) + (len(held) if args.recall_failed else 0)
+            calls_only = len(fresh) + (len(held) if recall_failed else 0)
             note = (
-                f"resume {args.resume}: {len(done)} done (read, not called), {len(held)} called once already "
-                f"({'CALLED AGAIN, --recall-failed: their side effects repeat' if args.recall_failed else 'not called; --recall-failed would call them'}), "
+                f"resume {resume}: {len(done)} done (read, not called), {len(held)} called once already "
+                f"({'CALLED AGAIN, --recall-failed: their side effects repeat' if recall_failed else 'not called; --recall-failed would call them'}), "
                 f"{len(fresh)} never attempted (called): {calls_only} call(s) in all"
             )
         says = None
-        if args.purpose == "repeat" and args.of and not args.scratch:
+        if purpose == "repeat" and of and not scratch:
             import atexit  # noqa: PLC0415
 
             from evaluation_harness import _prompts  # noqa: PLC0415
 
-            resolved = _prompts.resolve(cfg, args.config, cfg["system_id"], dry=True)
+            resolved = _prompts.resolve(cfg, config_path, cfg["system_id"], dry=True)
             atexit.register(_prompts.remove_copy, resolved)
             fp = _fingerprint_of(
                 cfg, ds, ref_id, ref_tier, adapter_id, adapter_path, model_fingerprint, resolved, plan
             )
-            says, _joins = _repeat_line(args, fp, cfg, label_as, rnd, subset, build)
+            says, _joins = _repeat_line(of, fp, cfg, label_as, rnd, subset, build)
         return _dry_run(
             ds,
             cfg,
-            args.repeat,
+            repeat,
             adapter_path,
-            args.config,
+            config_path,
             declared_once,
             calls_only,
             note,
@@ -1863,7 +1889,7 @@ def _run(args: argparse.Namespace) -> int:
             rnd,
             cfg["system_id"],
             dict(cfg.get("params") or {}),
-            args.allow_unpriced,
+            allow_unpriced,
             bundled=adapter_id == BUNDLED_ADAPTER_ID,
         )
 
@@ -1886,7 +1912,7 @@ def _run(args: argparse.Namespace) -> int:
     # (and a per-run copy of a prompt root), the fingerprint their hashes. The run record keeps the system's params.
     from evaluation_harness import _prompts  # noqa: PLC0415
 
-    resolved = _prompts.resolve(cfg, args.config, cfg["system_id"])
+    resolved = _prompts.resolve(cfg, config_path, cfg["system_id"])
     if resolved is not None:
         import atexit  # noqa: PLC0415
 
@@ -1928,10 +1954,10 @@ def _run(args: argparse.Namespace) -> int:
     )
     print(f"  fingerprint {fingerprint['hash'][:12]}")
     repeat_says, repeat_joins = None, False
-    if args.purpose == "repeat" and args.of and not args.scratch:
-        repeat_says, repeat_joins = _repeat_line(args, fingerprint, cfg, label_as, rnd, subset, build)
+    if purpose == "repeat" and of and not scratch:
+        repeat_says, repeat_joins = _repeat_line(of, fingerprint, cfg, label_as, rnd, subset, build)
         print(repeat_says[0])
-    prompt_versions = {} if args.scratch else _prompt_versions(adapter_path, adapter_id, cfg, fingerprint)
+    prompt_versions = {} if scratch else _prompt_versions(adapter_path, adapter_id, cfg, fingerprint)
     # A DIRTY TREE IS NOT A VERSION. The fingerprint records it, but a field nobody reads
     # is not a warning: a 72-run sweep completed with `harness.dirty: true` throughout, so
     # its `harness.commit` identified code that was never what ran, and nothing said so
@@ -1951,7 +1977,7 @@ def _run(args: argparse.Namespace) -> int:
     # $3 across three "repeats" that measured nothing. The two flags mean opposite
     # things: --repeat asks for N independent measurements, --resume says do not
     # measure what you already have. Found by external review.
-    if args.resume and args.repeat > 1:
+    if resume and repeat > 1:
         die(
             "--resume and --repeat are mutually exclusive.\n"
             "  --repeat N asks for N INDEPENDENT passes; --resume says replay what is\n"
@@ -1961,8 +1987,8 @@ def _run(args: argparse.Namespace) -> int:
             "bad-argument",
         )
 
-    resume_dir, prior_rows = _resume_source(args.resume, cfg, runs)
-    if not args.scratch:
+    resume_dir, prior_rows = _resume_source(resume, cfg, runs)
+    if not scratch:
         warn_if_ignored(runs)
 
     made: list[Path] = []
@@ -1970,7 +1996,7 @@ def _run(args: argparse.Namespace) -> int:
 
     capped = False
     per_repeat: list[dict[str, float]] = []
-    if args.repeat > 1 and cfg.get("model_record") and cfg.get("deployment"):
+    if repeat > 1 and cfg.get("model_record") and cfg.get("deployment"):
         rec = _models.find(DATA, cfg["model_record"]) or {}
         dep = _models.deployment_of(rec, cfg["deployment"]) or {}
         # Determinism is a deployment's, not a model's: the same weights differ between machines.
@@ -1979,16 +2005,16 @@ def _run(args: argparse.Namespace) -> int:
             where = f" on {cfg['deployment']}"
             print(
                 f"  NOTE: {cfg['model_record']} gave the same output twice{where} when it was onboarded, and this arm "
-                f"runs at temperature 0: expect its {args.repeat} passes to be identical. The spread comes from "
+                f"runs at temperature 0: expect its {repeat} passes to be identical. The spread comes from "
                 "other deployments (machines, builds) or a temperature above 0."
             )
     # Read once, before the first call: what the system says now and whether it was committed already.
-    hypothesis = _hypothesis.record_for(cfg, args.config, build, now())
+    hypothesis = _hypothesis.record_for(cfg, config_path, build, now())
     if hypothesis:
         print(f"  hypothesis  named in advance: {_hypothesis.said(hypothesis['hypothesis_in_advance'])}")
 
-    base_id = args.run_id or new_run_id(cfg["system_id"], runs, args.repeat)
-    if args.run_id and _run_id_taken(runs, base_id, args.repeat):
+    base_id = run_id or new_run_id(cfg["system_id"], runs, repeat)
+    if run_id and _run_id_taken(runs, base_id, repeat):
         die(
             f"RUN {base_id}: {runs / base_id} exists: a run is never written into another; name a new id",
             "would-overwrite",
@@ -1999,10 +2025,10 @@ def _run(args: argparse.Namespace) -> int:
         share = _spend.reserve(rnd, "run")
         if share is not None:
             print(f"  round {rnd['round_id']}: ${share:.4f} of its budget reserved for this run")
-    for i in range(args.repeat):
-        run_id = base_id if args.repeat == 1 else f"{base_id}_r{i + 1}"
-        run_dir = runs / run_id
-        _spend.add_run(run_id)
+    for i in range(repeat):
+        this_run = base_id if repeat == 1 else f"{base_id}_r{i + 1}"
+        run_dir = runs / this_run
+        _spend.add_run(this_run)
         # The output directory exists BEFORE the pass starts, so each item lands on disk
         # as it is produced and a crash leaves something to resume from.
         #
@@ -2015,13 +2041,13 @@ def _run(args: argparse.Namespace) -> int:
             "system_id": cfg.get("system_id"),
             "dataset_id": cfg.get("dataset_id"),
             "started_at": now(),
-            "run_id": run_id,
-            "purpose": args.purpose,
+            "run_id": this_run,
+            "purpose": purpose,
             "build": build,  # a crashed run still says which build made it (V3)
-            **({"of": args.of} if args.of else {}),
+            **({"of": of} if of else {}),
             **({"call_once": True} if declared_once else {}),
         }
-        _model_runs.write_run(run_id, identity, scratch=args.scratch)
+        _model_runs.write_run(this_run, identity, scratch=scratch)
         try:
             result = one_pass(
                 {**ds, "items": plan.items} if plan is not None else ds,
@@ -2041,13 +2067,11 @@ def _run(args: argparse.Namespace) -> int:
                 per_item=_replay.item_params(plan) if plan is not None else None,
                 once=once,
                 same=same_at(adapter_path),
-                recall=args.recall_failed,
+                recall=recall_failed,
                 resumed_once=resumed_once,
             )
         except BaseException as exc:
-            _say_stopped(
-                run_dir, len(ds.get("items") or []), f"--system {args.system} --dataset {args.dataset}", exc
-            )
+            _say_stopped(run_dir, len(ds.get("items") or []), f"--system {system} --dataset {dataset}", exc)
             if isinstance(exc, SystematicFailure):
                 die(str(exc), "failed")
             if isinstance(exc, ServerUnreachable):
@@ -2065,7 +2089,7 @@ def _run(args: argparse.Namespace) -> int:
         )
 
         metrics = run_record(
-            run_id=run_id,
+            run_id=this_run,
             dataset_id=cfg["dataset_id"],
             system_id=cfg["system_id"],
             build=build,
@@ -2121,40 +2145,41 @@ def _run(args: argparse.Namespace) -> int:
             not_scorable=result.get("not_scorable") or None,
             history_confound=_confound(result["predictions"]),
             cost_coverage=_cost_coverage(result["predictions"]),
-            repeat_index=(i + 1) if args.repeat > 1 else None,
+            repeat_index=(i + 1) if repeat > 1 else None,
             faithfulness=faith,
         )
         if repeat_says is not None and metrics.get("served"):
             # Who served the calls is known only now: a repeat served by another model or provider than the run it
             # repeats is not that run's measurement, whatever the settings said before its first call.
-            reading = _repeat_reading(args.of, fingerprint, cfg, label_as, build, metrics["served"])
-            repeat_says, repeat_joins = _says_repeat(args.of, reading, subset), reading["joins"]
+            assert of is not None  # repeat_says is set only for a run that names the one it repeats
+            reading = _repeat_reading(of, fingerprint, cfg, label_as, build, metrics["served"])
+            repeat_says, repeat_joins = _says_repeat(of, reading, subset), reading["joins"]
         # The pass (run.json: what ran, on what, how) and the score it made (scores/<scorer>@<reference>/), its rows
         # beside it (RFC-032 step 4). The settings every row holds (RFC-033) are the run's, in run.json, and not in the
         # rows: worked out here, in memory, so the rows are written once.
         call = _results.run_call(result["predictions"])
         rows = [_results.strip_call(r, call) for r in result["predictions"]]
         _model_runs.write_run(
-            run_id,
+            this_run,
             {
                 **_model_runs.run_part(metrics),
                 "started_at": identity["started_at"],
                 **({"prompt_versions": prompt_versions} if prompt_versions else {}),
                 **({"call": call} if call else {}),
-                "purpose": args.purpose,
+                "purpose": purpose,
                 "machine": _model_runs.machine_of(metrics.get("fingerprint")),
-                **({"of": args.of} if args.of else {}),
+                **({"of": of} if of else {}),
             },
-            scratch=args.scratch,
+            scratch=scratch,
         )
         score_dir = _model_runs.write_score(
-            run_id,
+            this_run,
             _model_runs.scorer_of(metrics),
             ref_id,
             metrics,
             label_as=label_as,
             first=True,
-            scratch=args.scratch,
+            scratch=scratch,
         )
         _outputs.write_rows(score_dir, rows)
         if (metrics.get("history_confound") or {}).get("items"):
@@ -2173,7 +2198,7 @@ def _run(args: argparse.Namespace) -> int:
                     run_dir / "confound.jsonl", "".join(json.dumps({"item_id": i}) + "\n" for i in ids)
                 )
         made.append(score_dir)
-        if rnd is not None and not args.scratch:
+        if rnd is not None and not scratch:
             # The run joins its system's arm in the round (RFC-032 step 5), read under the label of its own score.
             from evaluation_harness import _actor  # noqa: PLC0415
 
@@ -2181,7 +2206,7 @@ def _run(args: argparse.Namespace) -> int:
                 rnd["goal"],
                 rnd["round_id"],
                 cfg["system_id"],
-                run_id,
+                this_run,
                 _model_runs.label(score_dir),
                 _actor.actor(),
                 repeat_joins,
@@ -2193,7 +2218,7 @@ def _run(args: argparse.Namespace) -> int:
                 )
         written.append(
             {
-                "run_id": run_id,
+                "run_id": this_run,
                 "system_id": cfg["system_id"],
                 "dataset_id": cfg["dataset_id"],
                 "dir": str(run_dir),
@@ -2211,7 +2236,7 @@ def _run(args: argparse.Namespace) -> int:
                 "only under production's action, and this run acted otherwise (RFC-031); left out of its scores"
             )
         print(
-            f"  {run_id}  "
+            f"  {this_run}  "
             + "  ".join(
                 f"{k}={v}" for k, v in result["scores"].items() if not k.startswith(BOOKKEEPING_PREFIXES)
             )
@@ -2219,7 +2244,7 @@ def _run(args: argparse.Namespace) -> int:
         if result["capped_at"]:
             capped = True
             if _spend.zero_blocked(_spend.cap(), call_cfg.get("params")):
-                print(f"\n  {args.system}: {_spend.ZERO_CAP_HINT}")
+                print(f"\n  {system}: {_spend.ZERO_CAP_HINT}")
             print(
                 f"\n  COST CAP HIT at item {result['capped_at']} — "
                 f"spent ${result['spent_usd']:.4f} this pass, ${_spend.spent():.4f} in all, of the cap "
@@ -2227,14 +2252,14 @@ def _run(args: argparse.Namespace) -> int:
                 f"  Partial results kept. Raise the cap and resume without paying twice:\n"
                 f"    "
                 + how(
-                    f"evh run create --system {args.system} --dataset {args.dataset} --resume {run_id}",
-                    f'make run-create SYSTEM={args.system} DATASET={args.dataset} ARGS="--resume {run_id}"',
+                    f"evh run create --system {system} --dataset {dataset} --resume {this_run}",
+                    f'make run-create SYSTEM={system} DATASET={dataset} ARGS="--resume {this_run}"',
                 )
             )
             break
 
-    if args.repeat > 1:
-        print(f"\n  Arm spread over {args.repeat} repeats (max - min on identical input):")
+    if repeat > 1:
+        print(f"\n  Arm spread over {repeat} repeats (max - min on identical input):")
         shown = sorted(k for k in per_repeat[0] if not k.startswith(BOOKKEEPING_PREFIXES))
         w = max(len(k) for k in shown)
         kinds = classify_metrics(
@@ -2307,7 +2332,7 @@ def _run(args: argparse.Namespace) -> int:
         # results" from "produced nothing".
         print(f"\n  Stopped early by the cost cap — exit {EXIT_STOPPED}. Partial results above are kept.")
         return EXIT_STOPPED
-    if not args.scratch:
+    if not scratch:
         warn_if_ignored(runs)
     if repeat_says:
         print(repeat_says[1])

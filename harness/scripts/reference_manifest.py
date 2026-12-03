@@ -11,47 +11,52 @@ even when the text is not: anyone who rebuilds the reference proves they rebuilt
 Labels a person, a model or a rule gives in the harness are promoted with `evh reference promote`.
 """
 
-from typing import Any
-
 from evaluation_harness import _common, _store
 from evaluation_harness._actor import stated
 from evaluation_harness._common import die, now
 from evaluation_harness._label_sets import source_line
 from evaluation_harness._references import write_manifest
-from evaluation_harness.ops import legacy
 from evaluation_harness.reference_promote import CAVEAT
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    reference_id: str,
+    source: str,
+    not_redistributed: bool,
+    dataset_id: str | None,
+    labelled_by: str,
+    kind: str,
+    reason: str,
+) -> int:
     """Write the manifest of the named reference from the texts in its directory."""
-    args = legacy.namespace(inputs, "reference-manifest")
-    args.by = stated("evh reference manifest")
-    if len(args.reason.split()) < 3:
+    by = stated("evh reference manifest")
+    if len(reason.split()) < 3:
         die(
             'REFUSED: --reason must be a sentence, not a word. It answers "why is this the yardstick?" later.',
             "bad-argument",
         )
-    tier, _, name = args.reference_id.partition("/")
+    tier, _, name = reference_id.partition("/")
     if tier not in ("gold", "silver") or not name:
-        die(f"{args.reference_id!r}: expected gold/<name> or silver/<name>", "bad-argument")
-    dataset_id = args.dataset_id or name
+        die(f"{reference_id!r}: expected gold/<name> or silver/<name>", "bad-argument")
+    of_dataset = dataset_id or name
     ref_dir = _common.DATA / "references" / tier / name
     if not any(_store.glob(ref_dir, "*.txt")):
-        die(f"{ref_dir} has no reference texts: build them first ({args.source})", "not-found")
-    source = {"kind": args.kind, "by": args.labelled_by, "via": args.source}
+        die(f"{ref_dir} has no reference texts: build them first ({source})", "not-found")
+    origin = {"kind": kind, "by": labelled_by, "via": source}
     doc = write_manifest(
         ref_dir,
         tier,
-        dataset_id,
-        caveat=CAVEAT[tier].format(set="the labels its script fetches", source=source_line(source)),
-        source=args.source,
-        redistributed=not args.not_redistributed,
+        of_dataset,
+        caveat=CAVEAT[tier].format(set="the labels its script fetches", source=source_line(origin)),
+        source=source,
+        redistributed=not not_redistributed,
         created_at=now(),
-        promoted_from={"labels": None, "dataset_id": dataset_id, "source": source},
-        reason=args.reason,
-        promoted_by=args.by,
+        promoted_from={"labels": None, "dataset_id": of_dataset, "source": origin},
+        reason=reason,
+        promoted_by=by,
     )
     print(
-        f"{ref_dir / 'manifest.json'}  ({doc['n_items']} item(s), {tier}, promoted from {source_line(source)})"
+        f"{ref_dir / 'manifest.json'}  ({doc['n_items']} item(s), {tier}, promoted from {source_line(origin)})"
     )
     return 0

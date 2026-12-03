@@ -33,7 +33,6 @@ Items can carry fields a project declares (ADR-0003), and can live at a URL:
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 from collections.abc import Callable
@@ -64,7 +63,6 @@ from evaluation_harness._common import (
     write_json,
 )
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 
 def _relative_source_dir(source_dir: Path) -> str:
@@ -516,45 +514,57 @@ def _write(
     write_json(out, doc)
 
 
-def _lineage_only(args: argparse.Namespace, out: Path, previous: dict, fieldset) -> int:
+def _lineage_only(
+    dataset_id: str,
+    from_: str | None,
+    out: Path,
+    previous: dict,
+    fset,
+    update_fields: bool,
+    fields: Path | None,
+    manifest: Path | None,
+    source: str | None,
+    force: bool,
+) -> int:
     """--from P --lineage-only: an existing dataset gains the record of the one it was made from (the fleet's
     feedback 16: a version made, and cited by runs, before anyone recorded its parent). Its items, created_at and
     every other key stay as they are; its version is recomputed from the lineage (V22)."""
     if not previous:
         die(f"--lineage-only: no dataset at {out}", "not-found")
-    if not args.from_:
+    if not from_:
         die("--lineage-only needs --from DATASET_ID: the dataset this one was made from", "bad-argument")
-    if args.update_fields or args.fields or args.manifest or args.source_name or args.force:
+    if update_fields or fields or manifest or source or force:
         die(
             "--lineage-only changes the lineage alone: no --fields, --manifest, --source or --force",
             "bad-argument",
         )
     if previous.get("split"):
         die(
-            f"{args.dataset_id} is a side of a split of {previous['split'].get('from')}: that is its lineage",
+            f"{dataset_id} is a side of a split of {previous['split'].get('from')}: that is its lineage",
             "not-allowed",
         )
     had = (previous.get("derived_from") or {}).get("dataset_id")
-    if had and had != args.from_:
-        die(f"{args.dataset_id} already records it was made from {had}, not {args.from_}", "not-allowed")
-    seen, at = {args.dataset_id}, args.from_
+    if had and had != from_:
+        die(f"{dataset_id} already records it was made from {had}, not {from_}", "not-allowed")
+    seen = {dataset_id}
+    at: str | None = from_
     while at:  # a lineage is a chain back to a first version, never a loop
         if at in seen:
             die(
-                f"--from {args.from_}: {at} is already derived from {args.dataset_id} (a loop)",
+                f"--from {from_}: {at} is already derived from {dataset_id} (a loop)",
                 "bad-argument",
             )
         seen.add(at)
         path = DATASETS / f"{at}.json"
         at = (read_json(path).get("derived_from") or {}).get("dataset_id") if _store.is_file(path) else None
-    lineage = _lineage(args.from_, args.dataset_id, previous.get("items") or [])
+    lineage = _lineage(from_, dataset_id, previous.get("items") or [])
     before = previous.get("version")
     _write(
         out,
-        args.dataset_id,
+        dataset_id,
         [dict(it) for it in previous.get("items") or []],
         previous,
-        fieldset,
+        fset,
         previous.get("description", ""),
         previous.get("source_dir", ""),
         lineage,
@@ -571,82 +581,102 @@ def _lineage_only(args: argparse.Namespace, out: Path, previous: dict, fieldset)
     return 0
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    source_dir: Path | None,
+    glob: str,
+    exclude: list[str],
+    recursive: bool,
+    limit: int | None,
+    tag: list[str],
+    description: str,
+    licence: str | None,
+    use: str | None,
+    include_docs: bool,
+    force: bool,
+    from_: str | None,
+    fieldset: str | None,
+    fields: Path | None,
+    fields_from_item: bool,
+    manifest: Path | None,
+    source: str | None,
+    query: str,
+    answer_set: str | None,
+    update_fields: bool,
+    lineage_only: bool,
+) -> int:
     """Freeze a dataset from source items."""
-    args = legacy.namespace(inputs, "dataset-create", {"from": "from_", "source": "source_name"})
-    if args.source_dir is None:
-        # The dataset's own folder (RUNBOOK §2, as `--help` says); a manifest's `source_path`s stay under data/sources.
-        args.source_dir = SOURCES if args.manifest else SOURCES / dataset_id_ok(args.dataset_id)
-    why = _licences.problem(args.licence) if args.licence is not None else None
+    # The dataset's own folder (RUNBOOK §2, as `--help` says); a manifest's `source_path`s stay under data/sources.
+    root = source_dir or (SOURCES if manifest else SOURCES / dataset_id_ok(dataset_id))
+    why = _licences.problem(licence) if licence is not None else None
     if why:
         die(why, "bad-argument")
-    licence = _licences.canonical(args.licence) if args.licence else None
-    if args.use and (args.update_fields or args.lineage_only):
+    canon = _licences.canonical(licence) if licence else None
+    if use and (update_fields or lineage_only):
         die(
             "--use marks a dataset as it is made; to change one that exists: evh dataset set --use",
             "bad-argument",
         )
     # A version made from a selection-only dataset (--from) is one too, unless it is said to be evidence.
-    choosing = args.use == "selection" or (
-        args.use is None and args.from_ and _datasets.selection_only(args.from_)
-    )
+    choosing = use == "selection" or (use is None and from_ and _datasets.selection_only(from_))
     marked = {"use": "selection"} if choosing else {}
 
-    out = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
+    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     previous = {}
     if _store.exists(out):
         try:
             previous = read_json(out)
         except Exception:  # noqa: BLE001 — an unreadable previous file is simply replaced
             previous = {}
-    fieldset = _fieldset(
-        args.fieldset or (previous.get("fieldset") if args.update_fields or args.lineage_only else None)
-    )
-    if args.fields and not fieldset:
+    fset = _fieldset(fieldset or (previous.get("fieldset") if update_fields or lineage_only else None))
+    if fields and not fset:
         die(
             "field values need a field set: pass --fieldset <id> (data/fields/<id>.yaml declares them)",
             "bad-argument",
         )
-    if args.fields_from_item:
-        if args.fields:
+    if fields_from_item:
+        if fields:
             die("--fields-from-item and --fields: two places the values come from; pass one", "bad-argument")
-        if not fieldset:
+        if not fset:
             die(
                 "--fields-from-item needs --fieldset <id> (data/fields/<id>.yaml declares the fields to read)",
                 "bad-argument",
             )
-        if args.manifest or args.source_name or args.lineage_only:
+        if manifest or source or lineage_only:
             die(
                 "--fields-from-item reads the JSON files of --source-dir (with --update-fields, of the dataset's "
                 "own items): not with --manifest, --source or --lineage-only",
                 "bad-argument",
             )
-    if args.exclude and (args.manifest or args.source_name or args.update_fields or args.lineage_only):
+    if exclude and (manifest or source or update_fields or lineage_only):
         die(
             "--exclude filters the files of --source-dir: not with --manifest, --source, --update-fields or --lineage-only",
             "bad-argument",
         )
 
-    if args.lineage_only:
-        return _lineage_only(args, out, previous, fieldset)
+    if lineage_only:
+        return _lineage_only(
+            dataset_id, from_, out, previous, fset, update_fields, fields, manifest, source, force
+        )
 
-    if args.update_fields:
+    if update_fields:
         if not previous:
             die(f"--update-fields: no dataset at {out} to update", "not-found")
-        if not (args.fields or args.fields_from_item):
+        if not (fields or fields_from_item):
             die("--update-fields needs --fields FILE or --fields-from-item", "bad-argument")
         # Merged: a value in the file replaces that value; every other value is kept.
         items = [dict(it) for it in previous["items"]]
-        if args.fields:
-            _attach(items, fieldset, args.fields)
+        if fields:
+            _attach(items, fset, fields)
         else:
-            _attach_from_items(items, fieldset, _frozen_reader({**previous, "dataset_id": args.dataset_id}))
+            _attach_from_items(items, fset, _frozen_reader({**previous, "dataset_id": dataset_id}))
         _write(
             out,
-            args.dataset_id,
+            dataset_id,
             items,
             previous,
-            fieldset,
+            fset,
             previous.get("description", ""),
             previous.get("source_dir", ""),
             previous.get("derived_from"),
@@ -661,7 +691,7 @@ def body(**inputs: Any) -> int:
         )
         return 0
 
-    if _store.exists(out) and not args.force:
+    if _store.exists(out) and not force:
         die(
             f"{out} already exists.\n"
             "  A dataset is FROZEN — runs cite it by id and were measured on these bytes.\n"
@@ -670,56 +700,54 @@ def body(**inputs: Any) -> int:
             "would-overwrite",
         )
 
-    if args.force and _store.exists(out):
+    if force and _store.exists(out):
         # "if nothing cites it yet": a run is measured on a dataset's bytes and names it by id.
         from evaluation_harness._runs import runs_on  # noqa: PLC0415
 
-        if cited := len(runs_on(args.dataset_id, label=None)):
+        if cited := len(runs_on(dataset_id, label=None)):
             die(
-                f"{args.dataset_id} is cited by {cited} run(s): a dataset is frozen, --force is for one nothing cites. "
+                f"{dataset_id} is cited by {cited} run(s): a dataset is frozen, --force is for one nothing cites. "
                 "Make a new version (e.g. _v2) instead.",
                 "would-overwrite",
             )
 
-    if args.source_name:
-        if args.manifest:
+    if source:
+        if manifest:
             die("--source and --manifest: one way to name the items", "bad-argument")
-        column = _answer_column(args.query)
-        args.answer_set = args.answer_set or "answers"
+        column = _answer_column(query)
+        answers_name = answer_set or "answers"
         if column:
             from evaluation_harness import _label_sets  # noqa: PLC0415
 
-            there = _label_sets.set_dir(args.dataset_id, args.answer_set)
+            there = _label_sets.set_dir(dataset_id, answers_name)
             if _store.exists(there) and any(_store.iterdir(there)):
                 die(
-                    f"{there} exists: the dataset's answers would be written as label set {args.answer_set}, and a "
+                    f"{there} exists: the dataset's answers would be written as label set {answers_name}, and a "
                     "label set is never edited (a correction is a new set): name another with --answer-set",
                     "would-overwrite",
                 )
-        items, said = _from_source(args.source_name, args.query, args.dataset_id, fieldset, args.force)
-        if args.fields:
-            _attach(items, fieldset, args.fields)
+        items, said = _from_source(source, query, dataset_id, fset, force)
+        if fields:
+            _attach(items, fset, fields)
         answers = said.pop("answers", {})
         if column and not answers:
             die(
-                f"--source {args.source_name}: the query names the answer column {column!r} and no item has an answer "
+                f"--source {source}: the query names the answer column {column!r} and no item has an answer "
                 "in it",
                 "not-enough",
             )
-        lic = licence or (_licences.canonical(said["licence"]) if said.get("licence") else None)
+        lic = canon or (_licences.canonical(said["licence"]) if said.get("licence") else None)
         if said.get("licence") and not lic:
-            die(f"--source {args.source_name}: {_licences.problem(said['licence'])}", "invalid-file")
-        lineage = _lineage(args.from_, args.dataset_id, items) if args.from_ else None
+            die(f"--source {source}: {_licences.problem(said['licence'])}", "invalid-file")
+        lineage = _lineage(from_, dataset_id, items) if from_ else None
         _write(
             out,
-            args.dataset_id,
+            dataset_id,
             items,
             previous,
-            fieldset,
-            args.description
-            or said.get("description")
-            or f"{len(items)} item(s) from source {args.source_name}",
-            _relative_source_dir(SOURCES / args.dataset_id),
+            fset,
+            description or said.get("description") or f"{len(items)} item(s) from source {source}",
+            _relative_source_dir(SOURCES / dataset_id),
             lineage,
             ({"card": said["card"]} if said.get("card") else {}) | marked or None,
             licence=lic,
@@ -729,55 +757,55 @@ def body(**inputs: Any) -> int:
             f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s) from {said['source']['provider']})"
         )
         if answers:
-            _write_answers(args.dataset_id, args.answer_set, answers, said["source"], column)
+            _write_answers(dataset_id, answers_name, answers, said["source"], column)
         _say_lineage(lineage)
         print(
             "Next: "
             + how(
-                f"evh dataset materialize {args.dataset_id}",
-                f"make dataset-materialize DATASET_ID={args.dataset_id}",
+                f"evh dataset materialize {dataset_id}",
+                f"make dataset-materialize DATASET_ID={dataset_id}",
             )
         )
         return 0
 
-    if args.manifest:
-        items = _from_manifest(args.manifest, fieldset, args.source_dir, args.tag)
-        if args.fields:
-            _attach(items, fieldset, args.fields)
-        desc = args.description or f"{len(items)} item(s) from {args.manifest.name}"
-        lineage = _lineage(args.from_, args.dataset_id, items) if args.from_ else None
+    if manifest:
+        items = _from_manifest(manifest, fset, root, tag)
+        if fields:
+            _attach(items, fset, fields)
+        desc = description or f"{len(items)} item(s) from {manifest.name}"
+        lineage = _lineage(from_, dataset_id, items) if from_ else None
         _write(
             out,
-            args.dataset_id,
+            dataset_id,
             items,
             previous,
-            fieldset,
+            fset,
             desc,
             _recorded_source_dir(
-                args.source_dir,
-                args.dataset_id,
+                root,
+                dataset_id,
                 [it["source_path"] for it in items if not it.get("source_url")],
             )
-            if _store.is_dir(args.source_dir)
+            if _store.is_dir(root)
             else "",
             lineage,
             marked or None,
-            licence=licence,
+            licence=canon,
         )
         print(f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s))")
-        _jsonout.values({"dataset_id": args.dataset_id, "items": len(items), "path": str(out)})
+        _jsonout.values({"dataset_id": dataset_id, "items": len(items), "path": str(out)})
         _say_lineage(lineage)
         print(
             "Next: "
             + how(
-                f"evh dataset materialize {args.dataset_id}",
-                f"make dataset-materialize DATASET_ID={args.dataset_id}",
+                f"evh dataset materialize {dataset_id}",
+                f"make dataset-materialize DATASET_ID={dataset_id}",
             )
         )
         return 0
 
-    if not _store.is_dir(args.source_dir):
-        die(f"no source dir at {args.source_dir} — put your raw inputs there first", "not-found")
+    if not _store.is_dir(root):
+        die(f"no source dir at {root} — put your raw inputs there first", "not-found")
 
     # Skip the directory's own documentation and dotfiles. Every data dir here
     # ships a README explaining what belongs in it, and the first cold drop-in
@@ -787,19 +815,19 @@ def body(**inputs: Any) -> int:
     def is_item(p: Path) -> bool:
         if not _store.is_file(p) or p.name.startswith("."):
             return False
-        return args.include_docs or p.name.lower() not in {"readme.md", "readme.txt", "readme"}
+        return include_docs or p.name.lower() not in {"readme.md", "readme.txt", "readme"}
 
     # through the store: a source folder under data/ is in the database in SQLite mode, where pathlib's glob found
     # nothing ("no items matched", the store matrix, 2026-11-08)
-    walk = _store.rglob if args.recursive else _store.glob
+    walk = _store.rglob if recursive else _store.glob
     # an exclude is matched by the same walk, so it reads a path under --source-dir exactly as --glob does
-    excluded = {p for pattern in args.exclude for p in walk(args.source_dir, pattern)}
-    files = sorted(p for p in walk(args.source_dir, args.glob) if is_item(p) and p not in excluded)
-    if args.limit:
-        files = files[: args.limit]
+    excluded = {p for pattern in exclude for p in walk(root, pattern)}
+    files = sorted(p for p in walk(root, glob) if is_item(p) and p not in excluded)
+    if limit:
+        files = files[:limit]
     if not files:
         die(
-            f"no items matched {args.glob!r} under {args.source_dir}\n"
+            f"no items matched {glob!r} under {root}\n"
             "  Put your inputs in that directory first. READMEs are skipped by\n"
             "  design — pass --include-docs if documentation really is your data.",
             "not-found",
@@ -807,44 +835,42 @@ def body(**inputs: Any) -> int:
 
     items = [
         {
-            "item_id": p.relative_to(args.source_dir).as_posix().rsplit(".", 1)[0],
-            "source_path": p.relative_to(args.source_dir).as_posix(),
+            "item_id": p.relative_to(root).as_posix().rsplit(".", 1)[0],
+            "source_path": p.relative_to(root).as_posix(),
             "source_sha256": sha256(p),
-            **({"tags": list(args.tag)} if args.tag else {}),
+            **({"tags": list(tag)} if tag else {}),
         }
         for p in files
     ]
-    if args.fields:
-        _attach(items, fieldset, args.fields)
-    if args.fields_from_item:
-        _attach_from_items(items, fieldset, lambda it: _store.read_bytes(args.source_dir / it["source_path"]))
+    if fields:
+        _attach(items, fset, fields)
+    if fields_from_item:
+        _attach_from_items(items, fset, lambda it: _store.read_bytes(root / it["source_path"]))
 
-    lineage = _lineage(args.from_, args.dataset_id, items) if args.from_ else None
+    lineage = _lineage(from_, dataset_id, items) if from_ else None
     _write(
         out,
-        args.dataset_id,
+        dataset_id,
         items,
         previous,
-        fieldset,
-        args.description or f"{len(items)} item(s) from {args.source_dir.name}/",
+        fset,
+        description or f"{len(items)} item(s) from {root.name}/",
         # Relative to the project when it sits inside it, else the folder's items copied into data/sources/<id>.
         # Never an absolute path: that wrote "/Users/<name>/projects/..." into every committed dataset, a
         # machine's name in a public repo.
-        _recorded_source_dir(
-            args.source_dir, args.dataset_id, [p.relative_to(args.source_dir).as_posix() for p in files]
-        ),
+        _recorded_source_dir(root, dataset_id, [p.relative_to(root).as_posix() for p in files]),
         lineage,
         marked or None,
-        licence=licence,
+        licence=canon,
     )
     print(f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s))")
-    _jsonout.values({"dataset_id": args.dataset_id, "items": len(items), "path": str(out)})
+    _jsonout.values({"dataset_id": dataset_id, "items": len(items), "path": str(out)})
     _say_lineage(lineage)
     print(
         "Next: "
         + how(
-            f"evh dataset materialize {args.dataset_id}",
-            f"make dataset-materialize DATASET_ID={args.dataset_id}",
+            f"evh dataset materialize {dataset_id}",
+            f"make dataset-materialize DATASET_ID={dataset_id}",
         )
     )
     return 0

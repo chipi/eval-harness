@@ -25,7 +25,6 @@ import json
 import shlex
 import subprocess
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _importers, _store
 from evaluation_harness._common import (
@@ -37,7 +36,6 @@ from evaluation_harness._common import (
     write_json,
 )
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 
 def overrides(pairs: list[str]) -> dict:
@@ -109,32 +107,31 @@ def dataset_files(capture_id: str, recs: dict) -> tuple[list[tuple[Path, bytes]]
     return writes, bad, said
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    capture: str,
+    query: list[str],
+    force: bool,
+) -> int:
     """Read a capture's records again and keep them only if every hash matches."""
-    args = legacy.namespace(inputs, "capture-restore")
-    base = CAPTURES / dataset_id_ok(args.capture)
+    base = CAPTURES / dataset_id_ok(capture)
     if not _store.is_file(base / "capture.json"):
-        die(f"no capture {args.capture!r} at {base}", "not-found")
+        die(f"no capture {capture!r} at {base}", "not-found")
     doc = read_json(base / "capture.json")
     entries = doc.get("records") or []
     records = base / "records"
-    if (
-        _store.is_dir(records)
-        and any(_store.iterdir(records))
-        and mismatched(records, entries)
-        and not args.force
-    ):
+    if _store.is_dir(records) and any(_store.iterdir(records)) and mismatched(records, entries) and not force:
         die(
             f"{records} exists and does not match capture.json ({named(mismatched(records, entries), 'differ')}). "
             "Pass --force to replace it with the records read again.",
             "would-overwrite",
         )
 
-    query = {**(doc.get("query") or {}), **overrides(args.query)}
+    read_query = {**(doc.get("query") or {}), **overrides(query)}
     rule = doc.get("sample")
     sample = {"rate": rule["rate"], "seed": rule["seed"]} if isinstance(rule, dict) else None
     try:
-        recs, path = _importers.read(doc["importer"], query, {"sample": sample} if sample else None)
+        recs, path = _importers.read(doc["importer"], read_query, {"sample": sample} if sample else None)
         wanted = {e["id"] for e in entries}
         got = {}
         for r in recs:
@@ -144,7 +141,7 @@ def body(**inputs: Any) -> int:
         raise
     except Exception as exc:  # noqa: BLE001 — the importer's own failure, named
         die(
-            f"capture {args.capture}: the importer {doc['importer']} failed: {type(exc).__name__}: {exc}",
+            f"capture {capture}: the importer {doc['importer']} failed: {type(exc).__name__}: {exc}",
             "failed",
         )
     code_note = (
@@ -188,7 +185,7 @@ def body(**inputs: Any) -> int:
         # The datasets were cut from the records as kept (scrubbed, when they were): checked from those,
         # every one before anything is written.
         final = {e["id"]: read_json(tmp / f"{e['id']}.json") for e in entries}
-        writes, bad_items, said = dataset_files(args.capture, final)
+        writes, bad_items, said = dataset_files(capture, final)
         if bad_items:
             die(
                 f"{len(bad_items)} dataset item(s) differ from their dataset's hashes, e.g. "
@@ -204,7 +201,7 @@ def body(**inputs: Any) -> int:
         _store.mkdir(dest.parent, parents=True, exist_ok=True)
         _store.write_bytes(dest, data)
     print(
-        f"{code_note}capture {args.capture}: {len(entries)} records restored to {records}, hashes ok"
+        f"{code_note}capture {capture}: {len(entries)} records restored to {records}, hashes ok"
         + (" (scrubbed again with the recorded command)" if scrub else "")
     )
     print("\n".join(said) if said else "  no dataset is made from it")

@@ -29,7 +29,6 @@ whose `item_id` starts `#` (the rubric, a footer) are not items and are left out
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import re
@@ -57,7 +56,6 @@ from evaluation_harness._sheets import read_csv
 from evaluation_harness.label_import import labels_from_rows
 from evaluation_harness.label_sheet import run_dir
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 NAME = _ids.SHEET_SCORER
 #: What describes the call that made an arm's output, not how it was judged: carried across, as judge-score carries
@@ -66,51 +64,62 @@ CARRY = ("latency_ms", "tokens_in", "tokens_out", "cost_usd")
 SUFFIX = "_unvalidated"
 
 
-def _key_file(args: argparse.Namespace) -> Path:
+def _key_file(key: Path | None, export_job: str | None, dataset_id: str, sheet: Path) -> Path:
     """The sheet's key: --key, or where the sheet-export job --export-job kept it (a job's files never serve a key, so a
     page that fills a blind sheet never holds it), else beside the sheet."""
-    if not args.export_job:
-        return args.key or key_path(args.sheet)
+    if not export_job:
+        return key or key_path(sheet)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
     try:
-        job = _jobs.read(args.export_job)
+        job = _jobs.read(export_job)
     except (ValueError, FileNotFoundError, OSError):
-        die(f"no job {args.export_job} (evh job list)", "not-found")
+        die(f"no job {export_job} (evh job list)", "not-found")
     if job.get("operation") != "sheet-export":
         die(
-            f"job {args.export_job} is {job.get('operation')!r}, not a sheet-export: it holds no key",
+            f"job {export_job} is {job.get('operation')!r}, not a sheet-export: it holds no key",
             "mismatch",
         )
     if job.get("state") != "succeeded":
-        die(f"job {args.export_job} is {job.get('state')}: its sheet was not written", "not-found")
-    sheet = (job.get("inputs") or {}).get("csv")
-    if (job.get("inputs") or {}).get("dataset_id") != args.dataset_id:
+        die(f"job {export_job} is {job.get('state')}: its sheet was not written", "not-found")
+    kept = (job.get("inputs") or {}).get("csv")
+    if (job.get("inputs") or {}).get("dataset_id") != dataset_id:
         die(
-            f"job {args.export_job} wrote a sheet of {(job.get('inputs') or {}).get('dataset_id')}, not {args.dataset_id}",
+            f"job {export_job} wrote a sheet of {(job.get('inputs') or {}).get('dataset_id')}, not {dataset_id}",
             "mismatch",
         )
-    return key_path(project_root() / str(sheet))
+    return key_path(project_root() / str(kept))
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    sheet: Path,
+    dataset_id: str,
+    kind: str,
+    set_: str | None,
+    scorer: str | None,
+    tags: str | None,
+    modes: str | None,
+    key: Path | None,
+    export_job: str | None,
+    guideline: Path | None,
+) -> int:
     """Read a filled sheet back as a label set, or as judged runs."""
-    args = legacy.namespace(inputs, "sheet-import", {"set": "name"})
-    args.by = stated("evh sheet import")
-    if args.key and args.export_job:
+    by = stated("evh sheet import")
+    if key and export_job:
         die("--key or --export-job: the key is read from one of them", "bad-argument")
-    if not _store.is_file(args.sheet):
-        die(f"no sheet {args.sheet}", "not-found")
-    load_dataset(args.dataset_id)
-    rows, choices = read_csv(args.sheet)
+    if not _store.is_file(sheet):
+        die(f"no sheet {sheet}", "not-found")
+    load_dataset(dataset_id)
+    rows, choices = read_csv(sheet)
     if not rows or "item_id" not in rows[0]:
         die(
-            f"{args.sheet}: a sheet has the column item_id (evh sheet export … --out writes one)",
+            f"{sheet}: a sheet has the column item_id (evh sheet export … --out writes one)",
             "invalid-file",
         )
     head = list(rows[0])
     rows = [r for r in rows if not r["item_id"].startswith(NOT_AN_ITEM)]
-    sha = hashlib.sha256(_store.read_bytes(args.sheet)).hexdigest()
+    sha = hashlib.sha256(_store.read_bytes(sheet)).hexdigest()
 
     def filled(col: str) -> bool:
         return any((r.get(col) or "").strip() for r in rows)
@@ -120,25 +129,37 @@ def body(**inputs: Any) -> int:
     has_pick = "pick" in head and filled("pick")
     has_scores = any(filled(h) for h in score_cols)
     if any(h.startswith(_tags.COLUMN) for h in head):
-        return _import_tags(args, rows, sha, any(filled(h) for h in head if h.startswith(_tags.COLUMN)))
-    if args.tags or args.modes:
+        return _import_tags(
+            rows,
+            sha,
+            any(filled(h) for h in head if h.startswith(_tags.COLUMN)),
+            sheet=sheet,
+            dataset_id=dataset_id,
+            kind=kind,
+            tags=tags,
+            modes=modes,
+            key_file=key,
+            export_job=export_job,
+            by=by,
+        )
+    if tags or modes:
         die(
-            f"{args.sheet}: --tags and --modes read `failure_modes:` columns, and the sheet has none",
+            f"{sheet}: --tags and --modes read `failure_modes:` columns, and the sheet has none",
             "bad-argument",
         )
     if not (has_label or has_pick or has_scores):
         die(
-            f"{args.sheet}: nothing filled: no `label`, `pick` or `score:` cell has an answer",
+            f"{sheet}: nothing filled: no `label`, `pick` or `score:` cell has an answer",
             "not-enough",
         )
     if has_pick and has_scores:
         die(
-            f"{args.sheet}: both `pick` and `score:` are filled: a sheet is judged one way",
+            f"{sheet}: both `pick` and `score:` are filled: a sheet is judged one way",
             "invalid-file",
         )
-    if has_label and not args.name:
+    if has_label and not set_:
         die("the sheet has labels: name the label set with --set", "bad-argument")
-    if (has_pick or has_scores) and not args.scorer:
+    if (has_pick or has_scores) and not scorer:
         die(
             "the sheet has judgements: name the judging scorer with --scorer (its scores are read as judged/<scorer>)",
             "bad-argument",
@@ -147,8 +168,9 @@ def body(**inputs: Any) -> int:
     labels: dict[str, str] = {}
     notes: dict[str, str] = {}
     if has_label:
+        assert set_ is not None  # a sheet with labels names its set (checked above)
         labels, notes = labels_from_rows(rows, choices)
-        out = set_dir(args.dataset_id, args.name)
+        out = set_dir(dataset_id, set_)
         if _store.exists(out) and any(_store.iterdir(out)):
             die(
                 f"{out} exists: a label set is never edited. A correction is a new set: name another.",
@@ -156,60 +178,81 @@ def body(**inputs: Any) -> int:
             )
     judged: dict[str, Any] | None = None
     if has_pick or has_scores:
-        if not NAME.ok(args.scorer):
-            die(f"--scorer {args.scorer!r}: {NAME.problem(args.scorer)} ({NAME.says()})", "bad-argument")
-        judged = _judgements(args, rows, has_pick)
+        if not NAME.ok(scorer):
+            die(f"--scorer {scorer!r}: {NAME.problem(scorer)} ({NAME.says()})", "bad-argument")
+        judged = _judgements(
+            rows, has_pick, sheet=sheet, dataset_id=dataset_id, key_file=key, export_job=export_job
+        )
 
     if has_label:
-        source = {"kind": args.kind, "by": args.by, "sheet": args.sheet.name, "sheet_sha256": sha}
-        doc = write_set(args.dataset_id, args.name, labels, source, args.guideline, notes)
+        assert set_ is not None
+        source = {"kind": kind, "by": by, "sheet": sheet.name, "sheet_sha256": sha}
+        doc = write_set(dataset_id, set_, labels, source, guideline, notes)
         print(
-            f"data/labels/{args.dataset_id}/{args.name}: {doc['n_items']} label(s) of {len(rows)} row(s), "
-            f"source {args.kind} · {args.by}"
+            f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s) of {len(rows)} row(s), "
+            f"source {kind} · {by}"
         )
     if judged is not None:
-        _write(args, judged, sha)
+        assert scorer is not None  # a sheet with judgements names its scorer (checked above)
+        _write(judged, sha, scorer=scorer, dataset_id=dataset_id, kind=kind, by=by)
     return 0
 
 
 def _import_tags(
-    args: argparse.Namespace, rows: list[dict[str, str]], sheet_sha: str, any_filled: bool
+    rows: list[dict[str, str]],
+    sheet_sha: str,
+    any_filled: bool,
+    *,
+    sheet: Path,
+    dataset_id: str,
+    kind: str,
+    tags: str | None,
+    modes: str | None,
+    key_file: Path | None,
+    export_job: str | None,
+    by: str | None,
 ) -> int:
     """A filled tag sheet read back as a tag set, after its key and the failure-mode list are checked."""
-    if not (args.tags and args.modes):
+    if not (tags and modes):
         die(
             "the sheet has `failure_modes:` columns: name the tag set with --tags and its list with --modes",
             "bad-argument",
         )
     if not any_filled:
-        die(f"{args.sheet}: nothing filled: no `failure_modes:` cell has an answer", "not-enough")
-    key = read_key(_key_file(args))
-    if key["dataset_id"] != args.dataset_id:
-        die(f"the key is for {key['dataset_id']}, not {args.dataset_id}", "mismatch")
+        die(f"{sheet}: nothing filled: no `failure_modes:` cell has an answer", "not-enough")
+    key = read_key(_key_file(key_file, export_job, dataset_id, sheet))
+    if key["dataset_id"] != dataset_id:
+        die(f"the key is for {key['dataset_id']}, not {dataset_id}", "mismatch")
     if key["fill"] != "tags":
         die(f"the key is for a sheet made with --fill {key['fill']}, not --fill tags", "mismatch")
-    if key.get("failure_modes") != args.modes:
-        die(
-            f"the sheet was written for the modes of {key.get('failure_modes')}, not {args.modes}", "mismatch"
-        )
-    tags = _tags.tags_from_sheet(rows, key)
-    if not tags:
+    if key.get("failure_modes") != modes:
+        die(f"the sheet was written for the modes of {key.get('failure_modes')}, not {modes}", "mismatch")
+    tagged = _tags.tags_from_sheet(rows, key)
+    if not tagged:
         die("nothing filled in the failure_modes columns", "not-enough")
-    source = {"kind": args.kind, "by": args.by, "sheet": args.sheet.name, "sheet_sha256": sheet_sha}
-    doc = _tags.write_tags(args.dataset_id, args.tags, args.modes, tags, source)
+    source = {"kind": kind, "by": by, "sheet": sheet.name, "sheet_sha256": sheet_sha}
+    doc = _tags.write_tags(dataset_id, tags, modes, tagged, source)
     print(
-        f"data/tags/{args.dataset_id}/{args.tags}: {doc['n_tagged']} output(s) read in {len(tags)} run(s), "
-        f"modes of {args.modes} · {args.kind} {args.by}"
+        f"data/tags/{dataset_id}/{tags}: {doc['n_tagged']} output(s) read in {len(tagged)} run(s), "
+        f"modes of {modes} · {kind} {by}"
     )
-    print(f"  the counts: evh tag list {args.dataset_id}")
+    print(f"  the counts: evh tag list {dataset_id}")
     return 0
 
 
-def _judgements(args: argparse.Namespace, rows: list[dict[str, str]], pick: bool) -> dict[str, Any]:
+def _judgements(
+    rows: list[dict[str, str]],
+    pick: bool,
+    *,
+    sheet: Path,
+    dataset_id: str,
+    key_file: Path | None,
+    export_job: str | None,
+) -> dict[str, Any]:
     """The key checked against the sheet, and what was judged: {key, metric, values {arm index: {item: value}}}."""
-    key = read_key(_key_file(args))
-    if key["dataset_id"] != args.dataset_id:
-        die(f"the key is for {key['dataset_id']}, not {args.dataset_id}", "mismatch")
+    key = read_key(_key_file(key_file, export_job, dataset_id, sheet))
+    if key["dataset_id"] != dataset_id:
+        die(f"the key is for {key['dataset_id']}, not {dataset_id}", "mismatch")
     if key["fill"] != ("pick" if pick else "scores"):
         die(
             f"the key is for a sheet made with --fill {key['fill']}, but the sheet has {'picks' if pick else 'scores'}",
@@ -286,17 +329,19 @@ def _judgements(args: argparse.Namespace, rows: list[dict[str, str]], pick: bool
     }
 
 
-def _write(args: argparse.Namespace, judged: dict[str, Any], sheet_sha: str) -> None:
+def _write(
+    judged: dict[str, Any], sheet_sha: str, *, scorer: str, dataset_id: str, kind: str, by: str | None
+) -> None:
     """One score per arm under its run (key <scorer>@none, read as judged/<scorer>), shaped as judge-score's."""
     key, metric, values = judged["key"], judged["metric"], judged["values"]
     kinds_known = classify_metrics()
-    held = _model_runs.key(args.scorer, None)
+    held = _model_runs.key(scorer, None)
     sources = []
     for k, per_item in sorted(values.items()):
         arm = key["arms"][k]
         src = DATA / arm["path"] if arm.get("path") else None
         if src is None or _model_runs.record(src) is None:
-            src = run_dir(arm["run"], args.dataset_id)
+            src = run_dir(arm["run"], dataset_id)
         sources.append((per_item, src, _model_runs.run_of(src).name))
     taken = [rid for _p, _s, rid in sources if _store.is_dir(_model_runs.run_dir(rid) / "scores" / held)]
     if taken:
@@ -334,17 +379,17 @@ def _write(args: argparse.Namespace, judged: dict[str, Any], sheet_sha: str) -> 
             metric_kinds=kinds,
             primary_metric=metric,
             with_={
-                "scorer_id": args.scorer,
+                "scorer_id": scorer,
                 "source": "sheet",
-                "filled_by": args.by,
-                "kind": args.kind,
+                "filled_by": by,
+                "kind": kind,
                 "fill": key["fill"],
                 "rubric_sha256": key["rubric_sha256"],
                 "sheet_sha256": sheet_sha,
                 "scale": key["scale"],
                 "validated": False,
                 "unvalidated": True,
-                "label": f"unvalidated: filled in a sheet by {args.by}",
+                "label": f"unvalidated: filled in a sheet by {by}",
                 "source_reference_tier": m.get("reference_tier"),
             },
         )
@@ -352,7 +397,7 @@ def _write(args: argparse.Namespace, judged: dict[str, Any], sheet_sha: str) -> 
         if isinstance(fp, dict):
             fp = json.loads(json.dumps(fp))
             fp.setdefault("instrument", {})["adapter"] = {
-                "id": f"sheet-import:{args.scorer}",
+                "id": f"sheet-import:{scorer}",
                 "sha256": file_sha256(Path(__file__)),
             }
             seal(fp, whole=False)
@@ -361,11 +406,9 @@ def _write(args: argparse.Namespace, judged: dict[str, Any], sheet_sha: str) -> 
                 "see derived.with"
             )
             new["fingerprint"] = fp
-        sd = _model_runs.write_score(rid, args.scorer, None, new, label_as=f"judged/{args.scorer}")
+        sd = _model_runs.write_score(rid, scorer, None, new, label_as=f"judged/{scorer}")
         _outputs.write_rows(sd, recs)  # no outputs of its own: they are its run's (RFC-024)
         written += 1
     n = sum(len(v) for v in values.values())
-    print(
-        f"judged/{args.scorer}: {written} score(s), {n} judgement(s), {metric}, unvalidated · {args.kind} {args.by}"
-    )
-    print(f"  look at it: evh sheet show {args.dataset_id} --runs {','.join(a['arm'] for a in key['arms'])}")
+    print(f"judged/{scorer}: {written} score(s), {n} judgement(s), {metric}, unvalidated · {kind} {by}")
+    print(f"  look at it: evh sheet show {dataset_id} --runs {','.join(a['arm'] for a in key['arms'])}")
