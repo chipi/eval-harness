@@ -1,7 +1,7 @@
 """Paired bootstrap over items, for metrics that have no per-item value.
 
-    python scripts/bootstrap_test.py --dataset-id dbpedia_280 \
-        --a db_qwen_m_n200_v1 --against _n200_v1 --metric macro_f1
+    evh stats bootstrap dbpedia_280 \
+        --a db_qwen_m_v1 --against db_qwen_s_v1,db_qwen_l_v1 --metric macro_f1
 
 WHY THIS EXISTS: family_test.py CANNOT ANSWER THIS QUESTION
 

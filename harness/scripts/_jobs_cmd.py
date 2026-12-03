@@ -96,7 +96,7 @@ def _line(j: dict[str, Any]) -> str:
 
 
 def start_warnings(operation: str, inputs: dict[str, Any]) -> list[str]:
-    """What a `run` job started with these inputs cannot do, said as it starts (0.8.1 scenario, step 12): the run's own log
+    """What a `run` job started with these inputs cannot do, said as it starts: the run's own log
     says so only once the job is under way. A warning, not a refusal: a free arm run for its outputs, or by a script
     that names no goal, is a use the job allows."""
     if operation != "run-create" or inputs.get("dry_run") or inputs.get("labels") or inputs.get("scratch"):

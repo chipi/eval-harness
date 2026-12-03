@@ -24,7 +24,3 @@ history:
   why: its provider refused reasoning_effort none (onboarding, 2026-10-31); low is the least it is asked
 accepted:
   reasoning: its provider refuses reasoning_effort none and it still reasons with low (onboarding, 2026-10-31); low is the least
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration

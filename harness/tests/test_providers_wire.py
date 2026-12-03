@@ -44,7 +44,7 @@ KEYS = {
 env = {
     k: v
     for k, v in os.environ.items()
-    if not k.startswith(("OPENAI_", "ANTHROPIC_", "OPENROUTER_", "LITELLM_", "EVAL_JUDGE_", "EVAL_"))
+    if not k.startswith(("OPENAI_", "ANTHROPIC_", "OPENROUTER_", "LITELLM_", "EVAL_"))
 }
 env.update(
     KEYS,

@@ -80,7 +80,7 @@
       "libraries": null
     },
     "arm": {
-      "config_id": "arm_p_v1",
+      "system_id": "arm_p_v1",
       "labels": null
     },
     "instrument_sha256": "984d0e7f33922c831855c926dee6be98d1a4e3576a404ad843ddb03f37c67ba9",

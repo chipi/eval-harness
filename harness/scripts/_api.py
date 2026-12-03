@@ -348,6 +348,6 @@ def resume_job(job_id: str) -> dict[str, Any]:
     inputs.pop(
         "recall_failed", None
     )  # the items it recalled were called by that job: a person names them again
-    _jobs.create(op.name, inputs, j.get("by"), [(k, bool(x)) for k, x in j["locks"]], env, new_run, new_id)
+    _jobs.create(op.name, inputs, j["by"], [(k, bool(x)) for k, x in j["locks"]], env, new_run, new_id)
     _jobs.start(new_id)
     return _jobs.read(new_id)

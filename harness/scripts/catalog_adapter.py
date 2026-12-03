@@ -35,13 +35,12 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
 import hashlib
 import importlib.util
 import itertools
-import json
 import statistics
 import sys
 import threading
 from functools import wraps
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 HERE = Path(__file__).resolve().parent
 
@@ -211,7 +210,7 @@ class Adapter(Protocol):
     def direction(self, metric: str, dataset: str | None = None) -> str:
         """Which way is better for this metric on `dataset`: "lower", "higher" or "neutral" (a measurement with no
         better direction: length, counts). With no dataset, every dataset that records it, combined. The answer
-        `lower_is_better` and `is_neutral` read; `direction_on` asks an adapter that has no `direction` by them."""
+        `lower_is_better` and `is_neutral` read."""
         ...
 
     def lower_is_better(self, metric: str, dataset: str | None = None) -> bool:
@@ -334,14 +333,8 @@ def item_fields(A, dataset: str) -> dict:
 
 
 def direction_on(A, metric: str, dataset: str | None = None) -> str:
-    """Which way is better for `metric`, asked of an adapter: its `direction`, or for one written before that existed
-    what its `lower_is_better` and `is_neutral` say. Every page that prints the word asks this."""
-    fn = getattr(A, "direction", None)
-    if callable(fn):
-        return str(fn(metric, dataset))
-    if A.lower_is_better(metric, dataset):
-        return "lower"
-    return "neutral" if A.is_neutral(metric, dataset) else "higher"
+    """Which way is better for `metric`, asked of an adapter. Every page that prints the word asks this."""
+    return str(A.direction(metric, dataset))
 
 
 def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
@@ -415,15 +408,6 @@ def _ignored_runs(run_jsons: list[Path]) -> set[Path]:
     """Of these run.json files, the ones git ignores (a run on this disk only: the local catalog shows what a clone, CI
     and the published one show)."""
     return _common.ignored_paths(run_jsons)
-
-
-def _promoted_from_now(pf: Any) -> Any:
-    """A reference's promoted_from with its system named by the id it has now (the manifest keeps the id it was
-    promoted under: it is part of the hash every run scored against it records, RFC-032 step 3)."""
-    src = (pf or {}).get("source") if isinstance(pf, dict) else None
-    if not isinstance(src, dict) or not src.get("config_id"):
-        return pf
-    return {**pf, "source": {**src, "config_id": _common.system_now(src["config_id"])}}
 
 
 class HarnessAdapter:
@@ -680,7 +664,7 @@ class HarnessAdapter:
             src = (json_dict(self._labels_file(ref.removeprefix(_common.LABELS_PREFIX))) or {}).get(
                 "source"
             ) or {}
-            author = src.get("config_id") if src.get("kind") == "model" else None
+            author = src.get("system_id") if src.get("kind") == "model" else None
             labels_source = str(src.get("kind") or "")
         else:
             author = next((r.get("author") for r in self.references() if r["id"] == ref), None)
@@ -763,28 +747,6 @@ class HarnessAdapter:
         """Return notes explaining why something could not be scored, or what was left out."""
         self._index()
         return list(getattr(self, "_stale", {}).get(arm, []))
-
-    def renamed_systems(self) -> dict[str, str]:
-        """{old id: new id} for the systems a migration renamed (data/renames.json, RFC-032 step 3): their old arm
-        pages redirect to the new ones."""
-        f = self.data_dir / "renames.json"
-        if not _store.is_file(f):
-            return {}
-        try:
-            return dict(json.loads(_store.read_text(f, encoding="utf-8")).get("systems") or {})
-        except (ValueError, AttributeError):
-            return {}
-
-    def renamed_arms(self) -> dict[str, str]:
-        """{old arm id: new arm id} for the arms a migration renamed (data/renames.json, RFC-032 step 4): their old
-        pages redirect to the new ones."""
-        f = self.data_dir / "renames.json"
-        if not _store.is_file(f):
-            return {}
-        try:
-            return dict(json.loads(_store.read_text(f, encoding="utf-8")).get("arms") or {})
-        except (ValueError, AttributeError):
-            return {}
 
     @_memo
     def direction(self, metric: str, dataset: str | None = None) -> str:
@@ -895,12 +857,12 @@ class HarnessAdapter:
                         "items": model_datasets.reference_items(mf),
                         "fetched": not model_datasets.has_reference_texts(rid, self.data_dir),
                         "source": mf.get("source"),
-                        "author": _common.system_now(mf.get("authored_by")),
+                        "author": mf.get("authored_by"),
                         "from_run": (mf.get("from_run") or {}).get("run_id"),
                         "model": mf.get("model"),
                         "created_at": mf.get("created_at"),
                         "caveat": mf.get("caveat"),
-                        "promoted_from": _promoted_from_now(mf.get("promoted_from")),
+                        "promoted_from": mf.get("promoted_from"),
                         "reason": mf.get("reason"),
                         "promoted_by": mf.get("promoted_by"),
                     }
@@ -1218,7 +1180,6 @@ class HarnessAdapter:
                     "goal": b.get("goal"),
                     "actor": b.get("actor"),
                     "evidence": b.get("evidence"),
-                    "migrated": bool(b.get("migrated")),
                 }
             )
         return out
@@ -1389,15 +1350,13 @@ class HarnessAdapter:
 
 def smoke_spend(models: list[dict]) -> list[dict]:
     """The arm smokes' spend entries (kind "smoke"), from the model records' smoke reports: paid calls no run
-    record holds. A report's `spent_usd` counts the determinism check's repeat call; an older report has only its
-    items' cost_usd, summed. A smoke belongs to no dataset's spend."""
+    record holds. A report's `spent_usd` counts the determinism check's repeat call. A smoke belongs to no dataset's
+    spend."""
     out = []
     for x in models:
         for system_id, sm in ((x.get("record") or {}).get("smokes") or {}).items():
             rep = (sm or {}).get("report") or {}
             usd = number(rep.get("spent_usd"))
-            if usd is None:
-                usd = sum(number(i.get("cost_usd")) or 0.0 for i in rep.get("items") or [])
             if usd:
                 at = str((sm or {}).get("at") or "")[:10]
                 out.append(

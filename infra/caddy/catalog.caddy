@@ -1,4 +1,0 @@
-# RETIRED (2026-10-26): the catalog moved to evals.humancopilot.eu/catalog/ (see evals.caddy).
-# Keep this file, and never list it in enabled.txt: install_vhosts.sh removes the vhosts it owns
-# (the basenames here) that are not enabled, so any installed copy of catalog.caddy is removed by
-# every deploy. Deleting this file would make the deploy stop owning, and so stop removing, it.

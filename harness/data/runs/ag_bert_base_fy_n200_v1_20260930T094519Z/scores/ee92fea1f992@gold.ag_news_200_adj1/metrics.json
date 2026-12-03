@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "ag_bert_base_fy_v1",
       "labels": {
         "family": "bert",
         "price_tier": "free"
-      }
+      },
+      "system_id": "ag_bert_base_fy_v1"
     },
     "data": {
       "dataset_id": "ag_news_200",

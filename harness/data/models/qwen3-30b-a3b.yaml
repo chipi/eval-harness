@@ -10,7 +10,3 @@ licence: Apache-2.0
 capabilities:
   reasons: false
   json_mode: true
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration

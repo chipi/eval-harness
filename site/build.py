@@ -994,7 +994,7 @@ def home(f: dict) -> str:
     ]
 
     # Evaluation that does not stop at deploy: one goal's rounds before it (narrowing a field) and after it (what
-    # the deployed system decides, evaluated against labels), each step a command 0.6.0 has (owner, 2026-11-01:
+    # the deployed system decides, evaluated against labels), each step a command the harness has (owner, 2026-11-01:
     # the pivot word is deploy; a release is a version made available, a deploy runs where real input reaches it).
     before = [
         (
@@ -2113,52 +2113,12 @@ Sitemap: {SITE}/docs/sitemap.xml
 """
 
 
-#: Anchors that moved with their page: an old address's #anchor is sent to the new one's.
-MOVED_ANCHORS = {"#experiments": "#evals"}
-
-
-def redirects(f: dict) -> dict:
-    """Old addresses that moved: {old page: new page, relative to the old one}. The evals were
-    "experiments" until 0.6.0, the landing page and the directory of their pages both. Each old
-    address is a page that sends the reader on, keeping the #anchor (renamed where it moved), and
-    is no page of its own: noindex, its canonical the new address, and left out of the sitemap."""
-    moved = {"experiments.html": "evals.html", "experiments/judging.html": "../evals/judging.html"}
-    moved.update({f"experiments/{x['slug']}.html": f"../evals/{x['slug']}.html" for x in f["evals"]})
-    return moved
-
-
-NOINDEX = '<meta name="robots" content="noindex">'
-
-
-def redirect_page(to: str) -> str:
-    t = e(to)
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-{NOINDEX}
-<link rel="canonical" href="{t}">
-<meta http-equiv="refresh" content="0; url={t}">
-<title>Moved — eval-harness</title>
-<script>var h = location.hash, m = {json.dumps(MOVED_ANCHORS)}; location.replace({json.dumps(to)} + (m[h] || h))</script>
-</head>
-<body>
-<p>This page moved to <a href="{t}">{t}</a>.</p>
-</body>
-</html>
-"""
-
-
 def sitemap_urls(out: Path) -> list:
     """Absolute URLs of every page this build writes, as Pages serves them. No lastmod:
     the build is deterministic and site-check compares it byte for byte, so a build date
     would make every day's check fail, and no other date here is reliable per page."""
     pages = sorted(
-        (
-            p.relative_to(out).as_posix()
-            for p in _store.rglob(out, "*.html")
-            if p.name != "404.html" and NOINDEX not in _store.read_text(p, encoding="utf-8")
-        ),
+        (p.relative_to(out).as_posix() for p in _store.rglob(out, "*.html") if p.name != "404.html"),
         key=lambda p: (p != "index.html", p),
     )
     return [f"{SITE}/" if p == "index.html" else f"{SITE}/{p}" for p in pages]
@@ -2225,11 +2185,11 @@ def check_crawl_files(out: Path) -> list:
 
 
 #: Where a reader copies the install line from. Each pin must name the latest release, as the
-#: site's own install line does: the docs said @v0.4.1 while the site said @v0.4.3 (found
-#: reviewing the 0.4.4 render). UPGRADING and the CHANGELOG name old releases on purpose, and
+#: site's own install line does: a doc pinning an older release than the site's
+#: install line sends a reader to a stale one. The CHANGELOG names each release on purpose, and
 #: infra/README.md's cutover steps record the release they were run with.
 PIN_FILES = ("README.md", "harness/README.md", "docs/**/*.md", "harness/docs/*.md")
-PIN_EXEMPT = {"harness/docs/UPGRADING.md", "harness/CHANGELOG.md"}
+PIN_EXEMPT = {"harness/CHANGELOG.md"}
 PIN_EXEMPT_DIRS = ("docs/releases/",)  # a release's full notes name its own era's pins
 PIN = re.compile(r"eval-harness@v(\d+\.\d+\.\d+)#subdirectory=harness")
 
@@ -2325,9 +2285,6 @@ def _build_into(out: Path) -> dict:
     shutil.copytree(HERE / "assets", out / "assets")
     _store.write_text(out / "index.html", home(f), encoding="utf-8")
     _store.write_text(out / "evals.html", landing(f), encoding="utf-8")
-    for old, new in redirects(f).items():
-        _store.mkdir((out / old).parent, parents=True, exist_ok=True)
-        _store.write_text(out / old, redirect_page(new), encoding="utf-8")
     _store.write_text(out / "method.html", method.method_page(H, f), encoding="utf-8")
     _store.write_text(out / "use.html", method.use_page(H, f), encoding="utf-8")
     _store.write_text(out / "privacy.html", privacy_page(), encoding="utf-8")
@@ -2399,7 +2356,7 @@ def main() -> int:
     if sections:
         print("FAIL  release sections:", *sections, sep="\n  ")
         return 1
-    print("ok    every release section from 0.8.0 is short and links to its full notes")
+    print("ok    every release section is short and links to its full notes")
     print("ok    site/public matches a fresh build")
     return 0
 

@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "authored_by": "reference_opus_v1",
   "caveat": "SILVER: promoted as silver from smoke_v1/silver_smoke_v1 (model): consistent, not a claim that any arm is right. Good enough to RANK arms against each other; say so wherever a number scored against it is published.",
   "created_at": "2026-09-25T05:53:17Z",
@@ -17,13 +12,14 @@
   },
   "model": "eval-claude-opus",
   "n_items": 5,
+  "promoted_by": "person:marko",
   "promoted_from": {
     "dataset_id": "smoke_v1",
     "labels": "silver_smoke_v1",
     "source": {
-      "config_id": "reference_opus_v1",
       "kind": "model",
-      "model": "eval-claude-opus"
+      "model": "eval-claude-opus",
+      "system_id": "reference_opus_v1"
     }
   },
   "reason": "promoted before labels existed (0.6.0): its tier was given when it was made",

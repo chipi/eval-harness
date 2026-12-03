@@ -12,8 +12,8 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_stub_dismiss_v1",
-      "labels": null
+      "labels": null,
+      "system_id": "triage_stub_dismiss_v1"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

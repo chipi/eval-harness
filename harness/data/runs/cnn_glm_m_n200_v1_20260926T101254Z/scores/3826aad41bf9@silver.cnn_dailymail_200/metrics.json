@@ -12,13 +12,13 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "cnn_glm_m_v2",
       "labels": {
         "family": "glm",
         "price_tier": "mid",
         "usd_per_mtok_in": 0.15,
         "usd_per_mtok_out": 0.6
-      }
+      },
+      "system_id": "cnn_glm_m_v2"
     },
     "data": {
       "dataset_id": "cnn_dailymail_200",
@@ -28,10 +28,10 @@
       "reference_id_at_measurement": "gold/cnn_dailymail_200",
       "reference_tier": "silver",
       "reference_tier_at_measurement": "gold",
-      "references_sha256": "b7cd73d14c009e1ee5559a332cfc37143e24b4debcc75d1fdda9235a85b26f3d",
+      "references_sha256": "7bc8a6cc21c274d87c0c53612bf131e2773fc71e4b92d46b348dbb487806f731",
       "references_sha256_at_measurement": "5d0b02c3798017535572d24dd3ce0592332938a0c91e93684d163963a60a7cd9"
     },
-    "data_sha256": "66c42ddae2a884ddffb4093bb47f43bf49bf2f06d0a15cb5cbea3b59da33260f",
+    "data_sha256": "66c58fe7c9ebb42e1f37eeb467eb2eccbece40031a21beea092f47c19384fb4f",
     "deployment": {
       "declared": {
         "alias": "eval-glm-46",

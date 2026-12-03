@@ -57,9 +57,9 @@ for sp in sorted(SCHEMAS.glob("*.schema.json")):
         with_actor[sp.name] = enums
 check("setup: schemas with the actor object are found", len(with_actor) >= 6, sorted(with_actor))
 check(
-    "every schema's actor `from` enum names every origin a job may carry (and `migration`)",
-    all(set(ORIGINS) | {"migration"} <= set(e) for es in with_actor.values() for e in es),
-    {n: es for n, es in with_actor.items() if not all(set(ORIGINS) | {"migration"} <= set(e) for e in es)},
+    "every schema's actor `from` enum names every origin a job may carry",
+    all(set(ORIGINS) <= set(e) for es in with_actor.values() for e in es),
+    {n: es for n, es in with_actor.items() if not all(set(ORIGINS) <= set(e) for e in es)},
 )
 
 proj = Path(tempfile.mkdtemp(prefix="evh-vapi-"))

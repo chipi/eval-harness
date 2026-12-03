@@ -467,7 +467,7 @@ try:
         )  # fmt: skip
         _runstore.write_text(
             proj, f"judging-sets/js_{k}.json",
-            json.dumps({"judging_set_id": f"js_{k}", "dataset_id": f"tickets_{k}", "arms": [{"config_id": "a"}], "items": [{"item_id": "i1"}]}),
+            json.dumps({"judging_set_id": f"js_{k}", "dataset_id": f"tickets_{k}", "arms": [{"system_id": "a"}], "items": [{"item_id": "i1"}]}),
         )  # fmt: skip
         for j in ("ja", "jb"):
             _runstore.write_text(

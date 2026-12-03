@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-H = Path(__file__).resolve().parents[1]
+H = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(H))
 
 from evaluation_harness import _sources  # noqa: E402

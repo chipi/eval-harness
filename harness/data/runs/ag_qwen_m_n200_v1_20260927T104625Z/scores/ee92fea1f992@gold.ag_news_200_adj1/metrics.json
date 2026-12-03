@@ -12,13 +12,13 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "ag_qwen_m_v1",
       "labels": {
         "family": "qwen",
         "price_tier": "mid",
         "usd_per_mtok_in": 0.2,
         "usd_per_mtok_out": 0.8
-      }
+      },
+      "system_id": "ag_qwen_m_v1"
     },
     "data": {
       "dataset_id": "ag_news_200",

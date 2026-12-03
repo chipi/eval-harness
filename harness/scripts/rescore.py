@@ -304,7 +304,7 @@ def _rescored_fingerprint(
         fp_data["references_sha256_at_measurement"] = prior_refs
         # Onto ANOTHER reference set the hashes always differ (other files): that is
         # the move, recorded above, not a change. Only the same set's files changing
-        # under the run is (found by the GUIDE's check, 0.4.0).
+        # under the run is.
         if not moved:
             fp_data["references_changed_since_measurement"] = True
             print(

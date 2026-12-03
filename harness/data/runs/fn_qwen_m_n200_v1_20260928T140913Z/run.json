@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/ner-few-nerd/adapter.py",
   "build": {
     "dirty": false,
@@ -15,7 +10,7 @@
   "dataset_id": "few_nerd_280",
   "fingerprint": {
     "arm": {
-      "config_id": "fn_qwen_m_v1",
+      "system_id": "fn_qwen_m_v1",
       "labels": {
         "family": "qwen",
         "price_tier": "mid",

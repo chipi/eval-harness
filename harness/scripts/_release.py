@@ -82,8 +82,8 @@ COPIED_DIRS = (
     "studies",
     "faithfulness",
 )
-#: The data's format (RFC-032): the deploy checks it; the systems a migration renamed: the catalog redirects them.
-COPIED_FILES: tuple[str, ...] = ("project.yaml", "renames.json", RELEASED)
+#: The data's format (RFC-032): the deploy checks it.
+COPIED_FILES: tuple[str, ...] = ("project.yaml", RELEASED)
 
 
 def _tracked(src: Path) -> set[str] | None:

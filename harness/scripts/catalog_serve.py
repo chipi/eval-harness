@@ -1129,8 +1129,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _observed(self, serve) -> None:
         """Serve the request, then tell the hooks how it went; on an unhandled error answer a JSON 500 (`{error}`) when
         nothing was sent yet, and tell the hooks, or print the traceback on the server's stderr without them: a page
-        always reads an answer (before 0.8.0, without --hooks the error propagated and the browser got a broken
-        response)."""
+        always reads an answer."""
         t0, self._status = time.monotonic(), 0
         path = urlparse(self.path).path
         try:

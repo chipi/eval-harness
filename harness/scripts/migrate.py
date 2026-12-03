@@ -5,8 +5,7 @@
     evh migrate --dry-run     what each step would change; nothing written to the project
     evh migrate               write it
 
-The project's format is one number, `data/project.yaml`'s `format` (0 when it has none: the data releases before
-0.8.0 wrote). This release migrates from format `_format.OLDEST` (older data is brought there by
+The project's format is one number, `data/project.yaml`'s `format` (0 when it has none). This release migrates from format `_format.OLDEST` (older data is brought there by
 `_format.OLDEST_BY` first). Each step in `evaluation_harness.migrations` brings it one format on, and the format is recorded after
 each, so a step that fails leaves the project at the last one that held. Before the first change a SQLite project's
 database is copied beside it (the undo); a files project's undo is git, and uncommitted changes under data/ are named
@@ -124,6 +123,10 @@ def _scratch_copy(scratch: Path, root: Path, data: Path) -> Path:
         else:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+    for rec in (root / ".build" / "jobs").glob("*/job.json"):
+        dst = scratch / rec.relative_to(root)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rec, dst)
     return rel
 
 

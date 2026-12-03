@@ -531,7 +531,7 @@ def chapters(H, f: dict) -> list:
     ]
 
 
-#: Four habits for an evaluation that goes on (0.6.0): not taught by the six evals, so not told as their
+#: Four habits for an evaluation that goes on: not taught by the six evals, so not told as their
 #: stories; each with the step that keeps it (owner, 2026-11-01).
 LASTING = [
     (

@@ -11,20 +11,12 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T14:41:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T14:41:30Z'
     reason: a re-timing of the record's config on one Linux machine; data/runs is the record
 status: closed
 opened_at: '2026-09-30T14:41:30Z'
 closed_at: '2026-09-30T14:41:30Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: bert_base_fy runs at 87 ms per item on a 4-core Linux CPU (438 MB, $0 marginal). (REPORT_CLASSIFICATION,
     the decision table.)

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _store
+from evaluation_harness._number import is_number
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Entity, Problem
@@ -115,7 +116,7 @@ def recorded_on(datasets: list[str], data: Path | None = None) -> set[str]:
         for ds in datasets
         for _sd, rec in _model_runs.scored(ds, label_is=None, data=data)
         for k, v in (rec.get("scores") or {}).items()
-        if isinstance(v, (int, float))
+        if is_number(v)
     }
 
 

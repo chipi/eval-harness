@@ -22,7 +22,7 @@ infra/
                          evals-mcp (127.0.0.1:8098)
   mcp/                   hooks.py (the MCP server's observability), requirements.txt (its SDK, pinned)
   nginx/                 nginx.conf, one server block per host, the security headers
-  caddy/                 evals.caddy, catalog.caddy, enabled.txt (which ones are live)
+  caddy/                 evals.caddy, enabled.txt (which ones are live)
   sites/<host>.cfg       per-host public settings (the CSP report address)
   inspector/             hooks.py (the inspector's observability), hooks_env.py (prod or dev, for both
                          servers' hooks)

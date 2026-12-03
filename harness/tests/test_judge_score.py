@@ -852,7 +852,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     "fingerprint": {
                         "hash": "abc",
                         "instrument": {"adapter": {"id": "old"}},
-                        "arm": {"config_id": a["system_id"]},
+                        "arm": {"system_id": a["system_id"]},
                     },
                 },
                 rows,
@@ -1561,8 +1561,8 @@ check(
     and r1.cost_usd is not None,
 )
 
-# A judge goes where its `provider:` says; its key is its key_file's, else the arms' <NAME> (EVAL_JUDGE_<NAME> refuses it).
-_keys = ("LITELLM_BASE_URL", "LITELLM_API_KEY", "OPENROUTER_API_KEY", "EVAL_JUDGE_LITELLM_API_KEY")
+# A judge goes where its `provider:` says; its key is its key_file's, else the arms' <NAME>.
+_keys = ("LITELLM_BASE_URL", "LITELLM_API_KEY", "OPENROUTER_API_KEY")
 _saved = {k: os.environ.pop(k, None) for k in _keys}
 try:
     _lj = {"provider": "litellm", "model": "eval-x", "usd_per_mtok_in": 1.0, "usd_per_mtok_out": 1.0}
@@ -1571,7 +1571,7 @@ try:
     check(
         "judge access: a litellm judge with nothing set names the variable it reads",
         _acc[0][2]
-        and any("LITELLM_API_KEY is not set" in p_ and "EVAL_JUDGE_" not in p_ for p_ in _acc[0][2])
+        and any("LITELLM_API_KEY is not set" in p_ for p_ in _acc[0][2])
         and any("LITELLM_BASE_URL" in p_ for p_ in _acc[0][2]),
         str(_acc),
     )
@@ -1588,23 +1588,6 @@ try:
         and "key LITELLM_API_KEY (shell)" in _acc[0][1]
         and "http://proxy.invalid/v1" in _acc[0][1],
         str(_acc),
-    )
-    os.environ["EVAL_JUDGE_LITELLM_API_KEY"] = "k-judging"
-    _acc = js.judge_access(_sc_l)
-    check(
-        "judge access: a set EVAL_JUDGE_LITELLM_API_KEY is not read, and the judge is refused for it (0.9.0)",
-        "key LITELLM_API_KEY (shell)" in _acc[0][1]
-        and len(_acc[0][2]) == 1
-        and "EVAL_JUDGE_LITELLM_API_KEY" in _acc[0][2][0]
-        and "removed in 0.9.0" in _acc[0][2][0]
-        and "key_file: PATH" in _acc[0][2][0],
-        str(_acc),
-    )
-    _kf_judge = {"judges": [{"id": "lj", "params": {**_lj, "key_file": "/nonexistent/judge.env"}}]}
-    check(
-        "judge access: with a key_file the variable is not what refuses it",
-        not any("EVAL_JUDGE_" in p_ for p_ in js.judge_access(_kf_judge)[0][2]),
-        str(js.judge_access(_kf_judge)),
     )
     check(
         "judge access: a fake judge calls nothing",
@@ -3026,7 +3009,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     "fingerprint": {
                         "hash": "abc",
                         "instrument": {"adapter": {"id": "old"}},
-                        "arm": {"config_id": a["system_id"]},
+                        "arm": {"system_id": a["system_id"]},
                     },
                 },
                 [{"item_id": i, "coverage": 0.3, "cost_usd": 0.001, "latency_ms": 5.0} for i in MITEMS],
@@ -3151,11 +3134,9 @@ for sid_ in ("judge-summ-v1", "judge-summ-v2"):
     arms_ = [{"system_id": c, "family": a["family"]} for c, a in old_summ["per_arm"].items()]
     # The outputs' lengths, as judge-score reads them, for each judge's length bias.
     found_ = {a["system_id"]: a for a in js.discover_arms(sc_["dataset_id"], sc_.get("arms_match", ""))}
-    # the committed summary keeps the ids its arms had; the runs are found under the systems' current ids
-    renamed_ = json.loads((HERE.parent / "data" / "renames.json").read_text(encoding="utf-8"))["systems"]
     ids_ = [it["item_id"] for it in man_["items"]]
     words_ = {
-        c: {i: len(t.split()) for i, t in js.read_outputs(found_[renamed_.get(c, c)], ids_).items()}
+        c: {i: len(t.split()) for i, t in js.read_outputs(found_[c], ids_).items()}
         for c in old_summ["per_arm"]
     }
     new_summ = js.summarise(

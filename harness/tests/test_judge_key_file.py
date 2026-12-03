@@ -5,8 +5,8 @@
 
 A judge whose definition names `key_file` sends that file's key on its calls (a fake OpenAI-shaped server keeps the
 bearer), its fingerprint is the same wherever its key is kept, and a key file that lacks the key is refused with nothing
-falling through to the shell. `EVAL_JUDGE_<NAME>` is no longer read (0.9.0): a judge without a `key_file` is refused
-while one is set; `evh scorer judge --dry-run` says where each judge's key comes from and never shows a value.
+falling through to the shell. A judge without a `key_file` reads
+the arms' `<NAME>`; `evh scorer judge --dry-run` says where each judge's key comes from and never shows a value.
 """
 
 import contextlib
@@ -69,7 +69,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 ADDRESS = f"http://127.0.0.1:{server.server_address[1]}"
 
-for k in [k for k in os.environ if k.startswith(("LITELLM_", "EVAL_JUDGE_"))] + ["EVAL_MAX_COST_USD"]:
+for k in [k for k in os.environ if k.startswith("LITELLM_")] + ["EVAL_MAX_COST_USD"]:
     os.environ.pop(k, None)
 
 
@@ -111,43 +111,14 @@ try:
             (SEEN, res.output),
         )
         SEEN.clear()
-        # 0.9.0: EVAL_JUDGE_<NAME> is not read; a judge without a key_file is refused while it is set
-        os.environ.update(EVAL_JUDGE_LITELLM_API_KEY=KEY_ENV, LITELLM_BASE_URL=ADDRESS)
-        said = ""
-        try:
-            judging.call_judge("judge this", params)
-        except SystemExit as exc:
-            said = str(exc)
-        check(
-            "a judge with no key_file and EVAL_JUDGE_<NAME> set: refused before any call, naming the variable and key_file",
-            not SEEN
-            and "EVAL_JUDGE_LITELLM_API_KEY" in said
-            and "removed in 0.9.0" in said
-            and "key_file: PATH" in said
-            and KEY_ENV not in said,
-            (SEEN, said),
-        )
-        SEEN.clear()
-        judging.call_judge("judge this", {**params, "key_file": str(keyfile)})
-        check(
-            "a judge with a key_file: EVAL_JUDGE_<NAME> is not used beside it, and does not stop it",
-            SEEN == [KEY_FILE],
-            SEEN,
-        )
-        SEEN.clear()
-        os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
+        os.environ.update(LITELLM_BASE_URL=ADDRESS)
         os.environ["LITELLM_API_KEY"] = KEY_SHELL
         judging.call_judge("judge this", params)
         check("a judge with neither: the arms' <NAME>, as today", SEEN == [KEY_SHELL], SEEN)
         SEEN.clear()
 
         # ── K4 for judges: a key file without the key is refused, nothing falls through ─────────────
-        for what in (
-            {"EVAL_JUDGE_LITELLM_API_KEY": KEY_ENV, "LITELLM_API_KEY": KEY_SHELL},
-            {"LITELLM_API_KEY": KEY_SHELL},
-        ):
-            for k in ("EVAL_JUDGE_LITELLM_API_KEY", "LITELLM_API_KEY"):
-                os.environ.pop(k, None)
+        for what in ({"LITELLM_API_KEY": KEY_SHELL},):
             os.environ.update(what)
             why = _providers.problems({**params, "key_file": str(lacking)}, "judge")
             check(
@@ -158,7 +129,6 @@ try:
             with contextlib.suppress(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 judging.call_judge("judge this", {**params, "key_file": str(lacking)})
             check("...and no call was made", not SEEN, SEEN)
-        os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY", None)
 
         # ── identity: where the key is kept is not what was measured ────────────────────────────────
         j: dict[str, Any] = {"id": "g", "params": {**params, "family": "x"}}
@@ -213,7 +183,7 @@ try:
                         "scores": {"coverage": 0.3},
                         "metric_kinds": {"coverage": "quality"},
                         "params": {"family": "x"},
-                        "fingerprint": {"hash": "abc", "arm": {"config_id": name}},
+                        "fingerprint": {"hash": "abc", "arm": {"system_id": name}},
                     },
                     [{"item_id": "itemA", "coverage": 0.3}],
                 )
@@ -232,35 +202,21 @@ try:
                 data / "judge-verdicts",
             )
             try:
-                for k in ("EVAL_JUDGE_LITELLM_API_KEY", "LITELLM_API_KEY"):
-                    os.environ.pop(k, None)
-                os.environ.update(EVAL_JUDGE_LITELLM_API_KEY=KEY_ENV, LITELLM_BASE_URL=ADDRESS)
+                os.environ.pop("LITELLM_API_KEY", None)
+                os.environ.update(LITELLM_BASE_URL=ADDRESS)
                 write_scorer(keyfile)
                 rc, out = dry()
                 gemma = judge_line(out, "gemma_l")
-                missing = [ln for ln in out.splitlines() if "MISSING" in ln]
                 check(
                     "the dry run: a judge with a key_file says its key is the file's, by path",
                     f"key LITELLM_API_KEY (key_file {keyfile})" in gemma,
                     gemma,
                 )
-                check(
-                    "the dry run: a judge on EVAL_JUDGE_<NAME> without a key_file is MISSING, naming the variable and 0.9.0",
-                    len(missing) == 1
-                    and "EVAL_JUDGE_LITELLM_API_KEY" in missing[0]
-                    and "removed in 0.9.0" in missing[0]
-                    and "key_file: PATH" in missing[0]
-                    and "deprecated" not in out,
-                    (missing, out[-600:]),
-                )
-                check("the dry run: no value of the variable is printed", KEY_ENV not in out, out[-600:])
-
-                os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
                 os.environ["LITELLM_API_KEY"] = KEY_SHELL
                 rc, out = dry()
                 check(
                     "the dry run: a judge on the shell's LITELLM_API_KEY says shell, and no warning",
-                    "key LITELLM_API_KEY (shell)" in judge_line(out, "qwen_s") and "0.9.0" not in out,
+                    "key LITELLM_API_KEY (shell)" in judge_line(out, "qwen_s"),
                     judge_line(out, "qwen_s"),
                 )
 

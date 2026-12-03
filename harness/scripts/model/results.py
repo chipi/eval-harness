@@ -112,7 +112,7 @@ def prepare(row: dict[str, Any], call: dict[str, Any] | None = None) -> dict[str
 
 
 def problems(row: Any, call: dict[str, Any] | None = None) -> list[str]:
-    """What a stored row holds that format 7 does not: a run setting equal to its run's `call`, a `usage` key outside
+    """What a stored row holds that a row does not: a run setting equal to its run's `call`, a `usage` key outside
     `USAGE_KEPT`. [] for a row that is not an object with a `_meta` object."""
     meta = row.get("_meta") if isinstance(row, dict) else None
     if not isinstance(meta, dict):

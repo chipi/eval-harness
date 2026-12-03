@@ -73,7 +73,7 @@ check(
 )
 check(
     "v5: the arm is its config id (and its labels, none here)",
-    fp["arm"] == {"config_id": "c1", "labels": None},
+    fp["arm"] == {"system_id": "c1", "labels": None},
     fp["arm"],
 )
 check(

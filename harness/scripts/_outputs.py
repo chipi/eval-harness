@@ -45,7 +45,7 @@ from operator import itemgetter
 from pathlib import Path
 from typing import Any, Protocol
 
-from evaluation_harness import _common, _format, _store
+from evaluation_harness import _common, _store
 from evaluation_harness._common import jsonl_lines, sha256_text
 from evaluation_harness.model import results as _results
 
@@ -880,13 +880,6 @@ class SqliteStore:
         conn = _store.connect(create=create)
         if conn is not None and id(conn) not in self._ready:
             have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-            # format 6's table, or an early 0.9.0 build's: 0.9.0's migration moved it into the above
-            if "rows" in have:
-                _common.die(
-                    f"{_store.db_path()} still holds the per-item rows of an older format (table `rows`): run evh "
-                    f"migrate with {_format.OLDEST_BY} first, then this release",
-                    "old-format",
-                )
             # Read-only, nothing is created: a release made without runs has no such tables, and no outputs.
             if _store.readonly():
                 self._ready[id(conn)] = set(TABLES) <= have

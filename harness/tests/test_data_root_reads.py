@@ -348,11 +348,10 @@ try:
         (sorted(got), _looks.recorded("ds_v1")),
     )
     check(
-        "a dataset is a test set, and has its digest and its prior use, by the record of the directory asked",
+        "a dataset is a test set, and has its digest, by the record of the directory asked",
         _looks.is_test_set("ds_sealed_here", CD)
         and not _looks.is_test_set("ds_sealed_here")
         and _looks.digest("ds_sealed_here", CD) != _looks.digest("ds_sealed_here")
-        and _looks.prior_use("ds_sealed_here", CD) == 0
         and _looks.double_spent("ds_v1", CD) == [],
     )
     check(

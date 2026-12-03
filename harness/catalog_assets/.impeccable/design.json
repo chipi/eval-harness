@@ -554,7 +554,7 @@
       "kind": "custom",
       "refersTo": "",
       "description": "The main surface: monospace heads, hairline rows, a second line where it helps.",
-      "html": "<table class=\"ds-table\"><thead><tr><th>Arm</th><th>Dataset</th><th>Correct</th><th>Cost / item</th></tr></thead><tbody><tr><td class=\"ds-id\">ag_anthropic_l_n200_v1</td><td class=\"ds-id\">ag_news_200</td><td>0.900</td><td>$0.0009</td></tr><tr><td class=\"ds-id\">ag_bert_base_ta_n200_v1</td><td class=\"ds-id\">ag_news_200</td><td>0.960<br><small>+0.060 vs measured</small></td><td>$0</td></tr></tbody></table>",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Arm</th><th>Dataset</th><th>Correct</th><th>Cost / item</th></tr></thead><tbody><tr><td class=\"ds-id\">ag_anthropic_l_v1</td><td class=\"ds-id\">ag_news_200</td><td>0.900</td><td>$0.0009</td></tr><tr><td class=\"ds-id\">ag_bert_base_ta_v1</td><td class=\"ds-id\">ag_news_200</td><td>0.960<br><small>+0.060 vs measured</small></td><td>$0</td></tr></tbody></table>",
       "css": ".ds-table { border-collapse: collapse; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--ink, #f0efec); } .ds-table th { text-align: left; font: 500 11px/1.3 ui-monospace, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #8a8880); padding: 0 16px 10px 0; border-bottom: 1px solid var(--hair, #2a2a27); } .ds-table td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--hair, #2a2a27); vertical-align: top; font-variant-numeric: tabular-nums; } .ds-table small { color: var(--muted, #8a8880); font-size: 12px; } .ds-id { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }"
     }
   ],

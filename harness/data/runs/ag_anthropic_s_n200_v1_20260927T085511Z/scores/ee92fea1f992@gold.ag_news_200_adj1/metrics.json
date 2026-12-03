@@ -12,13 +12,13 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "ag_anthropic_s_v1",
       "labels": {
         "family": "anthropic",
         "price_tier": "small",
         "usd_per_mtok_in": 1.0,
         "usd_per_mtok_out": 5.0
-      }
+      },
+      "system_id": "ag_anthropic_s_v1"
     },
     "data": {
       "dataset_id": "ag_news_200",

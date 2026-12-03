@@ -2,7 +2,7 @@
 """Pipeline ceilings, rank movement and hallucination, for ranked-list tasks.
 
     python tools/retrieval_report.py --dataset-id scifact_200
-    python tools/retrieval_report.py --dataset-id scifact_200 --arm sf_qwen_s_n200_v1
+    python tools/retrieval_report.py --dataset-id scifact_200 --arm sf_qwen_s_v1
 
 WHY THIS IS A SCRIPT AND NOT A METRIC
 

@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/summarization-cnn-dailymail/adapter.py",
   "build": {
     "dirty": null,
@@ -15,7 +10,7 @@
   "dataset_id": "cnn_dailymail_200",
   "fingerprint": {
     "arm": {
-      "config_id": "cnn_qwen_s_v2",
+      "system_id": "cnn_qwen_s_v2",
       "labels": {
         "family": "qwen",
         "price_tier": "small",

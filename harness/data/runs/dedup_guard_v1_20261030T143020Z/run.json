@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/signal-fleet-dedup/adapter.py",
   "build": {
     "dirty": true,
@@ -15,7 +10,7 @@
   "dataset_id": "fleet_dedup_v1",
   "fingerprint": {
     "arm": {
-      "config_id": "dedup_guard_v1",
+      "system_id": "dedup_guard_v1",
       "labels": null
     },
     "data": {

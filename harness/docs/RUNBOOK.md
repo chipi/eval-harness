@@ -1470,8 +1470,7 @@ lists them).
    - **Routing.** A judge's `provider:` in its `params` decides where its calls go. Each provider
      reads environment variables: arms and judges read `<VAR>`. A judge is a system: with its own
      `key_file: PATH` in its params (or in the system it names, `system: <id>`) its key is read from that
-     file alone, so judging can pay from its own key and budget. `EVAL_JUDGE_<VAR>` is no longer
-     read (removed in 0.9.0): a judge that names no `key_file` is refused while one is set. A
+     file alone, so judging can pay from its own key and budget. A
      judge's own `base_url` and `api_key_env` in params override the environment. See
      [tutorial 2](../../docs/tutorials/2-hosted-llm.md) for the providers and their variables.
      Billed cost is read from the response; the scorer's price table is the fallback. Before

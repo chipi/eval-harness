@@ -1148,7 +1148,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_actor_wording.py",
-            "who acted, in words, wherever an actor is shown: a migrated record names nobody (the fleet's G6)",
+            "who acted, in words, wherever an actor is shown: an agent with whom it acted for, alike everywhere (the fleet's G6)",
         ),
         (
             "test_baselines.py",
@@ -1499,10 +1499,6 @@ def test_example_scorer_suites_pass() -> None:
         ("test_p_cache_serve.py", "catalog-serve keeps the paired tests' p cache"),
         ("test_view_bench.py", "tools/view_bench.py: what a view costs in both stores"),
         (
-            "test_as_judged.py",
-            "a judging set's stored arm ids: live arms re-keyed to them, on a fixture and this repository's three sets",
-        ),
-        (
             "test_cost_judging.py",
             "cost-report counts judging spend from the verdicts: per scorer, set and judge; the dataset filter; --json",
         ),
@@ -1545,6 +1541,10 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_format.py",
             "the data's format: init stamps it, migrate --check refuses old and newer, the deploy's gate, the steps numbered on from the oldest format migrated",
+        ),
+        (
+            "test_m0008.py",
+            "migrate's format 8 step: every record by system_id and current ids, the hashes moved with it, in either store",
         ),
         (
             "test_results.py",

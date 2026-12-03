@@ -2,7 +2,6 @@
 """Check a judge scorer against human preferences on MODERN news summaries.
 
     python tools/validate_judge_goyal.py --scorer judge-summ-v1 [--dry-run | --no-calls]
-    python tools/validate_judge_goyal.py --scorer judge-summ-v1 --backfill-provenance --no-calls
 
 SummEval validates judges on 2019-era summarisers. Goyal, Li & Durrett (2022, "News
 Summarization and Evaluation in the Era of GPT-3", CC BY 4.0) released, for 100 CNN
@@ -342,7 +341,7 @@ def expected(base: str, aid: str, v: dict) -> tuple[list[str], str]:
 def record_problem(rec: dict, so: list[str], sha: str, fp: str) -> str | None:
     """Error message if the stored record is inconsistent with the scorer as it is now, else None."""
     if "judge_fp" not in rec or "prompt_sha" not in rec:
-        return "has no judge_fp/prompt_sha (run --backfill-provenance --no-calls once)"
+        return "has no judge_fp/prompt_sha"
     if rec["judge_fp"] != fp:
         return f"was stored by judge {rec['judge_fp']}, the scorer's is now {fp}"
     if rec["prompt_sha"] != sha:
@@ -362,12 +361,6 @@ def main() -> int:
         action="store_true",
         help="recompute from the stored records; error, listing them, if any is missing",
     )
-    ap.add_argument(
-        "--backfill-provenance",
-        action="store_true",
-        help="stamp judge_fp and prompt_sha, from the scorer as it is now, on stored "
-        "records that lack them (one-off; records the fact in the report)",
-    )
     args = ap.parse_args()
     sc = js.load_scorer(DATA / "scorers" / f"{args.scorer}.yaml")
     base = js.prompt_text(sc)
@@ -375,7 +368,6 @@ def main() -> int:
     vroot = DATA / "judge-validation" / args.scorer / "goyal2022-cnn"
     cap = js.effective_cap(sc)
 
-    backfilled = {j["id"]: 0 for j in sc["judges"]}
     missing, problems = [], []
     exp: dict[tuple[str, str], tuple[list[str], str]] = {}
     for j in sc["judges"]:
@@ -387,20 +379,9 @@ def main() -> int:
                 missing.append(f"{j['id']}/{f.name} (article {aid})")
                 continue
             rec = json.loads(_store.read_text(f))
-            if args.backfill_provenance and "judge_fp" not in rec and "prompt_sha" not in rec:
-                if rec.get("order") != so:
-                    problems.append(
-                        f"{j['id']}/{f.name}: order differs from the seeded order; not backfilled"
-                    )
-                    continue
-                rec.update({"judge_fp": fp, "prompt_sha": sha, "provenance_backfilled": True})
-                write_text_atomic(f, json.dumps(rec))
-                backfilled[j["id"]] += 1
             p = record_problem(rec, so, sha, fp)
             if p:
                 problems.append(f"{j['id']}/{f.name}: {p}")
-    if args.backfill_provenance:
-        print(f"backfilled: {backfilled}")
     if problems:
         die(
             "stored records refused:\n  "

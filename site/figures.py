@@ -29,7 +29,6 @@ from evaluation_harness.model import runs as model_runs  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "examples" / "_shared"))
 from eval_arms import arm_of  # noqa: E402
-from evaluation_harness._common import system_now  # noqa: E402
 
 #: The test slices on the site, from the registry `make reproduce` uses too -- so the site
 #: and a stranger's rerun cannot mean different evals. `base` is the arm prefix (model.runs.arm_prefix) of
@@ -340,7 +339,7 @@ def judged_summarisation(exps: list, scorer: str = "") -> dict:
     ids = [i["item_id"] for i in m["items"]]
     scores = js.load_scores(m, sc, vdir)
     proj = js.project(sc, scores, ids)
-    summ = js.summarise(m, sc, js.set_arms(m), scores, proj, {}, "recomputed", True, vdir)
+    summ = js.summarise(m, sc, m["arms"], scores, proj, {}, "recomputed", True, vdir)
     files = [json.loads(_store.read_text(p)) for p in _store.glob(vdir, "*/*.json")]
     hc = json.loads(
         _store.read_text(ROOT / "examples" / "summarization-cnn-dailymail" / "human_check_judge.json")
@@ -349,8 +348,7 @@ def judged_summarisation(exps: list, scorer: str = "") -> dict:
     ctrl = summ["controls"]
     x = next(e for e in exps if e["slug"] == "summarization")
     judged = {
-        arm_of(x["prefix"], system_now(a["config_id"])): sum(proj[i][a["config_id"]]["_mean"] for i in proj)
-        / len(proj)
+        arm_of(x["prefix"], a["system_id"]): sum(proj[i][a["system_id"]]["_mean"] for i in proj) / len(proj)
         for a in m["arms"]
     }
     cov = {a["arm"]: a["score"] for a in x["arms"]}
@@ -387,13 +385,11 @@ def judged_summarisation(exps: list, scorer: str = "") -> dict:
         "self_family_gap": {j: v["own_minus_others"] for j, v in summ["self_family_gap"].items()},
         "human_pairs": len(pairs),
         "prefers_deepseek_m": sum(
-            proj[p["item_id"]]["cnn_deepseek_m_n200_v1"]["_mean"]
-            > proj[p["item_id"]]["cnn_bart_l_n200_v1"]["_mean"]
+            proj[p["item_id"]]["cnn_deepseek_m_v2"]["_mean"] > proj[p["item_id"]]["cnn_bart_l_v1"]["_mean"]
             for p in pairs
         ),
         "prefers_bart_l": sum(
-            proj[p["item_id"]]["cnn_deepseek_m_n200_v1"]["_mean"]
-            < proj[p["item_id"]]["cnn_bart_l_n200_v1"]["_mean"]
+            proj[p["item_id"]]["cnn_deepseek_m_v2"]["_mean"] < proj[p["item_id"]]["cnn_bart_l_v1"]["_mean"]
             for p in pairs
         ),
     }

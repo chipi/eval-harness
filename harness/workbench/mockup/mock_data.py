@@ -8,10 +8,10 @@ Two inputs are the harness's own printed answers, saved first (both slow to comp
     evh goal leaderboard news_summary_cnn > build/goal_cnn.txt
     evh goal leaderboard triage_orrery > build/goal_triage.txt
     python workbench/mockup/read_sources.py                            (build/source_previews.json)
-    evh stats pair cnn_dailymail_200 --a <arm> --b cnn_bart_l_n200_v1 --runs-dir data/runs-linux \
-        --metric coverage, each local arm, after a "== <arm>" line   (build/pair_linux.txt)
-    evh sheet show orrery_triage_v1_labelled_v2 --runs triage_baseline_pro_v2data_v1 \
-        --wrong-against gold_orrery_triage_v1_labelled_v2 --csv build/prod_wrong.csv --fill label
+    evh stats pair cnn_dailymail_200 --a <arm> --b cnn_bart_l_v1 --label linux --metric coverage,
+        each local arm, after a "== <arm>" line                       (build/pair_linux.txt)
+    evh sheet export orrery_triage_v1_labelled_v2 --runs triage_baseline_pro_v2data_v1 \
+        --wrong-against gold_orrery_triage_v1_labelled_v2 --out build/prod_wrong.csv --fill label
     evh label sheet cnn_dailymail_200 --out build/label_sheet_cnn200.csv --items all
     python workbench/mockup/round5_inputs.py                          (build/round5/: round 5's screens, see that file)
     python workbench/mockup/mock_data.py > workbench/mockup/mock.js          (all from harness/)
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-H = Path(__file__).resolve().parents[1]
+H = Path(__file__).resolve().parents[2]
 D = H / "data"
 EX = H.parent / "examples" / "summarization-cnn-dailymail"
 N_ITEMS = 4
@@ -109,8 +109,8 @@ answer = " ".join(
 )
 
 
-def run_dir(config_id: str) -> Path:
-    return sorted((D / "runs").glob(f"{config_id}_2*"))[0]
+def run_dir(system_id: str) -> Path:
+    return sorted((D / "runs").glob(f"{system_id}_2*"))[0]
 
 
 arms = []
@@ -132,7 +132,7 @@ for rank, r in enumerate(arm_rows, 1):
     speed = re.match(r"p50 ([\d,.]+)", r["speed per item"])
     arms.append(
         {
-            "config_id": cid,
+            "system_id": cid,
             "arm": cid.removeprefix("cnn_").removesuffix("_n200_v1"),
             "rank": rank,
             "coverage": float(r["mean coverage"]),
@@ -350,7 +350,8 @@ for key in (
 # the other sources as they answered (workbench/read_sources.py)
 sources = json.loads((H / "build" / "source_previews.json").read_text(encoding="utf-8"))
 
-# a round's own runs: the local arms re-run on one Linux machine, and the paired test against bart_l re-run there
+# a round's own runs: the local arms re-run on one Linux machine (round r2's `linux` arms), and the paired test
+# against bart_l re-run there
 pairs, cur = {}, None
 for line in (H / "build" / "pair_linux.txt").read_text(encoding="utf-8").splitlines():
     if line.startswith("== "):
@@ -360,21 +361,25 @@ for line in (H / "build" / "pair_linux.txt").read_text(encoding="utf-8").splitli
     elif cur and "sign-flip p" in line:
         pairs.setdefault(cur, {})["p"] = line.split("sign-flip p")[1].split("(")[0].strip()
 reruns = {}
-for rd in sorted((D / "runs-linux").glob("cnn_*")):
-    met = json.loads((rd / "metrics.json").read_text(encoding="utf-8"))
+r2 = yaml.safe_load((D / "rounds" / "news_summary_cnn" / "r2.yaml").read_text(encoding="utf-8"))
+for arm in (a for a in r2["arms"] if a.get("label") == "linux"):
+    rd = D / "runs" / arm["runs"][0]
+    run = json.loads((rd / "run.json").read_text(encoding="utf-8"))
+    score = next(iter(sorted((rd / "scores").iterdir())))
+    met = json.loads((score / "metrics.json").read_text(encoding="utf-8"))
     lat = sorted(
         o.get("latency_ms") or 0
-        for o in map(json.loads, (rd / "predictions.jsonl").read_text(encoding="utf-8").splitlines())
+        for o in map(json.loads, (score / "predictions.jsonl").read_text(encoding="utf-8").splitlines())
     )
-    reruns[met["config_id"]] = {
-        "run_id": met["run_id"],
+    reruns[run["system_id"]] = {
+        "run_id": run["run_id"],
         "coverage": round(met["scores"]["coverage"], 4),
         "p50_ms": lat[len(lat) // 2],
-        "created_at": met["created_at"],
-        **pairs.get(met["config_id"], {}),
+        "created_at": run["created_at"],
+        **pairs.get(run["system_id"], {}),
     }
 
-# production's wrong decisions: `evh sheet show --wrong-against` (build/prod_wrong.csv)
+# production's wrong decisions: `evh sheet export --wrong-against` (build/prod_wrong.csv)
 with (H / "build" / "prod_wrong.csv").open(encoding="utf-8-sig", newline="") as fh:
     wrong_rows = list(csv.DictReader(fh))
 prod_arm = "triage_baseline_pro_v2data_v1"
@@ -397,7 +402,7 @@ sheet = (H / "build" / "label_sheet_cnn200.csv").read_text(encoding="utf-8-sig")
 def r5(name: str) -> dict:
     """A round-5 input's values (a command's --json answer, saved by round5_inputs.py)."""
     doc = json.loads((H / "build" / "round5" / f"{name}.json").read_text(encoding="utf-8"))
-    return (doc.get("result") or {}).get("values") or doc
+    return (doc.get("result") or {}).get("values") or doc.get("result") or doc
 
 
 def r5_lines(name: str) -> list[str]:
@@ -409,15 +414,14 @@ replay_runs = json.loads((H / "build" / "round5" / "replay_runs.json").read_text
 label_doc = json.loads((H / "build" / "round5" / "label_set_doc.json").read_text(encoding="utf-8"))
 code_rows = [
     row
-    for b in json.loads((H / "build" / "round5" / "models_code.json").read_text(encoding="utf-8"))["result"][
-        "blocks"
-    ]
-    for row in b.get("rows") or []
+    for row in json.loads((H / "build" / "round5" / "models_code.json").read_text(encoding="utf-8"))[
+        "result"
+    ]["models"]
     if row.get("kind") == "code"
 ]
 this_baselines = json.loads((H / "build" / "round5" / "baselines.json").read_text(encoding="utf-8"))[
-    "baselines"
-]
+    "result"
+]["baselines"]
 cnn_base = next((b for b in this_baselines if b.get("goal") == "news_summary_cnn"), None)
 round5 = {
     "baseline": {
@@ -431,20 +435,19 @@ round5 = {
             "reason",
             "actor",
             "history",
-            "migrated",
         )
     }
     if cnn_base
     else None,
     "baselines": len(this_baselines),
-    "study": r5("study").get("study"),
+    "study": r5("study"),
     "confirm": r5("study_confirm").get("confirm"),
     "looks": r5("looks").get("sets"),
     "prompts": r5("prompts").get("prompts"),
     "jobs": r5("jobs").get("jobs"),
     "job_started": r5("job_start").get("job"),  # the job as started: its cap and the locks it holds
     "sealed_counts": r5("sealed_counts"),
-    "exposure": (r5("exposure").get("exposure") or [None])[0],
+    "exposure": (r5("exposure").get("sides") or [None])[0],
     "exposure_check": r5("exposure_check"),
     "unseal": r5_lines("unseal"),
     "heldout_pair": {
@@ -464,13 +467,13 @@ round5 = {
     },
     "faithfulness": {
         k: (r5("faithfulness").get("faithfulness") or {}).get(k)
-        for k in ("n", "counts", "commits", "adapter", "coverage")
+        for k in ("n", "counts", "commits", "adapter_sha256", "coverage")
     },
     "replay_scores": {
         "replay": (replay_runs["replay_metrics"].get("scores") or {}).get("exact"),
         "candidate": (replay_runs["candidate_metrics"].get("scores") or {}).get("exact"),
-        "confound": replay_runs["candidate_metrics"].get("history_confound"),
-        "replay_confound": replay_runs["replay_metrics"].get("history_confound"),
+        "confound": replay_runs["candidate_confound"],
+        "replay_confound": replay_runs["replay_confound"],
     },
     "periods": r5("periods").get("periods"),
     "period_compare": [r5(f"period_compare_{n}") for n in (1, 2, 3)],
@@ -478,7 +481,7 @@ round5 = {
     "label_coverage": {k: r5("label_coverage").get(k) for k in ("counts", "rules", "by_item", "captured_at")},
     "label_set": {
         "source": label_doc.get("source"),
-        # the label texts are files beside labels.json; label-coverage-show's answer names each labelled item's label
+        # the label texts are files beside labels.json; `evh label coverage`'s answer names each labelled item's label
         "items": {
             i: {
                 **row,

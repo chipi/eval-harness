@@ -378,11 +378,6 @@ def _run_new_arm(exp: dict, arms: dict, given: str, venv: Path) -> None:
         raise SystemExit(f"no system file at {path} (and {given!r} is not a system id)")
     if rec is not None and not isinstance(rec, dict):
         raise SystemExit(f"{path.name}: not a system file (a system_id and its params)")
-    if rec is not None and {"config_id", "dataset_id", "goal", "round"} & rec.keys():
-        raise SystemExit(
-            f"{path.name}: a system names system_id and its settings, not config_id, dataset_id, goal or round "
-            f"(the dataset is {exp['dataset']}); see docs/REPRODUCE.md"
-        )
     sid = rec.get("system_id", "") if rec is not None else given
     if _arm(exp, sid) is None:
         raise SystemExit(

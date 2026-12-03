@@ -1,7 +1,7 @@
 """One arm against a declared family of opponents, Holm step-down over the whole family.
 
     evh stats family cnn_dailymail_200 \
-        --a cnn_bart_l_n200_v1 --against _n200_v1 --metric coverage
+        --a cnn_bart_l_v1 --against cnn_bart_m_v1,cnn_bart_s_v1,cnn_lead3_v1 --metric coverage
 
 WHY THIS AND NOT k(k-1)/2
   `leaderboard.py --significance` asks "which of all 325 pairs differ?" and pays Nemenyi's
@@ -450,7 +450,7 @@ def _run(args) -> int:
         ],
     ):
         # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
-        # positive delta read as A losing most items (the 0.8.0 newcomer run), when 23 of the 32 were ties.
+        # positive delta read as A losing most items, when 23 of the 32 were ties.
         print(
             f"    {'opponent':{width}} {'delta':>9} {'A wins-losses (ties)':>22} {'p':>8} {'thresh':>8}   verdict"
         )

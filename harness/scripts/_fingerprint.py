@@ -146,22 +146,20 @@ def code_ref_of(path: Path) -> dict[str, Any]:
 def filter_dirt(status: str, data_rel: str | None) -> list:
     """`git status --porcelain` lines that make a tree dirty, minus untracked run output.
 
-    EVERY RUN AFTER THE FIRST WAS RECORDED DIRTY. A finished run directory under
-    `data/runs/` is an untracked file until someone commits it, and any untracked file
-    used to count -- so the second run on a machine always said `dirty: true` about code
-    byte-identical to the recorded commit, and "commit before you run" really meant
-    "commit after every run". All six local ML arms of 2026-09-30 needed
+    EVERY RUN AFTER THE FIRST WOULD BE RECORDED DIRTY if any untracked file counted. A finished run directory under
+    `data/runs/` is an untracked file until someone commits it, so the second run on a machine would say
+    `dirty: true` about code byte-identical to the recorded commit, and "commit before you run" would really mean
+    "commit after every run". Without this, all six local ML arms of 2026-09-30 needed
     their runs written outside the tree to get an honest flag.
 
-    Run output is not code. An UNTRACKED path under `<data_rel>runs/` is ignored (only that folder: the format-3
-    `runs-linux/`, `runs-pair/` and the like became runs of `runs/` in format 4, so in the current format
-    such a folder is a stray one, which could hold anything, and counts), and under
+    Run output is not code. An UNTRACKED path under `<data_rel>runs/` is ignored (only that folder: another folder of runs
+    is a stray one, which could hold anything, and counts), and under
     `<data_rel>judge-summaries/` (a judging pass's summary) and `<data_rel>prompts/` (the prompt versions runs
     record, RFC-028); and a round's record under `<data_rel>rounds/`, new or changed: a run made in a round joins its
     arm there (RFC-032 step 5), so the round file changes with every run of it, and it says which arms a round
     holds, not how anything is measured. A study's record under `<data_rel>studies/` likewise: one study-run writes
-    its spec and log and runs every trial, so nobody could commit between them (the 0.8.0 newcomer run's trials were
-    all recorded dirty). Anything else still counts -- a modified tracked file anywhere else (a
+    its spec and log and runs every trial, so nobody could commit between them and every trial
+    would be recorded dirty. Anything else still counts -- a modified tracked file anywhere else (a
     committed run included), and untracked files outside those, which could be code. A throwaway pass
     (`evh run create --scratch`) is under `.build/`, which git ignores.
     Pure, so the rule is tested without a git tree.
@@ -698,8 +696,7 @@ def build_fingerprint(
         "deployment": deployment,
         "settings": settings_of(params),
         "runner": _runner_identity(None if deployment["in_process"] else libraries),
-        # `config_id` is inside the hashed fingerprint: renaming it would move every stored hash
-        "arm": {"config_id": system_id, "labels": labels_of(params) or None},
+        "arm": {"system_id": system_id, "labels": labels_of(params) or None},
     }
     split_declared(fp["deployment"], fp["settings"])
     if prompt_settings:  # the system's declared prompts (RFC-028): only when declared, so no other run moves
@@ -736,7 +733,7 @@ def code_of(cfg: dict[str, Any] | None, deployment: dict[str, Any], root: Path) 
 
 
 #: The manifest fields a reference's identity depends on: who (or what) authored its texts.
-AUTHORSHIP = ("authored_by", "authored_with", "model", "system_under_test", "params", "from_run")
+AUTHORSHIP = ("authored_by", "model", "from_run")
 
 
 def references_digest(root: Path, reference_id: str | None, data_dir: Path | None = None) -> str | None:

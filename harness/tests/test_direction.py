@@ -520,7 +520,6 @@ ALLOWED_ASKS = {
         "by_dataset",
     ),  # the arm's lower flag, for the primary measure the goal decides on
     ("model/goal_views.py", "_group_decision"),  # axes.decide's direction_of
-    ("catalog_adapter.py", "direction_on"),  # for an adapter with no `direction`
     ("model/goal_views.py", "lower_on"),  # a goal's block ranks by the one rule (the goal's own words first)
     (
         "model/rounds.py",

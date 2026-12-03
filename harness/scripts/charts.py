@@ -91,7 +91,7 @@ def _goal(A, goal: str) -> dict[str, Any]:
 
 def _values(A, arm: str, metric: str) -> dict[str, float]:
     """The arm's per-item values of the metric, as every reader counts them (`_number`): a NaN, an infinity or a None (an
-    adapter's own, or a run from before RFC-041 F7) is a failed item's 0; a boolean or text is no score and is left out
+    adapter's own) is a failed item's 0; a boolean or text is no score and is left out
     (`_values_dropped` counts them)."""
     return {i: counted(v) for i, v in _raw_values(A, arm, metric).items() if is_scored(v)}
 

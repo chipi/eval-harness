@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/classification-ag-news/adapter.py",
   "build": {
     "dirty": false,
@@ -15,7 +10,7 @@
   "dataset_id": "ag_news_200",
   "fingerprint": {
     "arm": {
-      "config_id": "ag_qwen_l_v1",
+      "system_id": "ag_qwen_l_v1",
       "labels": {
         "family": "qwen",
         "price_tier": "large",

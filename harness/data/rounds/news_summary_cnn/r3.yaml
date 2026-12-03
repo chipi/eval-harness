@@ -11,20 +11,12 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T09:12:12Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T09:12:12Z'
     reason: a second run of the record's config; data/runs is the record
 status: closed
 opened_at: '2026-09-30T09:12:12Z'
 closed_at: '2026-09-30T09:12:12Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: bart_s re-ran 200 of 200 outputs byte-identical on the same machine (three times, counting the
     resumed run). (REPORT_SUMMARIZATION.)

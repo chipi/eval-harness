@@ -234,7 +234,7 @@ try:
         {
             "judging_set_id": "set1",
             "dataset_id": "ds",
-            "arms": [{"config_id": "a"}, {"config_id": "b"}],
+            "arms": [{"system_id": "a"}, {"system_id": "b"}],
             "items": [{"item_id": "i1"}],
         },
     )

@@ -18,7 +18,7 @@
 # left alone. `truncated`, `parsed` and `llm_parsed` are all still recorded per item:
 # raising the ceiling is not the same as proving nobody hits it.
 #
-# The test slice. ONLY config_id and dataset_id differ from arm_qwen_s.yaml.
+# The test slice. Only its system_id differs from sf_qwen_s_v1.yaml.
 system_id: sf_qwen_s_bm25first_n200_v1
 adapter: ../adapter.py
 params:

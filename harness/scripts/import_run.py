@@ -87,7 +87,7 @@ def read_scores(path: Path) -> list:
 
 def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
     """The tier recorded for the reference the scores are against: the one given, else the one a `gold/<name>` or
-    `silver/<name>` id names. The id is otherwise free-form (0.8.0 took any, and a project keeps its references where it
+    `silver/<name>` id names. The id is otherwise free-form (a project keeps its references where it
     likes). A tier with no reference is refused: it would say scored against nothing."""
     if tier and not reference_id:
         die(f"--reference-tier {tier} names a tier of --reference, and none is given", "bad-argument")

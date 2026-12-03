@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_gemini_35_flash_lite_v1",
       "labels": {
         "usd_per_mtok_in": 0.3,
         "usd_per_mtok_out": 2.5
-      }
+      },
+      "system_id": "triage_gemini_35_flash_lite_v1"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

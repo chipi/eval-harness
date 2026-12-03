@@ -389,20 +389,15 @@ try:
     from evaluation_harness.catalog_build import SPEND_KINDS
 
     smoke = {"at": "2026-11-03T10:00:00Z", "report": {"spent_usd": 0.5, "items": [{"cost_usd": 0.1}]}}
-    items_only = {
-        "at": "2026-11-04T10:00:00Z",
-        "report": {"items": [{"cost_usd": 0.1}, {"cost_usd": 0.2}, {}]},
-    }
+    free = {"at": "2026-11-04T10:00:00Z", "report": {"spent_usd": 0.0, "items": [{"cost_usd": 0.0}]}}
     got = sorted(
         (x["at"], x["usd"], x["kind"], x["dataset"], x["what"])
-        for x in smoke_spend([{"record": {"smokes": {"a": smoke, "b": items_only, "c": None}}, "arms": []}])
+        for x in smoke_spend([{"record": {"smokes": {"a": smoke, "b": free, "c": None}}, "arms": []}])
     )
     check(
-        "spend: a smoke's spend is its report's total, else the sum of its items' cost_usd, as its own kind",
-        [(d, k, ds, w) for d, _, k, ds, w in got]
-        == [("2026-11-03", "smoke", "", "a"), ("2026-11-04", "smoke", "", "b")]
+        "spend: a smoke's spend is its report's total, as its own kind; a smoke that spent nothing is none",
+        [(d, k, ds, w) for d, _, k, ds, w in got] == [("2026-11-03", "smoke", "", "a")]
         and abs(got[0][1] - 0.5) < 1e-12
-        and abs(got[1][1] - 0.3) < 1e-12
         and ("smoke", "arm smokes") in SPEND_KINDS,
         got,
     )
@@ -606,10 +601,11 @@ try:
                     "at": now,
                     "flags": [],
                     "report": {
+                        "spent_usd": 0.75,
                         "items": [
                             {"item": "a", "cost_usd": 0.25, "scored": True},
                             {"item": "b", "cost_usd": 0.5, "scored": True},
-                        ]
+                        ],
                     },
                 }
             },

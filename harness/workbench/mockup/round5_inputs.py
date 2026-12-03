@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-H = Path(__file__).resolve().parents[1]
+H = Path(__file__).resolve().parents[2]
 OUT = H / "build" / "round5"
 CLI = H / "scripts" / "cli.py"
 KIT = H / "tutorial"
@@ -42,13 +42,13 @@ WORDS = [
 def project(name: str) -> tuple[Path, dict]:
     p = OUT / "projects" / name
     shutil.rmtree(p, ignore_errors=True)
-    (p / "data" / "configs").mkdir(parents=True)
-    (p / "config.yaml").write_text("store: files\n", encoding="utf-8")
+    p.mkdir(parents=True)
     env = dict(os.environ, EVAL_HOME=str(p), EVH_ACTOR="person:owner", EVAL_BUILD_REF="workbench-round5")
     env["PYTHONPATH"] = str(H) + os.pathsep + env.get("PYTHONPATH", "")
     for k in ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EVAL_STORE"):
         env.pop(k, None)
     subprocess.run(["git", "init", "-q"], cwd=p, check=True)
+    evh(p, env, "init", "--store", "files")
     return p, env
 
 
@@ -75,10 +75,22 @@ def commit(p: Path, msg: str) -> None:
                    cwd=p, check=True)  # fmt: skip
 
 
-def config(p: Path, cid: str, ds: str, sentences: int, extra: str = "") -> None:
-    (p / "data" / "configs" / f"{cid}.yaml").write_text(
-        f"config_id: {cid}\ndataset_id: {ds}\ngoal: g\nparams:\n  provider: echo\n  sentences: {sentences}\n{extra}",
-        encoding="utf-8",
+def system(p: Path, sid: str, sentences: int, extra: str = "") -> None:
+    (p / "data" / "systems" / f"{sid}.yaml").write_text(
+        f"system_id: {sid}\nparams:\n  provider: echo\n  sentences: {sentences}\n{extra}", encoding="utf-8"
+    )
+
+
+def metrics_of(p: Path, run_id: str) -> dict:
+    """The metrics of a run's first score: runs keep them under scores/<score>/."""
+    first = sorted((p / "data" / "runs" / run_id / "scores").glob("*/metrics.json"))[0]
+    return json.loads(first.read_text(encoding="utf-8"))
+
+
+def confound_of(p: Path, run_id: str) -> dict | None:
+    """The run's history confound (items met a reaction to what production did), kept in its run.json."""
+    return json.loads((p / "data" / "runs" / run_id / "run.json").read_text(encoding="utf-8")).get(
+        "history_confound"
     )
 
 
@@ -86,7 +98,7 @@ def this_project() -> None:
     env = dict(os.environ, EVAL_HOME=str(H))
     for k in ("EVAL_DATA_DIR", "EVAL_STORE"):
         env.pop(k, None)
-    save("baselines", evh(H, env, "baselines", "--json"))
+    save("baselines", evh(H, env, "baseline", "list", "--json"))
 
 
 def tickets() -> None:
@@ -106,50 +118,61 @@ def tickets() -> None:
             (src / f"t{i:02d}.txt").write_text(" ".join(s) + "\n", encoding="utf-8")
             (gold / f"t{i:02d}.txt").write_text(" ".join(s[:2]) + "\n", encoding="utf-8")
     for ds, side in (("tk_val", "val"), ("tk_test", "test")):
-        evh(p, env, "dataset-create", "--dataset-id", ds, "--source-dir", f"src_{side}")
-        evh(p, env, "dataset-materialize", "--dataset-id", ds)
-        evh(p, env, "label-import", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "person:owner")
-        evh(p, env, "reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+        evh(p, env, "dataset", "create", ds, "--source-dir", f"src_{side}")
+        evh(p, env, "dataset", "materialize", ds)
+        evh(p, env, "label", "import", ds, "g", "--sheet", f"gold_{side}", "--by", "person:owner")
+        evh(p, env, "reference", "promote", ds, "--labels", "g", "--tier", "gold",
             "--reason", "the first two sentences of each ticket", "--by", "person:owner")  # fmt: skip
-    (p / "data" / "goals").mkdir()
+    (p / "data" / "goals").mkdir(exist_ok=True)
     (p / "data" / "goals" / "g.yaml").write_text(
         "goal_id: g\ntitle: Ticket summaries\nstatement: A ticket's summary keeps what support needs\n"
         "decision: which summariser support uses\nsuccess_criteria: {primary: {measure: overlap_f1, direction: higher}}\n"
         "datasets:\n  - {dataset_id: tk_val, role: validation}\n  - {dataset_id: tk_test, role: test}\n",
         encoding="utf-8",
     )
-    config(p, "one_v1", "tk_val", 1)
-    evh(p, env, "run", "--config", "data/configs/one_v1.yaml")
+    system(p, "one_v1", 1)
+    evh(p, env, "run", "create", "--system", "one_v1", "--dataset", "tk_val", "--goal", "g")
     spec = p / "study.yaml"
     spec.write_text(
-        "dataset: tk_val\nbaseline: {config: one_v1}\nmeasure: overlap_f1\nsampler: grid\n"
+        "dataset: tk_val\nbaseline: {system: one_v1}\nmeasure: overlap_f1\nsampler: grid\n"
         "accept: {point: {min_gain: 0}}\nstop: {trials: 5}\n"
         "space:\n  groups:\n    - {name: length, reason: how much of a ticket to keep, params: {sentences: [2, 3, 4]}}\n",
         encoding="utf-8",
     )
-    evh(p, env, "study-run", "g/s1", "--spec", str(spec))
-    save("study", evh(p, env, "studies", "--study", "g/s1", "--json"))
-    save("studies", evh(p, env, "studies", "--json"))
+    evh(p, env, "study", "run", "g/s1", "--spec", str(spec))
+    save("study", evh(p, env, "study", "show", "g", "s1", "--json"))
+    save("studies", evh(p, env, "study", "list", "g", "--json"))
     save(
         "study_confirm",
-        evh(p, env, "study-confirm", "g/s1", "--test", "tk_test", "--rule", "superiority", "--json"),
+        evh(p, env, "study", "confirm", "g/s1", "--test", "tk_test", "--rule", "superiority", "--json"),
     )
-    save("looks", evh(p, env, "looks", "--dataset", "tk_test", "--json"))
-    save("baseline_history", evh(p, env, "baselines", "--goal", "g", "--all-versions", "--json"))
+    save("looks", evh(p, env, "heldout", "looks", "--dataset", "tk_test", "--json"))
+    save("baseline_history", evh(p, env, "baseline", "list", "--goal", "g", "--all-versions", "--json"))
     # prompt versions: the CNN example's own prompt, recorded
     prompt = H.parent / "examples" / "summarization-cnn-dailymail" / "prompt.txt"
-    evh(p, env, "prompt-version", "cnn_summary", "--from-file", str(prompt), "--note", "the example's prompt")
-    save("prompts", evh(p, env, "prompts", "--json"))
+    evh(
+        p,
+        env,
+        "prompt",
+        "create",
+        "--name",
+        "cnn_summary",
+        "--from-file",
+        str(prompt),
+        "--note",
+        "the example's prompt",
+    )
+    save("prompts", evh(p, env, "prompt", "list", "--json"))
     # a real job, with its cap
-    save("job_start", evh(p, env, "jobs-start", "run", "--arg", "config=one_v1", "--max-cost-usd", "1",
-                          "--json"))  # fmt: skip
+    save("job_start", evh(p, env, "job", "start", "run-create", "--arg", "system=one_v1", "--arg", "dataset=tk_val",
+                          "--max-cost-usd", "1", "--json"))  # fmt: skip
     for _ in range(120):
-        st = json.loads(evh(p, env, "jobs-status", "--json").stdout)
+        st = json.loads(evh(p, env, "job", "list", "--json").stdout)
         jobs = ((st.get("result") or {}).get("values") or {}).get("jobs") or []
         if jobs and all(j.get("state") not in ("queued", "running") for j in jobs):
             break
         subprocess.run(["sleep", "0.5"], check=True)
-    save("jobs", evh(p, env, "jobs-status", "--json"))
+    save("jobs", evh(p, env, "job", "list", "--json"))
     # a sealed held-out side, from the tutorial's tickets with a kind and an alert id
     shutil.copytree(KIT / "tickets", p / "tutorial_tickets")
     (p / "data" / "fields").mkdir(exist_ok=True)
@@ -162,13 +185,13 @@ def tickets() -> None:
     dates = ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-08", "2026-11-09", "2026-11-10"]
     (p / "f.csv").write_text("item_id,opened,kind,alert\n" + "".join(
         f"{n},{d},{k},ALERT-{i}\n" for i, (n, d, k) in enumerate(zip(names, dates, kinds))), encoding="utf-8")  # fmt: skip
-    evh(p, env, "dataset-create", "--dataset-id", "sup_v1", "--source-dir", "tutorial_tickets", "--fieldset", "t",
+    evh(p, env, "dataset", "create", "sup_v1", "--source-dir", "tutorial_tickets", "--fieldset", "t",
         "--fields", "f.csv")  # fmt: skip
-    evh(p, env, "dataset-split", "sup_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
+    evh(p, env, "dataset", "split", "sup_v1", "--split-by", "time", "--key", "opened", "--at", "2026-11-02T00:00:00Z",
         "--seal", "--count-by", "kind")  # fmt: skip
-    evh(p, env, "dataset-materialize", "--dataset-id", "sup_v1_test")
-    save("sealed_counts", evh(p, env, "sealed-counts", "--dataset-id", "sup_v1_test", "--json"))
-    evh(p, env, "exposure-add", "--dataset-id", "sup_v1_test", "--item", names[1], "--what", "decision and reason",
+    evh(p, env, "dataset", "materialize", "sup_v1_test")
+    save("sealed_counts", evh(p, env, "heldout", "counts", "sup_v1_test", "--json"))
+    evh(p, env, "heldout", "add", "sup_v1_test", "--item", names[1], "--what", "decision and reason",
         "--read-by", "agent:homelab", "--at", "2026-11-11T09:00:00Z")  # fmt: skip
     pub = OUT / "projects" / "tickets-public"
     shutil.rmtree(pub, ignore_errors=True)
@@ -176,88 +199,117 @@ def tickets() -> None:
     subprocess.run(["git", "init", "-q"], cwd=pub, check=True)
     (pub / "plan.md").write_text("we read ALERT-4 while fixing the gate\n", encoding="utf-8")
     commit(pub, "a plan that names a held-out alert")
-    (p / "config.yaml").write_text(f"exposure:\n  public_repos: [{pub}]\n  ids: [alert]\n", encoding="utf-8")
-    save("exposure_check", evh(p, env, "exposure-check", "--dataset-id", "sup_v1_test", "--out", "leaks.tsv", "--json",
+    (p / "config.yaml").write_text(
+        f"store: files\nexposure:\n  public_repos: [{pub}]\n  ids: [alert]\n", encoding="utf-8"
+    )
+    save("exposure_check", evh(p, env, "heldout", "check", "--dataset", "sup_v1_test", "--out", "leaks.tsv", "--json",
                                ok=(0, 6)))  # fmt: skip
-    evh(p, env, "exposure-add", "--dataset-id", "sup_v1_test", "--from", "leaks.tsv")
-    save("exposure", evh(p, env, "exposure", "--dataset-id", "sup_v1_test", "--json"))
+    evh(p, env, "heldout", "add", "sup_v1_test", "--from", "leaks.tsv")
+    save("exposure", evh(p, env, "heldout", "list", "--dataset", "sup_v1_test", "--json"))
     hyp2 = (
         "hypothesis:\n  against: sup_base_v1\n  measure: overlap_f1\n"
         "  direction: better\n  statement: two sentences keep what support needs\n"
     )
     for cid, n, hyp in (("sup_base_v1", 1, ""), ("sup_cand_v1", 2, hyp2)):
-        (p / "data" / "configs" / f"{cid}.yaml").write_text(
-            f"config_id: {cid}\ndataset_id: sup_v1_test\nparams:\n  provider: echo\n  sentences: {n}\n{hyp}", encoding="utf-8")  # fmt: skip
+        system(p, cid, n, hyp)
     commit(p, "the candidate and its hypothesis, before the held-out side is read")
-    save("unseal", evh(p, env, "dataset-unseal", "sup_v1_test", "--config", "sup_cand_v1",
+    save("unseal", evh(p, env, "heldout", "unseal", "sup_v1_test", "--system", "sup_cand_v1",
                        "--reason", "the two-sentence candidate, frozen before the side is read", "--json"))  # fmt: skip
     gold = p / "gold_sup"
     gold.mkdir()
     for f in (KIT / "gold").iterdir():
         if f.stem in names[1:]:
             shutil.copy(f, gold / f.name)
-    evh(
-        p,
-        env,
-        "label-import",
-        "gold_sup",
-        "--dataset-id",
-        "sup_v1_test",
-        "--set",
-        "g",
-        "--by",
-        "person:owner",
-    )
-    evh(p, env, "reference-promote", "--dataset-id", "sup_v1_test", "--labels", "g", "--tier", "gold",
+    evh(p, env, "label", "import", "sup_v1_test", "g", "--sheet", "gold_sup", "--by", "person:owner")
+    evh(p, env, "reference", "promote", "sup_v1_test", "--labels", "g", "--tier", "gold",
         "--reason", "the kit's summaries, for the held-out side", "--by", "person:owner")  # fmt: skip
     for cid in ("sup_cand_v1", "sup_base_v1"):
-        evh(p, env, "run", "--config", f"data/configs/{cid}.yaml")
-    save("heldout_pair", evh(p, env, "pair-test", "--dataset-id", "sup_v1_test", "--a", "sup_cand_v1", "--b",
+        evh(p, env, "run", "create", "--system", cid, "--dataset", "sup_v1_test")
+    save("heldout_pair", evh(p, env, "stats", "pair", "sup_v1_test", "--a", "sup_cand_v1", "--b",
                              "sup_base_v1", "--metric", "overlap_f1", "--include-exposed", "--json", ok=(0, 6)))  # fmt: skip
 
 
 def replay() -> None:
     """The replay example: production, the replay and its faithfulness, writes hidden and the confound, periods."""
     p, env = project("replay")
+    DS = "filing_history_v1"
     mine = p / "examples" / "replay-filing"
     shutil.copytree(EXAMPLE, mine, ignore=shutil.ignore_patterns("__pycache__"))
     subprocess.run([sys.executable, str(mine / "make_history.py"), "--out", "replay-filing"], cwd=p, env=env,
                    check=True, capture_output=True)  # fmt: skip
-    evh(p, env, "capture", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}),
-        "--capture", "filing_prod")  # fmt: skip
-    evh(p, env, "dataset-from-capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+    evh(p, env, "capture", "create", "filing_prod", "--importer", "jsonl",
+        "--query", json.dumps({"path": "replay-filing/rows.jsonl"}))  # fmt: skip
+    evh(p, env, "dataset", "from-capture", "filing_history_v1", "--capture", "filing_prod", "--fieldset", "filing",
         "--field", "ts", "--field", "started", "--field", "production_issue")  # fmt: skip
-    evh(p, env, "dataset-materialize", "--dataset-id", "filing_history_v1")
-    evh(p, env, "label-import", "replay-filing/gold", "--dataset-id", "filing_history_v1", "--set", "gold",
+    evh(p, env, "dataset", "materialize", "filing_history_v1")
+    evh(p, env, "label", "import", "filing_history_v1", "gold", "--sheet", "replay-filing/gold",
         "--by", "person:owner")  # fmt: skip
-    evh(p, env, "reference-promote", "--dataset-id", "filing_history_v1", "--labels", "gold", "--tier", "gold",
+    evh(p, env, "reference", "promote", "filing_history_v1", "--labels", "gold", "--tier", "gold",
         "--reason", "what each decision should have done", "--by", "person:owner")  # fmt: skip
     prod = json.loads(
-        evh(p, env, "run", "--config", "data/configs/filing_production_v1.yaml", "--json").stdout
+        evh(
+            p,
+            env,
+            "run",
+            "create",
+            "--system",
+            "filing_production_v1",
+            "--dataset",
+            DS,
+            "--goal",
+            "filing",
+            "--json",
+        ).stdout
     )
     prod_id = prod["result"]["values"]["runs"][0]["run_id"]
-    save("faithfulness", evh(p, env, "faithfulness", "--config", "data/configs/filing_replay_hidden_v1.yaml",
-                             "--production", prod_id, "--json"))  # fmt: skip
+    save("faithfulness", evh(p, env, "faithfulness", "measure", "--system", "filing_replay_hidden_v1",
+                             "--dataset", DS, "--production", prod_id, "--json"))  # fmt: skip
     hid = json.loads(
-        evh(p, env, "run", "--config", "data/configs/filing_replay_hidden_v1.yaml", "--json").stdout
+        evh(
+            p,
+            env,
+            "run",
+            "create",
+            "--system",
+            "filing_replay_hidden_v1",
+            "--dataset",
+            DS,
+            "--goal",
+            "filing",
+            "--json",
+        ).stdout
     )
     hid_id = hid["result"]["values"]["runs"][0]["run_id"]
     cand = json.loads(
-        evh(p, env, "run", "--config", "data/configs/filing_candidate_v3_hidden.yaml", "--json").stdout
+        evh(
+            p,
+            env,
+            "run",
+            "create",
+            "--system",
+            "filing_candidate_v3_hidden",
+            "--dataset",
+            DS,
+            "--goal",
+            "filing",
+            "--json",
+        ).stdout
     )
     cand_id = cand["result"]["values"]["runs"][0]["run_id"]
     (OUT / "replay_runs.json").write_text(json.dumps({
         "production": prod_id, "replay": hid_id, "candidate": cand_id,
-        "replay_metrics": json.loads((p / "data" / "runs" / hid_id / "metrics.json").read_text(encoding="utf-8")),
-        "candidate_metrics": json.loads((p / "data" / "runs" / cand_id / "metrics.json").read_text(encoding="utf-8")),
+        "replay_metrics": metrics_of(p, hid_id),
+        "candidate_metrics": metrics_of(p, cand_id),
+        "replay_confound": confound_of(p, hid_id),
+        "candidate_confound": confound_of(p, cand_id),
     }, indent=1) + "\n", encoding="utf-8")  # fmt: skip
-    save("periods", evh(p, env, "periods", "--model", "toy_filing", "--config", "data/configs/filing_replay_hidden_v1.yaml",
-                        "--json"))  # fmt: skip
+    save("periods", evh(p, env, "period", "list", "toy_filing", "--system", "filing_replay_hidden_v1",
+                        "--dataset", DS, "--json"))  # fmt: skip
     for n in (1, 2, 3):
-        save(f"period_compare_{n}", evh(p, env, "period-compare", "--config", "data/configs/filing_replay_hidden_v1.yaml",
+        save(f"period_compare_{n}", evh(p, env, "period", "compare", "filing_replay_hidden_v1", "--dataset", DS,
                                         "--candidate", "filing_candidate_v3_hidden", "--production", "filing_production_v1",
                                         "--period", str(n), "--metric", "exact", "--json"))  # fmt: skip
-    save("models_code", evh(p, env, "models", "--json"))
+    save("models_code", evh(p, env, "model", "list", "--json"))
 
 
 def outcomes() -> None:
@@ -266,7 +318,7 @@ def outcomes() -> None:
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     day, minute = dt.timedelta(days=1), dt.timedelta(minutes=1)
     shutil.copytree(KIT / "tickets", p / "tickets")
-    evh(p, env, "dataset-create", "--dataset-id", "decisions_v1", "--source-dir", "tickets")
+    evh(p, env, "dataset", "create", "decisions_v1", "--source-dir", "tickets")
     items = sorted(x.stem for x in (p / "tickets").glob("*.txt"))
     t = [now - 30 * day, now - 3 * day, now - 30 * day, now - 30 * day, now - 30 * day, now - 20 * day]
 
@@ -289,12 +341,12 @@ def outcomes() -> None:
             p,
             env,
             "capture",
+            "create",
+            name,
             "--importer",
             "jsonl",
             "--query",
             json.dumps({"path": f"{name}.jsonl"}),
-            "--capture",
-            name,
         )
     (p / "rules.yaml").write_text(
         "- {when: {issue.state_reason: completed}, date: issue.closed_at, under: action, label: file}\n"
@@ -303,11 +355,11 @@ def outcomes() -> None:
     )
     join = ["--outcomes", "issues", "--outcomes-as", "issue", "--join", "fp=fp", "--within", "-1m,+15m",
             "--identity", "first_seen=first_seen"]  # fmt: skip
-    base = ["--dataset-id", "decisions_v1", "--capture", "decisions", "--map", "rules.yaml"]
-    save("label_coverage", evh(p, env, "label-coverage-show", "decisions_v1", *base[2:], *join, "--json"))
-    save("label_set", evh(p, env, "label-from-capture", *base, "--set", "outcomes_1", *join, "--action-field", "action",
-                          "--json"))  # fmt: skip
-    save("label_mutants", evh(p, env, "label-mutants", *base, *join, "--json", ok=(0, 6)))
+    rules = ["--capture", "decisions", "--map", "rules.yaml"]
+    save("label_coverage", evh(p, env, "label", "coverage", "decisions_v1", *rules, *join, "--json"))
+    save("label_set", evh(p, env, "label", "from-capture", "outcomes_1", "--dataset", "decisions_v1", *rules, *join,
+                          "--action-field", "action", "--json"))  # fmt: skip
+    save("label_mutants", evh(p, env, "label", "mutants", "decisions_v1", *rules, *join, "--json", ok=(0, 6)))
     doc = json.loads(
         (p / "data" / "labels" / "decisions_v1" / "outcomes_1" / "labels.json").read_text(encoding="utf-8")
     )

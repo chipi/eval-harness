@@ -37,7 +37,7 @@ OPS = (
     Op("dataset-licences", "read", "the licences a dataset can name (SPDX ids), a line each: pick one for `--licence`",
        "GET", "/licences", f"{_R}:licences", f"{_R}:say_licences",
        inputs={"search": {"type": "string", "description": "keep the licences whose id or line contains this (any case)"}}),
-    Op("heldout-looks", "read", "the looks each test set allows: its looks so far, the next one's level, its limit and its prior use",
+    Op("heldout-looks", "read", "the looks each test set allows: its looks so far, the next one's level and its limit",
        "GET", "/looks", f"{_R}:looks", f"{_R}:say_looks",
        inputs={"dataset": {"type": "string", "description": "one test set (default: every one)"}}),
     Op("dataset-picks", "read", "the picks waiting for the next version of governed datasets: per target, where each came from, its labels, tags and note",
@@ -244,7 +244,6 @@ def say_looks(r: dict[str, Any]) -> str:
         out.append(
             f"{s['dataset_id']}: {len({x.get('key') for x in s['looks']})} look(s) of {s['limit']}; the next is look "
             f"{s['next']}, one-sided at {s['next_level']:.4%}"
-            + (f"; used {s['prior_use']} time(s) before looks were counted (0.8.0)" if s["prior_use"] else "")
         )
         # One question is one look (_looks module doc): a decision may write several records of it, as study-confirm
         # does (the look named before its runs, the verdict after), so a look is one row.
@@ -437,9 +436,7 @@ def say_baselines(r: dict[str, Any]) -> str:
         )
         ev = b.get("evidence") or {}
         vd = ev.get("verdict")
-        if b.get("migrated"):
-            out.append("    evidence promoted before 0.8.0: not recorded")
-        elif ev.get("compared_to") is None:
+        if ev.get("compared_to") is None:
             out.append("    evidence the first version: nothing to compare with")
         elif vd:
             out.append(
@@ -744,7 +741,7 @@ def setting_history(kind: str, id: str) -> dict[str, Any]:
 def say_setting_history(r: dict[str, Any]) -> str:
     """setting-history's answer as text: one save a line."""
     if not r["saves"]:
-        return f"{r['kind']} {r['id']}: no saves recorded (made before 0.8.0, or by hand)"
+        return f"{r['kind']} {r['id']}: no saves recorded"
     return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 

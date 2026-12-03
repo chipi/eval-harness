@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_deepseek_41flash_v2",
       "labels": {
         "usd_per_mtok_in": 0.045,
         "usd_per_mtok_out": 0.5
-      }
+      },
+      "system_id": "triage_deepseek_41flash_v2"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

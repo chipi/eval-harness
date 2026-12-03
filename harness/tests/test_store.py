@@ -9,8 +9,8 @@ reading, writing and appending, copy into a directory, copy a tree, replace, unl
 database removes a run's outputs and its scores' rows too (a run made again at the same path never reads the old
 one's). An object that is not a path keeps its own methods. `data-migrate` to the database and back on a project
 with a run (outputs, a score's rows, a row checkpoint), a dataset, nested folders and binary bytes: every file byte-identical, nothing
-under data/ on disk but the database in between, V23 saying so; refused while the store is not the target, while
-data/ holds Python, while a run is in the layout before 0.8.0. Two writers and a reader at once. A release of a
+under data/ on disk but the database in between, V23 saying so; refused while the store is not the target, and while
+data/ holds Python. Two writers and a reader at once. A release of a
 project in its database: the same files layout, a hidden dataset's outputs left out and its rows cut to the call.
 No module but the few named below does path I/O itself.
 """
@@ -543,20 +543,6 @@ try:
     shutil.rmtree(elsewhere)
     if not any((data / "sources").iterdir()):
         (data / "sources").rmdir()
-
-    old = data / "runs" / "arm_v1_old"
-    (old / "outputs").mkdir(parents=True)
-    (old / "run.json").write_text("{}", encoding="utf-8")
-    (old / "outputs" / "i1.txt").write_text("x", encoding="utf-8")
-    r = evh("data", "move", "--to", "sqlite", store="sqlite")
-    check(
-        "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate with 0.8.3 first)",
-        r.returncode != 0
-        and "evh migrate with eval-harness 0.8.3 first" in r.stderr
-        and (old / "outputs" / "i1.txt").is_file(),
-        r.stderr[-300:],
-    )
-    shutil.rmtree(old)
 
     # Two processes writing their own runs at once while a third reads one of them: every output committed.
     r = evh("data", "move", "--to", "sqlite", store="sqlite")

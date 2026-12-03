@@ -60,9 +60,9 @@ def _write_reference(
         # Who authored the texts is part of a reference's identity (the fingerprint hashes it): a run scored against
         # a model's answers is graded against that model.
         authorship = {
-            "authored_by": source.get("config_id"),
+            "authored_by": source.get("system_id"),
             "model": source.get("model"),
-            "from_run": {k: source.get(k) for k in ("run_id", "config_id", "fingerprint_hash", "build")},
+            "from_run": {k: source.get(k) for k in ("run_id", "system_id", "fingerprint_hash", "build")},
         }
     write_manifest(
         into,

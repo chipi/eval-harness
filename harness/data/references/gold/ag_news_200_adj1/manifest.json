@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "caveat": "GOLD: promoted as gold from the labels its script fetches (person \u00b7 adjudication of the dataset's labels): the answers a decision rests on.",
   "created_at": "2026-10-19T15:20:38Z",
   "dataset_id": "ag_news_200",
@@ -210,6 +205,7 @@
     "f82b4a28bb3628e2965c8f0e0a44e9c71423804f": "76f68a75f01ed76f5a02ada71a3765a38ef2c45ba99106ee5a4bd5678d7bbdd0"
   },
   "n_items": 200,
+  "promoted_by": "person:marko",
   "promoted_from": {
     "dataset_id": "ag_news_200",
     "labels": null,

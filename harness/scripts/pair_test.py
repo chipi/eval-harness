@@ -1,7 +1,7 @@
 """One pre-registered pair, tested on its own: sign-flip permutation on paired deltas.
 
     evh stats pair cnn_dailymail_200 \
-        --a cnn_deepseek_m_n200_v1 --b cnn_anthropic_m_n200_v1 --metric coverage
+        --a cnn_deepseek_m_v2 --b cnn_anthropic_m_v2 --metric coverage
 
 WHY A SECOND TEST, WHEN leaderboard.py ALREADY HAS ONE
   `_significance` answers "which of all k(k-1)/2 pairs differ?" and pays the Nemenyi

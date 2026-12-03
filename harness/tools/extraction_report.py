@@ -2,7 +2,7 @@
 """Corpus micro-F1, per-type breakdown, type confusion and annotation noise, for set tasks.
 
     python tools/extraction_report.py --dataset-id few_nerd_280
-    python tools/extraction_report.py --dataset-id few_nerd_280 --arm fn_span_marker_n200_v1
+    python tools/extraction_report.py --dataset-id few_nerd_280 --arm fn_span_marker_v1
 
 WHY THIS IS A SCRIPT AND NOT A METRIC
 

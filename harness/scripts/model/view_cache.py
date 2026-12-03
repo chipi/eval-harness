@@ -1,6 +1,6 @@
 """What a view reads from the data, kept for as long as the data is what it was read from (RFC-032 step 9).
 
-A process that answers more than one view (catalog-serve's API, MCP in the server's process, a notebook) used to read
+A process that answers more than one view (catalog-serve's API, MCP in the server's process, a notebook) would read
 every arm's scores, and index every run, again for each question: 2 s of a 2 s view. This keeps them, once, per process.
 
 A kept value is valid for one STATE, the tuple a lookup compares before it reuses anything:

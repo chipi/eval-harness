@@ -130,7 +130,7 @@ try:
         "sources/topics.rows.json",
         json.dumps(
             {
-                "source": {"name": "acme/news", "url": "https://example.org/acme/news"},
+                "source": {"ref": "acme/news", "url": "https://example.org/acme/news"},
                 "item_url": "https://example.org/acme/news?row={row}",
                 # keyed by id, matched by the item's bytes: ents and notes reuse the ids a and b
                 "rows": {

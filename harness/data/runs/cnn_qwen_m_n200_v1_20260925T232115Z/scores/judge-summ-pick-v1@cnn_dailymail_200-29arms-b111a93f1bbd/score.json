@@ -1,0 +1,8 @@
+{
+  "scorer": "judge-summ-pick-v1",
+  "reference": "cnn_dailymail_200-29arms-b111a93f1bbd",
+  "label": "judged/judge-summ-pick-v1",
+  "unset": [
+    "actor"
+  ]
+}

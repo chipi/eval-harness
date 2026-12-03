@@ -46,7 +46,7 @@ def run(run_id: str, system: str, rnd: str, cost: float | None, **rec) -> None:
     scores = {"acc": 1.0, **({} if cost is None else {"total_cost_usd": cost})}
     _runfix.put_run(
         DATA,
-        {"run_id": run_id, "config_id": system, "system_id": system, "dataset_id": "ds_v1", "scores": scores, "primary_metric": "acc",
+        {"run_id": run_id, "system_id": system, "dataset_id": "ds_v1", "scores": scores, "primary_metric": "acc",
          "round": rnd, "goal": "g1", **rec},
         ROWS,
     )  # fmt: skip
@@ -150,7 +150,7 @@ try:
     _runstore.write_text(proj, "systems/sys_d.yaml", "system_id: sys_d\n")
     _runfix.put_run(
         DATA,
-        {"run_id": "d_1", "config_id": "sys_d", "system_id": "sys_d", "dataset_id": "ds_v1", "primary_metric": "acc",
+        {"run_id": "d_1", "system_id": "sys_d", "dataset_id": "ds_v1", "primary_metric": "acc",
          "scores": {"acc": 1.0, "total_cost_usd": 0.012}, "cost_coverage": {"items_with_cost": 40, "items": 65}},
         [{"item_id": "i1", "acc": 1.0, "cost_usd": 0.012}],
     )  # fmt: skip
@@ -189,7 +189,7 @@ try:
     _runstore.write_text(proj, "systems/sys_e.yaml", "system_id: sys_e\n")
     _runfix.put_run(
         DATA,
-        {"run_id": "e_1", "config_id": "sys_e", "system_id": "sys_e", "dataset_id": "ds_v1", "primary_metric": "acc",
+        {"run_id": "e_1", "system_id": "sys_e", "dataset_id": "ds_v1", "primary_metric": "acc",
          "scores": {"acc": 1.0, "cost_usd": 0.01}},
         [{"item_id": "i1", "acc": 1.0, "cost_usd": 0.01}, {"item_id": "i2", "acc": 1.0}],
     )  # fmt: skip

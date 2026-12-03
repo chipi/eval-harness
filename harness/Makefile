@@ -380,7 +380,7 @@ stats-rank-stability:
 # Holm, which needs the whole family's p-values at once. Use family-test for that.
 # ITEMS=<file> restricts the test to one stratum, one item_id per line.
 stats-pair:
-	@test -n "$(A)" -a -n "$(B)" || { echo 'A=<config_id> B=<config_id> are required'; exit 1; }
+	@test -n "$(A)" -a -n "$(B)" || { echo 'A=<system_id> B=<system_id> are required'; exit 1; }
 	$(PYTHON) scripts/cli.py stats pair $(DATASET_ID) --a $(A) --b $(B) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
 	  $(if $(FAMILY),--family $(FAMILY),) \
@@ -390,7 +390,7 @@ stats-pair:
 # take them. Paired bootstrap over items instead. ANTI-CONSERVATIVE relative to the exact
 # test (11 vs 8 separations on the same data) -- read the interval, not the p-value.
 stats-bootstrap:
-	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<config_id> AGAINST=<substring> are required'; exit 1; }
+	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<system_id> AGAINST=<substring> are required'; exit 1; }
 	$(PYTHON) scripts/cli.py stats bootstrap $(DATASET_ID) --a $(A) --against $(AGAINST) \
     $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
     $(if $(ITEMS),--items $(ITEMS),) $(if $(DRAWS),--draws $(DRAWS),)
@@ -400,7 +400,7 @@ stats-bootstrap:
 # rejects at least everything Bonferroni would. AGAINST=<substring> names the family, and
 # naming it before reading the p-values is the honesty condition the correction assumes.
 stats-family:
-	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<config_id> AGAINST=<substring> are required'; exit 1; }
+	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<system_id> AGAINST=<substring> are required'; exit 1; }
 	$(PYTHON) scripts/cli.py stats family $(DATASET_ID) --a $(A) --against $(AGAINST) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
 	  $(if $(ITEMS),--items $(ITEMS),) \

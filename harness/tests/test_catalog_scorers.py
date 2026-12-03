@@ -100,7 +100,7 @@ try:
     check("setup: a project and a scorer", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     judged("s_v1", "run_a", sha_of("s_v1"))
     judged("s_v1", "run_b", SHA)  # made with another version of the scorer
-    put("judging-sets/set1.json", {"judging_set_id": "set1", "dataset_id": "ds", "arms": [{"config_id": "a"}, {"config_id": "b"}],
+    put("judging-sets/set1.json", {"judging_set_id": "set1", "dataset_id": "ds", "arms": [{"system_id": "a"}, {"system_id": "b"}],
                                    "items": [{"item_id": "i1", "outputs": {"a": REPLY}}]})  # fmt: skip
     for j in ("ja", "jb"):
         _runstore.write_text(

@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _catalog_fixture as fx  # noqa: E402
 
 _pf = cb.promoted_from_html(
-    {"promoted_from": {"labels": None, "source": {"kind": "model", "config_id": "arm_x_v1"}}}
+    {"promoted_from": {"labels": None, "source": {"kind": "model", "system_id": "arm_x_v1"}}}
 )
 check(
     "promoted from a run (no label set): the arm named once, as the arm",
@@ -233,23 +233,6 @@ try:
         and gv.retired_round({"runs/ds_v1/arm_v1": "r3"}, "runs/ds_v1/other_v1") is None
         and gv.retired_round({"arm_v1": "r3"}, "runs/ds_v1/arm_v1") == "r3",
     )
-    # An arm whose id changed when the runs folders became labels (data/renames.json "arms"): its old page redirects.
-    (data8 / "renames.json").write_text(
-        json.dumps(
-            {"arms": {"runs-rescored/3d3a6afdb978/runs/ds_v1/arm_v1": "rescored-3d3a6afd/ds_v1/arm_v1"}}
-        ),
-        encoding="utf-8",
-    )
-    out8 = tmp / ".build" / "catalog8"
-    cb.build(HarnessAdapter(data8), out8)
-    old_page = out8 / "a" / "runs-rescored-3d3a6afdb978-runs-ds_v1-arm_v1.html"
-    check(
-        "an arm renamed by the migration: its old page redirects to the new one",
-        old_page.is_file()
-        and 'content="0; url=rescored-3d3a6afd-ds_v1-arm_v1.html"' in old_page.read_text(encoding="utf-8")
-        and (out8 / "a" / "rescored-3d3a6afd-ds_v1-arm_v1.html").is_file(),
-        old_page.read_text(encoding="utf-8")[:300] if old_page.is_file() else "no redirect page",
-    )
     check(
         "overview tiles: a long count also in short form for a phone, a short one as it is",
         cb.tile_value("19,534,609") == '<span class="full">19,534,609</span><span class="short">19.5M</span>'
@@ -292,10 +275,10 @@ try:
         silver,
         "silver",
         "ds3",
-        {"kind": "model", "run_id": "s_1", "config_id": "arm_s", "model": "m-1"},
+        {"kind": "model", "run_id": "s_1", "system_id": "arm_s", "model": "m-1"},
         "arm_s_v1",
         authored_by="arm_s",
-        from_run={"run_id": "s_1", "config_id": "arm_s"},
+        from_run={"run_id": "s_1", "system_id": "arm_s"},
         model="m-1",
     )
     out3 = tmp / ".build" / "catalog3"

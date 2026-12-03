@@ -58,9 +58,7 @@ Each check exists because its absence let a real defect through somewhere:
                      since it was sealed, or a run on it no unseal named (the fleet's feedback 29); an
                      exposure register that breaks its row schema or is of a dataset that is not a sealed
                      side (RFC-031); a line of the pick list that breaks its schema (RFC-023)
-                     (PLAN_0.8.0 E3; `evh migrate` brings old records to the format)
-  V23 run outputs    a run still in the old layout (an outputs/ folder, or a data/runs-* folder: `evh migrate`),
-                     or a score derived from outputs its run does not have (RFC-024); a project in both stores
+  V23 run outputs    a score derived from outputs its run does not have (RFC-024); a project in both stores
                      (RFC-025)
   V24 prompts        a prompt version whose bytes do not hash to its name, or a run naming one not recorded; a
                      run's deployment.code incomplete (RFC-028, RFC-030)
@@ -103,7 +101,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _fetch, _format, _jsonout, _store
+from evaluation_harness import _fetch, _jsonout, _store
 from evaluation_harness._common import (
     BASELINES,
     CAPTURES,
@@ -129,6 +127,7 @@ from evaluation_harness._common import (
     sha256_bytes,
     system_files,
 )
+from evaluation_harness._number import is_number
 from evaluation_harness._runs import (
     ASSUMED,
     assumed_note,
@@ -376,8 +375,8 @@ def v3_provenance() -> None:
 def v4_materialized() -> None:
     """Every item of every materialized copy is there and has its frozen hash. A dataset with
     no copy here (materialized data is not committed, so CI has none) is not checked, and the
-    output says so by name: the check used to print `ok` for it, and for a copy that had lost
-    files, which is green for something never looked at."""
+    output says so by name: `ok` for it, and for a copy that had lost
+    files, would be green for something never looked at."""
     drifted, missing, unchecked, checked = [], [], [], 0
     gone: list[str] = []
     for ds_file in sorted(_store.glob(DATASETS, "*.json")):
@@ -657,15 +656,11 @@ def _v5_guards(arm: str, scores: list[tuple[Path, dict]]) -> tuple[int, list[str
 def v6_baselines() -> None:
     """V6: every baseline version's promoted_from run still exists, and the version still says what it carried from
     it (the tier, adapter, fingerprint and format); each line's versions run 1..n, each replacing the one before
-    and a rollback restoring an earlier one (RFC-027). A baseline still in the old layout (one file per dataset)
-    fails it, with the command that moves it."""
+    and a rollback restoring an earlier one (RFC-027)."""
     from evaluation_harness import _baselines  # noqa: PLC0415
     from evaluation_harness.promote_baseline import carried, run_record  # noqa: PLC0415
 
-    broken = [
-        f"{b.name}: the old layout, one baseline per dataset: evh migrate with {_format.OLDEST_BY} moves it"
-        for b in sorted(_store.glob(BASELINES, "*.json"))
-    ]
+    broken: list[str] = []
     for g, ds in _baselines.lines():
         vs = _baselines.versions(g, ds)
         line = f"{g or _baselines.NO_GOAL}/{ds}"
@@ -921,26 +916,23 @@ def _v9_sqlite_incomplete() -> list[str]:
 def v10_derived_runs_carry_the_current_scorer() -> None:
     """A score that CLAIMS to be a product of the current code must carry ALL its hashes.
 
-    Re-scores exist to be re-derivable for $0, and each records the scorer it was derived with. Nothing ever compared those to the code
-    in the tree, so a change to `_shared/extraction.py` or `_shared/retrieval.py` left
+    Re-scores exist to be re-derivable for $0, and each records the scorer it was derived with. Without a comparison
+    of those to the code in the tree, a change to `_shared/extraction.py` or `_shared/retrieval.py` leaves
     every stored figure attributed to a scorer that no longer exists, with `make ci`
     green.
 
-    THE FIRST VERSION OF THIS CHECK COMPARED ONE HASH OF THREE. A rescored run records
-    `scorer_sha256`, `normalizer_sha256` AND `parser_sha256`; V10 read only the first,
-    which is `extraction.scorer_sha256` -- the set-F1 rule. So changing the NER PARSER
-    left V10 green, and the parser is the component that produced every number in
-    `runs-rescored`, the component whose bugs rounds 2, 3 and 4 all found, and the
-    component that changed in the very commit V10 shipped in. The can-fail guard planted
-    `_ARTICLES`, a constant of the set scorer, so it proved V10 could see `extraction.py`
-    and nothing whatever about the parser. Every key the score stores is now compared.
-    Found by external review, round 5.
+    EVERY HASH THE SCORE STORES IS COMPARED, NOT ONE OF THREE. A rescored run records
+    `scorer_sha256`, `normalizer_sha256` AND `parser_sha256`; reading only the first,
+    which is `extraction.scorer_sha256` -- the set-F1 rule, would leave V10 green when the NER PARSER
+    changed, and the parser is the component that produced every number in
+    `runs-rescored`. A can-fail guard that plants `_ARTICLES`, a constant of the set scorer, proves V10
+    can see `extraction.py` and nothing whatever about the parser.
 
-    AN ABSENT FIELD IS A FAILURE HERE, NOT A SKIP. It used to print `skip` and pass, so
-    deleting `rescored_with` from all 27 runs left VALIDATION PASSED -- the check
+    AN ABSENT FIELD IS A FAILURE HERE, NOT A SKIP. Printing `skip` and passing would let
+    deleting `rescored_with` from all 27 runs leave VALIDATION PASSED -- the check
     vanishing exactly when the thing it reads is gone, which is what its own docstring
-    said it must not do. A derived arm with scores in it must state its provenance.
-    Only the `runs` arm may be silent. Also round 5.
+    says it must not do. A derived arm with scores in it must state its provenance.
+    Only the `runs` arm may be silent.
 
     The `runs` arm is a NOTE, never a failure. Those scores legitimately carry the hash they
     were measured with -- recording it is the entire point.
@@ -1426,7 +1418,7 @@ def v14_goals() -> None:
             filed[str(m["goal"])].append((run, m))
         runs_on_ds[str(m.get("dataset_id"))].append((run, m))
         recorded_on[str(m.get("dataset_id"))].update(
-            k for k, v in (m.get("scores") or {}).items() if isinstance(v, (int, float))
+            k for k, v in (m.get("scores") or {}).items() if is_number(v)
         )
         if rid in named_runs:  # a run's goal and format are its own, whatever it was scored as
             continue
@@ -2023,8 +2015,8 @@ def _side_problems(docs: dict[str, dict]) -> list[str]:
 
 
 def v22_dataset_records() -> None:
-    """V22: each dataset's stored version is the one its lineage gives (PLAN_0.8.0 E3), so a hand-edited or
-    pre-0.8.0 version is caught."""
+    """V22: each dataset's stored version is the one its lineage gives (PLAN_0.8.0 E3), so a hand-edited version is
+    caught."""
     from evaluation_harness import _card, _dataset_version, _licences, _source  # noqa: PLC0415
 
     docs = (
@@ -2298,9 +2290,9 @@ def v28_rows_in_format_7() -> None:
     if len(bad) > 10:
         print(f"       ... and {len(bad) - 10} more")
     check(
-        f"V28 rows — {n} score set(s), every line a row, none holding its run's settings or a usage key format 7 drops",
+        f"V28 rows — {n} score set(s), every line a row, none holding its run's settings or a usage key not kept",
         not bad,
-        f"{len(bad)} problem(s): evh migrate with {_format.OLDEST_BY} moves the settings and usage; a line that is no row is for the file's owner to correct",
+        f"{len(bad)} problem(s), for the file's owner to correct",
     )
 
 
@@ -2435,8 +2427,7 @@ def v30_recorded_links() -> None:
 
 
 def v23_run_outputs() -> None:
-    """V23: every run's outputs can be read (RFC-024): none is left in the old layout (an outputs/ folder), and a
-    score derived from them has them. And the project is files or its database, never both
+    """V23: a score derived from its run's outputs has them (RFC-024). And the project is files or its database, never both
     (RFC-025): with files no data/project.sqlite; with the database nothing under data/ on disk but it."""
     from evaluation_harness import _common, _outputs, _store  # noqa: PLC0415
 

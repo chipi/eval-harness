@@ -11,9 +11,8 @@ any difference stops the move with that file in its old place. A move a crash st
 Into SQLite the outputs and score sets go in the order of their run's time (run.json's `started_at`, else `created_at`; a
 run with neither first), then the key, so a score set's id is its place in that order and a run added since lands after
 every older one: a release's rsync of the database stays small (RFC-033).
-Refused while the project's store (`store` in config.yaml, or EVAL_STORE) is not the target, while data/ holds Python
-(code is never in the database: keep it outside data/ and name it by path), and while a run is still in the layout
-before 0.8.0 (`evh migrate` with eval-harness 0.8.3 first).
+Refused while the project's store (`store` in config.yaml, or EVAL_STORE) is not the target, and while data/ holds
+Python (code is never in the database: keep it outside data/ and name it by path).
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from evaluation_harness import _common, _format, _jsonout, _outputs, _store
+from evaluation_harness import _common, _jsonout, _outputs, _store
 from evaluation_harness._common import die
 
 #: The per-item files of a run (its outputs, its checkpoint) and of each of its scores (their rows): kept in the
@@ -126,12 +125,6 @@ def _refusals(data: Path, files: list[Path]) -> None:
         die(
             "data/ holds Python, which is never in the database: keep it outside data/ (named by path) first:\n  "
             + "\n  ".join(str(p.relative_to(data)) for p in code[:10]),
-            "not-allowed",
-        )
-    old = sorted({p.parent.parent for p in files if p.parent.name == "outputs" and _is_run(p.parent.parent)})
-    if old:
-        die(
-            f"{len(old)} run(s) in the layout before 0.8.0 (an outputs/ folder): evh migrate with {_format.OLDEST_BY} first",
             "not-allowed",
         )
 
@@ -244,11 +237,6 @@ def to_files(dry_run: bool) -> dict[str, int]:
         )
     conn = sqlite3.connect(str(path), timeout=60)
     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    if "rows" in have:
-        die(
-            f"{path.name} still holds the per-item rows of an older format (table `rows`): evh migrate with {_format.OLDEST_BY} first",
-            "old-format",
-        )
     disk = _outputs.store_named("files")
     for key, blob, sha, mtime_ns in conn.execute(
         "SELECT path, data, sha256, mtime_ns FROM files ORDER BY path"

@@ -373,7 +373,13 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             and not page.locator("#feeda").is_visible()
             and "No measured run in this period" in page.locator("#activity").inner_text(),
         )
-        page.goto(base + "datasets.html#p30d")
+        period_link = page.get_attribute("a[data-period-link]", "href") or ""
+        check(
+            "home: a link to another page of the period carries it in the query",
+            "period=lastmonth" in period_link and "#p" not in period_link,
+            period_link,
+        )
+        page.goto(base + "datasets.html?period=30d")
         check(
             "datasets page: the dataset is listed",
             "tickets_v1" in page.locator("table#datasets").inner_text(),
@@ -385,7 +391,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             and page.locator('.row-chips [data-rows="active"] b').inner_text() == "1",
         )
         page.click('#period button.chip[data-period="all"]')
-        page.goto(base + "datasets.html#plastmonth")
+        page.goto(base + "datasets.html?period=lastmonth")
         # new and active both 0: one chip says both (a new row has run in the period, so equal counts are one set)
         merged = page.locator('.row-chips [data-rows="new"]')
         check(
@@ -405,7 +411,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             page.locator('.nav details.navgroup[data-group="arms"] .navlist a').all_inner_texts()
             == ["Arms", "Systems", "Models", "Prompts", "Scorers", "Metrics"],
         )
-        page.goto(base + "arms.html#p30d")
+        page.goto(base + "arms.html?period=30d")
         rows = page.locator("table#arms tbody tr:not(.grouphead)")
         check(
             "arms page: every arm a row, each saying how it was measured",
@@ -427,7 +433,7 @@ def drive(base: str, overview: str = "", art_base: str = "") -> None:
             and link.get_attribute("aria-disabled") == "false"
             and "inspect.html?runs=" in (link.get_attribute("href") or ""),
         )
-        page.goto(base + "activity.html#pall")
+        page.goto(base + "activity.html?period=all")
         check(
             "activity page: the charts and the period's tables",
             page.locator("#activity figure.chart").first.is_visible()

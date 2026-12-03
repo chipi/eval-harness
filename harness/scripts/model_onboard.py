@@ -75,10 +75,6 @@ def _reasoned(c: Any) -> bool:
     return bool((c.reasoning_tokens or 0) > 0 or (c.meta or {}).get("reasoning_chars"))
 
 
-#: Facts of one deployment, never of the model: an older record that holds them at its top loses them.
-DEPLOYMENT_FACTS = ("deterministic", "tokens_per_s")
-
-
 def probe_llm(rec: dict[str, Any], dep: dict[str, Any]) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
     """(report, flags, capabilities) of an LLM through one deployment's endpoint."""
     ep = dep.get("endpoint") or {}
@@ -250,9 +246,8 @@ def body(
         if found:
             dep["digest"] = found
         dep["checked_at"] = now()
-        kept = {k: v for k, v in (rec.get("capabilities") or {}).items() if k not in DEPLOYMENT_FACTS}
         rec["capabilities"] = {
-            **kept,
+            **(rec.get("capabilities") or {}),
             **{k: v for k, v in caps.items() if v is not None or k == "reasoning_off"},
         }
         where = dep["where"]

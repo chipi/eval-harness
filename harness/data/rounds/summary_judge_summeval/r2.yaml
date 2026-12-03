@@ -11,10 +11,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-19T07:08:57Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-19T07:22:24Z'
     reason: a paired side run, not on the leaderboard; data/runs is the record
@@ -25,20 +21,12 @@ arms:
   entered:
     how: ran
     at: '2026-10-19T07:08:57Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-19T07:22:24Z'
     reason: a paired side run, not on the leaderboard; data/runs is the record
 status: closed
 opened_at: '2026-10-19T07:08:57Z'
 closed_at: '2026-10-19T07:22:24Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: 'Pinned to CoreWeave on UniEval''s text, gemma_l scores 0.5397 against its 0.5384 (+0.0013, not
     significant); routed to SambaNova it scored 0.5510 and billed 3.7× as much: consistent with a provider

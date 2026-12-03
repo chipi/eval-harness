@@ -101,7 +101,7 @@
     $("#srcmake")?.addEventListener("click", (e) => {
       e.target.disabled = true;
       const n = Number(h.limit || 200);
-      progress($("#srcjob"), `dataset-create · ${h.id || `${kind}_${n}`}`, n, "items frozen", () => {
+      progress($("#srcjob"), `dataset create · ${h.id || `${kind}_${n}`}`, n, "items frozen", () => {
         st.dataset = { id: h.id || `${kind}_${n}`, items: n, role: "validation", how: kind };
         Object.assign(st, { fetched: false, looked: false, reference: null });
         save(); location.hash = "#prepare";
@@ -155,7 +155,7 @@
           <div class="field"><div class="name">Why</div><div><input type="text" id="nmwhy" placeholder="e.g. the probes passed; reasoning off for this task"></div></div>
           <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="vet">Approve</button><span class="muted" style="font-size:13px">then smoke it on an arm in step 4</span></div>`, nm.vetted ? "vetted" : "")}
       <div class="actions">${back("#models", "Back to the models")}</div>
-      ${cmd(`# the model's record (data/models/<id>.yaml), then\nevh model onboard ${rec.id} --deployment ${dep.id}\nevh arm smoke --config <an arm on it> --items 3`)}
+      ${cmd(`# the model's record (data/models/<id>.yaml), then\nevh model onboard ${rec.id} --deployment ${dep.id}\nevh arm smoke --system <an arm on it> --dataset <dataset> --items 3`)}
     </div>`;
   }
   function wireModelNew() {
@@ -182,7 +182,7 @@
         <div class="part"><div class="parthead"><span class="letter">2</span><h3>Bring it back</h3></div><div class="body"><p style="margin:0">Drop the filled sheet here, or choose it. It is checked before anything is kept: its columns, each item id, an answer per row.</p>
           <label class="dropzone" id="dropzone">drop a .csv here, or <u>choose one</u><input type="file" id="sheetfile" accept=".csv,text/csv" hidden></label>
           <div id="sheetcheck">${s.sheetCheck ? sheetReport(s.sheetCheck) : ""}</div></div></div>
-        ${note("the sheet is the one `evh label sheet cnn_dailymail_200 --items all` writes; a dropped sheet is checked here in the page, the way label-import checks it.")}
+        ${note("the sheet is the one `evh label sheet cnn_dailymail_200 --items all` writes; a dropped sheet is checked here in the page, the way `evh label import` checks it.")}
         ${cmd(`evh label sheet ${dsid()} --out sheet.csv --items unlabelled\nevh label import ${dsid()} <name> --sheet sheet.csv --by you`)}`
       : `<div class="pager" style="margin:12px 0"><button type="button" data-lat="-1" aria-label="previous">‹</button><span>item ${at + 1} of ${M.items.length} shown · row ${it.row}</span><button type="button" data-lat="1" aria-label="next">›</button><span class="grow"></span><span>${n} labelled</span></div>
         <div class="reader"><div class="pane"><div class="kicker">${w("item", "the item")} · the article (first 600 characters)</div>${esc(it.article)}…</div>
@@ -231,7 +231,7 @@
     if (f !== "" || row.length) { row.push(f); rows.push(row); }
     return rows.filter((r) => r.some((x) => x.trim() !== ""));
   }
-  // what label-import would say about a sheet: its columns, its ids against the dataset's, an answer per row
+  // what `evh label import` would say about a sheet: its columns, its ids against the dataset's, an answer per row
   function checkSheet(text) {
     const rows = parseCsv(text.replace(/^﻿/, ""));
     if (!rows.length) return { problems: ["the file is empty"] };
@@ -255,13 +255,13 @@
   // ── W2: review outputs side by side, pick, tag, note ─────────────────────
   function screenReview() {
     if (!S().goal) { location.hash = "#start"; return ""; }
-    const s = S(), rv = s.review || (s.review = { a: M.arms[0].config_id, b: M.arms[1].config_id, at: 0, marks: {} });
-    const A = M.arms.find((x) => x.config_id === rv.a), B = M.arms.find((x) => x.config_id === rv.b);
+    const s = S(), rv = s.review || (s.review = { a: M.arms[0].system_id, b: M.arms[1].system_id, at: 0, marks: {} });
+    const A = M.arms.find((x) => x.system_id === rv.a), B = M.arms.find((x) => x.system_id === rv.b);
     const at = rv.at, it = M.items[at], mk = rv.marks[it.id] || {}, blind = rv.blind !== false;
     const flip = blind && (it.row % 2 === 1);
     const L = flip ? B : A, R = flip ? A : B, nameOf = (x, side) => (blind ? side : x.arm);
     const done = Object.values(rv.marks).filter((x) => x.pick).length;
-    const opt = (sel) => M.arms.map((x) => `<option value="${esc(x.config_id)}" ${x.config_id === sel ? "selected" : ""}>${esc(x.arm)} · ${x.coverage.toFixed(3)}</option>`).join("");
+    const opt = (sel) => M.arms.map((x) => `<option value="${esc(x.system_id)}" ${x.system_id === sel ? "selected" : ""}>${esc(x.arm)} · ${x.coverage.toFixed(3)}</option>`).join("");
     const out = (x, side) => `<div class="pane"><div class="kicker">${esc(nameOf(x, side))}${blind ? "" : ` · coverage ${x.replies[at].coverage.toFixed(2)}`}</div>${esc(x.replies[at].text)}</div>`;
     return `<div class="screen wide">
       ${head(`Day to day · ${esc(gid())} · review and label`, "Review the outputs", "Read two arms' outputs on the same item, say which is better, and tag what went wrong. Your picks and tags are kept as a label set, with who made them.", null)}
@@ -277,7 +277,7 @@
         <div class="field"><div class="name">A note</div><div><input type="text" id="rvnote" value="${esc(mk.note || "")}" placeholder="anything a number would miss"></div></div>
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="rvnext">Save and next</button></div></div></div>
       ${note(`the outputs are the arms' real summaries of the first ${M.items.length - 1} items; the failure modes are the CNN adapter's checks (narration, label, markdown, bullets, paragraphs, overlong, truncated).`)}
-      ${cmd(`# the same sheet, to fill elsewhere, and read back\nevh sheet export ${dsid()} --runs ${A.config_id},${B.config_id} --out sheet.csv --fill pick\nevh sheet import ${dsid()} --sheet sheet.csv --by you --kind person --set <name>`)}
+      ${cmd(`# the same sheet, to fill elsewhere, and read back\nevh sheet export ${dsid()} --runs ${A.system_id},${B.system_id} --out sheet.csv --fill pick\nevh sheet import ${dsid()} --sheet sheet.csv --by you --kind person --set <name>`)}
     </div>`;
   }
   function wireReview() {

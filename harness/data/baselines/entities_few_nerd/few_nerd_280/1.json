@@ -1,8 +1,8 @@
 {
   "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
+    "type": "person",
+    "name": "marko",
+    "from": "flag"
   },
   "adapter": "examples/ner-few-nerd/adapter.py",
   "build": {
@@ -11,9 +11,10 @@
     "source": "git"
   },
   "dataset_id": "few_nerd_280",
-  "evidence": null,
+  "evidence": {
+    "compared_to": null
+  },
   "goal": "entities_few_nerd",
-  "migrated": true,
   "promoted_at": "2026-10-25T14:08:48Z",
   "promoted_from": "fn_span_marker_n200_v1_20260928T070856Z",
   "reason": "span_marker (0.7674, $0, 499 MB on a CPU) differs significantly from all 27 other arms: with labelled data in a fixed taxonomy, fine-tune a small tagger. REPORT_NER, executive summary. Promoted with --allow-dirty: this rescore was written from a dirty tree on 2026-10-01; on 2026-10-25 today's clean code re-scored it from its stored outputs identically, item by item.",

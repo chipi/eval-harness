@@ -8,7 +8,7 @@ frozen; if a source file has changed underneath it, every number measured on
 that dataset is describing something that no longer exists. That is a hard
 failure, not a warning.
 
-    python scripts/materialize.py --dataset-id smoke_v1
+    evh dataset materialize smoke_v1
 """
 
 from __future__ import annotations

@@ -58,7 +58,6 @@ def _entry(v: dict[str, Any]) -> dict[str, Any]:
         "replaces",
         "restores",
         "evidence",
-        "migrated",
     )
     return {k: v.get(k) for k in keep if v.get(k) is not None}
 

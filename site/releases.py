@@ -93,7 +93,7 @@ def releases(text: str) -> list:
             else:
                 para.append(line.strip())
     # Two releases merged into one (a heading lost when the next section was written above it)
-    # show as a release whose section headings repeat: 0.4.3 carried 0.4.2's whole section.
+    # show as a release whose section headings repeat (one release carrying the previous one's whole section).
     for r in out:
         heads = [b[1] for b in r["blocks"] if b[0] == "h3"]
         dup = sorted({h for h in heads if heads.count(h) > 1})
@@ -107,9 +107,8 @@ def releases(text: str) -> list:
 
 #: A release's section is short: its full notes are a page in docs/releases/ and the section links to it. GitHub
 #: caps a Release body at 125,000 characters (harness-release.yml cuts at 120,000, as a backstop only), and a
-#: section nobody can read in one sitting is not release notes. Releases before 0.8.0 keep their long sections.
+#: section nobody can read in one sitting is not release notes.
 SECTION_LIMIT = 4000
-SHORT_FROM = (0, 8, 0)
 NOTES_DIR = ROOT / "docs" / "releases"
 _NOTES_LINK = re.compile(
     r"\]\((https://github\.com/chipi/eval-harness/blob/main/docs/releases/([\d.]+)\.md)\)"
@@ -117,7 +116,7 @@ _NOTES_LINK = re.compile(
 
 
 def check_sections(text: str, notes_dir: Path = NOTES_DIR) -> list:
-    """What is wrong with a release section: over SECTION_LIMIT characters (from 0.8.0 on), a link to a
+    """What is wrong with a release section: over SECTION_LIMIT characters, a link to a
     notes page that does not exist, or a notes page in docs/releases/ its section does not link to."""
     problems, sections = [], {}
     for part in re.split(r"(?m)^(?=## )", text):
@@ -125,8 +124,6 @@ def check_sections(text: str, notes_dir: Path = NOTES_DIR) -> list:
         if m:
             sections[m.group(1)] = part.split("\n", 1)[1] if "\n" in part else ""
     for v, body in sections.items():
-        if tuple(int(x) for x in v.split(".")) < SHORT_FROM:
-            continue
         if len(body.strip()) > SECTION_LIMIT:
             problems.append(
                 f"harness/CHANGELOG.md: {v} is {len(body.strip()):,} characters; a section is at most {SECTION_LIMIT:,}. "

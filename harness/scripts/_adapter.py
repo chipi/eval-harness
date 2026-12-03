@@ -276,7 +276,7 @@ def load_recorded_adapter(spec: str) -> tuple | None:
     ("examples/ner-few-nerd/adapter.py"), and to the examples root for the oldest sweep
     ("summarization-cnn-dailymail/adapter.py"). The bundled id is a checkout path: a project
     that pins the package has no such file, and the run was made by the package's own copy,
-    so that is the one returned (found by a fresh project on 0.4.0)."""
+    so that is the one returned."""
     path = resolve_adapter_path(spec)
     if path is None:
         return None
@@ -308,10 +308,8 @@ def _portable_id(path: Path) -> str:
     path both leaks the author's username into anything published and makes two identical
     runs on two machines look different.
 
-    The old version tried `relative_to(ROOT)` on an UNRESOLVED path. Adapters live in
-    sibling example directories, so that never matched -- `configs/../adapter.py` is not
-    under the harness root -- and every run silently fell back to the absolute path.
-    Resolve first, then widen the base one level so a sibling example resolves cleanly,
+    Adapters live in sibling example directories, so an unresolved path is never under the
+    harness root. Resolve first, then widen the base one level so a sibling example resolves cleanly,
     and if even that fails keep only the last two components rather than emit a home path.
     """
     resolved = path.resolve()
