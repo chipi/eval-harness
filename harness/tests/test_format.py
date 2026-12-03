@@ -24,6 +24,7 @@ HERE = HARNESS / "scripts"
 sys.path.insert(0, str(HARNESS))
 from evaluation_harness import _format, migrations  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
+from evaluation_harness._version import __version__  # noqa: E402
 
 base = Path(tempfile.mkdtemp(prefix="evh-format-"))
 
@@ -144,6 +145,16 @@ try:
         "a SQLite project whose database has no stamp is refused as old-format",
         r.returncode == 1 and "ERROR (old-format)" in r.stderr and _format.OLDEST_BY in r.stderr,
         (r.returncode, r.stderr[-300:]),
+    )
+
+    # 0.9.0 shipped without m0001-m0007, so the release older data goes through first must be an earlier one (0.8.3).
+    def release(v: str) -> tuple[int, ...]:
+        return tuple(int(x) for x in v.split()[-1].split(".")[:3])
+
+    check(
+        "the release that brings older data to the oldest format migrated is an earlier one, not this release",
+        release(_format.OLDEST_BY) < release(__version__),
+        (_format.OLDEST_BY, __version__),
     )
 
     numbers = [m.NUMBER for m in migrations.steps()]

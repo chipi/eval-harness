@@ -550,9 +550,9 @@ try:
     (old / "outputs" / "i1.txt").write_text("x", encoding="utf-8")
     r = evh("data", "move", "--to", "sqlite", store="sqlite")
     check(
-        "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate with 0.9.0 first)",
+        "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate with 0.8.3 first)",
         r.returncode != 0
-        and "evh migrate with eval-harness 0.9.0 first" in r.stderr
+        and "evh migrate with eval-harness 0.8.3 first" in r.stderr
         and (old / "outputs" / "i1.txt").is_file(),
         r.stderr[-300:],
     )
