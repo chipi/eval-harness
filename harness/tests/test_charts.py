@@ -544,6 +544,34 @@ try:
         labels == [("end", "p50"), ("start", "p95")],
         labels,
     )
+    # Every item's dot per arm: 29 arms of 300 items is 8,700 dots, most under another (a dot is 9 px wide). Points
+    # within cc.DOT_BIN px are one dot, titled with how many and their range: the answer under the 1 MB an MCP answer
+    # may be (the six evals' latency charts were 1.0-1.25 MB).
+    many = {
+        f"arm_{a:02d}": [(100.0 + (i * 37 % 1000) / 10, f"arm_{a:02d} · item_{i:04d}") for i in range(300)]
+        for a in range(29)
+    }
+    big = cc.strip(many, "latency", lower=True, width=cc.NARROW, fmt=lambda v: f"{v:.0f} ms")
+    dots = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)"[^>]*><title>([^<]*)</title>', big)
+    per_row: dict[str, list[float]] = {}
+    for x, y, _t in dots:
+        per_row.setdefault(y, []).append(float(x))
+    few = cc.strip({"a": [(1.0, "a · i1"), (50.0, "a · i2"), (100.0, "a · i3")]}, "m", width=cc.NARROW)
+    check(
+        "a strip of many items draws a dot every few pixels a row at most (under 1 MB), a shared dot's title saying how "
+        "many items it holds and their range; points far apart are each their own dot, titled as before",
+        len(big) < 400_000
+        and len(per_row) == 29
+        and all(len(xs) <= (cc.NARROW / cc.DOT_BIN) + 1 for xs in per_row.values())
+        and any(re.fullmatch(r"\d+ items, \d+ ms–\d+ ms", t) for _x, _y, t in dots)
+        and re.findall(r"<title>([^<]*)</title></circle>", few) == ["a · i1: 1", "a · i2: 50", "a · i3: 100"],
+        (
+            len(big),
+            len(dots),
+            [t for _x, _y, t in dots[:3]],
+            re.findall(r"<title>([^<]*)</title></circle>", few),
+        ),
+    )
     # An arm a round retired has no interval against the leader (it is outside the family the decision tests): the chart
     # names it, with the round, where it would have been drawn (ADR-0006: a retired arm is shown, never recommended).
     opened = evh(

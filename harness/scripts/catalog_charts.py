@@ -188,6 +188,32 @@ def cumulative(days: list[str], series: dict[str, list[float]], label: str, fmt=
     )
 
 
+#: A dot is 9 px wide; points nearer than this are one dot. A row of thousands of items is then at most a dot every 3 px
+#: of its axis, and the drawing moves no point by more than a third of a dot.
+DOT_BIN = 3.0
+
+
+def _dots(pts: list[tuple[float, str]], x_of, fmt) -> list[tuple[float, str]]:
+    """A row's dots, (x, title): the points within DOT_BIN of each other one dot, at their mean. A dot of one point is
+    titled as before (an outlier keeps its name); of several, how many and their range (a crowd's names are its
+    items' table, not a tooltip: the six evals' latency charts were 1.0-1.25 MB of them, over what MCP answers)."""
+    at: dict[int, list[tuple[float, float, str]]] = {}
+    for v, t in pts:
+        x = x_of(v)
+        at.setdefault(int(x // DOT_BIN), []).append((x, v, t))
+    out = []
+    for here in at.values():
+        if len(here) == 1:
+            x, v, t = here[0]
+            out.append((x, f"{t}: {fmt(v)}"))
+            continue
+        vs = [v for _x, v, _t in here]
+        out.append(
+            (sum(x for x, _v, _t in here) / len(here), f"{len(here)} items, {fmt(min(vs))}–{fmt(max(vs))}")
+        )
+    return out
+
+
 def strip(
     groups: dict[str, list[tuple[float, str]]],
     label: str,
@@ -270,8 +296,8 @@ def strip(
             _label_text(left - 8, y, name, room)
             + f'<line x1="{left}" x2="{width - RIGHT}" y1="{y:.1f}" y2="{y:.1f}" stroke="var(--axis)" stroke-width="0.5"/>'
             + "".join(
-                f'<circle cx="{x_of(v):.1f}" cy="{y:.1f}" r="4.5" fill="{colour(r)}"><title>{_e(t)}: {_e(fmt(v))}</title></circle>'
-                for v, t in pts
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{colour(r)}"><title>{_e(t)}</title></circle>'
+                for x, t in _dots(pts, x_of, fmt)
             )
             + "".join(
                 f'<line x1="{x_of(v):.1f}" x2="{x_of(v):.1f}" y1="{y - 11:.1f}" y2="{y + 11:.1f}" stroke="var(--ink)" '

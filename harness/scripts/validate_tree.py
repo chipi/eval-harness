@@ -227,6 +227,22 @@ def check(label: str, ok: object, detail: str = "") -> None:
         problems.append(label)
 
 
+_VALIDATORS: dict[int, tuple[dict, Any]] = {}
+
+
+def schema_valid(doc: Any, schema: dict) -> None:
+    """jsonschema.validate, the schema itself checked once, not once a document: on the six evals' 4,990 documents that
+    check was 90 of the 100 s `evh check` took. Raises the same error (its best match)."""
+    kept = _VALIDATORS.get(id(schema))
+    if kept is None or kept[0] is not schema:
+        cls = jsonschema.validators.validator_for(schema)
+        cls.check_schema(schema)
+        kept = _VALIDATORS[id(schema)] = (schema, cls(schema))
+    error = jsonschema.exceptions.best_match(kept[1].iter_errors(doc))
+    if error is not None:
+        raise error
+
+
 def parsed(path: Path) -> Any:
     """The JSON at `path`, or None when it does not parse. V1 names every dataset, run, baseline and capture
     that does not; the checks after it skip such a file, and a check of any other kind of file reports it
@@ -298,7 +314,7 @@ def v1_schemas() -> None:
                     if f.suffix == ".yaml"
                     else read_json(f)
                 )
-                jsonschema.validate(doc, schema)
+                schema_valid(doc, schema)
             except jsonschema.ValidationError as exc:
                 bad += 1
                 print(f"       {data_rel(f)}: {exc.message[:90]}")
@@ -1365,7 +1381,7 @@ def v14_goals() -> None:
     for gid, g in goals.items():
         if jsonschema is not None:
             try:
-                jsonschema.validate(g, schema)
+                schema_valid(g, schema)
             except jsonschema.ValidationError as exc:
                 bad.append(f"goals/{gid}.yaml: {exc.message[:90]}")
         # The tie-break names axes the goal weighs: quality, cost, speed or one of its own, not ignored.
@@ -2177,7 +2193,7 @@ def v26_faithfulness() -> None:
             n += 1
             rec = json.loads(_store.read_text(model_faithfulness.record_file(mid, k), encoding="utf-8"))
             try:
-                jsonschema.validate(rec, schema)
+                schema_valid(rec, schema)
             except jsonschema.ValidationError as exc:
                 bad.append(f"{mid}/{k}: {exc.message}")
                 continue
