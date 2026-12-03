@@ -1911,12 +1911,15 @@ try:
             scorer_url = "**/api/v1/scorers/tickets-judge-v1"
             held_save: list = []
             held_read: list = []
+            seen: list[str] = []
 
             def hold_scorer(route) -> None:
+                seen.append(f"{time.monotonic():.2f} {route.request.method} held_read={len(held_read)}")
                 if route.request.method == "PATCH":
                     held_save.append(route)
                 elif not held_read:
                     held_read.append((route, route.fetch()))
+                    seen.append(f"{time.monotonic():.2f} fetched")
                 else:
                     route.continue_()
 
@@ -1931,10 +1934,17 @@ try:
                 if held_read:
                     break
                 page.wait_for_timeout(100)
+            seen.append(f"{time.monotonic():.2f} continue the save")
             held_save[0].continue_()
-            page.wait_for_function(
-                "() => WB.unsent().length === 0", timeout=20000
-            )  # the save landed: the page forgot
+            try:
+                page.wait_for_function(
+                    "() => WB.unsent().length === 0", timeout=20000
+                )  # the save landed: the page forgot
+            except Exception:
+                print("held scorer save, what happened:", *seen, sep="\n  ", flush=True)
+                print("  unsent:", page.evaluate("WB.unsent()"), flush=True)
+                print("  #ss-out:", page.evaluate("document.getElementById('ss-out')?.innerText"), flush=True)
+                raise
             held_read[0][0].fulfill(response=held_read[0][1])
             page.unroute(scorer_url)
             page.wait_for_function(
