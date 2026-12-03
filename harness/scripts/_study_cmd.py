@@ -269,6 +269,12 @@ def _confirm(a: argparse.Namespace, require_named: Any) -> int:
 
     goal, sid = model_studies.resolve(a.study)
     s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
+    if s.get("imported"):
+        die(
+            f"study {goal}/{sid} was imported ({s.get('source')}): its trials carry one number each, no system or "
+            "dataset to run on the test set, so it cannot be confirmed",
+            "not-allowed",
+        )
     if not _looks.is_test_set(a.test):
         die(
             f"{a.test} is not a test set (a goal's role: test dataset, or a split's sealed side)",
