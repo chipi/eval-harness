@@ -113,7 +113,6 @@ from evaluation_harness.judging import (
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model import scorers as _scorers
 from evaluation_harness.model.entity import Problem
-from evaluation_harness.ops import legacy
 
 try:
     import yaml
@@ -1765,24 +1764,33 @@ def real_call(message: str, params: dict[str, Any]) -> Any:
     return call_judge(message, params)
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    scorer: str,
+    dry_run: bool,
+    unvalidated: bool,
+    no_calls: bool,
+    retry_unparsed: bool,
+    match: str | None,
+    arms: str | None,
+) -> int:
     """Re-measure a frozen eval with a validated LLM judge."""
-    args = legacy.namespace(inputs, "scorer-judge")
     # Piped or redirected to a log, stdout is block-buffered and the progress lines came all at once at the end
     # (as in `evh run create`): a line is written when it is printed.
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
-    sc = load_scorer(SCORERS / f"{args.scorer}.yaml")
-    if sc["dataset_id"] != args.dataset_id:
+    sc = load_scorer(SCORERS / f"{scorer}.yaml")
+    if sc["dataset_id"] != dataset_id:
         die(
-            f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {args.dataset_id!r}",
+            f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {dataset_id!r}",
             "mismatch",
         )
     problems = validation_problems(sc)
     validated = not problems
-    if problems and not args.unvalidated:
+    if problems and not unvalidated:
         print(f"REFUSED: judge scorer {sc['scorer_id']} is not validated:", file=sys.stderr)
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
@@ -1797,39 +1805,39 @@ def body(**inputs: Any) -> int:
         for p in problems:
             print(f"  - {p}")
 
-    ds_file = DATA / "datasets" / f"{dataset_id_ok(args.dataset_id)}.json"
+    ds_file = DATA / "datasets" / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(ds_file):
-        die(f"no dataset {args.dataset_id}", "not-found")
+        die(f"no dataset {dataset_id}", "not-found")
     ds = read_json(ds_file)
     items = ds["items"]
     item_ids = [it["item_id"] for it in items]
-    mat = MATERIALIZED / args.dataset_id
+    mat = MATERIALIZED / dataset_id
     articles = {}
     for it in items:
         f = mat / (it.get("source_path") or f"{it['item_id']}.txt")
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
-                f"({how(f'evh dataset materialize {args.dataset_id}', f'make dataset-materialize DATASET_ID={args.dataset_id}')})",
+                f"({how(f'evh dataset materialize {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
                 "not-materialized",
             )
         articles[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
-    arms = discover_arms(args.dataset_id, args.match or sc.get("arms_match", ""))
-    if args.arms:
-        arms = select_arms(arms, args.arms)
-    if len(arms) < 2:
-        die(f"found {len(arms)} arm run(s) on {args.dataset_id} in data/runs", "not-enough")
-    vers = config_versions(arms)
+    arm_runs = discover_arms(dataset_id, match or sc.get("arms_match", ""))
+    if arms:
+        arm_runs = select_arms(arm_runs, arms)
+    if len(arm_runs) < 2:
+        die(f"found {len(arm_runs)} arm run(s) on {dataset_id} in data/runs", "not-enough")
+    vers = config_versions(arm_runs)
     if len(vers) > 1:
         print(
             f"WARNING: the arm set mixes system versions {', '.join(vers)}: v1 and v2 of one arm are "
             "judged as two arms. Narrow it with --match _v2 (or the scorer's arms_match) if that "
             "is not what you mean."
         )
-    arms = as_judged(args.dataset_id, arms)
-    outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arms}
+    arm_runs = as_judged(dataset_id, arm_runs)
+    outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arm_runs}
     base = prompt_text(sc)
-    unnamed = [] if args.no_calls else unnamed_dimensions(sc, base)
+    unnamed = [] if no_calls else unnamed_dimensions(sc, base)
     if unnamed:
         die(
             f"{sc['scorer_id']}: its prompt does not name the dimension(s) {', '.join(unnamed)}. A grade is one JSON "
@@ -1839,12 +1847,12 @@ def body(**inputs: Any) -> int:
             "invalid-file",
         )
     items_sha = (
-        (_model_runs.record(Path(arms[0]["dir"])) or {})
+        (_model_runs.record(Path(arm_runs[0]["dir"])) or {})
         .get("fingerprint", {})
         .get("data", {})
         .get("items_sha256")
     )
-    manifest = build_manifest(sc, args.dataset_id, items_sha, item_ids, arms, articles, outputs, base)
+    manifest = build_manifest(sc, dataset_id, items_sha, item_ids, arm_runs, articles, outputs, base)
     sid = manifest["judging_set_id"]
     vdir = VERDICTS / sc["scorer_id"] / sid
     cap = effective_cap(sc)
@@ -1853,10 +1861,10 @@ def body(**inputs: Any) -> int:
     per_item = {
         "grade": f"blocks per item {manifest['protocol']['block_sizes']}",
         "pick": "one pick of all the arms per item",
-        "pairwise": f"{len(arms) * (len(arms) - 1) // 2} pair calls per item",
+        "pairwise": f"{len(arm_runs) * (len(arm_runs) - 1) // 2} pair calls per item",
     }[mode]
     print(
-        f"  arms {len(arms)}, items {len(item_ids)}, "
+        f"  arms {len(arm_runs)}, items {len(item_ids)}, "
         + (f"mode {mode}, " if mode != DEFAULT_MODE else "")
         + f"{per_item}, position items {len(manifest['position_items'])}, "
         f"noise items {len(manifest['noise_items'])}"
@@ -1867,11 +1875,11 @@ def body(**inputs: Any) -> int:
     for jid, where, found in judge_access(sc):
         print(f"  judge {jid:8s} {where}")
         # --no-calls reads stored verdicts only: a key it never uses is not missing.
-        for p in [] if args.no_calls else found:
+        for p in [] if no_calls else found:
             print(f"    MISSING: {p}")
         blocked = blocked or bool(found)
 
-    if args.dry_run:
+    if dry_run:
         # A note of what the real run will do, as run's dry run gives: the estimate is still wanted, so exit 0.
         stale = stale_judge_records(manifest, sc, vdir)
         if stale:
@@ -1905,7 +1913,7 @@ def body(**inputs: Any) -> int:
         )
         return 0
 
-    call = None if args.no_calls else real_call
+    call = None if no_calls else real_call
     if call and blocked:
         die(
             "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
@@ -1917,9 +1925,7 @@ def body(**inputs: Any) -> int:
     freeze(manifest)
     if call and cap is None:
         die("no cost cap: set cost_cap_usd in the scorer, or EVAL_JUDGE_MAX_COST_USD", "not-configured")
-    stats = run_judging(
-        manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=args.retry_unparsed
-    )
+    stats = run_judging(manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=retry_unparsed)
     scores = load_scores(manifest, sc, vdir)
     proj = project(sc, scores, item_ids)
     if not proj:
@@ -1928,8 +1934,8 @@ def body(**inputs: Any) -> int:
     if sc.get("supersedes"):
         print(f"  {sc['scorer_id']} supersedes {sc['supersedes']}: {sc.get('why')}")
     words = {c: {i: len(str(t).split()) for i, t in o.items()} for c, o in outputs.items()}
-    summ = summarise(manifest, sc, arms, scores, proj, stats, label, validated, vdir, lengths=words)
-    written = write_scored_runs(manifest, sc, arms, proj, label, validated)
+    summ = summarise(manifest, sc, arm_runs, scores, proj, stats, label, validated, vdir, lengths=words)
+    written = write_scored_runs(manifest, sc, arm_runs, proj, label, validated)
     summary = SUMMARIES / f"{_model_runs.key(sc['scorer_id'], sid)}.json"
     _store.mkdir(SUMMARIES, parents=True, exist_ok=True)
     write_json(summary, summ)
@@ -1953,8 +1959,8 @@ def body(**inputs: Any) -> int:
     print(
         "  "
         + how(
-            f"evh dataset leaderboard {args.dataset_id} --label judged/{sc['scorer_id']}",
-            f"make dataset-leaderboard DATASET_ID={args.dataset_id} ARGS='--label judged/{sc['scorer_id']}'",
+            f"evh dataset leaderboard {dataset_id} --label judged/{sc['scorer_id']}",
+            f"make dataset-leaderboard DATASET_ID={dataset_id} ARGS='--label judged/{sc['scorer_id']}'",
         )
     )
     if explain_of(sc):

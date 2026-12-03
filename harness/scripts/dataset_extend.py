@@ -30,29 +30,32 @@ from evaluation_harness._common import (
 from evaluation_harness._picks import append, waiting
 from evaluation_harness.dataset_create import _fieldset, _lineage, _relative_source_dir, _say_lineage, _write
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset: str,
+    dataset_id: str,
+    picks: bool,
+    pick: list[Any],
+    description: str | None,
+) -> int:
     """Make the next version of a dataset from it and chosen picks."""
-    args = legacy.namespace(inputs, "dataset-extend")
-    v1 = load_dataset(args.dataset)
-    out = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
+    v1 = load_dataset(dataset)
+    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if _store.exists(out):
         die(f"{out} exists: a version is a new dataset; name it another way", "would-overwrite")
-    src = SOURCES / args.dataset_id
+    src = SOURCES / dataset_id
     if _store.exists(src) and any(_store.iterdir(src)):
         die(f"{src} exists and is not empty", "would-overwrite")
     pool = waiting()
-    if args.picks:
-        chosen = [p for p in pool if args.dataset in (p.get("for") or [])]
+    if picks:
+        chosen = [p for p in pool if dataset in (p.get("for") or [])]
         if not chosen:
-            die(
-                f"no pick is waiting for {args.dataset} (evh dataset picks --for {args.dataset})", "not-found"
-            )
+            die(f"no pick is waiting for {dataset} (evh dataset picks --for {dataset})", "not-found")
     else:
         chosen = []
-        for spec in args.pick:
+        for spec in pick:
             ds_id, _, item = (
                 spec.rpartition(":") if ":" in spec and not spec.startswith(":") else ("", "", spec)
             )
@@ -76,7 +79,7 @@ def body(**inputs: Any) -> int:
         p = v1_src / it.get("source_path", it["item_id"])
         if not _store.is_file(p):
             die(
-                f"{args.dataset}: no source file {p} for {it['item_id']}; fetch or materialize it first",
+                f"{dataset}: no source file {p} for {it['item_id']}; fetch or materialize it first",
                 "not-materialized",
             )
         _store.copy_file(p, src / it["source_path"])
@@ -89,9 +92,9 @@ def body(**inputs: Any) -> int:
             die(f"{p['from']} no longer has {p['item']}", "mismatch")
         if p["item"] in v1_items:
             if v1_items[p["item"]].get("source_sha256") == it.get("source_sha256"):
-                print(f"  {p['item']} is already in {args.dataset}: kept once")
+                print(f"  {p['item']} is already in {dataset}: kept once")
                 continue
-            die(f"{p['item']} is in {args.dataset} with other content: an id names one item", "mismatch")
+            die(f"{p['item']} is in {dataset} with other content: an id names one item", "mismatch")
         f = _datasets.source_dir(ds) / it.get("source_path", it["item_id"])
         if not _store.is_file(f) or sha256(f) != p.get("sha256"):
             die(
@@ -109,37 +112,35 @@ def body(**inputs: Any) -> int:
         )
     if not added:
         die("no item to add: every chosen pick is already in V1", "not-enough")
-    lineage = _lineage(args.dataset, args.dataset_id, items)
+    lineage = _lineage(dataset, dataset_id, items)
     _write(
         out,
-        args.dataset_id,
+        dataset_id,
         items,
         {},
         _fieldset(v1.get("fieldset")),
-        args.description or f"{args.dataset} and {len(added)} picked item(s)",
+        description or f"{dataset} and {len(added)} picked item(s)",
         _relative_source_dir(src),
         lineage,
         {
-            "extended_from": {"dataset": args.dataset, "picks": added},
+            "extended_from": {"dataset": dataset, "picks": added},
             **({"tags": v1["tags"]} if v1.get("tags") else {}),
             **({"text": "hidden"} if hidden else {}),
-            **({"use": "selection"} if _datasets.selection_only(args.dataset) else {}),
+            **({"use": "selection"} if _datasets.selection_only(dataset) else {}),
         },
         licence=v1.get("licence"),
         source=v1.get("source") or {},
     )
-    append(
-        [{"action": "used", "item": a["item_id"], "from": a["from"], "into": args.dataset_id} for a in added]
-    )
+    append([{"action": "used", "item": a["item_id"], "from": a["from"], "into": dataset_id} for a in added])
     print(
-        f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s): {len(v1_items)} of {args.dataset}, {len(added)} picked)"
+        f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s): {len(v1_items)} of {dataset}, {len(added)} picked)"
     )
     _say_lineage(lineage)
     print(
         "Next: "
         + how(
-            f"evh dataset materialize {args.dataset_id}",
-            f"make dataset-materialize DATASET_ID={args.dataset_id}",
+            f"evh dataset materialize {dataset_id}",
+            f"make dataset-materialize DATASET_ID={dataset_id}",
         )
     )
     return 0

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
+from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _jsonout, _outcome_join, _store
@@ -31,7 +32,6 @@ from evaluation_harness._common import CAPTURES, die, dig, load_dataset, now, re
 from evaluation_harness._importers import parse_time
 from evaluation_harness._label_sets import answers, label_text, set_dir, write_set
 from evaluation_harness._outcome_rules import dates, load_rules, matches
-from evaluation_harness.ops import legacy
 
 
 def _previous(dataset_id: str, name: str) -> tuple[dict[str, Any], dict[str, str]]:
@@ -99,20 +99,31 @@ def _reproduced(
     return out
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    capture: str,
+    map_: Path,
+    set_: str,
+    outcomes: list[Any],
+    from_set: str | None,
+    keep_vanished: bool,
+    reproduced_by: str | None,
+    production: str | None,
+    action_field: str | None,
+) -> int:
     """Label a dataset's items from a capture's outcomes, by rules."""
-    args = legacy.namespace(inputs, "label-from-capture", {"set": "name"})
     from evaluation_harness.dataset_from_capture import load_capture  # noqa: PLC0415
 
-    rules = load_rules(args.map)
-    if any(r.get("under") == "action" for r in rules) and not args.action_field:
+    rules = load_rules(map_)
+    if any(r.get("under") == "action" for r in rules) and not action_field:
         die(
             "a rule says under: action: name the record field holding production's action (--action-field)",
             "bad-argument",
         )
-    join = _outcome_join.joins_of(args.outcomes)
-    ds = load_dataset(args.dataset_id)
-    doc, recs = load_capture(args.capture)
+    join = _outcome_join.joins_of(outcomes)
+    ds = load_dataset(dataset_id)
+    doc, recs = load_capture(capture)
     by_id = {r["id"]: r for r in recs}
     captured = parse_time(doc.get("captured_at"))
     as_of = max(
@@ -158,22 +169,23 @@ def body(**inputs: Any) -> int:
             )
             row: dict[str, Any] = dict(dates(rule, out, t, as_of))
             if rule.get("under") == "action":
-                act = dig(rec.get("fields") or {}, args.action_field) or dig(rec, args.action_field)
+                assert action_field is not None  # refused above when a rule reads the action
+                act = dig(rec.get("fields") or {}, action_field) or dig(rec, action_field)
                 if act is None:
                     die(
-                        f"{iid}: its record has no {args.action_field} (production's action), and its label holds "
+                        f"{iid}: its record has no {action_field} (production's action), and its label holds "
                         "only under that action",
                         "not-found",
                     )
                 row["under_action"] = str(act)
             info[iid] = row
     relabel: dict[str, Any] = {}
-    if args.from_set:
-        prev, before = _previous(args.dataset_id, args.from_set)
+    if from_set:
+        prev, before = _previous(dataset_id, from_set)
         vanished = sorted(set(before) - set(labels) - set(gone))
-        if vanished and not args.keep_vanished:
+        if vanished and not keep_vanished:
             die(
-                f"{len(vanished)} label(s) of {args.from_set} are given by no rule today ({', '.join(vanished[:5])}"
+                f"{len(vanished)} label(s) of {from_set} are given by no rule today ({', '.join(vanished[:5])}"
                 + (" ..." if len(vanished) > 5 else "")
                 + "): a label never vanishes silently. --keep-vanished keeps them (said), or name why in a new set",
                 "not-allowed",
@@ -186,7 +198,7 @@ def body(**inputs: Any) -> int:
                 info[iid] = {
                     k: prow[k] for k in ("happened_at", "knowable_at", "under_action") if prow.get(k)
                 }
-                info[iid]["kept_from"] = args.from_set
+                info[iid]["kept_from"] = from_set
             elif sorted(answers(labels[iid])) != sorted(answers(text)):
                 changed += 1
                 info[iid]["changed_after_maturing"] = {"from": text, "at": now()}
@@ -195,48 +207,46 @@ def body(**inputs: Any) -> int:
                     k: prow[k] for k in ("happened_at", "knowable_at", "under_action") if prow.get(k)
                 } or info[iid]
         relabel = {
-            "from_set": args.from_set,
+            "from_set": from_set,
             "kept": len(set(before) & set(labels)) - changed,
             "added": len(set(labels) - set(before)),
             "changed_after_maturing": changed,
             "vanished_kept": len(vanished),
         }
     reproduced: dict[str, Any] = {}
-    if args.reproduced_by or args.production:
-        if not (args.reproduced_by and args.production):
+    if reproduced_by or production:
+        if not (reproduced_by and production):
             die(
                 "--reproduced-by and --production go together (the replay and what it must reproduce)",
                 "bad-argument",
             )
-        reproduced = _reproduced(args.reproduced_by, args.production, labels, info)
+        reproduced = _reproduced(reproduced_by, production, labels, info)
     if not labels:
         die(f"no item got a label ({dict(counts)}): nothing written", "not-enough")
-    source = {
+    source: dict[str, Any] = {
         "kind": "rule",
-        "capture": args.capture,
-        "capture_sha256": hashlib.sha256(
-            _store.read_bytes(CAPTURES / args.capture / "capture.json")
-        ).hexdigest(),
+        "capture": capture,
+        "capture_sha256": hashlib.sha256(_store.read_bytes(CAPTURES / capture / "capture.json")).hexdigest(),
         "captured_at": doc.get("captured_at"),
         "as_of": as_of.isoformat() if as_of else None,
-        "mapping": args.map.as_posix(),
-        "mapping_sha256": hashlib.sha256(_store.read_bytes(args.map)).hexdigest(),
+        "mapping": map_.as_posix(),
+        "mapping_sha256": hashlib.sha256(_store.read_bytes(map_)).hexdigest(),
         **({"outcomes": join.source()} if join else {}),
         **({"relabel": relabel} if relabel else {}),
         **({"reproduced_by": reproduced} if reproduced else {}),
         **{k: counts[k] for k in ("matched", "skipped", "not_mature", "unmatched", "no_record", "gone")},
     }
     out = write_set(
-        args.dataset_id,
-        args.name,
+        dataset_id,
+        set_,
         labels,
         source,
-        args.map,
+        map_,
         item_info=info,
         extra={"gone": gone} if gone else None,
     )
     print(
-        f"data/labels/{args.dataset_id}/{args.name}: {out['n_items']} of {len(ds['items'])} item(s) labelled "
+        f"data/labels/{dataset_id}/{set_}: {out['n_items']} of {len(ds['items'])} item(s) labelled "
         f"({counts['skipped']} skipped, {counts['unmatched']} matched no rule, {counts['not_mature']} not yet mature, {counts['no_record']} not in the capture"
         + (f", {counts['gone']} gone from the source or their id reused" if counts["gone"] else "")
         + ")"
@@ -244,13 +254,13 @@ def body(**inputs: Any) -> int:
     )
     if reproduced:
         print(
-            f"  reproduced by {args.reproduced_by}: {reproduced['reproduced']} kept, of them "
+            f"  reproduced by {reproduced_by}: {reproduced['reproduced']} kept, of them "
             f"{reproduced['approximate']} at a version dated by commit time (approximate); "
             f"{reproduced['not_reproduced']} left out (the replay does not reproduce production's decision)"
         )
     if relabel:
         print(
-            f"  relabel of {args.from_set}: {relabel['kept']} kept, {relabel['added']} added (matured since), "
+            f"  relabel of {from_set}: {relabel['kept']} kept, {relabel['added']} added (matured since), "
             f"{relabel['changed_after_maturing']} changed after maturing"
             + (
                 f", {relabel['vanished_kept']} no longer given today, kept"
@@ -259,6 +269,6 @@ def body(**inputs: Any) -> int:
             )
         )
     _jsonout.values(
-        {"set": args.name, "labelled": out["n_items"], "counts": dict(counts), "relabel": relabel or None}
+        {"set": set_, "labelled": out["n_items"], "counts": dict(counts), "relabel": relabel or None}
     )
     return 0

@@ -242,12 +242,12 @@ def code_part(plan: Plan) -> dict[str, Any]:
     }
 
 
-def refuse_flags(args: Any) -> None:
+def refuse_flags(*, resume: str | None, items: Path | None, repeat: int) -> None:
     """A replay run's refusals: what would make its state wrong."""
     for flag, bad in (
-        ("--resume", getattr(args, "resume", None)),
-        ("--items", getattr(args, "items", None) is not None),
-        ("--repeat above 1", (getattr(args, "repeat", 1) or 1) > 1),
+        ("--resume", resume),
+        ("--items", items is not None),
+        ("--repeat above 1", (repeat or 1) > 1),
     ):
         if bad:
             _common.die(

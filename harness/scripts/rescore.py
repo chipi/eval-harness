@@ -64,7 +64,6 @@ from evaluation_harness._record import (
 )
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 #: Carried across from the original run rather than recomputed: these describe the CALL,
 #: not the measurement. A rescore that recomputed a latency would be reporting a number
@@ -599,65 +598,73 @@ def rescore_runs(
     return done
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str | None,
+    match: str | None,
+    label: str | None,
+    reference_id: str | None,
+    labels: str | None,
+    goal: str | None,
+    round_: str | None,
+    why: str,
+    unfaithful: bool,
+) -> int:
     """Re-score finished runs from their stored outputs: no API calls, no money."""
-    args = legacy.namespace(inputs, "run-rescore", {"round": "round_id"})
-    if args.labels:
-        if args.reference_id or args.round_id:
+    scored_against = reference_id
+    if labels:
+        if reference_id or round_:
             die("--labels is its own target: not with --reference or --round", "bad-argument")
-        if not args.dataset_id:
+        if not dataset_id:
             die("--labels needs --dataset", "bad-argument")
-        args.reference_id = labels_reference(args.labels, args.dataset_id)
-    elif args.reference_id and not _store.is_dir(reference_dir(args.reference_id)):
+        scored_against = labels_reference(labels, dataset_id)
+    elif scored_against and not _store.is_dir(reference_dir(scored_against)):
         roots = reference_roots()
         there = ", ".join(["data/references", *(data_rel(r) for r in roots)])
         die(
-            f"no reference set {args.reference_id} in {there}"
+            f"no reference set {scored_against} in {there}"
             if roots
-            else f"no reference set at data/references/{args.reference_id}",
+            else f"no reference set at data/references/{scored_against}",
             "not-found",
         )
+    of_dataset = dataset_id
     rnd = None
-    if args.round_id:
-        if not args.goal:
+    if round_:
+        if not goal:
             die("--round needs --goal", "bad-argument")
-        if len(args.why.split()) < 3:
+        if len(why.split()) < 3:
             die("--round needs --reason, a sentence: what changed in the scoring, and why?", "bad-argument")
         from evaluation_harness import _rounds  # noqa: PLC0415
 
-        rnd = _rounds.find(args.goal, args.round_id)
+        rnd = _rounds.find(goal, round_)
         if rnd is None:
-            die(f"no round {args.round_id} of {args.goal}", "not-found")
-        args.dataset_id = rnd["dataset_id"]
-        todo = measured_runs(args.dataset_id, set(_rounds.arms_of(rnd)))
-    elif not args.dataset_id:
+            die(f"no round {round_} of {goal}", "not-found")
+        of_dataset = rnd["dataset_id"]
+        todo = measured_runs(of_dataset, set(_rounds.arms_of(rnd)))
+    elif not of_dataset:
         die("--dataset, or --goal with --round", "bad-argument")
     else:
-        todo = [
-            (d, m)
-            for d, m in measured_runs(args.dataset_id)
-            if not args.match or args.match in m["system_id"]
-        ]
+        todo = [(d, m) for d, m in measured_runs(of_dataset) if not match or match in m["system_id"]]
     if not todo:
         die(
-            f"no runs on {args.dataset_id!r}" + (f" matching {args.match!r}" if args.match else ""),
+            f"no runs on {of_dataset!r}" + (f" matching {match!r}" if match else ""),
             "not-found",
         )
     # A replay is scored only once it reproduces production (RFC-030): every run checked before any is written.
     from evaluation_harness import _faith  # noqa: PLC0415
 
-    faith = {m["run_id"]: _faith.allow_scoring(m, "re-scoring", args.unfaithful) for d, m in todo}
+    faith = {m["run_id"]: _faith.allow_scoring(m, "re-scoring", unfaithful) for d, m in todo}
     print(f"rescoring {len(todo)} run(s)")
-    done = rescore_runs(todo, label_as=args.label, reference_id=args.reference_id, faith=faith)
-    labels = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
-    print(f"\n{len(done)} run(s) rescored, read as {', '.join(repr(x) for x in labels)}")
-    _jsonout.values({"rescored": [str(d) for d, _ in done], "labels": labels})
+    done = rescore_runs(todo, label_as=label, reference_id=scored_against, faith=faith)
+    read_as = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
+    print(f"\n{len(done)} run(s) rescored, read as {', '.join(repr(x) for x in read_as)}")
+    _jsonout.values({"rescored": [str(d) for d, _ in done], "labels": read_as})
     if rnd is not None and done:
         from evaluation_harness import _rounds  # noqa: PLC0415
 
         sha = (done[0][1].get("derived") or {}).get("with", {}).get("sha256", "")
         rnd.setdefault("scoring", []).append(
-            {"at": now(), "scorer": sha[:12], "why": args.why, "written": labels, "runs": len(done)}
+            {"at": now(), "scorer": sha[:12], "why": why, "written": read_as, "runs": len(done)}
         )
         src_ref = {m["run_id"]: _reference_of(m) for _d, m in todo}
         _rounds.read_under_rescore(
@@ -666,7 +673,7 @@ def body(**inputs: Any) -> int:
             frozenset(m["system_id"] for _d, m in done if src_ref.get(m["run_id"]) != _reference_of(m)),
         )
         _rounds.save(rnd)
-        print(f"  round {rnd['round_id']} of {rnd['goal']} records the scoring: {args.why}")
+        print(f"  round {rnd['round_id']} of {rnd['goal']} records the scoring: {why}")
     for line in cut_off_lines(todo, done):
         print(line)
     next_cmd = f"evh goal leaderboard {rnd['goal']}" if rnd else "evh goal list"

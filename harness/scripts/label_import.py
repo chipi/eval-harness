@@ -16,16 +16,14 @@ second pass is a new set.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
-from typing import Any
+from pathlib import Path
 
 from evaluation_harness import _store
 from evaluation_harness._actor import stated
 from evaluation_harness._common import die
 from evaluation_harness._label_sets import answers, label_text, write_set
 from evaluation_harness._sheets import ALSO, read_csv
-from evaluation_harness.ops import legacy
 
 
 def labels_from_rows(
@@ -66,46 +64,45 @@ def labels_from_rows(
     return labels, notes
 
 
-def body(**inputs: Any) -> int:
+def body(*, sheet: Path, dataset_id: str, set_: str, guideline: Path | None) -> int:
     """Import a filled sheet as a person's label set."""
-    args = legacy.namespace(inputs, "label-import", {"set": "name"})
-    args.by = stated("evh label import")
-    if _store.is_dir(args.sheet):
-        return _folder(args)
-    if not _store.is_file(args.sheet):
-        die(f"no sheet {args.sheet}", "not-found")
-    rows, choices = read_csv(args.sheet)
+    by = stated("evh label import")
+    if _store.is_dir(sheet):
+        return _folder(sheet, dataset_id, set_, guideline, by)
+    if not _store.is_file(sheet):
+        die(f"no sheet {sheet}", "not-found")
+    rows, choices = read_csv(sheet)
     if not rows or "item_id" not in rows[0] or "label" not in rows[0]:
         die(
-            f"{args.sheet}: a sheet has the columns item_id and label (evh label sheet writes one)",
+            f"{sheet}: a sheet has the columns item_id and label (evh label sheet writes one)",
             "invalid-file",
         )
     labels, notes = labels_from_rows(rows, choices)
     source = {
         "kind": "person",
-        "by": args.by,
-        "sheet": args.sheet.name,
-        "sheet_sha256": hashlib.sha256(_store.read_bytes(args.sheet)).hexdigest(),
+        "by": by,
+        "sheet": sheet.name,
+        "sheet_sha256": hashlib.sha256(_store.read_bytes(sheet)).hexdigest(),
     }
-    doc = write_set(args.dataset_id, args.name, labels, source, args.guideline, notes)
+    doc = write_set(dataset_id, set_, labels, source, guideline, notes)
     print(
-        f"data/labels/{args.dataset_id}/{args.name}: {doc['n_items']} label(s) of {len(rows)} row(s), source person · {args.by}"
+        f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s) of {len(rows)} row(s), source person · {by}"
     )
     return 0
 
 
-def _folder(args: argparse.Namespace) -> int:
+def _folder(sheet: Path, dataset_id: str, set_: str, guideline: Path | None, by: str | None) -> int:
     """A folder of answers a person wrote, one <item_id>.txt per item, as a person's label set."""
-    files = sorted(_store.glob(args.sheet, "*.txt"))
+    files = sorted(_store.glob(sheet, "*.txt"))
     if not files:
-        die(f"{args.sheet}: no <item_id>.txt in it", "invalid-file")
+        die(f"{sheet}: no <item_id>.txt in it", "invalid-file")
     labels = {p.stem: _store.read_text(p, encoding="utf-8") for p in files}
     digest = hashlib.sha256()
     for p in files:
         digest.update(p.name.encode() + b"\0" + _store.read_bytes(p))
-    source = {"kind": "person", "by": args.by, "folder": args.sheet.name, "folder_sha256": digest.hexdigest()}
-    doc = write_set(args.dataset_id, args.name, labels, source, args.guideline)
+    source = {"kind": "person", "by": by, "folder": sheet.name, "folder_sha256": digest.hexdigest()}
+    doc = write_set(dataset_id, set_, labels, source, guideline)
     print(
-        f"data/labels/{args.dataset_id}/{args.name}: {doc['n_items']} label(s) from {len(files)} file(s), source person · {args.by}"
+        f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s) from {len(files)} file(s), source person · {by}"
     )
     return 0

@@ -23,11 +23,9 @@ import json
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _common, _format, _jsonout, _outputs, _store
 from evaluation_harness._common import die
-from evaluation_harness.ops import legacy
 
 #: The per-item files of a run (its outputs, its checkpoint) and of each of its scores (their rows): kept in the
 #: database's per-item tables, not as files.
@@ -328,22 +326,25 @@ def to_files(dry_run: bool) -> dict[str, int]:
     return n
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    to: str,
+    dry_run: bool,
+) -> int:
     """Move every file under data/ into the project's database, or back."""
-    args = legacy.namespace(inputs, "data-move")
     configured = _common.store()
-    if configured != args.to:
+    if configured != to:
         die(
-            f"the project's store is {configured}: set `store: {args.to}` in config.yaml (or EVAL_STORE={args.to})"
+            f"the project's store is {configured}: set `store: {to}` in config.yaml (or EVAL_STORE={to})"
             " first, so nothing writes to the old place after the move",
             "not-allowed",
         )
-    n = to_sqlite(args.dry_run) if args.to == "sqlite" else to_files(args.dry_run)
+    n = to_sqlite(dry_run) if to == "sqlite" else to_files(dry_run)
     _outputs.reset()
-    verb = "would move" if args.dry_run else "moved"
+    verb = "would move" if dry_run else "moved"
     print(
         f"{n['files']} file(s) ({n['bytes']:,} bytes) and {n['runs']} run(s)' {n['outputs']} output(s) and "
-        f"{n['rows']} row(s) {verb} into the {args.to} store"
+        f"{n['rows']} row(s) {verb} into the {to} store"
     )
-    _jsonout.values({"to": args.to, "dry_run": bool(args.dry_run), **n})
+    _jsonout.values({"to": to, "dry_run": bool(dry_run), **n})
     return 0

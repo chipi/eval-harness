@@ -14,7 +14,6 @@ failure, not a warning.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _fetch, _store
 from evaluation_harness._common import (
@@ -25,22 +24,24 @@ from evaluation_harness._common import (
     write_json,
 )
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    force: bool,
+) -> int:
     """Materialize a dataset from sources and verify hashes."""
-    args = legacy.namespace(inputs, "dataset-materialize")
-    ds = load_dataset(args.dataset_id)
-    out = _datasets.materialized_dir(args.dataset_id)
+    ds = load_dataset(dataset_id)
+    out = _datasets.materialized_dir(dataset_id)
 
-    if _store.exists(out) and not args.force:
+    if _store.exists(out) and not force:
         print(f"{out} exists — nothing to do (--force to rebuild)")
         return 0
     # Built beside the old copy and put in its place only when every item is verified: a failed run leaves what was
     # there (a --force that failed deleted the good copy; one without it left an empty folder that `exists` then
     # took for a copy).
-    stage = _store.staging(out, f".{args.dataset_id}.")
+    stage = _store.staging(out, f".{dataset_id}.")
     try:
         _build(ds, _datasets.source_dir(ds), stage)
         if _store.exists(out):

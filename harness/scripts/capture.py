@@ -34,7 +34,6 @@ from typing import Any
 from evaluation_harness import _importers, _store
 from evaluation_harness._common import CAPTURES, dataset_id_ok, die, now, read_json, write_json
 from evaluation_harness.importer_check import query_of
-from evaluation_harness.ops import legacy
 
 
 def earlier(capture_id: str) -> tuple[str | None, set, dict | None]:
@@ -50,39 +49,48 @@ def earlier(capture_id: str) -> tuple[str | None, set, dict | None]:
     )
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    importer: str,
+    query: str,
+    capture: str,
+    since_capture: str | None,
+    force: bool,
+    late: bool,
+    sample_rate: float | None,
+    seed: int | None,
+) -> int:
     """Read an importer's records and keep them as a capture."""
-    args = legacy.namespace(inputs, "capture-create")
-    out = CAPTURES / dataset_id_ok(args.capture)
-    sample = None
-    if args.sample_rate is not None:
-        if not 0 < args.sample_rate <= 1:
+    out = CAPTURES / dataset_id_ok(capture)
+    sample: dict[str, Any] | None = None
+    if sample_rate is not None:
+        if not 0 < sample_rate <= 1:
             die("--sample-rate is a share: more than 0, at most 1", "bad-argument")
-        if args.seed is None:
+        if seed is None:
             die("--sample-rate needs --seed, so the same sample can be drawn again", "bad-argument")
-        sample = {"rate": args.sample_rate, "seed": args.seed}
-    elif args.seed is not None:
+        sample = {"rate": sample_rate, "seed": seed}
+    elif seed is not None:
         die("--seed goes with --sample-rate", "bad-argument")
-    if _store.exists(out / "capture.json") and not args.force:
+    if _store.exists(out / "capture.json") and not force:
         die(
             f"{out} exists: a capture is not overwritten. Name a new one, or pass --force if nothing is made from it.",
             "would-overwrite",
         )
-    query = query_of(args.query)
+    read_query = query_of(query)
     seen: set = set()
-    if args.since_capture:
-        end, seen, rule = earlier(args.since_capture)
+    if since_capture:
+        end, seen, rule = earlier(since_capture)
         if end:
-            query = {**query, "since": end}
+            read_query = {**read_query, "since": end}
         if sample and rule and sample != rule:
             die(
-                f"{args.since_capture} was captured with the sample {rule}: a continued capture keeps it",
+                f"{since_capture} was captured with the sample {rule}: a continued capture keeps it",
                 "mismatch",
             )
         sample = sample or rule
     n_read = 0
     try:
-        recs, path = _importers.read(args.importer, query, {"sample": sample} if sample else None)
+        recs, path = _importers.read(importer, read_query, {"sample": sample} if sample else None)
         raw = []
         for r in recs:
             n_read += 1
@@ -92,7 +100,7 @@ def body(**inputs: Any) -> int:
     except SystemExit:
         raise
     except Exception as exc:  # noqa: BLE001 — the importer's own failure, named
-        die(f"--importer {args.importer}: reading failed: {type(exc).__name__}: {exc}", "failed")
+        die(f"--importer {importer}: reading failed: {type(exc).__name__}: {exc}", "failed")
     bad = [p for r in raw for p in _importers.problems(r)]
     if bad:
         die(
@@ -104,10 +112,10 @@ def body(**inputs: Any) -> int:
     ids = [r["id"] for r in norm]
     if len(ids) != len(set(ids)):
         die("the importer yielded the same id twice; nothing written", "invalid-file")
-    window = _importers.window_of(query)
+    window = _importers.window_of(read_query)
     why = {r["id"]: _importers.outside(window, r["created_at"]) for r in norm}
-    late = [i for i, w in why.items() if w == "before since"] if args.late else []
-    out_of = {i: w for i, w in why.items() if w and i not in late}
+    late_ids = [i for i, w in why.items() if w == "before since"] if late else []
+    out_of = {i: w for i, w in why.items() if w and i not in late_ids}
     if out_of:
         die(
             f"{len(out_of)} record(s) outside the window {window}, nothing written: the importer must keep to "
@@ -128,17 +136,17 @@ def body(**inputs: Any) -> int:
     for r in norm:
         write_json(out / "records" / f"{r['id']}.json", r)
     doc = {
-        "capture_id": args.capture,
-        "importer": args.importer,
+        "capture_id": capture,
+        "importer": importer,
         "importer_sha256": _importers.code_sha256(path),
-        "query": query,
+        "query": read_query,
         "window": window,
         "captured_at": now(),
         "n_records": len(norm),
         "skipped_as_already_captured": len(raw) - len(norm),
         **({"sample": {**sample, "read": n_read, "kept": len(raw)}} if sample else {}),
-        "continues": args.since_capture,
-        **({"late": late} if late else {}),
+        "continues": since_capture,
+        **({"late": late_ids} if late_ids else {}),
         "records": [
             {
                 "id": r["id"],
@@ -152,13 +160,9 @@ def body(**inputs: Any) -> int:
     }
     write_json(out / "capture.json", doc)
     print(
-        f"{out}: {len(norm)} record(s) from {args.importer}"
-        + (
-            f" ({doc['skipped_as_already_captured']} already in {args.since_capture})"
-            if args.since_capture
-            else ""
-        )
-        + (f"; {len(late)} late (older than since)" if late else "")
+        f"{out}: {len(norm)} record(s) from {importer}"
+        + (f" ({doc['skipped_as_already_captured']} already in {since_capture})" if since_capture else "")
+        + (f"; {len(late_ids)} late (older than since)" if late_ids else "")
         + (
             f"; a sample of {len(raw)} from {n_read} read (rate {sample['rate']}, seed {sample['seed']})"
             if sample

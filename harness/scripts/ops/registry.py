@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import builtins
 import importlib
+import keyword
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -10,6 +12,11 @@ from typing import Any
 KINDS = ("read", "edit", "decision", "work")
 #: The kinds that run as jobs (P3): their route is a POST that answers 202 with the job.
 JOB_KINDS = ("decision", "work")
+
+
+def py_name(name: str) -> str:
+    """An input's name as a body's parameter: `_` after a Python keyword or builtin (`from_`, `round_`)."""
+    return name + "_" if keyword.iskeyword(name) or hasattr(builtins, name) else name
 
 
 @dataclass(frozen=True)
@@ -118,8 +125,38 @@ class Op:
             return _load(self.run)(**kwargs)
 
     def body(self, **inputs: Any) -> int:
-        """A job's body run in this process: it prints, and answers the command's exit code."""
-        return int(_load(self.run)(**inputs) or 0)
+        """A job's body run in this process, given every input (`complete`): it prints, and answers the command's exit
+        code."""
+        return int(_load(self.run)(**self.complete(inputs)) or 0)
+
+    def complete(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """Every input of the operation, as a body takes it: the schema's default where the call gave none, else a flag
+        false, a repeatable option an empty list, an object empty, anything else None; a path a `Path`; an input named
+        like a Python keyword or builtin with `_` after it (`from_`, `round_`), so a body's parameter never hides one. An
+        input it does not declare is refused."""
+        from pathlib import Path  # noqa: PLC0415
+
+        unknown = sorted(set(inputs) - set(self.inputs))
+        if unknown:
+            raise TypeError(f"{self.name}: not inputs: {', '.join(unknown)}")
+        out: dict[str, Any] = {}
+        for name, spec in self.inputs.items():
+            if name in inputs:
+                value = inputs[name]
+            elif "default" in spec:
+                value = spec["default"]
+            elif spec.get("type") == "boolean":
+                value = False
+            elif spec.get("type") == "array" and spec.get("x-nargs") != "+":
+                value = []
+            elif spec.get("type") == "object":
+                value = {}
+            else:
+                value = None
+            if spec.get("format") == "path" and isinstance(value, str):
+                value = Path(value)
+            out[py_name(name)] = value
+        return out
 
     def say(self, result: dict[str, Any]) -> str:
         """Its answer as the command prints it."""

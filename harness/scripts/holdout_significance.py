@@ -17,39 +17,43 @@ WHY THIS EXISTS
 
 from __future__ import annotations
 
-from typing import Any
-
 from evaluation_harness import _outputs
 from evaluation_harness import leaderboard as lb
 from evaluation_harness._common import dataset_item_ids, die
 from evaluation_harness._runs import deciding_metric, matrix, ranks_lower, runs_on, warn_on_ambiguous_runs
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    exclude_dataset: str | None,
+    metric: str | None,
+    match: str | None,
+    asc: bool,
+    desc: bool,
+) -> int:
     """The significance tests, on only the items a previous dataset did not contain."""
-    args = legacy.namespace(inputs, "stats-holdout")
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
-    warn_on_ambiguous_runs("", args.dataset_id)
+    warn_on_ambiguous_runs("", dataset_id)
 
-    args.metric = args.metric or deciding_metric(args.dataset_id, match=args.match)
+    metric_name = metric or deciding_metric(dataset_id, match=match)
     keep = None
-    if args.exclude_dataset:
-        prior = dataset_item_ids(args.exclude_dataset)
-        all_items = dataset_item_ids(args.dataset_id)
+    if exclude_dataset:
+        prior = dataset_item_ids(exclude_dataset)
+        all_items = dataset_item_ids(dataset_id)
         keep = all_items - prior
         print(
-            f"  {args.dataset_id}: {len(all_items)} items, "
-            f"{len(prior & all_items)} shared with {args.exclude_dataset}, "
+            f"  {dataset_id}: {len(all_items)} items, "
+            f"{len(prior & all_items)} shared with {exclude_dataset}, "
             f"{len(keep)} held out"
         )
 
-    runs = [r for r in runs_on(args.dataset_id, match=args.match) if _outputs.has_rows(r[0])]
+    runs = [r for r in runs_on(dataset_id, match=match) if _outputs.has_rows(r[0])]
     raw: list[float] = []
-    M = matrix(runs, args.metric, keep=keep, raw=raw)
+    M = matrix(runs, metric_name, keep=keep, raw=raw)
     if not M:
         die("no runs matched", "not-found")
     print(f"  {len(runs)} run(s), {len(M)} arm(s)")
-    lb.significance(M, args.metric, asc=ranks_lower(runs, args.metric, args.asc, args.desc), raw_values=raw)
+    lb.significance(M, metric_name, asc=ranks_lower(runs, metric_name, asc, desc), raw_values=raw)
     return 0

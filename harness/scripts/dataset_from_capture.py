@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _fields, _importers, _store
 from evaluation_harness._common import (
@@ -39,7 +38,6 @@ from evaluation_harness._common import (
 )
 from evaluation_harness.dataset_create import _fieldset, _lineage, _relative_source_dir, _say_lineage, _write
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 
 def load_capture(capture_id: str, captures_dir: Path | None = None) -> tuple[dict, list]:
@@ -74,9 +72,9 @@ def _text(value) -> str:
     return "" if value is None else str(value)
 
 
-def select(recs: list, args) -> list:
+def select(recs: list, where: list[str], one_per: str | None, dedup: str | None) -> list:
     """The records --where, --one-per and --dedup keep, in capture order."""
-    for w in args.where:
+    for w in where:
         if "!=" in w:
             name, want = w.split("!=", 1)
             recs = [r for r in recs if _text(dig(r.get("fields") or {}, name)) != want]
@@ -85,24 +83,24 @@ def select(recs: list, args) -> list:
         if not sep:
             die(f"--where {w!r}: FIELD:VALUE or FIELD!=VALUE", "bad-argument")
         recs = [r for r in recs if _text(dig(r.get("fields") or {}, name)) == want]
-    if args.one_per:
+    if one_per:
         # One record per value of a field, the newest (by created_at, then id): many records on one
         # fingerprint are not independent items for the paired test.
         best: dict = {}
         for r in recs:
-            key = _text(dig(r.get("fields") or {}, args.one_per))
+            key = _text(dig(r.get("fields") or {}, one_per))
             rank = (r.get("created_at") or "", r["id"])
             if key not in best or rank > best[key][0]:
                 best[key] = (rank, r["id"])
         keep = {rid for _, rid in best.values()}
         recs = [r for r in recs if r["id"] in keep]
-    if args.dedup:
+    if dedup:
         seen, kept = set(), []
         for r in recs:
             text = _importers.canonical(r["body"] if r.get("body") is not None else r["fields"]).decode(
                 "utf-8"
             )
-            key = " ".join(text.lower().split()) if args.dedup == "text" else text
+            key = " ".join(text.lower().split()) if dedup == "text" else text
             if key not in seen:
                 seen.add(key)
                 kept.append(r)
@@ -110,35 +108,48 @@ def select(recs: list, args) -> list:
     return recs
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    capture: str,
+    dataset_id: str,
+    from_: str | None,
+    where: list[str],
+    one_per: str | None,
+    tag: list[str],
+    dedup: str | None,
+    fieldset: str | None,
+    field: list[str],
+    hide_text: bool,
+    description: str,
+    force: bool,
+) -> int:
     """Freeze a capture's chosen records as a dataset."""
-    args = legacy.namespace(inputs, "dataset-from-capture", {"from": "from_"})
-    out = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
-    if _store.exists(out) and not args.force:
+    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
+    if _store.exists(out) and not force:
         die(
             f"{out} already exists: a dataset is frozen. Make a new version (e.g. _v2), or --force if nothing cites it.",
             "would-overwrite",
         )
     tags = {}
-    for t in args.tag:
+    for t in tag:
         k, sep, v = t.partition("=")
         if not sep or not k.strip():
             die(f"--tag {t!r}: KEY=VALUE", "bad-argument")
         tags[k.strip()] = v.strip()
-    fieldset = _fieldset(args.fieldset)
-    if args.field and not fieldset:
+    fset = _fieldset(fieldset)
+    if field and not fset:
         die("--field needs --fieldset: a field set declares what an item may carry", "bad-argument")
-    doc, recs = load_capture(args.capture)
-    kept = select(recs, args)
-    if not kept and not args.from_:
+    doc, recs = load_capture(capture)
+    kept = select(recs, where, one_per, dedup)
+    if not kept and not from_:
         die("no record was kept: nothing to freeze", "not-enough")
 
-    src = SOURCES / args.dataset_id
+    src = SOURCES / dataset_id
     if _store.exists(src):
         # Only what this dataset's record says the harness wrote here goes: anything else in the folder (a
         # capture's own export, say) may be the only copy, so it is refused, never deleted.
         ours = (
-            {it.get("source_path", it["item_id"]) for it in load_dataset(args.dataset_id).get("items") or []}
+            {it.get("source_path", it["item_id"]) for it in load_dataset(dataset_id).get("items") or []}
             if _store.exists(out)
             else set()
         )
@@ -157,20 +168,20 @@ def body(**inputs: Any) -> int:
         _store.rmtree(src)
     _store.mkdir(src, parents=True)
     items, bad = [], []
-    if args.from_:
-        prev = load_dataset(args.from_)
+    if from_:
+        prev = load_dataset(from_)
         prev_src = _datasets.source_dir(prev)
         for it in prev.get("items") or []:
             p = prev_src / it.get("source_path", it["item_id"])
             if not _store.is_file(p):
                 die(
-                    f"--from {args.from_}: no source file {p} for {it['item_id']}; fetch or materialize it first",
+                    f"--from {from_}: no source file {p} for {it['item_id']}; fetch or materialize it first",
                     "not-materialized",
                 )
             _store.copy_file(p, src / it["source_path"])
             items.append(dict(it))
     # A field set keeps the fields it declares; --field narrows that to the ones named.
-    keep_fields = list(args.field) or (list(_fields.declared(fieldset)) if fieldset else [])
+    keep_fields = list(field) or (list(_fields.declared(fset)) if fset else [])
     # A record in this capture replaces the earlier version's item of the same id: the capture is what
     # the item is now (a corrected body is a change, counted as one), and the earlier items it does not
     # hold stay as they were.
@@ -190,7 +201,7 @@ def body(**inputs: Any) -> int:
         item = {"item_id": r["id"], "source_path": name, "source_sha256": sha256(src / name)}
         if keep_fields:
             row = {f: dig(r.get("fields") or {}, f) for f in keep_fields}
-            vals, errs = _fields.values_from(fieldset, {k: str(v) for k, v in row.items() if v is not None})
+            vals, errs = _fields.values_from(fset, {k: str(v) for k, v in row.items() if v is not None})
             bad += [f"{r['id']}: {e}" for e in errs]
             if vals:
                 item["fields"] = vals
@@ -201,33 +212,31 @@ def body(**inputs: Any) -> int:
             items.append(item)
     if bad:
         die(f"{len(bad)} field problem(s)\n  " + "\n  ".join(bad[:15]), "invalid-file")
-    lineage = _lineage(args.from_, args.dataset_id, items) if args.from_ else None
+    lineage = _lineage(from_, dataset_id, items) if from_ else None
     made_from = {
-        "capture": args.capture,
-        "capture_sha256": hashlib.sha256(
-            _store.read_bytes(CAPTURES / args.capture / "capture.json")
-        ).hexdigest(),
+        "capture": capture,
+        "capture_sha256": hashlib.sha256(_store.read_bytes(CAPTURES / capture / "capture.json")).hexdigest(),
         "query": doc.get("query") or {},
-        "where": list(args.where),
-        "one_per": args.one_per,
-        "dedup": args.dedup,
+        "where": list(where),
+        "one_per": one_per,
+        "dedup": dedup,
         "records": len(recs),
         "kept": len(kept),
     }
     previous = read_json(out) if _store.exists(out) else {}
     _write(
         out,
-        args.dataset_id,
+        dataset_id,
         items,
         previous,
-        fieldset,
-        args.description or f"{len(kept)} record(s) from capture {args.capture}",
+        fset,
+        description or f"{len(kept)} record(s) from capture {capture}",
         _relative_source_dir(src),
         lineage,
         {
             "made_from": made_from,
             **({"tags": tags} if tags else {}),
-            **({"text": "hidden"} if args.hide_text else {}),
+            **({"text": "hidden"} if hide_text else {}),
         },
     )
     print(
@@ -237,8 +246,8 @@ def body(**inputs: Any) -> int:
     print(
         "Next: "
         + how(
-            f"evh dataset materialize {args.dataset_id}",
-            f"make dataset-materialize DATASET_ID={args.dataset_id}",
+            f"evh dataset materialize {dataset_id}",
+            f"make dataset-materialize DATASET_ID={dataset_id}",
         )
     )
     return 0

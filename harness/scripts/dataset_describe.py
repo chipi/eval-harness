@@ -17,11 +17,9 @@ RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _card, _licences, _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, read_json, write_json
-from evaluation_harness.ops import legacy
 
 
 def _read_card(path: Path) -> dict:
@@ -43,59 +41,66 @@ def _read_card(path: Path) -> dict:
     return {k: card[k] for k in _card.QUESTIONS if card.get(k)}
 
 
-def body(**inputs: Any) -> int:
-    """Set or clear a dataset's licence or use, or set its description or card."""
-    args = legacy.namespace(inputs, "dataset-set")
-    if args.card_template:
+def body(
+    *,
+    dataset_id: str | None,
+    licence: str | None,
+    description: str | None,
+    use: str | None,
+    card: Path | None,
+    card_template: bool,
+) -> int:
+    """Set or clear a dataset's licence or use, or set its description or card_doc."""
+    if card_template:
         print(_card.template(), end="")
         return 0
-    if not args.dataset_id:
+    if not dataset_id:
         die("name the dataset: evh dataset set D", "bad-argument")
-    if args.licence is None and args.description is None and args.card is None and args.use is None:
+    if licence is None and description is None and card is None and use is None:
         die("nothing to change: name --licence, --description, --use or --card", "bad-argument")
-    card = _read_card(args.card) if args.card is not None else None
-    f = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
+    card_doc = _read_card(card) if card is not None else None
+    f = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
-        die(f"no dataset {args.dataset_id!r} (evh dataset list lists them)", "not-found")
+        die(f"no dataset {dataset_id!r} (evh dataset list lists them)", "not-found")
     doc = read_json(f)
     said = []
-    if args.licence is not None:
-        if args.licence.strip().lower() == "none":
+    if licence is not None:
+        if licence.strip().lower() == "none":
             if "licence" in doc:
                 said.append(f"licence {doc.pop('licence')} taken off")
         else:
-            why = _licences.problem(args.licence)
+            why = _licences.problem(licence)
             if why:
                 die(why, "bad-argument")
-            lic = _licences.canonical(args.licence)
+            lic = _licences.canonical(licence)
             if doc.get("licence") != lic:
                 said.append(f"licence {doc.get('licence') or '(none)'} -> {lic}")
                 doc["licence"] = lic
-    if args.description is not None and doc.get("description") != args.description:
+    if description is not None and doc.get("description") != description:
         said.append("description changed")
-        doc["description"] = args.description
+        doc["description"] = description
     note = None
-    if args.use is not None:
+    if use is not None:
         was = doc.get("use") or "evidence"
-        if was != args.use:
-            said.append(f"use {was} -> {args.use}")
-            if args.use == "evidence":
+        if was != use:
+            said.append(f"use {was} -> {use}")
+            if use == "evidence":
                 doc.pop("use")
             else:
-                doc["use"] = args.use
-        if args.use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
-            note = f"{args.dataset_id} stays selection only: it is the validation side of a split"
-    if card is not None and doc.get("card") != card:
-        said.append(f"card: {len(card)} of {len(_card.QUESTIONS)} questions answered")
-        doc["card"] = card
-        if not card:
+                doc["use"] = use
+        if use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
+            note = f"{dataset_id} stays selection only: it is the validation side of a split"
+    if card_doc is not None and doc.get("card") != card_doc:
+        said.append(f"card: {len(card_doc)} of {len(_card.QUESTIONS)} questions answered")
+        doc["card"] = card_doc
+        if not card_doc:
             doc.pop("card")
     if not said:
-        print(f"{args.dataset_id}: already so, nothing written")
+        print(f"{dataset_id}: already so, nothing written")
     else:
         write_json(f, doc)
         print(
-            f"data/datasets/{args.dataset_id}.json: {'; '.join(said)}; the items and version {doc.get('version')} unchanged"
+            f"data/datasets/{dataset_id}.json: {'; '.join(said)}; the items and version {doc.get('version')} unchanged"
         )
     if note:
         print(note)

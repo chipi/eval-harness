@@ -34,7 +34,6 @@ from typing import Any
 
 from evaluation_harness import _models
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, now, today
-from evaluation_harness.ops import legacy
 
 PROBE = (
     "Answer with one JSON object and nothing else, in the form "
@@ -187,22 +186,27 @@ def refuse_demo_adapter(system_id: str, dataset_id: str) -> None:
         )
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    model_id: str,
+    deployment: str | None,
+    system: str | None,
+    dataset: str | None,
+) -> int:
     """Onboard one deployment (or an arm's model); exit 0 on ONBOARD PASS, 6 (EXIT_PROBLEMS) on ONBOARD CHECK."""
-    args = legacy.namespace(inputs, "model-onboard")
-    rec = _models.find(DATA, args.model_id)
+    rec = _models.find(DATA, model_id)
     if rec is None:
         die(
-            f"no model record {args.model_id!r}: write data/models/{args.model_id}.yaml first (model_id, kind, aliases)",
+            f"no model record {model_id!r}: write data/models/{model_id}.yaml first (model_id, kind, aliases)",
             "not-found",
         )
     before = json.loads(json.dumps(rec))  # what this run read, so it writes back only what it changed
-    print(f"model-onboard: {args.model_id} ({rec.get('kind')})")
+    print(f"model-onboard: {model_id} ({rec.get('kind')})")
     if rec.get("kind") == "llm":
         deployments = rec.get("deployments") or []
         dep = (
-            _models.deployment_of(rec, args.deployment)
-            if args.deployment
+            _models.deployment_of(rec, deployment)
+            if deployment
             else (deployments[0] if len(deployments) == 1 else None)
         )
         if dep is None:
@@ -253,13 +257,13 @@ def body(**inputs: Any) -> int:
         }
         where = dep["where"]
     else:
-        if not args.system or not args.dataset:
+        if not system or not dataset:
             die(
-                f"{args.model_id} is {rec.get('kind')}: onboard it through a system that runs it "
+                f"{model_id} is {rec.get('kind')}: onboard it through a system that runs it "
                 "(--system <id> --dataset <id>)",
                 "bad-argument",
             )
-        refuse_demo_adapter(args.system, args.dataset)
+        refuse_demo_adapter(system, dataset)
 
         cmd = [
             sys.executable,
@@ -267,9 +271,9 @@ def body(**inputs: Any) -> int:
             "arm",
             "smoke",
             "--system",
-            args.system,
+            system,
             "--dataset",
-            args.dataset,
+            dataset,
             "--items",
             "2",
             "--no-record",
@@ -282,12 +286,12 @@ def body(**inputs: Any) -> int:
         )  # given what is left of the cap
         print(out.stdout.rstrip())
         flags = [ln.strip()[2:] for ln in out.stdout.splitlines() if ln.startswith("  - ")]
-        report = {"via_arm": args.system, "smoke": out.stdout[-4000:]}
-        where = "via " + args.system
+        report = {"via_arm": system, "smoke": out.stdout[-4000:]}
+        where = "via " + system
         deployments = rec.setdefault("deployments", [])
-        dep = _models.deployment_of(rec, args.deployment) if args.deployment else None
-        if args.deployment and dep is None:
-            dep = {"id": args.deployment, "where": "local"}
+        dep = _models.deployment_of(rec, deployment) if deployment else None
+        if deployment and dep is None:
+            dep = {"id": deployment, "where": "local"}
             deployments.append(dep)
         elif dep is None and len(deployments) == 1:
             dep = deployments[0]
@@ -322,13 +326,13 @@ def body(**inputs: Any) -> int:
         if added:
             doc.setdefault("history", []).extend(h for h in added if h not in (doc.get("history") or []))
 
-    _models.update_deployment(DATA, args.model_id, dep["id"], probed, where=dep.get("where") or "local")
-    _models.update_record(DATA, args.model_id, merge)
+    _models.update_deployment(DATA, model_id, dep["id"], probed, where=dep.get("where") or "local")
+    _models.update_record(DATA, model_id, merge)
     print("ONBOARD PASS" if not flags else "ONBOARD CHECK")
     for f in accepted:
         why = (rec.get("accepted") or {}).get(f.split(":", 1)[0], "")
         print(f"  accepted: {f} ({why})")
     for f in flags:
         print(f"  - {f}")
-    print(f"  written into data/deployments/{args.model_id}/{dep['id']}.yaml (its checks)")
+    print(f"  written into data/deployments/{model_id}/{dep['id']}.yaml (its checks)")
     return 0 if not flags else EXIT_PROBLEMS

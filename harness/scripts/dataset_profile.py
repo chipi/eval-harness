@@ -25,7 +25,6 @@ import subprocess
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _common, _jsonout, _store
 from evaluation_harness._common import die, read_json, write_json
@@ -33,7 +32,6 @@ from evaluation_harness._fingerprint import items_digest
 from evaluation_harness._version import __version__
 from evaluation_harness.catalog_adapter import HarnessAdapter
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 #: A gold reference reads as labels when it takes at most this many distinct values, each short.
 MAX_LABELS = 30
@@ -296,11 +294,14 @@ def load_profile(dataset_id: str) -> dict:
     return read_json(f)
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    with_text: bool,
+) -> int:
     """evh dataset profile: write the profile, say what is inside; its answer is the profile (`values.profile`)."""
-    args = legacy.namespace(inputs, "dataset-profile")
-    p = profile(args.dataset_id, args.with_text)
-    out = _common.DATA / "profiles" / f"{_common.dataset_id_ok(args.dataset_id)}.json"
+    p = profile(dataset_id, with_text)
+    out = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     write_json(out, p)
     print(f"wrote {out}\n" + render(p, None).split("\n\n")[0])
     _jsonout.value("profile", p)

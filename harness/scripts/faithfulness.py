@@ -13,7 +13,6 @@ per commit, the functions of the system's code the replay entered and those it n
 
 from __future__ import annotations
 
-import argparse
 import os
 import shutil
 from pathlib import Path
@@ -37,16 +36,14 @@ from evaluation_harness._common import (
     now,
 )
 from evaluation_harness.model import faithfulness as model_faithfulness
-from evaluation_harness.ops import legacy
 
 #: Disagreements printed; the record keeps every one.
 SHOWN = 30
 
 
-def body(**inputs: Any) -> int:
+def body(*, system: str, dataset: str, production: str, dry_run: bool) -> int:
     """Replay at the recorded commits and compare with production."""
-    args = legacy.namespace(inputs, "faithfulness-measure")
-    return _faithfulness(args)
+    return _faithfulness(system=system, dataset=dataset, production=production, dry_run=dry_run)
 
 
 def _production(run_id: str, ds: dict[str, Any]) -> dict[str, str]:
@@ -74,7 +71,7 @@ def _production(run_id: str, ds: dict[str, Any]) -> dict[str, str]:
     return out
 
 
-def _faithfulness(args: argparse.Namespace) -> int:
+def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) -> int:
     from evaluation_harness import _models, _prompts, _seal  # noqa: PLC0415
     from evaluation_harness import run as _run  # noqa: PLC0415
     from evaluation_harness._actor import actor  # noqa: PLC0415
@@ -82,26 +79,24 @@ def _faithfulness(args: argparse.Namespace) -> int:
     from evaluation_harness._fingerprint import items_digest  # noqa: PLC0415
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
-    cfg, args.config = arm_of(args.system, args.dataset)
+    cfg, config = arm_of(system, dataset)
     try:
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
-        die(f"{args.config}: {exc}", "invalid-file")
+        die(f"{config}: {exc}", "invalid-file")
     if not _replay.is_replay(cfg):
-        die(f"{args.system} is not a replay system (it has no replay:)", "invalid-file")
-    call_system, score, adapter_id, adapter_path, warmup, _hook = load_adapter(
-        cfg.get("adapter"), args.config
-    )
+        die(f"{system} is not a replay system (it has no replay:)", "invalid-file")
+    call_system, score, adapter_id, adapter_path, warmup, _hook = load_adapter(cfg.get("adapter"), config)
     ds = load_dataset(cfg["dataset_id"])
-    plan = _replay.prepare(cfg, args.config, ds, adapter_path)
+    plan = _replay.prepare(cfg, config, ds, adapter_path)
     assert plan is not None
     if plan.candidate:
         die(
-            f"{args.config} runs every item at the candidate {plan.candidate[:12]}: faithfulness replays the commits "
+            f"{config} runs every item at the candidate {plan.candidate[:12]}: faithfulness replays the commits "
             "production ran. Use the replay system the candidate was made from.",
             "bad-argument",
         )
-    production = _production(args.production, ds)
+    production_out = _production(production, ds)
     commits = plan.commits()
     print(
         f"faithfulness of {plan.model_id} on {ds['dataset_id']}: {len(plan.items)} items at {len(commits)} commit(s)"
@@ -109,7 +104,7 @@ def _faithfulness(args: argparse.Namespace) -> int:
     for c, k in commits.items():
         have = (_coderec.copies_dir(plan.model_id) / c / ".evh-commit").is_file()
         print(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
-    if args.dry_run:
+    if dry_run:
         print("DRY RUN: nothing was called")
         _jsonout.value(
             "plan",
@@ -123,7 +118,7 @@ def _faithfulness(args: argparse.Namespace) -> int:
         return 0
     _seal.refuse_if_sealed(cfg["dataset_id"], "a faithfulness replay", cfg["system_id"])
     _replay.environment()
-    resolved = _prompts.resolve(cfg, args.config, cfg["system_id"])
+    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
     if resolved is not None:
         import atexit  # noqa: PLC0415
 
@@ -157,7 +152,7 @@ def _faithfulness(args: argparse.Namespace) -> int:
         [it["item_id"] for it in plan.items],
         result["outputs"],
         failed,
-        production,
+        production_out,
         same_at(adapter_path),
         plan.commit_of,
     )
@@ -177,7 +172,7 @@ def _faithfulness(args: argparse.Namespace) -> int:
         "versions_sha256": _coderec.versions_sha256(plan.record),
         "adapter_sha256": adapter_identity(adapter_id, adapter_path, plan)["sha256"],
         "commits": commits,
-        "production_run": args.production,
+        "production_run": production,
         "counts": counts,
         "disagreements": disagreements,
         "coverage": coverage,

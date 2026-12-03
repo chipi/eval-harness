@@ -25,7 +25,6 @@ from collections import OrderedDict
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
@@ -5435,55 +5434,86 @@ def build_beside(A: Adapter, out: Path, sections: tuple = ()) -> dict:
     return counts
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    out: Path | None,
+    adapter: str | None,
+    link: list[str],
+    brand: str,
+    api: str,
+    head: Path | None,
+    about: Path | None,
+    repo: str | None,
+    mcp: str | None,
+    card: str | None,
+    mcp_howto: str | None,
+) -> int:
     """Build the catalog and write static pages to output directory."""
-    from evaluation_harness.ops import legacy  # noqa: PLC0415
-
-    args = legacy.namespace(inputs, "catalog-build")
-    out = Path(args.out) if args.out else ROOT / ".build" / "catalog"
-    sections = configure(args)
-    counts = build_beside(load_catalog_adapter(args.adapter), out, sections)
-    print(f"catalog: {out} — " + ", ".join(f"{v} {k}" for k, v in counts.items()))
-    _jsonout.values({"out": str(out), "counts": counts})
+    dest = out or ROOT / ".build" / "catalog"
+    sections = configure(
+        api=api,
+        brand=brand,
+        head=head,
+        about=about,
+        repo=repo,
+        mcp=mcp,
+        mcp_howto=mcp_howto,
+        card=card,
+        link=link,
+    )
+    counts = build_beside(load_catalog_adapter(adapter), dest, sections)
+    print(f"catalog: {dest} — " + ", ".join(f"{v} {k}" for k, v in counts.items()))
+    _jsonout.values({"out": str(dest), "counts": counts})
     print("inspect: evh catalog serve, then open the address it prints")
     return 0
 
 
-def configure(args: Any) -> tuple:
+def configure(
+    *,
+    api: str,
+    brand: str,
+    head: Path | None,
+    about: Path | None,
+    repo: str | None,
+    mcp: str | None,
+    mcp_howto: str | None,
+    card: str | None,
+    link: list[str],
+) -> tuple:
     """The deployment's options for every page, set for this process: `evh catalog build`'s and `evh catalog serve`'s flags
     (--api, --brand, --head, --about, --repo, --mcp, --mcp-howto, --card, --link), checked; so a page the server renders
     is the page the export writes (RFC-040). Returns the header's sections, (label, url) each."""
     global API, HEAD, BRAND, ABOUT, REPO, MCP, MCP_HOWTO, CARD
-    for flag, url in (("--mcp", args.mcp), ("--mcp-howto", args.mcp_howto), ("--card", args.card)):
+    for flag, url in (("--mcp", mcp), ("--mcp-howto", mcp_howto), ("--card", card)):
         if url and not url.startswith(("https://", "http://")):
             die(f"{flag} {url!r}: expected https://...", "bad-argument")
-    MCP = args.mcp or ""
-    CARD = args.card or ""
-    MCP_HOWTO = args.mcp_howto or MCP_HOWTO
-    if not args.api.startswith("/") or not args.api.endswith("/"):
+    MCP = mcp or ""
+    CARD = card or ""
+    MCP_HOWTO = mcp_howto or MCP_HOWTO
+    if not api.startswith("/") or not api.endswith("/"):
         die(
-            f"--api {args.api!r}: expected a path that starts and ends with /, e.g. /catalog/api/",
+            f"--api {api!r}: expected a path that starts and ends with /, e.g. /catalog/api/",
             "bad-argument",
         )
-    API = args.api
-    BRAND = args.brand
-    if args.head:
-        if not _store.is_file(args.head):
-            die(f"--head {args.head}: no such file", "not-found")
-        HEAD = _store.read_text(args.head, encoding="utf-8").strip() + "\n"
-    if args.repo:
-        if not args.repo.startswith(("https://", "http://")):
+    API = api
+    BRAND = brand
+    if head:
+        if not _store.is_file(head):
+            die(f"--head {head}: no such file", "not-found")
+        HEAD = _store.read_text(head, encoding="utf-8").strip() + "\n"
+    if repo:
+        if not repo.startswith(("https://", "http://")):
             die(
-                f"--repo {args.repo!r}: expected https://..., where the project's files can be read",
+                f"--repo {repo!r}: expected https://..., where the project's files can be read",
                 "bad-argument",
             )
-        REPO = args.repo if args.repo.endswith("/") else args.repo + "/"
-    if args.about:
-        if not _store.is_file(args.about):
-            die(f"--about {args.about}: no such file", "not-found")
-        ABOUT = _store.read_text(args.about, encoding="utf-8").strip()
+        REPO = repo if repo.endswith("/") else repo + "/"
+    if about:
+        if not _store.is_file(about):
+            die(f"--about {about}: no such file", "not-found")
+        ABOUT = _store.read_text(about, encoding="utf-8").strip()
     sections = []
-    for spec in args.link:
+    for spec in link:
         label, _, url = spec.partition("=")
         if not label or not (url == "." or url.startswith(("https://", "http://"))):
             die(f"--link {spec!r}: expected LABEL=https://... or LABEL=. for the catalog", "bad-argument")

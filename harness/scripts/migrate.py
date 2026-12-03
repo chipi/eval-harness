@@ -38,7 +38,6 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _common, _format, _jsonout, _store, migrations
-from evaluation_harness.ops import legacy
 
 #: Set by a dry run to its scratch copy (EVAL_HOME of the child): what lets this file run the steps there.
 SCRATCH_MARK = "EVH_MIGRATE_SCRATCH_COPY"
@@ -178,16 +177,19 @@ def _dry_run(todo: list[Any]) -> None:
                 pass
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    check: bool,
+    dry_run: bool,
+) -> int:
     """Check the format, or run the steps the data needs."""
-    args = legacy.namespace(inputs, "migrate")
     have = _format.data_format()
     _jsonout.values({"format": have, "release_format": _format.FORMAT})
     print(f"data format {have}; this release reads {_format.FORMAT}")
     todo = _todo(have)
-    if args.check or have > _format.FORMAT or have < _format.OLDEST:
+    if check or have > _format.FORMAT or have < _format.OLDEST:
         _format.require()
-        if args.check and todo:
+        if check and todo:
             _common.die(
                 f"step {todo[0].NUMBER} is not finished for this project ({todo[0].ABOUT}): run evh migrate",
                 "old-format",
@@ -196,7 +198,7 @@ def body(**inputs: Any) -> int:
     if not todo:
         print("nothing to do")
         return 0
-    if args.dry_run:
+    if dry_run:
         _dry_run(todo)
         return 0
     # The steps rewrite the database (the last drops a table and VACUUMs): a server or a run that has it open would

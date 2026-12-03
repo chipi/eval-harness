@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _outputs, _store
 from evaluation_harness._common import die, item_path, load_dataset
@@ -29,7 +28,6 @@ from evaluation_harness._runs import runs_on
 from evaluation_harness._sheets import ALSO, NOTE, label_header, write_csv
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 VIEW = 160
 
@@ -91,29 +89,37 @@ def view(dataset_id: str, item_id: str, limit: int | None = VIEW) -> str:
     return one if limit is None or len(one) <= limit else one[: limit - 1] + "…"
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    out: Path,
+    items: str,
+    item: list[str],
+    runs: str,
+    propose: str | None,
+    choices: str | None,
+) -> int:
     """Write a sheet of items to label."""
-    args = legacy.namespace(inputs, "label-sheet")
-    if _store.exists(args.out):
-        die(f"{args.out} exists: a sheet is not overwritten (you may have filled it)", "would-overwrite")
-    choices = [c.strip() for c in (args.choices or "").split(",") if c.strip()] or None
+    if _store.exists(out):
+        die(f"{out} exists: a sheet is not overwritten (you may have filled it)", "would-overwrite")
+    allowed = [c.strip() for c in (choices or "").split(",") if c.strip()] or None
     from evaluation_harness import _seal  # noqa: PLC0415
 
-    _seal.refuse_if_sealed(args.dataset_id, "a label sheet")
-    header, rows, n = build(args.dataset_id, args.items, args.item, args.runs, args.propose, choices)
-    write_csv(header, rows, args.out)
+    _seal.refuse_if_sealed(dataset_id, "a label sheet")
+    header, rows, n = build(dataset_id, items, item, runs, propose, allowed)
+    write_csv(header, rows, out)
     from evaluation_harness import _exposure  # noqa: PLC0415
 
     at = header.index("item_id")
     _exposure.read_by_harness(
-        args.dataset_id,
+        dataset_id,
         [r[at] if isinstance(r, (list, tuple)) else r["item_id"] for r in rows],
         "a label sheet",
     )
-    print(f"{args.out}: {len(rows)} item(s) of {n} to label")
+    print(f"{out}: {len(rows)} item(s) of {n} to label")
     print(
         "  fill `label` (or `yes` for the proposal; answers just as right in `also right`, separated by |), "
-        f"then: evh label import {args.dataset_id} <name> --sheet {args.out} --by <you>"
+        f"then: evh label import {dataset_id} <name> --sheet {out} --by <you>"
     )
     return 0
 

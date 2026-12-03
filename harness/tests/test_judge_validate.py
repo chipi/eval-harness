@@ -200,13 +200,13 @@ def scripted(message, params):
 
 def run_cmd(**inputs):
     """scorer-validate's body in this process: (exit code, what it printed, the message of a refusal)."""
-    from evaluation_harness import judge_validate as jv  # noqa: PLC0415
+    from evaluation_harness import ops as o  # noqa: PLC0415
 
     buf = io.StringIO()
     code, why = 0, ""
     with contextlib.redirect_stdout(buf):
         try:
-            code = jv.body(**inputs)
+            code = o.OPS["scorer-validate"].body(**inputs)
         except SystemExit as exc:
             code, why = 1, str(exc.code)
     return code, buf.getvalue(), why

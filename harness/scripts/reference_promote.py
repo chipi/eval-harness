@@ -17,14 +17,12 @@ records the source beside the tier. A reference is never overwritten.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
 
 from evaluation_harness import _store
 from evaluation_harness._actor import stated
 from evaluation_harness._common import REFERENCES, die, load_dataset, now, plain_id_ok, read_json
 from evaluation_harness._label_sets import answers, label_line, label_text, labels_for, sets, source_line
 from evaluation_harness._references import write_manifest
-from evaluation_harness.ops import legacy
 
 CAVEAT = {
     "gold": "GOLD: promoted as gold from {set} ({source}): the answers a decision rests on.",
@@ -36,7 +34,22 @@ CAVEAT = {
 
 
 def _write_reference(
-    into, chosen, mine, hand_made, source, args, doc, not_here, set_ds, set_name, name
+    into,
+    chosen,
+    mine,
+    hand_made,
+    source,
+    doc,
+    not_here,
+    set_ds,
+    set_name,
+    ref_name,
+    *,
+    tier: str,
+    dataset_id: str,
+    reason: str,
+    by: str | None,
+    name_given: bool,
 ) -> None:
     """The reference's texts (unless adopted), its manifest and, when its texts are not redistributed, its
     .gitignore, written into `into`."""
@@ -53,20 +66,20 @@ def _write_reference(
         }
     write_manifest(
         into,
-        args.tier,
-        args.dataset_id,
-        caveat=CAVEAT[args.tier].format(set=f"{set_ds}/{set_name}", source=source_line(source)),
+        tier,
+        dataset_id,
+        caveat=CAVEAT[tier].format(set=f"{set_ds}/{set_name}", source=source_line(source)),
         created_at=now(),
         promoted_from={"labels": set_name, "dataset_id": set_ds, "source": source},
-        reason=args.reason,
-        promoted_by=args.by,
+        reason=reason,
+        promoted_by=by,
         **authorship,
         **(
             {
                 "redistributed": False,
-                "source": f"{doc.get('rebuild')}, then evh reference promote {args.dataset_id} --labels "
-                f"{set_ds}/{set_name} --tier {args.tier} --reason … --by …"
-                + (f" --name {name}" if args.name else ""),
+                "source": f"{doc.get('rebuild')}, then evh reference promote {dataset_id} --labels "
+                f"{set_ds}/{set_name} --tier {tier} --reason … --by …"
+                + (f" --name {ref_name}" if name_given else ""),
             }
             if not_here
             else {}
@@ -79,19 +92,26 @@ def _write_reference(
         )
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    labels: str,
+    tier: str,
+    reason: str,
+    items: list[str],
+    name: str | None,
+) -> int:
     """Promote a label set's labels to a reference set."""
-    args = legacy.namespace(inputs, "reference-promote")
-    args.by = stated("evh reference promote")
-    if len(args.reason.split()) < 3:
+    by = stated("evh reference promote")
+    if len(reason.split()) < 3:
         die(
             'REFUSED: --reason must be a sentence, not a word. It answers "why is this the yardstick?" later.',
             "bad-argument",
         )
-    set_ds, _, set_name = args.labels.rpartition("/")
-    set_ds = set_ds or args.dataset_id
-    name = plain_id_ok(args.name, "--name") if args.name else args.dataset_id
-    ref_dir = REFERENCES / args.tier / name
+    set_ds, _, set_name = labels.rpartition("/")
+    set_ds = set_ds or dataset_id
+    ref_name = plain_id_ok(name, "--name") if name else dataset_id
+    ref_dir = REFERENCES / tier / ref_name
     kept_out = _store.is_file(ref_dir / "manifest.json") and not any(_store.glob(ref_dir, "*.txt"))
     hand_made = (
         _store.is_dir(ref_dir)
@@ -103,30 +123,30 @@ def body(**inputs: Any) -> int:
             f"{ref_dir} exists: a reference set is never overwritten. Name another with --name.",
             "would-overwrite",
         )
-    ds = load_dataset(args.dataset_id)
+    ds = load_dataset(dataset_id)
     from evaluation_harness import _seal  # noqa: PLC0415
 
-    _seal.refuse_if_sealed(args.dataset_id, "a reference")
+    _seal.refuse_if_sealed(dataset_id, "a reference")
     ids = [it["item_id"] for it in ds.get("items") or []]
     mine = {
         iid: r
-        for iid, rows in labels_for(args.dataset_id).items()
+        for iid, rows in labels_for(dataset_id).items()
         for r in rows
         if r["dataset_id"] == set_ds and r["set"] == set_name
     }
     if not mine:
         die(
-            f"no labels of {set_ds}/{set_name} on {args.dataset_id}'s items (evh label list {args.dataset_id})",
+            f"no labels of {set_ds}/{set_name} on {dataset_id}'s items (evh label list {dataset_id})",
             "not-found",
         )
-    if args.items:
-        unknown = sorted(set(args.items) - set(ids))
+    if items:
+        unknown = sorted(set(items) - set(ids))
         if unknown:
-            die(f"--items: not in {args.dataset_id}: {', '.join(unknown[:8])}", "not-found")
-        missing = sorted(set(args.items) - set(mine))
+            die(f"--items: not in {dataset_id}: {', '.join(unknown[:8])}", "not-found")
+        missing = sorted(set(items) - set(mine))
         if missing:
             die(f"--items: {set_ds}/{set_name} has no label for {', '.join(missing[:8])}", "not-enough")
-        chosen = [i for i in ids if i in set(args.items)]
+        chosen = [i for i in ids if i in set(items)]
     else:
         chosen = [i for i in ids if i in mine]
     source = next(iter(mine.values()))["source"]
@@ -142,7 +162,7 @@ def body(**inputs: Any) -> int:
             die(
                 f"{ref_dir} exists, made by hand with no manifest, and its texts are not {set_ds}/{set_name}'s: a "
                 f"reference is never overwritten. To keep it, import it as the labels first (evh label import "
-                f"{args.dataset_id} S --sheet {ref_dir} --by WHO) and promote those; or name another with "
+                f"{dataset_id} S --sheet {ref_dir} --by WHO) and promote those; or name another with "
                 "--name.",
                 "would-overwrite",
             )
@@ -154,7 +174,23 @@ def body(**inputs: Any) -> int:
     # these bytes (a newline added to each moved it); only its manifest is written, one file, whole.
     into = ref_dir if hand_made else _store.staging(ref_dir, f".{ref_dir.name}.partial-")
     try:
-        _write_reference(into, chosen, mine, hand_made, source, args, doc, not_here, set_ds, set_name, name)
+        _write_reference(
+            into,
+            chosen,
+            mine,
+            hand_made,
+            source,
+            doc,
+            not_here,
+            set_ds,
+            set_name,
+            ref_name,
+            tier=tier,
+            dataset_id=dataset_id,
+            reason=reason,
+            by=by,
+            name_given=bool(name),
+        )
         if not hand_made:
             _store.adopt(into, ref_dir)
     except BaseException:
@@ -162,7 +198,7 @@ def body(**inputs: Any) -> int:
             _store.rmtree(into, ignore_errors=True)
         raise
     print(
-        f"{ref_dir}: {len(chosen)} of {len(ids)} item(s), {args.tier}, promoted from {set_ds}/{set_name} "
+        f"{ref_dir}: {len(chosen)} of {len(ids)} item(s), {tier}, promoted from {set_ds}/{set_name} "
         f"({source_line(source)})"
     )
     print("  commit it before the next run: an untracked reference marks every run scored against it dirty")

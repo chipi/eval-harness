@@ -21,30 +21,39 @@ from typing import Any
 
 from evaluation_harness import _jsonout, _progress, _spend
 from evaluation_harness._common import CODE, EXIT_PARTLY, EXIT_STOPPED, ROOT, die
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    systems: list[Any],
+    dataset: str,
+    goal: str | None,
+    round_: str | None,
+    repeat: int,
+    dry_run: bool,
+    scratch: bool,
+    sort: str | None,
+    allow_unpriced: bool,
+) -> int:
     """Run several systems on one dataset, then rank them."""
-    args = legacy.namespace(inputs, "run-sweep")
     from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
 
     # Every system is known before the first one runs: a typo found after three paid runs wastes them.
     known = set(SYSTEM.ids())
-    missing = [s for s in args.systems if s not in known]
+    missing = [s for s in systems if s not in known]
     if missing:
         die(f"no system {', '.join(missing)} (evh system list)", "not-found")
-    configs = list(dict.fromkeys(args.systems))
-    dataset_id = args.dataset
+    configs = list(dict.fromkeys(systems))
+    dataset_id = dataset
 
     py = sys.executable
-    print(f"sweep: {len(configs)} arm(s) on {dataset_id}, repeat={args.repeat}\n")
+    print(f"sweep: {len(configs)} arm(s) on {dataset_id}, repeat={repeat}\n")
 
     failed: list[str] = []
     # The notes a dry run of one arm says once for a model (no model record) are said once for the whole sweep: the
     # arms are processes of their own, and share this file to tell each other.
     seen = ""
-    if args.dry_run:
+    if dry_run:
         seen = _spend.notes_file()
     for i, c in enumerate(configs, 1):
         _progress.step(i - 1, len(configs))
@@ -59,20 +68,20 @@ def body(**inputs: Any) -> int:
             "--dataset",
             dataset_id,
             "--repeat",
-            str(args.repeat),
+            str(repeat),
         ]
         cmd += [
-            *(["--goal", args.goal] if args.goal else []),
-            *(["--round", args.round] if args.round else []),
+            *(["--goal", goal] if goal else []),
+            *(["--round", round_] if round_ else []),
         ]
-        if args.dry_run:
+        if dry_run:
             cmd.append("--dry-run")
-        if args.allow_unpriced:
+        if allow_unpriced:
             cmd.append("--allow-unpriced")
-        if args.scratch:
+        if scratch:
             cmd.append("--scratch")
         sys_params = SYSTEM.get(c).get("params")
-        if not args.dry_run and _spend.exhausted(sys_params):
+        if not dry_run and _spend.exhausted(sys_params):
             # The sweep's cap is spent (RFC-026 step 5), or 0 for a system not known to be free: not run.
             print(
                 f"   NOT RUN — the cap is spent (${_spend.spent():.4f} of ${_spend.cap():.4f})"
@@ -80,7 +89,7 @@ def body(**inputs: Any) -> int:
             )
             failed.append(c)
             continue
-        if args.dry_run:
+        if dry_run:
             r = subprocess.run(cmd, cwd=ROOT, env={**os.environ, "EVH_DRY_SEEN": seen})
         else:
             # Each arm gets what the arms before it left of the cap, from what each wrote it spent.
@@ -107,10 +116,10 @@ def body(**inputs: Any) -> int:
         print(f"  {len(failed)} arm(s) failed: {', '.join(failed)}")
         print("  The rest still ran; their results are on the leaderboard below.\n")
 
-    if args.dry_run:
+    if dry_run:
         print("Dry run — nothing was called and nothing was spent.")
         return 0
-    if args.scratch:
+    if scratch:
         # The leaderboard reads data/runs: after a scratch sweep it would rank the real arms, not these.
         print(
             "Scratch sweep — the runs are under .build/scratch/runs, which nothing that reads runs sees: no ranking."
@@ -121,8 +130,6 @@ def body(**inputs: Any) -> int:
     # The ranking is the operation's own, printed as the command prints it, not a command line run in another process.
     from evaluation_harness import ops  # noqa: PLC0415
 
-    ops.OPS["dataset-leaderboard"].print_text(
-        dataset=dataset_id, **({"sort": args.sort} if args.sort else {})
-    )
+    ops.OPS["dataset-leaderboard"].print_text(dataset=dataset_id, **({"sort": sort} if sort else {}))
     _jsonout.values({"arms": configs, "not_finished": failed, "spent_usd": round(_spend.spent(), 8)})
     return EXIT_PARTLY if failed else 0

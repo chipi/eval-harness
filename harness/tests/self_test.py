@@ -3724,22 +3724,24 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
     be the recomputed one, not the replay."""
     import tempfile as _tf  # noqa: PLC0415
 
-    def write(runs: Path, cid: str, scores: list[float], **extra) -> None:
-        _runstore.make_run(
-            runs,
-            f"{cid}_20260101T000000Z",
-            {"system_id": cid, "dataset_id": "tds", **extra},
-            scores=[
-                {
-                    "scorer": "s",
-                    "first": True,
-                    "rows": [{"item_id": f"i{i}", "m": v} for i, v in enumerate(scores)],
-                }
-            ],
-        )
+    def write(proj: Path, cid: str, scores: list[float], **extra) -> None:
+        with _runstore._InProject(proj) as data:
+            _runstore.make_run(
+                data / "runs",
+                f"{cid}_20260101T000000Z",
+                {"system_id": cid, "dataset_id": "tds", **extra},
+                scores=[
+                    {
+                        "scorer": "s",
+                        "first": True,
+                        "rows": [{"item_id": f"i{i}", "m": v} for i, v in enumerate(scores)],
+                    }
+                ],
+            )
 
     with _tf.TemporaryDirectory() as td:
-        root = Path(td) / "data" / "runs"
+        root = Path(td)
+        (root / "data").mkdir()
         write(root, "a_x", [1, 1, 1, 1, 1, 1, 1, 1])
         write(root, "b_x", [0, 0, 0, 0, 0, 0, 0, 0])
         write(root, "c_x", [1, 1, 1, 1, 0, 1, 1, 1])
@@ -3770,16 +3772,15 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
     # A goal sets a metric's direction, so flipping it moves the wins: the cache must miss.
     with _tf.TemporaryDirectory() as td:
         proj = Path(td)
-        runs = proj / "data" / "runs"
+        (proj / "data").mkdir()
         for cid, scores in (("a_x", [1.0] * 6 + [0.0] * 2), ("b_x", [0.0] * 6 + [1.0] * 2)):
-            write(runs, cid, scores, goal="g")
-        goal = proj / "data" / "goals" / "g.yaml"
-        goal.parent.mkdir(parents=True)
+            write(proj, cid, scores, goal="g")
 
         def say(direction: str) -> None:
-            goal.write_text(
+            _runstore.write_text(
+                proj,
+                "goals/g.yaml",
                 f"goal_id: g\nsuccess_criteria:\n  primary: {{measure: m, direction: {direction}}}\n",
-                encoding="utf-8",
             )
 
         env = {"EVAL_HOME": str(proj), "EVAL_DATA_DIR": ""}

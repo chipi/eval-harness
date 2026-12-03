@@ -44,7 +44,6 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _jsonout, _outputs, _store
 from evaluation_harness._common import (
@@ -68,7 +67,6 @@ from evaluation_harness._common import (
 from evaluation_harness._fingerprint import build_fingerprint
 from evaluation_harness._record import non_number, run_record
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 
 def read_scores(path: Path) -> list:
@@ -124,48 +122,64 @@ def _goal_named(goal: str | None) -> None:
         )
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    system_id: str,
+    scores: Path,
+    primary_metric: str,
+    asc: bool,
+    build_ref: str,
+    source: str,
+    scorer_id: str,
+    scorer_file: list[str],
+    reference_id: str | None,
+    reference_tier: str | None,
+    metric_kind: list[str],
+    allow_subset: bool,
+    run_id: str | None,
+    goal: str | None,
+) -> int:
     """Import external scores as a harness run."""
-    args = legacy.namespace(inputs, "run-import")
-    plain_id_ok(args.system_id, "--system")
-    if args.run_id:
-        plain_id_ok(args.run_id, "RUN")
-    _goal_named(args.goal)
-    reference_tier = _reference_tier(args.reference_id, args.reference_tier)
-    if args.reference_id:
-        refuse_unknown_reference(args.reference_id)
-    ds_file = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
+    plain_id_ok(system_id, "--system")
+    if run_id:
+        plain_id_ok(run_id, "RUN")
+    _goal_named(goal)
+    tier = _reference_tier(reference_id, reference_tier)
+    if reference_id:
+        refuse_unknown_reference(reference_id)
+    ds_file = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(ds_file):
         die(
-            f"dataset {args.dataset_id} is not frozen: {ds_file} does not exist. "
+            f"dataset {dataset_id} is not frozen: {ds_file} does not exist. "
             f"Freeze the items first (evh dataset create).",
             "not-found",
         )
     dataset = read_json(ds_file)
     known = {it["item_id"] for it in dataset["items"]}
 
-    rows = read_scores(args.scores)
+    rows = read_scores(scores)
     seen: set[str] = set()
     metrics: set[str] = set()
     for row in rows:
         iid = row["item_id"]
         if iid in seen:
-            die(f"item {iid!r} is scored twice in {args.scores}", "invalid-file")
+            die(f"item {iid!r} is scored twice in {scores}", "invalid-file")
         if iid not in known:
-            die(f"item {iid!r} is not in dataset {args.dataset_id}", "not-found")
+            die(f"item {iid!r} is not in dataset {dataset_id}", "not-found")
         seen.add(iid)
         if (
             bad := non_number(row)
         ) is not None:  # the one test of every writer (infinity too: the old one let it by)
             die(f"item {iid!r}: {bad}", "invalid-file")
         metrics.update(k for k in row if k != "item_id" and not k.startswith("_"))
-    if args.primary_metric not in metrics:
+    if primary_metric not in metrics:
         die(
-            f"--primary-metric {args.primary_metric!r} is not among the scored metrics: {sorted(metrics)}",
+            f"--primary-metric {primary_metric!r} is not among the scored metrics: {sorted(metrics)}",
             "bad-argument",
         )
     missing = sorted(known - seen)
-    if missing and not args.allow_subset:
+    if missing and not allow_subset:
         die(
             f"{len(missing)} of {len(known)} items have no scores (first: {missing[0]}). "
             f"Pass --allow-subset to import anyway; the coverage is recorded on the run.",
@@ -173,7 +187,7 @@ def body(**inputs: Any) -> int:
         )
 
     kinds = {}
-    for spec in args.metric_kind:
+    for spec in metric_kind:
         k, _, v = spec.partition("=")
         if v not in ("quality", "descriptive", "cost", "speed"):
             die(
@@ -182,48 +196,48 @@ def body(**inputs: Any) -> int:
             )
         kinds[k] = v
 
-    scores = {}
+    means = {}
     for m in sorted(metrics):
         vals = [r[m] for r in rows if m in r]
-        scores[m] = round(sum(vals) / len(vals), 6)
+        means[m] = round(sum(vals) / len(vals), 6)
 
-    run_id = args.run_id or f"{args.system_id}_{now().replace('-', '').replace(':', '')}"
-    run_dir = _model_runs.run_dir(run_id)
+    rid = run_id or f"{system_id}_{now().replace('-', '').replace(':', '')}"
+    run_dir = _model_runs.run_dir(rid)
     if _store.exists(run_dir):
         die(f"{run_dir} already exists", "would-overwrite")
 
     scorer_sha256 = None
-    if args.scorer_file:
+    if scorer_file:
         from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
 
         parts = []
-        for f in args.scorer_file:
-            h = file_sha256(f)
+        for f in scorer_file:
+            h = file_sha256(Path(f))
             if h is None:
                 die(f"cannot read --scorer-file {f}", "not-found")
             parts.append(h)
         # One file: its own hash. Several: one hash over theirs, in the order given.
         scorer_sha256 = parts[0] if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode()).hexdigest()
     imported = {
-        "source": args.source,
-        "scorer_id": args.scorer_id,
+        "source": source,
+        "scorer_id": scorer_id,
         "scorer_sha256": scorer_sha256,
-        "scores_file": args.scores.name,
+        "scores_file": scores.name,
         # The exact bytes imported: a name can be reused, a hash cannot.
-        "scores_sha256": sha256(args.scores),
+        "scores_sha256": sha256(scores),
         "items_scored": len(seen),
         "items_in_dataset": len(known),
     }
-    params = {"imported": True, "source": args.source}
+    params = {"imported": True, "source": source}
     fingerprint = build_fingerprint(
         root=ROOT,
         data_dir=DATA,
         dataset=dataset,
-        reference_id=args.reference_id,
-        reference_tier=reference_tier,
-        system_id=args.system_id,
+        reference_id=reference_id,
+        reference_tier=tier,
+        system_id=system_id,
         params=params,
-        adapter_id=f"imported:{args.scorer_id}",
+        adapter_id=f"imported:{scorer_id}",
         adapter_path=None,
         # The scoring code is the instrument: inside the hash, so two imports scored by different
         # versions of it are not "the same conditions". `imported` (added below) stays outside:
@@ -233,25 +247,25 @@ def body(**inputs: Any) -> int:
     fingerprint["imported"] = imported
 
     metrics_doc = run_record(
-        run_id=run_id,
-        dataset_id=args.dataset_id,
-        system_id=args.system_id,
-        build={"ref": args.build_ref, "dirty": None, "source": "import-run --build-ref"},
-        scores=scores,
+        run_id=rid,
+        dataset_id=dataset_id,
+        system_id=system_id,
+        build={"ref": build_ref, "dirty": None, "source": "import-run --build-ref"},
+        scores=means,
         n_items=len(rows),
         params=params,
-        adapter=f"imported:{args.scorer_id}",
+        adapter=f"imported:{scorer_id}",
         metric_kinds=kinds,
         # --asc is the importer's way of saying what an adapter says with METRIC_DIRECTIONS.
-        metric_directions={args.primary_metric: "lower"} if args.asc else None,
-        primary_metric=args.primary_metric,
+        metric_directions={primary_metric: "lower"} if asc else None,
+        primary_metric=primary_metric,
         fingerprint=fingerprint,
         imported=imported,
-        reference_tier=reference_tier,
-        goal=args.goal or None,
+        reference_tier=tier,
+        goal=goal or None,
     )
     _model_runs.write_run(
-        run_id,
+        rid,
         {
             **_model_runs.run_part(metrics_doc),
             "started_at": now(),
@@ -261,16 +275,13 @@ def body(**inputs: Any) -> int:
     )
     # An import without scorer files has no instrument hash: the scorer's id stands in, hashed, so the score has
     # a key.
-    scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(args.scorer_id)
-    score_dir = _model_runs.write_score(run_id, scorer, args.reference_id, metrics_doc, first=True)
+    scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(scorer_id)
+    score_dir = _model_runs.write_score(rid, scorer, reference_id, metrics_doc, first=True)
     _outputs.write_rows(score_dir, rows)
     cover = f"{len(seen)}/{len(known)} items" + (" (subset)" if missing else "")
-    print(
-        f"imported {run_id}: {cover}, {len(metrics)} metric(s), "
-        f"{args.primary_metric}={scores[args.primary_metric]}"
-    )
+    print(f"imported {rid}: {cover}, {len(metrics)} metric(s), {primary_metric}={means[primary_metric]}")
     print(f"  {run_dir}")
-    if args.reference_id and not reference_found(args.reference_id):
-        print(f"note: {missing_reference_note(args.reference_id, {run_id})}", file=sys.stderr)
-    _jsonout.values({"run_id": run_id, "dir": str(run_dir), "items": len(seen), "scores": scores})
+    if reference_id and not reference_found(reference_id):
+        print(f"note: {missing_reference_note(reference_id, {rid})}", file=sys.stderr)
+    _jsonout.values({"run_id": rid, "dir": str(run_dir), "items": len(seen), "scores": means})
     return 0

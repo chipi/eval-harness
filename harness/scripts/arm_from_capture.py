@@ -15,41 +15,47 @@ system; its cost is 0 and its speed is not measured. A system of that name is ne
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import yaml
 from evaluation_harness import _store
 from evaluation_harness._common import CAPTURES, DATA, ROOT, dataset_id_ok, die, load_dataset
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    capture: str,
+    as_: str,
+    like: str | None,
+    field: str | None,
+    goal: str | None,
+    labels: str | None,
+) -> int:
     """Write production's recorded system and run it."""
-    args = legacy.namespace(inputs, "arm-from-capture", {"as": "system_id"})
-    load_dataset(args.dataset_id)
-    if not _store.is_file(CAPTURES / dataset_id_ok(args.capture) / "capture.json"):
-        die(f"no capture {args.capture} (evh capture list)", "not-found")
+    load_dataset(dataset_id)
+    if not _store.is_file(CAPTURES / dataset_id_ok(capture) / "capture.json"):
+        die(f"no capture {capture} (evh capture list)", "not-found")
     from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
 
-    out = DATA / "systems" / f"{dataset_id_ok(args.system_id)}.yaml"
-    if args.system_id in SYSTEM.ids():
+    out = DATA / "systems" / f"{dataset_id_ok(as_)}.yaml"
+    if as_ in SYSTEM.ids():
         die(
-            f"system {args.system_id} exists: a system is not overwritten. Name it another way (--as).",
+            f"system {as_} exists: a system is not overwritten. Name it another way (--as).",
             "would-overwrite",
         )
-    cfg: dict = {"system_id": args.system_id}
-    if args.like:
+    cfg: dict = {"system_id": as_}
+    if like:
         from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
-        like, like_path = arm_of(args.like, args.dataset_id)
-        if like.get("adapter"):
+        liked, like_path = arm_of(like, dataset_id)
+        if liked.get("adapter"):
             # Written relative to the project (the new system is elsewhere than the one it is like).
-            a = (like_path.parent / like["adapter"]).resolve()
+            a = (like_path.parent / liked["adapter"]).resolve()
             try:
                 cfg["adapter"] = str(a.relative_to(ROOT))
             except ValueError:
                 cfg["adapter"] = str(a)
-    if not args.field:
+    if not field:
         # Checked before anything is written: a system left behind by a refused run would block the next try.
         from evaluation_harness._adapter import _module_or_none  # noqa: PLC0415
 
@@ -66,8 +72,8 @@ def body(**inputs: Any) -> int:
             )
     cfg["params"] = {
         "provider": "recorded",
-        "capture": args.capture,
-        **({"field": args.field} if args.field else {}),
+        "capture": capture,
+        **({"field": field} if field else {}),
     }
     _store.mkdir(out.parent, parents=True, exist_ok=True)
     _store.write_text(
@@ -76,7 +82,7 @@ def body(**inputs: Any) -> int:
         + yaml.safe_dump(cfg, sort_keys=False),
         encoding="utf-8",
     )
-    print(f"{out}: the recorded system {args.system_id}, from the capture {args.capture}")
+    print(f"{out}: the recorded system {as_}, from the capture {capture}")
     from evaluation_harness.cli import main as evh  # noqa: PLC0415
 
     return evh(
@@ -84,10 +90,10 @@ def body(**inputs: Any) -> int:
             "run",
             "create",
             "--system",
-            args.system_id,
+            as_,
             "--dataset",
-            args.dataset_id,
-            *(["--goal", args.goal] if args.goal else []),
-            *(["--labels", args.labels] if args.labels else []),
+            dataset_id,
+            *(["--goal", goal] if goal else []),
+            *(["--labels", labels] if labels else []),
         ]
     )

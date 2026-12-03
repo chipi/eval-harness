@@ -23,39 +23,45 @@ from typing import Any
 
 from evaluation_harness import _data_page, _jsonout, _settings_form, _store
 from evaluation_harness._common import die
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    path: str,
+    file: Path | None,
+    set_: dict[str, Any],
+    unset: list[str],
+    check: bool,
+    new: bool,
+) -> int:
     """Check, then save, one setting of the project."""
-    args = legacy.namespace(inputs, "data-set")
-    if (args.file is None) == (not (args.set or args.unset)):
+    if (file is None) == (not (set_ or unset)):
         die("give a FILE, or fields with --set / --unset (not both)", "bad-argument")
-    if args.file is None:
-        return _fields(args)
-    if str(args.file) == "-":
+    if file is None:
+        return _fields(path=path, set_=set_, unset=unset, check=check, new=new)
+    if str(file) == "-":
         text = sys.stdin.read()
     else:
-        src = Path(args.file)
+        src = Path(file)
         if not _store.is_file(src):
-            die(f"no file {args.file}", "not-found")
+            die(f"no file {file}", "not-found")
         text = _store.read_text(src)
     try:
-        if args.check:
-            problems = _data_page.check(args.path, text)
+        if check:
+            problems = _data_page.check(path, text)
             for p in problems:
                 print(f"  {p}")
             print(
-                f"{args.path}: "
+                f"{path}: "
                 + (
-                    f"passes the check: {_data_page.checked(args.path)}"
+                    f"passes the check: {_data_page.checked(path)}"
                     if not problems
                     else f"{len(problems)} problem(s)"
                 )
             )
             _jsonout.value("problems", problems)
             return 0 if not problems else 1
-        f = _data_page.put(args.path, text, new=args.new)
+        f = _data_page.put(path, text, new=new)
         print(f"saved {f['path']} · {f['size']} bytes · sha256 {f['sha256'][:12]}")
         _jsonout.value("file", f)
     except _data_page.Refused as exc:
@@ -63,34 +69,34 @@ def body(**inputs: Any) -> int:
     return 0
 
 
-def _fields(args: Any) -> int:
+def _fields(*, path: str, set_: dict[str, Any], unset: list[str], check: bool, new: bool) -> int:
     """--set / --unset: the form's Save, a field at a time."""
     try:
-        norm, f = _data_page.resolve(args.path)
+        norm, f = _data_page.resolve(path)
         exists = _store.is_file(f)
-        if args.new and exists:
+        if new and exists:
             raise _data_page.Refused(f"{norm} exists: open it to edit it.", "would-overwrite")
-        if not exists and not args.new:
+        if not exists and not new:
             raise _data_page.Refused(f"No file {norm} in the project's data (--new creates it).", "not-found")
         if _data_page.kind_of(norm) != "setting":
             raise _data_page.Refused(_data_page._not_edited(norm), "not-allowed")
         values = _settings_form.set_values(
             _settings_form.values_of(norm) if exists else {},
-            list(args.set.items()),
-            args.unset,
+            list(set_.items()),
+            unset,
             _settings_form.schema_of(_settings_form.folder_of(norm)),
         )
         problems = _settings_form.problems(norm, values)
         for p in problems:
             print(f"  {'.'.join(map(str, p['path'])) or '(top)'}: {p['message']}")
         _jsonout.value("problems", problems)
-        if args.check or problems:
+        if check or problems:
             print(
                 f"{norm}: "
                 + (f"{len(problems)} problem(s); nothing saved" if problems else "passes the check")
             )
             return 1 if problems else 0
-        saved = _settings_form.save(norm, values, new=args.new)
+        saved = _settings_form.save(norm, values, new=new)
         print(
             f"{norm}: nothing changed"
             if saved["unchanged"]
