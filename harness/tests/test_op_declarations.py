@@ -456,7 +456,7 @@ with tempfile.TemporaryDirectory() as tmp:
             code = exc.code
 check(
     "a line with --inputs-file and an input of its own is refused: the inputs come from one place",
-    code == 2 and "takes every input from the file: not also GOAL" in err.getvalue(),
+    code == 2 and "takes every input from the file: not also goal" in err.getvalue(),
     (code, err.getvalue()),
 )
 

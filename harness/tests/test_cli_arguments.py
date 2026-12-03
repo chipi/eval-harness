@@ -105,6 +105,29 @@ for op in registry.OPS.values():
 check("no command takes an option in RFC-043's 'names that go' or `--<domain>-id`", not bad, bad[:10])
 
 
+def usage_tail(op_id: str) -> list[str]:
+    """The words after the options in a command's usage: its positionals as the help shows them."""
+    return ops_cli.parser(registry.OPS[op_id]).format_usage().split("]")[-1].split()
+
+
+check(
+    "a positional shows lowercase, as a read's part does: `round close goal round`, `goal leaderboard goal`",
+    usage_tail("round-close") == ["goal", "round"]
+    and usage_tail("goal-leaderboard") == ["goal"]
+    and usage_tail("dataset-materialize") == ["dataset"],
+    (usage_tail("round-close"), usage_tail("goal-leaderboard"), usage_tail("dataset-materialize")),
+)
+with contextlib.redirect_stderr(io.StringIO()) as said:
+    try:
+        ops_cli.main(registry.OPS["round-close"], ["--inputs-file", "/x.json", "g"])
+    except SystemExit:
+        pass
+check(
+    "a refusal names a positional as the usage does",
+    "not also goal" in said.getvalue(),
+    said.getvalue()[-200:],
+)
+
 from evaluation_harness import mcp_server  # noqa: E402
 
 lb, verdicts = registry.OPS["goal-leaderboard"], registry.OPS["scorer-verdicts"]

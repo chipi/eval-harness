@@ -3,11 +3,12 @@ with --json, as the envelope every command gives. The route's parts are position
 type object is KEY=VALUE pairs (the value read as YAML, as `data-put --set` reads it), an array is a repeatable option
 (`x-nargs: "+"`: one option followed by its values), a boolean a flag. A write takes --by (who acted, RFC-027).
 
-A decision or a work operation (a job, P3) takes everything as named options, the route's parts too (`evh round close
---goal G --round r1 --conclusion ...`): a part is never a positional. Its options are the inputs' schema made argparse:
-`default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups. What the schema
-requires is required by argparse, except when the line has `--inputs-file FILE`, a hidden option that takes every input
-from a JSON file (the way a job's supervisor starts the command): then the file is checked for them instead."""
+A decision or a work operation (a job, P3) takes its route's parts as positionals too, the owner first, shown by name as
+a read's are (`evh round close goal round --conclusion ...`, RFC-043 section 2). Its options are the inputs' schema
+made argparse: `default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups.
+What the schema requires is required by argparse, except when the line has `--inputs-file FILE`, a hidden option that
+takes every input from a JSON file (the way a job's supervisor starts the command): then the file is checked for them
+instead."""
 
 from __future__ import annotations
 
@@ -30,8 +31,8 @@ def _flag(op: Op, name: str) -> str:
 
 
 def _shown(op: Op, name: str) -> str:
-    """An input as the line names it: a positional by its metavar (GOAL), an option by its flag."""
-    return name.removesuffix("_id").upper() if name in positionals(op) else _flag(op, name)
+    """An input as the line names it: a positional by its name (goal, as a read's part), an option by its flag."""
+    return name.removesuffix("_id") if name in positionals(op) else _flag(op, name)
 
 
 def positionals(op: Op) -> list[str]:

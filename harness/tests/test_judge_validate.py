@@ -954,7 +954,12 @@ try:
 
     def cli_help():
         r = evh("scorer", "validate", "--help")
-        return r.returncode == 0 and "SCORER" in out(r) and "--fill" in out(r) and "--floor-run" in out(r)
+        return (
+            r.returncode == 0
+            and re.search(r"\]\s+scorer\n\n", out(r))
+            and "--fill" in out(r)
+            and "--floor-run" in out(r)
+        )
 
     attempt("the command: `evh scorer validate --help`", cli_help)
 
