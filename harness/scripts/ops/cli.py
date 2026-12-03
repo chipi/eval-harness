@@ -72,6 +72,9 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
         for p in op.path_params():
             ap.add_argument(p, help=f"the {p}'s id")
     pos = positionals(op)
+    # A shared verb typed as `<domain> history` is handed the domain as its first positional (cli.resolve): the line
+    # already says it, so its help and errors do not ask for it.
+    handed = pos[0] if op.name in grammar.SHARED and _typed(op.name) != op.name else None
     for name in pos:
         spec = op.inputs[name]
         many = spec.get("type") == "array"
@@ -82,7 +85,7 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
             type=str if many else {"integer": int, "number": float}.get(spec.get("type"), str),
             choices=spec.get("enum"),
             metavar=_shown(op, name),
-            help=spec.get("description", ""),
+            help=argparse.SUPPRESS if name == handed else spec.get("description", ""),
         )
     groups: dict[str, Any] = {}
     for names in op.exclusive:
