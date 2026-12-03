@@ -1,6 +1,6 @@
 # The code-quality gates, the same `make quality` a developer runs: ruff (lint and format),
-# mypy, bandit and pip-audit, vulture, interrogate, codespell, shellcheck and actionlint, with
-# radon's complexity report printed. Tools pinned in harness/requirements-dev.txt.
+# mypy, bandit and pip-audit, vulture, interrogate, codespell, shellcheck, actionlint and function size and complexity
+# (tools/complexity_check.py, a baseline that only shrinks). Tools pinned in harness/requirements-dev.txt.
 #
 # No secrets, nothing paid: safe on pull requests from forks.
 name: quality
