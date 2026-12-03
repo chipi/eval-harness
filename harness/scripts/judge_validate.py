@@ -36,7 +36,6 @@ from evaluation_harness._common import (
     env_float,
     how,
     load_dataset,
-    now,
     sha256_text,
 )
 from evaluation_harness.model import runs as _model_runs
@@ -322,7 +321,7 @@ def _run(sid: str, dataset_id: str, n_items: int, resume: bool) -> tuple[str | N
             return prior, 0
         else:
             inputs["resume"] = prior
-    rid = f"{sid}_{now().replace(':', '').replace('-', '')}"
+    rid = _runmod.new_run_id(sid, _model_runs.root())
     try:
         code = _runmod.body(**inputs, run_id=rid)
     except SystemExit as exc:
