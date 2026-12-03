@@ -65,6 +65,13 @@ check(
     code == 0 and out.startswith("usage: evh model history"),
     out[:200],
 )
+check(
+    "a shared verb's help shows only what is typed after it: the domain is not asked for again",
+    out.splitlines()[0] == "usage: evh model history [-h] [--json] id" and "kind" not in out,
+    out[:400],
+)
+code, out, err = evh("goal", "history")
+check("a shared verb with its id missing asks for the id alone", code == 2 and "kind" not in err, err[-300:])
 
 check(
     "a shared verb hands its operation the domain: `goal history G` is history goal G",
