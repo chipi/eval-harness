@@ -257,11 +257,11 @@ def run_op(op: Any, arguments: dict, public: bool) -> dict:
     surface gives it (`command`, `version`, `result`), as JSON holds it (NaN and infinities as null)."""
     from evaluation_harness import _jsonout, _visibility  # noqa: PLC0415
     from evaluation_harness._version import __version__  # noqa: PLC0415
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     parts, inputs = inputs_of(op, arguments)
     try:
-        with _visibility.public_call(public), _jsonout.own_notes(), refusing():
+        with _visibility.public_call(public), refusing():
             result = op.call(**parts, **inputs)
     except SystemExit as exc:  # a command's exit that is not a refusal: a crash, not the server's end
         raise RuntimeError(f"{op.name} exited: {exc.code}") from None

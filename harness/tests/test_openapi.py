@@ -28,6 +28,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -309,23 +310,38 @@ check(
     and paths[f"{PREFIX}/session"]["get"]["security"] == [],
 )
 
-# A declared result schema is the 200's; none declares one yet, so it is object.
+# A declared result schema is the 200's, with the runner's `notes` (ADR-0031); one declaring none is an object.
+from evaluation_harness.ops import notes  # noqa: E402
+
 first = next(op for op in OPS.values() if op.kind == "read")
-check(
-    "the 200 is the envelope with an object result when the operation declares none",
-    op_of(first)["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
-    == {"type": "object"},
-)
 real = openapi.OPS
 try:
     from dataclasses import replace
 
-    declared = {"type": "object", "properties": {"goals": {"type": "array"}}, "required": ["goals"]}
+    openapi.OPS = {**real, first.name: replace(first, output={})}
+    got = openapi.document()["paths"][f"{PREFIX}{first.route}"][first.method.lower()]
+    check(
+        "the 200 is the envelope with an object result, its notes, when the operation declares none",
+        got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
+        == {"type": "object", "properties": {"notes": notes.SCHEMA, **notes.LEFT_OUT}},
+    )
+finally:
+    openapi.OPS = real
+real = openapi.OPS
+try:
+    from dataclasses import replace
+
+    declared: dict[str, Any] = {
+        "type": "object",
+        "properties": {"goals": {"type": "array"}},
+        "required": ["goals"],
+    }
     openapi.OPS = {**real, first.name: replace(first, output=declared)}
     got = openapi.document()["paths"][f"{PREFIX}{first.route}"][first.method.lower()]
     check(
-        "a declared result schema is the 200's result",
-        got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"] == declared,
+        "a declared result schema is the 200's result, with the notes every answer has",
+        got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
+        == {**declared, "properties": {**declared["properties"], "notes": notes.SCHEMA, **notes.LEFT_OUT}},
     )
 finally:
     openapi.OPS = real

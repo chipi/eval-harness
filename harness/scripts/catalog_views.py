@@ -904,8 +904,6 @@ def print_arm(d: dict) -> None:
         )
     for r in d["rounds"]:
         print(f"round {r['round']} of {r['goal']}: {'retired' if r['retired'] else 'in play'}, {r['status']}")
-    for note in d["notes"]:
-        print(f"note: {note}")
 
 
 def _arm_ids(A, tokens: list, label: str) -> list:

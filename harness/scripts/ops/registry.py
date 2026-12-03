@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from evaluation_harness.ops import notes
+
 KINDS = ("read", "edit", "decision", "work")
 #: The kinds that run as jobs (P3): their route is a POST that answers 202 with the job.
 JOB_KINDS = ("decision", "work")
@@ -118,11 +120,15 @@ class Op:
             raise ValueError(
                 f"{self.name} is a {self.kind}: it runs as a job (`evh {self.name}`, or POST {self.route})"
             )
+
+        def answer() -> Any:
+            return notes.answered(lambda: _load(self.run)(**kwargs))
+
         # Whatever a view kept is looked at against the data, once, before it is used.
         with view_cache.operation():
             if self.name in CACHED_READS and catalog_adapter.harness_own():
-                return view_cache.result(self.name, kwargs, lambda: _load(self.run)(**kwargs))
-            return _load(self.run)(**kwargs)
+                return view_cache.result(self.name, kwargs, answer)
+            return answer()
 
     def body(self, **inputs: Any) -> int:
         """A job's body run in this process, given every input (`complete`): it prints, and answers the command's exit
@@ -159,8 +165,10 @@ class Op:
         return out
 
     def say(self, result: dict[str, Any]) -> str:
-        """Its answer as the command prints it."""
-        return _load(self.text)(result)
+        """Its answer as the command prints it: its own text, then its notes, as every operation's end."""
+        text = _load(self.text)(result)
+        said = [f"  NOTE: {n}" for n in result.get("notes") or []] if isinstance(result, dict) else []
+        return "\n".join([text, *said]) if said else text
 
     def print_text(self, **kwargs: Any) -> int:
         """Print its answer as the command always printed it (its `printer`), from the inputs; the printer's own exit

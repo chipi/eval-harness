@@ -50,6 +50,13 @@ def evh(*args):
     return _cli.run(proj, env, *args)
 
 
+def result(r):
+    try:
+        return json.loads(r.stdout).get("result") or {}
+    except ValueError:
+        return {}
+
+
 def values(r):
     try:
         return (json.loads(r.stdout).get("result") or {}).get("values") or {}
@@ -256,7 +263,7 @@ try:
         "filing_history_v1",
         "--json",
     )
-    ps = values(per).get("periods") or []
+    ps = result(per).get("periods") or []
     check(
         "periods: the code record's three deployed periods, numbered, with the items of the replay's dataset in each",
         per.returncode == 0
@@ -388,11 +395,12 @@ try:
         said(x2)[-500:] + json.dumps(rb2),
     )
     per2 = evh("period", "list", "toy_filing", "--json")
+    per2_text = evh("period", "list", "toy_filing")
     check(
         "periods says how each period was dated: the first by commit time (approximate)",
-        [x.get("dated_by") for x in values(per2).get("periods") or []][:1] == ["commit"]
-        and "approximate" in said(per2),
-        said(per2)[-400:],
+        [x.get("dated_by") for x in result(per2).get("periods") or []][:1] == ["commit"]
+        and "approximate" in said(per2_text),
+        said(per2)[-400:] + said(per2_text)[-400:],
     )
     evh("catalog", "build")
     page = next((proj / ".build" / "catalog" / "a").glob("*filing_candidate_v3_hidden*.html"), None)

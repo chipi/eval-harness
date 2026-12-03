@@ -102,6 +102,26 @@ def main() -> int:
             r.returncode == 0 and r.stdout.strip() == "['evaluation_harness._common']",
             (r.stdout + r.stderr).strip()[-300:],
         )
+        # `evh` reads the operations before it points argv[0] at the command's script; `_common` loads the project's
+        # .env at import, only for a harness command, so an ops module that imports it there loads none.
+        r = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys, evaluation_harness.ops\nprint('evaluation_harness._common' in sys.modules)",
+            ],
+            cwd=proj,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            encoding="utf-8",
+        )
+        check(
+            "import evaluation_harness.ops (every operation): no _common",
+            r.returncode == 0 and r.stdout.strip() == "False",
+            (r.stdout + r.stderr).strip()[-300:],
+        )
 
         def setup(*args: str) -> None:
             r = evh(*args)

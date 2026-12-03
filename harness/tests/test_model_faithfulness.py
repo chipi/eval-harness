@@ -279,7 +279,7 @@ try:
     )
     shown = subprocess.run([sys.executable, str(HARNESS / "scripts" / "cli.py"), "period", "list", "code1", "--json"],
                            cwd=proj, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, encoding="utf-8")  # fmt: skip
-    periods = json.loads(shown.stdout)["result"]["values"]["periods"] if shown.returncode == 0 else []
+    periods = json.loads(shown.stdout)["result"]["periods"] if shown.returncode == 0 else []
     check(
         "`evh period list` reads each version's faithfulness from the records too",
         [(x["commit"][:7], (x["faithfulness"] or {}).get("run")) for x in periods]

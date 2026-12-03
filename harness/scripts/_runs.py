@@ -657,23 +657,38 @@ def warn_on_ambiguous_runs(read_as: str = "", dataset_id: str | None = None, lab
     A repeat set (`--repeat N`, and repeats joined to the run they repeat) is one arm
     measured N times and is not ambiguous; averaging those is the point.
     """
-    groups: dict[str, list[Run]] = {}
-    scores = _model_runs.scored(dataset_id or None, label_is=read_as)
-    for d, m in _model_runs.read_arms(scores)[0]:
-        groups.setdefault(m["system_id"], []).append((d, m))
-    bad = []
-    for cid, found in sorted(groups.items()):
-        if len(found) < 2:
-            continue
-        if _model_runs.is_set(found):
-            continue
-        bad.append((cid, sorted(m["run_id"] for _d, m in found)))
+    bad, left_out = _ambiguous(read_as, dataset_id)
     for cid, names in bad:
         print(
             f"  WARNING: {len(names)} runs claim system_id {cid!r}"
             f"{' in ' + label if label else ''} — {', '.join(names)}."
         )
         print(AMBIGUOUS_HOW)
-    for line in left_out_of(scores):
+    for line in left_out:
         print(f"  WARNING: {line}.")
     return len(bad)
+
+
+def ambiguous_runs(read_as: str = "", dataset_id: str | None = None, label: str = "") -> list[str]:
+    """What `warn_on_ambiguous_runs` says, as an operation's notes: one per system_id two runs claim, with how to keep
+    one measurement, and one per run left out."""
+    bad, left_out = _ambiguous(read_as, dataset_id)
+    how = " ".join(AMBIGUOUS_HOW.split())
+    return [
+        f"{len(names)} runs claim system_id {cid!r}{' in ' + label if label else ''} — {', '.join(names)}. {how}"
+        for cid, names in bad
+    ] + [f"{line}." for line in left_out]
+
+
+def _ambiguous(read_as: str, dataset_id: str | None) -> tuple[list[tuple[str, list[str]]], list[str]]:
+    """(each system_id two runs claim that are not one repeat set, with their run ids; the runs left out, in words)."""
+    groups: dict[str, list[Run]] = {}
+    scores = _model_runs.scored(dataset_id or None, label_is=read_as)
+    for d, m in _model_runs.read_arms(scores)[0]:
+        groups.setdefault(m["system_id"], []).append((d, m))
+    bad = [
+        (cid, sorted(m["run_id"] for _d, m in found))
+        for cid, found in sorted(groups.items())
+        if len(found) >= 2 and not _model_runs.is_set(found)
+    ]
+    return bad, left_out_of(scores)

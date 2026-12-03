@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness.catalog_periods import DEFAULT, PERIODS
-from evaluation_harness.ops import legacy
+from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
 _V = "evaluation_harness.ops.views"
@@ -121,7 +121,7 @@ _COVERAGE = {
         "type": "string",
         "description": "also say what a relabel of this earlier label set would add and change today",
     },
-    "outcomes": legacy.OUTCOMES,
+    "outcomes": outcomes.OUTCOMES,
 }
 
 OPS = (
@@ -519,7 +519,7 @@ def say_comparison(r: dict[str, Any]) -> str:
     def show(d: dict[str, Any]) -> None:
         if d.get("selection_only"):
             print(SELECTION_NOTE)
-        for w in [*(d.get("notes") or []), *(d.get("warnings") or [])]:
+        for w in d.get("warnings") or []:
             print(f"NOTE: {w}")
         if d.get("state") == "not scorable":
             return

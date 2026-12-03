@@ -108,7 +108,7 @@ def diff_prompts(a: str, b: str) -> dict[str, Any]:
     import difflib  # noqa: PLC0415
 
     from evaluation_harness import _format, _prompt_cmd, _prompts, _visibility  # noqa: PLC0415
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     _format.require()
     with refusing():

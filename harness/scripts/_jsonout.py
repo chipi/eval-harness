@@ -187,30 +187,14 @@ class _Tee:
 def _say_exposed() -> None:
     """After a command's body: the held-out items its scores left out (RFC-031 H1), said once, wherever it printed,
     and under result.values.left_out_exposed. Every score that leaves them out says so, whichever command."""
-    from evaluation_harness import _exposure, _runs  # noqa: PLC0415
+    from evaluation_harness.ops.notes import scores_left_out  # noqa: PLC0415
 
     active = _ACTIVE.get()
-    not_scorable, confound, left = _runs.not_scorable(), _runs.confound(), _exposure.left()
-    if not_scorable:
-        for cid, ids in sorted(not_scorable.items()):
-            print(
-                f"  note: {cid}: {len(ids)} item(s) not scorable under this variant (its action differs from "
-                "production's, under which their labels hold; RFC-031)"
-            )
-        if active is not None:
-            active.values["not_scorable"] = {c: len(ids) for c, ids in sorted(not_scorable.items())}
-    for cid, hc in sorted(confound.items()):
-        print(
-            f"  note: {cid}: history confound: {hc['items']} of {hc['of']} item(s) met a human reaction to an action "
-            "production took and this variant did not (RFC-031)"
-        )
-    if confound and active is not None:
-        active.values["history_confound"] = dict(sorted(confound.items()))
-    if not left:
-        return
-    _exposure.say()
+    lines, fields = scores_left_out()
+    for line in lines:
+        print(f"  note: {line}")
     if active is not None:
-        active.values["left_out_exposed"] = {ds: len(ids) for ds, ids in sorted(left.items())}
+        active.values.update(fields)
 
 
 @contextlib.contextmanager

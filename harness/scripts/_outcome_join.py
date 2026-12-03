@@ -279,7 +279,7 @@ def groups(raw: list[str] | None = None) -> list[dict[str, Any]]:
 
 
 def joins_of(outcomes: list[dict[str, Any]] | None) -> Joins | None:
-    """The joins an operation was asked for (`ops.legacy.OUTCOMES`), or None."""
+    """The joins an operation was asked for (`ops.outcomes.OUTCOMES`), or None."""
     if not outcomes:
         return None
     return Joins(
@@ -298,7 +298,7 @@ def joins_of(outcomes: list[dict[str, Any]] | None) -> Joins | None:
 
 
 def outcomes_from_argv(raw: list[str] | None = None) -> list[dict[str, Any]]:
-    """The command line's joins as `ops.legacy.OUTCOMES` has them: each `--outcomes CAPTURE` with the options after it."""
+    """The command line's joins as `ops.outcomes.OUTCOMES` has them: each `--outcomes CAPTURE` with the options after it."""
     out = []
     for g in groups(raw):
         o: dict[str, Any] = {"capture": g["outcomes"]}
