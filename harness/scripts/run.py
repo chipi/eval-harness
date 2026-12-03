@@ -1603,6 +1603,22 @@ def _resume_source(
     return resume_dir, prior_rows
 
 
+def _run_id_taken(runs: Path, base: str, repeat: int) -> bool:
+    return _store.exists(runs / base) or any(_store.exists(runs / f"{base}_r{i + 1}") for i in range(repeat))
+
+
+def new_run_id(system_id: str, runs: Path, repeat: int = 1) -> str:
+    """A new run's id: the system and the start to the second, the next second's while that one is taken. Two runs of
+    one system started in the same second shared a directory, and the second wrote over the first, a committed run
+    included (2026-11-04); a caller that names its own runs takes its id from here too (scorer validate, 2026-12-03)."""
+    for _ in range(30):
+        base = f"{system_id}_{now().replace(':', '').replace('-', '')}"
+        if not _run_id_taken(runs, base, repeat):
+            return base
+        time.sleep(1.0)
+    die(f"{runs}: every run id for {system_id} in the last 30 seconds is taken; run again", "failed")
+
+
 def body(**inputs: Any) -> int:
     """Run a system on a dataset."""
     args = legacy.namespace(inputs, "run-create")
@@ -1735,8 +1751,6 @@ def _run(args: argparse.Namespace) -> int:
     from evaluation_harness import _seal  # noqa: PLC0415
 
     _seal.refuse_if_sealed(cfg["dataset_id"], "a run", cfg["system_id"])
-    stamp = now().replace(":", "").replace("-", "")
-    base_id = args.run_id or f"{cfg['system_id']}_{stamp}"
     build = build_info()
     ref_dir, ref_tier = _reference_for(cfg["dataset_id"])
     ref_id = str(ref_dir.relative_to(REFERENCES)) if ref_dir else None
@@ -1973,31 +1987,12 @@ def _run(args: argparse.Namespace) -> int:
     if hypothesis:
         print(f"  hypothesis  named in advance: {_hypothesis.said(hypothesis['hypothesis_in_advance'])}")
 
-    # A run is never written into another run's directory. The id is the system and the start to the second, so two
-    # runs of one system started in the same second shared a directory, and the second wrote over the first, a
-    # committed run included (2026-11-04). An id already taken: the next second's stamp; a RUN named and taken: refused.
-    def taken(base: str) -> bool:
-        return _store.exists(runs / base) or any(
-            _store.exists(runs / f"{base}_r{i + 1}") for i in range(args.repeat)
+    base_id = args.run_id or new_run_id(cfg["system_id"], runs, args.repeat)
+    if args.run_id and _run_id_taken(runs, base_id, args.repeat):
+        die(
+            f"RUN {base_id}: {runs / base_id} exists: a run is never written into another; name a new id",
+            "would-overwrite",
         )
-
-    if args.run_id:
-        if taken(base_id):
-            die(
-                f"RUN {base_id}: {runs / base_id} exists: a run is never written into another; name a new id",
-                "would-overwrite",
-            )
-    else:
-        for _ in range(30):
-            if not taken(base_id):
-                break
-            time.sleep(1.0)
-            base_id = f"{cfg['system_id']}_{now().replace(':', '').replace('-', '')}"
-        else:
-            die(
-                f"{runs}: every run id for {cfg['system_id']} in the last 30 seconds is taken; run again",
-                "failed",
-            )
     if rnd is not None and recorded is None:
         # A round with a budget (RFC-026 step 5): what it has left, reserved before the first call; refused when
         # nothing is left. Two arms started at once share what is left, never both all of it.

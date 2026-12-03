@@ -705,6 +705,39 @@ try:
         lambda: resume_after_the_prompt_changed()[1:],
     )
 
+    def two_in_one_second():
+        # The second of two validations in one second took the first's run ids, and `run create` refused them as an
+        # overwrite (this file failed one run in five, 2026-12-03). The clock here moves only when the code waits.
+        from datetime import datetime, timedelta, timezone  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+
+        from evaluation_harness import run as runmod  # noqa: PLC0415
+
+        sid = "vj_second_v1"
+        scorer(sid)
+        clock = [datetime(2026, 12, 3, 7, 0, 0, tzinfo=timezone.utc)]
+
+        def stamp():
+            return clock[0].strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        def wait(seconds):
+            clock[0] += timedelta(seconds=seconds)
+
+        with (
+            mock.patch.object(runmod, "now", stamp),
+            mock.patch.object(runmod.time, "sleep", wait),
+        ):
+            first = run_cmd(scorer=sid, dataset="rated_v1")
+            second = run_cmd(scorer=sid, dataset="rated_v1")
+        runs = sorted(r for r in _model_runs.run_ids() if r.startswith(f"{sid}__"))
+        return first[0] == 0 and second[0] == 0 and len(runs) == 6, (first[2], second[2], runs)
+
+    attempt(
+        "two validations in one second: the second's runs take the next free second's ids, none is refused",
+        lambda: two_in_one_second()[0],
+        lambda: two_in_one_second()[1:],
+    )
+
     def judges_subset():
         sid = "vj_subset_v1"
         scorer(sid)
