@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in test
 HARNESS = HERE.parent
 REPO = HARNESS.parent
 from evaluation_harness.cli import COMMANDS, resolve  # noqa: E402
-from evaluation_harness.ops.grammar import COMMAND_LINES, domains, line_of  # noqa: E402
+from evaluation_harness.ops.grammar import COMMAND_LINES, CONTEXTS, domains, line_of  # noqa: E402
 
 DOMAINS = frozenset(domains())
 
@@ -345,15 +345,17 @@ def old_run_folders(text: str, skipped: set | frozenset = frozenset()) -> list:
     ]
 
 
+def every_command(text: str) -> str:
+    """`text`'s "## Every command" section, "" when it has none."""
+    if "\n## Every command\n" not in text:
+        return ""
+    return text.split("\n## Every command\n", 1)[-1].split("\n## ", 1)[0]
+
+
 def unlisted(text: str, commands) -> list:
     """The commands that `text`'s "## Every command" section names in no code span, by a line (`evh dataset create`) or
     an id (a span's words, split on spaces, commas, `·` and `|`), in the order given."""
-    section = (
-        text.split("\n## Every command\n", 1)[-1].split("\n## ", 1)[0]
-        if "\n## Every command\n" in text
-        else ""
-    )
-    spans = INLINE.findall(section)
+    spans = INLINE.findall(every_command(text))
     named = {w for span in spans for w in re.split(r"[\s,·|\\]+", span)}
 
     def by_line(c: str) -> bool:
@@ -364,6 +366,23 @@ def unlisted(text: str, commands) -> list:
         )
 
     return [c for c in commands if c not in named and not by_line(c)]
+
+
+def misfiled(text: str) -> list:
+    """Where "## Every command" leaves the help's order (RFC-043): after "The loop", one `###` per context, in the help's
+    order, and each table row under the context of its first command's domain (a root verb's is The tool)."""
+    parts = re.split(r"^### (.+)$", every_command(text), flags=re.M)
+    headings, want = parts[1::2], ["The loop", *(c for c, _, _ in CONTEXTS)]
+    bad = [] if headings == want else [f"the headings are {headings}, want {want}"]
+    context_of = domains()
+    for heading, body in zip(headings, parts[2::2]):
+        if heading == "The loop":
+            continue
+        for row in body.splitlines():
+            first = re.search(r"`evh ([a-z][\w-]*)", row) if row.startswith("|") else None
+            if first and (got := context_of.get(first.group(1), "The tool")) != heading:
+                bad.append(f"`evh {first.group(1)} …` is under {heading}; its context is {got}")
+    return bad
 
 
 def self_check() -> list:
@@ -444,6 +463,37 @@ def self_check() -> list:
         bad.append(
             f"self-check: commands the RUNBOOK does not list: reported {got_unlisted}, want dataset-pick, system-create"
         )
+
+    def planted(rows: list) -> str:
+        return "# R\n\n## Every command\n\n" + "".join(f"### {h}\n\n| a | `evh {c}` |\n\n" for h, c in rows)
+
+    filed = [
+        ("The loop", "dataset show D"),
+        ("Data", "dataset show D"),
+        ("Systems", "system list"),
+        ("Measurement", "run list"),
+        ("Decisions", "goal list"),
+        ("Views", "view overview"),
+        ("The tool", "check"),
+    ]
+    swapped = [
+        filed[0],
+        ("Data", "system list"),
+        ("Systems", "dataset show D"),
+        *filed[3:5],
+        ("Views", "check"),
+        filed[6],
+    ]
+    got_misfiled = misfiled(planted(swapped))
+    want_misfiled = [
+        "`evh system …` is under Data; its context is Systems",
+        "`evh dataset …` is under Systems; its context is Data",
+        "`evh check …` is under Views; its context is The tool",
+    ]
+    if misfiled(planted(filed)) or got_misfiled != want_misfiled:
+        bad.append(f"self-check: RUNBOOK rows misfiled: reported {got_misfiled}, want {want_misfiled}")
+    if not misfiled(planted([("The loop", "check"), ("Datasets", "dataset show D")])):
+        bad.append("self-check: an Every command heading that is no context is not reported")
     return bad
 
 
@@ -463,6 +513,10 @@ def main() -> int:
     bad += [
         f'{runbook.relative_to(REPO)}: `evh {c}` is not under "Every command": list it in the table it belongs to'
         for c in unlisted(runbook.read_text(encoding="utf-8"), sorted(COMMANDS))
+    ]
+    bad += [
+        f"{runbook.relative_to(REPO)}: Every command: {m}"
+        for m in misfiled(runbook.read_text(encoding="utf-8"))
     ]
     for doc in DOCS:
         if doc in SKIP or not doc.is_file():

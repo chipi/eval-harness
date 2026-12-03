@@ -11,7 +11,9 @@ further. This page is the reference for each step.
 
 ## Every command
 
-The loop comes first; the rest, by what it is for, below it.
+The loop comes first; then every command by the context and the domain `evh --help` lists it under. A setting (a
+goal, a system, a model, a deployment, a scorer, a fieldset, a failure-mode set) is listed, shown, made (checked
+against its schema) and changed (its comments kept) the same way, and every list takes `--period P`.
 
 ### The loop
 
@@ -32,18 +34,20 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | rank, with the test | `evh dataset leaderboard …` |
 | two runs | `evh run compare --baseline … --candidate … --noise …` |
 | a pre-named pair | `evh stats pair … --a … --b …` (or `--round rN`: A its leader, B the baseline it started from; a leader chosen from the table is corrected for the comparisons it could have been, every arm in play but B). A `hypothesis:` committed in A's system before the run is what makes the pair "named in advance" (§4) |
-| a winner claim | `evh system lineage --dataset D [--measure M]` | what each change bought: the systems made from one another (`parent:`), each step the paired difference from its parent on D (`stats-pair`, one pair), its verdict, the parts that changed (`run-compare`'s) and the statement; a tree where a system has siblings |
-| `evh stats family … --a … --against …` |
+| a winner claim | `evh stats family … --a … --against …` |
 | what it is for | `data/goals/<goal_id>.yaml` (every field: [§4c](#4c-the-goal-file-field-by-field)); a run names it with `evh run create --goal <goal_id>` |
 | baseline | `evh run promote … --reason "…"` · `evh baseline list` · `evh baseline rollback --goal G --dataset D --to N --reason "…"` |
 | browse and inspect | `evh catalog build` · `evh catalog serve` · `evh dataset profile` · `evh dataset items` |
 | consistency | `evh check` |
 | does the installed harness work here | `evh self-test` |
 
-### Datasets
+### Data
+
+What is measured on: items, their labels and the guard on test sets.
 
 | step | command |
 |---|---|
+| the datasets | `evh dataset list` |
 | a licence, a description (no new version) | `evh dataset licences` · `evh dataset set … --licence …` |
 | the card; as Croissant 1.1 | `evh dataset card …` · `… --format croissant --creator … > card.json` (it prints; redirect it) |
 | a new version | `evh dataset create …_v2 --source-dir … --from …_v1` |
@@ -51,114 +55,120 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | validation and test | `evh dataset split … --test 0.3 --seed 7 [--key F]` · the split rule is `--split-by hash\|time` (hash is the default, and the seed applies to hash; the hash split's share is approximate, each item picking its side on its own: `--test 0.4` on 20 items gave 15 and 5 in the 0.8.1 newcomer run, and can give 10 and 10; read the counts it prints, since a held-out look needs at least 7 test items at its first look, and `evh study confirm` names the fewest) |
 | a dataset for choosing, never evidence | `evh dataset create … --use selection`, or `evh dataset set D --use selection\|evidence` (a mark on the record, no new version). The validation side of a split is one without a mark. A goal never decides on it (no recommendation, out of the home page's glance) and `run-promote` and `evh round close --promote` refuse a run on it (`not-allowed`). `goal-leaderboard`, the goal page, the glance and the arms page leave its runs out and say so in one line (`left out: N dataset(s) for selection only`; `evh goal leaderboard G --include-selection` shows them, marked `selection`); a view that names the dataset (`leaderboard D`, `stats-pair`, `stats-family`, `comparison-show`, `round-evidence`, its catalog page) shows its runs headed `selection only: not evidence`, with `selection_only: true` in `--json` |
 | a sealed held-out side | `evh dataset split … --split-by time --key F --at T --seal [--count-by F,…]` · Each side gets the parent's references on its own items, promoted from the same label set at the same tier, recorded with who split it; an existing reference is kept; the sealed test side gets none and the command to run after unsealing is printed. A parent with references needs `--by` or `EVH_ACTOR` (bad-argument otherwise). `evh heldout unseal …_test --system S --reason "…"` |
-| who read a held-out item; counts only | `evh heldout add …_test --item ID --what "…"` · `evh heldout list` · `evh heldout check --dataset …_test` · `evh heldout counts …_test` · `evh heldout allow-counts …_test --add F --reason "…"` |
 | pick for the next version | `evh dataset pick … --item … --for V` · `evh dataset picks [--for V]` |
 | the next version of a dataset | `evh dataset extend V1 --as V2 --picks` (or `--pick ITEM …`) |
 | what a source holds, before a dataset is made from it | `evh dataset preview --source NAME [--limit N]` · `evh fieldset propose … --source NAME [--write]` |
 | one dataset; published | `evh dataset show <id>` · `evh dataset publish … --to SOURCE` (private first, read back and checked) |
+| a dataset from a capture | `evh dataset from-capture … --capture c1 [--where F:V] [--one-per F] [--tag K=V]` |
+| read the judged runs | `evh dataset leaderboard … --label judged/<scorer>` |
+| who read a held-out item; counts only | `evh heldout add …_test --item ID --what "…"` · `evh heldout list` · `evh heldout check --dataset …_test` · `evh heldout counts …_test` · `evh heldout allow-counts …_test --add F --reason "…"` |
 | the looks each test set allows | `evh heldout looks [--dataset D]` |
-
-### Labels, references and scoring
-
-| step | command |
-|---|---|
 | a model's labels (a run's outputs) | `evh label from-run … --run <run_id> [--not-redistributed]` |
 | the label sets | `evh label list …` |
-| how arms fail (failure modes) | `evh sheet export … --runs A,B --out tags.csv --fill tags --modes …` · `evh sheet import … --sheet tags.csv --by … --tags … --modes …` · `evh tag list …` |
-| gold a script builds, promoted | `evh reference manifest gold/… --source … --labelled-by … --reason "…" --by …` |
-| score against labels | `evh run rescore --dataset … --labels …` · `evh run create --system … --dataset … --labels …` |
-| re-score, $0 | `evh run rescore --dataset … [--reference gold/…]` |
-| re-measure with a judge (optional) | `evh scorer judge … --dataset … [--dry-run]` |
-| read the judged runs | `evh dataset leaderboard … --label judged/<scorer>` |
-| is silver good enough | `evh reference calibrate …` |
-| scores made elsewhere | `evh run import --dataset … --system … --scores … --scorer-file …` ([a scorer is its code](#scores-made-elsewhere-a-scorer-is-its-code-not-its-label)) |
-| a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh run add-metrics <run_id> --scores FILE --reason "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-run-add-metrics)) |
-| billed cost | `evh run cost` |
 | one label set, one reference, one tag set | `evh label show DATASET SET [--items]` · `evh reference show …` · `evh tag show …` |
-| what each judge said, and why | `evh scorer verdicts … [--item ID] [--arm A]` |
-| a judge validated against people's ratings | `evh scorer validate … --dataset … [--dry-run]` |
-| what a scoring change would move, before anything is written | `evh goal score-preview G [--round rN]` |
-
-### Statistics beyond the pair
-
-| step | command |
-|---|---|
-| how many items | `evh stats rank-stability …` |
-| pilot-slice-free result | `evh stats holdout … --exclude-dataset …` |
-| rounds (optional) | `evh round open` · `evh round retire` · `evh round close` · `evh round list …` · `evh round evidence …` |
-| a round as stored; an arm carried into the open round | `evh round show <goal> rN` · `evh round carry G rN --arm A` |
-| corpus-level intervals | `evh stats bootstrap … --a A --against B [--metric M]` |
-| a result with and without a set of items | `evh stats pair … --items FILE` (only the ids in the file, one per line; the rest is a second file, or `--exclude-dataset D` when the set is a dataset) · `evh comparison show --runs A,B --where F:V` (the items with that field value; a boolean or choice field marking the set) |
-
-### Reading results
-
-| step | command |
-|---|---|
-| the same, in the terminal | `evh view overview [--period P]` · `evh view activity` · `evh dataset list` · `evh arm list` (`--systems 1`) · `evh arm show LABEL DATASET SYSTEM` · `evh reference list` · `evh metric show …` · `evh goal list` · `evh goal leaderboard G [--arms PATTERN] [--top N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader) · `evh search …` · `evh comparison show --runs …` (`--analysis`) · `evh comparison items --runs … --item ID` · `evh sheet show … --runs …`; every list takes `--period P` |
-| the evidence drawn (RFC-034): a round's or a study's gain against cost, each arm against the leader, a study's trials, rank stability, latency, label or judge agreement, arms by items, a goal or a code record over time | `evh view chart gain-cost --goal G --round R \| --study S` · `evh view chart intervals\|latency\|items --goal G [--dataset D]` · `evh view chart study-progress --goal G --study S` · `evh view chart rank-stability --dataset D [--metric M]` · `evh view chart agreement --dataset D \| --scorer S` · `evh view chart trend --goal G [--dataset D] \| --model M` · `evh view chart progression --goal G [--dataset D] [--measure M] [--arms S1,S2]` (the goal's rounds in order: each arm's measure with its interval, the round's baseline, the leader's mark from `round-evidence`, each guard its own panel); each with `[--json] [--svg FILE]`: the table it draws, its caption, the drawing as SVG |
-| where arms decided differently | `evh comparison show --runs A,B --disagree` |
-| where a goal stands, and the next step | `evh goal status <goal>` |
-| what each metric measures | `evh metric list [--dataset D]` |
-| the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet export … --runs A,B --out FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) |
-| how two per-item scores relate, by a recorded field (a gate that saved a false dismissal, one that cost a false alarm) | `evh comparison crosstab --runs A --crosstab M1,M2 [--group _meta.gates [--group-match REGEX]] [--where F:V]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
-| the items that flipped between two arms on a 0/1 metric, each side's k of n over its repeats | `evh comparison crosstab --runs PARENT,CHILD --crosstab M [--where metric.M:1]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
-| why items flipped: each run's whole output beside the reference, many items at once | `evh comparison items --runs A,B [--disagree] [--where F:V] [--max-chars N] --json` ([§14](#14-browse-the-catalog-and-the-inspector)) |
-| a sheet filled elsewhere, read back | `evh sheet import … --sheet sheet.csv --by WHO [--set S \| --scorer S] [--key K \| --export-job JOB]` (`--export-job`: the key the sheet-export job kept, never served) |
-
-### Production
-
-[§15](#15-datasets-from-production-the-capture-lane) onwards.
-
-| step | command |
-|---|---|
+| labels from what happened afterwards | `evh label from-capture … --dataset … --capture c1 --map rules.yaml` |
+| how far outcome rules label a dataset now | `evh label coverage … --capture c1 --map rules.yaml` |
+| an outcome from another system; relabels that only add | `evh label from-capture … --outcomes C2 --join F=F --within -1m,+15m` · `… --set s2 --from-set s1` · `evh label coverage … --from-set s1` |
+| the labeller tested; labels where production is reproduced | `evh label mutants … --capture c1 --map rules.yaml` · `evh label from-capture … --reproduced-by REPLAY_RUN --production RUN` |
+| the references | `evh reference list` |
+| gold a script builds, promoted | `evh reference manifest gold/… --source … --labelled-by … --reason "…" --by …` |
+| is silver good enough | `evh reference calibrate …` |
 | keep a production system's records | `evh capture create c1 --importer jsonl --query '{"path": "export.jsonl"}'` · `evh capture list` ([§15](#15-datasets-from-production-the-capture-lane)) |
 | test an importer | `evh capture check-importer --importer path/to/importer.py:Importer --query …` |
 | one capture, and what was made from it | `evh capture show ID` |
 | scrub a capture | `evh capture scrub c1 --command "python scrub.py {records}"` |
 | a capture's records again (a fresh clone) | `evh capture restore c1 [--query path=…]` |
-| a dataset from a capture | `evh dataset from-capture … --capture c1 [--where F:V] [--one-per F] [--tag K=V]` |
-| labels from what happened afterwards | `evh label from-capture … --dataset … --capture c1 --map rules.yaml` |
-| how far outcome rules label a dataset now | `evh label coverage … --capture c1 --map rules.yaml` |
-| an outcome from another system; relabels that only add | `evh label from-capture … --outcomes C2 --join F=F --within -1m,+15m` · `… --set s2 --from-set s1` · `evh label coverage … --from-set s1` |
-| the labeller tested; labels where production is reproduced | `evh label mutants … --capture c1 --map rules.yaml` · `evh label from-capture … --reproduced-by REPLAY_RUN --production RUN` |
-| production's own decisions as an arm | `evh arm from-capture --dataset … --capture c1 --as production_v1 [--like SYSTEM]` ([§15b](#15b-evaluating-what-production-did)) |
+| how arms fail (failure modes) | `evh sheet export … --runs A,B --out tags.csv --fill tags --modes …` · `evh sheet import … --sheet tags.csv --by … --tags … --modes …` · `evh tag list …` |
+| the sheet: every item, every arm's output and scores, the labels, the winner, the signals | `evh sheet export … --runs A,B --out FILE [--wrong-against SET] [--new-vs V] [--fill label\|pick\|scores\|tags]` (the API: `POST /api/v1/datasets/{dataset}/sheets`, a job keeping the sheet and its key) · `evh sheet show … --runs …` in the terminal |
+| a sheet filled elsewhere, read back | `evh sheet import … --sheet sheet.csv --by WHO [--set S \| --scorer S] [--key K \| --export-job JOB]` (`--export-job`: the key the sheet-export job kept, never served) |
+| fieldsets | `evh fieldset list` · `evh fieldset show F` · `evh fieldset create --set K=V` · `evh fieldset set F --set K=V --unset K` · `evh fieldset history F` |
+| failure-mode sets | `evh failure-modes list` · `evh failure-modes show M` · `evh failure-modes create --set K=V` · `evh failure-modes set M --set K=V --unset K` · `evh failure-modes history M` |
+| the project's data, in either store | `evh data list [PATH] [--find TEXT]` · `evh data show PATH [--fields]` · `evh data set PATH --set K=V` · `evh data delete PATH [--dry-run]` |
+| the store | `evh data move --to sqlite [--dry-run]` |
+
+### Systems
+
+What is measured.
+
+| step | command |
+|---|---|
+| systems | `evh system list` · `evh system show S` · `evh system create --set K=V` · `evh system set S --set K=V --unset K` · `evh system history S` |
+| what each change bought | `evh system lineage --dataset D [--measure M]`: the systems made from one another (`parent:`), each step the paired difference from its parent on D (`stats-pair`, one pair), its verdict, the parts that changed (`run-compare`'s) and the statement; a tree where a system has siblings |
 | what production must match | `evh system deploy-sheet S [--capture C]` |
+| models | `evh model list` · `evh model show M` · `evh model create --set K=V` · `evh model set M --set K=V --unset K` · `evh model history M` |
+| a model onboarded once | `evh model onboard … [--deployment D]` ([§16](#16-set-up-a-model-before-you-test-it)) |
+| deployments | `evh deployment show D` · `evh deployment create --set K=V` · `evh deployment set D --set K=V --unset K` · `evh deployment history D` |
+| a flag accepted | `evh deployment accept MODEL DEPLOYMENT --flag F --reason "…"` ([§16](#16-set-up-a-model-before-you-test-it)) |
+| prompt versions (RFC-028) | `evh prompt create --name N --from-file F --note "…"` · `evh prompt list` · `evh prompt show --name N [--text]` · `evh prompt diff A B` · `evh prompt export --id ID --out PATH` |
+
+### Measurement
+
+How it is measured and what the numbers say.
+
+| step | command |
+|---|---|
+| score against labels | `evh run rescore --dataset … --labels …` · `evh run create --system … --dataset … --labels …` |
+| re-score, $0 | `evh run rescore --dataset … [--reference gold/…]` |
+| scores made elsewhere | `evh run import --dataset … --system … --scores … --scorer-file …` ([a scorer is its code](#scores-made-elsewhere-a-scorer-is-its-code-not-its-label)) |
+| a number a run never had (a failure kind as a 0/1 metric), added to the run as a descriptive metric | `evh run add-metrics <run_id> --scores FILE --reason "…" [--by …]` ([§6](#a-number-a-run-never-had-evh-run-add-metrics)) |
+| billed cost | `evh run cost` |
 | replay the code that ran, item by item | `evh run create --system REPLAY --dataset …` (a system with `replay:` and `model_record:` a `kind: code` record) · `evh model show …` ([§15c](#15c-replaying-the-code-that-ran)) |
+| scorers | `evh scorer list` · `evh scorer show S` · `evh scorer create --set K=V` · `evh scorer set S --set K=V --unset K` · `evh scorer history S` |
+| re-measure with a judge (optional) | `evh scorer judge … --dataset … [--dry-run]` |
+| what each judge said, and why | `evh scorer verdicts … [--item ID] [--arm A]` |
+| a judge validated against people's ratings | `evh scorer validate … --dataset … [--dry-run]` |
+| what each metric measures | `evh metric list [--dataset D]` · `evh metric show …` |
+| the runs side by side | `evh comparison show --runs …` (`--analysis`) · `evh comparison items --runs … --item ID` |
+| where arms decided differently | `evh comparison show --runs A,B --disagree` |
+| how two per-item scores relate, by a recorded field (a gate that saved a false dismissal, one that cost a false alarm) | `evh comparison crosstab --runs A --crosstab M1,M2 [--group _meta.gates [--group-match REGEX]] [--where F:V]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
+| the items that flipped between two arms on a 0/1 metric, each side's k of n over its repeats | `evh comparison crosstab --runs PARENT,CHILD --crosstab M [--where metric.M:1]` ([§14](#14-browse-the-catalog-and-the-inspector)) |
+| why items flipped: each run's whole output beside the reference, many items at once | `evh comparison items --runs A,B [--disagree] [--where F:V] [--max-chars N] --json` ([§14](#14-browse-the-catalog-and-the-inspector)) |
+| how many items | `evh stats rank-stability …` |
+| pilot-slice-free result | `evh stats holdout … --exclude-dataset …` |
+| corpus-level intervals | `evh stats bootstrap … --a A --against B [--metric M]` |
+| a result with and without a set of items | `evh stats pair … --items FILE` (only the ids in the file, one per line; the rest is a second file, or `--exclude-dataset D` when the set is a dataset) · `evh comparison show --runs A,B --where F:V` (the items with that field value; a boolean or choice field marking the set) |
 | is the replay faithful to production | `evh faithfulness measure --system REPLAY --dataset … --production RUN` · `evh faithfulness show …` · `evh faithfulness name … --item … --cause "…"` |
+
+### Decisions
+
+The loop's choices: what to try, what won, what ships.
+
+| step | command |
+|---|---|
+| goals | `evh goal list` · `evh goal show G` · `evh goal create --set K=V` · `evh goal set G --set K=V --unset K` · `evh goal history G` |
+| a goal's arms ranked | `evh goal leaderboard G [--arms PATTERN] [--top N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader) |
+| where a goal stands, and the next step | `evh goal status <goal>` |
+| what a scoring change would move, before anything is written | `evh goal score-preview G [--round rN]` |
+| rounds (optional) | `evh round open` · `evh round retire` · `evh round close` · `evh round list …` · `evh round evidence …` |
+| a round as stored; an arm carried into the open round | `evh round show <goal> rN` · `evh round carry G rN --arm A` |
+| the arms | `evh arm list` (`--systems 1`) · `evh arm show LABEL DATASET SYSTEM` |
+| an arm smoked | `evh arm smoke --system … --dataset …` ([§16](#16-set-up-a-model-before-you-test-it)) |
+| production's own decisions as an arm | `evh arm from-capture --dataset … --capture c1 --as production_v1 [--like SYSTEM]` ([§15b](#15b-evaluating-what-production-did)) |
+| a study: research on validation items, never evidence (RFC-029) | `evh study run S [--dry-run]` · `evh study ask S` · `evh study tell S --ask A` · `evh study stop S` · `evh study import G S --file F` · `evh study list GOAL` · `evh study show GOAL STUDY` |
+| the baselines | `evh baseline list` · `evh baseline rollback --goal G --dataset D --to N --reason "…"` |
 | a past period at its own code, beside a candidate | `evh period list …` · `evh period compare REPLAY --dataset … --candidate C --production P --period N` |
 
-### Settings: goals, systems, models, scorers, fieldsets, failure modes
+### Views
 
-Each kind is listed, shown, made (checked against its schema) and changed (its comments kept) the same way.
-
-| step | command |
-|---|---|
-| list | `evh system list` · `evh model list` · `evh scorer list` · `evh fieldset list` · `evh failure-modes list` (goals: `evh goal list`) |
-| show one | `evh goal show` · `evh system show` · `evh model show` · `evh deployment show` · `evh scorer show` · `evh fieldset show` · `evh failure-modes show`, each with the id |
-| make one | `evh goal create` · `evh system create` · `evh model create` · `evh deployment create` · `evh scorer create` · `evh fieldset create` · `evh failure-modes create`, each with `--set K=V` |
-| change one | `evh goal set` · `evh system set` · `evh model set` · `evh deployment set` · `evh scorer set` · `evh fieldset set` · `evh failure-modes set`, each with the id, `--set K=V` and `--unset K` |
-| a setting's saves | `evh goal history G` (or model, deployment, system, scorer, fieldset, failure-modes) |
-| a model onboarded once; an arm smoked; a flag accepted | `evh model onboard … [--deployment D]` · `evh arm smoke --system … --dataset …` · `evh deployment accept MODEL DEPLOYMENT --flag F --reason "…"` ([§16](#16-set-up-a-model-before-you-test-it)) |
-
-### Prompts and studies
+Pages over all of it.
 
 | step | command |
 |---|---|
-| prompt versions (RFC-028) | `evh prompt create --name N --from-file F --note "…"` · `evh prompt list` · `evh prompt show --name N [--text]` · `evh prompt diff A B` · `evh prompt export --id ID --out PATH` |
-| a study: research on validation items, never evidence (RFC-029) | `evh study run S [--dry-run]` · `evh study ask S` · `evh study tell S --ask A` · `evh study stop S` · `evh study import G S --file F` · `evh study list GOAL` · `evh study show GOAL STUDY` |
+| the overview and the activity, in the terminal | `evh view overview [--period P]` · `evh view activity` |
+| the evidence drawn (RFC-034): a round's or a study's gain against cost, each arm against the leader, a study's trials, rank stability, latency, label or judge agreement, arms by items, a goal or a code record over time | `evh view chart gain-cost --goal G --round R \| --study S` · `evh view chart intervals\|latency\|items --goal G [--dataset D]` · `evh view chart study-progress --goal G --study S` · `evh view chart rank-stability --dataset D [--metric M]` · `evh view chart agreement --dataset D \| --scorer S` · `evh view chart trend --goal G [--dataset D] \| --model M` · `evh view chart progression --goal G [--dataset D] [--measure M] [--arms S1,S2]` (the goal's rounds in order: each arm's measure with its interval, the round's baseline, the leader's mark from `round-evidence`, each guard its own panel); each with `[--json] [--svg FILE]`: the table it draws, its caption, the drawing as SVG |
+| browse and inspect | `evh catalog build` · `evh catalog serve` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 
-### The project's data, and the tools
+### The tool
+
+The project, the installed harness and its servers.
 
 | step | command |
 |---|---|
-| the project's data, in either store | `evh data list [PATH] [--find TEXT]` · `evh data show PATH [--fields]` · `evh data set PATH --set K=V` · `evh data delete PATH [--dry-run]` |
-| the store; the data's format | `evh data move --to sqlite [--dry-run]` · `evh migrate [--check]` ([the data's format](#the-datas-format-and-migrating-it)) |
+| start a project; what is configured; consistency | `evh init --store files\|sqlite [--tutorial]` · `evh check --env` · `evh check` |
+| does the installed harness work here | `evh self-test` |
+| find anything | `evh search …` |
+| the data's format | `evh migrate [--check]` ([the data's format](#the-datas-format-and-migrating-it)) |
 | the docs, the API's description, the agent skills | `evh docs` · `evh openapi` · `evh skills` |
-
-### Agents and jobs
-
-| step | command |
-|---|---|
 | ask from an agent | `evh mcp serve` |
 | background jobs (the Workbench's) | `evh job start run-create --arg system=ID --arg dataset=D --max-cost-usd N` · `evh job list [--state S,S] [--operation OP] [--goal G]` · `evh job logs JOB --follow` · `evh job stop JOB` · `evh job resume JOB` |
 
