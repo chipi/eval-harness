@@ -9,37 +9,30 @@ Anything else under data/ is written by the harness's own commands and is refuse
 
 from __future__ import annotations
 
-from evaluation_harness import _data_page, _jsonout
+from typing import Any
+
+from evaluation_harness import _data_page
 
 
-def body(
-    *,
-    path: str,
-    dry_run: bool,
-) -> int:
-    """Delete a setting or a run."""
+def delete(*, path: str, dry_run: bool) -> dict[str, Any]:
+    """Delete a setting or a run (or, with `dry_run`, say what would go and delete nothing): its path, its kind, and for a
+    run the files, outputs and rows it took."""
     try:
         norm, _ = _data_page.resolve(path)
         if dry_run:
             kind = _data_page.deletable(norm)  # refuses what remove would refuse, deleting nothing
-            if kind == "run":
-                s = _data_page.run_summary(norm)
-                print(
-                    f"would delete the run {norm}: {s['files']} file(s), {s['outputs']} output(s), {s['rows']} row(s)"
-                )
-                _jsonout.value("would_delete", s)
-            else:
-                print(f"would delete {norm}")
-                _jsonout.value("would_delete", {"path": norm})
-            return 0
+            counts = _data_page.run_summary(norm) if kind == "run" else {}
+            return {"path": norm, "kind": kind, "dry_run": True, "deleted": False, **counts}
         gone = _data_page.remove(norm)
-        if gone["kind"] == "run":
-            print(
-                f"deleted the run {norm}: {gone['files']} file(s), {gone['outputs']} output(s), {gone['rows']} row(s)"
-            )
-        else:
-            print(f"deleted {norm}")
-        _jsonout.value("deleted", gone)
+        counts = {k: v for k, v in gone.items() if k not in ("deleted", "kind")}
+        return {"path": norm, "kind": gone["kind"], "dry_run": False, "deleted": True, **counts}
     except _data_page.Refused as exc:
         _data_page.refuse(exc)
-    return 0
+
+
+def say_deleted(result: dict[str, Any]) -> str:
+    """What `evh data delete` prints."""
+    what = result["path"]
+    if result["kind"] == "run":
+        what = f"the run {what}: {result['files']} file(s), {result['outputs']} output(s), {result['rows']} row(s)"
+    return f"would delete {what}" if result["dry_run"] else f"deleted {what}"

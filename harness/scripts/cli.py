@@ -22,6 +22,7 @@ import os
 import runpy
 import sys
 import traceback
+from collections.abc import Callable
 from pathlib import Path
 
 from evaluation_harness._console import degrade_unencodable
@@ -181,11 +182,19 @@ def main(argv: list[str] | None = None) -> int:
         print(_unknown(argv), file=sys.stderr)
         return 2
     name, rest, line = found
-    os.environ["EVH_LINE"] = line  # the command as typed, which its --help names
     script = HERE / COMMANDS[name][0]
     # Before anything imports _common: it loads the project's .env at import, only for a harness
     # command, which it tells by argv[0]. Imported first, under the venv's bin/evh, it loaded none.
     sys.argv = [str(script), *rest]
+    begin(name, line)
+    return guarded(lambda: runpy.run_path(str(script), run_name="__main__"), line)
+
+
+def begin(name: str, line: str) -> None:
+    """What a harness command's process sets up once its argv[0] is a script of the package (which makes `_common` load
+    the project's .env when it is imported): the command's name and line in the environment, the warning of a stray
+    EVAL_HOME, the p-cache. The command line and a job's worker both begin so."""
+    os.environ["EVH_LINE"] = line  # the command as typed, which its --help names
     # The scripts' "next, run this" hints read it: `evh …` here, `make …` in a checkout.
     os.environ["EVAL_VIA_EVH"] = "1"
     os.environ["EVH_COMMAND"] = name  # which operation op_command.py runs
@@ -197,6 +206,11 @@ def main(argv: list[str] | None = None) -> int:
     # process, and without it `goals` right after `catalog` drew every test again (PLAN_0.8.0 S1, 142 s at 1,000
     # items). EVH_P_CACHE names another file; an empty value turns it off.
     use_p_cache()
+
+
+def guarded(run: Callable[[], object], line: str) -> int:
+    """`run()` as a command's process ends: the exit code it exits with, a refusal's message on stderr (exit 1, or 7 when
+    it measured nothing), an interrupt's 130, an error nothing caught told apart by its traceback and 70."""
     from evaluation_harness._common import (  # noqa: PLC0415
         EXIT_INTERNAL,
         EXIT_INTERRUPTED,
@@ -205,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        runpy.run_path(str(script), run_name="__main__")
+        run()
     except SystemExit as exc:
         code = exc.code
         if code is None:

@@ -442,6 +442,11 @@ def run_case(store: str) -> None:
         r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml", "--dry-run")
         check(f"{store}: data-rm --dry-run deletes nothing", r.returncode == 0 and "would delete" in r.stdout
               and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode == 0, r.stdout)  # fmt: skip
+        r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml", "--dry-run", "--json")
+        check(f"{store}: data-rm --dry-run --json: the typed envelope alone on stdout",
+              r.returncode == 0 and json.loads(r.stdout)["result"] == {
+                  "path": "systems/tickets_lead3_v1.yaml", "kind": "setting", "dry_run": True, "deleted": False, "notes": []},
+              r.stdout + r.stderr[-200:])  # fmt: skip
         r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml")
         check(
             f"{store}: data-rm deletes a setting",

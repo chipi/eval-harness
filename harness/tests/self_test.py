@@ -1187,6 +1187,10 @@ def test_example_scorer_suites_pass() -> None:
             "a job names an operation and its typed inputs (P3): the record, locks, files, resume; cost-report and round-close through their routes, POST /jobs and jobs-start, refusals before a job exists, the OpenAPI document",
         ),
         (
+            "test_job_run.py",
+            "a converted job's runtime (core-not-cli P1): events to the sink the surface sets, the command's text and --json, the worker's envelope, refusal line, traceback and exit codes, the real data-delete in its own process",
+        ),
+        (
             "test_jobs_start_warns.py",
             "evh job start run-create warns as the job starts when its dataset has no reference set or it names no goal, and stays quiet when it has both",
         ),

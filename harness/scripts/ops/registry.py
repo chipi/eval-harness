@@ -40,7 +40,9 @@ class Op:
     groups of inputs of which a call names at most one.
 
     A decision or a work operation is a job (P3): `run` is its `body`, a function that prints and returns the exit code,
-    `text` is empty, `printer` unused. Its route's parts are inputs too (required, named flags on the command line, never
+    `text` is empty, `printer` unused. A converted job (`converted`) has a `text` as a read has: `run` is then its core,
+    a function that answers a dict and never prints (a refusal is a `Problem`, or `die`), `text` how the command prints
+    that dict, `output` its schema; its worker is `evaluation_harness.job_run`, not the command line. Its route's parts are inputs too (required, named flags on the command line, never
     positionals): `parts` maps a part of the route to the input it fills (default: the input of the same name), `parts_fn`
     (dotted, taking the parts by name) builds the inputs of a part that is composite; a route's request body is the inputs
     the parts do not fill. `locks` are what the job holds: templates `("system:{system}", True)` (the key, exclusive or
@@ -90,6 +92,11 @@ class Op:
         """Whether it runs as a job: a work operation, or a decision that is not answered in the server's process."""
         return self.kind in JOB_KINDS and not self.in_process
 
+    def converted(self) -> bool:
+        """Whether a job's `run` is a core function that answers a dict and never prints, with the text its command
+        prints made from that dict (`text`): its worker runs it in its own process, not through the command line."""
+        return self.is_job() and bool(self.text)
+
     def part_inputs(self) -> dict[str, str]:
         """For a job: the input each part of the route fills."""
         return {p: self.parts.get(p, p) for p in self.path_params()}
@@ -134,6 +141,14 @@ class Op:
         """A job's body run in this process, given every input (`complete`): it prints, and answers the command's exit
         code."""
         return int(_load(self.run)(**self.complete(inputs)) or 0)
+
+    def run_job(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """A converted job's core run in this process, given every input (`complete`): its answer with its notes. What it
+        refuses with `die` is the model's `Problem`. The caller sets where its events go (`_events.to`)."""
+        from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
+
+        with refusing():
+            return notes.answered(lambda: _load(self.run)(**self.complete(inputs)))
 
     def complete(self, inputs: dict[str, Any]) -> dict[str, Any]:
         """Every input of the operation, as a body takes it: the schema's default where the call gave none, else a flag

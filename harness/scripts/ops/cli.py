@@ -235,17 +235,31 @@ def _job_inputs(
 
 
 def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line: list[str]) -> int:
-    """A decision or a work operation as a command: its body prints (live on stderr under --json, so a job's log
-    follows it) and answers the exit code; --json prints the envelope after."""
-    from evaluation_harness import _common, _jsonout  # noqa: PLC0415
+    """A decision or a work operation as a command. A converted one answers a dict (`Op.run_job`): its events are
+    printed as they happen, on stdout, or on stderr under --json, and then its text, or its envelope. Another's body
+    prints (live on stderr under --json, so a job's log follows it) and answers the exit code; --json prints the
+    envelope after."""
+    from evaluation_harness import _common, _events, _jsonout  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     inputs = _job_inputs(op, ap, args, line)
     try:
+        if op.converted():
+            with _events.to(sys.stderr if args.json else sys.stdout):
+                result = op.run_job(inputs)
+            print(job_envelope(op, result) if args.json else op.say(result))
+            return op.exit_code(result)
         with _jsonout.collect(op.name, args.json, live=sys.stderr):
             return op.body(**inputs)
     except Problem as exc:
         _common.die(str(exc), exc.kind)
+
+
+def job_envelope(op: Op, result: dict[str, Any]) -> str:
+    """A converted job's answer as `--json` prints it, and as its worker hands it to the supervisor for result.json."""
+    from evaluation_harness._version import __version__  # noqa: PLC0415
+
+    return dump_json({"command": op.name, "version": __version__, "result": result}, default=str)
 
 
 def main(op: Op, argv: list[str] | None = None) -> int:

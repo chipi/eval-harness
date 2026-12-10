@@ -6,9 +6,12 @@ the command holds its locks for as long as it lives, whatever happens to the sup
 group, waits, and writes how it ended: `succeeded`, `failed` (the exit code and the refusal kind), or `cancelled` when
 it was stopped. The command's envelope goes to result.json.
 
-The command of a job is `cli.py <its line> --json --inputs-file <job folder>/inputs.json` (RFC-032 P3): the command
-line's own prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes), its log live, its inputs read from the file the job
-was given: no command line to build.
+The command of a job is one of two. A converted operation (`Op.converted`) runs as its worker, `python -m
+evaluation_harness.job_run <job id>`: the core code in its own process, its events on stderr, its envelope on stdout.
+Every other is `cli.py <its line> --json --inputs-file <job folder>/inputs.json` (RFC-032 P3): the command line's own
+prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes), its log live, its inputs read from the file the job was given:
+no command line to build. Both end by the same exit codes and the same `ERROR (<kind>)` line, so the state written below
+is read from either alike.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jobs
+from evaluation_harness import _common, _jobs, ops
 from evaluation_harness.ops import grammar
 
 
@@ -53,12 +56,17 @@ def main(job_id: str) -> int:
     if (d / "stop").exists():  # stopped while it waited
         _jobs._write_json(d / "state.json", {**state, "state": "cancelled", "ended_at": _common.now()})
         return 0
-    cli = str(Path(__file__).resolve().parent / "cli.py")
-    cmd = [
-        sys.executable,
-        cli,
-        *grammar.argv_for(job["operation"], ["--json", "--inputs-file", str(d / "inputs.json")]),
-    ]
+    op = ops.get(job["operation"])
+    converted = op is not None and op.converted()
+    if converted:
+        cmd = [sys.executable, "-m", "evaluation_harness.job_run", job_id]
+    else:
+        cli = str(Path(__file__).resolve().parent / "cli.py")
+        cmd = [
+            sys.executable,
+            cli,
+            *grammar.argv_for(job["operation"], ["--json", "--inputs-file", str(d / "inputs.json")]),
+        ]
     # Who acted comes from the job alone (RFC-027): the server's or terminal's own EVH_ACTOR / EVH_FOR never reach it,
     # or every agent job would be recorded for whoever the server ran as.
     inherited = {k: v for k, v in os.environ.items() if k not in ("EVH_ACTOR", "EVH_FOR", "EVH_ACTOR_FROM")}
@@ -73,6 +81,11 @@ def main(job_id: str) -> int:
     env["EVH_PROGRESS_LIVE"] = str(d / "progress.json")
     by = job["by"]  # who acted (RFC-027): a job has no terminal, so the actor comes from the call
     env["EVH_ACTOR"] = by if ":" in by else f"person:{by}"
+    if (
+        converted
+    ):  # `-m` finds the package where this one is, whatever the project's own path holds (as _jobs.start)
+        here = str(Path(__file__).resolve().parents[1])
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (here, env.get("PYTHONPATH", "")) if x)
     # A stop ends the supervisor with SIGTERM while no group is recorded (a queued job's way). One that lands between
     # the command's start and the write of its group would leave the command running under a `cancelled` job, its
     # locks held: until the group is recorded the signal is only noted, and the command stopped then.

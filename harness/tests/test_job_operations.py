@@ -16,6 +16,8 @@ result.json, its actor the job's; a refusal before a job exists (no data header 
 an input the operation does not take, the old shape for an operation, an operation that is not one); a job that fails
 says why (`refusal`); a second job of a goal waits for the first's lock and is stopped; the OpenAPI document describes
 both with 202 and their locks.
+A converted job, data-delete, through its route: run by its worker (job_run), not the command line; its envelope the typed
+answer, a refusal `failed` with its kind, while cost-report (not converted) still runs as `cli.py`.
 """
 
 import base64
@@ -742,6 +744,53 @@ try:
         and tcd.get("state") == "succeeded"
         and on_disk(tc["id"])["inputs"] == crec["inputs"],
         (r.returncode, r.stderr[-200:], tcd.get("state")),
+    )
+
+    # data-delete, a converted job: its worker (job_run) runs the core, no command line; run-cost above is not converted
+    # and still runs through cli.py (its envelope has `blocks`, the collected printing)
+    scratch = "systems/zz_scratch_v1.yaml"
+    _runstore.write_text(
+        proj, scratch, (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8")
+    )
+    D = "/api/v1/data/file/remove"
+    st, dj = call("POST", D, {"path": scratch, "dry_run": True, "by": "person:ana"})
+    dd = until(dj.get("id"))
+    dres = on_disk(dj["id"], "result.json")
+    check(
+        "data-delete is converted and run-cost is not; --dry-run as a job: its envelope is the typed answer (no blocks, "
+        "no values), nothing deleted",
+        ops.OPS["data-delete"].converted()
+        and not ops.OPS["run-cost"].converted()
+        and st == 202
+        and dd.get("state") == "succeeded"
+        and dres["command"] == "data-delete"
+        and dres["result"]
+        == {"path": scratch, "kind": "setting", "dry_run": True, "deleted": False, "notes": []}
+        and _runstore.exists(proj, scratch),
+        (st, dd.get("state"), dres, log_of(dj.get("id", ""))[-300:]),
+    )
+    st, dj2 = call("POST", D, {"path": scratch, "by": "person:ana"})
+    dd2 = until(dj2.get("id"))
+    check(
+        "data-delete as a job deletes the setting; its envelope says it is gone",
+        st == 202
+        and dd2.get("state") == "succeeded"
+        and on_disk(dj2["id"], "result.json")["result"]
+        == {"path": scratch, "kind": "setting", "dry_run": False, "deleted": True, "notes": []}
+        and not _runstore.exists(proj, scratch),
+        (st, dd2.get("state"), log_of(dj2.get("id", ""))[-300:]),
+    )
+    st, dj3 = call("POST", D, {"path": "datasets/tickets_v1.json", "by": "person:ana"})
+    dd3 = until(dj3.get("id"))
+    check(
+        "a refusal in a converted job: failed, its refusal kind read from the log's ERROR line, no result.json",
+        st == 202
+        and dd3.get("state") == "failed"
+        and dd3.get("refusal") == "not-allowed"
+        and dd3.get("exit") == 1
+        and "ERROR (not-allowed): " in log_of(dj3["id"])
+        and not (_jobs.job_dir(dj3["id"]) / "result.json").exists(),
+        (st, dd3, log_of(dj3.get("id", ""))[-300:]),
     )
 
     # locks: a second job of a goal waits for the first's lock; stopped, it is cancelled; the lock freed, it runs
