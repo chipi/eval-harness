@@ -1468,6 +1468,10 @@ def test_example_scorer_suites_pass() -> None:
             "the API's OpenAPI description, made from the operations: every route, its inputs and refusals, the token; the removed read routes answer 404",
         ),
         (
+            "test_op_outputs.py",
+            "every operation that declares a result schema answers with it, on a project with rounds, a study and prompt versions; the ones not yet typed counted",
+        ),
+        (
             "test_model_scorers.py",
             "judge scorers through both surfaces: list and show with the people's checks, an edit refused once judged, V13's hash check, schemas, the API",
         ),
