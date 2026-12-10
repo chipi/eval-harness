@@ -165,6 +165,44 @@ def http(
 W = {"X-EVH-Data": "1", "Content-Type": "application/json; charset=utf-8"}
 
 
+def _delete_checks(store: str, proj: Path, env: dict, run: str) -> None:
+    """The data-rm commands: a setting, a refused dataset, and a run deleted whole (the core-not-cli plan, P1)."""
+    r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml", "--dry-run")
+    check(f"{store}: data-rm --dry-run deletes nothing", r.returncode == 0 and "would delete" in r.stdout
+          and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode == 0, r.stdout)  # fmt: skip
+    r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml", "--dry-run", "--json")
+    check(f"{store}: data-rm --dry-run --json: the typed envelope alone on stdout",
+          r.returncode == 0 and json.loads(r.stdout)["result"] == {
+              "path": "systems/tickets_lead3_v1.yaml", "kind": "setting", "dry_run": True, "deleted": False, "notes": []},
+          r.stdout + r.stderr[-200:])  # fmt: skip
+    r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml")
+    check(
+        f"{store}: data-rm deletes a setting",
+        r.returncode == 0 and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode != 0,
+        r.stderr[-200:],
+    )
+    r = cli(proj, env, "data", "delete", "datasets/tickets_v1.json", "--dry-run")
+    check(
+        f"{store}: data-rm --dry-run refuses a dataset as data-rm would",
+        "ERROR (not-allowed)" in r.stderr,
+        r.stderr[-200:],
+    )
+    # A run is deleted whole: its record, its outputs, and every score under it with its rows.
+    r = cli(proj, env, "data", "delete", run, "--dry-run")
+    check(f"{store}: data-rm --dry-run names what a run takes, its score's rows with its outputs",
+          r.returncode == 0 and "would delete the run" in r.stdout and "6 output(s), 6 row(s)" in r.stdout
+          and cli(proj, env, "data", "show", f"{run}/run.json").returncode == 0, r.stdout + r.stderr[-200:])  # fmt: skip
+    r = cli(proj, env, "data", "delete", run)
+    left = [
+        e for e in json.loads(cli(proj, env, "data", "list", "runs", "--json").stdout)["result"]["listing"]["entries"]
+        if e["path"] == run
+    ]  # fmt: skip
+    check(f"{store}: data-rm deletes the run whole: no record, no outputs, no score",
+          r.returncode == 0 and "6 output(s), 6 row(s)" in r.stdout and not left
+          and cli(proj, env, "data", "show", f"{run}/run.json").returncode != 0
+          and cli(proj, env, "data", "list", f"{run}/scores").returncode != 0, r.stdout + r.stderr[-200:])  # fmt: skip
+
+
 def run_case(store: str) -> None:
     proj, env = setup(store)
     try:
@@ -438,42 +476,7 @@ def run_case(store: str) -> None:
             check(f"{store}: everything above stayed in the database (nothing under data/ on disk)",
                   sorted(x.name for x in data.iterdir()) == ["project.sqlite"] or all(x.name.startswith("project.sqlite") for x in data.iterdir()),
                   sorted(x.name for x in data.iterdir()))  # fmt: skip
-        # The commands' deletes.
-        r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml", "--dry-run")
-        check(f"{store}: data-rm --dry-run deletes nothing", r.returncode == 0 and "would delete" in r.stdout
-              and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode == 0, r.stdout)  # fmt: skip
-        r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml", "--dry-run", "--json")
-        check(f"{store}: data-rm --dry-run --json: the typed envelope alone on stdout",
-              r.returncode == 0 and json.loads(r.stdout)["result"] == {
-                  "path": "systems/tickets_lead3_v1.yaml", "kind": "setting", "dry_run": True, "deleted": False, "notes": []},
-              r.stdout + r.stderr[-200:])  # fmt: skip
-        r = cli(proj, env, "data", "delete", "systems/tickets_lead3_v1.yaml")
-        check(
-            f"{store}: data-rm deletes a setting",
-            r.returncode == 0
-            and cli(proj, env, "data", "show", "systems/tickets_lead3_v1.yaml").returncode != 0,
-            r.stderr[-200:],
-        )
-        r = cli(proj, env, "data", "delete", "datasets/tickets_v1.json", "--dry-run")
-        check(
-            f"{store}: data-rm --dry-run refuses a dataset as data-rm would",
-            "ERROR (not-allowed)" in r.stderr,
-            r.stderr[-200:],
-        )
-        # A run is deleted whole: its record, its outputs, and every score under it with its rows.
-        r = cli(proj, env, "data", "delete", run, "--dry-run")
-        check(f"{store}: data-rm --dry-run names what a run takes, its score's rows with its outputs",
-              r.returncode == 0 and "would delete the run" in r.stdout and "6 output(s), 6 row(s)" in r.stdout
-              and cli(proj, env, "data", "show", f"{run}/run.json").returncode == 0, r.stdout + r.stderr[-200:])  # fmt: skip
-        r = cli(proj, env, "data", "delete", run)
-        left = [
-            e for e in json.loads(cli(proj, env, "data", "list", "runs", "--json").stdout)["result"]["listing"]["entries"]
-            if e["path"] == run
-        ]  # fmt: skip
-        check(f"{store}: data-rm deletes the run whole: no record, no outputs, no score",
-              r.returncode == 0 and "6 output(s), 6 row(s)" in r.stdout and not left
-              and cli(proj, env, "data", "show", f"{run}/run.json").returncode != 0
-              and cli(proj, env, "data", "list", f"{run}/scores").returncode != 0, r.stdout + r.stderr[-200:])  # fmt: skip
+        _delete_checks(store, proj, env, run)
     finally:
         shutil.rmtree(proj, ignore_errors=True)
 

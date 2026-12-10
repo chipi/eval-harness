@@ -197,7 +197,7 @@
    "PLR0915": 82
   },
   "harness/scripts/jobs_supervisor.py::main": {
-   "PLR0915": 53
+   "PLR0915": 51
   },
   "harness/scripts/judge_score.py::body": {
    "C901": 32,
@@ -362,7 +362,7 @@
    "PLR0915": 228
   },
   "harness/tests/test_data_page.py::run_case": {
-   "PLR0915": 118
+   "PLR0915": 108
   },
   "harness/tests/test_inspector_browser.py::drive": {
    "C901": 27,
