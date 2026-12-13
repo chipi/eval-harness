@@ -1188,7 +1188,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_job_run.py",
-            "a converted job's runtime (core-not-cli P1): events to the sink the surface sets, the command's text and --json, the worker's envelope, refusal line, traceback and exit codes, the real data-delete in its own process",
+            "a converted job's runtime (core-not-cli P1): events to the sink the surface sets, the command's text and --json, the worker's envelope, refusal.json, traceback and exit codes, the generic entry op_worker, the real data-delete in its own process",
         ),
         (
             "test_jobs_start_warns.py",

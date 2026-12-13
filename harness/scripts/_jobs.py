@@ -53,8 +53,8 @@ def locks_dir() -> Path:
 
 #: The job's own files, beside what its command wrote: never listed as the job's files.
 OWN = frozenset({
-    "job.json", "inputs.json", "state.json", "log", "stdout", "result.json", "progress.json", "stop", "supervisor.lock",
-    "supervisor.pid", "supervisor.log",
+    "job.json", "inputs.json", "state.json", "log", "stdout", "result.json", "refusal.json", "progress.json", "stop",
+    "supervisor.lock", "supervisor.pid", "supervisor.log",
 })  # fmt: skip
 
 

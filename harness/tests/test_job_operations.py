@@ -783,11 +783,13 @@ try:
     st, dj3 = call("POST", D, {"path": "datasets/tickets_v1.json", "by": "person:ana"})
     dd3 = until(dj3.get("id"))
     check(
-        "a refusal in a converted job: failed, its refusal kind read from the log's ERROR line, no result.json",
+        "a refusal in a converted job: failed, its refusal kind read from the folder's refusal.json (the worker's own "
+        "record, not the log), no result.json",
         st == 202
         and dd3.get("state") == "failed"
         and dd3.get("refusal") == "not-allowed"
         and dd3.get("exit") == 1
+        and on_disk(dj3["id"], "refusal.json")["kind"] == "not-allowed"
         and "ERROR (not-allowed): " in log_of(dj3["id"])
         and not (_jobs.job_dir(dj3["id"]) / "result.json").exists(),
         (st, dd3, log_of(dj3.get("id", ""))[-300:]),

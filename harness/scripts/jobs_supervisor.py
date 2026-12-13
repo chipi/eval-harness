@@ -7,11 +7,12 @@ group, waits, and writes how it ended: `succeeded`, `failed` (the exit code and 
 it was stopped. The command's envelope goes to result.json.
 
 The command of a job is one of two. A converted operation (`Op.converted`) runs as its worker, `python -m
-evaluation_harness.job_run <job id>`: the core code in its own process, its events on stderr, its envelope on stdout.
-Every other is `cli.py <its line> --json --inputs-file <job folder>/inputs.json` (RFC-032 P3): the command line's own
-prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes), its log live, its inputs read from the file the job was given:
-no command line to build. Both end by the same exit codes and the same `ERROR (<kind>)` line, so the state written below
-is read from either alike.
+evaluation_harness.job_run <job id>`: the core code in its own process, its events on stderr, its envelope on stdout,
+its refusal in the folder's refusal.json. Every other is `cli.py <its line> --json --inputs-file <job
+folder>/inputs.json` (RFC-032 P3): the command line's own prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes),
+its log live, its inputs read from the file the job was given: no command line to build. Both end by the same exit
+codes, so the state written below is read from either alike; the refusal kind comes from refusal.json where it exists,
+and from the log's `ERROR (<kind>)` line where it does not.
 """
 
 from __future__ import annotations
@@ -57,6 +58,17 @@ def _job_env(job: dict[str, Any], d: Path, job_id: str, converted: bool) -> dict
         here = str(Path(__file__).resolve().parents[1])
         env["PYTHONPATH"] = os.pathsep.join(x for x in (here, env.get("PYTHONPATH", "")) if x)
     return env
+
+
+def _refusal(d: Path, code: int, log_tail: str) -> str | None:
+    """The kind a failed job refused with, or None for one that ended any other way.
+
+    It travels by the job's own file (refusal.json, what a converted worker writes): the log's `ERROR (<kind>)` line is
+    the fallback for an unconverted job, whose refusal exists only as what its command printed.
+    """
+    if code == 0:
+        return None
+    return _jobs._read_json(d / "refusal.json").get("kind") or _jobs.refusal_kind(log_tail)
 
 
 def main(job_id: str) -> int:
@@ -134,12 +146,7 @@ def main(job_id: str) -> int:
     stopped = (d / "stop").exists()
     end = "cancelled" if stopped else ("succeeded" if code == 0 else "failed")
     log_tail = (d / "log").read_text(encoding="utf-8", errors="replace")[-20000:]
-    state.update(
-        state=end,
-        exit=code,
-        ended_at=_common.now(),
-        refusal=None if code == 0 else _jobs.refusal_kind(log_tail),
-    )
+    state.update(state=end, exit=code, ended_at=_common.now(), refusal=_refusal(d, code, log_tail))
     _jobs._write_json(d / "state.json", state)
     return 0
 
