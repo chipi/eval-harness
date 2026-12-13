@@ -14,6 +14,7 @@ exercised on this project fails; the operations that declare none are counted, s
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -36,7 +37,7 @@ for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EV
 import _cli  # noqa: E402
 import _runstore  # noqa: E402
 import jsonschema  # noqa: E402
-from evaluation_harness import _format  # noqa: E402
+from evaluation_harness import _events, _format  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.ops import OPS, openapi  # noqa: E402
 
@@ -151,7 +152,11 @@ def build() -> dict[str, str]:
 
 
 def result_schema(doc: dict[str, Any], op: Any) -> dict[str, Any]:
-    """The schema of the answer's `result` as the OpenAPI description gives it: the one the API's callers read."""
+    """The schema of the answer's `result` as the OpenAPI description gives it: the one the API's callers read. A
+    converted job answers 202 with the job itself, so its result schema is read from the same composition the
+    document builds a read's answer from (`openapi.result_schema`)."""
+    if op.is_job():
+        return openapi.result_schema(op)
     got = doc["paths"][f"{PREFIX}{op.route}"][op.method.lower()]
     return got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
 
@@ -197,13 +202,16 @@ try:
         "stats-rank-stability": ({"dataset": "tk_val"}, ("rows",)),
         "check": ({}, ("blocks",)),
         "run-compare": ({"baseline": runs["one_v1"], "candidate": runs["two_v1"]}, ("metrics", "fingerprint")),
+        # A converted job (B4/M8): its answer is what the job's worker writes to `result.json`, so it is checked
+        # against the same schema a read's answer is, not printed and scraped. Dry run: it deletes nothing.
+        "data-delete": ({"path": f"runs/{runs['one_v1']}", "dry_run": True}, ("path", "kind", "dry_run")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)
     cases["prompt-diff"] = ({"a": ids[0], "b": ids[1]}, cases["prompt-diff"][1])
 
     doc = openapi.document()
-    declared = sorted(op.name for op in OPS.values() if op.output and not op.is_job())
+    declared = sorted(op.name for op in OPS.values() if op.output)
     unknown = [n for n in declared if n not in cases and n not in NOT_EXERCISED]
     check(
         "every operation that declares a result schema has a case here, or a reason it cannot be exercised",
@@ -215,7 +223,13 @@ try:
 
     for name, (kwargs, fields) in cases.items():
         op = OPS[name]
-        answer = op.call(**kwargs)
+        # A converted job's answer is its core run's dict with its notes, as the job's worker writes it to
+        # `result.json`; its events go to the job's log, so here they go to a sink. A read answers through `call`.
+        if op.is_job():
+            with _events.to(io.StringIO()):
+                answer = op.run_job(dict(kwargs))
+        else:
+            answer = op.call(**kwargs)
         bad = problems(result_schema(doc, op), answer)
         check(f"{name}: its answer is what its schema declares", not bad, bad[:5])
         check(
@@ -239,10 +253,22 @@ try:
         refusing,
     )
 
-    untyped = sorted(op.name for op in OPS.values() if not op.is_job() and not op.output)
-    typed = len([op for op in OPS.values() if not op.is_job() and op.output])
+    # The same gate over a converted job: a schema that asks for a number where its answer has a string.
+    op = OPS["data-delete"]
+    wrong = {**op.output, "properties": {**op.output["properties"], "path": {"type": "number"}}}
+    with _events.to(io.StringIO()):
+        answer = op.run_job({"path": f"runs/{runs['one_v1']}", "dry_run": True})
+    refusing = problems(result_schema(doc, replace(op, output=wrong)), answer)
+    check(
+        "the gate refuses a converted job's answer that does not match its schema",
+        any(x.startswith("path: ") for x in refusing),
+        refusing,
+    )
+
+    typed = len([op for op in OPS.values() if op.output])
+    untyped = sorted(op.name for op in OPS.values() if not op.output)
     print(
-        f"\n{len(untyped)} of {len(untyped) + typed} operations that are not jobs declare no result schema yet "
+        f"\n{len(untyped)} of {len(untyped) + typed} operations declare no result schema yet "
         f"(not yet typed, not checked here); {len(NOT_EXERCISED)} that do cannot be exercised on this project: "
         + ", ".join(sorted(NOT_EXERCISED))
     )

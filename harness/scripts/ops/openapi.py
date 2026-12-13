@@ -197,21 +197,26 @@ def _job_operation(op: Op) -> dict[str, Any]:
     return out
 
 
-def _operation(op: Op) -> dict[str, Any]:
-    if op.is_job():
-        return _job_operation(op)
+def result_schema(op: Op) -> dict[str, Any]:
+    """An operation's answer as the document describes it: its own `output`, with the `notes` every answer carries
+    (ADR-0031) and what its scores left out, whatever the operation's own schema says. The gate over the answers
+    (`tests/test_op_outputs.py`) reads it too, so a converted job's answer is held to the same schema as a read's."""
     result = op.output or {"type": "object"}
-    # Every answer has the runner's `notes` (ADR-0031), and what its scores left out, whatever its own schema says.
-    result = {
+    return {
         **result,
         "properties": {**(result.get("properties") or {}), "notes": notes.SCHEMA, **notes.LEFT_OUT},
     }
+
+
+def _operation(op: Op) -> dict[str, Any]:
+    if op.is_job():
+        return _job_operation(op)
     envelope = {
         "type": "object",
         "properties": {
             "command": {"type": "string", "const": op.name},
             "version": {"type": "string", "description": "the harness's version"},
-            "result": result,
+            "result": result_schema(op),
         },
         "required": ["command", "version", "result"],
     }
