@@ -15,7 +15,6 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
-import json
 import sys
 from pathlib import Path
 
@@ -31,7 +30,7 @@ def main(job_id: str) -> int:
     from evaluation_harness import _jobs  # noqa: PLC0415
 
     d = _jobs.job_dir(job_id)
-    job = json.loads((d / "job.json").read_text(encoding="utf-8"))
+    job = _jobs._read_json(d / "job.json")
     op = ops.get(job["operation"])
     if op is None or not op.converted():
         from evaluation_harness._common import die  # noqa: PLC0415

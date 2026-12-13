@@ -269,7 +269,7 @@ try:
     }
     p = subprocess.run(
         [sys.executable, "-m", "evaluation_harness.job_run", jid],
-        cwd=proj, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False,
+        cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=120, check=False,
     )  # fmt: skip
     check(
         "python -m evaluation_harness.job_run <id> on data-delete: exit 0, the typed envelope on stdout, a quiet stderr",
@@ -290,7 +290,7 @@ try:
     inputs.write_text(json.dumps({"path": "systems/scratch_v1.yaml", "dry_run": True}), encoding="utf-8")
     p = subprocess.run(
         [sys.executable, "-m", "evaluation_harness.op_worker", "data-delete", str(inputs)],
-        cwd=proj, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False,
+        cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=120, check=False,
     )  # fmt: skip
     check(
         "python -m evaluation_harness.op_worker <op> <inputs file> on data-delete: the same answer as the job's worker, "
