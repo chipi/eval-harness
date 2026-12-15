@@ -576,11 +576,29 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
                 "scores": {
                     k: v for k, v in sorted(m["scores"].items()) if not k.startswith(BOOKKEEPING_PREFIXES)
                 },
+                **_coverage_note(d, m["scores"]),
                 **_joined_note(d, m, model_runs),
             }
             for d, m in metrics
         ],
     }
+
+
+def _coverage_note(d: Any, scores: dict[str, Any]) -> dict[str, Any]:
+    """`{"coverage": {metric: {"items": n, "of": rows}}}` for each metric a score holds on some of its items only: its mean
+    is over those, and the listing says how many (a metric on every item, and a run-level one with no per-item values,
+    need no note)."""
+    from evaluation_harness._common import BOOKKEEPING_PREFIXES  # noqa: PLC0415
+    from evaluation_harness._runs import item_rows, score_of  # noqa: PLC0415
+
+    rows = list(item_rows(d, strict=False, meta=False))
+    held = {
+        k: sum(1 for r in rows if score_of(r, k) is not None)
+        for k in scores
+        if not k.startswith(BOOKKEEPING_PREFIXES)
+    }
+    part = {k: {"items": n, "of": len(rows)} for k, n in held.items() if 0 < n < len(rows)}
+    return {"coverage": part} if part else {}
 
 
 def _joined_note(d: Any, m: dict[str, Any], model_runs: Any) -> dict[str, Any]:
@@ -600,7 +618,11 @@ def say_runs_list(r: dict[str, Any]) -> str:
         )
     out = [f"{'run_id':44} {'dataset_id':18} {'build':14} scores"]
     for m in r["runs"]:
-        scores = "  ".join(f"{k}={_num(v)}" for k, v in m["scores"].items())
+        scores = "  ".join(
+            f"{k}={_num(v)}"
+            + (f" (n={c['items']}/{c['of']})" if (c := (m.get("coverage") or {}).get(k)) else "")
+            for k, v in m["scores"].items()
+        )
         dirty = "?" if m["dirty"] is None else "*" if m["dirty"] else " "
         out.append(f"{m['run_id']:44} {m['dataset_id']:18} {(m['build_ref'] or '?')[:12]}{dirty} {scores}")
     if any(m["dirty"] for m in r["runs"]):

@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 
 from evaluation_harness import _jsonout  # noqa: E402
 from evaluation_harness._common import die  # noqa: E402
-from evaluation_harness._runs import deciding_metric, matrix, ranks_lower, runs_on, warn_on_ambiguous_runs  # noqa: E402  # noqa: E402
+from evaluation_harness._runs import Run, deciding_metric, per_item, ranks_lower, warn_on_ambiguous_runs  # noqa: E402
 from evaluation_harness.stats import spearman  # noqa: E402 - midranks of midranks are the midranks: same rho
 
 #: The half sizes always measured (two disjoint halves of n items each). They are drawn first, in this order, so
@@ -53,9 +53,36 @@ def sizes_for(n_items: int) -> list[int]:
     return fixed + sorted(extra)
 
 
-def load(dataset_id: str, metric: str, match: str | None):
-    """All arms' per-item scores on this dataset; optionally filtered by system_id substring."""
-    return matrix(runs_on(dataset_id, match=match), metric)
+def arms_read(dataset_id: str, match: str | None) -> dict[str, list[Run]]:
+    """{arm: its runs} as `evh leaderboard` reads the dataset (`leaderboard._runs_of`): the measured arms, and an arm
+    every run of which was re-scored is read from its re-score (`goal_views.by_dataset` marks it superseded), so a metric
+    only a re-score holds is ranked. Optionally only the systems whose id contains `match`. An arm is named by its system,
+    and by the label it is read under too where a system has two (a re-score of some of its runs beside the rest)."""
+    from evaluation_harness.catalog_adapter import load_catalog_adapter, scores_once  # noqa: PLC0415
+    from evaluation_harness.leaderboard import _runs_of  # noqa: PLC0415
+    from evaluation_harness.model import goal_views  # noqa: PLC0415
+
+    A = scores_once(load_catalog_adapter(None))
+    rows = [
+        a
+        for a in (goal_views.by_dataset(A, {dataset_id}).get(dataset_id) or {}).get("arms", [])
+        if not a.get("superseded_by")
+        and (not a["read_as"] or a["read_as"].startswith("rescored "))
+        and (not match or match in a["arm"].rsplit("/", 1)[-1])
+    ]
+    systems = [a["arm"].rsplit("/", 1)[-1] for a in rows]
+    return {
+        sid if systems.count(sid) == 1 else f"{sid} · {a['read_as'] or 'measured'}": _runs_of(
+            A, a, dataset_id
+        )
+        for sid, a in zip(systems, rows, strict=True)
+    }
+
+
+def load(read: dict[str, list[Run]], metric: str) -> dict[str, dict[str, float]]:
+    """Each arm's per-item scores of the metric (`arms_read`'s arms); an arm with none is left out."""
+    out = {name: per_item(runs, metric) for name, runs in sorted(read.items())}
+    return {name: items for name, items in out.items() if items}
 
 
 def ranks_on(M, arms, items):
@@ -146,9 +173,11 @@ def measure(
     arms; `rows` is empty with too few items for two halves of SMALLEST."""
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
-    metric = metric or deciding_metric(dataset, match=match)
-    M = load(dataset, metric, match)
-    if ranks_lower(runs_on(dataset, match=match), metric, asc, desc):
+    read = arms_read(dataset, match)
+    every = [r for runs in read.values() for r in runs]
+    metric = metric or deciding_metric(dataset, match=match, runs=every)
+    M = load(read, metric)
+    if ranks_lower(every, metric, asc, desc):
         # Ranked best first, whichever way is better: for cost or latency the best is the
         # lowest. Negating once here keeps every rank and "winner" below the right way up.
         M = {a: {i: -v for i, v in s.items()} for a, s in M.items()}

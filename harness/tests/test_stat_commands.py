@@ -1131,6 +1131,91 @@ def test_json_runs_list() -> int:
     return 5
 
 
+def add_rescore(
+    meta: dict, run_id: str, system_id: str, dataset_id: str, rows: dict, scorer: str = "a" * 12
+) -> None:
+    """A re-score of a run: another score of the same outputs, read under its own label, with the metrics the first
+    score lacks (`evh rescore`'s shape)."""
+    rec = {
+        "run_id": run_id,
+        "dataset_id": dataset_id,
+        "system_id": system_id,
+        "scores": {"kiwi": sum(r["kiwi"] for r in rows.values()) / len(rows)},
+        "metric_kinds": {"kiwi": "quality"},
+        "primary_metric": "kiwi",
+        "fingerprint": {"hash": "fp_hash_123", "version": 2, "data": {"reference_id": f"gold/{dataset_id}"}},
+        "derived": {"kind": "rescore", "from": run_id, "at": "2026-11-02T10:00:00Z"},
+        "created_at": "2026-11-02T10:00:00Z",
+    }
+    lines = [{"item_id": i, **r} for i, r in rows.items()]
+    with _runstore._InProject(project(meta)) as data:
+        _runfix.put_run(data, rec, lines, label=f"rescored {scorer[:8]}", scorer=scorer, first=False)
+
+
+def test_rank_stability_reads_rescores() -> int:
+    """Issue #53: a metric that only a re-score of the runs holds is ranked, as the goal leaderboard reads it: the arm
+    is read from its re-score, the measured run is not another arm."""
+    tmp = Path(_tmp.mkdtemp(prefix="evh-rescored-"))
+    meta = setup_runs_tree(tmp)
+    ids = [f"r{i:02d}" for i in range(40)]
+    for n, arm in enumerate(("arm_a", "arm_b", "arm_c")):
+        write_run(
+            meta,
+            f"run_{arm}",
+            "dsr",
+            arm,
+            {"acc": 1.0},
+            outputs={i: {"acc": 1.0} for i in ids},
+            extra={"created_at": "2026-11-01T10:00:00Z"},
+        )
+        add_rescore(
+            meta,
+            f"run_{arm}",
+            arm,
+            "dsr",
+            {i: {"kiwi": 0.9 - 0.1 * n - 0.001 * k} for k, i in enumerate(ids)},
+        )
+    env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
+    out = run_script(
+        "scripts/cli.py", "rank-stability", "dsr", "--metric", "kiwi", "--draws", "30", env=env, cwd=tmp
+    )
+    check(
+        "rank-stability: a metric only the re-scores hold is ranked over the three arms and their 40 items",
+        out.returncode == 0
+        and "3 arms, 40 items, metric=kiwi" in out.stdout
+        and "leader: arm_a" in out.stdout,
+        (out.stdout, out.stderr),
+    )
+    return 1
+
+
+def test_runs_list_says_coverage() -> int:
+    """Issue #56: a metric that only some of a run's items carry is a mean over those items, and the listing says how
+    many (text and --json); a metric on every item says nothing."""
+    tmp = Path(_tmp.mkdtemp(prefix="evh-coverage-"))
+    meta = setup_runs_tree(tmp)
+    ids = [f"c{i:02d}" for i in range(10)]
+    rows = {i: {"acc": 1.0, **({"kiwi": 0.5} if n < 4 else {})} for n, i in enumerate(ids)}
+    write_run(meta, "run_part", "dsc", "arm_p", {"acc": 1.0, "kiwi": 0.5}, outputs=rows)
+    env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
+    text = run_script("scripts/cli.py", "runs-list", env=env, cwd=tmp)
+    js = parsed(run_script("scripts/cli.py", "runs-list", "--json", env=env, cwd=tmp))
+    row = js["result"]["runs"][0]
+    check(
+        "runs-list: a mean over 4 of the run's 10 items says so beside it; a metric on every item does not",
+        "kiwi=0.5000 (n=4/10)" in text.stdout
+        and "acc=1.0000" in text.stdout
+        and "acc=1.0000 (" not in text.stdout,
+        text.stdout,
+    )
+    check(
+        "runs-list --json: the coverage is a field, the score stays a number",
+        row["scores"]["kiwi"] == 0.5 and row["coverage"] == {"kiwi": {"items": 4, "of": 10}},
+        row,
+    )
+    return 2
+
+
 def rows_of_text(text: str) -> list[str]:
     """The run rows of runs-list's text: after the header, before the blank line and the footnote (none when no run is starred)."""
     lines = text.splitlines()
@@ -1153,6 +1238,8 @@ def main() -> int:
         ("run-compare --json", test_json_run_compare),
         ("rank-stability --json", test_json_rank_stability),
         ("runs-list --json", test_json_runs_list),
+        ("runs-list says a metric's coverage", test_runs_list_says_coverage),
+        ("rank-stability reads re-scores", test_rank_stability_reads_rescores),
         ("compare_runs missing run", test_compare_runs_missing_run),
         ("bootstrap_test missing opponent", test_bootstrap_test_missing_opponent),
         ("mutation: compare_runs delta", mutation_test_compare_runs),
