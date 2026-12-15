@@ -495,7 +495,7 @@ class HarnessAdapter:
         if not _store.is_dir(base):
             return frozenset()
         return frozenset(
-            f.stem for f in _store.glob(base, "*.yaml") if (_models._read(f) or {}).get("calls") == "none"
+            f.stem for f in _store.glob(base, "*.yaml") if (_models._record(f) or {}).get("calls") == "none"
         )
 
     @_memo

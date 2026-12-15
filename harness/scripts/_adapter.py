@@ -213,13 +213,13 @@ def scorer_inputs(adapter_path: Path | None) -> dict[str, str]:
         if not target.is_relative_to(root):
             die(f"{name}: SCORER_INPUTS path {entry!r} leaves the project ({root})", "invalid-file")
         rel = target.relative_to(root).as_posix()
-        if not target.is_file():
+        if not _store.is_file(target):
             die(
                 f"{name}: SCORER_INPUTS names {rel}, which is not a file in the project ({root}): "
                 "the scorer reads it, so its identity cannot be taken without it",
                 "invalid-file",
             )
-        found[rel] = hashlib.sha256(target.read_bytes()).hexdigest()
+        found[rel] = hashlib.sha256(_store.read_bytes(target)).hexdigest()
     return dict(sorted(found.items()))
 
 

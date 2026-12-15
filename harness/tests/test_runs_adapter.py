@@ -73,11 +73,13 @@ with tempfile.TemporaryDirectory() as tmp, _runstore._InProject(tmp) as data:
     # in its file (`calls: none`), as a recorded arm (provider recorded) says so by its provider: the decision leaves
     # its zero cost and near-zero latency out of the tie-break (GitHub #50). Runs made before the line was written are
     # read by it too: it is the system's file, not the run, that says what the system is.
+    from evaluation_harness import _store
     from evaluation_harness.catalog_adapter import load_catalog_adapter
 
-    (data / "systems").mkdir(parents=True, exist_ok=True)
-    (data / "systems" / "a.yaml").write_text("system_id: a\nparams: {}\ncalls: none\n", encoding="utf-8")
-    (data / "systems" / "b.yaml").write_text("system_id: b\nparams: {}\n", encoding="utf-8")
+    # Through the store: on the sqlite store a setting is a row, not a file beside the database.
+    _store.mkdir(data / "systems", parents=True, exist_ok=True)
+    _store.write_text(data / "systems" / "a.yaml", "system_id: a\nparams: {}\ncalls: none\n")
+    _store.write_text(data / "systems" / "b.yaml", "system_id: b\nparams: {}\n")
     A = load_catalog_adapter(None)
     no_calls = {
         str(A.describe(x).get("label") or x).split(" ")[0]: A.describe(x).get("no_calls")
