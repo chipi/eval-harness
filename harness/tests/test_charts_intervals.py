@@ -16,7 +16,7 @@ from evaluation_harness import charts
 from evaluation_harness._check import check, summary
 
 
-def arm(label, leader=False, baseline=False, delta=None, ci=None, verdict="", ni=None):
+def arm(label, leader=False, baseline=False, delta=None, ci=None, verdict="", ni=None, vb=None):
     return {
         "arm": f"runs/d/{label}",
         "label": label,
@@ -30,6 +30,7 @@ def arm(label, leader=False, baseline=False, delta=None, ci=None, verdict="", ni
             "p": 0.01 if verdict.startswith("sig") else 0.4,
         },
         "noninferior": ni,
+        **({"vs_baseline": vb} if vb is not None else {}),
     }
 
 
@@ -90,6 +91,64 @@ check(
     "only a significant difference is a filled dot: the leader (the zero) and a not-separated arm are hollow",
     f.get("base") is True and f.get("lead") is False and f.get("close") is False,
     f,
+)
+
+
+# A goal whose contenders are tested against the promoted baseline (axes.quality.reference: baseline) without comparing
+# to it first (compare_to): the picture is of that test, each arm's difference from the baseline with its interval, the
+# margin at the baseline's zero (GitHub #52).
+def vsb(delta, ci, verdict):
+    return {"delta": delta, "ci": ci, "verdict": verdict, "p": 0.01 if verdict.startswith("sig") else 0.4}
+
+
+def against_baseline_group() -> dict:
+    ni = {"margin": 0.05, "against": "baseline", "verdict": "non-inferior", "p": 0.01}
+    return {
+        **group("baseline"),
+        "reference": "baseline",
+        "arms": [
+            arm("lead", leader=True, vb=vsb(0.1, [0.05, 0.15], "significant: better")),
+            arm("base", baseline=True, delta=-0.1, ci=[-0.15, -0.05], verdict="significant: worse"),
+            arm(
+                "close",
+                delta=-0.12,
+                ci=[-0.2, -0.04],
+                verdict="not separated",
+                ni=ni,
+                vb=vsb(-0.02, [-0.06, 0.02], "not separated"),
+            ),
+        ],
+    }
+
+
+def stub_baseline(goal: str, dataset: str | None = None) -> dict:
+    return against_baseline_group()
+
+
+charts._group = stub_baseline
+c = charts.intervals("g")
+by = {r["arm"]: r for r in c["rows"]}
+at = margin_at(c["svg"])
+check(
+    "tested against the baseline: each arm's difference from the baseline with its interval, the baseline the zero",
+    c["compared_to"] == "baseline"
+    and by["base"]["difference"] == 0.0
+    and by["base"]["verdict"] == "the baseline"
+    and abs(by["lead"]["difference"] - 0.1) < 1e-9
+    and by["lead"]["low"] == 0.05
+    and abs(by["close"]["difference"] + 0.02) < 1e-9
+    and by["close"]["high"] == 0.02,
+    c["rows"],
+)
+check(
+    "tested against the baseline: the axis, title and caption say the baseline; the margin line is the margin from 0",
+    "from the baseline" in c["caption"]
+    and "from the leader" not in c["caption"]
+    and "difference from the baseline" in c["svg"]
+    and "difference from the leader" not in c["svg"]
+    and at is not None
+    and abs(at + 0.05) < 1e-9,
+    (at, c["caption"][:200]),
 )
 
 # The agreement chart (a scorer's controls): a judge pair with no τ (too few shared items) is an empty cell, never a

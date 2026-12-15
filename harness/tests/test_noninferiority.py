@@ -211,6 +211,38 @@ check(
     and any("tested against the promoted baseline Base" in w for w in by_base["why"]),
     by_base["why"],
 )
+# The paired reading of every arm against the baseline is kept for the charts and pages when contenders are tested
+# against it, and decides nothing: who contends, who is recommended and every reason are what decide() said before it
+# was kept (snapshot of 04afdef91), and `compared_to` stays the goal's own compare_to.
+check(
+    "reference: baseline: the decision is what it was before the paired reading against the baseline was kept",
+    by_base["contenders"] == ["top", "cheap"]
+    and by_base["recommended"] == "cheap"
+    and by_base["compared_to"] == "leader"
+    and by_base["why"]
+    == [
+        "Contenders are tested against the promoted baseline Base (axes.quality.reference: baseline): no worse than what runs now.",
+        "Detectable: with 1 candidate(s) on 400 items, a contender can be shown (80% of the time, if it is truly as good) only within a margin of about 0.01403 or more; this goal's is 0.04.",
+        "The baseline Base is shown significantly worse than the leader Top: it is not recommended to keep.",
+        "Strategy balanced. Quality leader: Top (q 0.95). Contenders beside it (shown no worse than the baseline Base by more than 0.04 (5% of the baseline, balanced's default: set axes.quality.margin to choose): non-inferiority, one-sided 0.025, Holm across 1): Cheap.",
+        "By cost (cost_usd): Cheap $0, Top $0.0100.",
+        "Recommended: Cheap.",
+    ],
+    by_base["why"],
+)
+vb = {a: by_base["rows"][a]["quality"].get("vs_baseline") for a in arms6}
+check(
+    "reference: baseline: every other arm has its paired difference from the baseline, with an interval; the decision says it tested against it",
+    by_base["reference"] == "baseline"
+    and vb["base"] is None
+    and abs(vb["top"]["delta"] - 0.15) < 1e-9
+    and vb["top"]["ci"] is not None
+    and vb["top"]["verdict"] == "significant: better"
+    and abs(vb["cheap"]["delta"]) < 0.01
+    and by_leader["reference"] == "leader"
+    and all(by_leader["rows"][a]["quality"].get("vs_baseline") is None for a in arms6),
+    (vb, by_base["reference"]),
+)
 no_base = axes.decide(
     {
         "success_criteria": {

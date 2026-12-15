@@ -476,6 +476,7 @@ def decide(
             "recommended": None,
             "cluster": cluster_by if clusters is not None else None,
             "compared_to": compared_to,
+            "reference": "leader",
             "why": why,
         }
     better_high = quality["direction"] == "higher"
@@ -524,9 +525,16 @@ def decide(
         out.setdefault(x, []).append(reason)
         why.append(f"{arms[x]['label']} is out: {reason}.")
         eligible.remove(x)
-    if compared_to == "baseline" and baseline is not None:
-        # Every arm against the baseline on quality, paired per item, Holm across them: the goal's first reading. The
-        # leader's test above stays, second; who contends and what is recommended are decided as before.
+    # Whether contenders are tested against the promoted baseline (`axes.quality.reference: baseline`): it needs one
+    # that is eligible and is not the leader, else they are tested against the leader, said below.
+    tests_baseline = bool(
+        quality.get("reference") == "baseline" and baseline and baseline in eligible and baseline != leader
+    )
+    if (compared_to == "baseline" or tests_baseline) and baseline is not None:
+        # Every arm against the baseline on quality, paired per item, Holm across them: the goal's first reading, or
+        # what the test of contenders against the baseline is drawn from (a chart shows the difference and interval
+        # the decision used). The leader's test above stays, second; who contends and what is recommended are
+        # decided as before: this reading decides nothing.
         among = [x for x in arms if rows[x]["quality"]["value"] is not None]
         series = {
             x: (scored[(quality["name"], x)].get(quality["measure"]) or {}).get("values") or {} for x in among
@@ -546,11 +554,12 @@ def decide(
                     "verdict": r.get("verdict"),
                     "ci": r.get("ci"),
                 }
-        why.insert(
-            0,
-            f"Each arm is read against the baseline {arms[baseline]['label']} first (the goal's compare_to), "
-            "paired, Holm across the arms; against the leader second.",
-        )
+        if compared_to == "baseline":
+            why.insert(
+                0,
+                f"Each arm is read against the baseline {arms[baseline]['label']} first (the goal's compare_to), "
+                "paired, Holm across the arms; against the leader second.",
+            )
     # WHO IS A CONTENDER is the strategy's call (STRATEGIES); the tie-break then picks.
     strategy = strategy_of(goal)
     top = rows[leader]["quality"]["value"]
@@ -573,7 +582,7 @@ def decide(
     # What contenders are tested against (A6, owner 2026-11-05: opt-in): the leader, or the promoted baseline.
     reference = leader
     if quality.get("reference") == "baseline":
-        if baseline and baseline in eligible and baseline != leader:
+        if tests_baseline and baseline:
             reference = baseline
             ref_top = rows[baseline]["quality"]["value"]
             if quality.get("margin") is None and ref_top:
@@ -772,6 +781,9 @@ def decide(
         "recommended": recommended,
         "cluster": cluster_by if clusters is not None else None,
         "compared_to": compared_to,
+        # What contenders were tested against: the promoted baseline (`axes.quality.reference`) or the leader. The one
+        # source a chart reads, with `vs_baseline`, to draw the test the decision made.
+        "reference": "baseline" if reference != leader else "leader",
         "detectable": detectable,
         "undecided": [] if recommended else pick,
         "why": why,

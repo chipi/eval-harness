@@ -152,6 +152,8 @@ def group_values(
         "vs_leader": vs,
         # What each arm is read against first (the goal's `compare_to`): `leader`, or `baseline` with `vs_baseline`.
         "compared_to": dec.get("compared_to") or "leader",
+        # What contenders were tested against (`axes.quality.reference`): with `baseline`, `vs_baseline` is kept too.
+        "reference": dec.get("reference") or "leader",
         "arms_total": len(rows),
         "arms_shown": len(shown),
         "arms_left_out": len(rows) - len(shown),
@@ -171,7 +173,7 @@ def group_values(
                 "vs_leader": vs[r["arm"]],
                 **(
                     {"vs_baseline": (dec["rows"].get(r["arm"], {}).get("quality") or {}).get("vs_baseline")}
-                    if dec.get("compared_to") == "baseline"
+                    if "baseline" in (dec.get("compared_to"), dec.get("reference"))
                     else {}
                 ),
                 "control": r["arm"].rsplit("/", 1)[-1] in controls,

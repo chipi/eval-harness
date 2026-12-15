@@ -200,12 +200,13 @@ def _out_on(a: dict) -> dict[str, str]:
 
 
 def intervals(goal: str, dataset: str | None = None) -> dict:
-    """Each arm's difference from what the goal compares to (`compare_to`: the leader, or the baseline) with its
-    interval; the margin when the goal decides by non-inferiority."""
+    """Each arm's difference from what the goal compares to (`compare_to`: the leader, or the baseline) or tests its
+    contenders against (`axes.quality.reference`), with its interval; the margin when the goal decides by
+    non-inferiority. The decision's own `vs_baseline` is read, never a second test (GitHub #52)."""
     grp = _group(goal, dataset)
     flip = -1.0 if grp["direction"] == "lower" else 1.0
     rows, draw, left_out, ruled_out = [], [], [], []
-    zero = "baseline" if grp.get("compared_to") == "baseline" else "leader"
+    zero = "baseline" if "baseline" in (grp.get("compared_to"), grp.get("reference")) else "leader"
     key = "vs_baseline" if zero == "baseline" else "vs_leader"
     zero_mean = next((x.get("mean") for x in grp["arms"] if x[zero]), None)
     margin, against, base_row, lead_row = None, "leader", None, None
@@ -308,6 +309,9 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
         f"not separated. A filled dot: a significant difference; the {zero} is the hollow dot at 0."
         + (
             " The goal compares to the baseline (compare_to): the leader is read second, on the goal page."
+            if grp.get("compared_to") == "baseline"
+            else " The goal tests its contenders against the promoted baseline (axes.quality.reference), so each arm "
+            "is drawn from it: the leader is read on the goal page."
             if zero == "baseline"
             else ""
         )
