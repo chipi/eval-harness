@@ -142,6 +142,28 @@ def strategy_of(goal: dict) -> str:
     return (goal.get("success_criteria") or {}).get("strategy") or DEFAULT_STRATEGY
 
 
+def strategy_text(goal: dict) -> str:
+    """What the goal's strategy asks of a contender, in the goal's own terms: the reference it is tested against and
+    the margin, the goal's `axes.quality.margin` or the strategy's default share. STRATEGIES says it for a goal that
+    sets neither; every surface that prints the line reads this one."""
+    strategy = strategy_of(goal)
+    if strategy == "quality_first":
+        return STRATEGIES[strategy]
+    quality = axes_of(goal)[0]
+    baseline = quality["reference"] == "baseline"
+    if quality["margin"] is not None:
+        margin = f"{_num(float(quality['margin']))} (the goal's own)"
+    else:
+        share = f"{STRATEGY_MARGINS.get(strategy, DEFAULT_MARGIN):.0%}"
+        margin = f"{share} of the {'baseline' if baseline else 'leader'} unless the goal sets one" + (
+            " (default)" if strategy == DEFAULT_STRATEGY else ""
+        )
+    return (
+        f"contenders: shown no worse than {'the promoted baseline' if baseline else 'the leader'} by more than the "
+        f"margin, {margin}" + ("; the cheaper wins" if strategy == "frugal" else "")
+    )
+
+
 def compare_to_of(goal: dict) -> str:
     """What the goal reads each arm against first: `leader` (the default) or `baseline`."""
     return (goal.get("success_criteria") or {}).get("compare_to") or "leader"
@@ -265,6 +287,7 @@ def decide(
     baseline_kind: str = "promoted",
     guard_reads: Callable[[dict, str], GuardRead] | None = None,
     added: frozenset[str] | set[str] = frozenset(),
+    no_calls: frozenset[str] | set[str] = frozenset(),
 ) -> dict:
     """The goal's decision over one group of arms (one dataset, scored against one thing).
 
@@ -281,6 +304,9 @@ def decide(
     added: the metrics added to the arms' runs after they were measured (`evh metrics-add`, RFC-042 E), beside those a guard
     read names (GuardRead.added). Descriptive, they decide nothing (RFC-042 E): an axis on one is shown with no limit and
     breaks no tie, and a quality measure that is one recommends no arm.
+
+    no_calls: the arms that call nothing (a recorded arm, `provider: recorded`, RFC-023): production's own outputs, read
+    back. Their zero cost and near-zero latency are not measurements of a system, so neither breaks a tie.
 
     Returns {"axes", "rows": {arm: {axis: {"value", "mean", "p50", "p95", "n", "within",
     "tokens"?, "vs_leader"?}}}, "out": {arm: [reason]}, "guards": {arm: [reason]} (`out`, but the axis limits only: what
@@ -662,11 +688,24 @@ def decide(
             )
         ]
         rule = "the same quality"
-    contenders = [
-        leader,
-        *([reference] if reference != leader else []),
-        *[x for x in close if x != reference],
-    ]
+    # A goal that tests contenders against the baseline asks the deployment question: is anything no worse than what
+    # runs now, and cheaper. Where the leader is shown significantly better than the baseline the answer is a change,
+    # so the baseline is no contender to keep: the leader and the arms shown no worse than the baseline remain.
+    if (
+        reference != leader
+        and (rows[reference]["quality"].get("vs_leader") or {}).get("verdict") == "significant: worse"
+    ):
+        why.append(
+            f"The baseline {arms[reference]['label']} is shown significantly worse than the leader "
+            f"{arms[leader]['label']}: it is not recommended to keep."
+        )
+        contenders = [leader, *[x for x in close if x != reference]]
+    else:
+        contenders = [
+            leader,
+            *([reference] if reference != leader else []),
+            *[x for x in close if x != reference],
+        ]
     why.append(
         f"Strategy {strategy}. Quality leader: {arms[leader]['label']} ({quality['measure']} {_num(top)}). "
         f"Contenders beside it ({rule}): "
@@ -683,7 +722,19 @@ def decide(
         if name == "speed" and not one_machine:
             why.append("Speed was not used to break the tie: the arms ran on different machines.")
             continue
-        missing = [x for x in pick if rows[x][name]["value"] is None]
+        # A recorded arm calls nothing: its zero cost and near-zero latency are not measurements of a system, so it is
+        # left out of the comparison (it cannot win on it) and drops out of the pick when the axis decides.
+        silent = [x for x in pick if x in no_calls] if name in BUILTIN else []
+        compared = [x for x in pick if x not in silent]
+        if silent:
+            names = ", ".join(arms[x]["label"] for x in silent)
+            why.append(
+                f"{names} makes no calls (a recorded arm): its {name} is not a measurement of a system, so it "
+                + ("is left out of this tie-break." if compared else "cannot break the tie.")
+            )
+        if not compared:
+            continue
+        missing = [x for x in compared if rows[x][name]["value"] is None]
         if missing:
             # A number nobody has is not a win for the arm that has one: an unpriced hosted call
             # must not lose on cost to a priced one.
@@ -692,14 +743,14 @@ def decide(
                 "it cannot break the tie."
             )
             continue
-        best = (min if tb["direction"] == "lower" else max)(rows[x][name]["value"] for x in pick)
-        keep = [x for x in pick if rows[x][name]["value"] == best]
-        if len(keep) < len(pick):
+        best = (min if tb["direction"] == "lower" else max)(rows[x][name]["value"] for x in compared)
+        keep = [x for x in compared if rows[x][name]["value"] == best]
+        if len(keep) < len(compared):
             why.append(
                 f"By {name} ({tb['measure']}{' ' + tb['stat'] if tb['stat'] != 'mean' else ''}): "
                 + ", ".join(
                     f"{arms[x]['label']} {value_text(tb, rows[x][name]['value'])}"
-                    for x in sorted(pick, key=lambda x: rows[x][name]["value"])
+                    for x in sorted(compared, key=lambda x: rows[x][name]["value"])
                 )
                 + "."
             )

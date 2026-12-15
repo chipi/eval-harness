@@ -41,7 +41,6 @@ from evaluation_harness import (  # noqa: E402
 from evaluation_harness._common import ROOT, die  # noqa: E402
 from evaluation_harness._runs import better_word, combine  # noqa: E402
 from evaluation_harness.axes import (  # noqa: E402
-    STRATEGIES,
     axes_of,
     axis_title,
     builtin_axes,
@@ -52,6 +51,7 @@ from evaluation_harness.axes import (  # noqa: E402
     fmt_ms,
     fmt_usd,
     strategy_of,
+    strategy_text,
     tie_break_of,
     with_coverage,
 )
@@ -3124,7 +3124,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                 if x["role"] != "ignore"
             ),
         ),
-        ("strategy", f"{strategy_of(g)}: {STRATEGIES[strategy_of(g)]}"),
+        ("strategy", f"{strategy_of(g)}: {strategy_text(g)}"),
         ("tie-break", ", ".join(tie_break_of(g))),
         (
             "output contract",
@@ -3596,7 +3596,7 @@ def decision_html(dec: dict, labels: dict, g: dict, up: str, gap: str = "", said
         why += f'<li class="gap"><b>{e(gap)}</b></li>'
     rule = (
         f'<p class="small muted">Strategy <b>{e(strategy_of(dec["goal"]))}</b> '
-        f"({e(STRATEGIES[strategy_of(dec['goal'])])}). Weighs {e(weighs)}. Among the contenders on quality, "
+        f"({e(strategy_text(dec['goal']))}). Weighs {e(weighs)}. Among the contenders on quality, "
         f"the tie-break is {e(', '.join(tie_break_of(dec['goal'])))}. The rule recommends; promoting "
         "is <code>evh run-promote</code>; the goal chooses its strategy (<code>strategy:</code>).</p>"
     )

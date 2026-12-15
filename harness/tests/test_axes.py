@@ -289,6 +289,32 @@ check(
     d["why"],
 )
 
+# The line every surface prints for the strategy states the goal's own margin and reference (GitHub #54).
+for goal_, said_, why_ in (
+    (with_criteria(), "5% of the leader unless the goal sets one (default)", "a default goal"),
+    (
+        with_criteria(strategy="frugal"),
+        "10% of the leader unless the goal sets one; the cheaper wins",
+        "frugal",
+    ),
+    (
+        with_criteria(axes={"quality": {"margin": 0.0027, "reference": "baseline"}}),
+        "no worse than the promoted baseline by more than the margin, 0.0027 (the goal's own)",
+        "the goal's margin and reference",
+    ),
+    (
+        with_criteria(strategy="frugal", axes={"quality": {"reference": "baseline"}}),
+        "no worse than the promoted baseline by more than the margin, 10% of the baseline unless the goal sets one; the cheaper wins",
+        "a baseline reference with the strategy's own margin",
+    ),
+):
+    check(f"strategy_text: {why_}", said_ in axes.strategy_text(goal_), axes.strategy_text(goal_))
+check(
+    "strategy_text: quality_first has no margin to state",
+    axes.strategy_text(with_criteria(strategy="quality_first", axes={"quality": {"margin": 0.1}}))
+    == axes.STRATEGIES["quality_first"],
+)
+
 # frugal + [cost, quality]: the cheapest of the contenders, then the best of those (the goal's margin, 0.2, admits
 # both free arms on 120 items).
 REPEAT = 10
@@ -421,6 +447,24 @@ check(
     d["recommended"] is None and d.get("shown_only") and any("the goal decides on q" in w for w in d["why"]),
     d["why"],
 )
+
+# A recorded arm's row (provider recorded) is read by the decision as an arm that makes no calls: its free cost breaks no tie.
+twins = {"x": arm("X", [5.0] * 20, 0.01, 100), "y": arm("Y", [5.0] * 20, 0.0, 100)}
+for a in twins.values():
+    a["scores"]["judge_score"] = a["scores"].pop("q")
+for recorded, silent in (("", False), ("capture_1", True)):
+    rows_t = [
+        {"arm": k, "label": v["label"], "flags": [], "recorded": recorded if k == "y" else ""}
+        for k, v in twins.items()
+    ]
+    d = group_decision(Judged(twins), goal, "ds", rows_t, "judge_score", {})
+    check(
+        f"group decision: an arm {'recorded from a capture' if silent else 'that calls its system'} "
+        f"{'breaks no tie on cost' if silent else 'wins the cost tie-break'}",
+        any("Y makes no calls" in w for w in d["why"]) == silent
+        and any(w.startswith("By cost") for w in d["why"]) != silent,
+        d["why"],
+    )
 
 # A silver group beside a gold one shows its leader and never recommends: gold decides.
 from evaluation_harness.model.goal_views import gold_beside  # noqa: E402

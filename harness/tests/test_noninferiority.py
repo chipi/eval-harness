@@ -226,4 +226,78 @@ check(
     and any("no eligible promoted baseline" in w for w in no_base["why"]),
     no_base["why"],
 )
+
+# A goal that tests contenders against the baseline does not keep the baseline when the leader is shown significantly
+# better than it (GitHub #50): here the baseline is the cheapest arm, so the cost tie-break would have kept it.
+BASE_GOAL = {
+    "success_criteria": {
+        "primary": {"measure": "q", "direction": "higher"},
+        "axes": {"quality": {"reference": "baseline"}},
+    }
+}
+free_base = arm6("Base", base6, 0.0)
+superseded = axes.decide(BASE_GOAL, {"top": arms6["top"], "base": free_base}, baseline="base")
+check(
+    "reference: baseline: a leader shown significantly better than the baseline is recommended, not the baseline",
+    superseded["recommended"] == "top"
+    and "base" not in superseded["contenders"]
+    and any("significantly worse than the leader Top" in w for w in superseded["why"]),
+    superseded["why"],
+)
+with_cheap = axes.decide(
+    BASE_GOAL, {**arms6, "base": free_base, "cheap": arm6("Cheap", cheap6, 0.002)}, baseline="base"
+)
+check(
+    "reference: baseline: an arm shown no worse than the baseline still wins on cost; the baseline is not kept",
+    with_cheap["recommended"] == "cheap" and "base" not in with_cheap["contenders"],
+    with_cheap["why"],
+)
+kept = axes.decide(
+    BASE_GOAL, {**arms6, "top": arm6("Top", base6, 0.01), "base": arm6("Base", base6, 0.0)}, baseline="base"
+)
+check(
+    "reference: baseline: a baseline the leader is not shown better than stays a contender (no worse than what runs now)",
+    "base" in kept["contenders"] and not any("significantly worse than the leader" in w for w in kept["why"]),
+    kept["why"],
+)
+
+
+# An arm that makes no calls (provider recorded) never enters the cost or speed tie-break (GitHub #50): its zero cost
+# and near-zero latency are not measurements of a system.
+def timed(label, cost, latency):
+    a = arm6(label, base6, cost)
+    return {**a, "scores": {**a["scores"], "latency_ms": {"values": dict.fromkeys(base6, latency)}}}
+
+
+twins = {"live": timed("Live", 0.01, 900.0), "ledger": timed("Ledger", 0.0, 0.02)}
+PLAIN = {"success_criteria": {"primary": {"measure": "q", "direction": "higher"}}}
+check(
+    "no_calls empty: the free arm wins the cost tie-break, as for any arm",
+    axes.decide(PLAIN, twins)["recommended"] == "ledger",
+)
+mixed = {**twins, "live2": timed("Live2", 0.02, 800.0)}
+left_out = axes.decide(PLAIN, mixed, no_calls={"ledger"})
+check(
+    "no_calls: the recorded arm is left out of the tie-break; the calling arms are compared among themselves",
+    left_out["recommended"] == "live"
+    and any(
+        "Ledger makes no calls (a recorded arm)" in w and "left out of this tie-break" in w
+        for w in left_out["why"]
+    )
+    and not any("Ledger $0" in w for w in left_out["why"]),
+    left_out["why"],
+)
+only = axes.decide(
+    PLAIN,
+    {"ledger": timed("Ledger", 0.0, 0.02), "ledger2": timed("Ledger2", 0.0, 0.03)},
+    no_calls={"ledger", "ledger2"},
+)
+check(
+    "no_calls: only recorded arms in the pick: the axis is skipped, the tie stays",
+    only["recommended"] is None
+    and not any(w.startswith(("By cost", "By speed")) for w in only["why"])
+    and any("cannot break the tie" in w and "makes no calls" in w for w in only["why"])
+    and any(w.startswith("Still undecided after the tie-break: ") for w in only["why"]),
+    only["why"],
+)
 sys.exit(summary())

@@ -472,7 +472,14 @@ def group_decision(
         repr(g),
         ds,
         tuple(
-            (r["arm"], r["label"], tuple(r["flags"]), r.get("machine", ""), bool(r.get("baseline")))
+            (
+                r["arm"],
+                r["label"],
+                tuple(r["flags"]),
+                r.get("machine", ""),
+                bool(r.get("baseline")),
+                bool(r.get("recorded")),
+            )
             for r in rows
         ),
         gm,
@@ -529,6 +536,7 @@ def _group_decision(
         cluster_by=cluster_by,
         guard_reads=guards.Reads(A),
         added=guards.added_in(A, arms),
+        no_calls={r["arm"] for r in rows if r.get("recorded")},
     ) | {"goal": goal, "dataset": ds}
     data = getattr(A, "data_dir", None)
     if not decides_on(g, ds, data):
@@ -812,7 +820,7 @@ def leaderboard(
     marked `selection`, with no recommendation."""
     from evaluation_harness import _exposure, _goal_view, _looks  # noqa: PLC0415
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
-    from evaluation_harness.axes import STRATEGIES, tie_break_of  # noqa: PLC0415
+    from evaluation_harness.axes import strategy_text, tie_break_of  # noqa: PLC0415
     from evaluation_harness.model import arm_views  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
@@ -945,7 +953,7 @@ def leaderboard(
         "direction": _runs.combine(per_ds),
         "direction_on": per_ds,
         "strategy": strategy_of(g),
-        "strategy_about": STRATEGIES[strategy_of(g)],
+        "strategy_about": strategy_text(g),
         "tie_break": list(tie_break_of(g)),
         "datasets": datasets,
         **({"left_out_selection": left} if left else {}),

@@ -440,6 +440,24 @@ try:
         "catalog: the chosen strategy, the tie-break order and the limit are shown",
         "frugal: contenders" in html and "speed, cost" in html and "limit ≤ 60,000" in html,
     )
+    # The strategy line states the goal's own margin and reference: in the facts table, the decision's rule, goal-show.
+    _runstore.write_text(
+        proj,
+        GOAL,
+        original.replace(
+            "  min_items: 6\n", "  min_items: 6\n  axes: {quality: {margin: 0.0027, reference: baseline}}\n"
+        ),
+    )
+    evh("catalog")
+    html = page.read_text(encoding="utf-8").replace("&#x27;", "'")
+    said = "no worse than the promoted baseline by more than the margin, 0.0027 (the goal's own)"
+    r = evh("goal-leaderboard", "tickets_summary")
+    check(
+        "the goal's margin and reference are in its strategy line: the facts table, the decision's rule, goal-leaderboard",
+        html.count(said) >= 2 and said in r.stdout and "5% of the leader" not in html,
+        r.stdout[-500:] + r.stderr[-300:],
+    )
+    _runstore.write_text(proj, GOAL, original)
     # A limit an arm breaks: the arms page badges it "over a limit", not "not eligible", and evh arm-list
     # says the same. No arm in this repository's own data breaks a limit, so this is the proof.
     r = evh("arm-list", "--quality", "contender")
