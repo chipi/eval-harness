@@ -542,11 +542,33 @@ def project_check_since(was: dict[str, list[str]]) -> list[dict[str, Any]]:
 
 
 def since(was: dict[str, list[str]], now: dict[str, list[str]]) -> list[dict[str, Any]]:
-    """What `now` says that `was` did not: a check newly failing, or a failing check's new lines."""
+    """What `now` says that `was` did not: a check newly failing, or a failing check's new lines. A check is told apart
+    by its id (V5), not its label: a label carries counts (V5's guards, V10's scores) that the save itself changes, and
+    the lines failing before are not the save's. An id with more than one label (V9's two checks, V10's one per
+    directory) is told apart by its label with the counts left out."""
+    import re  # noqa: PLC0415
+
+    def ident(label: str) -> str:
+        m = re.match(r"V\d+\b", label)
+        return m.group(0) if m else label
+
+    shared = {
+        i
+        for side in (was, now)
+        for i in {ident(label) for label in side}
+        if sum(ident(label) == i for label in side) > 1
+    }
+
+    def key(label: str) -> str:
+        return re.sub(r"\d+", "#", label) if ident(label) in shared else ident(label)
+
+    before: dict[str, set[str]] = {}
+    for label, lines in was.items():
+        before.setdefault(key(label), set()).update(lines)
     out = []
     for label, lines in now.items():
-        old = set(was.get(label, []))
-        fresh = [x for x in lines if x not in old] or ([] if label in was else [label])
+        old = before.get(key(label))
+        fresh = [x for x in lines if x not in (old or ())] or ([] if old is not None else [label])
         out += [{"message": f"{label}: {x}" if x != label else label} for x in fresh]
     return out
 

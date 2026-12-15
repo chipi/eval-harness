@@ -192,6 +192,36 @@ def main() -> int:
     except _data_page.Refused:
         refused = True
     check("set_values: an item past the end of a list is refused", refused)
+
+    # A check's label carries counts (V5's guards, V10's scores): a save that removes a failure or adds a guard changes
+    # the label, and the lines that were failing before are not the save's (eval, 2026-12-15: two V5 groups, each fix
+    # refused because the other group's line counted as new, so neither could be saved first).
+    v5 = "V5 no two systems report byte-identical scores"
+    group_a, group_b = (
+        "identical scores AND identical per-item results: a, b",
+        "identical scores AND identical per-item results: c, d",
+    )
+    new = F.since(
+        {v5: [group_a, group_b]}, {f"{v5}; 1 regression guard(s) reproduce what they must": [group_b]}
+    )
+    check(
+        "since: a save that fixes one V5 group and adds a guard is not refused for the group still failing",
+        new == [],
+        new,
+    )
+    new = F.since({f"{v5}; 1 regression guard(s) reproduce what they must": [group_a]},
+                  {f"{v5}; 2 regression guard(s) reproduce what they must": [group_a, group_b]})  # fmt: skip
+    check("since: a V5 group that is new is the save's, whatever the guard count says", new == [
+        {"message": f"{v5}; 2 regression guard(s) reproduce what they must: {group_b}"}], new)  # fmt: skip
+    new = F.since({}, {f"{v5}; 2 regression guard(s) reproduce what they must": []})
+    check("since: a check newly failing with nothing to say is the save's", len(new) == 1, new)
+    new = F.since(
+        {"V10 data/runs: every score states its scorer (3 score(s))": ["s1"]},
+        {"V10 data/runs: every score states its scorer (4 score(s))": ["s1"],
+         "V10 data/other: every score states its scorer (1 score(s))": ["s1"]},
+    )  # fmt: skip
+    check("since: two checks of one id (V10 per directory) stay apart, their counts aside", new == [
+        {"message": "V10 data/other: every score states its scorer (1 score(s)): s1"}], new)  # fmt: skip
     return summary()
 
 
