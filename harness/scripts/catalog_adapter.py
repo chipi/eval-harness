@@ -486,6 +486,19 @@ class HarnessAdapter:
 
     # -- arms ---------------------------------------------------------------------------
     @_memo
+    def _calls_none(self) -> frozenset[str]:
+        """The systems whose file says `calls: none`: read from the file, not the run, so a run made before the line was
+        written is read by it too."""
+        from evaluation_harness import _models  # noqa: PLC0415
+
+        base = self.data_dir / "systems"
+        if not _store.is_dir(base):
+            return frozenset()
+        return frozenset(
+            f.stem for f in _store.glob(base, "*.yaml") if (_models._read(f) or {}).get("calls") == "none"
+        )
+
+    @_memo
     def _index(self) -> dict[str, list[Path]]:
         """{arm id: [score dirs]}: every score of every run, grouped by the label it is read under, its dataset and
         its system (model.runs.arm_of). A run git ignores is not read: the local catalog shows what a clone, CI and the
@@ -713,6 +726,9 @@ class HarnessAdapter:
             "labels_source": labels_source,
             # Production's recorded decisions (RFC-023): the capture they came from; no model was called.
             "recorded": str(params.get("capture") or "") if params.get("provider") == "recorded" else "",
+            # An arm that calls nothing: a recorded one, or a system whose file says `calls: none` (a replay of stored
+            # outputs through the project's own adapter). Its cost and latency are not a system's (GitHub #50).
+            "no_calls": params.get("provider") == "recorded" or str(m.get("system_id")) in self._calls_none(),
             # A replay of a system's code (RFC-030): its code record, a candidate's commit, and its faithfulness.
             "replay": _replay_of(m),
             # Every item of its latest run failed (its `failed` mean is 1): its scores are the failures' own (0 on most

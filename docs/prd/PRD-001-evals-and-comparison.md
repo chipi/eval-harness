@@ -75,7 +75,7 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 
 - **FR1.1**: `evh dataset-create` freezes a list of items with the sha256 of each item's bytes;
   `evh dataset-materialize` builds a working copy and fails on any byte that differs.
-- **FR1.2**: A system (an arm) is a file `data/systems/<system_id>.yaml` holding `system_id` and `params`, and optionally `adapter`, `format`, `model_record`, `deployment`, `prompts`, `prompt_root`, `code`, `replay`, `expect_identical_to` and `hypothesis`; `evh validate` (V1) fails any other key. The dataset, the goal and the round are not in the file: they are named when the system runs.
+- **FR1.2**: A system (an arm) is a file `data/systems/<system_id>.yaml` holding `system_id` and `params`, and optionally `adapter`, `format`, `model_record`, `deployment`, `prompts`, `prompt_root`, `code`, `replay`, `expect_identical_to`, `calls` (`none`: it calls no model, so its cost and latency break no tie) and `hypothesis`; `evh validate` (V1) fails any other key. The dataset, the goal and the round are not in the file: they are named when the system runs.
 - **FR1.3**: A change to a system is a new `system_id`; a change to a dataset is a new
   `dataset_id`.
 

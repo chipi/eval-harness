@@ -54,6 +54,7 @@ def by_dataset(A, datasets: set[str] | None = None) -> dict:
                 "failed_every_item": bool(d.get("failed_every_item")),
                 "labels_source": d.get("labels_source", ""),
                 "recorded": d.get("recorded", ""),
+                "no_calls": bool(d.get("no_calls")),
                 "replay": d.get("replay"),
                 "machine": _machine(A, arm),
                 "goal": d.get("goal", ""),
@@ -478,7 +479,7 @@ def group_decision(
                 tuple(r["flags"]),
                 r.get("machine", ""),
                 bool(r.get("baseline")),
-                bool(r.get("recorded")),
+                bool(r.get("no_calls")),
             )
             for r in rows
         ),
@@ -536,7 +537,7 @@ def _group_decision(
         cluster_by=cluster_by,
         guard_reads=guards.Reads(A),
         added=guards.added_in(A, arms),
-        no_calls={r["arm"] for r in rows if r.get("recorded")},
+        no_calls={r["arm"] for r in rows if r.get("no_calls")},
     ) | {"goal": goal, "dataset": ds}
     data = getattr(A, "data_dir", None)
     if not decides_on(g, ds, data):

@@ -1877,7 +1877,7 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
                     f"{' ↓' if a['lower'] else ''}</span>"
                 ),
                 f'<span data-v="{a["n"]}">{a["n"]}</span>',
-                *(NO_CALL if a.get("recorded") else axis_cell(ax, c) for ax, c in zip(bax, cells[a["arm"]])),
+                *(NO_CALL if a.get("no_calls") else axis_cell(ax, c) for ax, c in zip(bax, cells[a["arm"]])),
                 str(a["runs"]),
                 scored_against(a, "../"),
                 f'<a class="btn small" href="{inspect_url([a["arm"]], "../")}">inspect</a>',
@@ -3305,7 +3305,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                                 f'<span data-v="{r["n"]}">{r["n"]}</span>',
                                 *(
                                     NO_CALL
-                                    if r.get("recorded") and ax["name"] in ("cost", "speed")
+                                    if r.get("no_calls") and ax["name"] in ("cost", "speed")
                                     else axis_cell(ax, dec["rows"][r["arm"]][ax["name"]])
                                     for ax in shown
                                 ),

@@ -173,6 +173,10 @@
       "minLength": 1,
       "description": "The output shape, matched against the goal's output_contract."
     },
+    "calls": {
+      "enum": ["none"],
+      "description": "`none`: the system calls no model (a replay of stored outputs through the project's own adapter, such as production's ledger). Its zero cost and near-zero latency are not a system's: a goal leaves them out of its cost and speed tie-break, and its pages say no call, as for a recorded arm (provider recorded). Read from this file, so it holds for runs made before it was written. Outside the fingerprint (GitHub #50)."
+    },
     "expect_identical_to": {
       "type": "string",
       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]*$",

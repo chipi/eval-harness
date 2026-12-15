@@ -454,7 +454,13 @@ for a in twins.values():
     a["scores"]["judge_score"] = a["scores"].pop("q")
 for recorded, silent in (("", False), ("capture_1", True)):
     rows_t = [
-        {"arm": k, "label": v["label"], "flags": [], "recorded": recorded if k == "y" else ""}
+        {
+            "arm": k,
+            "label": v["label"],
+            "flags": [],
+            "recorded": recorded if k == "y" else "",
+            "no_calls": bool(recorded) and k == "y",
+        }
         for k, v in twins.items()
     ]
     d = group_decision(Judged(twins), goal, "ds", rows_t, "judge_score", {})

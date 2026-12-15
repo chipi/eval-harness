@@ -69,6 +69,27 @@ with tempfile.TemporaryDirectory() as tmp, _runstore._InProject(tmp) as data:
     )
     check("matrix: system_id -> item -> mean", set(matrix(runs, "f1")) == {"a", "b"})
 
+    # A system that calls nothing (a replay of production's stored outputs through the project's own adapter) says so
+    # in its file (`calls: none`), as a recorded arm (provider recorded) says so by its provider: the decision leaves
+    # its zero cost and near-zero latency out of the tie-break (GitHub #50). Runs made before the line was written are
+    # read by it too: it is the system's file, not the run, that says what the system is.
+    from evaluation_harness.catalog_adapter import load_catalog_adapter
+
+    (data / "systems").mkdir(parents=True, exist_ok=True)
+    (data / "systems" / "a.yaml").write_text("system_id: a\nparams: {}\ncalls: none\n", encoding="utf-8")
+    (data / "systems" / "b.yaml").write_text("system_id: b\nparams: {}\n", encoding="utf-8")
+    A = load_catalog_adapter(None)
+    no_calls = {
+        str(A.describe(x).get("label") or x).split(" ")[0]: A.describe(x).get("no_calls")
+        for x in A.arms()
+        if A.describe(x).get("dataset") == "ds"
+    }
+    check(
+        "describe: a system whose file says calls: none makes no calls; one that does not, calls",
+        no_calls.get("a") is True and no_calls.get("b") is False,
+        no_calls,
+    )
+
     if not _runstore.sqlite():  # a malformed line is a hand-edited file: the sqlite store refuses to hold one
         _runstore.put_raw_rows(a_dir, '{"item_id": "i1", "f1": 0.9}\nnot json\n')
         try:
