@@ -1678,6 +1678,10 @@ def test_example_scorer_suites_pass() -> None:
             "judge-score --dry-run says the real run refuses a verdict of another judge definition",
         ),
         ("test_code_hashes.py", "scoring-code hashes"),
+        (
+            "test_scorer_inputs.py",
+            "a scorer's declared files are part of its identity; an adapter that declares none keeps its hash",
+        ),
         ("test_codeid.py", "code identity: documentation never moves a hash"),
         ("test_providers.py", "hosted providers: one layer for arms and judges, keys by role"),
         (

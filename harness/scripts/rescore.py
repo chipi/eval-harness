@@ -281,6 +281,7 @@ def _rescored_fingerprint(
     fp.setdefault("instrument", {})["adapter"] = {
         "id": adapter_id,
         "sha256": _sha(adapter_path),
+        **({"inputs": inputs} if (inputs := _inputs(adapter_path)) else {}),
     }
     # THE REFERENCE HASH DESCRIBED THE WRONG BYTES. `data.references_sha256`
     # was copied from the source run, where it records the references as they
@@ -494,6 +495,9 @@ def rescore_one(
     # produced these numbers. Without this a rescored run is indistinguishable from
     # a measured one, which is the whole risk of having this script at all.
     provenance: dict = {"adapter": adapter_id, "sha256": _sha(adapter_path)}
+    # The files the scorer reads (SCORER_INPUTS), as they were when it scored.
+    if inputs := _inputs(adapter_path):
+        provenance["inputs"] = inputs
     # The adapter FILE's hash does not cover a scorer that lives in a shared module.
     # An adapter may expose `scorer_id()` -- no params, no network -- naming the
     # hashes that identify its scoring rule; without it, an extraction.py-only change
@@ -552,10 +556,18 @@ def rescore_one(
     text = _outputs.rows_as_written(held, rows)
     if _model_runs.record(held) is not None:
         if _outputs.rows_text(held) != text:
+            # The scorer's hash covers its code and the files it declares, so the same hash and other rows mean the
+            # references or outputs moved, or the scorer reads something its adapter does not declare.
+            cause = (
+                "its references or outputs changed under the same scorer, or the scorer reads a file its adapter "
+                "does not declare in SCORER_INPUTS (the files it declares are as they were)"
+                if provenance.get("inputs")
+                else "its references or outputs changed under the same scorer, or the scorer reads a file (a lookup "
+                "table, a cache) that its adapter does not declare in SCORER_INPUTS"
+            )
             die(
-                f"{rid} is already scored by {key}, with other rows than this re-score gives (its references or "
-                "outputs changed under the same scorer): a score is not written over, so nothing is. Read it as "
-                "it is, or score with a scorer that differs.",
+                f"{rid} is already scored by {key}, with other rows than this re-score gives ({cause}): a score is "
+                "not written over, so nothing is. Read it as it is, or score with a scorer that differs.",
                 "would-overwrite",
             )
         if not quiet:
@@ -763,7 +775,14 @@ def _descriptions(path):
 
 
 def _sha(path):
-    from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
+    from evaluation_harness._adapter import scorer_identity  # noqa: PLC0415
 
-    # By behaviour: an adapter whose docstrings or METRIC_DESCRIPTIONS changed scores the same.
-    return file_sha256(Path(path)) if path else None
+    # By behaviour: an adapter whose docstrings or METRIC_DESCRIPTIONS changed scores the same. The files it declares
+    # it reads (SCORER_INPUTS) are part of it.
+    return scorer_identity(Path(path))[0] if path else None
+
+
+def _inputs(path) -> dict[str, str]:
+    from evaluation_harness._adapter import scorer_inputs  # noqa: PLC0415
+
+    return scorer_inputs(Path(path)) if path else {}

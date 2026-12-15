@@ -20,6 +20,7 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
 
 import hashlib
 import importlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +186,55 @@ def call_once(adapter_path: Path | None, params: dict[str, Any] | None = None) -
     fn = getattr(module, "call_once", None)
     got = fn(dict(params or {})) if callable(fn) else getattr(module, "CALL_ONCE", False)
     return got is True
+
+
+def scorer_inputs(adapter_path: Path | None) -> dict[str, str]:
+    """The files the adapter declares its scorer reads, `{path from the project root: sha256 of its bytes}`, in path order.
+
+    `SCORER_INPUTS = ["data/score_cache.jsonl"]` (a list of paths relative to the project root): a `score()` that looks
+    its numbers up in a file is another scorer when the file changes, though its code did not. {} when the adapter
+    declares none. Refuses (`invalid-file`) a declaration that is not a list of relative paths, a path that leaves the
+    project, and a file that is not there: a scorer whose inputs cannot be read has no identity to record."""
+    declared = getattr(_module_or_none(adapter_path), "SCORER_INPUTS", None)
+    if declared is None:
+        return {}
+    name = Path(adapter_path).name if adapter_path else "adapter.py"
+    if isinstance(declared, str) or not isinstance(declared, (list, tuple)):
+        die(f"{name}: SCORER_INPUTS must be a list of paths relative to the project root", "invalid-file")
+    root = _common.project_root().resolve()
+    found: dict[str, str] = {}
+    for entry in declared:
+        if not isinstance(entry, str) or not entry.strip() or Path(entry).is_absolute():
+            die(
+                f"{name}: SCORER_INPUTS holds {entry!r}, not a path relative to the project root",
+                "invalid-file",
+            )
+        target = (root / entry).resolve()
+        if not target.is_relative_to(root):
+            die(f"{name}: SCORER_INPUTS path {entry!r} leaves the project ({root})", "invalid-file")
+        rel = target.relative_to(root).as_posix()
+        if not target.is_file():
+            die(
+                f"{name}: SCORER_INPUTS names {rel}, which is not a file in the project ({root}): "
+                "the scorer reads it, so its identity cannot be taken without it",
+                "invalid-file",
+            )
+        found[rel] = hashlib.sha256(target.read_bytes()).hexdigest()
+    return dict(sorted(found.items()))
+
+
+def scorer_identity(adapter_path: Path | None) -> tuple[str | None, dict[str, str]]:
+    """(the scorer's sha256, the inputs it covers): the adapter file's hash by behaviour (_codeid) and, when the adapter
+    declares `SCORER_INPUTS`, one hash over that and each input's. An adapter that declares none keeps the hash of its
+    file alone, so no score made before inputs could be declared changes its scorer."""
+    from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
+
+    own = file_sha256(adapter_path) if adapter_path else None
+    inputs = scorer_inputs(adapter_path) if adapter_path else {}
+    if not inputs or own is None:
+        return own, {}
+    joint = hashlib.sha256(json.dumps({"adapter": own, "inputs": inputs}, sort_keys=True).encode())
+    return joint.hexdigest(), inputs
 
 
 def metric_directions(adapter_path: Path | None) -> dict[str, str]:

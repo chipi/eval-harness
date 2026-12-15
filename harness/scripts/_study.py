@@ -597,14 +597,13 @@ class CommandSampler:
 def scorer_hash(s: dict[str, Any]) -> str:
     """The scoring code a study's trials are measured by: the harness's code and the baseline system's adapter file,
     by behaviour (_codeid). Checked before every trial: a scorer changed mid-study stops it."""
-    from evaluation_harness._adapter import load_adapter  # noqa: PLC0415
-    from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
+    from evaluation_harness._adapter import load_adapter, scorer_identity  # noqa: PLC0415
     from evaluation_harness._fingerprint import harness_code_sha256  # noqa: PLC0415
 
     p, cfg = system_of(s["baseline"]["system"])
     adapter_path = load_adapter(cfg.get("adapter"), p)[3]
     return hashlib.sha256(
-        (harness_code_sha256() + ((file_sha256(adapter_path) or "") if adapter_path else "")).encode()
+        (harness_code_sha256() + ((scorer_identity(adapter_path)[0] or "") if adapter_path else "")).encode()
     ).hexdigest()
 
 

@@ -217,10 +217,11 @@ def item_params(plan: Plan) -> Any:
 
 def adapter_identity(adapter_id: str, adapter_path: Path | None, plan: Plan) -> dict[str, Any]:
     """The instrument's adapter for a replay: the adapter's hash and each support module's, and one hash over them."""
+    from evaluation_harness._adapter import scorer_identity  # noqa: PLC0415
     from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
 
     support = {n: file_sha256(p) for n, p in sorted(plan.support.items())}
-    own = file_sha256(adapter_path) if adapter_path else None
+    own = scorer_identity(adapter_path)[0] if adapter_path else None
     # What the replay hides is part of the instrument: a faithfulness record made without it does not cover it.
     hide = plan.settings.get("hide")
     joint = hashlib.sha256(

@@ -314,14 +314,15 @@ def _adapter_identity(
     uncommitted edit either. Its code does, hashed by behaviour (_codeid): documentation (a
     docstring, a comment, METRIC_DESCRIPTIONS) can change at any time without making it a new
     scorer. With no file (an imported run), `sha256` is the scoring code's hash as the caller
-    states it.
+    states it. Files the adapter declares its scorer reads (`SCORER_INPUTS`) are part of the hash, and
+    `inputs` records which, with each one's own hash, so a person can see what the score depended on.
     """
-    from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
+    from evaluation_harness._adapter import scorer_identity  # noqa: PLC0415
 
-    return {
-        "id": adapter_id,
-        "sha256": file_sha256(adapter_path) if adapter_path else sha256,
-    }
+    if not adapter_path:
+        return {"id": adapter_id, "sha256": sha256}
+    own, inputs = scorer_identity(adapter_path)
+    return {"id": adapter_id, "sha256": own, **({"inputs": inputs} if inputs else {})}
 
 
 def _host_identity() -> dict[str, Any]:
