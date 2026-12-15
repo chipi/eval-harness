@@ -66,20 +66,30 @@ def chart(
     return out
 
 
+#: The light theme's colours, as the marks name them (`var(--ink)`); written into a file, since a page's stylesheet is not there.
+_PALETTE = {
+    "ink": "#0b0b0b", "ink-2": "#4a4945", "muted": "#66645e", "axis": "#c3c2b7", "local": "#d95926", "surface": "#fff",
+    "s1": "#2a78d6", "s2": "#e8551a", "s3": "#179669", "s4": "#b47a00", "s5": "#e15187", "s6": "#008300", "s7": "#6250d6",
+    "s8": "#e34948",
+}  # fmt: skip
+
+
 def _standalone(html: str) -> str:
-    """The drawing as an SVG file: the first <svg> of the chart's figure, with its namespace and the colours its marks
-    name as CSS variables given values (a file has no page to inherit them from)."""
+    """The drawing as an SVG file: the first <svg> of the chart's figure, with its namespace and every colour its marks
+    name as a CSS variable written out. Not a <style> that defines the variables: that is what this did, and a viewer
+    such as rsvg-convert does not resolve var() at all, so the lines drew nothing (issue #51). The page's drawing is
+    untouched, it keeps the variables and so follows the theme."""
     import re  # noqa: PLC0415
 
     m = re.search(r"<svg\b.*?</svg>", html, re.S)
     body = m.group(0) if m else "<svg></svg>"
     style = (
-        "<style>svg{--ink:#0b0b0b;--ink-2:#4a4945;--muted:#66645e;--axis:#c3c2b7;--local:#d95926;--surface:#fff;"
-        "--s1:#2a78d6;--s2:#e8551a;--s3:#179669;--s4:#b47a00;--s5:#e15187;--s6:#008300;--s7:#6250d6;--s8:#e34948;"
-        "background:#fff;font-family:ui-monospace,monospace}text{font-size:12.5px;fill:var(--ink-2)}"
-        ".t-ink{fill:var(--ink)}.t-muted{fill:var(--muted)}</style>"
+        f"<style>svg{{background:{_PALETTE['surface']};font-family:ui-monospace,monospace}}"
+        f"text{{font-size:12.5px;fill:{_PALETTE['ink-2']}}}"
+        f".t-ink{{fill:{_PALETTE['ink']}}}.t-muted{{fill:{_PALETTE['muted']}}}</style>"
     )
-    return body.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace(">", ">" + style, 1)
+    body = body.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace(">", ">" + style, 1)
+    return re.sub(r"var\(--([a-z0-9-]+)\)", lambda v: _PALETTE[v.group(1)], body)
 
 
 def say_chart(r: dict[str, Any]) -> str:

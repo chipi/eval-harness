@@ -935,10 +935,13 @@ def lines(
     x_names: dict | None = None,
     y_range: tuple[float, float] | None = None,
     caption: str = "",
+    bounds: tuple[float, float] | None = None,
 ) -> str:
     """One line per series over a shared x, a dot per point with its title; `x_names` labels the x values (a round's
     id, a period's date) instead of their numbers, wrapped at a separator where the ticks are close; `y_range` fixes
-    the y axis (0..1 for a share). A y that is the same at every point is not drawn as a range: one label says so."""
+    the y axis (0..1 for a share), `bounds` only cuts it where the values cannot go (a score in 0..1 is never drawn
+    past 1). A y that is the same at every point is not drawn as a range: one label says so, and a lone point gets a
+    span of 5% of its value either side, not a span as wide as the value itself."""
     pts = [(x, y) for s in series.values() for x, y in s if y is not None]
     if not pts:
         return ""
@@ -952,7 +955,16 @@ def lines(
     h, bottom = 244 + 13 * extra, 44 + 13 * extra
     x_lo, x_hi = (xs[0], xs[-1]) if xs[-1] != xs[0] else (xs[0] - 1, xs[0] + 1)
     flat = y_range is None and len({y for _, y in pts}) == 1 and len(pts) > 1
-    y_lo, y_hi = y_range or _domain([y for _, y in pts], 0.1)
+    if y_range:
+        y_lo, y_hi = y_range
+    else:
+        ys = [y for _, y in pts]
+        if len(pts) == 1:
+            d = abs(ys[0]) * 0.05 or 0.05
+            ys = [ys[0] - d, ys[0] + d]
+        y_lo, y_hi = _domain(ys, 0.1)
+        if bounds:
+            y_lo, y_hi = max(y_lo, bounds[0]), min(y_hi, bounds[1])
 
     def x_of(v: float) -> float:
         return left + 10 + span * (v - x_lo) / (x_hi - x_lo)

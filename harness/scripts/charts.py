@@ -1033,6 +1033,8 @@ def trend(goal: str | None = None, model: str | None = None, dataset: str | None
         metric,
         x_names=names,
         caption=cc._e(caption),
+        # No range is declared for a measure (as in `progression`): scores all within 0..1 are drawn within it.
+        bounds=(0.0, 1.0) if all(0.0 <= y <= 1.0 for v in series.values() for _, y in v) else None,
     )
     return _out(
         "trend", f"{goal} over time", caption, ["line", "at", "version", "run", metric, "read"], rows, svg

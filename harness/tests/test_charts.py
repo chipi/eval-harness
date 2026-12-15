@@ -364,6 +364,37 @@ try:
         and all(x["read"] == "the version's record" for x in tr),
         tr,
     )
+    # An axis stays inside what the score can be (issue #55: a lone 0.82 drew its axis from 0.33 to 1.318).
+    from unittest import mock as _mock
+
+    from evaluation_harness import _baselines, _rounds
+    from evaluation_harness import charts as _tc
+
+    _measure = got["trend"]["columns"][4]
+    _one = [
+        {
+            "version": 1,
+            "promoted_at": "2026-01-01T00:00:00Z",
+            "promoted_from": None,
+            "scores": {_measure: 0.82},
+        }
+    ]
+    with (
+        _mock.patch.dict(os.environ, env),
+        _mock.patch.object(_baselines, "versions", return_value=_one),
+        _mock.patch.object(_rounds, "load_rounds", return_value=[]),
+    ):
+        _lone = _tc.trend("g", dataset="tk_val")
+    _ticks = [
+        float(t) for t in re.findall(r'text-anchor="end" class="tick">(-?[0-9.]+)</text>', _lone["svg"])
+    ]
+    check(
+        "trend: a lone point of a score within 0..1 gets an axis inside 0..1, a narrow span around it",
+        len(_ticks) == 2
+        and 0.0 <= min(_ticks) < 0.82 < max(_ticks) <= 1.0
+        and max(_ticks) - min(_ticks) < 0.3,
+        _ticks,
+    )
     # A closed round that promoted a run joins the same time line, its point named by the round, never by a version
     # (review, 2026-11-19: a round's point sat under "v1" and its title read "· v1").
     rc = evh(
@@ -415,9 +446,21 @@ try:
     check(
         "in words: the title, the table, the caption; --svg writes the drawing as a file an SVG reader opens",
         words.returncode == 0 and got["intervals"]["title"] in words.stdout and "95% interval" in words.stdout
-        and well_formed(drawn) and 'xmlns="http://www.w3.org/2000/svg"' in drawn and "--ink:" in drawn,
+        and well_formed(drawn) and 'xmlns="http://www.w3.org/2000/svg"' in drawn,
         (words.stdout[-500:], drawn[:200]),
     )  # fmt: skip
+    # Issue #51: a file names no CSS variable, since a viewer such as rsvg-convert resolves none (it drew only the dots).
+    from evaluation_harness.ops.charts import _standalone
+
+    check(
+        "--svg: every kind's file draws on its own, its colours written out and no var() left",
+        all(
+            "var(--" not in _standalone(c["svg"]) and well_formed(_standalone(c["svg"])) for c in got.values()
+        )
+        and "var(--" not in drawn
+        and "#4a4945" in drawn,
+        {k: re.findall(r"var\(--[a-z0-9-]+\)", _standalone(c["svg"]))[:3] for k, c in got.items()},
+    )
     from evaluation_harness import charts as ch
 
     check(
