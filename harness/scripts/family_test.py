@@ -84,8 +84,9 @@ from evaluation_harness.stats import (  # noqa: E402 -- one implementation of th
 def _one_reference(args, runs: list) -> list:
     """The runs with every arm of the family read against one reference, as pair-test reads its two (ADR-0031):
     --reference reads each through its scores against it, whatever label holds them; without it, a family whose arms
-    are read against different references is refused, naming them."""
-    from evaluation_harness.pair_test import _scores_against  # noqa: PLC0415
+    record the metric against different references is refused, naming them (a metric scored against no reference, cost,
+    speed or length, is not)."""
+    from evaluation_harness.pair_test import _scores_against, needs_reference  # noqa: PLC0415
 
     def ref(m: dict) -> str:
         return str(((m.get("fingerprint") or {}).get("data") or {}).get("reference_id") or "")
@@ -96,10 +97,12 @@ def _one_reference(args, runs: list) -> list:
         return [
             r for sid in held for r in _scores_against(args.dataset_id, sid, args.reference, args.label or "")
         ]
+    if not needs_reference(runs, args.metric):
+        return runs
     family = {args.a, *(_opponents(runs, args.against, args.a) if args.against else [])}
     by: dict[str, set[str]] = {}
     for _d, m in runs:
-        if m["system_id"] in family:
+        if m["system_id"] in family and args.metric in (m.get("scores") or {}):
             by.setdefault(ref(m) or "no reference", set()).add(m["system_id"])
     if len(by) > 1:
         die(

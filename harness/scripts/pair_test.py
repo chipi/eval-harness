@@ -242,10 +242,23 @@ def _scores_against(dataset_id: str, system_id: str, reference: str, label: str)
     raise AssertionError  # unreachable: die exits
 
 
+def needs_reference(runs: list, metric: str) -> bool:
+    """Whether `metric` is scored against a reference: a quality metric, as the runs declare its kind (else by the
+    harness's names). A cost, speed or descriptive one (the bill, the clock, the output's length) means the same
+    whatever reference a run was scored against, as compare's `_other_reference` reads it."""
+    from evaluation_harness._common import classify_metrics  # noqa: PLC0415
+
+    kinds: dict[str, str] = {}
+    for _d, m in runs:
+        kinds.update(m.get("metric_kinds") or {})
+    return classify_metrics(kinds).get(metric, "quality") == "quality"
+
+
 def _one_reference(args: argparse.Namespace, runs: list) -> list:
     """The runs with A's and B's scores read against one reference. --reference names it: each side is read through its
     scores against it, whatever label they are read under. Without it the two sides are read as --label reads them, and
-    refused when they are scored against different references: the score does not mean the same on both sides, so the
+    refused when both record the metric, it is a quality metric (`needs_reference`: cost, speed and length are not),
+    and they are scored against different references: the score does not mean the same on both sides, so the
     difference would be the references' as much as the arms' (eval, 2026-12-16: a score imported --onto read beside a
     plain run scored against another reference, tested SIGNIFICANT)."""
     sides = (args.a, args.b)
@@ -256,7 +269,10 @@ def _one_reference(args: argparse.Namespace, runs: list) -> list:
             for r in _scores_against(args.dataset_id, sid, args.reference, args.label or "")
         ]
         return [r for r in runs if r[1]["system_id"] not in sides] + mine
-    refs = {sid: _reference_ids(runs, sid) for sid in sides}
+    if not needs_reference(runs, args.metric):
+        return runs
+    holding = [r for r in runs if args.metric in (r[1].get("scores") or {})]
+    refs = {sid: _reference_ids(holding, sid) for sid in sides}
     if all(refs[sid] for sid in sides) and len(refs[args.a] | refs[args.b]) > 1:
         held = {
             sid: sorted({
@@ -429,10 +445,10 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
         ap.error("a and b are required (or round, which defaults them)")
     if args.family is None:
         args.family = 1
-    if not cross and not args.round:
-        runs = _one_reference(args, runs)
     _named_metric = bool(args.metric)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
+    if not cross and not args.round:
+        runs = _one_reference(args, runs)
     refuse_run_level([*runs, *runs_b], args.metric, "pair-test")
     if cross and not _named_metric:
         other = deciding_metric(args.b_dataset, label=args.label)
