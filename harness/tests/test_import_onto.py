@@ -324,7 +324,7 @@ try:
     # ── part 4: pair-test reads both arms against one reference (eval, 2026-12-16) ──────────────────────────────
     # sys_c's plain run is against silver/tickets_v1; sys_b's plain score is against none, its silver one (--onto)
     # against silver/tickets_v1, with the same rows as sys_c's: read against one reference, they do not differ.
-    r = evh("pair-test", "tickets_v1", "--a", "sys_c", "--b", "sys_b", "--metric", "f1")
+    r = evh("stats", "pair", "tickets_v1", "--a", "sys_c", "--b", "sys_b", "--metric", "f1")
     check(
         "pair-test: two arms read against different references are refused, naming what each is scored against",
         r.returncode != 0
@@ -333,7 +333,7 @@ try:
         and "--reference" in r.stderr,
         out(r),
     )
-    r = evh("pair-test", "tickets_v1", "--a", "sys_c", "--b", "sys_b", "--metric", "f1",
+    r = evh("stats", "pair", "tickets_v1", "--a", "sys_c", "--b", "sys_b", "--metric", "f1",
             "--reference", "silver/tickets_v1", "--json")  # fmt: skip
     res = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     blob = json.dumps(res)
@@ -342,15 +342,15 @@ try:
         r.returncode == 0 and '"delta": 0.0' in blob.replace("-0.0", "0.0"),
         (blob[:900], out(r)),
     )
-    r = evh("pair-test", "tickets_v1", "--a", "sys_a", "--b", "sys_b", "--metric", "f1")
+    r = evh("stats", "pair", "tickets_v1", "--a", "sys_a", "--b", "sys_b", "--metric", "f1")
     check("pair-test: two arms on one reference read as before", r.returncode == 0, out(r))
-    r = evh("family-test", "tickets_v1", "--a", "sys_c", "--against", "sys_a,sys_b", "--metric", "f1")
+    r = evh("stats", "family", "tickets_v1", "--a", "sys_c", "--against", "sys_a,sys_b", "--metric", "f1")
     check(
         "family-test: a family read against different references is refused, naming which arm is on which",
         r.returncode != 0 and "different references" in r.stderr and "silver/tickets_v1: sys_c" in r.stderr,
         out(r),
     )
-    r = evh("family-test", "tickets_v1", "--a", "sys_c", "--against", "sys_a,sys_b", "--metric", "f1",
+    r = evh("stats", "family", "tickets_v1", "--a", "sys_c", "--against", "sys_a,sys_b", "--metric", "f1",
             "--reference", "silver/tickets_v1")  # fmt: skip
     check(
         "family-test --reference: every arm read through its scores against it (sys_a and sys_b's --onto scores)",
@@ -363,14 +363,14 @@ try:
     # were read under `silver`, one arm, and the newer baseline shadowed the older.
     v3 = [{"item_id": i, "f1": 0.6 - 0.01 * k, "miss": 0.05} for k, i in enumerate(items)]
     for s in ("sys_a", "sys_b"):
-        r = imported(s, v3, "--onto", f"{s}_r1", "--reference-id", "silver/tickets_v2")
+        r = imported(s, v3, "--onto", f"{s}_r1", "--reference", "silver/tickets_v2")
         check(
             f"setup: {s} scored against a second silver reference, silver/tickets_v2",
             r.returncode == 0,
             out(r),
         )
     # sys_b_r1 is silver/tickets_v1's baseline (the round promoted it); the same run is promoted on silver/tickets_v2.
-    r = evh("run-promote", "--run", "sys_b_r1", "--goal", "g", "--reason", "the pick on the second relabelling too",
+    r = evh("run", "promote", "sys_b_r1", "--goal", "g", "--reason", "the pick on the second relabelling too",
             "--allow-dirty", "--reference", "silver/tickets_v2")  # fmt: skip
     check(
         "setup: the run that is silver/tickets_v1's baseline promoted on silver/tickets_v2",
