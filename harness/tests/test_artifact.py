@@ -391,7 +391,7 @@ try:
     )
 
     r = evh("arm", "smoke", "--system", "dir_v1", "--dataset", "tickets_v1", "--items", "1", "--json")
-    items = (json.loads(r.stdout).get("result", {}).get("values", {}) or {}).get("items") or []
+    items = (json.loads(r.stdout).get("result") or {}).get("items") or []
     check(
         "arm-smoke --json: each item carries its artifact (path, kind, url)",
         items
@@ -404,7 +404,7 @@ try:
         "arm-smoke prints the artifact's path", "artifact artifacts/h1/trial_a" in r.stdout, r.stdout[-400:]
     )
     r = evh("arm", "smoke", "--system", "up_v1", "--dataset", "tickets_v1", "--items", "1", "--json")
-    items = (json.loads(r.stdout).get("result", {}).get("values", {}) or {}).get("items") or []
+    items = (json.loads(r.stdout).get("result") or {}).get("items") or []
     check(
         "arm-smoke: an artifact outside the project is dropped, as a run drops it",
         items and "artifact" not in items[0],

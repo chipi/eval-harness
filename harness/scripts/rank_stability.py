@@ -52,7 +52,7 @@ def sizes_for(n_items: int) -> list[int]:
 
 
 def arms_read(dataset_id: str, match: str | None) -> dict[str, list[Run]]:
-    """{arm: its runs} as `evh leaderboard` reads the dataset (`leaderboard._runs_of`): the measured arms, and an arm
+    """{arm: its runs} as `evh dataset leaderboard` reads the dataset (`leaderboard._runs_of`): the measured arms, and
     every run of which was re-scored is read from its re-score (`goal_views.by_dataset` marks it superseded), so a metric
     only a re-score holds is ranked. Optionally only the systems whose id contains `match`. An arm is named by its system,
     and by the label it is read under too where a system has two (a re-score of some of its runs beside the rest)."""

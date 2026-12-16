@@ -151,7 +151,7 @@ try:
     # ── arm-smoke stops at the cap ───────────────────────────────────────────────────────────────────────────────
     r = evh("arm", "smoke", *rep, "--items", "3", "--json", cap=0.015)
     env_out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
-    vals = (env_out.get("result") or {}).get("values") or {}
+    vals = env_out.get("result") or {}
     check(
         "arm-smoke with a $0.015 cap: item 1 and its repeat ($0.02), then stopped, flagged, items 2-3 not called",
         abs(float(vals.get("spent_usd") or 0) - 0.02) < 1e-9
@@ -233,11 +233,7 @@ try:
         (r.returncode, (r.stdout + r.stderr)[-400:]),
     )  # fmt: skip
     r = evh("arm", "smoke", *unk, "--items", "2", "--json", cap=0)
-    vals0 = (
-        (json.loads(r.stdout).get("result") or {}).get("values") or {}
-        if r.stdout.strip().startswith("{")
-        else {}
-    )
+    vals0 = json.loads(r.stdout).get("result") or {} if r.stdout.strip().startswith("{") else {}
     check(
         "arm-smoke with EVAL_MAX_COST_USD=0 of an arm not known to be free: no call, flagged",
         not (vals0.get("items") or []) and any("cap" in f for f in vals0.get("flags") or []),
@@ -252,11 +248,7 @@ try:
         (r.returncode, (r.stdout + r.stderr)[-400:]),
     )  # fmt: skip
     r = evh("arm", "smoke", *free, "--items", "3", "--json", cap=0)
-    vals = (
-        (json.loads(r.stdout).get("result") or {}).get("values") or {}
-        if r.stdout.strip().startswith("{")
-        else {}
-    )
+    vals = json.loads(r.stdout).get("result") or {} if r.stdout.strip().startswith("{") else {}
     check(
         "arm-smoke with EVAL_MAX_COST_USD=0 of an arm that spends $0: all 3 items called, no cap flag",
         len(vals.get("items") or []) == 3 and not any("cap" in f for f in vals.get("flags") or []),

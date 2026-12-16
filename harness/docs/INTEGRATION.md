@@ -234,7 +234,7 @@ mark and no row) is listed and not called, until `evh run create --resume RUN --
 when the file changes, though its code did not. Declare the files beside `score()`: `SCORER_INPUTS = ["data/score_cache.jsonl"]`,
 paths relative to the project root. Their bytes are hashed into the scorer's identity (the hash in a score's key, `already
 scored by 961f8ee8`), and each run and re-score records the files with their hashes (`fingerprint.instrument.adapter.inputs`),
-so a rebuilt cache is a new scorer and `evh rescore` writes it beside the old one instead of refusing. A missing file, a path
+so a rebuilt cache is a new scorer and `evh run rescore` writes it beside the old one instead of refusing. A missing file, a path
 that leaves the project and a value that is not a list are refused (`invalid-file`). An adapter that declares nothing keeps the
 hash of its file alone: the harness cannot see a file the code reads, so one left undeclared can change under the same scorer.
 

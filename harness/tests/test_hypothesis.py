@@ -315,9 +315,9 @@ try:
 
     def imported(run_id, *extra):
         r = evh(
-            "import-run", "--dataset-id", "tickets_v1", "--system-id", "tickets_imp_v1", "--scores", str(scores),
-            "--primary-metric", "f1", "--build-ref", "pipeline-abc", "--source", "elsewhere", "--scorer-id", "s1",
-            "--allow-subset", "--run-id", run_id, *extra,
+            "run", "import", "--dataset", "tickets_v1", "--system", "tickets_imp_v1", "--scores", str(scores),
+            "--primary-metric", "f1", "--build-ref", "pipeline-abc", "--source", "elsewhere", "--scored-by", "s1",
+            "--allow-subset", run_id, *extra,
         )  # fmt: skip
         rec = _R.record(_R.first_score(run_id)) if r.returncode == 0 else {}
         return r, rec or {}

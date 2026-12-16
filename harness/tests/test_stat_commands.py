@@ -1204,7 +1204,16 @@ def test_rank_stability_reads_rescores() -> int:
         )
     env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
     out = run_script(
-        "scripts/cli.py", "rank-stability", "dsr", "--metric", "kiwi", "--draws", "30", env=env, cwd=tmp
+        "scripts/cli.py",
+        "stats",
+        "rank-stability",
+        "dsr",
+        "--metric",
+        "kiwi",
+        "--draws",
+        "30",
+        env=env,
+        cwd=tmp,
     )
     check(
         "rank-stability: a metric only the re-scores hold is ranked over the three arms and their 40 items",
@@ -1240,7 +1249,7 @@ def test_holdout_reads_rescores() -> int:
             {i: {"kiwi": 0.9 - 0.1 * n - 0.001 * k} for k, i in enumerate(ids)},
         )
     env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
-    out = run_script("scripts/cli.py", "holdout", "--dataset-id", "dsh", "--metric", "kiwi", env=env, cwd=tmp)
+    out = run_script("scripts/cli.py", "stats", "holdout", "dsh", "--metric", "kiwi", env=env, cwd=tmp)
     check(
         "holdout: a metric only the re-scores hold is tested over the three arms",
         out.returncode == 0 and "3 arm(s)" in out.stdout and "arm_a" in out.stdout,
@@ -1258,8 +1267,8 @@ def test_runs_list_says_coverage() -> int:
     rows = {i: {"acc": 1.0, **({"kiwi": 0.5} if n < 4 else {})} for n, i in enumerate(ids)}
     write_run(meta, "run_part", "dsc", "arm_p", {"acc": 1.0, "kiwi": 0.5}, outputs=rows)
     env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
-    text = run_script("scripts/cli.py", "runs-list", env=env, cwd=tmp)
-    js = parsed(run_script("scripts/cli.py", "runs-list", "--json", env=env, cwd=tmp))
+    text = run_script("scripts/cli.py", "run", "list", env=env, cwd=tmp)
+    js = parsed(run_script("scripts/cli.py", "run", "list", "--json", env=env, cwd=tmp))
     row = js["result"]["runs"][0]
     check(
         "runs-list: a mean over 4 of the run's 10 items says so beside it; a metric on every item does not",
