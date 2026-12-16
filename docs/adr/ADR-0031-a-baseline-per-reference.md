@@ -20,9 +20,12 @@ against the first labels, each to be scored again against the second). Two thing
 ## Decision
 
 **`import-run --onto RUN --reference-id REF`** writes the imported scores as another score of an imported run, beside
-its others (`scores/<scorer>@<reference>/`), read where a re-score against that reference is read. The run stays one
-run. Refused: a run that was not imported (its outputs are stored; `evh rescore` scores them again), another dataset or
-system than the run's, no `--reference-id`, and a reference the run is already scored against.
+its others (`scores/<scorer>@<reference>/`), read under REF's id as its own arm (`silver-naming-v2/<dataset>/<system>`).
+The run stays one run. Refused: a run that was not imported (its outputs are stored; `evh rescore` scores them again),
+another dataset or system than the run's, no `--reference-id`, and a reference the run is already scored against.
+(As first built it was read under a re-score's label, which names every silver reference `silver`: a run's scores
+against two silver references were one arm, and the newer reference's baseline shadowed the older's (eval,
+2026-12-16). Every score added to an imported run is read under its reference's id, those written as `silver` too.)
 
 **A line of baselines holds one current version per reference.** A version records `reference`, the reference of the
 score it was promoted from ("" for none). The current version against a reference is the latest against it; a version

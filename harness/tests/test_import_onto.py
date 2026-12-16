@@ -220,7 +220,7 @@ try:
     check(
         "goal-leaderboard: each group's baseline is its own reference's",
         plain.get("baseline") == "runs/tickets_v1/sys_a"
-        and silver.get("baseline") == "silver/tickets_v1/sys_a",
+        and silver.get("baseline") == "silver-tickets-v1/tickets_v1/sys_a",
         (plain.get("baseline"), silver.get("baseline")),
     )
     check(
@@ -278,8 +278,9 @@ try:
         "round-open --reference: the round starts from that reference's baseline; its kept arm, and the one carried in "
         "after, read against it",
         r.returncode == 0
-        and ev.get("baseline_arm") == "silver/tickets_v1/sys_b"
-        and sorted(ev.get("arms") or []) == ["silver/tickets_v1/sys_a", "silver/tickets_v1/sys_b"],
+        and ev.get("baseline_arm") == "silver-tickets-v1/tickets_v1/sys_b"
+        and sorted(ev.get("arms") or [])
+        == ["silver-tickets-v1/tickets_v1/sys_a", "silver-tickets-v1/tickets_v1/sys_b"],
         (ev.get("baseline_arm"), ev.get("arms"), out(r)),
     )
     r = evh("round-close", "--goal", "g", "--round", rid, "--conclusion", "sys_b stays the relabelled data's pick",
@@ -355,6 +356,57 @@ try:
         "family-test --reference: every arm read through its scores against it (sys_a and sys_b's --onto scores)",
         r.returncode == 0 and "sys_a" in r.stdout and "sys_b" in r.stdout,
         out(r),
+    )
+
+    # ── part 5: two --onto scores of one run against two silver references (eval, 2026-12-16) ───────────────────
+    # Each is its own arm, under its reference's id, so each reference keeps its baseline and its limits; before, both
+    # were read under `silver`, one arm, and the newer baseline shadowed the older.
+    v3 = [{"item_id": i, "f1": 0.6 - 0.01 * k, "miss": 0.05} for k, i in enumerate(items)]
+    for s in ("sys_a", "sys_b"):
+        r = imported(s, v3, "--onto", f"{s}_r1", "--reference-id", "silver/tickets_v2")
+        check(
+            f"setup: {s} scored against a second silver reference, silver/tickets_v2",
+            r.returncode == 0,
+            out(r),
+        )
+    # sys_b_r1 is silver/tickets_v1's baseline (the round promoted it); the same run is promoted on silver/tickets_v2.
+    r = evh("run-promote", "--run", "sys_b_r1", "--goal", "g", "--reason", "the pick on the second relabelling too",
+            "--allow-dirty", "--reference", "silver/tickets_v2")  # fmt: skip
+    check(
+        "setup: the run that is silver/tickets_v1's baseline promoted on silver/tickets_v2",
+        r.returncode == 0,
+        out(r),
+    )
+
+    def baselines_by_group() -> dict:
+        _r, res = board()
+        return {
+            g["scored_against"]: g.get("baseline")
+            for d in res.get("datasets", [])
+            for g in d.get("groups", [])
+            if g["scored_against"].startswith("silver/")
+        }
+
+    want = {
+        "silver/tickets_v1": "silver-tickets-v1/tickets_v1/sys_b",
+        "silver/tickets_v2": "silver-tickets-v2/tickets_v1/sys_b",
+    }
+    got = baselines_by_group()
+    check(
+        "two silver references on one run: two groups, each with its own baseline (the later promotion shadows none)",
+        got == want,
+        got,
+    )
+    # Scores written before a --onto score was read under its reference carry the label `silver`: read the same way.
+    for sd in _R.scores_of("sys_a_r1") + _R.scores_of("sys_b_r1"):
+        m = _R.meta(sd)
+        if not m.get("first"):
+            _store.write_text(sd / _R.SCORE, json.dumps({**m, "label": "silver"}, indent=2) + "\n")
+    got = baselines_by_group()
+    check(
+        "scores --onto wrote as `silver` before: read under their references, each its baseline",
+        got == want,
+        got,
     )
 finally:
     shutil.rmtree(proj, ignore_errors=True)

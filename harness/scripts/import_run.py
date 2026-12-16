@@ -31,7 +31,7 @@ WHAT IT RECORDS
 
 A SECOND SCORE (ADR-0031)
   --onto RUN with --reference-id REF adds the scores to an imported run as another score, against a reference it is
-  not scored against yet (the dataset relabelled): one run, read where a re-score against REF is read, and promoted
+  not scored against yet (the dataset relabelled): one run, read under REF's id as its own arm, and promoted
   with `evh run-promote --reference REF` as that reference's baseline.
 
 A SCORER IS ITS CODE
@@ -349,10 +349,9 @@ def body(**inputs: Any) -> int:
     scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(args.scorer_id)
     cover = f"{len(seen)}/{len(known)} items" + (" (subset)" if missing else "")
     if onto is not None:
-        from evaluation_harness.rescore import label_for  # noqa: PLC0415
-
-        # Read where a re-score against the same reference is read, so the two ways of scoring a run again meet.
-        label_as = label_for(scorer, args.reference_id)
+        # Read under the reference's id: a run's scores against two references are two arms, each with its own baseline
+        # (rescore's label names every silver reference `silver`, and one shadowed the other: eval, 2026-12-16).
+        label_as = args.reference_id
         score_dir = _model_runs.write_score(
             run_id, scorer, args.reference_id, {**onto, **metrics_doc}, label_as=label_as
         )

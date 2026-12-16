@@ -425,7 +425,13 @@ def label(score_dir: Path, rec: dict[str, Any] | None = None) -> str:
     score of a plain run). A repeat that joins the run it repeats (`joins`) takes what that run's purpose adds, so it
     is read where that run is, under its own score's label."""
     rec = rec if rec is not None else record(score_dir) or {}
-    own = str(meta(score_dir).get("label") or "")
+    sm = meta(score_dir)
+    own = str(sm.get("label") or "")
+    # A score added to an imported run (import-run --onto) is read under its reference's id: two of a run's scores
+    # against two silver references are two arms, each with its own baseline (ADR-0031). Scores written before it said
+    # so carry rescore's label (`silver` for every silver reference) and are read the same way.
+    if not sm.get("first") and sm.get("reference") and (rec.get("params") or {}).get("imported"):
+        own = str(sm["reference"])
     purpose = rec.get("purpose") or "run"
     if _is_repeat(rec):
         by_purpose = _by_purpose(
