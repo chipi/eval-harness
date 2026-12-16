@@ -133,6 +133,10 @@ def evidence(
             inputs["asc" if prim["direction"] == "lower" else "desc"] = True
         if round_id:
             inputs |= {"round": round_id, "goal": goal["goal_id"]}
+    if not inputs.get("round"):
+        # Against the reference the promoted score is against (ADR-0031): the two arms read through their scores
+        # against it, whatever label holds them.
+        inputs["reference"] = str(((m.get("fingerprint") or {}).get("data") or {}).get("reference_id") or "")
     if look is not None:  # a look at a test set (RFC-029): one-sided at its level
         inputs["look_level"] = float(look["level"])
     from evaluation_harness import ops  # noqa: PLC0415

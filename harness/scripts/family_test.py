@@ -81,6 +81,38 @@ from evaluation_harness.stats import (  # noqa: E402 -- one implementation of th
 )
 
 
+def _one_reference(args, runs: list) -> list:
+    """The runs with every arm of the family read against one reference, as pair-test reads its two (ADR-0031):
+    --reference reads each through its scores against it, whatever label holds them; without it, a family whose arms
+    are read against different references is refused, naming them."""
+    from evaluation_harness.pair_test import _scores_against  # noqa: PLC0415
+
+    def ref(m: dict) -> str:
+        return str(((m.get("fingerprint") or {}).get("data") or {}).get("reference_id") or "")
+
+    if args.reference is not None:
+        every = runs_on(args.dataset_id, label=None)
+        held = sorted({m["system_id"] for _d, m in every if ref(m) == args.reference})
+        return [
+            r for sid in held for r in _scores_against(args.dataset_id, sid, args.reference, args.label or "")
+        ]
+    family = {args.a, *(_opponents(runs, args.against, args.a) if args.against else [])}
+    by: dict[str, set[str]] = {}
+    for _d, m in runs:
+        if m["system_id"] in family:
+            by.setdefault(ref(m) or "no reference", set()).add(m["system_id"])
+    if len(by) > 1:
+        die(
+            "the family's arms are read against different references"
+            + (f" (under --label {args.label!r})" if args.label else "")
+            + ": "
+            + "; ".join(f"{r}: {', '.join(sorted(sids))}" for r, sids in sorted(by.items()))
+            + '. Not one comparison: name one with --reference ("" for no reference).',
+            "mismatch",
+        )
+    return runs
+
+
 def _opponents(runs: list, against: str, exclude: str) -> list[str]:
     """The family: a comma-separated list names its system ids exactly; one value is a substring of
     every opponent's system id (`--against ag_` for every ag_ arm)."""
@@ -138,6 +170,7 @@ DEFAULTS = {
     "against": None,
     "metric": None,
     "label": "",
+    "reference": None,
     "exclude_dataset": None,
     "items": None,
     "reduce": None,
@@ -285,6 +318,8 @@ def _run(args) -> int:
     warn_on_ambiguous_runs(args.label, args.dataset_id)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
     runs = runs_on(args.dataset_id, label=args.label)
+    if not args.round:
+        runs = _one_reference(args, runs)
     refuse_run_level(runs, args.metric, "family-test")
     values = None
     if args.round:

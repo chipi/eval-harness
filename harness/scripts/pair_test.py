@@ -217,6 +217,66 @@ def _reference_ids(runs: list, system_id: str) -> set[str]:
     }
 
 
+def _scores_against(dataset_id: str, system_id: str, reference: str, label: str) -> list:
+    """A system's scores on the dataset against `reference`, read under one label: `label` when it has them there, else
+    the plain one, else the only label that has any (a score imported --onto, a re-score). Refused when there are none,
+    or several labels and none of them the one asked for."""
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    by: dict[str, list] = {}
+    for d, m in runs_on(dataset_id, label=None, system_id=system_id):
+        if str(((m.get("fingerprint") or {}).get("data") or {}).get("reference_id") or "") == reference:
+            by.setdefault(model_runs.label(d, m), []).append((d, m))
+    if not by:
+        die(f"{system_id} has no score on {dataset_id} against {reference or 'no reference'}", "not-found")
+    for lbl in (label, ""):
+        if lbl in by:
+            return by[lbl]
+    if len(by) == 1:
+        return next(iter(by.values()))
+    die(
+        f"{system_id}'s scores against {reference or 'no reference'} are read under {', '.join(sorted(by))}: "
+        "name one with --label",
+        "bad-argument",
+    )
+    raise AssertionError  # unreachable: die exits
+
+
+def _one_reference(args: argparse.Namespace, runs: list) -> list:
+    """The runs with A's and B's scores read against one reference. --reference names it: each side is read through its
+    scores against it, whatever label they are read under. Without it the two sides are read as --label reads them, and
+    refused when they are scored against different references: the score does not mean the same on both sides, so the
+    difference would be the references' as much as the arms' (eval, 2026-12-16: a score imported --onto read beside a
+    plain run scored against another reference, tested SIGNIFICANT)."""
+    sides = (args.a, args.b)
+    if args.reference is not None:
+        mine = [
+            r
+            for sid in sides
+            for r in _scores_against(args.dataset_id, sid, args.reference, args.label or "")
+        ]
+        return [r for r in runs if r[1]["system_id"] not in sides] + mine
+    refs = {sid: _reference_ids(runs, sid) for sid in sides}
+    if all(refs[sid] for sid in sides) and len(refs[args.a] | refs[args.b]) > 1:
+        held = {
+            sid: sorted({
+                str(((m.get("fingerprint") or {}).get("data") or {}).get("reference_id") or "") or "no reference"
+                for _d, m in runs_on(args.dataset_id, label=None, system_id=sid)
+            })
+            for sid in sides
+        }  # fmt: skip
+        read = lambda sid: ", ".join(sorted(r or "no reference" for r in refs[sid]))  # noqa: E731
+        die(
+            f"{args.a} is read against {read(args.a)} and {args.b} against {read(args.b)}"
+            + (f" (under --label {args.label!r})" if args.label else "")
+            + ": not one reference, so not a paired comparison. Scored against: "
+            + "; ".join(f"{sid} {', '.join(held[sid])}" for sid in sides)
+            + '. Name one with --reference ("" for no reference).',
+            "mismatch",
+        )
+    return runs
+
+
 def _reference_hashes(reference_id: str, items: list[str]) -> dict[str, str]:
     """{item_id: sha256 of its reference text} for `items`: from the text where it is on this machine, else from
     the checksum the reference's manifest.json or label set's labels.json records. An item with neither is left
@@ -297,6 +357,7 @@ DEFAULTS = {
     "goal": None,
     "metric": None,
     "label": "",
+    "reference": None,
     "exclude_dataset": None,
     "include_exposed": False,
     "items": None,
@@ -368,6 +429,8 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
         ap.error("a and b are required (or round, which defaults them)")
     if args.family is None:
         args.family = 1
+    if not cross and not args.round:
+        runs = _one_reference(args, runs)
     _named_metric = bool(args.metric)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
     refuse_run_level([*runs, *runs_b], args.metric, "pair-test")

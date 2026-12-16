@@ -43,6 +43,14 @@ starts from the line's latest version, as before, with a note when the line has 
 Either way the round's evidence reads its baseline run's score against the reference the round reads (its arms'),
 never another's: with `--onto`, one run holds both.
 
+**A paired test reads its arms against one reference.** A score is read under a label (`""` for a run's first, `silver`
+for a re-score or an `--onto` score against a silver reference), and one reference can sit under two labels: a run
+imported against it directly, and another scored against it with `--onto` (eval, 2026-12-16: `pair-test` paired one's
+score against the relabelled reference with the other's against the first labels and called it SIGNIFICANT).
+`pair-test` and `family-test` refuse arms read against different references, naming what each is scored against;
+`--reference REF` reads each arm through its scores against REF, whatever label holds them. A promotion's evidence passes
+the promoted score's reference.
+
 ## Consequences
 
 - A goal on a relabelled dataset shows both references side by side, each group with its own baseline and its own

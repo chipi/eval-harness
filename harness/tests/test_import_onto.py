@@ -319,6 +319,43 @@ try:
         and list(latest) == ["silver/tickets_v1"],
         (walked, latest),
     )
+
+    # ── part 4: pair-test reads both arms against one reference (eval, 2026-12-16) ──────────────────────────────
+    # sys_c's plain run is against silver/tickets_v1; sys_b's plain score is against none, its silver one (--onto)
+    # against silver/tickets_v1, with the same rows as sys_c's: read against one reference, they do not differ.
+    r = evh("pair-test", "tickets_v1", "--a", "sys_c", "--b", "sys_b", "--metric", "f1")
+    check(
+        "pair-test: two arms read against different references are refused, naming what each is scored against",
+        r.returncode != 0
+        and "not one reference" in r.stderr
+        and "sys_b no reference, silver/tickets_v1" in r.stderr
+        and "--reference" in r.stderr,
+        out(r),
+    )
+    r = evh("pair-test", "tickets_v1", "--a", "sys_c", "--b", "sys_b", "--metric", "f1",
+            "--reference", "silver/tickets_v1", "--json")  # fmt: skip
+    res = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
+    blob = json.dumps(res)
+    check(
+        "pair-test --reference: both arms read against it, whatever label holds the score; the same rows, no difference",
+        r.returncode == 0 and '"delta": 0.0' in blob.replace("-0.0", "0.0"),
+        (blob[:900], out(r)),
+    )
+    r = evh("pair-test", "tickets_v1", "--a", "sys_a", "--b", "sys_b", "--metric", "f1")
+    check("pair-test: two arms on one reference read as before", r.returncode == 0, out(r))
+    r = evh("family-test", "tickets_v1", "--a", "sys_c", "--against", "sys_a,sys_b", "--metric", "f1")
+    check(
+        "family-test: a family read against different references is refused, naming which arm is on which",
+        r.returncode != 0 and "different references" in r.stderr and "silver/tickets_v1: sys_c" in r.stderr,
+        out(r),
+    )
+    r = evh("family-test", "tickets_v1", "--a", "sys_c", "--against", "sys_a,sys_b", "--metric", "f1",
+            "--reference", "silver/tickets_v1")  # fmt: skip
+    check(
+        "family-test --reference: every arm read through its scores against it (sys_a and sys_b's --onto scores)",
+        r.returncode == 0 and "sys_a" in r.stdout and "sys_b" in r.stdout,
+        out(r),
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
     shutil.rmtree(side, ignore_errors=True)
