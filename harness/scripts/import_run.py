@@ -296,7 +296,9 @@ def body(
 
     onto_rec = None
     if onto:
-        onto_rec = _onto(onto=onto, run_id=run_id, reference_id=reference_id, dataset_id=dataset_id, system_id=system_id)
+        onto_rec = _onto(
+            onto=onto, run_id=run_id, reference_id=reference_id, dataset_id=dataset_id, system_id=system_id
+        )
     rid = onto or run_id or f"{system_id}_{now().replace('-', '').replace(':', '')}"
     run_dir = _model_runs.run_dir(rid)
     if onto_rec is None and _store.exists(run_dir):
