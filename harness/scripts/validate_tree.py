@@ -652,10 +652,17 @@ def v6_baselines() -> None:
         line = f"{g or _baselines.NO_GOAL}/{ds}"
         if [v["version"] for v in vs] != list(range(1, len(vs) + 1)):
             broken.append(f"{line}: versions {[v['version'] for v in vs]}, not 1..{len(vs)}")
-        for v in vs[1:]:
-            if v.get("replaces") != v["version"] - 1:
+        # Each replaces the version before it against the same reference (`_baselines.walk`: a line holds one baseline
+        # per reference, ADR-0031); a version from before they recorded it replaces the version before it.
+        for v, ref, want in _baselines.walk(vs)[0]:
+            if v["version"] > 1 and v.get("replaces") != want:
                 broken.append(
-                    f"{line}/{v['version']}: replaces {v.get('replaces')!r}, not {v['version'] - 1}"
+                    f"{line}/{v['version']}: replaces {v.get('replaces')!r}, not {want}"
+                    + (
+                        f" (the version before it against {ref or 'no reference'})"
+                        if "reference" in v
+                        else ""
+                    )
                 )
             if v.get("restores") is not None and not (1 <= int(v["restores"]) < v["version"]):
                 broken.append(
@@ -669,7 +676,7 @@ def v6_baselines() -> None:
         if not d.get("promoted_from") or _mr.run(str(d["promoted_from"])) is None:
             broken.append(f"{name} -> {d.get('promoted_from')}: no such run")
             continue
-        m = run_record(d["promoted_from"]) or {}
+        m = run_record(d["promoted_from"], d.get("reference")) or {}
         # The goal is the line's, not the run's: a run may be promoted as another goal's baseline (--goal).
         for k, v in carried(m).items():
             if k != "goal" and d.get(k) != v:

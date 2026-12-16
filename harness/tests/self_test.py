@@ -1682,6 +1682,10 @@ def test_example_scorer_suites_pass() -> None:
             "test_scorer_inputs.py",
             "a scorer's declared files are part of its identity; an adapter that declares none keeps its hash",
         ),
+        (
+            "test_import_onto.py",
+            "an imported run scored again against another reference stays one run; a baseline per reference",
+        ),
         ("test_codeid.py", "code identity: documentation never moves a hash"),
         ("test_providers.py", "hosted providers: one layer for arms and judges, keys by role"),
         (

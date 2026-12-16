@@ -29,6 +29,11 @@ WHAT IT RECORDS
   A hypothesis in the system's file is recorded as `evh run` records it, named in advance when it was committed
   before --made-at (the run's own time; without it, not determinable).
 
+A SECOND SCORE (ADR-0031)
+  --onto RUN with --reference-id REF adds the scores to an imported run as another score, against a reference it is
+  not scored against yet (the dataset relabelled): one run, read where a re-score against REF is read, and promoted
+  with `evh run-promote --reference REF` as that reference's baseline.
+
 A SCORER IS ITS CODE
   Pass --scorer-file (repeatable): the run then records the hash of the scoring code, and two runs that both record
   one and agree were scored by one scorer, whatever their --scorer-id (comparisons, a round's promotion hold and a repeat's
@@ -151,6 +156,48 @@ def _hypothesis_of(system_id: str, made_at: str | None) -> dict:
     return rec
 
 
+def _onto(args: Any) -> dict:
+    """--onto RUN: the scores are another score of an imported run already here, against another reference (a dataset
+    relabelled): the run stays one run (V8), the score is written beside its others and read under its reference.
+    Refused for a run that was not imported (its outputs are stored: `evh rescore` scores them again), for another
+    dataset or system than the run's, without --reference-id, and against a reference the run is already scored against.
+    Returns the run's record."""
+    if args.run_id:
+        die(
+            "--onto names the run the score is added to; --run-id names a new one: one or the other",
+            "bad-argument",
+        )
+    if not args.reference_id:
+        die(
+            "--onto needs --reference-id: a run's next score is against another reference than the ones it has",
+            "bad-argument",
+        )
+    rec = _model_runs.run(_model_runs.run_dir(args.onto))
+    if rec is None:
+        die(f"--onto {args.onto}: no such run", "not-found")
+    if not (rec.get("params") or {}).get("imported"):
+        die(
+            f"--onto {args.onto}: the run was not imported; its outputs are stored, and evh rescore scores them again",
+            "not-allowed",
+        )
+    if (rec.get("dataset_id"), rec.get("system_id")) != (args.dataset_id, args.system_id):
+        die(
+            f"--onto {args.onto}: the run is {rec.get('system_id')} on {rec.get('dataset_id')}, not "
+            f"{args.system_id} on {args.dataset_id}",
+            "mismatch",
+        )
+    for sd in _model_runs.scores_of(args.onto):
+        ref = (((_model_runs.record(sd) or {}).get("fingerprint") or {}).get("data") or {}).get(
+            "reference_id"
+        )
+        if ref == args.reference_id:
+            die(
+                f"{args.onto} is already scored against {ref} ({sd.name}): a score is not written over, so nothing is",
+                "would-overwrite",
+            )
+    return rec
+
+
 def body(**inputs: Any) -> int:
     """Import external scores as a harness run."""
     args = legacy.namespace(inputs, "import-run")
@@ -230,9 +277,10 @@ def body(**inputs: Any) -> int:
         vals = [r[m] for r in rows if m in r]
         scores[m] = round(sum(vals) / len(vals), 6)
 
-    run_id = args.run_id or f"{args.system_id}_{now().replace('-', '').replace(':', '')}"
+    onto = _onto(args) if args.onto else None
+    run_id = args.onto or args.run_id or f"{args.system_id}_{now().replace('-', '').replace(':', '')}"
     run_dir = _model_runs.run_dir(run_id)
-    if _store.exists(run_dir):
+    if onto is None and _store.exists(run_dir):
         die(f"{run_dir} already exists", "would-overwrite")
 
     scorer_sha256 = None
@@ -274,7 +322,8 @@ def body(**inputs: Any) -> int:
         adapter_sha256=scorer_sha256,
     )
     fingerprint["imported"] = imported
-    hypothesis = _hypothesis_of(args.system_id, made_at)
+    # A score added to a run keeps the run's own record (its hypothesis among it): only the measurement is new.
+    hypothesis = _hypothesis_of(args.system_id, made_at) if onto is None else {}
 
     metrics_doc = run_record(
         run_id=run_id,
@@ -295,25 +344,39 @@ def body(**inputs: Any) -> int:
         goal=args.goal or None,
         **hypothesis,
     )
-    _model_runs.write_run(
-        run_id,
-        {
-            **_model_runs.run_part(metrics_doc),
-            "started_at": now(),
-            "purpose": "run",
-            "machine": _model_runs.machine_of(fingerprint),
-        },
-    )
     # An import without scorer files has no instrument hash: the scorer's id stands in, hashed, so the score has
     # a key.
     scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(args.scorer_id)
-    score_dir = _model_runs.write_score(run_id, scorer, args.reference_id, metrics_doc, first=True)
-    _outputs.write_rows(score_dir, rows)
     cover = f"{len(seen)}/{len(known)} items" + (" (subset)" if missing else "")
-    print(
-        f"imported {run_id}: {cover}, {len(metrics)} metric(s), "
-        f"{args.primary_metric}={scores[args.primary_metric]}"
-    )
+    if onto is not None:
+        from evaluation_harness.rescore import label_for  # noqa: PLC0415
+
+        # Read where a re-score against the same reference is read, so the two ways of scoring a run again meet.
+        label_as = label_for(scorer, args.reference_id)
+        score_dir = _model_runs.write_score(
+            run_id, scorer, args.reference_id, {**onto, **metrics_doc}, label_as=label_as
+        )
+        _outputs.write_rows(score_dir, rows)
+        print(
+            f"scored {run_id} again, against {args.reference_id}: {cover}, {len(metrics)} metric(s), "
+            f"{args.primary_metric}={scores[args.primary_metric]}, read as {label_as!r}"
+        )
+    else:
+        _model_runs.write_run(
+            run_id,
+            {
+                **_model_runs.run_part(metrics_doc),
+                "started_at": now(),
+                "purpose": "run",
+                "machine": _model_runs.machine_of(fingerprint),
+            },
+        )
+        score_dir = _model_runs.write_score(run_id, scorer, args.reference_id, metrics_doc, first=True)
+        _outputs.write_rows(score_dir, rows)
+        print(
+            f"imported {run_id}: {cover}, {len(metrics)} metric(s), "
+            f"{args.primary_metric}={scores[args.primary_metric]}"
+        )
     print(f"  {run_dir}")
     if hypothesis:
         from evaluation_harness._hypothesis import said  # noqa: PLC0415

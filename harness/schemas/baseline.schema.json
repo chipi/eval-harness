@@ -56,6 +56,10 @@
       "type": "string",
       "description": "run_id this was promoted from"
     },
+    "reference": {
+      "type": "string",
+      "description": "The reference the promoted score is against (\"\" for none): a line holds one baseline per reference (ADR-0031), and promoting against one leaves another's as it is. A version without it is against its run's first score's."
+    },
     "promoted_at": {
       "type": "string"
     },

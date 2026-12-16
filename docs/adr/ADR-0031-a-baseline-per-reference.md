@@ -1,0 +1,49 @@
+# ADR-0031 — A baseline per reference; an imported run scored again against another reference
+
+**Status:** Accepted (owner, 2026-12-16)
+**Date:** 2026-12-16
+**Detail:** [RFC-027](../rfc/RFC-027-who-acted-and-baselines-per-goal.md) (baselines per goal, in versions), [RFC-022](../rfc/RFC-022-scoring-that-evolves.md) (re-scores, `limit: baseline`)
+
+## Context
+
+A project relabelled a dataset: the same items, new labels (eval, 2026-12-16: about 20 runs imported with `import-run`
+against the first labels, each to be scored again against the second). Two things stood in the way.
+
+- **A run could hold one imported score.** `import-run` refused a run that was already there, and `evh rescore`, which
+  adds a score to a run, needs the run's stored outputs; an imported run has only per-item metrics. A second run of the
+  same system on the same dataset fails V8.
+- **A goal had one baseline per dataset.** The goal page groups arms by the reference they are scored against, but a
+  baseline was a line of versions per (goal, dataset) whose highest version was the only current one. Promoting the
+  relabelled score made it the line's baseline: the first labels' group lost its baseline, and `limit: baseline` there
+  read none ("this group has none promoted: no limit applied", `axes.decide`).
+
+## Decision
+
+**`import-run --onto RUN --reference-id REF`** writes the imported scores as another score of an imported run, beside
+its others (`scores/<scorer>@<reference>/`), read where a re-score against that reference is read. The run stays one
+run. Refused: a run that was not imported (its outputs are stored; `evh rescore` scores them again), another dataset or
+system than the run's, no `--reference-id`, and a reference the run is already scored against.
+
+**A line of baselines holds one current version per reference.** A version records `reference`, the reference of the
+score it was promoted from ("" for none). The current version against a reference is the latest against it; a version
+replaces the version before it against the same reference, and the first against a reference replaces none.
+`run-promote --reference REF` promotes the run's score against REF (by default, as before, the score the run made when it
+ran), with its evidence and its guard read against that reference's current version; `baseline-rollback` restores a
+version against its own reference. The goal page marks each reference's baseline in the group scored against it, so
+`limit: baseline` in each group reads its own.
+
+**Versions written before this read as they always did.** A version without `reference` is against its run's first
+score's; it replaces the version before it, and the latest such version is the line's only one, whatever reference each
+was against (`_baselines.walk`, which V6 checks). Nothing is migrated.
+
+## Consequences
+
+- A goal on a relabelled dataset shows both references side by side, each group with its own baseline and its own
+  limits; neither promotion moves the other.
+- The other readers of "the" baseline of a (goal, dataset) (a round's baseline, the deploy sheet, the goal's dataset
+  summary) still read the line's latest version. With one reference, as in every project before this, that is the
+  same version.
+- A group the baseline is not in still applies no `limit: baseline`, and says so; a relabelled group gets one once a
+  score against its reference is promoted.
+- Not done: a baseline per reference for a round (`round-open --baseline`), and a re-score of an imported run's own
+  outputs (it has none).

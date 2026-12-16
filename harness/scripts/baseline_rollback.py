@@ -37,11 +37,13 @@ def body(**inputs: Any) -> int:
             f"{line}: no version {args.to} (it has {', '.join(str(v['version']) for v in vs)})",
             "not-found",
         )
-    if target["version"] == vs[-1]["version"]:
+    # A line holds one baseline per reference (ADR-0031): the version is restored against its own.
+    reference = _baselines.reference_of(target)
+    if target["version"] == (_baselines.current_for(goal_id, args.dataset, reference) or {}).get("version"):
         die(f"{line}: version {args.to} is the current one", "not-allowed")
     from evaluation_harness.promote_baseline import evidence, run_record  # noqa: PLC0415
 
-    m = run_record(str(target.get("promoted_from")))
+    m = run_record(str(target.get("promoted_from")), target.get("reference"))
     if m is None:
         die(
             f"version {args.to}'s run {target.get('promoted_from')} is gone: nothing to restore",
@@ -49,7 +51,8 @@ def body(**inputs: Any) -> int:
         )
     goal = load_goals().get(goal_id) if goal_id else None
 
-    def make(cur: dict | None, n: int) -> dict:
+    def make(_line: dict | None, n: int) -> dict:
+        cur = _baselines.current_for(goal_id, args.dataset, reference)
         keep = {
             k: target[k]
             for k in target
@@ -66,6 +69,7 @@ def body(**inputs: Any) -> int:
             )
         }
         return keep | {
+            "reference": reference,
             "promoted_at": now(),
             "actor": who,
             "reason": args.reason,

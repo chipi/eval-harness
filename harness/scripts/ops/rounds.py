@@ -67,6 +67,7 @@ OPS = (
            "allow_unknown_build": {"type": "boolean", "description": "promote a run whose build could not be identified: a DIFFERENT and worse problem than a dirty tree, so it takes its own flag"},
            "unfaithful": {"type": "boolean", "description": "promote a replay (RFC-030) whose faithfulness record does not agree with production, as a person (an agent is refused); the baseline says so"},
            "override_guard": {"type": "boolean", "description": "promote an arm the goal's axis limits rule out (`limit: baseline` is the promoted baseline, or with --round the round's): the person's call; the baseline records what was overridden beside the reason"},
+           "reference": {"type": "string", "description": "the reference the promoted score is against, for a run scored against more than one (import-run --onto, a re-score); the baseline is that reference's and leaves another reference's as it is (default: the score the run made when it ran)"},
        }),
     Op("baseline-rollback", "decision", "roll a baseline back to an earlier version, as a new version with its own evidence",
        "POST", "/baselines/rollback", "evaluation_harness.baseline_rollback:body", "",

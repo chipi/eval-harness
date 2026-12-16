@@ -1223,13 +1223,22 @@ class HarnessAdapter:
         from evaluation_harness import _baselines  # noqa: PLC0415
 
         out = []
-        for b in sorted(_baselines.all_current(self.data_dir), key=lambda x: str(x.get("promoted_at") or "")):
+        every = _baselines.all_current_per_reference(self.data_dir)
+        for b in sorted(every, key=lambda x: str(x.get("promoted_at") or "")):
             run = b.get("promoted_from")
             if not run or not b.get("dataset_id"):
                 continue
-            # A re-score is a score of the run it re-scored; the baseline's arm is the run's own.
+            # A re-score is a score of the run it re-scored; the baseline's arm is the run's own, read under the score
+            # it was promoted from when that is not the run's first (one baseline per reference, ADR-0031).
             hits = [a for a, ds in self._index().items() if any(self._run_id(d) == run for d in ds)]
             arm = next((a for a in hits if a.startswith("runs/")), hits[0] if hits else None)
+            if (
+                "reference" in b
+                and (sd := _baselines.score_of(run, b["reference"], self.data_dir)) is not None
+            ):
+                own = model_runs.arm_of(sd)
+                if own in hits and not model_runs.meta(sd).get("first"):
+                    arm = own
             out.append(
                 {
                     "version": b.get("version"),
@@ -1239,6 +1248,7 @@ class HarnessAdapter:
                     "reason": b.get("reason", ""),
                     "promoted_at": b.get("promoted_at", ""),
                     "tier": b.get("reference_tier"),
+                    "reference": b.get("reference", ""),
                     "goal": b.get("goal"),
                     "actor": b.get("actor"),
                     "evidence": b.get("evidence"),

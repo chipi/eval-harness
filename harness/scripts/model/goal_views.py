@@ -293,7 +293,7 @@ def _goal_rows(goal: dict, by_ds: dict) -> list:
         ]
         # The baseline is the goal's own (RFC-041 F6): the arm `baseline_read` gives for this goal, not any arm another goal
         # on the dataset promoted (`by_dataset` flags an arm for every goal, for the arm's own page).
-        bl, base = baseline_read(by_ds.get(ds) or {}, goal["goal_id"])
+        bases = baseline_arms(by_ds.get(ds) or {}, goal["goal_id"])
         notes = d.get("notes", "")
         if moved:
             notes = (notes.rstrip(". ") + ". " if notes else "") + (
@@ -313,7 +313,7 @@ def _goal_rows(goal: dict, by_ds: dict) -> list:
                 use = a["metric"] if a["metric"] in a["means"] else next(iter(sorted(a["means"])), "")
             mean, n = a["means"].get(use, (0.0, a["n"]))
             flags = flags_of(goal, n, a["format"], a["wrote"])
-            mine = bl[-1] if bl and a["arm"] == base else None
+            mine = bases.get(a["arm"])
             rows.append(
                 dict(
                     a,
@@ -634,6 +634,17 @@ def shown_axes(dec: dict) -> list:
 # -- the baseline --------------------------------------------------------------------------------------------------
 
 
+def baseline_arms(v: dict, goal_id: str) -> dict[str, dict]:
+    """{arm the goal reads: its baseline}, one per reference the goal has a baseline against (ADR-0031), each read as
+    `baseline_read` reads the latest: from its latest re-score when it was re-scored, else the promoted arm itself. A
+    group is scored against one reference, so it holds at most one of them."""
+    out = {}
+    for b in (x for x in v.get("baselines", []) if x.get("goal") == goal_id and x.get("arm")):
+        moved = next((a.get("superseded_by") for a in v.get("arms", []) if a["arm"] == b["arm"]), None)
+        out[moved or b["arm"]] = b
+    return out
+
+
 def baseline_read(v: dict, goal_id: str) -> tuple[list, str | None]:
     """A dataset's baselines for a goal, and the arm the goal reads for the latest one: its latest re-score when
     it was re-scored (RFC-022), as the goal page reads it, else the promoted arm itself."""
@@ -742,6 +753,8 @@ def glance(A, by_ds: dict) -> list[dict]:
                 next((r for r in grp["rows"] if dec and r["arm"] == dec["leader"]), None) if grp else None
             )
             label = {x["arm"]: x["label"] for x in v.get("arms", [])}
+            # The deciding group's own baseline (one per reference), else the latest promoted.
+            base = next((r["arm"] for r in grp["rows"] if r.get("baseline")), base) if grp else base
             test = leader_vs_baseline(A, g, ds, grp["rows"], dec, base, measure) if grp else None
             rec = dec["recommended"] if dec else None
             rows.append(
@@ -752,7 +765,11 @@ def glance(A, by_ds: dict) -> list[dict]:
                     "lower": lower,
                     "baseline": base,
                     "baseline_label": label.get(base, base) if base else "",
-                    "baseline_reason": bl[-1].get("reason", "") if bl else "",
+                    "baseline_reason": (baseline_arms(v, g["goal_id"]).get(base or "") or bl[-1]).get(
+                        "reason", ""
+                    )
+                    if bl
+                    else "",
                     "baseline_mean": _mean(v, base, measure) if base else None,
                     "leader": leader["arm"] if leader else None,
                     "leader_label": leader["label"] if leader else "",
@@ -898,7 +915,10 @@ def leaderboard(
                 "looks": _looks.said(ds, getattr(A, "data_dir", None)),
                 "exposure": _exposure.line(ds, getattr(A, "data_dir", None)),
                 "baseline": (
-                    {k: bl[-1].get(k) for k in ("version", "run", "reason", "promoted_at", "tier")}
+                    {
+                        k: bl[-1].get(k)
+                        for k in ("version", "run", "reason", "promoted_at", "tier", "reference")
+                    }
                     | {"arm": base}
                     if bl
                     else None

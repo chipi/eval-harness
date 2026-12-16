@@ -36,13 +36,12 @@ from evaluation_harness.model import datasets as model_datasets
 from evaluation_harness.model import runs as model_runs
 
 
-def run_record(run_id: str) -> dict | None:
-    """The record of a run's measurement (its first score's: what a baseline is promoted from), None when the run
-    is not there or was never scored."""
-    d = RUNS / run_id
-    if not _store.is_file(d / model_runs.RUN):
+def run_record(run_id: str, reference: str | None = None) -> dict | None:
+    """The record of a run's measurement a baseline is promoted from: its score against `reference` ("" for none), or
+    with none named its first score's. None when the run is not there or has no such score."""
+    if not _store.is_file(RUNS / run_id / model_runs.RUN):
         return None
-    sd = model_runs.first_score(d) or next(iter(model_runs.scores_of(d)), None)
+    sd = _baselines.score_of(run_id, reference)
     return model_runs.record(sd) if sd else None
 
 
@@ -188,7 +187,9 @@ def _version() -> str:
     return __version__
 
 
-def guard_reasons(m: dict, goal_id: str, goal_doc: dict, round_id: str | None) -> list[str]:
+def guard_reasons(
+    m: dict, goal_id: str, goal_doc: dict, round_id: str | None, reference: str | None = None
+) -> list[str]:
     """Why the goal's axis limits rule the run's arm out, [] when it is within every one: `axes.decide`'s `guards`, as the
     goal's decision makes it. Inside a round it is the round's evidence (`limit: baseline` is the round's baseline);
     outside, the goal page's group the arm is in (the promoted baseline)."""
@@ -208,8 +209,7 @@ def guard_reasons(m: dict, goal_id: str, goal_doc: dict, round_id: str | None) -
     from evaluation_harness.catalog_adapter import load_catalog_adapter  # noqa: PLC0415
     from evaluation_harness.model import goal_views  # noqa: PLC0415
 
-    d = RUNS / m["run_id"]
-    mine = model_runs.first_score(d) or next(iter(model_runs.scores_of(d)), None)
+    mine = _baselines.score_of(m["run_id"], reference)
     if mine is None:
         return []
     arm, ds = model_runs.arm_of(mine, m), m["dataset_id"]
@@ -232,6 +232,7 @@ def body(
     allow_unknown_build: bool = False,
     unfaithful: bool = False,
     override_guard: bool = False,
+    reference: str | None = None,
 ) -> int:
     """Promote a run to baseline status: print what was written, answer the exit code. A refusal is `die`."""
     args = argparse.Namespace(
@@ -246,6 +247,7 @@ def body(
         allow_unknown_build=allow_unknown_build,
         unfaithful=unfaithful,
         override_guard=override_guard,
+        reference=reference,
     )
     if not (args.reason or "").strip():
         die('a reason is required: --reason "..."', "bad-argument")
@@ -253,9 +255,21 @@ def body(
 
     who = require_named("run-promote")
 
-    m = run_record(args.run)
+    m = run_record(args.run, args.reference)
+    if m is None and args.reference is not None and run_record(args.run) is not None:
+        scored = sorted(
+            model_runs.meta(sd).get("reference") or "(none)" for sd in model_runs.scores_of(RUNS / args.run)
+        )
+        die(
+            f"{args.run} has no score against {args.reference or '(no reference)'}: it is scored against "
+            f"{', '.join(scored)}",
+            "not-found",
+        )
     if m is None:
         die(f"no scored run {args.run!r} (looked for {RUNS / args.run})", "not-found")
+    # The reference the promoted score is against: a line holds one baseline per reference (ADR-0031).
+    promoted = _baselines.score_of(args.run, args.reference)
+    reference = str((model_runs.meta(promoted) if promoted else {}).get("reference") or "")
     if model_datasets.selection_only(m["dataset_id"]):
         die(
             f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
@@ -349,7 +363,7 @@ def body(
         print(
             f"  {m['run_id']} is none of round {args.round}'s arms: its limits are read as the goal page reads them"
         )
-    out_on = guard_reasons(m, str(goal_id), goal_doc, read_in) if goal_doc is not None else []
+    out_on = guard_reasons(m, str(goal_id), goal_doc, read_in, args.reference) if goal_doc is not None else []
     if out_on and not args.override_guard:
         die(
             f"REFUSED — {m['system_id']} is out on goal {goal_id}'s limits"
@@ -364,12 +378,15 @@ def body(
             f"  --override-guard: {m['system_id']} is out on the goal's limits ({'; '.join(out_on)}); recorded"
         )
 
-    def make(cur: dict | None, n: int) -> dict:
+    def make(_line: dict | None, n: int) -> dict:
+        # Against the current baseline on the same reference: another reference's is another line of evidence.
+        cur = _baselines.current_for(goal_id, m["dataset_id"], reference)
         ev = evidence(m, cur, goal_doc, args.round, look_ctx.get("look"))
         doc = {
             "dataset_id": m["dataset_id"],
             "goal": goal_id,
             "promoted_from": m["run_id"],
+            "reference": reference,
             **in_round,
             "promoted_at": now(),
             "actor": who,
@@ -392,7 +409,7 @@ def body(
     # lock while the version is written, tested one-sided at the look's level; one question is one look.
     from evaluation_harness import _looks  # noqa: PLC0415
 
-    cur = _baselines.current(goal_id, m["dataset_id"])
+    cur = _baselines.current_for(goal_id, m["dataset_id"], reference)
     b_cfg = _config_of(cur["promoted_from"]) if cur else None
     if cur and b_cfg and b_cfg != m["system_id"] and _looks.is_test_set(m["dataset_id"]):
         prim = ((goal_doc or {}).get("success_criteria") or {}).get("primary") or {}
@@ -407,7 +424,9 @@ def body(
             doc = _baselines.write_next(goal_id, m["dataset_id"], make)
     else:
         doc = _baselines.write_next(goal_id, m["dataset_id"], make)
-    line = f"{goal_id or 'the dataset'}'s baseline on {m['dataset_id']}"
+    line = f"{goal_id or 'the dataset'}'s baseline on {m['dataset_id']}" + (
+        f", against {reference}" if reference else ""
+    )
     out = _baselines.folder(goal_id, m["dataset_id"]) / f"{doc['version']}.json"
     print(f"{out}  version {doc['version']} of {line}")
     _jsonout.values(
