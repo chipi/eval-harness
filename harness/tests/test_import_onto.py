@@ -4,8 +4,8 @@
     python tests/test_import_onto.py
 
 In a throwaway project on the tutorial's six tickets ($0, offline, nothing called): two systems imported with no
-reference (the project's first labels), then each run given a second score against silver/tickets_v1 with `import-run
---onto`. The run stays one run (validate V8), the goal page keeps the two references apart, and the refusals are in
+reference (the project's first labels), then each run given a second score against silver/tickets_v1 with `run import
+--onto`. The run stays one run (check V8), the goal page keeps the two references apart, and the refusals are in
 words. A baseline promoted from each reference's score is that reference's: `limit: baseline` in each group reads its
 own, and promoting one never replaces the other's.
 """
@@ -67,14 +67,14 @@ def scores_file(name, rows):
 
 def imported(system, rows, *extra):
     return evh(
-        "import-run", "--dataset-id", "tickets_v1", "--system-id", system, "--scores", scores_file(system, rows),
-        "--primary-metric", "f1", "--build-ref", "pipeline-1", "--source", "their pipeline", "--scorer-id", "labels-v1",
+        "run", "import", "--dataset", "tickets_v1", "--system", system, "--scores", scores_file(system, rows),
+        "--primary-metric", "f1", "--build-ref", "pipeline-1", "--source", "their pipeline", "--scored-by", "labels-v1",
         *extra,
     )  # fmt: skip
 
 
 def board():
-    r = evh("goal-leaderboard", "g", "--json")
+    r = evh("goal", "leaderboard", "g", "--json")
     return r, (json.loads(r.stdout)["result"] if r.returncode == 0 else {})
 
 
@@ -85,8 +85,8 @@ try:
     _store.write_text(data / _format.NAME, f"format: {_format.FORMAT}\n")
     _store.write_text(data / "goals" / "g.yaml", GOAL)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial's six tickets, frozen", r.returncode == 0, out(r))
     items = [
         it["item_id"] for it in json.loads(_store.read_text(data / "datasets" / "tickets_v1.json"))["items"]
@@ -104,12 +104,12 @@ try:
         "sys_b": [{"item_id": i, "f1": 0.8 - 0.01 * k, "miss": 0.15} for k, i in enumerate(items)],
     }
     for s in ("sys_a", "sys_b"):
-        r = imported(s, v1[s], "--run-id", f"{s}_r1", "--goal", "g")
+        r = imported(s, v1[s], "--goal", "g", f"{s}_r1")
         check(f"setup: {s} imported on the first labels (no reference)", r.returncode == 0, out(r))
 
     # ── part 1: a second score on the run, against another reference ──────────────────────────────────────────
     def onto(s, *extra):
-        return imported(s, v2[s], "--onto", f"{s}_r1", "--reference-id", "silver/tickets_v1", *extra)
+        return imported(s, v2[s], "--onto", f"{s}_r1", "--reference", "silver/tickets_v1", *extra)
 
     r = onto("sys_a")
     keys = sorted(sd.name for sd in _R.scores_of("sys_a_r1"))
@@ -138,17 +138,17 @@ try:
     )
     r = imported("sys_a", v2["sys_a"], "--onto", "sys_a_r1")
     check(
-        "import-run --onto without --reference-id: refused",
-        r.returncode != 0 and "--reference-id" in r.stderr,
+        "run import --onto without --reference: refused",
+        r.returncode != 0 and "--onto needs --reference" in r.stderr,
         out(r),
     )
-    r = imported("sys_a", v2["sys_a"], "--onto", "sys_b_r1", "--reference-id", "silver/tickets_v1")
+    r = imported("sys_a", v2["sys_a"], "--onto", "sys_b_r1", "--reference", "silver/tickets_v1")
     check(
         "import-run --onto another system's run: refused",
         r.returncode != 0 and "not sys_a" in r.stderr,
         out(r),
     )
-    r = imported("sys_a", v2["sys_a"], "--onto", "nope", "--reference-id", "silver/tickets_v1")
+    r = imported("sys_a", v2["sys_a"], "--onto", "nope", "--reference", "silver/tickets_v1")
     check(
         "import-run --onto a run that is not there: refused",
         r.returncode != 0 and "no such run" in r.stderr,
@@ -157,7 +157,7 @@ try:
     r = onto("sys_b")
     check("setup: sys_b scored again too", r.returncode == 0, out(r))
 
-    v = evh("validate")
+    v = evh("check")
     check(
         "validate: V8 holds (one run per system), and the project passes",
         "FAIL V8" not in v.stdout and "VALIDATION PASSED" in v.stdout,
@@ -176,7 +176,7 @@ try:
 
     def promote(*extra):
         return evh(
-            "run-promote", "--run", "sys_a_r1", "--goal", "g", "--reason", "the system production runs today",
+            "run", "promote", "sys_a_r1", "--goal", "g", "--reason", "the system production runs today",
             "--allow-dirty", *extra,
         )  # fmt: skip
 
@@ -237,7 +237,7 @@ try:
         r.returncode == 0 and (vs[-1].get("reference"), vs[-1].get("replaces")) == ("", 1),
         ([(v["version"], v.get("reference"), v.get("replaces")) for v in vs], out(r)),
     )
-    v = evh("validate")
+    v = evh("check")
     check(
         "validate: the baselines pass their schema (V1) and V6",
         "VALIDATION PASSED" in v.stdout,
@@ -246,7 +246,7 @@ try:
 
     # ── part 3: a round on the relabelled reference ────────────────────────────────────────────────────────────
     # The two references' baselines are different runs: sys_b on the relabelled data, sys_a on the first labels (latest).
-    r = evh("run-promote", "--run", "sys_b_r1", "--goal", "g", "--reason", "the better one on the relabelled data",
+    r = evh("run", "promote", "sys_b_r1", "--goal", "g", "--reason", "the better one on the relabelled data",
             "--allow-dirty", "--reference", "silver/tickets_v1")  # fmt: skip
     r = r if r.returncode else promote()
     check(
@@ -256,10 +256,10 @@ try:
     )
 
     def evidence(rid):
-        e = evh("round-evidence", "g", rid, "--json")
+        e = evh("round", "evidence", "g", rid, "--json")
         return json.loads(e.stdout)["result"] if e.returncode == 0 else {"error": out(e)}
 
-    r = evh("round-open", "--goal", "g", "--dataset", "tickets_v1", "--hypothesis", "the relabelled data changes the pick",
+    r = evh("round", "open", "g", "--dataset", "tickets_v1", "--hypothesis", "the relabelled data changes the pick",
             "--keep", "sys_a,sys_b", "--reference", "silver/tickets_v2")  # fmt: skip
     check(
         "round-open --reference the goal has no baseline against: refused, naming the ones it has",
@@ -268,10 +268,10 @@ try:
         and "silver/tickets_v1" in r.stderr,
         out(r),
     )
-    r = evh("round-open", "--goal", "g", "--dataset", "tickets_v1", "--hypothesis", "the relabelled data changes the pick",
+    r = evh("round", "open", "g", "--dataset", "tickets_v1", "--hypothesis", "the relabelled data changes the pick",
             "--keep", "sys_a", "--reference", "silver/tickets_v1")  # fmt: skip
     rid = "r1"
-    c = evh("round-carry", "--goal", "g", "--round", rid, "--arm", "sys_b")
+    c = evh("round", "carry", "g", rid, "--arm", "sys_b")
     check("round-carry into a round that reads a reference: carried", c.returncode == 0, out(c))
     ev = evidence(rid)
     check(
@@ -283,7 +283,7 @@ try:
         == ["silver-tickets-v1/tickets_v1/sys_a", "silver-tickets-v1/tickets_v1/sys_b"],
         (ev.get("baseline_arm"), ev.get("arms"), out(r)),
     )
-    r = evh("round-close", "--goal", "g", "--round", rid, "--conclusion", "sys_b stays the relabelled data's pick",
+    r = evh("round", "close", "g", rid, "--conclusion", "sys_b stays the relabelled data's pick",
             "--promote", "sys_b_r1")  # fmt: skip
     vs = _baselines.versions("g", "tickets_v1")
     check(
@@ -292,7 +292,7 @@ try:
         and (vs[-1].get("promoted_from"), vs[-1].get("reference")) == ("sys_b_r1", "silver/tickets_v1"),
         ([(v["version"], v.get("promoted_from"), v.get("reference")) for v in vs], out(r)),
     )
-    r = evh("round-open", "--goal", "g", "--dataset", "tickets_v1", "--hypothesis", "the first labels again, unchanged",
+    r = evh("round", "open", "g", "--dataset", "tickets_v1", "--hypothesis", "the first labels again, unchanged",
             "--keep", "sys_a,sys_b")  # fmt: skip
     rid2 = "r2"
     ev = evidence(rid2)
@@ -307,7 +307,7 @@ try:
 
     # Versions written before they recorded a reference read as they always did, whatever their runs' first scores
     # were against: each replaces the one before it, and the latest is the line's only one.
-    r = imported("sys_c", v2["sys_b"], "--run-id", "sys_c_r1", "--reference-id", "silver/tickets_v1")
+    r = imported("sys_c", v2["sys_b"], "--reference", "silver/tickets_v1", "sys_c_r1")
     check("setup: a run whose first score is against silver/tickets_v1", r.returncode == 0, out(r))
     old = [
         {"version": 1, "promoted_from": "sys_a_r1"},

@@ -369,7 +369,7 @@ def check_project(tmp: Path, venv: Path, env: dict, store: str) -> Path | None:
         go("git add", "add", "-A", prog="git"),
         go("git commit (a clean tree, as the GUIDE has it)", "commit", "-qm", "the tutorial kit", prog="git"),
         go(
-            "dataset-create",
+            "dataset create",
             "dataset",
             "create",
             "tickets_v1",
@@ -377,7 +377,7 @@ def check_project(tmp: Path, venv: Path, env: dict, store: str) -> Path | None:
             "tutorial/tickets",
         ),
         go(
-            "dataset-materialize",
+            "dataset materialize",
             "dataset",
             "materialize",
             "tickets_v1",
