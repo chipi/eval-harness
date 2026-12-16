@@ -288,6 +288,73 @@ try:
         r.stdout[-400:],
     )
 
+    # ── import-run: tested against the run's own time, --made-at (eval, 2026-12-16) ───────────────────
+    from evaluation_harness import _common as _c
+
+    first = json.loads((_c.DATASETS / "tickets_v1.json").read_text(encoding="utf-8"))["items"][0]["item_id"]
+    side = Path(tempfile.mkdtemp(prefix="evh-hypothesis-import-"))
+    scores = side / "s.jsonl"
+    scores.write_text(json.dumps({"item_id": first, "f1": 0.5}) + "\n", encoding="utf-8")
+    write_system("tickets_imp_v1", 2, HYP)
+    commit("imp with its hypothesis")
+    isha = git("log", "-1", "--format=%H", "--", "data/systems/tickets_imp_v1.yaml")
+    at = git("log", "-1", "--format=%cI", "--", "data/systems/tickets_imp_v1.yaml")
+
+    def imported(run_id, *extra):
+        r = evh(
+            "import-run", "--dataset-id", "tickets_v1", "--system-id", "tickets_imp_v1", "--scores", str(scores),
+            "--primary-metric", "f1", "--build-ref", "pipeline-abc", "--source", "elsewhere", "--scorer-id", "s1",
+            "--allow-subset", "--run-id", run_id, *extra,
+        )  # fmt: skip
+        rec = _R.record(_R.first_score(run_id)) if r.returncode == 0 else {}
+        return r, rec or {}
+
+    r, m = imported("imp_after", "--made-at", "2099-01-01T00:00:00Z")
+    check(
+        "import-run: a --made-at after now is refused",
+        r.returncode != 0 and "after now" in r.stderr,
+        out(r)[-300:],
+    )
+
+    later = at  # the same second: named_before reads a commit strictly after the run as late
+    r, m = imported("imp_yes", "--made-at", later)
+    adv = m.get("hypothesis_in_advance") or {}
+    check(
+        "import-run: a hypothesis committed before --made-at is recorded as named in advance, with the commit; the "
+        "run's build is still the importer's",
+        r.returncode == 0
+        and m.get("hypothesis") == HYP
+        and adv.get("named") is True
+        and adv.get("commit") == isha
+        and m["build"]["ref"] == "pipeline-abc"
+        and f"named in advance: yes (committed {isha[:8]} before the run)" in r.stdout,
+        (adv, m.get("build"), out(r)[-400:]),
+    )
+    r, m = imported("imp_no", "--made-at", "2020-01-01T00:00:00Z")
+    adv = m.get("hypothesis_in_advance") or {}
+    check(
+        "import-run: a run made before the hypothesis was committed is not named in advance",
+        r.returncode == 0 and adv.get("named") is False and "not before the run" in adv.get("why", ""),
+        (adv, out(r)[-300:]),
+    )
+    r, m = imported("imp_unsaid")
+    adv = m.get("hypothesis_in_advance") or {}
+    check(
+        "import-run: without --made-at the hypothesis is recorded and whether it was named in advance is not "
+        "determinable, in words",
+        r.returncode == 0 and adv.get("named") is None and "--made-at" in adv.get("why", ""),
+        (adv, out(r)[-300:]),
+    )
+    v = evh("validate")
+    check(
+        "validate: imported runs carrying a hypothesis pass V1", "FAIL V1 " not in v.stdout, v.stdout[-600:]
+    )
+    for rid in ("imp_yes", "imp_no", "imp_unsaid"):
+        shutil.rmtree(_R.run_dir(rid), ignore_errors=True)
+    (data / "systems" / "tickets_imp_v1.yaml").unlink()
+    commit("imp gone")
+    shutil.rmtree(side, ignore_errors=True)
+
     fp = m["fingerprint"]
     check(
         "the fingerprint does not carry the hypothesis",

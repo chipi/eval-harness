@@ -26,6 +26,8 @@ WHAT IT RECORDS
   The fingerprint marks the run `imported`, with where it came from (`--source`), which
   scorer produced the numbers and that scorer's hash, and the harness version that
   imported it. The harness did not call the system or score the outputs; the run says so.
+  A hypothesis in the system's file is recorded as `evh run` records it, named in advance when it was committed
+  before --made-at (the run's own time; without it, not determinable).
 
 A SCORER IS ITS CODE
   Pass --scorer-file (repeatable): the run then records the hash of the scoring code, and two runs that both record
@@ -124,6 +126,31 @@ def _goal_named(goal: str | None) -> None:
         )
 
 
+def _hypothesis_of(system_id: str, made_at: str | None) -> dict:
+    """The system's hypothesis as `evh run` records it (ADR-0025): {} when the project has no file for the system or
+    it holds none. An import comes after its run, so named in advance is tested against the run's own time, --made-at;
+    without it the import cannot say when the run was made, and whether it was named in advance is not determinable."""
+    from evaluation_harness import _hypothesis, _models  # noqa: PLC0415
+    from evaluation_harness._fingerprint import _git  # noqa: PLC0415
+
+    f = _hypothesis.system_ids().get(system_id)
+    h = _hypothesis.of(_models._read(f) or {}) if f else None
+    if f is None or not h:
+        return {}
+    if made_at is None:
+        why = "the import does not say when the run was made: pass --made-at"
+        return {
+            "hypothesis": h,
+            "hypothesis_in_advance": {"named": None, "commit": None, "committed_at": None, "why": why},
+        }
+    # Ancestry from the project's HEAD at the import, the time from the run: a hypothesis committed after the run
+    # (and before the import) is not named in advance.
+    head = _git(Path(f).resolve().parent, "rev-parse", "HEAD") or ""
+    rec = _hypothesis.record_for({"hypothesis": h}, Path(f), {"source": "git", "ref": head}, made_at)
+    rec["hypothesis_in_advance"]["before"] = made_at
+    return rec
+
+
 def body(**inputs: Any) -> int:
     """Import external scores as a harness run."""
     args = legacy.namespace(inputs, "import-run")
@@ -131,6 +158,22 @@ def body(**inputs: Any) -> int:
     if args.run_id:
         plain_id_ok(args.run_id, "--run-id")
     _goal_named(args.goal)
+    made_at = None
+    if args.made_at:
+        from evaluation_harness._fields import moment  # noqa: PLC0415
+
+        t = moment(args.made_at)
+        if t is None:
+            die(
+                f"--made-at {args.made_at!r}: an ISO date-time with an offset (2026-11-01T10:00:00Z)",
+                "bad-argument",
+            )
+        if t > moment(now()):
+            die(
+                f"--made-at {args.made_at}: is after now ({now()}); a run is imported after it was made",
+                "bad-argument",
+            )
+        made_at = t.isoformat()
     reference_tier = _reference_tier(args.reference_id, args.reference_tier)
     if args.reference_id:
         refuse_unknown_reference(args.reference_id)
@@ -231,6 +274,7 @@ def body(**inputs: Any) -> int:
         adapter_sha256=scorer_sha256,
     )
     fingerprint["imported"] = imported
+    hypothesis = _hypothesis_of(args.system_id, made_at)
 
     metrics_doc = run_record(
         run_id=run_id,
@@ -249,6 +293,7 @@ def body(**inputs: Any) -> int:
         imported=imported,
         reference_tier=reference_tier,
         goal=args.goal or None,
+        **hypothesis,
     )
     _model_runs.write_run(
         run_id,
@@ -270,6 +315,10 @@ def body(**inputs: Any) -> int:
         f"{args.primary_metric}={scores[args.primary_metric]}"
     )
     print(f"  {run_dir}")
+    if hypothesis:
+        from evaluation_harness._hypothesis import said  # noqa: PLC0415
+
+        print(f"  hypothesis  named in advance: {said(hypothesis['hypothesis_in_advance'])}")
     if args.reference_id and not reference_found(args.reference_id):
         print(f"note: {missing_reference_note(args.reference_id, {run_id})}", file=sys.stderr)
     _jsonout.values({"run_id": run_id, "dir": str(run_dir), "items": len(seen), "scores": scores})

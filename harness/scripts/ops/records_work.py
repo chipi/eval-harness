@@ -128,6 +128,7 @@ OPS = (
            "metric_kind": {"type": "array", "items": {"type": "string"}, "x-metavar": "METRIC=KIND", "description": "quality | descriptive | cost | speed (repeatable)"},
            "allow_subset": {"type": "boolean", "description": "accept scores for only part of the dataset, recorded as coverage"},
            "run_id": {"type": "string", "description": "default: <system-id>_<timestamp>"},
+           "made_at": {"type": "string", "description": "when the run was made (ISO, with an offset): what a hypothesis in the system's file is tested against, committed before it to be named in advance; without it that is not determinable"},
            "goal": {"type": "string", "description": "the goal this run answers (data/goals/<goal_id>.yaml); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create)"},
        }),
     Op("metrics-add", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
