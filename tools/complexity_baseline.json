@@ -50,12 +50,12 @@
    "C901": 18,
    "PLR0915": 57
   },
-  "harness/scripts/arm_smoke.py::_smoke": {
-   "C901": 33,
-   "PLR0915": 160
-  },
   "harness/scripts/arm_smoke.py::flags_for": {
    "C901": 17
+  },
+  "harness/scripts/arm_smoke.py::smoke": {
+   "C901": 30,
+   "PLR0915": 159
   },
   "harness/scripts/axes.py::decide": {
    "C901": 53,

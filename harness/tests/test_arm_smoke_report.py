@@ -133,7 +133,7 @@ try:
         "tickets_v1",
         "--json",
     )
-    j = json.loads(r.stdout)["result"]["values"] if r.stdout.strip().startswith("{") else {}
+    j = json.loads(r.stdout)["result"] if r.stdout.strip().startswith("{") else {}
     check(
         "arm-smoke --json: spent_usd, calls, cost_basis, status and the items",
         abs(j.get("spent_usd", -1) - 0.008) < 1e-12

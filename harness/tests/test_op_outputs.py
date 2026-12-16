@@ -205,6 +205,8 @@ try:
         # A converted job (B4/M8): its answer is what the job's worker writes to `result.json`, so it is checked
         # against the same schema a read's answer is, not printed and scraped. Dry run: it deletes nothing.
         "data-delete": ({"path": f"runs/{runs['one_v1']}", "dry_run": True}, ("path", "kind", "dry_run")),
+        # A smoke spends, so it is one item, records nothing, and names no round (it would reserve on one).
+        "arm-smoke": ({"system": "p1_v1", "dataset": "tk_val", "items": 1, "no_record": True}, ("status", "calls")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)

@@ -6,7 +6,140 @@ operation that spends takes `max_cost_usd`."""
 
 from __future__ import annotations
 
+from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
+
+#: arm-smoke's answer: what it checked, what it flags, and what it cost.
+_SMOKE = {
+    "type": "object",
+    "required": [
+        "status",
+        "flags",
+        "spent_usd",
+        "cost_basis",
+        "calls",
+        "calls_unpriced",
+        "projection",
+        "items",
+        "accepted",
+        "report",
+    ],
+    "properties": {
+        "status": {"type": "string", "enum": ["pass", "check"], "description": "the smoke's verdict"},
+        "flags": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "what to revisit before the full run: one line per thing",
+        },
+        "spent_usd": {"type": "number", "description": "what the smoke spent"},
+        "cost_basis": {
+            "type": "string",
+            "enum": ["none", "bill", "price", "mixed"],
+            "description": "where spent_usd came from: the provider's bill, the system's price, both, neither",
+        },
+        "calls": {"type": "integer", "description": "the model calls the smoke made"},
+        "calls_unpriced": {"type": "integer", "description": "calls that reported no cost"},
+        "projection": {
+            "type": "object",
+            "description": "the full run from the smoke ({} when nothing ran)",
+            "properties": {
+                "items": {"type": "integer"},
+                "minutes": {"type": "number"},
+                "worst_minutes": {"type": "number"},
+                "usd": {"type": ["number", "null"], "description": "null unless every item recorded a cost"},
+            },
+        },
+        "items": {
+            "type": "array",
+            "description": "one row per item smoked",
+            "items": {
+                "type": "object",
+                "required": ["item", "s", "notice"],
+                "properties": {
+                    "item": {"type": "string", "description": "the item's id"},
+                    "s": {"type": "number", "description": "the call's seconds"},
+                    "error": {"type": "string", "description": "why it failed, when it did"},
+                    "output_chars": {"type": "integer"},
+                    "cost_usd": {"type": ["number", "null"]},
+                    "scored": {"type": "boolean", "description": "the scorer could read the output"},
+                    "score_error": {"type": "string", "description": "why it could not"},
+                    "deterministic": {
+                        "type": ["boolean", "null"],
+                        "description": "item 1 twice: the same output; null when not checked",
+                    },
+                    "artifact": {"type": "object", "description": "the artifact the call named (RFC-038)"},
+                    "reply": {"type": "string", "description": "the output whole"},
+                    "facts": {"type": "object", "description": "the ML facts the call reported"},
+                    "calls": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "the model calls this item made",
+                    },
+                    "notice": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "what was said before this row",
+                    },
+                },
+            },
+        },
+        "accepted": {
+            "type": "array",
+            "description": "the flags the model record accepts",
+            "items": {
+                "type": "object",
+                "required": ["flag", "why"],
+                "properties": {
+                    "flag": {"type": "string"},
+                    "why": {"type": "string", "description": "the record's word for accepting it"},
+                },
+            },
+        },
+        "report": {
+            "type": "object",
+            "description": "what the run saw and said",
+            "required": [
+                "replies",
+                "lines",
+                "system",
+                "dataset",
+                "items_requested",
+                "once",
+                "settings",
+                "model_record",
+                "calls",
+                "capped",
+            ],
+            "properties": {
+                "replies": {"type": "boolean", "description": "each reply was asked for whole"},
+                "lines": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "what the smoke says past the rows: spend, verdict, recording",
+                },
+                "system": {"type": "string"},
+                "dataset": {"type": "string"},
+                "items_requested": {"type": "integer"},
+                "once": {"type": "boolean", "description": "the adapter declares CALL_ONCE"},
+                "settings": {"type": "object", "description": "the params shown, as given"},
+                "model_record": {
+                    "type": "string",
+                    "description": "the record it checked against ('' for none)",
+                },
+                "calls": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "every model call the smoke made",
+                },
+                "capped": {
+                    "type": ["string", "null"],
+                    "description": "the item the cost cap stopped before, if it did",
+                },
+            },
+        },
+        "notes": notes.SCHEMA,
+    },
+}
 
 OPS = (
     Op("run-create", "work", "run one arm over a dataset (--dry-run to cost it)",
@@ -68,8 +201,9 @@ OPS = (
            "unfaithful": {"type": "boolean", "description": "re-score a replay (RFC-030) whose faithfulness record does not agree with production, as a person (an agent is refused); the record says so"},
        }),
     Op("arm-smoke", "work", "smoke an arm on a few items before its full run: checks, projection, flags",
-       "POST", "/systems/{system}/smoke", "evaluation_harness.arm_smoke:body", "",
-       locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset",), inputs={
+       "POST", "/systems/{system}/smoke", "evaluation_harness.arm_smoke:smoke",
+       "evaluation_harness.arm_smoke:say_smoke", status="evaluation_harness.arm_smoke:smoke_status",
+       locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset",), output=_SMOKE, inputs={
            "system": {"type": "string", "description": "the system to smoke: its id (evh system list)", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the dataset whose first items it runs"},
            "goal": {"type": "string", "description": "the goal its full run is for"},
