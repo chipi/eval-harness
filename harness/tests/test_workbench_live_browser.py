@@ -1958,15 +1958,29 @@ try:
             scorer_url = "**/api/v1/scorers/tickets-judge-v1"
             held_save: list = []
             held_read: list = []
+            # What happened, timed, said when the page does not forget the save: CI's browser job timed out at the wait
+            # below and passed on the next commit (2026-12-03, 2026-12-16), and the timeout said nothing.
+            seen: list[str] = []
+            t0 = time.monotonic()
+
+            def note(what: str) -> None:
+                seen.append(f"{time.monotonic() - t0:6.2f}s {what}")
 
             def hold_scorer(route) -> None:
+                note(f"{route.request.method} held_read={len(held_read)}")
                 if route.request.method == "PATCH":
                     held_save.append(route)
                 elif not held_read:
                     held_read.append((route, route.fetch()))
+                    note("read fetched")
                 else:
                     route.continue_()
 
+            def answered(resp) -> None:
+                if "/api/v1/scorers/tickets-judge-v1" in resp.url:
+                    note(f"answer {resp.request.method} {resp.status}")
+
+            page.on("response", answered)
             page.route(scorer_url, hold_scorer)
             page.click("#ss-go")
             for _attempt in range(100):
@@ -1978,12 +1992,23 @@ try:
                 if held_read:
                     break
                 page.wait_for_timeout(100)
+            note("continue the save")
             held_save[0].continue_()
-            page.wait_for_function(
-                "() => WB.unsent().length === 0", timeout=20000
-            )  # the save landed: the page forgot
+            try:
+                page.wait_for_function(
+                    "() => WB.unsent().length === 0", timeout=20000
+                )  # the save landed: the page forgot
+            except Exception:
+                print("held scorer save, what happened:", *seen, sep="\n  ", flush=True)
+                print("  unsent:", page.evaluate("WB.unsent()"), flush=True)
+                print("  #ss-out:", page.evaluate("document.getElementById('ss-out')?.innerText"), flush=True)
+                raise
+            note("the page forgot it")
+            if os.environ.get("EVH_TIMINGS"):
+                print("held scorer save:", *seen, sep="\n  ", flush=True)
             held_read[0][0].fulfill(response=held_read[0][1])
             page.unroute(scorer_url)
+            page.remove_listener("response", answered)
             page.wait_for_function(
                 "() => document.querySelector('#js-cap') && document.querySelector('#js-cap').value === '0.02'",
                 timeout=20000,
