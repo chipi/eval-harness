@@ -390,6 +390,27 @@ def measured_runs(dataset_id: str, configs: set[str] | None = None) -> list[tupl
     return out
 
 
+def _resolved_adapter(rid: str, m: dict, adapters: dict[str, Any]) -> Any:
+    """The adapter a run recorded, resolved and cached, or None when the run records no adapter."""
+    spec = m.get("adapter")
+    if not spec:
+        print(f"  SKIP {rid}: the run records no adapter")
+        return None
+    if spec not in adapters:
+        # The id the run recorded, resolved under the project (and in a checkout the
+        # repository root, where the examples' ids start): _adapter.load_recorded_adapter,
+        # shared with silver-calibrate.
+        found = load_recorded_adapter(spec)
+        if found is None:
+            die(
+                f"adapter not found for {rid}: {spec!r} is under none of "
+                f"{', '.join(str(x) for x in adapter_search_dirs())}",
+                "not-found",
+            )
+        adapters[spec] = found
+    return adapters[spec]
+
+
 def rescore_one(
     d: Path,
     m: dict,
@@ -409,23 +430,10 @@ def rescore_one(
     somewhere throwaway) and nothing into the project."""
     adapters = {} if adapters is None else adapters
     rid = m["run_id"]
-    spec = m.get("adapter")
-    if not spec:
-        print(f"  SKIP {rid}: the run records no adapter")
+    resolved = _resolved_adapter(rid, m, adapters)
+    if resolved is None:
         return None
-    if spec not in adapters:
-        # The id the run recorded, resolved under the project (and in a checkout the
-        # repository root, where the examples' ids start): _adapter.load_recorded_adapter,
-        # shared with silver-calibrate.
-        found = load_recorded_adapter(spec)
-        if found is None:
-            die(
-                f"adapter not found for {rid}: {spec!r} is under none of "
-                f"{', '.join(str(x) for x in adapter_search_dirs())}",
-                "not-found",
-            )
-        adapters[spec] = found
-    _call, score, adapter_id, adapter_path, _warm, _fp = adapters[spec]
+    _call, score, adapter_id, adapter_path, _warm, _fp = resolved
     wants_source = score_wants_source(score)
     ref_dir, tier = _references_for(m, reference_id)
     mat = MATERIALIZED / m["dataset_id"]

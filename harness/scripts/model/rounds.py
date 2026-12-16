@@ -449,6 +449,34 @@ def since_then(A: Any, rnd: dict[str, Any]) -> list[str]:
     return notes
 
 
+def _spend_note(rnd: dict, data: Path | None, out: dict[str, Any]) -> None:
+    """What the round's budget says, added to its notes: what it spent, what running or stopped commands still
+    hold against it, and what `--allow-unpriced` leaves out of the count."""
+    spent, unpriced = _rounds.spend_of(rnd, data)
+    out["spent"] = spent
+    if rnd.get("budget_usd") is not None:
+        line = f"spent {'unknown' if spent is None else f'${spent:.4f}'} of ${rnd['budget_usd']:.2f}"
+        if unpriced:
+            line += f" ({_rounds.no_cost_words(unpriced)})"
+        spent = spent or 0.0
+        if rnd.get("status") != "closed":
+            # What a spending command would be given now (RFC-026 step 5): running commands' reservations and a
+            # stopped run's paid items counted, as the commands count them.
+            from evaluation_harness import _spend  # noqa: PLC0415
+
+            left = _spend.round_left(rnd, data)
+            out["left"] = None if left is None else round(left, 8)
+            if left is not None and abs(rnd["budget_usd"] - spent - left) > 1e-9:
+                line += f"; ${max(left, 0):.4f} left, counting what running or stopped commands hold"
+        out["notes"].append(line + (" — over budget" if spent > rnd["budget_usd"] else ""))
+        if rnd.get("unpriced_allowed"):
+            out["notes"].append(
+                "the budget leaves out "
+                + ", ".join(f"{e['system']} (model {e['model']})" for e in rnd["unpriced_allowed"])
+                + ": started with --allow-unpriced, no price declared, so what it costs is not counted against it"
+            )
+
+
 def _evidence(
     goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool, reads: Any = None
 ) -> dict:
@@ -502,29 +530,7 @@ def _evidence(
         out["arms"] = arms
         out["reference"] = ref
     round_ref = out.get("reference") or next(iter(set(ref_of.values())), "")
-    spent, unpriced = _rounds.spend_of(rnd, data)
-    out["spent"] = spent
-    if rnd.get("budget_usd") is not None:
-        line = f"spent {'unknown' if spent is None else f'${spent:.4f}'} of ${rnd['budget_usd']:.2f}"
-        if unpriced:
-            line += f" ({_rounds.no_cost_words(unpriced)})"
-        spent = spent or 0.0
-        if rnd.get("status") != "closed":
-            # What a spending command would be given now (RFC-026 step 5): running commands' reservations and a
-            # stopped run's paid items counted, as the commands count them.
-            from evaluation_harness import _spend  # noqa: PLC0415
-
-            left = _spend.round_left(rnd, data)
-            out["left"] = None if left is None else round(left, 8)
-            if left is not None and abs(rnd["budget_usd"] - spent - left) > 1e-9:
-                line += f"; ${max(left, 0):.4f} left, counting what running or stopped commands hold"
-        out["notes"].append(line + (" — over budget" if spent > rnd["budget_usd"] else ""))
-        if rnd.get("unpriced_allowed"):
-            out["notes"].append(
-                "the budget leaves out "
-                + ", ".join(f"{e['system']} (model {e['model']})" for e in rnd["unpriced_allowed"])
-                + ": started with --allow-unpriced, no price declared, so what it costs is not counted against it"
-            )
+    _spend_note(rnd, data, out)
     # The arm the round started from: the goal's promoted baseline, never suggested for retirement.
     base_run = rnd.get("baseline")
     # The baseline run's arms: one per score of it (its first, a re-score, a score imported --onto). The round reads

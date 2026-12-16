@@ -312,6 +312,51 @@ def _round_defaults(args, runs: list) -> Any:
     return values
 
 
+def _opponent_rows(
+    args,
+    runs: list,
+    A: dict,
+    values: Any,
+    drop: set[str],
+    keep: set[str] | None,
+    keys: dict | None,
+    lower: bool,
+) -> list[dict]:
+    """The family: one row per opponent with enough shared items, in _opponents order, each carrying the test's
+    unit values."""
+    rows: list[dict] = []
+    for opp in _opponents(runs, args.against, args.a):
+        B = (
+            values(opp, args.metric)
+            if values is not None
+            else per_item(
+                [r for r in runs if r[1]["system_id"] == opp], args.metric, reduce=args.reduce or "mean"
+            )
+        )
+        items = sorted(set(A) & set(B) - drop)
+        if keep is not None:
+            items = [i for i in items if i in keep]
+        if len(items) < 3:
+            continue
+        deltas = [A[i] - B[i] for i in items]
+        # The unit the test flips: an item, or with --cluster a cluster's summed difference.
+        units = clustered(dict(zip(items, deltas, strict=True)), keys)[0] if keys is not None else deltas
+        if len(units) < 2:
+            continue
+        rows.append(
+            {
+                "opp": opp,
+                "n": len(items),
+                "units": len(units),
+                "delta": statistics.fmean(deltas),
+                "wins": sum(1 for d in deltas if (d < 0 if lower else d > 0)),
+                "losses": sum(1 for d in deltas if (d > 0 if lower else d < 0)),
+                "unit_values": units,
+            }
+        )
+    return rows
+
+
 def _run(args) -> int:
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
@@ -344,36 +389,7 @@ def _run(args) -> int:
     drop, keep = item_selection(args.exclude_dataset, args.items)
 
     keys = item_clusters(args.dataset_id, args.cluster) if args.cluster else None
-    rows: list[dict] = []
-    for opp in _opponents(runs, args.against, args.a):
-        B = (
-            values(opp, args.metric)
-            if values is not None
-            else per_item(
-                [r for r in runs if r[1]["system_id"] == opp], args.metric, reduce=args.reduce or "mean"
-            )
-        )
-        items = sorted(set(A) & set(B) - drop)
-        if keep is not None:
-            items = [i for i in items if i in keep]
-        if len(items) < 3:
-            continue
-        deltas = [A[i] - B[i] for i in items]
-        # The unit the test flips: an item, or with --cluster a cluster's summed difference.
-        units = clustered(dict(zip(items, deltas, strict=True)), keys)[0] if keys is not None else deltas
-        if len(units) < 2:
-            continue
-        rows.append(
-            {
-                "opp": opp,
-                "n": len(items),
-                "units": len(units),
-                "delta": statistics.fmean(deltas),
-                "wins": sum(1 for d in deltas if (d < 0 if lower else d > 0)),
-                "losses": sum(1 for d in deltas if (d > 0 if lower else d < 0)),
-                "unit_values": units,
-            }
-        )
+    rows = _opponent_rows(args, runs, A, values, drop, keep, keys, lower)
     if not rows:
         die("no opponents with enough shared items", "not-enough")
     # In opponent order, from the one stream. An opponent past LARGE_SAMPLE takes the normal limit; the stream still

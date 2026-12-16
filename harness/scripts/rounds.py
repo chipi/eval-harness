@@ -59,6 +59,35 @@ def _ids(spec: str | None) -> list[str]:
     return [t.strip() for t in (spec or "").split(",") if t.strip()]
 
 
+def _carried_in(
+    *, goal: str, dataset: str, from_: str | None, keep: str | None, adopt: bool, rs
+) -> tuple[list[str], dict | None]:
+    """The systems the new round carries in, and the round they come from: `--adopt` reads the goal's measured
+    runs on the dataset, `--keep all` takes the arms of the round `--from` names, and any other list names them
+    itself; a missing goal, dataset or round ends the command."""
+    _goal(goal)
+    if not _store.is_file(_common.DATASETS / f"{dataset}.json"):
+        die(f"no dataset {dataset!r} (evh dataset create first)", "not-found")
+    if from_:
+        _round(goal, from_)
+    carried = _ids(keep)
+    from_rnd = _round(goal, from_) if from_ else None
+    if adopt:
+        if from_ or _rounds.load_rounds(goal):
+            die(
+                f"--adopt records a goal's first round; {goal} has rounds already (use --from)",
+                "bad-argument",
+            )
+        carried = sorted({m["system_id"] for _d, m in rs.measured_runs(dataset) if m.get("goal") == goal})
+        if not carried:
+            die(f"--adopt: no run on {dataset} names goal {goal}", "not-found")
+    elif carried == ["all"]:
+        if from_rnd is None:
+            die("--keep all needs --from: the round whose arms are carried", "bad-argument")
+        carried = _rounds.arms_of(from_rnd)
+    return carried, from_rnd
+
+
 def open_body(
     *,
     goal: str,
@@ -76,28 +105,9 @@ def open_body(
     baseline: str | None,
 ) -> int:
     """evh round open: start a round of a goal, optionally continuing one."""
-    _goal(goal)
-    if not _store.is_file(_common.DATASETS / f"{dataset}.json"):
-        die(f"no dataset {dataset!r} (evh dataset create first)", "not-found")
-    if from_:
-        _round(goal, from_)
     from evaluation_harness import rescore as rs  # noqa: PLC0415
 
-    carried = _ids(keep)
-    from_rnd = _round(goal, from_) if from_ else None
-    if adopt:
-        if from_ or _rounds.load_rounds(goal):
-            die(
-                f"--adopt records a goal's first round; {goal} has rounds already (use --from)",
-                "bad-argument",
-            )
-        carried = sorted({m["system_id"] for _d, m in rs.measured_runs(dataset) if m.get("goal") == goal})
-        if not carried:
-            die(f"--adopt: no run on {dataset} names goal {goal}", "not-found")
-    elif carried == ["all"]:
-        if from_rnd is None:
-            die("--keep all needs --from: the round whose arms are carried", "bad-argument")
-        carried = _rounds.arms_of(from_rnd)
+    carried, from_rnd = _carried_in(goal=goal, dataset=dataset, from_=from_, keep=keep, adopt=adopt, rs=rs)
     if scoring and len(scoring.split()) < 3:
         die("--scoring needs a sentence: what changed in the scoring, and why?", "bad-argument")
     # A study's round (RFC-029) opens and closes with its study: it holds no other round back.

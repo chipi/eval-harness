@@ -438,7 +438,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F1/declared-direction-read",
         "promote_baseline.py",
-        "evidence",
+        "_goal_pair_inputs",
     ): "passes the goal's declaration on to the pair test; "
     "none leaves it to the rule (also in test_goal_block_direction's READS)",
     (

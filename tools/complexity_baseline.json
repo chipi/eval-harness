@@ -58,8 +58,8 @@
    "PLR0915": 159
   },
   "harness/scripts/axes.py::decide": {
-   "C901": 53,
-   "PLR0915": 186
+   "C901": 48,
+   "PLR0915": 174
   },
   "harness/scripts/bootstrap_test.py::body": {
    "PLR0915": 60
@@ -185,12 +185,11 @@
    "PLR0915": 66
   },
   "harness/scripts/family_test.py::_run": {
-   "C901": 21,
-   "PLR0915": 78
+   "C901": 18,
+   "PLR0915": 69
   },
   "harness/scripts/import_run.py::body": {
-   "C901": 18,
-   "PLR0915": 66
+   "PLR0915": 60
   },
   "harness/scripts/init_project.py::main": {
    "C901": 21,
@@ -245,8 +244,8 @@
    "PLR0915": 65
   },
   "harness/scripts/model/rounds.py::_evidence": {
-   "C901": 28,
-   "PLR0915": 114
+   "C901": 24,
+   "PLR0915": 102
   },
   "harness/scripts/model_onboard.py::body": {
    "C901": 18,
@@ -263,12 +262,12 @@
    "PLR0915": 54
   },
   "harness/scripts/pair_test.py::_run": {
-   "C901": 42,
-   "PLR0915": 153
+   "C901": 39,
+   "PLR0915": 145
   },
   "harness/scripts/promote_baseline.py::body": {
-   "C901": 23,
-   "PLR0915": 83
+   "C901": 20,
+   "PLR0915": 82
   },
   "harness/scripts/reference_promote.py::body": {
    "PLR0915": 53
@@ -277,12 +276,8 @@
    "C901": 16
   },
   "harness/scripts/rescore.py::rescore_one": {
-   "C901": 21,
-   "PLR0915": 89
-  },
-  "harness/scripts/rounds.py::open_body": {
-   "C901": 17,
-   "PLR0915": 53
+   "C901": 20,
+   "PLR0915": 86
   },
   "harness/scripts/run.py::_dry_run": {
    "PLR0915": 82
@@ -405,8 +400,7 @@
    "PLR0915": 105
   },
   "harness/tests/test_settings_form.py::main": {
-   "C901": 18,
-   "PLR0915": 85
+   "PLR0915": 67
   },
   "harness/tests/test_stats_edges.py::check_shape": {
    "PLR0915": 63

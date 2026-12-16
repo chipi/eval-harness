@@ -98,6 +98,22 @@ def _config_of(run_id: str) -> str | None:
     return (run_record(run_id) or {}).get("system_id")
 
 
+def _goal_pair_inputs(
+    inputs: dict[str, Any], m: dict, goal: dict | None, prim: Any, round_id: str | None
+) -> None:
+    """Add the goal's demands — cluster, reducer, direction, round — to `inputs`, in place."""
+    if goal:
+        cl = _common.goal_cluster(goal, m["dataset_id"])
+        if cl:
+            inputs["cluster"] = cl
+        if isinstance(prim, dict) and prim.get("reduce"):
+            inputs["reduce"] = str(prim["reduce"])
+        if prim.get("direction") in ("lower", "higher"):
+            inputs["asc" if prim["direction"] == "lower" else "desc"] = True
+        if round_id:
+            inputs |= {"round": round_id, "goal": goal["goal_id"]}
+
+
 def evidence(
     m: dict, cur: dict | None, goal: dict | None, round_id: str | None, look: dict | None = None
 ) -> dict[str, Any]:
@@ -122,16 +138,7 @@ def evidence(
     inputs: dict[str, Any] = {"a": a, "b": b}
     if measure:
         inputs["metric"] = measure
-    if goal:
-        cl = _common.goal_cluster(goal, m["dataset_id"])
-        if cl:
-            inputs["cluster"] = cl
-        if isinstance(prim, dict) and prim.get("reduce"):
-            inputs["reduce"] = str(prim["reduce"])
-        if prim.get("direction") in ("lower", "higher"):
-            inputs["asc" if prim["direction"] == "lower" else "desc"] = True
-        if round_id:
-            inputs |= {"round": round_id, "goal": goal["goal_id"]}
+    _goal_pair_inputs(inputs, m, goal, prim, round_id)
     if not inputs.get("round"):
         # Against the reference the promoted score is against (ADR-0031): the two arms read through their scores
         # against it, whatever label holds them.
@@ -223,6 +230,47 @@ def guard_reasons(
     return []
 
 
+def _checked_build(m: dict, run: str, allow_unknown_build: bool, allow_dirty: bool) -> dict[str, Any]:
+    """The run's build once it is attributable; refuse an unknown ref, an unreadable tree, a dirty one."""
+    build = m.get("build") or {}
+    if build.get("ref", "unknown") == "unknown" and not allow_unknown_build:
+        die(
+            "REFUSED — this run does not identify its build.\n"
+            "  A baseline whose build is unknown cannot be attributed to any code.\n"
+            "  Declare it and re-run:  EVAL_BUILD_REF=<version|digest|sha> "
+            + how("evh run create ...", "make run-create ...")
+            + "\n"
+            "  (--allow-unknown-build overrides, but then the baseline names no system.)",
+            "not-configured",
+        )
+    # No ref at all (not a git project) was refused above, and --allow-unknown-build already says so: one flag, not two.
+    if _common.tree_state(build) is None and build.get("ref", "unknown") != "unknown" and not allow_dirty:
+        die(
+            f"REFUSED — git could not say whether the tree run {run} came from was clean.\n"
+            f"  build.ref={build.get('ref', '?')[:12]} is not proven to describe what actually ran.\n"
+            "  Re-run where git works and promote that — or --allow-dirty and say why in --reason.",
+            "not-allowed",
+        )
+    if build.get("dirty") and not allow_dirty:
+        die(
+            f"REFUSED — run {run} was produced by a DIRTY tree.\n"
+            f"  build.ref={build.get('ref', '?')[:12]} does not describe what actually ran.\n"
+            "  Commit, re-run, and promote that — or --allow-dirty and say why in --reason.",
+            "not-allowed",
+        )
+    return build
+
+
+def _checked_reason(reason: str) -> None:
+    """Refuse a --reason that is not a sentence."""
+    if len(reason.split()) < 3:
+        die(
+            "REFUSED — --reason must be a sentence, not a word. It is the answer to "
+            '"why is this the baseline?" in six months.',
+            "bad-argument",
+        )
+
+
 def body(
     *,
     run: str,
@@ -272,38 +320,8 @@ def body(
 
     faith = _faith.allow_scoring(m, "promoting", unfaithful)
 
-    build = m.get("build") or {}
-    if build.get("ref", "unknown") == "unknown" and not allow_unknown_build:
-        die(
-            "REFUSED — this run does not identify its build.\n"
-            "  A baseline whose build is unknown cannot be attributed to any code.\n"
-            "  Declare it and re-run:  EVAL_BUILD_REF=<version|digest|sha> "
-            + how("evh run create ...", "make run-create ...")
-            + "\n"
-            "  (--allow-unknown-build overrides, but then the baseline names no system.)",
-            "not-configured",
-        )
-    # No ref at all (not a git project) was refused above, and --allow-unknown-build already says so: one flag, not two.
-    if _common.tree_state(build) is None and build.get("ref", "unknown") != "unknown" and not allow_dirty:
-        die(
-            f"REFUSED — git could not say whether the tree run {run} came from was clean.\n"
-            f"  build.ref={build.get('ref', '?')[:12]} is not proven to describe what actually ran.\n"
-            "  Re-run where git works and promote that — or --allow-dirty and say why in --reason.",
-            "not-allowed",
-        )
-    if build.get("dirty") and not allow_dirty:
-        die(
-            f"REFUSED — run {run} was produced by a DIRTY tree.\n"
-            f"  build.ref={build.get('ref', '?')[:12]} does not describe what actually ran.\n"
-            "  Commit, re-run, and promote that — or --allow-dirty and say why in --reason.",
-            "not-allowed",
-        )
-    if len(reason.split()) < 3:
-        die(
-            "REFUSED — --reason must be a sentence, not a word. It is the answer to "
-            '"why is this the baseline?" in six months.',
-            "bad-argument",
-        )
+    build = _checked_build(m, run, allow_unknown_build, allow_dirty)
+    _checked_reason(reason)
 
     # AN ARM RUN WITH --repeat: the catalog, the inspector and every test read the mean of its
     # repeats, while a baseline is promoted from one run. Record which runs the arm has and their

@@ -198,6 +198,81 @@ def _onto(
     return rec
 
 
+def _parse_made_at(made_at: str | None) -> str | None:
+    """The normalized ISO date-time --made-at stands for, or None when it was not given."""
+    if made_at:
+        from evaluation_harness._fields import moment  # noqa: PLC0415
+
+        t = moment(made_at)
+        if t is None:
+            die(
+                f"--made-at {made_at!r}: an ISO date-time with an offset (2026-11-01T10:00:00Z)",
+                "bad-argument",
+            )
+        if t > moment(now()):
+            die(
+                f"--made-at {made_at}: is after now ({now()}); a run is imported after it was made",
+                "bad-argument",
+            )
+        made_at = t.isoformat()
+    return made_at
+
+
+def _check_rows(
+    rows: list,
+    *,
+    known: set[str],
+    seen: set[str],
+    metrics: set[str],
+    scores: Path,
+    dataset_id: str,
+) -> None:
+    """Check every scored row against the frozen dataset, filling in the items seen and the metrics scored."""
+    for row in rows:
+        iid = row["item_id"]
+        if iid in seen:
+            die(f"item {iid!r} is scored twice in {scores}", "invalid-file")
+        if iid not in known:
+            die(f"item {iid!r} is not in dataset {dataset_id}", "not-found")
+        seen.add(iid)
+        if (
+            bad := non_number(row)
+        ) is not None:  # the one test of every writer (infinity too: the old one let it by)
+            die(f"item {iid!r}: {bad}", "invalid-file")
+        metrics.update(k for k in row if k != "item_id" and not k.startswith("_"))
+
+
+def _metric_kinds(metric_kind: list[str]) -> dict[str, str]:
+    """The kinds --metric-kind named, as a mapping from metric name to kind."""
+    kinds = {}
+    for spec in metric_kind:
+        k, _, v = spec.partition("=")
+        if v not in ("quality", "descriptive", "cost", "speed"):
+            die(
+                f"--metric-kind {spec!r}: kind must be quality, descriptive, cost or speed",
+                "bad-argument",
+            )
+        kinds[k] = v
+    return kinds
+
+
+def _scorer_sha256(scorer_file: list[str]) -> str | None:
+    """The hash of the scorer files given: one file's own hash, or one hash over all of them in order."""
+    scorer_sha256 = None
+    if scorer_file:
+        from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
+
+        parts = []
+        for f in scorer_file:
+            h = file_sha256(Path(f))
+            if h is None:
+                die(f"cannot read --scorer-file {f}", "not-found")
+            parts.append(h)
+        # One file: its own hash. Several: one hash over theirs, in the order given.
+        scorer_sha256 = parts[0] if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode()).hexdigest()
+    return scorer_sha256
+
+
 def body(
     *,
     dataset_id: str,
@@ -223,21 +298,7 @@ def body(
     if run_id:
         plain_id_ok(run_id, "RUN")
     _goal_named(goal)
-    if made_at:
-        from evaluation_harness._fields import moment  # noqa: PLC0415
-
-        t = moment(made_at)
-        if t is None:
-            die(
-                f"--made-at {made_at!r}: an ISO date-time with an offset (2026-11-01T10:00:00Z)",
-                "bad-argument",
-            )
-        if t > moment(now()):
-            die(
-                f"--made-at {made_at}: is after now ({now()}); a run is imported after it was made",
-                "bad-argument",
-            )
-        made_at = t.isoformat()
+    made_at = _parse_made_at(made_at)
     tier = _reference_tier(reference_id, reference_tier)
     if reference_id:
         refuse_unknown_reference(reference_id)
@@ -254,18 +315,7 @@ def body(
     rows = read_scores(scores)
     seen: set[str] = set()
     metrics: set[str] = set()
-    for row in rows:
-        iid = row["item_id"]
-        if iid in seen:
-            die(f"item {iid!r} is scored twice in {scores}", "invalid-file")
-        if iid not in known:
-            die(f"item {iid!r} is not in dataset {dataset_id}", "not-found")
-        seen.add(iid)
-        if (
-            bad := non_number(row)
-        ) is not None:  # the one test of every writer (infinity too: the old one let it by)
-            die(f"item {iid!r}: {bad}", "invalid-file")
-        metrics.update(k for k in row if k != "item_id" and not k.startswith("_"))
+    _check_rows(rows, known=known, seen=seen, metrics=metrics, scores=scores, dataset_id=dataset_id)
     if primary_metric not in metrics:
         die(
             f"--primary-metric {primary_metric!r} is not among the scored metrics: {sorted(metrics)}",
@@ -279,15 +329,7 @@ def body(
             "not-enough",
         )
 
-    kinds = {}
-    for spec in metric_kind:
-        k, _, v = spec.partition("=")
-        if v not in ("quality", "descriptive", "cost", "speed"):
-            die(
-                f"--metric-kind {spec!r}: kind must be quality, descriptive, cost or speed",
-                "bad-argument",
-            )
-        kinds[k] = v
+    kinds = _metric_kinds(metric_kind)
 
     means = {}
     for m in sorted(metrics):
@@ -304,18 +346,7 @@ def body(
     if onto_rec is None and _store.exists(run_dir):
         die(f"{run_dir} already exists", "would-overwrite")
 
-    scorer_sha256 = None
-    if scorer_file:
-        from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
-
-        parts = []
-        for f in scorer_file:
-            h = file_sha256(Path(f))
-            if h is None:
-                die(f"cannot read --scorer-file {f}", "not-found")
-            parts.append(h)
-        # One file: its own hash. Several: one hash over theirs, in the order given.
-        scorer_sha256 = parts[0] if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode()).hexdigest()
+    scorer_sha256 = _scorer_sha256(scorer_file)
     imported = {
         "source": source,
         "scorer_id": scorer_id,

@@ -43,6 +43,7 @@ import argparse
 import hashlib
 import json
 import statistics
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -404,6 +405,44 @@ def body(dataset: str, **given: Any) -> int:
     return _run(args, ap)
 
 
+def _cross_arms(
+    args: argparse.Namespace, runs: list, runs_b: list
+) -> tuple[bool, list, list, dict, dict, Callable[[], tuple[dict, dict]]]:
+    """The cross-dataset arms: the metric's direction, each arm's runs, its scores per item, and the closure that
+    re-reads them."""
+    arm_a = [r for r in runs if r[1]["system_id"] == args.a]
+    arm_b = [r for r in runs_b if r[1]["system_id"] == args.b]
+    lower = ranks_lower(arm_a, args.metric, args.asc, args.desc)
+    lower_b = ranks_lower(arm_b, args.metric, args.asc, args.desc)
+    if lower != lower_b:
+        die(
+            f"{args.metric} is {'lower' if lower else 'higher'}-is-better for {args.a} on {args.dataset_id} "
+            f"but {'lower' if lower_b else 'higher'}-is-better for {args.b} on {args.b_dataset}: not one "
+            "metric (pass --asc or --desc to decide)",
+            "mismatch",
+        )
+
+    def scores_now() -> tuple[dict, dict]:
+        return (
+            per_item(arm_a, args.metric, reduce=args.reduce or "mean"),
+            per_item(arm_b, args.metric, reduce=args.reduce or "mean"),
+        )
+
+    A, B = scores_now()
+    # A measure that is not stored per item (the goal computes it at re-score) is a missing metric, not an
+    # item mismatch: say which side, what is stored, and how to get it (2026-11-04, the first real use).
+    for arm, ds, got, rs in ((args.a, args.dataset_id, A, arm_a), (args.b, args.b_dataset, B, arm_b)):
+        if rs and not got:
+            stored = sorted({k for _d, m in rs for k in (m.get("scores") or {})})
+            die(
+                f"{args.metric} is not stored per item in {arm}'s runs on {ds} (stored: {', '.join(stored)}). "
+                "A measure computed at re-score is stored only in the re-scored runs (`evh run rescore`): "
+                "read them with --label (the re-score's label, `evh run list`).",
+                "not-enough",
+            )
+    return lower, arm_a, arm_b, A, B, scores_now
+
+
 def _run(args: argparse.Namespace, ap: Any) -> int:
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
@@ -459,36 +498,7 @@ def _run(args: argparse.Namespace, ap: Any) -> int:
                 "mismatch",
             )
     if cross:
-        arm_a = [r for r in runs if r[1]["system_id"] == args.a]
-        arm_b = [r for r in runs_b if r[1]["system_id"] == args.b]
-        lower = ranks_lower(arm_a, args.metric, args.asc, args.desc)
-        lower_b = ranks_lower(arm_b, args.metric, args.asc, args.desc)
-        if lower != lower_b:
-            die(
-                f"{args.metric} is {'lower' if lower else 'higher'}-is-better for {args.a} on {args.dataset_id} "
-                f"but {'lower' if lower_b else 'higher'}-is-better for {args.b} on {args.b_dataset}: not one "
-                "metric (pass --asc or --desc to decide)",
-                "mismatch",
-            )
-
-        def scores_now() -> tuple[dict, dict]:
-            return (
-                per_item(arm_a, args.metric, reduce=args.reduce or "mean"),
-                per_item(arm_b, args.metric, reduce=args.reduce or "mean"),
-            )
-
-        A, B = scores_now()
-        # A measure that is not stored per item (the goal computes it at re-score) is a missing metric, not an
-        # item mismatch: say which side, what is stored, and how to get it (2026-11-04, the first real use).
-        for arm, ds, got, rs in ((args.a, args.dataset_id, A, arm_a), (args.b, args.b_dataset, B, arm_b)):
-            if rs and not got:
-                stored = sorted({k for _d, m in rs for k in (m.get("scores") or {})})
-                die(
-                    f"{args.metric} is not stored per item in {arm}'s runs on {ds} (stored: {', '.join(stored)}). "
-                    "A measure computed at re-score is stored only in the re-scored runs (`evh run rescore`): "
-                    "read them with --label (the re-score's label, `evh run list`).",
-                    "not-enough",
-                )
+        lower, arm_a, arm_b, A, B, scores_now = _cross_arms(args, runs, runs_b)
     else:
         lower = ranks_lower(runs, args.metric, args.asc, args.desc)
 

@@ -196,6 +196,7 @@ READS = {
     ("_study_cmd.py", "_confirm"),  # the same
     ("axes.py", "within"),  # an axis of a decision: already decided (`axes_of` asked `direction_of` for it)
     ("axes.py", "decide"),  # the same
+    ("axes.py", "_vs_leader"),  # the same, in the helper that reads one axis against the leader
     ("axes.py", "test"),  # the same
     ("axes.py", "shared"),  # the same
     ("axes.py", "axis_title"),  # the same
@@ -206,7 +207,7 @@ READS = {
     ("model/goal_views.py", "baseline_gap"),  # a decision's axis: already decided
     (
         "promote_baseline.py",
-        "evidence",
+        "_goal_pair_inputs",
     ),  # passes the goal's declaration on to the pair test; none leaves it to the rule
 }
 PATTERN = re.compile(
