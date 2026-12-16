@@ -104,7 +104,28 @@ def open_body(**inputs: Any) -> int:
         die("--retire needs --reason, a sentence: why are these arms dropped?", "bad-argument")
     from evaluation_harness import _baselines  # noqa: PLC0415
 
-    cur = _baselines.current(args.goal, args.dataset)  # the goal's own baseline on the dataset (RFC-027)
+    # The goal's own baseline on the dataset (RFC-027): one per reference (ADR-0031), --reference names which.
+    per_ref = _baselines.current_per_reference(args.goal, args.dataset)
+    if args.reference is not None:
+        cur = next((b for b in per_ref if b["reference"] == args.reference), None)
+        if cur is None:
+            die(
+                f"--reference {args.reference or '(none)'}: {args.goal} has no baseline on {args.dataset} against it"
+                + (
+                    f" (it has one against {', '.join(b['reference'] or '(none)' for b in per_ref)})"
+                    if per_ref
+                    else ""
+                ),
+                "not-found",
+            )
+    else:
+        cur = _baselines.current(args.goal, args.dataset)
+        if cur is not None and len(per_ref) > 1 and not args.baseline:
+            print(
+                f"  note: {args.goal} has a baseline on {args.dataset} against each of "
+                f"{', '.join(b['reference'] or '(none)' for b in per_ref)}; the round starts from the latest promoted "
+                f"({cur['promoted_from']}): --reference names another"
+            )
     start = cur.get("promoted_from") if cur else None
     if args.baseline:
         # Fleet feedback 22: a round opened with --keep carried its baseline arm in but recorded no baseline, and
@@ -128,6 +149,7 @@ def open_body(**inputs: Any) -> int:
         "hypothesis": args.hypothesis,
         "changes": args.change,
         "baseline": start,
+        **({"reference": args.reference} if args.reference is not None else {}),
         "budget_usd": args.budget_usd,
         "harness": _rounds.harness_now(),
         "arms": [],
@@ -136,7 +158,7 @@ def open_body(**inputs: Any) -> int:
         "actor": actor(),
     }
     dropped = _ids(args.retire)
-    _carry_in(doc, list(dict.fromkeys([*carried, *dropped])), from_rnd)
+    _carry_in(doc, list(dict.fromkeys([*carried, *dropped])), from_rnd, args.reference or None)
     for c in dropped:
         model_rounds.retire(doc, c, args.reason, actor())
     if args.scoring:
@@ -172,11 +194,13 @@ def open_body(**inputs: Any) -> int:
     return 0
 
 
-def _carry_in(doc: dict, systems: list[str], frm: dict | None) -> None:
+def _carry_in(doc: dict, systems: list[str], frm: dict | None, reference: str | None = None) -> None:
     """The systems carried into the round unchanged: an arm of the round they come from keeps its label and its runs
     there, when that round ran on the same dataset; any other system is read through its plain runs on the dataset
-    (an earlier round's runs on another dataset are never read in this one)."""
+    (an earlier round's runs on another dataset are never read in this one), or with `reference` (round-open
+    --reference) through its runs' scores against it, under the label those are read in (ADR-0031)."""
     from evaluation_harness._runs import runs_on  # noqa: PLC0415
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
 
     same = frm is not None and frm.get("dataset_id") == doc["dataset_id"]
     for c in systems:
@@ -185,6 +209,19 @@ def _carry_in(doc: dict, systems: list[str], frm: dict | None) -> None:
             model_rounds.carry(
                 doc, c, src.get("label") or "", list(src.get("runs") or []), frm["round_id"], actor()
             )
+            continue
+        if reference:
+            by_label: dict[str, list[str]] = {}
+            for d, m in runs_on(doc["dataset_id"], label=None, system_id=c):
+                if (model_runs.meta(d).get("reference") or "") == reference:
+                    by_label.setdefault(model_runs.label(d, m), []).append(m["run_id"])
+            if not by_label:
+                die(
+                    f"{c!r}: no run of it on {doc['dataset_id']} scored against {reference} to carry in",
+                    "not-found",
+                )
+            label = max(by_label, key=lambda k: (len(by_label[k]), k))
+            model_rounds.carry(doc, c, label, sorted(set(by_label[label])), None, actor())
             continue
         runs = sorted(m["run_id"] for _d, m in runs_on(doc["dataset_id"], label="", system_id=c))
         if not runs:
@@ -272,6 +309,14 @@ def carry_body(**inputs: Any) -> int:
         return 0
     # A system measured outside the rounds on this dataset (or in a round on another one) is read through its plain
     # runs here, as round-open --keep reads it: the Workbench offers a measured system to carry in, never to run again.
+    # A round that reads a reference (round-open --reference) reads it through its scores against that (ADR-0031).
+    if rnd.get("reference"):
+        _carry_in(rnd, [args.arm], None, rnd["reference"])
+        _rounds.save(rnd)
+        print(
+            f"{args.arm} carried into {args.round}: its runs on {rnd['dataset_id']} against {rnd['reference']}"
+        )
+        return 0
     from evaluation_harness._runs import runs_on  # noqa: PLC0415
 
     ds = rnd["dataset_id"]
@@ -350,6 +395,8 @@ def close_body(
                 confirm_extra_look=confirm_extra_look,
                 override_no_evidence=override_no_evidence,
                 override_guard=override_guard,
+                # The round's reference (round-open --reference): the run's score against it is what is promoted.
+                reference=rnd.get("reference"),
             )
         except SystemExit as exc:  # the promotion's own refusal, said as it said it
             print(exc.code, file=sys.stderr)

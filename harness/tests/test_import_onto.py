@@ -244,6 +244,66 @@ try:
         v.stdout[-900:],
     )
 
+    # ── part 3: a round on the relabelled reference ────────────────────────────────────────────────────────────
+    # The two references' baselines are different runs: sys_b on the relabelled data, sys_a on the first labels (latest).
+    r = evh("run-promote", "--run", "sys_b_r1", "--goal", "g", "--reason", "the better one on the relabelled data",
+            "--allow-dirty", "--reference", "silver/tickets_v1")  # fmt: skip
+    r = r if r.returncode else promote()
+    check(
+        "setup: sys_b the relabelled data's baseline, sys_a the first labels' (latest)",
+        r.returncode == 0,
+        out(r),
+    )
+
+    def evidence(rid):
+        e = evh("round-evidence", "g", rid, "--json")
+        return json.loads(e.stdout)["result"] if e.returncode == 0 else {"error": out(e)}
+
+    r = evh("round-open", "--goal", "g", "--dataset", "tickets_v1", "--hypothesis", "the relabelled data changes the pick",
+            "--keep", "sys_a,sys_b", "--reference", "silver/tickets_v2")  # fmt: skip
+    check(
+        "round-open --reference the goal has no baseline against: refused, naming the ones it has",
+        r.returncode != 0
+        and "no baseline on tickets_v1 against it" in r.stderr
+        and "silver/tickets_v1" in r.stderr,
+        out(r),
+    )
+    r = evh("round-open", "--goal", "g", "--dataset", "tickets_v1", "--hypothesis", "the relabelled data changes the pick",
+            "--keep", "sys_a", "--reference", "silver/tickets_v1")  # fmt: skip
+    rid = "r1"
+    c = evh("round-carry", "--goal", "g", "--round", rid, "--arm", "sys_b")
+    check("round-carry into a round that reads a reference: carried", c.returncode == 0, out(c))
+    ev = evidence(rid)
+    check(
+        "round-open --reference: the round starts from that reference's baseline; its kept arm, and the one carried in "
+        "after, read against it",
+        r.returncode == 0
+        and ev.get("baseline_arm") == "silver/tickets_v1/sys_b"
+        and sorted(ev.get("arms") or []) == ["silver/tickets_v1/sys_a", "silver/tickets_v1/sys_b"],
+        (ev.get("baseline_arm"), ev.get("arms"), out(r)),
+    )
+    r = evh("round-close", "--goal", "g", "--round", rid, "--conclusion", "sys_b stays the relabelled data's pick",
+            "--promote", "sys_b_r1")  # fmt: skip
+    vs = _baselines.versions("g", "tickets_v1")
+    check(
+        "round-close --promote: the run's score against the round's reference is promoted, as that reference's",
+        r.returncode == 0
+        and (vs[-1].get("promoted_from"), vs[-1].get("reference")) == ("sys_b_r1", "silver/tickets_v1"),
+        ([(v["version"], v.get("promoted_from"), v.get("reference")) for v in vs], out(r)),
+    )
+    r = evh("round-open", "--goal", "g", "--dataset", "tickets_v1", "--hypothesis", "the first labels again, unchanged",
+            "--keep", "sys_a,sys_b")  # fmt: skip
+    rid2 = "r2"
+    ev = evidence(rid2)
+    check(
+        "round-open with no --reference: the latest promoted (sys_b), read on the round's own reference (the plain "
+        "scores), and a note naming both references",
+        r.returncode == 0
+        and "against each of" in r.stdout
+        and ev.get("baseline_arm") == "runs/tickets_v1/sys_b",
+        (ev.get("baseline_arm"), out(r)),
+    )
+
     # Versions written before they recorded a reference read as they always did, whatever their runs' first scores
     # were against: each replaces the one before it, and the latest is the line's only one.
     r = imported("sys_c", v2["sys_b"], "--run-id", "sys_c_r1", "--reference-id", "silver/tickets_v1")

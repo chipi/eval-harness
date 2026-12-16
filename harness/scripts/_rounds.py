@@ -114,6 +114,7 @@ def save(doc: dict[str, Any]) -> Path:
         "hypothesis",
         "changes",
         "baseline",
+        "reference",
         "arms",
         "budget_usd",
         "unpriced_allowed",
@@ -129,6 +130,10 @@ def save(doc: dict[str, Any]) -> Path:
     body = json.loads(json.dumps({k: doc[k] for k in order if k in doc and doc[k] not in (None, [], "")}))
     if doc.get("baseline") is None and "baseline" in doc:
         body["baseline"] = None
+    if (
+        doc.get("reference") == ""
+    ):  # named as none (round-open --reference ""): kept, unlike a reference not named
+        body["reference"] = ""
     _store.write_text(
         p, yaml.safe_dump(body, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8"
     )
@@ -296,6 +301,7 @@ def view(rnd: dict[str, Any]) -> dict[str, Any]:
         "hypothesis",
         "scorer",
         "baseline",
+        "reference",
         "harness",
         "budget_usd",
         "opened_at",

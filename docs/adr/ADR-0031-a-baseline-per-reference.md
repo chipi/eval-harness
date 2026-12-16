@@ -36,14 +36,20 @@ version against its own reference. The goal page marks each reference's baseline
 score's; it replaces the version before it, and the latest such version is the line's only one, whatever reference each
 was against (`_baselines.walk`, which V6 checks). Nothing is migrated.
 
+**A round reads one reference, and its baseline against it.** `round-open --reference REF` starts the round from the
+goal's baseline against REF, carries `--keep` systems in through their scores against REF (under the label those are
+read in), records `reference`, and `round-close --promote` promotes the run's score against it. Without it, a round
+starts from the line's latest version, as before, with a note when the line has one against more than one reference.
+Either way the round's evidence reads its baseline run's score against the reference the round reads (its arms'),
+never another's: with `--onto`, one run holds both.
+
 ## Consequences
 
 - A goal on a relabelled dataset shows both references side by side, each group with its own baseline and its own
   limits; neither promotion moves the other.
-- The other readers of "the" baseline of a (goal, dataset) (a round's baseline, the deploy sheet, the goal's dataset
-  summary) still read the line's latest version. With one reference, as in every project before this, that is the
-  same version.
+- The other readers of "the" baseline of a (goal, dataset) (the deploy sheet, the goal's dataset summary) still read
+  the line's latest version. With one reference, as in every project before this, that is the same version.
 - A group the baseline is not in still applies no `limit: baseline`, and says so; a relabelled group gets one once a
   score against its reference is promoted.
-- Not done: a baseline per reference for a round (`round-open --baseline`), and a re-score of an imported run's own
-  outputs (it has none).
+- Not done: a re-score of an imported run's own outputs (it has none). `round-carry` of a system measured outside the
+  rounds reads its scores against the round's reference; one carried from an earlier round keeps that round's label.

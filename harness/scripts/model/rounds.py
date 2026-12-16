@@ -527,25 +527,29 @@ def _evidence(
             )
     # The arm the round started from: the goal's promoted baseline, never suggested for retirement.
     base_run = rnd.get("baseline")
-    barm = (
-        next(
-            (
-                a
-                for a in known
-                if a.startswith(_arm(A, ds, ""))
-                and any(model_runs.run_of(d).name == base_run for d in _dirs(A, a))
-            ),
-            None,
+    # The baseline run's arms: one per score of it (its first, a re-score, a score imported --onto). The round reads
+    # the one scored against its own reference (ADR-0031), else the run's first score's.
+    holding = (
+        sorted(
+            a
+            for a in known
+            if f"/{ds}/" in a and any(model_runs.run_of(d).name == base_run for d in _dirs(A, a))
         )
         if base_run
-        else None
+        else []
+    )
+    barm = next(
+        (a for a in holding if (A.describe(a).get("reference") or "") == round_ref),
+        next((a for a in holding if a.startswith(_arm(A, ds, ""))), None),
     )
     # Read the baseline as the round reads its arms: its latest re-score where it has one. Its original
     # arm is scored differently from the re-scored arms beside it, so the paired test had no rows and the
-    # rule "a leader must beat the baseline" never ran.
+    # rule "a leader must beat the baseline" never ran. Never an arm against another reference than the round's.
     if barm:
         held = find_arm(rnd, barm.rsplit("/", 1)[-1])
-        barm = arm_id(rnd, held) if held is not None else barm
+        mine = arm_id(rnd, held) if held is not None else None
+        if mine and (mine not in known or (A.describe(mine).get("reference") or "") == round_ref):
+            barm = mine
     out["baseline_arm"] = barm
     # The goal's limits on every axis, decided as the goal page decides (axes.decide), but reading `limit: baseline`
     # against the round's own baseline (RFC-042 B1, B2): what a promotion out of this round is held to.

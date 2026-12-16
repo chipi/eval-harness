@@ -15,6 +15,7 @@
     "hypothesis": {"type": "string", "description": "What the round sets out to learn, in a sentence."},
     "changes": {"type": "array", "items": {"type": "string"}, "description": "What changed against `from`, and why, one line each."},
     "baseline": {"type": ["string", "null"], "description": "The run it starts from and is measured against: the dataset's promoted baseline when it opened."},
+    "reference": {"type": "string", "description": "The reference the round reads (round-open --reference, ADR-0031): its baseline is the goal's against it, its carried arms are read through their scores against it, and a promotion when it closes promotes the score against it. Absent: the latest baseline and the runs' plain scores."},
     "arms": {
       "type": "array",
       "description": "The round's arms (RFC-032 step 5): each a system placed in the round, read under one label, through the runs named; a retired arm stays, with when, why and who.",
