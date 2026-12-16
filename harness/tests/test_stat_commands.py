@@ -1189,6 +1189,39 @@ def test_rank_stability_reads_rescores() -> int:
     return 1
 
 
+def test_holdout_reads_rescores() -> int:
+    """The gap #53 found in rank-stability, in holdout: a metric that only a re-score of the runs holds is tested, the
+    arms read as the goal leaderboard reads them (from their re-score), not 'no runs matched'."""
+    tmp = Path(_tmp.mkdtemp(prefix="evh-hold-rescored-"))
+    meta = setup_runs_tree(tmp)
+    ids = [f"h{i:02d}" for i in range(30)]
+    for n, arm in enumerate(("arm_a", "arm_b", "arm_c")):
+        write_run(
+            meta,
+            f"run_{arm}",
+            "dsh",
+            arm,
+            {"acc": 1.0},
+            outputs={i: {"acc": 1.0} for i in ids},
+            extra={"created_at": "2026-11-01T10:00:00Z"},
+        )
+        add_rescore(
+            meta,
+            f"run_{arm}",
+            arm,
+            "dsh",
+            {i: {"kiwi": 0.9 - 0.1 * n - 0.001 * k} for k, i in enumerate(ids)},
+        )
+    env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
+    out = run_script("scripts/cli.py", "holdout", "--dataset-id", "dsh", "--metric", "kiwi", env=env, cwd=tmp)
+    check(
+        "holdout: a metric only the re-scores hold is tested over the three arms",
+        out.returncode == 0 and "3 arm(s)" in out.stdout and "arm_a" in out.stdout,
+        (out.stdout[-800:], out.stderr[-800:]),
+    )
+    return 1
+
+
 def test_runs_list_says_coverage() -> int:
     """Issue #56: a metric that only some of a run's items carry is a mean over those items, and the listing says how
     many (text and --json); a metric on every item says nothing."""
@@ -1239,6 +1272,7 @@ def main() -> int:
         ("rank-stability --json", test_json_rank_stability),
         ("runs-list --json", test_json_runs_list),
         ("runs-list says a metric's coverage", test_runs_list_says_coverage),
+        ("holdout reads re-scores", test_holdout_reads_rescores),
         ("rank-stability reads re-scores", test_rank_stability_reads_rescores),
         ("compare_runs missing run", test_compare_runs_missing_run),
         ("bootstrap_test missing opponent", test_bootstrap_test_missing_opponent),

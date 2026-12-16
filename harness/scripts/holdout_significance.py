@@ -22,8 +22,9 @@ from typing import Any
 from evaluation_harness import _outputs
 from evaluation_harness import leaderboard as lb
 from evaluation_harness._common import dataset_item_ids, die
-from evaluation_harness._runs import deciding_metric, matrix, ranks_lower, runs_on, warn_on_ambiguous_runs
+from evaluation_harness._runs import deciding_metric, per_item, ranks_lower, warn_on_ambiguous_runs
 from evaluation_harness.ops import legacy
+from evaluation_harness.rank_stability import arms_read
 
 
 def body(**inputs: Any) -> int:
@@ -45,9 +46,15 @@ def body(**inputs: Any) -> int:
             f"{len(keep)} held out"
         )
 
-    runs = [r for r in runs_on(args.dataset_id, match=args.match) if _outputs.has_rows(r[0])]
+    # The arms as the leaderboard reads them: an arm whose every run was re-scored is read from its re-score, so a
+    # metric only a re-score holds is tested (the gap #53 found in rank-stability).
+    read = {
+        a: [r for r in rs if _outputs.has_rows(r[0])]
+        for a, rs in arms_read(args.dataset_id, args.match).items()
+    }
+    runs = [r for rs in read.values() for r in rs]
     raw: list[float] = []
-    M = matrix(runs, args.metric, keep=keep, raw=raw)
+    M = {a: items for a, rs in read.items() if (items := per_item(rs, args.metric, keep=keep, raw=raw))}
     if not M:
         die("no runs matched", "not-found")
     print(f"  {len(runs)} run(s), {len(M)} arm(s)")
