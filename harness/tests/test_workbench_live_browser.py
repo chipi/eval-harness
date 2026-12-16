@@ -1960,11 +1960,11 @@ try:
             held_read: list = []
             # What happened, timed, said when the page does not forget the save: CI's browser job timed out at the wait
             # below and passed on the next commit (2026-12-03, 2026-12-16), and the timeout said nothing.
-            seen: list[str] = []
+            trail: list[str] = []
             t0 = time.monotonic()
 
             def note(what: str) -> None:
-                seen.append(f"{time.monotonic() - t0:6.2f}s {what}")
+                trail.append(f"{time.monotonic() - t0:6.2f}s {what}")
 
             def hold_scorer(route) -> None:
                 note(f"{route.request.method} held_read={len(held_read)}")
@@ -1999,13 +1999,13 @@ try:
                     "() => WB.unsent().length === 0", timeout=20000
                 )  # the save landed: the page forgot
             except Exception:
-                print("held scorer save, what happened:", *seen, sep="\n  ", flush=True)
+                print("held scorer save, what happened:", *trail, sep="\n  ", flush=True)
                 print("  unsent:", page.evaluate("WB.unsent()"), flush=True)
                 print("  #ss-out:", page.evaluate("document.getElementById('ss-out')?.innerText"), flush=True)
                 raise
             note("the page forgot it")
             if os.environ.get("EVH_TIMINGS"):
-                print("held scorer save:", *seen, sep="\n  ", flush=True)
+                print("held scorer save:", *trail, sep="\n  ", flush=True)
             held_read[0][0].fulfill(response=held_read[0][1])
             page.unroute(scorer_url)
             page.remove_listener("response", answered)
