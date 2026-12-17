@@ -5073,16 +5073,18 @@ class Site:
         self.A = scores_once(A) if once else A
         self.built = built or _now()
         self.scorer_pages = set(page_ids(self.A))
-        self.by_ds = collect(self.A)
-        self.recorded = {
-            a["arm"]: a["recorded"] for v in self.by_ds.values() for a in v["arms"] if a["recorded"]
-        }
-        for ds, v in self.by_ds.items():
-            v["versions"] = _version_links(self.by_ds, ds, "../")
         self._decisions: dict = {}  # this state's group decisions, made once for every page that shows them
         self._records: dict = {}  # this state's model records, read once for every page that shows them
-        # the arms' rows make the glance's decisions: the same ones the goal pages show, under the lock renders take
+        # one read of the data: what every page needs is gathered under the same kept block the arms' rows are, so the
+        # systems a row's arm names are the files those rows read, not a second read of each of them
         with _RENDER_LOCK, goal_views.decisions_kept(self._decisions), _models.records_kept(self._records):
+            self.by_ds = collect(self.A)
+            self.recorded = {
+                a["arm"]: a["recorded"] for v in self.by_ds.values() for a in v["arms"] if a["recorded"]
+            }
+            for ds, v in self.by_ds.items():
+                v["versions"] = _version_links(self.by_ds, ds, "../")
+            # the arms' rows make the glance's decisions: the same ones the goal pages show, under the lock renders take
             self.arms_rows = arm_rows(self.A, self.by_ds)
         self.goals = {g["goal_id"]: g for g in self.A.goals()}
         fn = getattr(self.A, "metric_descriptions", None)
