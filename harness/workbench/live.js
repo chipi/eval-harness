@@ -546,6 +546,13 @@
     }
   }
   const jobRefusal = async (j) => {
+    // B2: a converted job that refused writes refusal.json, and the job's state carries its kind; the file holds
+    // the message, so read it instead of scraping the log. The log scrape stays for legacy jobs until H deletes it.
+    if (j.refusal) {
+      const rf = await fetch(`/api/v1/jobs/${enc(j.id)}/files/refusal.json`, { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (rf && rf.kind) return `<p class="note" role="alert"><b>${esc(j.state)}.</b> ERROR (${esc(rf.kind)}): ${esc(rf.message || "")}</p>`;
+    }
     const r = await fetch(`/api/v1/jobs/${enc(j.id)}/log`, { credentials: "same-origin" });
     const lines = ((await r.json().catch(() => ({}))).log || "").trim().split("\n").filter((x) => x.trim());
     const err = lines.filter((x) => x.startsWith("ERROR")).pop();
@@ -736,7 +743,8 @@
   const smokeView = (r, sysRec) => {
     if (!r) return "";
     if (r.error) return r.error;
-    const v = r.values || {}, pj = v.projection || {};
+    // arm-smoke is converted (B1): its typed result is the fields, read flat -- no {values} wrapper to undo.
+    const v = r, pj = v.projection || {};
     // A check is kept on a model's deployment (RFC-032): a system naming no model record has none to keep it on.
     const unkept = sysRec && !sysRec.error && sysRec.record && !sysRec.record.model_record;
     return `<p><span class="status ${v.status === "pass" ? "ok" : "warn"}">${esc(v.status || "?")}</span> · ${v.calls ?? 0} call(s) · spent ${usd(v.spent_usd)}
@@ -814,7 +822,7 @@
         // arm-smoke ends 6 when it flags something: its answer, shown as one. It is a converted job, so its result
         // *is* the answer -- not the printed command's `{blocks, values}` a legacy job wraps it in.
         const res = (done.result || {}).result;
-        smokes[`${goal}/${id}`] = res ? { values: res } : { error: await jobRefusal(done) };
+        smokes[`${goal}/${id}`] = res || { error: await jobRefusal(done) };
         box.innerHTML = smokeView(smokes[`${goal}/${id}`], LIVE.cache[`sysrec:${id}`]);
       } catch (e) { box.innerHTML = refusal(e); }
       b.disabled = false;
@@ -1374,7 +1382,29 @@
   // ── W3 production (UXS-005 W3): what the deployed system decided, scored against labels, the rows to keep, the next
   // version of the dataset made from them ────────────────────────────────────────────────────────────────────────────
   const IMPORTERS = ["jsonl", "tsv", "github", "langfuse"];
-  const blocksView = (res) => `<pre class="reply">${esc((((res || {}).blocks) || []).flatMap((b) => b.lines || []).join("\n"))}</pre>`;
+  // B1: one shared renderer for every op answer (plan B1). A converted op's typed result has no blocks: its fields
+  // are read flat -- scalars in a field/value table, uniform row arrays as a table, nested objects kept as JSON.
+  // The legacy {blocks, values} form still renders its blocks, lines AND tables, as say_blocks prints them (H deletes it).
+  const fieldsView = (res) => {
+    const cell = (v) => v == null ? "—" : typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "number" ? String(v) : esc(String(v));
+    const rows = Object.entries(res), parts = [];
+    const scalars = rows.filter(([, v]) => v == null || typeof v !== "object");
+    if (scalars.length) parts.push(`<div class="tablewrap"><table><thead><tr><th>field</th><th>value</th></tr></thead><tbody>${scalars.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td>${cell(v)}</td></tr>`).join("")}</tbody></table></div>`);
+    for (const [k, v] of rows) {
+      if (v == null || typeof v !== "object") continue;
+      if (Array.isArray(v) && v.length && v.every((x) => x && typeof x === "object" && !Array.isArray(x))) {
+        const cols = [...new Set(v.flatMap((x) => Object.keys(x)))];
+        parts.push(`<h3>${esc(k)}</h3><div class="tablewrap"><table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${v.map((x) => `<tr>${cols.map((c) => `<td>${cell(x[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      } else parts.push(`<h3>${esc(k)}</h3><pre class="reply">${esc(JSON.stringify(v, null, 2))}</pre>`);
+    }
+    return parts.join("");
+  };
+  const blocksView = (res) => {
+    if (!res) return "";
+    if (!res.blocks) return fieldsView(res);
+    return res.blocks.map((b) => b.lines ? `<pre class="reply">${esc(b.lines.join("\n"))}</pre>`
+      : `<div class="tablewrap"><table><thead><tr>${(b.columns || []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${(b.rows || []).map((row) => `<tr>${(row || []).map((c) => `<td>${c == null ? "—" : typeof c === "number" ? String(c) : esc(String(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+  };
   // period-list's answer: each deployed period, how it was dated, its items and its version's faithfulness
   const periodsView = (r) => `<div class="tablewrap"><table><thead><tr><th class="num">period</th><th>from</th><th>to</th><th>commit</th><th>dated by</th><th class="num">items</th><th>faithful</th></tr></thead><tbody>${(r.periods || []).map((p) => `<tr><td class="num">${p.period}</td><td class="mono">${esc(p.from)}</td><td class="mono">${esc(p.to || "now")}</td><td class="mono">${esc((p.commit || "").slice(0, 12))}</td><td>${esc(p.dated_by || "")}${p.dated_by === "commit" ? " (approximate)" : ""}</td><td class="num">${p.items ?? ""}</td><td>${p.faithfulness && p.faithfulness.items != null ? `${p.faithfulness.agreed} of ${p.faithfulness.items}` : "—"}</td></tr>`).join("")}</tbody></table></div>`;
   // faithfulness-show's answer: the record's counts, each disagreement and who named it
@@ -1708,7 +1738,9 @@
       try {
         const done = await runJob("/runs/rescore", { dataset_id: ds, labels: set, by: who_ }, box, "scoring the arms against it");
         if (done) {
-          const label = ((((done.result || {}).result || {}).values || {}).labels || [])[0];
+          // rescore's answer: {values} while legacy, flat once converted (P4); read both so the conversion lands clean.
+          const rr = (done.result || {}).result || {};
+          const label = ((rr.values || rr).labels || [])[0];
           WB._ref = { ds, set, label, against: v("mv-against") };
           forget(`leaderboard:${ds}`);
           WB.render(true);
