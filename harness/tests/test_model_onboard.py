@@ -334,7 +334,8 @@ with tempfile.TemporaryDirectory() as td2:
     )
     # A smoke that cannot run must refuse the onboarding, not write a false ONBOARD PASS.
     before_refusal = view(proj, "lead")
-    shutil.rmtree(proj / "data" / "materialized")
+    # store-aware (RFC-025): the DB rows under sqlite, the tree under files
+    _runstore.rmtree(proj, "materialized")
     run = _cli.run(proj, venv, "model", "onboard", "lead", "--system", "lead_v1", "--dataset", "tickets_v1")
     check(
         "onboard via-arm: a smoke that cannot run refuses the onboarding and writes nothing",

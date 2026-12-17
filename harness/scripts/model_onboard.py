@@ -34,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _models
+from evaluation_harness import _common, _models
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, REFUSALS, die, now, today, write_text_atomic
 
 PROBE = (
@@ -217,7 +217,9 @@ def _smoke_via_arm(system: str, dataset: str) -> dict[str, Any]:
     for ln in out.stderr.splitlines():
         if ln.startswith("ERROR ("):
             kind = ln[len("ERROR (") :].split(")", 1)[0]
-            die(ln.split("): ", 1)[-1], kind if kind in REFUSALS else "failed")
+            # the child's refusal, re-raised with its own kind (op_worker.py:51's idiom): the kind is the
+            # worker's, not a literal here, so _common.die carries it; an unknown kind falls back to "failed".
+            _common.die(ln.split("): ", 1)[-1], kind if kind in REFUSALS else "failed")
     die(
         f"arm smoke through the worker failed (exit {out.returncode}): {(out.stderr or out.stdout)[-2000:]}",
         "failed",
