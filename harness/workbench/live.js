@@ -811,9 +811,10 @@
       try {
         const j = await send("POST", `/systems/${enc(id)}/smoke`, { dataset: v("sm-ds"), by, max_cost_usd: cap });
         const done = await watchJob(j.id, box, "checking on three items");
-        // arm-smoke ends 6 when it flags something: its answer, shown as one
+        // arm-smoke ends 6 when it flags something: its answer, shown as one. It is a converted job, so its result
+        // *is* the answer -- not the printed command's `{blocks, values}` a legacy job wraps it in.
         const res = (done.result || {}).result;
-        smokes[`${goal}/${id}`] = res ? { values: res.values } : { error: await jobRefusal(done) };
+        smokes[`${goal}/${id}`] = res ? { values: res } : { error: await jobRefusal(done) };
         box.innerHTML = smokeView(smokes[`${goal}/${id}`], LIVE.cache[`sysrec:${id}`]);
       } catch (e) { box.innerHTML = refusal(e); }
       b.disabled = false;
