@@ -26,14 +26,16 @@ ONBOARD PASS (exit 0) or ONBOARD CHECK with the flags (exit 6). The onboarding i
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _models
-from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, now, today
+from evaluation_harness._common import DATA, EXIT_PROBLEMS, REFUSALS, die, now, today, write_text_atomic
 
 PROBE = (
     "Answer with one JSON object and nothing else, in the form "
@@ -182,6 +184,46 @@ def refuse_demo_adapter(system_id: str, dataset_id: str) -> None:
         )
 
 
+def _smoke_via_arm(system: str, dataset: str) -> dict[str, Any]:
+    """The arm's smoke through the generic core worker (B3/P3): op name + inputs file, no job folder, no CLI; its
+    typed result, or the worker's refusal re-raised here so a smoke that cannot run never writes ONBOARD PASS."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    here = str(Path(__file__).resolve().parents[1])
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(x for x in (here, env.get("PYTHONPATH", "")) if x)
+    with tempfile.TemporaryDirectory(prefix="evh-onboard-") as td:
+        inputs = Path(td) / "inputs.json"
+        write_text_atomic(
+            inputs,
+            json.dumps(
+                {"system": system, "dataset": dataset, "items": 2, "no_record": True},
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+        )
+        cmd = [sys.executable, "-m", "evaluation_harness.op_worker", "arm-smoke", str(inputs)]
+        # the child is told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
+        out, _paid = _spend.run_child(
+            cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )  # given what is left of the cap
+    try:
+        return json.loads(out.stdout)[
+            "result"
+        ]  # pass (exit 0) and SMOKE CHECK (exit 6) both carry the envelope
+    except (ValueError, KeyError):
+        pass
+    for ln in out.stderr.splitlines():
+        if ln.startswith("ERROR ("):
+            kind = ln[len("ERROR (") :].split(")", 1)[0]
+            die(ln.split("): ", 1)[-1], kind if kind in REFUSALS else "failed")
+    die(
+        f"arm smoke through the worker failed (exit {out.returncode}): {(out.stderr or out.stdout)[-2000:]}",
+        "failed",
+    )
+
+
 def body(
     *,
     model_id: str,
@@ -260,28 +302,13 @@ def body(
             )
         refuse_demo_adapter(system, dataset)
 
-        cmd = [
-            sys.executable,
-            str(Path(__file__).with_name("cli.py")),
-            "arm",
-            "smoke",
-            "--system",
-            system,
-            "--dataset",
-            dataset,
-            "--items",
-            "2",
-            "--no-record",
-        ]
-        from evaluation_harness import _spend  # noqa: PLC0415
+        result = _smoke_via_arm(system, dataset)
+        from evaluation_harness.arm_smoke import say_smoke  # noqa: PLC0415
 
-        # the child is told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
-        out, _paid = _spend.run_child(
-            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
-        )  # given what is left of the cap
-        print(out.stdout.rstrip())
-        flags = [ln.strip()[2:] for ln in out.stdout.splitlines() if ln.startswith("  - ")]
-        report = {"via_arm": system, "smoke": out.stdout[-4000:]}
+        text = say_smoke(result)
+        print(text)
+        flags = result["flags"]
+        report = {"via_arm": system, "smoke": (text + "\n")[-4000:]}
         where = "via " + system
         deployments = rec.setdefault("deployments", [])
         dep = _models.deployment_of(rec, deployment) if deployment else None
