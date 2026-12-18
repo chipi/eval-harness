@@ -1,7 +1,7 @@
 // The Workbench mockup, round 5: what 0.8.0 built after round 4 (RFC-026 to RFC-031): a goal's held-out test side and
 // who has read it, a study, labels from what happened later, replaying the code that ran, and jobs as they are.
 // Same rule as the other files: every value is the harness's own answer (MOCK.round5, read by mock_data.py from
-// workbench/round5_inputs.py's throwaway projects); what is pretended is labelled.
+// workbench/mockup/round5_inputs.py's throwaway projects); what is pretended is labelled.
 (() => {
   const WB = window.WB;
   const { M, H, esc, $, q, cmd, note, save } = WB;
@@ -37,14 +37,14 @@
         ${note("one read here was recorded by hand (an agent's); the other is the leak check's find, recorded from the file it wrote. A read the harness itself shows (an item's text, an output, a label sheet) is recorded with whoever ran it.")}`, { text: `${ex.exposed} read`, warn: ex.exposed > 0 })}
       ${part("3", "heldout.counts", "Counts, for safety only", `${table(["day", { t: "items", num: true }, ...kinds.map((k) => ({ t: k, num: true }))], days.map((d) => `<tr><td class="mono">${esc(d)}</td><td class="num">${counts[d].n}</td>${kinds.map((k) => `<td class="num">${counts[d][k] || ""}</td>`).join("")}</tr>`))}`)}
       ${part("4", "heldout.unseal", "Open it for one candidate", `${(R.unseal || []).map((l) => `<div class="mono" style="font-size:12px">${esc(l.trim())}</div>`).join("")}
-        <div class="note">The candidate's config and its hypothesis (what it is against, the measure, the direction) were committed first; opening it is one look at this test set, and every later look is tested at a stricter level.</div>`, { text: "look 1" })}
+        <div class="note">The candidate system and its hypothesis (what it is against, the measure, the direction) were committed first; opening it is one look at this test set, and every later look is tested at a stricter level.</div>`, { text: "look 1" })}
       ${part("5", "heldout.confirm", "The confirmation", `${table(["", { t: "items", num: true }, { t: "delta (A − B)", num: true }, { t: "p", num: true }, "verdict"], [
         `<tr><td><b>the number that counts</b> <span class="muted">(${left} read items left out)</span></td><td class="num">${pr.n}</td><td class="num">${pr.delta >= 0 ? "+" : ""}${n4(pr.delta)}</td><td class="num">${n4(pr.p)}</td><td><span class="verdict v-ns">${esc((pr.verdict || "").toLowerCase())}</span></td></tr>`,
         pr.with_exposed ? `<tr class="muted"><td>with the read items kept (not the one that counts)</td><td class="num">${pr.with_exposed.n}</td><td class="num">${pr.with_exposed.delta >= 0 ? "+" : ""}${n4(pr.with_exposed.delta)}</td><td class="num">—</td><td></td></tr>` : "",
       ])}`)}
       <div class="actions">${back()}</div>
-      ${note("the held-out side is the tutorial's tickets split at 2026-11-02, sealed, two of its items read, opened for a two-sentence candidate: every number above is the harness's own answer in a throwaway project (workbench/round5_inputs.py).")}
-      ${cmd(`evh dataset-split --dataset-id <dataset> --split-by time --key opened --at <T> --seal --count-by kind\nevh exposure-add --dataset-id <dataset>_test --item <id> --what "…" --read-by agent:<name>\nevh exposure --dataset-id <dataset>_test\nevh exposure-check --dataset-id <dataset>_test --out leaks.tsv\nevh sealed-counts --dataset-id <dataset>_test\nevh dataset-unseal --dataset-id <dataset>_test --system <candidate> --reason "…"\nevh pair-test --dataset-id <dataset>_test --a <candidate> --b <baseline> --include-exposed`)}
+      ${note("the held-out side is the tutorial's tickets split at 2026-11-02, sealed, two of its items read, opened for a two-sentence candidate: every number above is the harness's own answer in a throwaway project (workbench/mockup/round5_inputs.py).")}
+      ${cmd(`evh dataset split <dataset> --split-by time --key opened --at <T> --seal --count-by kind\nevh heldout add <dataset>_test --item <id> --what "…" --read-by agent:<name>\nevh heldout list --dataset <dataset>_test\nevh heldout check --dataset <dataset>_test --out leaks.tsv\nevh heldout counts <dataset>_test\nevh heldout unseal <dataset>_test --system <candidate> --reason "…"\nevh stats pair <dataset>_test --a <candidate> --b <baseline> --include-exposed`)}
     </div>`;
   }
   function wireHeldout() {
@@ -57,15 +57,15 @@
     const st = R.study || {}, c = R.confirm || {}, lk = c.look || {};
     const trials = st.trials || [];
     return `<div class="screen wide">
-      ${head(`Day to day · ${esc(st.goal || "")} · a study`, "A study", "A search over one thing at a time, measured against the best so far on the validation set; it never promotes. When it ends, its best is confirmed once on the test set: one look.", "study.what")}
+      ${head(`Day to day · ${esc(String(st.study || "").split("/")[0])} · a study`, "A study", "A search over one thing at a time, measured against the best so far on the validation set; it never promotes. When it ends, its best is confirmed once on the test set: one look.", "study.what")}
       ${part("1", "study.spec", "What it searches", `<div class="stats"><div><b>${esc(st.baseline || "")}</b><span>from the baseline</span></div><div><b>grid</b><span>how it chooses</span></div><div><b>${trials.length}</b><span>trials</span></div><div><b>${esc(st.status || "")}</b><span>its state</span></div></div>`)}
       ${part("2", "study.trials", "Its trials", table(["trial", "what changed", "outcome", "why"], trials.map((t) => `<tr><td class="mono">t${t.k}</td><td>${esc(Object.entries((t.change || {}).params || {}).map(([k, v]) => `${k} ${v}`).join(", "))}</td><td><span class="verdict ${t.outcome === "kept" ? "v-lead" : "v-ns"}">${esc(t.outcome || "")}</span></td><td>${esc(t.reason || "")}</td></tr>`)) +
-        `<div class="note">Best so far: <span class="mono">${esc((st.best || {}).system_id || st.baseline || "")}</span>.</div>`)}
+        `<div class="note">Best so far: <span class="mono">${esc(st.best || st.baseline || "")}</span>.</div>`)}
       ${part("3", "study.confirm", "Confirm it on the test set: one look", `${table([{ t: "test items", num: true }, { t: "delta", num: true }, { t: "p (one-sided)", num: true }, "level", "outcome"], [`<tr><td class="num">${c.n}</td><td class="num">+${n4(c.delta)}</td><td class="num">${n4(c.p_one_sided)}</td><td class="num">look ${lk.number} at ${pct(lk.level || 0)}</td><td><span class="verdict v-lead">${esc(c.outcome || "")}</span></td></tr>`])}
         <div class="note">The rule (${esc(c.rule || "")}) is named before any test item is read; each look at a test set is tested at a stricter level, so a set used often stops being able to confirm anything.</div>`)}
       <div class="actions">${back()}</div>
       ${note("a grid study on twelve tickets (sentences 2, 3, 4 against a one-sentence baseline) and its confirmation on twelve more: the harness's own answers in a throwaway project.")}
-      ${cmd(`evh study-run <goal>/<id> --spec study.yaml [--dry-run]\nevh studies --study <goal>/<id>\nevh study-stop <goal>/<id>\nevh study-confirm <goal>/<id> --test <test set> --rule superiority\nevh looks --dataset <test set>`)}
+      ${cmd(`evh study run <goal>/<id> --spec study.yaml [--dry-run]\nevh study show <goal> <id>\nevh study stop <goal>/<id>\nevh study confirm <goal>/<id> --test <test set> --rule superiority\nevh heldout looks --dataset <test set>`)}
     </div>`;
   }
 
@@ -86,8 +86,8 @@
       ${part("4", "plabels.mutants", "Is the labeller right? Its mutants", table(["a change to the rules or the join", { t: "labels moved", num: true }, ""], (mu.mutants || []).map((m) => `<tr><td>${esc(m.mutant)}</td><td class="num">${m.moved}</td><td>${m.moved ? '<span class="verdict v-lead">caught</span>' : '<span class="verdict v-worse">survived</span>'}</td></tr>`)) +
         `<div class="note">A change that moves no label is a finding: the labelled decisions do not reach what it changes. Read why before trusting the labels.</div>`, (mu.survived || []).length ? { text: `${mu.survived.length} survived`, warn: true } : null)}
       <div class="actions">${back("#production-live", "Back to production")}</div>
-      ${note("six decisions joined to the issues they filed: the harness's own answers in a throwaway project (workbench/round5_inputs.py).")}
-      ${cmd(`evh capture --importer <the other system's> --capture issues\nevh label-coverage-show <d> --capture <decisions> --map rules.yaml --outcomes issues --outcomes-as issue --join fp=fp --within -1m,+15m --identity first_seen=first_seen\nevh label-from-capture … --set outcomes_1 --action-field action\nevh label-from-capture … --set outcomes_2 --from-set outcomes_1     # a relabel: adds what matured\nevh label-mutants --dataset-id <d> --capture <decisions> --map rules.yaml --outcomes issues … [--mutants mine.py]`)}
+      ${note("six decisions joined to the issues they filed: the harness's own answers in a throwaway project (workbench/mockup/round5_inputs.py).")}
+      ${cmd(`evh capture create issues --importer <the other system's> --query '…'\nevh label coverage <d> --capture <decisions> --map rules.yaml --outcomes issues --outcomes-as issue --join fp=fp --within -1m,+15m --identity first_seen=first_seen\nevh label from-capture outcomes_1 --dataset <d> … --action-field action\nevh label from-capture outcomes_2 --dataset <d> … --from-set outcomes_1     # a relabel: adds what matured\nevh label mutants <d> --capture <decisions> --map rules.yaml --outcomes issues … [--mutants mine.py]`)}
     </div>`;
   }
 
@@ -97,7 +97,7 @@
     const cf = sc.confound || {};
     return `<div class="screen wide">
       ${head("Production · replay", "Replay the code that ran", "Run the system's own code over its recorded history, each decision at the version deployed then, against the world as it was. Prove the replay reproduces production before scoring it; then a candidate is compared fairly, period by period.", "preplay.what")}
-      ${part("1", "preplay.record", "The code under test", `<div class="stats"><div><b class="mono">${esc(rec.model || "")}</b><span>its code record</span></div><div><b>${esc(rec.onboarding || "")}</b><span>versions</span></div><div><b>${esc(rec.goals || "")}</b><span>its goal</span></div></div>
+      ${part("1", "preplay.record", "The code under test", `<div class="stats"><div><b class="mono">${esc(rec.model || "")}</b><span>its code record</span></div><div><b>${esc(`${(rec.versions || {}).n} version(s), ${(rec.versions || {}).checked} checked for faithfulness`)}</b><span>versions</span></div><div><b>${esc((rec.goals || []).join(", "))}</b><span>its goal</span></div></div>
         ${table(["period", "from", "to", "commit", { t: "decisions", num: true }, "faithful"], (R.periods || []).map((p) => `<tr><td class="num">${p.period}</td><td class="mono">${esc(day(p.from))}</td><td class="mono">${esc(day(p.to)) || "now"}</td><td class="mono">${esc((p.commit || "").slice(0, 12))}</td><td class="num">${p.items}</td><td>${p.faithfulness ? `${p.faithfulness.agreed} of ${p.faithfulness.items}` : "—"}${p.dated_by === "commit" ? ' <span class="tag">dated by commit time</span>' : ""}</td></tr>`))}`)}
       ${part("2", "preplay.faith", "Does the replay reproduce production?", `<div class="stats"><div><b>${(f.counts || {}).agree} of ${(f.counts || {}).items}</b><span>decisions agree</span></div><div><b>${Object.keys(f.commits || {}).length}</b><span>commits, each unpacked once</span></div><div><b>reopened</b><span>production's own writes hidden</span></div></div>
         <div class="note">Production's own reopens inside the replayed window are hidden from the world the replay reads; the replay's own stand in for them, and people's closes stay. Hidden or not, the replay must agree with production on every decision (or each disagreement is named) before it may be scored.</div>`, { text: "faithful" })}
@@ -108,8 +108,8 @@
       ${part("4", "preplay.periods", "Period by period", table(["period", { t: "decisions", num: true }, { t: "production", num: true }, { t: "the code then", num: true }, { t: "the candidate", num: true }, { t: "difference", num: true }, { t: "p", num: true }, "counts"], (R.period_compare || []).map((p, i) => `<tr><td>${esc(p.period || `period ${i + 1}`)}</td><td class="num">${p.items}</td><td class="num">${n4(p.production)}</td><td class="num">${n4(p.as_run)}</td><td class="num">${n4(p.candidate)}</td><td class="num">${p.delta >= 0 ? "+" : ""}${n4(p.delta)}</td><td class="num">${n4(p.p)}</td><td>${p.counts ? "yes" : "<b>no</b>: the replay disagrees there"}</td></tr>`)) +
         `<div class="note">A window over several deployments mixes a fix's before and after: compare each period at the code that ran then.</div>`)}
       <div class="actions">${back("#production-live", "Back to production")}</div>
-      ${note("the replay example's filing system (20 decisions, three versions): the harness's own answers in a throwaway project (workbench/round5_inputs.py).")}
-      ${cmd(`evh faithfulness --config data/configs/<replay>.yaml --production <production's run>\nevh run --config data/configs/<replay>.yaml\nevh run --config data/configs/<candidate>.yaml\nevh periods --model <code record> --config data/configs/<replay>.yaml\nevh period-compare --config data/configs/<replay>.yaml --candidate <candidate> --production <production> --period 2\nevh label-from-capture … --reproduced-by <replay run> --production <production's run>`)}
+      ${note("the replay example's filing system (20 decisions, three versions): the harness's own answers in a throwaway project (workbench/mockup/round5_inputs.py).")}
+      ${cmd(`evh faithfulness measure --system <replay> --dataset <dataset> --production <production's run>\nevh run create --system <replay> --dataset <dataset>\nevh run create --system <candidate> --dataset <dataset>\nevh period list <code record> --system <replay> --dataset <dataset>\nevh period compare <replay> --dataset <dataset> --candidate <candidate> --production <production> --period 2\nevh label from-capture <set> --dataset <dataset> … --reproduced-by <replay run> --production <production's run>`)}
     </div>`;
   }
 
@@ -122,10 +122,10 @@
         : '<p class="muted">No jobs yet in this walk-through. They appear here as you fetch, check arms, run and score.</p>'}
       <h2 style="margin:24px 0 8px">A real job</h2>
       ${table(["job", "command", "state", "who", { t: "cap", num: true }, "holds"], real.map((j) => { const st = R.job_started && R.job_started.id === j.id ? R.job_started : {};
-        return `<tr><td class="mono" style="font-size:12px">${esc(j.id)}</td><td class="mono">${esc(j.command)} ${esc((j.argv || []).join(" "))}</td><td><span class="verdict v-lead">${esc(j.state)}</span></td><td class="mono">${esc(j.by || "")}</td><td class="num">${(st.env || {}).EVAL_MAX_COST_USD ? `$${Number(st.env.EVAL_MAX_COST_USD).toFixed(2)}` : "—"}</td><td class="mono" style="font-size:12px">${(st.locks || []).map(([k, ex]) => `${esc(k)}${ex ? " (alone)" : ""}`).join(", ")}</td></tr>`; }))}
+        return `<tr><td class="mono" style="font-size:12px">${esc(j.id)}</td><td class="mono">${esc(j.operation)} ${esc(Object.entries(j.inputs || {}).map(([k, v]) => `${k}=${v}`).join(" "))}</td><td><span class="verdict v-lead">${esc(j.state)}</span></td><td class="mono">${esc(j.by || "")}</td><td class="num">${(st.env || {}).EVAL_MAX_COST_USD ? `$${Number(st.env.EVAL_MAX_COST_USD).toFixed(2)}` : "—"}</td><td class="mono" style="font-size:12px">${(st.locks || []).map(([k, ex]) => `${esc(k)}${ex ? " (alone)" : ""}`).join(", ")}</td></tr>`; }))}
       <div class="note">A job that spends carries its cap; a job waits, named, while another holds what it writes (queued); a job whose supervisor stopped reads "running (unsupervised)" while its command lives, "lost" after.</div>
       ${note("the walk-through's jobs above are pretended; the job below them is a real one, run in a throwaway project.")}
-      ${cmd(`evh jobs-start run --arg config=<arm> --max-cost-usd 1\nevh jobs-status [JOB]\nevh jobs-logs JOB --follow\nevh jobs-stop JOB\nevh jobs-resume JOB`)}</div>`;
+      ${cmd(`evh job start run-create --arg system=<arm> --arg dataset=<dataset> --max-cost-usd 1\nevh job list [JOB]\nevh job logs JOB --follow\nevh job stop JOB\nevh job resume JOB`)}</div>`;
   }
 
   // ── the goal hub's and the rail's new day-to-day places ──

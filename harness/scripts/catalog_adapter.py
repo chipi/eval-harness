@@ -35,13 +35,12 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
 import hashlib
 import importlib.util
 import itertools
-import json
 import statistics
 import sys
 import threading
 from functools import wraps
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 HERE = Path(__file__).resolve().parent
 
@@ -57,6 +56,7 @@ from evaluation_harness import (  # noqa: E402
 from evaluation_harness._common import (  # noqa: E402
     BOOKKEEPING_PREFIXES,
     ModuleNotLoadable,
+    json_dict,
     load_goals,
     load_module,
 )
@@ -109,7 +109,7 @@ def _values_in(sc: dict) -> int:
 
 def scores_once(adapter, held: bool = False):
     """The adapter, its `scores` read once per arm from now on: for a process that answers once and exits (a view,
-    a build). `evh goal-list` read 1,054 arms' scores for 686 arms (the collect, the goals' groups and the adapter's own
+    a build). `evh goal list` read 1,054 arms' scores for 686 arms (the collect, the goals' groups and the adapter's own
     `describe` asking again): 79% of its CPU. Set on the instance, so the adapter's own `self.scores` reads it too.
     Callers only read what `scores` returns (every caller gets the same dict).
     `held`: for a process that answers again and again (catalog-serve, the MCP server, a notebook): the scores are
@@ -210,7 +210,7 @@ class Adapter(Protocol):
     def direction(self, metric: str, dataset: str | None = None) -> str:
         """Which way is better for this metric on `dataset`: "lower", "higher" or "neutral" (a measurement with no
         better direction: length, counts). With no dataset, every dataset that records it, combined. The answer
-        `lower_is_better` and `is_neutral` read; `direction_on` asks an adapter that has no `direction` by them."""
+        `lower_is_better` and `is_neutral` read."""
         ...
 
     def lower_is_better(self, metric: str, dataset: str | None = None) -> bool:
@@ -274,7 +274,7 @@ class Adapter(Protocol):
     # [{"version", "dataset", "run", "arm", "reason", "promoted_at", "tier", "goal", "actor", "evidence"}], oldest
     # promotion first; the pages lead with them, the answer so far.
     # def baselines(self) -> list[dict]: ...
-    # Optional: the arm id of a system on a dataset (`evh round-list`, `evh comparison-show --round` and the
+    # Optional: the arm id of a system on a dataset (`evh round list`, `evh comparison show --round` and the
     # round pages build arm ids with it): `runs/<dataset>/<system_id>` when absent.
     # def arm_of(self, dataset: str, system_id: str) -> str: ...
     # Optional: whether a metric needs no reference (the bill, the clock, token counts), so arms
@@ -305,7 +305,7 @@ class Adapter(Protocol):
     # Optional: a dataset's own labels and origin, {"tags": {key: value}, "origin": "..."}: the
     # datasets page groups and filters by its tags (RFC-019) and says where it came from.
     # def dataset_meta(self, dataset: str) -> dict: ...
-    # Optional: what is inside a dataset, without its text (`evh dataset-profile` writes it to
+    # Optional: what is inside a dataset, without its text (`evh dataset profile` writes it to
     # data/profiles/<dataset>.json): {"items": {"n", "kind", "words"}, "references": [...],
     # "rows": [{"item_id", "words", "reference", "source_url"?, "text"?}], "source", "items_sha256"},
     # or None; the dataset page shows it.
@@ -333,14 +333,8 @@ def item_fields(A, dataset: str) -> dict:
 
 
 def direction_on(A, metric: str, dataset: str | None = None) -> str:
-    """Which way is better for `metric`, asked of an adapter: its `direction`, or for one written before that existed
-    what its `lower_is_better` and `is_neutral` say. Every page that prints the word asks this."""
-    fn = getattr(A, "direction", None)
-    if callable(fn):
-        return str(fn(metric, dataset))
-    if A.lower_is_better(metric, dataset):
-        return "lower"
-    return "neutral" if A.is_neutral(metric, dataset) else "higher"
+    """Which way is better for `metric`, asked of an adapter. Every page that prints the word asks this."""
+    return str(A.direction(metric, dataset))
 
 
 def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
@@ -397,15 +391,6 @@ def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
     return out
 
 
-def _json(p: Path | None):
-    if p is None:
-        return None
-    try:
-        return json.loads(_store.read_text(p, encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def _numeric(row: dict) -> dict:
     """Every score on a row, read as pair-test reads one (`_runs.score_of`), so the inspector's
     p and pair-test's are the same computation, not two that agree on clean data."""
@@ -425,15 +410,6 @@ def _ignored_runs(run_jsons: list[Path]) -> set[Path]:
     return _common.ignored_paths(run_jsons)
 
 
-def _promoted_from_now(pf: Any) -> Any:
-    """A reference's promoted_from with its system named by the id it has now (the manifest keeps the id it was
-    promoted under: it is part of the hash every run scored against it records, RFC-032 step 3)."""
-    src = (pf or {}).get("source") if isinstance(pf, dict) else None
-    if not isinstance(src, dict) or not src.get("config_id"):
-        return pf
-    return {**pf, "source": {**src, "config_id": _common.system_now(src["config_id"])}}
-
-
 class HarnessAdapter:
     """The harness's own data tree. Arms are systems on a dataset, repeats averaged per item."""
 
@@ -443,18 +419,18 @@ class HarnessAdapter:
     _only: dict[str, set[str]] | None = None
 
     def captures(self) -> list[dict]:
-        """Every capture in the data tree, as `evh capture-list` lists them (RFC-019): the Captures page reads these."""
+        """Every capture in the data tree, as `evh capture list` lists them (RFC-019): the Captures page reads these."""
         return model_dataset_views.capture_views(self.data_dir, check_format=False)
 
     @_memo
     def scorers(self) -> list[dict]:
-        """Every judge scorer in the data tree, as `evh scorer-list` lists them (RFC-032 step 7), whatever its format (the
+        """Every judge scorer in the data tree, as `evh scorer list` lists them (RFC-032 step 7), whatever its format (the
         catalog reads copies): the Scorers page reads these."""
         return model_scorer_views.list_scorers(self.data_dir, check_format=False)
 
     @_memo
     def scorer(self, scorer_id: str) -> dict:
-        """One judge scorer, as `evh scorer-show` shows it: its judges, validation, checks, judging sets and the judged
+        """One judge scorer, as `evh scorer show` shows it: its judges, validation, checks, judging sets and the judged
         scores it made."""
         return model_scorer_views.show_scorer(scorer_id, self.data_dir, check_format=False)
 
@@ -463,7 +439,7 @@ class HarnessAdapter:
         # The project's goals (EVAL_GOALS_DIR when set) unless a data directory is named.
         self.goals_dir = _common.GOALS if data_dir is None else model_goals.GOAL.under(self.data_dir).base()
         # Where the runs are read from: the data directory's runs, or another directory of runs beside the project's
-        # references and goals (evh score-preview reads re-scores it made in a temporary directory, RFC-022).
+        # references and goals (evh goal score-preview reads re-scores it made in a temporary directory, RFC-022).
         self.runs_root = Path(runs_root) if runs_root else model_runs.root(data=self.data_dir)
 
     # The dataset-family files are read through model/datasets, under this adapter's data directory (the project's,
@@ -643,7 +619,7 @@ class HarnessAdapter:
         return list(self._dirs(arm))
 
     def added_metrics(self, arm: str) -> dict[str, dict]:
-        """{metric: {by, at, why, sha256}} of the metrics added to the arm's runs (`evh metrics-add`, RFC-042 E), the arm's
+        """{metric: {by, at, why, sha256}} of the metrics added to the arm's runs (`evh run add-metrics`, RFC-042 E), the arm's
         latest run's word first."""
         out: dict[str, dict] = {}
         for d in sorted(self._dirs(arm), key=lambda d: model_runs.latest_key(self._record(d)), reverse=True):
@@ -698,10 +674,10 @@ class HarnessAdapter:
         ref = ((m.get("fingerprint") or {}).get("data") or {}).get("reference_id", "")
         if (ref or "").startswith(_common.LABELS_PREFIX):
             # A label set a model's run made (RFC-023): its arm scored against it is graded against its own outputs.
-            src = (_json(self._labels_file(ref.removeprefix(_common.LABELS_PREFIX))) or {}).get(
+            src = (json_dict(self._labels_file(ref.removeprefix(_common.LABELS_PREFIX))) or {}).get(
                 "source"
             ) or {}
-            author = src.get("config_id") if src.get("kind") == "model" else None
+            author = src.get("system_id") if src.get("kind") == "model" else None
             labels_source = str(src.get("kind") or "")
         else:
             author = next((r.get("author") for r in self.references() if r["id"] == ref), None)
@@ -787,28 +763,6 @@ class HarnessAdapter:
         """Return notes explaining why something could not be scored, or what was left out."""
         self._index()
         return list(getattr(self, "_stale", {}).get(arm, []))
-
-    def renamed_systems(self) -> dict[str, str]:
-        """{old id: new id} for the systems a migration renamed (data/renames.json, RFC-032 step 3): their old arm
-        pages redirect to the new ones."""
-        f = self.data_dir / "renames.json"
-        if not _store.is_file(f):
-            return {}
-        try:
-            return dict(json.loads(_store.read_text(f, encoding="utf-8")).get("systems") or {})
-        except (ValueError, AttributeError):
-            return {}
-
-    def renamed_arms(self) -> dict[str, str]:
-        """{old arm id: new arm id} for the arms a migration renamed (data/renames.json, RFC-032 step 4): their old
-        pages redirect to the new ones."""
-        f = self.data_dir / "renames.json"
-        if not _store.is_file(f):
-            return {}
-        try:
-            return dict(json.loads(_store.read_text(f, encoding="utf-8")).get("arms") or {})
-        except (ValueError, AttributeError):
-            return {}
 
     @_memo
     def direction(self, metric: str, dataset: str | None = None) -> str:
@@ -904,7 +858,7 @@ class HarnessAdapter:
         out = []
         for tier in ("gold", "silver"):
             for rid in (i for i in ids if i.split("/", 1)[0] == tier):
-                mf = _json(ent.path(rid)) or {}
+                mf = json_dict(ent.path(rid)) or {}
                 out.append(
                     {
                         "id": rid,
@@ -919,12 +873,12 @@ class HarnessAdapter:
                         "items": model_datasets.reference_items(mf),
                         "fetched": not model_datasets.has_reference_texts(rid, self.data_dir),
                         "source": mf.get("source"),
-                        "author": _common.system_now(mf.get("authored_by")),
+                        "author": mf.get("authored_by"),
                         "from_run": (mf.get("from_run") or {}).get("run_id"),
                         "model": mf.get("model"),
                         "created_at": mf.get("created_at"),
                         "caveat": mf.get("caveat"),
-                        "promoted_from": _promoted_from_now(mf.get("promoted_from")),
+                        "promoted_from": mf.get("promoted_from"),
                         "reason": mf.get("reason"),
                         "promoted_by": mf.get("promoted_by"),
                     }
@@ -932,7 +886,7 @@ class HarnessAdapter:
         return out
 
     def deploy_sheet(self, arm: str) -> dict | None:
-        """What production must match to run this arm (RFC-023, `evh deploy-sheet`), with a check against each capture
+        """What production must match to run this arm (RFC-023, `evh system deploy-sheet`), with a check against each capture
         whose records say what production ran (the arm's adapter's `production_ran`); None when the arm's system was
         never promoted, or its sheet cannot be read here."""
         from collections import Counter  # noqa: PLC0415
@@ -998,7 +952,7 @@ class HarnessAdapter:
         """{"sets": [{set..., "covers": [item ids]}], "agreement": [{"a", "b", **_label_sets.compare(...)}]}: the label
         sets covering this dataset's items, matched by the item's sha256 (labels follow the item), and how two compare
         on the items both label (where the label texts are here; a release keeps only labels.json). One decision with
-        `evh dataset-list` (_label_sets.coverage, agreement)."""
+        `evh dataset list` (_label_sets.coverage, agreement)."""
         by_key = {(ls["dataset"], ls["set"]): ls for ls in self.label_sets()}
         sets = []
         for c in _label_sets.coverage(dataset, self.data_dir, texts=False):
@@ -1077,7 +1031,7 @@ class HarnessAdapter:
                     for k, v in sorted(self.scores(arm).items()):
                         if k.startswith("judge_") and item in v["values"]:
                             info[k.removeprefix("judge_")] = f"{v['values'][item]:.3g}"
-                # A judge on a validation (evh judge-validate): whether it agreed with the people on this item.
+                # A judge on a validation (evh scorer validate): whether it agreed with the people on this item.
                 from evaluation_harness import judge_validation as jva  # noqa: PLC0415
 
                 if jva.is_validation(self._metrics(arm).get("adapter")):
@@ -1131,7 +1085,7 @@ class HarnessAdapter:
     def item_text(self, dataset: str, item: str) -> dict:
         """The item every arm read, from the dataset's materialized copy (the local inspector
         only shows it)."""
-        ds = _json(self._dataset_file(dataset)) or {}
+        ds = json_dict(self._dataset_file(dataset)) or {}
         rel = next(
             (it.get("source_path") or it["item_id"] for it in ds.get("items") or [] if it["item_id"] == item),
             None,
@@ -1141,7 +1095,7 @@ class HarnessAdapter:
             return {"kind": "text", "text": _store.read_text(f, encoding="utf-8", errors="replace")}
         return {
             "kind": "none",
-            "note": f"Not on this machine: evh dataset-materialize --dataset-id {dataset}",
+            "note": f"Not on this machine: evh dataset materialize {dataset}",
         }
 
     # -- goals --------------------------------------------------------------------------
@@ -1152,7 +1106,7 @@ class HarnessAdapter:
 
     def dataset_items(self, dataset: str) -> int | None:
         """Return how many items a dataset has, or None if not recorded."""
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         return len(ds.get("items") or []) if isinstance(ds, dict) else None
 
     @_memo
@@ -1252,7 +1206,6 @@ class HarnessAdapter:
                     "goal": b.get("goal"),
                     "actor": b.get("actor"),
                     "evidence": b.get("evidence"),
-                    "migrated": bool(b.get("migrated")),
                 }
             )
         return out
@@ -1275,13 +1228,13 @@ class HarnessAdapter:
 
     def dataset_lineage(self, dataset: str) -> dict | None:
         """The version this dataset was made from (`derived_from`), or None."""
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         got = ds.get("derived_from") if isinstance(ds, dict) else None
         return got if isinstance(got, dict) and got.get("dataset_id") else None
 
     def dataset_created(self, dataset: str) -> str:
         """When the dataset was frozen (`created_at`), or "" when its file does not say."""
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         got = ds.get("created_at") if isinstance(ds, dict) else None
         return got if isinstance(got, str) else ""
 
@@ -1289,7 +1242,7 @@ class HarnessAdapter:
         """The dataset's `tags`, and its origin in a few words: a capture it was made from (with the
         selection; `capture` names it, for the link to it), or the version it was derived from; {} when its file
         says neither."""
-        got = _json(self._dataset_file(dataset))
+        got = json_dict(self._dataset_file(dataset))
         if not isinstance(got, dict):
             return {}
         ds: dict = got
@@ -1314,12 +1267,12 @@ class HarnessAdapter:
         }
 
     def dataset_profile(self, dataset: str) -> dict | None:
-        """data/profiles/<dataset>.json (`evh dataset-profile`), with "stale": True when the dataset's
+        """data/profiles/<dataset>.json (`evh dataset profile`), with "stale": True when the dataset's
         items no longer match the version it was computed on; None without one."""
-        p = _json(model_datasets.profile_file(dataset, self.data_dir))
+        p = json_dict(model_datasets.profile_file(dataset, self.data_dir))
         if not isinstance(p, dict) or not p.get("rows"):
             return None
-        ds = _json(self._dataset_file(dataset))
+        ds = json_dict(self._dataset_file(dataset))
         now = items_digest(ds) if isinstance(ds, dict) else None
         return dict(p, stale=bool(now and p.get("items_sha256") and now != p["items_sha256"]))
 
@@ -1379,7 +1332,7 @@ class HarnessAdapter:
     def spend(self) -> list[dict]:
         """What was spent and when, in USD and in tokens: every measured run, once, by the score it made when it
         ran (a re-score reads stored outputs and calls nothing), and the judges' calls per judging set and day, from the
-        stored verdicts (model.spend: what `evh cost-report` counts; `usd` is what the provider billed, `estimated_usd`
+        stored verdicts (model.spend: what `evh run cost` counts; `usd` is what the provider billed, `estimated_usd`
         what the scorer's price table says of the calls it did not bill). Either may be None: a local model bills
         nothing but still counts tokens when its adapter reports them; an unpriced call has tokens and no USD."""
         self._index()
@@ -1411,7 +1364,7 @@ class HarnessAdapter:
     @_memo
     def item_fields(self, dataset: str) -> dict:
         """Return a dataset's declared fields and items' values."""
-        ds = _json(self._dataset_file(dataset)) or {}
+        ds = json_dict(self._dataset_file(dataset)) or {}
         fid = ds.get("fieldset")
         fs = load_fieldset(fid, model_datasets.FIELDSET.under(self.data_dir).base()) if fid else None
         # A field set that breaks its schema drives no page; validate (V15) names what is wrong.
@@ -1423,15 +1376,13 @@ class HarnessAdapter:
 
 def smoke_spend(models: list[dict]) -> list[dict]:
     """The arm smokes' spend entries (kind "smoke"), from the model records' smoke reports: paid calls no run
-    record holds. A report's `spent_usd` counts the determinism check's repeat call; an older report has only its
-    items' cost_usd, summed. A smoke belongs to no dataset's spend."""
+    record holds. A report's `spent_usd` counts the determinism check's repeat call. A smoke belongs to no dataset's
+    spend."""
     out = []
     for x in models:
         for system_id, sm in ((x.get("record") or {}).get("smokes") or {}).items():
             rep = (sm or {}).get("report") or {}
             usd = number(rep.get("spent_usd"))
-            if usd is None:
-                usd = sum(number(i.get("cost_usd")) or 0.0 for i in rep.get("items") or [])
             if usd:
                 at = str((sm or {}).get("at") or "")[:10]
                 out.append(

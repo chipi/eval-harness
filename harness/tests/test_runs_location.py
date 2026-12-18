@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ("a score's metrics", f"{run_rel}/scores/s1@gold.x/metrics.json", False),
         ("a score's rows", f"{run_rel}/scores/s1@gold.x/predictions.jsonl", False),
         ("the pass's checkpoint", f"{run_rel}/rows.partial.jsonl", True),
-        ("a throwaway pass (evh run --scratch)", f".build/scratch/runs/{RUN}/run.json", True),
+        ("a throwaway pass (evh run create --scratch)", f".build/scratch/runs/{RUN}/run.json", True),
     ):
         check(
             f"init's .gitignore: {what} is {'ignored' if want else 'kept'}",
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
         env.update(EVAL_HOME=str(root), EVAL_BUILD_REF="test-runs-location")
         (root / "data" / "project.yaml").write_text(f"format: {_format.FORMAT}\n", encoding="utf-8")
         r = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "cli.py"), "validate"],
+            [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "cli.py"), "check"],
             cwd=root, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, encoding="utf-8",
         )  # fmt: skip
         return r.stdout + r.stderr
@@ -183,7 +183,7 @@ check("supersede: a re-score against another reference is its own row", "superse
 check("supersede: a second measurement is its own row", "superseded_by" not in repeat)
 check("supersede: an arm with a run nobody re-scored stays", "superseded_by" not in half)
 
-# A measured arm whose run was re-scored says so on the arms page and in `evh arm-list`, beside the goals' choice: the
+# A measured arm whose run was re-scored says so on the arms page and in `evh arm list`, beside the goals' choice: the
 # re-score is a second score of the same run, under its own label.
 with tempfile.TemporaryDirectory() as tmp:
     data = Path(tmp) / "data"

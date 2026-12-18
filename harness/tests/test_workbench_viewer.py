@@ -4,7 +4,7 @@
     python tests/test_workbench_viewer.py
 
 A project with a goal, a round, two arms and a dataset marked `text: hidden`, every text of which carries a marker word
-(tests/_viewer_fixture.py), behind `evh catalog-serve --public`:
+(tests/_viewer_fixture.py), behind `evh catalog serve --public`:
 
 - /workbench/ is served (its five files and no other), /api/v1 is answered with no token;
 - each of the reads the public MCP server offers (`mcp_server.read_ops(True)`) answers, and the marker word is in none
@@ -55,7 +55,7 @@ NEEDS = {
     "comparison-crosstab": {"runs": ARM, "crosstab": "overlap_f1"}, "search": {"text": "ticket"},
     "prompt-show": {"name": f"{fx.GOAL}/prompt"}, "prompt-diff": {"a": "x", "b": "y"},
     "period-compare": {"dataset": fx.DS, "candidate": fx.SYSTEMS[1]}, "run-compare": {"baseline": ARM, "candidate": ARM},
-    "comparison-show": {"goal": fx.GOAL, "round": "r1"}, "chart": {"goal": fx.GOAL},
+    "comparison-show": {"goal": fx.GOAL, "round": "r1"}, "view-chart": {"goal": fx.GOAL},
 }  # fmt: skip
 #: Statuses of an answer from the operation itself: found, or refused for what the project does not hold.
 ANSWERED = (200, 400, 404, 409, 422)
@@ -110,10 +110,10 @@ try:
     dropped = [op for op in ops.of_kind("read") if op.public_dropped]
     acting = [op for op in ops.OPS.values() if op.kind != "read"]
     check(
-        "the registry has the split RFC-039 counts: 63 reads served, 11 left out; 14 edits, 1 in-process decision, 62 jobs",
+        "the registry has the split RFC-039 counts: 61 reads served, 10 left out; 14 edits, 1 in-process decision, 62 jobs",
         (len(served), len(dropped), len([o for o in acting if o.kind == "edit"]),
          len([o for o in acting if o.kind == "decision" and o.in_process]), len([o for o in acting if o.is_job()]))
-        == (63, 11, 14, 1, 62),
+        == (61, 10, 14, 1, 62),
         (len(served), len(dropped), len(acting)),
     )  # fmt: skip
 
@@ -128,7 +128,7 @@ try:
         check("local: the token answers, with no viewer mark", st == 200 and "X-EVH-Viewer" not in h, (st, h))
         st, b, _h = call(lport, "GET", "/workbench/")
         check("local: /workbench/ is served", st == 200 and "<title>Workbench" in b, st)
-        st, b, _h = call(lport, "POST", "/api/v1/estimate", {"operation": "run", "inputs": {}})
+        st, b, _h = call(lport, "POST", "/api/v1/estimate", {"operation": "run-create", "inputs": {}})
         check(
             "local: POST /estimate with no token is 401 (the token's rule, not the viewer's)", st == 401, st
         )
@@ -195,9 +195,9 @@ try:
         found = sorted(n for n, (st, _b) in answers.items() if st == 200)
         must = [
             "goal-list", "goal-show", "goal-status", "goal-leaderboard", "round-list", "round-show", "dataset-list",
-            "dataset-show", "dataset-items", "leaderboard", "system-list", "system-show", "runs-list", "arm-list",
+            "dataset-show", "dataset-items", "dataset-leaderboard", "system-list", "system-show", "run-list", "arm-list",
             "model-list", "model-show", "prompt-list", "prompt-show", "reference-list", "fieldset-list",
-            "overview-show", "comparison-show", "chart", "metric-list", "label-set-list", "baselines", "scorer-list",
+            "view-overview", "comparison-show", "view-chart", "metric-list", "label-list", "baseline-list", "scorer-list",
         ]  # fmt: skip
         check(
             "public reads: the ones a screen of the fixture needs answer 200",
@@ -246,10 +246,10 @@ try:
                 (st, b[:160]),
             )
         for method, path, body in (
-            ("POST", "/api/v1/jobs", {"operation": "run", "inputs": {}}), ("GET", "/api/v1/jobs", None),
+            ("POST", "/api/v1/jobs", {"operation": "run-create", "inputs": {}}), ("GET", "/api/v1/jobs", None),
             ("GET", "/api/v1/jobs/j1", None), ("GET", "/api/v1/jobs/j1/log", None), ("GET", "/api/v1/jobs/j1/files/a.csv", None),
             ("POST", "/api/v1/jobs/j1/stop", {}), ("POST", "/api/v1/jobs/j1/resume", {}),
-            ("POST", "/api/v1/estimate", {"operation": "run", "inputs": {"system": fx.SYSTEMS[0], "dataset": fx.DS}}),
+            ("POST", "/api/v1/estimate", {"operation": "run-create", "inputs": {"system": fx.SYSTEMS[0], "dataset": fx.DS}}),
             ("GET", "/api/v1/session?token=x", None), ("GET", "/api/v1/session", None),
         ):  # fmt: skip
             st, b, _h = call(port, method, path, body, headers={"X-EVH-Data": "1"})

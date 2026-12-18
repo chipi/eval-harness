@@ -11,12 +11,13 @@
 
 Paths are relative to `harness/scripts` unless they start with `harness/`, `docs/`, `infra/` or `research/`. Read
 2026-11-23 in the 0.8.1 worktree. An advisor review (Fable 5.1, 2026-11-23) checked the idea against the code before this
-was written; its findings are folded in and cited by file and line.
+was written; its findings are folded in and cited by file and line. The line numbers are the code of that day, not
+of today's: find a function by its name.
 
 ## Abstract
 
 The catalog is two things today. Its API, inspector and Workbench are a live web app: every request reads the store. Its
-pages are a static site: `evh catalog` writes 1,906 files (43 MB for this repository), and `evh catalog-serve` serves
+pages are a static site: `evh catalog build` writes 1,906 files (43 MB for this repository), and `evh catalog serve` serves
 those files. When the data changes, the server notices within 0.25 s (`fresh_check`) and starts a background `catalog`
 job that rebuilds every page and swaps the set in whole. Until the job ends (14 s here, longer on a bigger project), a
 page shows the data from before the write.
@@ -62,14 +63,15 @@ with the function and arguments that make it. It includes the redirects (`_redir
 on a dataset's profile (`:2291-2295`), the `*-rows.js`, `home.js`, `periods.js`, `search.js`, the pick, `inspect.html`
 and the assets.
 
-**Driver 1: export (`evh catalog`).** For every address, render and write. The output is the same set of files as today,
+**Driver 1: export (`evh catalog build`).** For every address, render and write. The output is the same set of files as today,
 swapped in as today (`build_beside`).
 
-**Driver 2: serve (`evh catalog-serve`, local and `--behind-proxy`).** A request for a page address renders it and keeps
+**Driver 2: serve (`evh catalog serve`, local and `--behind-proxy`).** A request for a page address renders it and keeps
 the bytes, keyed on the data's fingerprint (`data_state`, 21 ms on the files store, 0.02 ms on SQLite) and the day. The
 day is in the key because `catalog_models.py:164,322` mark a model "stale" against `date.today()`, as `view_cache.py:209`
-already does for its results. No `catalog` job starts on a write. One model is held per process: on a change, the old
-one is dropped, never two. The page cache is bounded in bytes, like `_CACHE_BYTES` (`catalog_serve.py:379`).
+already does for its results. No `catalog` job starts on a write. One model is kept per process: on a change, the
+server drops it and prepares the next, while a request or the warm-ahead still rendering from the old one finishes with
+it (two are alive for that long, never more kept). The page cache is bounded in bytes, like `_CACHE_BYTES` (`catalog_serve.py:379`).
 
 **Reading during a write.** The render functions read the adapter as well as the model (`A.scores` in
 `goal_views.py:417`, `A.goals()` in `render_arm`, `A.deploy_sheet` in `_sheet_fold`, `A.rounds()`). Freezing the
@@ -156,7 +158,7 @@ the same fingerprint; it has three callers today, and the decisions are not amon
 2. Test 1, against today's build.
 3. Split each `render_*` into "make the bytes" and "write". The export loop writes. Test 2 in process.
 4. The decisions memo in `view_cache`. Measure again: the heaviest goal page's render on request.
-5. The serve driver, tests 2 (over HTTP), 3 and 4. The `catalog` job is no longer started on a write; `evh catalog`
+5. The serve driver, tests 2 (over HTTP), 3 and 4. The `catalog` job is no longer started on a write; `evh catalog build`
    still runs it on request.
 6. If a goal page is still over about 1 s after step 4, the server renders the goal pages in a background thread after
    each data change (a warm-up, not a gate: a request still renders on its own if it comes first), and the charts are
@@ -182,12 +184,14 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
 - `catalog_build.Site` (`prepare(A, built=…)`): the model (`collect`, the versions links, `arm_rows`, the metric index,
   the recorded arms, the scorer pages), `owner(path)` (a group from the path alone: the top-level names in `_TOP`, the
   goal, arm and metric pages from the model, a dataset's `~items-k` pages and the redirects by their folder),
-  `render(group)`, `page(path)` (rendered with its group the first time, then kept), `export(out)`, `addresses`.
+  `render(group)`, `page(path)` (rendered with its group when not kept, then kept), `export(out)`, `addresses`.
   `build()` is `prepare` and `export`; its output is unchanged (below).
 - What a render reads that was a module global is the Site's, per thread: the footer's time (`built`), the recorded
   arms, the scorer pages, the pages so far (`_RENDER`). The module's globals stay for a project's builder that calls
-  `arm_link` outside a render. Renders take one lock per process (`_RENDER_LOCK`, risk 3): the p-values' cache takes
-  none of its own.
+  `arm_link` outside a render. Renders take one lock per process (`_RENDER_LOCK`, risk 3), and so does a model's
+  preparing where it makes decisions (its arms' rows). It guards what has no lock of its own: the p-values' worker
+  processes (`stats.prefetch`), their disk cache (`stats._DISK`), the adapter. The p-values' in-process caches have
+  their own lock (`stats._CACHES_LOCK`, `test_stats_threads.py`).
 - The decisions memo (step 4) is `goal_views.decisions_kept`, held by a Site while it renders: a group's decision made
   once per state, keyed on everything `group_decision` is given, each caller getting its own deep copy.
 - The server (`catalog_serve.py`): one current Site and the change it was prepared after (`site_gen`). A request is
@@ -198,7 +202,7 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
   thread once the data has been still for a second (step 6): a run writing for minutes does not have them rendered
   for each write. A path the Site claims (a top-level page, a page's folder) and does not render answers 404; any
   other path falls through to the folder, so a file a project's builder wrote there is still served. HEAD is answered
-  as GET without the body, and the address without its last slash redirects to it. The server takes `evh catalog`'s
+  as GET without the body, and the address without its last slash redirects to it. The server takes `evh catalog build`'s
   page options (`--brand`, `--api`, `--about`, …) through the same `configure` the build uses. It needs no catalog
   built first; health says `catalog: {mode: "on request", state: idle|failed, built_at, prepared, failed}`.
 - `stats` collected a page's tests on a module-wide stack: on a server, a page rendered on another thread could take
@@ -217,24 +221,64 @@ what makes a served page the exported file. `render_goals` lost its goal pages t
 
 | | before | after |
 | --- | --- | --- |
-| `evh catalog` | 13 s | 8 s (the memos) |
+| `evh catalog build` | 13 s | 8 s (the memos) |
 | its 1,917 files | | identical, but for the footer's time (compared file by file with a build of the code before) |
 | the model, on the first page after a change | (a 13 s rebuild job) | 2.3-2.6 s |
 | home page | | 0.29 s |
 | a goal page | | 0.25-0.84 s (0.45-1.26 s before the records memo and the collision check; 0.53-1.93 s without the decisions memo); rendered ahead after a change |
 | goals page, an arm page, datasets page | | 0.02 s, under 0.01 s, 0.02 s |
 
-**Tests.** `test_catalog_render.py` (tests 1, 2 and 4 in a tutorial project, both stores, 13 checks),
+**Tests.** `test_catalog_render.py` (tests 1, 2 and 4 in a tutorial project, both stores, 20 checks, the bound and
+the fingerprint among them), `test_catalog_served.py` (tests 2 and 4 over HTTP against a real `evh catalog serve`:
+every page is the export's, the p-value cache off and on; six readers across four edits each get one state, whole),
 `test_catalog_render_real.py` (this repository: all 1,906 pages rendered on their own in a shuffled order equal the
-export, each one's group the one its path names, each model record read once), `test_catalog_fresh.py` rewritten for test 3 (39 checks, both
+export, each one's group the one its path names, each model record read once), `test_catalog_fresh.py` rewritten for test 3 (47 checks, both
 stores: a write on the next page, no `catalog` job in any of it, many reads during writes each one whole page of one
 state, a burst of requests after a change preparing one model, a failed render answering 500 and recovering, a page
-gone under new data answering 404, HEAD, the address without its slash, `--brand` on a served page),
+gone under new data answering 404, HEAD, the address without its slash, `--brand` on a served page, a HEAD noticing a
+change, a failed look tried again, a new day, rendering ahead that fails said on health),
 `test_stats_threads.py` (two threads collecting tests at once each get their own p), `test_catalog_warm.py` (under
 load, no page rendered ahead starts while a request waits; every page still rendered ahead).
 
 A review's finding that `goal_views._KEPT` could be dropped by one thread while another read it does not hold: it is
 `threading.local()`, so each thread has its own, and renders take `_RENDER_LOCK`.
+
+## Found in review (0.9.0)
+
+An advisor review (Fable 5.1, 2026-12-01) of the code against this RFC found seven gaps. Each has a check that failed
+before its fix.
+
+1. **The pages kept were not bounded.** A Site kept every page it rendered: on this repository, the whole site. Now it
+   keeps at most `Site.PAGES_BYTES` (64 MB) and lets go of the groups asked for longest ago; a page let go is rendered
+   again when asked for, the same bytes. The group just rendered is kept even when it alone is past the bound.
+2. **The fingerprint before and after a render was not taken.** A page rendered across a write was kept and served
+   until the next look. Now `Site.page(path, fingerprint=…)` takes the data's state before the render and after it, and
+   keeps the pages only if the two agree; catalog-serve passes it for requests and for rendering ahead.
+3. **A new day prepared a new model but was not a change.** Nothing was rendered ahead, and the adapter's caches were
+   not refreshed. Now the look before a request counts a new day as a change (`fresh_check`: "a new day" in the log).
+4. **HEAD skipped the look and the migration check.** It now goes through the same path as GET (`_observed`), and an
+   answer to HEAD carries no body.
+5. **A look whose refresh failed was never tried again.** `fresh_check` and `data_changed` marked the state seen before
+   the refresh; now after it, so the next look sees the change again.
+6. **Rendering ahead that failed was said in the log only.** It now sets `failed` on health, as a request's failure
+   does, until a page renders.
+7. **This RFC's counts and names.** The tests above name `test_catalog_served.py` and give today's counts.
+
+A second review (Fable 5.1, 2026-12-02) of those fixes found these, each with a check that failed before its fix
+(`test_catalog_render.py`) or a correction of this text:
+
+8. **A model's own decisions were made outside the lock and the memo.** Preparing a model builds the arms' rows, which
+   make the glance's decisions: beside a render on another thread (both in the p-values' code), and again on the goal
+   pages. Now `Site` makes them under `_RENDER_LOCK` and into its decisions memo: each decision once per state.
+9. **The pages were kept against the counter of changes, not the data.** A write between two looks (up to
+   `FRESH_EVERY_S`, 0.25 s) and a render gave a page from the old model and the new data, kept until the next look. Now
+   the server takes the data's state before preparing a model (`Site.state`) and keeps a page only if the data is still
+   in that state after its render. One look per render, not two: 16.5 ms on this repository's files store (median of
+   20, 2026-12-02), 0.02 ms on SQLite.
+10. **"One model, never two" and "the p-values' cache takes no lock" were wrong.** The text above says what holds.
+11. **SQLite does not see its own process's writes** (`PRAGMA data_version`), so the check after a render cannot see a
+    write this server made during it. Such a write goes through `data_changed`, which drops the model at once: no page
+    rendered from it is served again.
 
 ## Not covered
 

@@ -6,7 +6,7 @@
 `_actor.actor()` on its own (the flag, the environment, the terminal; an agent needs whom it acts for), then in a
 throwaway project ($0, offline): a run, a dataset, a label set, a reference, a round and a pick each record their
 actor; `--by` wins over the environment; a label set keeps who labelled (`source.by`) beside it; a decision
-(run-promote, round-close) by an `unknown` actor is refused, saying how to name one; `dataset-split --split-by` is
+(run-promote, round-close) by an `unknown` actor is refused, saying how to name one; `evh dataset split --split-by` is
 the split rule, and `--by` there is who acted.
 """
 
@@ -101,14 +101,20 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets", EVH_ACTOR="person:ana")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets", EVH_ACTOR="person:ana")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     ds = _runstore.read_json(proj, "datasets/tk_v1.json") if r.returncode == 0 else {}
     check(
         "dataset-create: the record names its actor", ds.get("actor", {}).get("name") == "ana", out(r)[-300:]
     )
     r = evh(
-        "dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets", "--force", EVH_ACTOR="person:bo"
+        "dataset",
+        "create",
+        "tk_v1",
+        "--source-dir",
+        "tickets",
+        "--force",
+        EVH_ACTOR="person:bo",
     )
     ds2 = _runstore.read_json(proj, "datasets/tk_v1.json")
     check(
@@ -117,13 +123,12 @@ try:
         ds2.get("actor"),
     )
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tk_v1",
+        "g",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tk_v1",
-        "--set",
-        "g",
         "--by",
         "person:cy",
     )
@@ -134,7 +139,7 @@ try:
         out(r)[-300:] + json.dumps(lab.get("actor")),
     )
     r = evh(
-        "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
         "--reason", "the kit's summaries for the actor test", "--by", "cy", EVH_ACTOR="person:ana",
     )  # fmt: skip
     ref = _runstore.read_json(proj, "references/gold/tk_v1/manifest.json") if r.returncode == 0 else {}
@@ -149,7 +154,14 @@ try:
         "system_id: lead1_v1\nparams:\n  provider: echo\n  sentences: 1\n",
     )
     r = evh(
-        "run", "--system", "lead1_v1", "--dataset", "tk_v1", EVH_ACTOR="agent:fleet", EVH_FOR="person:ana"
+        "run",
+        "create",
+        "--system",
+        "lead1_v1",
+        "--dataset",
+        "tk_v1",
+        EVH_ACTOR="agent:fleet",
+        EVH_FOR="person:ana",
     )
     run = next((n for n in _runstore.listdir(proj, "runs") if n.startswith("lead1_v1_")), None)
     m = _runstore.read_json(proj, f"runs/{run}/run.json") if run else {}
@@ -158,15 +170,15 @@ try:
         m.get("actor") == {"type": "agent", "name": "fleet", "from": "environment", "for": "ana"},
         out(r)[-300:] + json.dumps(m.get("actor")),
     )
-    r = evh("run-promote", "--run", run or "x", "--reason", "the only arm, for the actor test")
+    r = evh("run", "promote", run or "x", "--reason", "the only arm, for the actor test")
     check(
         "run-promote by an unknown actor is refused, saying how to name one",
         r.returncode != 0 and "needs who made it" in out(r) and "--by person:NAME" in out(r),
         out(r)[-400:],
     )
-    r = evh("run-promote", "--run", run or "x", "--reason", "the only arm, for the actor test", "--by", "ana")
+    r = evh("run", "promote", run or "x", "--reason", "the only arm, for the actor test", "--by", "ana")
     check("run-promote with --by goes ahead", r.returncode == 0, out(r)[-300:])
-    r = evh("pick", "--dataset-id", "tk_v1", "--item", "t01_login", "--by", "person:dee")
+    r = evh("dataset", "pick", "tk_v1", "--item", "t01_login", "--by", "person:dee")
     picks = (
         _runstore.read_text(proj, "picks.jsonl")
         if r.returncode == 0 and _runstore.exists(proj, "picks.jsonl")
@@ -174,8 +186,8 @@ try:
     )
     check("pick: the entry names its actor", '"name": "dee"' in picks, out(r)[-300:] + picks[-300:])
     r = evh(
-        "dataset-split",
-        "--dataset-id",
+        "dataset",
+        "split",
         "tk_v1",
         "--test",
         "0.5",
@@ -198,8 +210,8 @@ try:
         "success_criteria: {primary: {measure: overlap_f1, direction: higher}}\ndatasets:\n  - {dataset_id: tk_v1}\n",
     )
     r = evh(
-        "round-open",
-        "--goal",
+        "round",
+        "open",
         "g",
         "--dataset",
         "tk_v1",
@@ -216,7 +228,7 @@ try:
         (rnd.get("actor") or {}).get("name") == "eve",
         out(r)[-300:] + json.dumps(rnd.get("actor")),
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: records with an actor pass the schemas",
         "V1" in r.stdout and r.returncode == 0,

@@ -278,13 +278,13 @@ def two_goals_two_baselines(proj: Path) -> None:
     b = build(proj)
     for gid, system in zip(("mutation_goal_a", "mutation_goal_b"), systems[:2], strict=False):
         b.must(
-            "goal-new", gid, "--set", f"title=Goal {gid}", "--set", "statement=An invented goal for a mutation.",
+            "goal", "create", gid, "--set", f"title=Goal {gid}", "--set", "statement=An invented goal for a mutation.",
             "--set", "decision=An invented decision.", "--set", f"success_criteria.primary.measure={measure}",
             "--set", f"success_criteria.primary.direction={direction}", "--set", f"datasets.0.dataset_id={ds}",
             "--set", "datasets.0.role=test",
         )  # fmt: skip
         b.must(
-            "run-promote", "--run", latest[system], "--goal", gid, "--reason", "An invented promotion.",
+            "run", "promote", latest[system], "--goal", gid, "--reason", "An invented promotion.",
             "--allow-dirty", "--by", "ana",
         )  # fmt: skip
 
@@ -324,7 +324,7 @@ def reference_gone(proj: Path) -> None:
 
 
 def reference_gone_dotted(proj: Path) -> None:
-    """`reference_gone`, on scores whose own `reference` is the dotted key part ("gold.name"), as migration m0004 wrote
+    """`reference_gone`, on scores whose own `reference` is the dotted key part ("gold.name"), as format 4's migration wrote
     it: 621 of this repository's 719 scores. The run's fingerprint names the reference ("gold/name"); a reader of the
     score's field never saw it gone (review, 2026-11-24)."""
     reference_gone(proj)

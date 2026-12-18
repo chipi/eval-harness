@@ -1,5 +1,5 @@
 """The system (RFC-032 step 3): what is evaluated, an adapter with its settings and the model it runs, with no dataset.
-`evh run --system <id> --dataset <id>` runs it on a dataset; placed in a round it is an arm. Its record is
+`evh run create --system <id> --dataset <id>` runs it on a dataset; placed in a round it is an arm. Its record is
 data/systems/<system_id>.yaml, or a folder validate.json's `systems` names (this repository's are in examples/)."""
 
 from __future__ import annotations

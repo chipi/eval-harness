@@ -5,8 +5,7 @@
 
 In a throwaway project: a fetcher's rows file beside the items becomes the record's source block and each item's
 `source_row`, but only for items whose bytes are the ones the fetcher wrote; the profile links each item from the
-block; `validate` V22 refuses a key outside the block and rows with no template to fill; `evh migrate` brings a
-record made before 0.8.0 to the block from its committed profile, nothing unrecorded guessed, and is idempotent.
+block; `validate` V22 refuses a key outside the block and rows with no template to fill.
 """
 
 import hashlib
@@ -71,7 +70,7 @@ try:
         encoding="utf-8",
     )
     _runstore.migrate_in(proj)
-    r = evh("dataset-create", "--dataset-id", "s_v1", "--source-dir", "data/sources/s_v1")
+    r = evh("dataset", "create", "s_v1", "--source-dir", "data/sources/s_v1")
     d = ds("s_v1") if r.returncode == 0 else {}
     by = {it["item_id"]: it for it in d.get("items") or []}
     check(
@@ -89,8 +88,8 @@ try:
         and "source_row" not in by.get("c", {}),
         json.dumps(list(by.values()))[:400],
     )
-    r = evh("dataset-materialize", "--dataset-id", "s_v1")
-    r = r if r.returncode else evh("dataset-profile", "--dataset-id", "s_v1")
+    r = evh("dataset", "materialize", "s_v1")
+    r = r if r.returncode else evh("dataset", "profile", "s_v1")
     prof = _runstore.read_json(proj, "profiles/s_v1.json") if r.returncode == 0 else {}
     links = {row["item_id"]: row.get("source_url") for row in prof.get("rows") or []}
     check(
@@ -100,7 +99,7 @@ try:
         and prof.get("source") == d["source"],
         (r.stdout + r.stderr)[-300:] + json.dumps(links),
     )
-    r = evh("validate")
+    r = evh("check")
     v22 = [ln for ln in r.stdout.splitlines() if "V22" in ln]
     check(
         "validate V22 passes the block",
@@ -110,59 +109,13 @@ try:
     bad = dict(d)
     bad["source"] = {**d["source"], "hf_repo": "org/d", "item_url": "https://example.org/d"}
     _runstore.write_text(proj, "datasets/s_v1.json", json.dumps(bad, indent=1))
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V22 refuses a key outside the block, and rows with no {row} to fill",
         r.returncode != 0 and "source.hf_repo is not a key" in r.stdout and "no {row}" in r.stdout,
         r.stdout[-600:],
     )
     _runstore.write_text(proj, "datasets/s_v1.json", json.dumps(d, indent=1))
-    # A record made before 0.8.0: no source, its profile carries the old shape and a page per item.
-    old = {k: v for k, v in d.items() if k != "source"}
-    old["dataset_id"] = "old_v1"
-    old["items"] = [{k: v for k, v in it.items() if k != "source_row"} for it in d["items"]]
-    _runstore.write_text(proj, "datasets/old_v1.json", json.dumps(old, indent=1))
-    legacy = {
-        **prof,
-        "dataset_id": "old_v1",
-        "source": {
-            "name": "org/d",
-            "url": "https://huggingface.co/datasets/org/d",
-            "config": "default",
-            "split": "test",
-        },
-        "rows": [
-            {
-                "item_id": it["item_id"],
-                "words": 2,
-                "reference": {},
-                "source_url": f"https://huggingface.co/datasets/org/d/viewer/default/test?row={n}",
-            }
-            for n, it in enumerate(old["items"])
-        ],
-    }
-    _runstore.write_text(proj, "profiles/old_v1.json", json.dumps(legacy, indent=1))
-    r = evh("migrate")
-    m = ds("old_v1")
-    mp = _runstore.read_json(proj, "profiles/old_v1.json")
-    check(
-        "migrate: the block and each row from the old profile; the provider from its address; nothing guessed",
-        r.returncode == 0
-        and m.get("source", {}).get("provider") == "huggingface"
-        and m["source"]["ref"] == "org/d"
-        and m["source"]["revision"] is None
-        and m["source"]["gated"] is None
-        and [it.get("source_row") for it in m["items"]] == [0, 1, 2]
-        and mp["source"] == m["source"],
-        r.stdout[-400:] + json.dumps(m.get("source")),
-    )
-    _runstore.unlink(proj, "project.yaml")  # the steps again (the stamp would say "nothing to do")
-    r = evh("migrate")
-    check(
-        "a second run changes nothing",
-        r.returncode == 0 and "dataset(s), 0 changed" in r.stdout,
-        r.stdout[-200:],
-    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

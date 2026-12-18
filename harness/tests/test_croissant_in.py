@@ -3,7 +3,7 @@
 
     python tests/test_croissant_in.py
 
-A local Croissant 1.1 file over a CSV: `dataset-create --source croissant` freezes the record set's rows (text, id,
+A local Croissant 1.1 file over a CSV: `evh dataset create --source croissant` freezes the record set's rows (text, id,
 row, a kept field), records the source block (the publisher's version as revision), the licence from its SPDX URL
 and the rai: properties as the card; `limit` holds; a parquet FileObject gives the same items; a CSV whose bytes are
 not the sha256 the description gives, a FileSet and a field that is not in the record set are refused.
@@ -113,8 +113,8 @@ try:
     )
     q = {"path": "croissant.json", "text": "text", "id": "id", "fields": ["label"]}
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "c_v1",
         "--source",
         "croissant",
@@ -143,8 +143,8 @@ try:
         json.dumps({k: d.get(k) for k in ("source", "licence", "card", "description")}),
     )
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "c_v2",
         "--source",
         "croissant",
@@ -152,10 +152,31 @@ try:
         json.dumps({**q, "limit": 2, "fields": []}),
     )
     check("limit holds", r.returncode == 0 and len(ds("c_v2")["items"]) == 2, (r.stdout + r.stderr)[-300:])
+    (proj / "notes_fields.csv").write_text("item_id,label\nn1,b\nn3,b\n", encoding="utf-8")
+    r = evh(
+        "dataset",
+        "create",
+        "c_vf",
+        "--source",
+        "croissant",
+        "--query",
+        json.dumps(q),
+        "--fieldset",
+        "notes",
+        "--fields",
+        str(proj / "notes_fields.csv"),
+    )
+    d5 = ds("c_vf") if r.returncode == 0 else {}
+    check(
+        "--source with --fields: the file's values land on the items, over the source's own (never ignored)",
+        [(it["item_id"], it.get("fields")) for it in d5.get("items") or []]
+        == [("n1", {"label": "b"}), ("n2", {"label": "b"}), ("n3", {"label": "b"})],
+        (r.stdout + r.stderr)[-300:] + json.dumps(d5.get("items"))[:300],
+    )
     (proj / "croissant.json").write_text(json.dumps(description("0" * 64)), encoding="utf-8")
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "c_v3",
         "--source",
         "croissant",
@@ -185,8 +206,8 @@ try:
     pdoc["distribution"][0]["contentUrl"] = "notes.parquet"
     (proj / "croissant.json").write_text(json.dumps(pdoc), encoding="utf-8")
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "c_v4",
         "--source",
         "croissant",
@@ -213,8 +234,8 @@ try:
         f["source"] = {"fileSet": {"@id": "parts"}, "extract": {"column": f["name"]}}
     (proj / "croissant.json").write_text(json.dumps(fsdoc), encoding="utf-8")
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "c_v6",
         "--source",
         "croissant",
@@ -228,8 +249,8 @@ try:
     )
     (proj / "croissant.json").write_text(json.dumps(description(sha)), encoding="utf-8")
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "c_v5",
         "--source",
         "croissant",

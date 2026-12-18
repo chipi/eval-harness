@@ -9,7 +9,7 @@ scorer_id: tickets-judge-v1
 kind: judge
 dataset_id: tickets_v1
 
-# Each judge says why, inside its verdict: a short reason per summary, read with `evh judge-verdicts`.
+# Each judge says why, inside its verdict: a short reason per summary, read with `evh scorer verdicts`.
 explain: true
 
 # What is judged. Without this block a scorer judges news summaries the way SummEval did

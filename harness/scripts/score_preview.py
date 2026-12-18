@@ -1,36 +1,34 @@
 """What a scoring change would move, before anything is written (RFC-022).
 
-    evh score-preview --goal <goal_id> [--round rN] [--json]
+    evh goal score-preview <goal_id> [--round rN] [--json]
 
 Re-scores, in a temporary directory, every measured run the goal reads (or the round's arms), with the scorer in
 this tree, and prints per arm its deciding measure as the goal reads it now and as it would read it, whether it is
 still within the goal's limits, and then the decision before and after: the quality leader, how many contenders
 with it, the recommendation. Nothing is written to the project and nothing is spent: the tool for developing a
-scoring. Then `evh rescore --goal G --round rN --why "..."` applies it to a round, or `evh round-open --from rN
+scoring. Then `evh run rescore --goal G --round rN --reason "..."` applies it to a round, or `evh round open --from rN
 --scoring "..."` adopts it from the next one.
 """
 
 from __future__ import annotations
 
-import contextlib
 import io
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jsonout, _rounds
+from evaluation_harness import _common, _events, _jsonout, _rounds
 from evaluation_harness import catalog_build as cb
 from evaluation_harness import rescore as rs
 from evaluation_harness._common import die, load_goals
 from evaluation_harness._runs import runs_on
 from evaluation_harness.catalog_adapter import HarnessAdapter, load_catalog_adapter
 from evaluation_harness.model import goal_views as gv
-from evaluation_harness.ops import legacy
 
 
 def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
     """{dataset: {"rows": {system_id: {"arm", "label", "mean", "out"}}, "leader", "contenders", "recommended"}}: the
-    goal's decision on each dataset's gold group (else its first group), as `evh goal-list` reads it."""
+    goal's decision on each dataset's gold group (else its first group), as `evh goal list` reads it."""
     by_ds = cb.collect(A)
     retired_in = gv.retired_in_of(A, goal)
     out: dict[str, dict[str, Any]] = {}
@@ -64,7 +62,7 @@ def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
             "measure": gm,
             "rows": rows,
             "leader": label.get(dec.get("leader") or "", ""),
-            # the contenders beside the leader, as `evh goal-list` counts them: the leader is not one of them
+            # the contenders beside the leader, as `evh goal list` counts them: the leader is not one of them
             "contenders": sorted(
                 label.get(a, a) for a in dec.get("contenders") or [] if a != dec.get("leader")
             ),
@@ -78,20 +76,19 @@ def _set_of(arm: str) -> str:
     return " (repeats)" if "repeats" in arm.rsplit("/", 2)[0] else ""
 
 
-def body(**inputs: Any) -> int:
+def body(*, goal: str, round_: str | None) -> int:
     """Print what the scorer in this tree would change in a goal's decision, and give it as values; write nothing."""
-    args = legacy.namespace(inputs, "score-preview", {"round": "round_id"})
-    goal = load_goals().get(args.goal)
-    if goal is None:
-        die(f"no goal {args.goal!r}", "not-found")
-    datasets = [d["dataset_id"] for d in goal.get("datasets") or [] if d.get("dataset_id")]
+    goal_doc = load_goals().get(goal)
+    if goal_doc is None:
+        die(f"no goal {goal!r}", "not-found")
+    datasets = [d["dataset_id"] for d in goal_doc.get("datasets") or [] if d.get("dataset_id")]
     configs = None
-    if args.round_id:
-        rnd = _rounds.find(args.goal, args.round_id)
+    if round_:
+        rnd = _rounds.find(goal, round_)
         if rnd is None:
-            die(f"no round {args.round_id} of {args.goal}", "not-found")
+            die(f"no round {round_} of {goal}", "not-found")
         datasets, configs = [rnd["dataset_id"]], set(_rounds.arms_of(rnd))
-    before = decisions(load_catalog_adapter(None), goal)
+    before = decisions(load_catalog_adapter(None), goal_doc)
     with tempfile.TemporaryDirectory(prefix="evh-score-preview-") as tmp:
         root = Path(tmp)
         adapters: dict = {}
@@ -100,17 +97,17 @@ def body(**inputs: Any) -> int:
         # The scratch root (model.runs) is where a preview's runs and scores go: pointed at the temporary directory
         # for this process, so the catalog below reads them as it reads data/runs.
         _common.SCRATCH_RUNS = root
-        with contextlib.redirect_stdout(io.StringIO()):
+        with _events.to(io.StringIO()):
             for ds in datasets:
                 per_ds[ds] = 0
                 for d, m in rs.measured_runs(ds, configs):
                     if rs.rescore_one(d, m, adapters=adapters, quiet=True, preview=True):
                         n += 1
                         per_ds[ds] += 1
-        after = decisions(HarnessAdapter(runs_root=root), goal)
+        after = decisions(HarnessAdapter(runs_root=root), goal_doc)
         scorer = next((rs.current_scorer({"adapter": k}, adapters) for k in adapters), "")
-    _print(args.goal, scorer, n, before, after, per_ds)
-    _jsonout.values(result(args.goal, scorer, n, before, after, per_ds))
+    _print(goal, scorer, n, before, after, per_ds)
+    _jsonout.values(result(goal, scorer, n, before, after, per_ds))
     return 0
 
 
@@ -200,6 +197,6 @@ def _print(goal: str, scorer: str, n: int, before: dict, after: dict, per_ds: di
     if not n:
         return
     print(
-        'Apply it: evh rescore --goal G --round rN --why "..." (re-score a round), or evh round-open --from rN '
+        'Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN '
         '--scoring "..." (adopt it from the next round).'
     )

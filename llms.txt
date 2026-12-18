@@ -26,8 +26,8 @@ that lists every document with its status.
 
 ## Decisions and specs
 
-- [ADRs](docs/adr/index.md): the decisions that shape the architecture; 20 documents, each with its status (16 built, 4 accepted)
-- [RFCs](docs/rfc/index.md): the technical designs, with their alternatives; 31 documents, each with its status (24 built, 3 draft, 2 accepted, 1 proposed, 1 superseded)
+- [ADRs](docs/adr/index.md): the decisions that shape the architecture; 21 documents, each with its status (16 built, 5 accepted)
+- [RFCs](docs/rfc/index.md): the technical designs, with their alternatives; 32 documents, each with its status (28 built, 3 draft, 1 superseded)
 - [PRDs](docs/prd/index.md): what users need, and why; 11 documents, each with its status (11 built)
 - [UXS](docs/uxs/index.md): what users see and type; 5 documents, each with its status (5 active)
 
@@ -36,6 +36,7 @@ The decisions every change must respect:
 - [ADR-0029 — One data model; the command line, the API and MCP made from one registry](docs/adr/ADR-0029-one-model-two-surfaces.md): one model; the command line, the API, MCP and OpenAPI are made from one registry of operations (status: Accepted (owner, 2026-11-13, RFC-032))
 - [ADR-0030 — Per-item results as tables in the SQLite store; the files store stays JSONL](docs/adr/ADR-0030-per-item-results-as-tables.md): per-item results: tables in the SQLite store, JSONL in the files store (status: Accepted (owner, 2026-11-15, RFC-033))
 - [ADR-0031 — A baseline per reference; an imported run scored again against another reference](docs/adr/ADR-0031-a-baseline-per-reference.md): a baseline per reference; import-run --onto scores an imported run again (status: Accepted (owner, 2026-12-16))
+- [ADR-0032 — Operation results are typed; the blocks form goes](docs/adr/ADR-0032-operation-results-are-typed.md): operation results: typed, one schema each; no blocks form (status: Accepted (owner, 2026-12-03: the answers on item 1A of the 0.9 trimming))
 - [ADR-0024 — Several projects run on one machine, and share nothing](docs/adr/ADR-0024-several-projects-on-one-machine.md): several projects on one machine: each its own stable port, each named where two could be confused (status: Accepted (owner, 2026-11-01), with RFC-023)
 - [ADR-0021 — A deployment, not a model, is what is vetted and fingerprinted](docs/adr/ADR-0021-a-deployment-is-vetted.md): what is fingerprinted and vetted is a deployment, not a model (status: Accepted (owner, 2026-10-31), built in 0.6.0)
 - [ADR-0026 — A contender is shown no worse than the leader; a strategy is a default margin](docs/adr/ADR-0026-contenders-by-non-inferiority.md): how a goal decides: contenders shown no worse than the leader (status: Accepted (owner, 2026-11-05))
@@ -55,6 +56,7 @@ What a change in each part of the code should read first.
 - [RFC-032: One data model, with the command line and the API as its surfaces](docs/rfc/RFC-032-one-model-two-surfaces.md): the registry, the surfaces, the steps that built them (status: Accepted and built (0.8.0): accepted by the owner on 2026-11-13 ("Yes and yes", to acce...)
 - [RFC-026: An API for every command, long ones as jobs](docs/rfc/RFC-026-an-api-for-every-command.md): the API and its jobs, as first designed (status: Partly superseded by RFC-032 and ADR-0029: the registry made from the commands' parsers...)
 - [UXS-003: The command line and the first evaluation](docs/uxs/UXS-003-cli-and-onboarding.md): the command line as people use it (status: Active)
+- [RFC-043: Commands by domain, with standard verbs](docs/rfc/RFC-043-commands-by-domain.md): commands by domain, with standard verbs (built, 0.9.0) (status: Accepted and built (0.9.0): all six steps of "Build order and tests")
 - **Stores, run records and formats** (`harness/scripts/_store.py`, `harness/scripts/_outputs.py`, `harness/scripts/_runs.py`, `harness/scripts/migrations/`):
 - [RFC-025: A project's data in SQLite, a project's choice](docs/rfc/RFC-025-runs-in-sqlite.md): the SQLite store, a project's choice (status: Accepted (2026-11-06), minimal version first (owner))
 - [RFC-033: Per-item results as a model, in both stores](docs/rfc/RFC-033-per-item-results-as-a-model.md): per-item results as a model, in both stores (its "As built") (status: Accepted and built (0.8.0): steps a and b d853c6550, their end-to-end proofs 325a04f5a,...)
@@ -73,7 +75,7 @@ What a change in each part of the code should read first.
 - [ADR-0006 — A goal weighs cost, quality and speed; a strategy picks](docs/adr/ADR-0006-goal-axes-and-strategies.md): cost, quality and speed, and the strategy that picks (status: Accepted (2026-10-25), as built)
 - [ADR-0028 — From 10,000 items a paired test's p is its normal limit, not resampled](docs/adr/ADR-0028-large-samples-use-the-normal-limit.md): large samples (status: Accepted (2026-11-08))
 - **Rounds and studies** (`harness/scripts/rounds.py`, `harness/scripts/_study_cmd.py`, `harness/scripts/model/rounds.py`, `harness/scripts/model/guards.py`, `harness/scripts/_lineage.py`, `harness/scripts/metrics_add.py`, `harness/scripts/_metrics_added.py`, `harness/scripts/catalog_charts.py`):
-- [RFC-042: What a lab training a learned controller needs out of the box](docs/rfc/RFC-042-what-a-learned-controller-needs.md): selection sets, guards, lineage, added metrics, the progression chart (status: Proposed)
+- [RFC-042: What a lab training a learned controller needs out of the box](docs/rfc/RFC-042-what-a-learned-controller-needs.md): selection sets, guards, lineage, added metrics, the progression chart (status: Accepted and built (0.9.0, CHANGELOG))
 - [RFC-004: Eval rounds](docs/rfc/RFC-004-eval-rounds.md): eval rounds (status: Completed (v0.4.0))
 - [RFC-029: Studies, and the looks a test set allows](docs/rfc/RFC-029-studies-and-test-set-looks.md): studies, and the looks a test set allows (status: Accepted (owner, 2026-11-09: "accept and build"))
 - [ADR-0025 — A hypothesis is written in the arm's system, and committed before the run](docs/adr/ADR-0025-a-hypothesis-lives-in-the-arm-config.md): a hypothesis is committed before the run (status: Accepted (owner, 2026-11-04))

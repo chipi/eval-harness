@@ -16,7 +16,7 @@ The catalog builder and the inspector server never read a project's files direct
 **adapter** a fixed set of questions (which arms exist, what each scored per item, which way is
 better, which references exist, what one item looked like). The harness ships one adapter,
 `HarnessAdapter`, over its own layout, so a project on that layout writes no code; a project with
-another layout writes one class. The terminal views (`evh dataset-list`, `reference-list`, `metric-list`,
+another layout writes one class. The terminal views (`evh dataset list`, `reference-list`, `metric-list`,
 `goal-list`, `search`, `comparison-show`) ask the same adapter and call the same functions, which is how
 command-line parity is kept.
 
@@ -39,7 +39,7 @@ the generic part moves into the harness as 0.4.0, with one implementation of the
 `evaluation_harness.stats` (standard library only) holds `exact_p` and `sign_flip_p`, `holm`,
 `exact_ci`, `compare` (every arm against a baseline, with verdicts in words) and `compare_by`
 (the same within each group of items, Holm-corrected over every group and arm together).
-`pair-test`, `family-test`, the inspector and `evh comparison-show` all call it. The leaderboard's
+`stats-pair`, `stats-family`, the inspector and `evh comparison show` all call it. The leaderboard's
 Friedman and Nemenyi test answers another question and stays separate.
 
 ### The adapter protocol (`catalog_adapter.Adapter`)
@@ -74,7 +74,7 @@ structured `insights`, `nodes` or `entities`, each optionally with `info`. `desc
 carry `reference`, `judge`, `wrote_reference`, `goal`, `format`, `primary` and `runs`, which
 drive the row tints and the goal page. `notes(arm)` says, in words, why something could not be
 scored, and which of the arm's runs were left out; the inspector's comparison prints it among its
-notes, and so does `evh comparison-show`.
+notes, and so does `evh comparison show`.
 
 ### `HarnessAdapter`
 
@@ -82,7 +82,7 @@ Reads `<data>/runs*/<run_id>/{metrics.json, predictions.jsonl, outputs.jsonl}` (
 `<data>/runs-judged/<scorer_id>/`, `<data>/references/<tier>/<dataset_id>/`, `<data>/datasets/`,
 `<data>/goals/`, `<data>/baselines/` and `<data>/rounds/`. An arm id is
 `<runs dir>/<dataset_id>/<config_id>`: every repeat of a config on a dataset, averaged per item,
-as `pair-test` reads them, so the inspector gives the same p. An arm is read against one
+as `stats-pair` reads them, so the inspector gives the same p. An arm is read against one
 reference, the one its latest run (by `created_at`) was scored against: its runs scored against
 another reference are left out, never averaged in, and `notes(arm)` names them ("N earlier
 run(s) scored against <ref> left out: this arm is read against <ref>, the reference of its
@@ -104,7 +104,7 @@ children}}`, then renders home, datasets, goals, metrics, references, the search
 and means only. Pages load `assets/head.js`, `search.js`, `catalog.js` and, on the inspector,
 `inspect.js` as files: no inline script or style, so a CSP without `'unsafe-inline'` holds. On
 this repository's data (194 arms, 9 datasets) the build takes under a second
-(`evh catalog`, measured 2026-10-24: 0.58 s wall time).
+(`evh catalog build`, measured 2026-10-24: 0.58 s wall time).
 
 ### The server (`catalog_serve.py`)
 
@@ -142,11 +142,11 @@ ADR-0002's note (2026-10-21) proposed names and fields that changed while it was
 
 | the note said | the code does |
 | --- | --- |
-| `evh catalog build` and `evh catalog serve` | `evh catalog` and `evh catalog-serve` (`make catalog`, `make catalog-serve`) |
+| `evh catalog build` and `evh catalog serve` | `evh catalog build` and `evh catalog serve` (`make catalog-build`, `make catalog-serve`) |
 | the adapter as `module:Class` in `config.yaml` | `catalog: {adapter: path/to/file.py:Class}` or `--adapter`, a file path or a module |
 | `evaluation_harness.catalog.Adapter` | `evaluation_harness.catalog_adapter.Adapter`, with `HarnessAdapter` in the same module |
 | goal fields `id`, `purpose`, `reader`, `output_contract`, `primary_measure`, `references`, `evidence`, `min_items` | `goal_id`, `title`, `statement`, `decision`, `success_criteria`, `datasets` required (see [PRD-005](../prd/PRD-005-goals-and-rounds.md)) |
-| `evh run` copies `goal:` into the fingerprint | `goal` and `format` beside the fingerprint, not in it |
+| `evh run create` copies `goal:` into the fingerprint | `goal` and `format` beside the fingerprint, not in it |
 | `run-promote` records `format` and `format_observed` | it carries `goal` and `format` (asked); no observed format |
 | a cut-over date in `config.yaml` | `required_from` in `data/goals/policy.yaml` |
 | a `markdown` dependency to render reports | the catalog renders no reports; no dependency was added |
@@ -171,7 +171,7 @@ ADR-0002's note (2026-10-21) proposed names and fields that changed while it was
 ## Testing
 
 - `harness/tests/test_catalog.py`: the build, no item text in the static pages, the inspector's
-  numbers against `pair-test`'s, its refusals (mixed datasets, unknown arms), and the server's
+  numbers against `stats-pair`'s, its refusals (mixed datasets, unknown arms), and the server's
   rules (127.0.0.1 Host only, only the catalog and the data tree, no dot-folders).
 - `harness/tests/test_inspector_browser.py` (`make browser-check`): the pages and the inspector in
   headless Chromium.

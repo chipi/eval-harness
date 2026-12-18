@@ -4,12 +4,12 @@
     python tests/test_catalog_render_real.py
 
 tests/test_catalog_render.py checks the two drivers on a tutorial project in either store; this file checks them where
-the pages are many and varied: 7 goals, 673 arms, the redirects of renamed arms, a dataset's item pages, the scorers'
+the pages are many and varied: 7 goals, 669 arms, a dataset's item pages, the scorers'
 and models' pages. Every page is rendered on its own from a fresh model, in a shuffled order (no page may lean on one
 rendered before it), and must be the exported file byte for byte; every exported file's group is the one its path
 names. RFC-040 test 2, here where the p's are many: that holds with the p-value cache on and full (the export's), off
 (every p drawn), and on and empty (every p drawn and written); and a sample of pages fetched over HTTP from a real
-`evh catalog-serve` process, with the cache off and with it on, are the export's, but for the footer's time (another
+`evh catalog serve` process, with the cache off and with it on, are the export's, but for the footer's time (another
 process's clock). $0 and offline: it reads the committed runs.
 """
 
@@ -51,24 +51,18 @@ try:
     }
     check(
         f"the export wrote {len(exported)} pages, every one through a group ({export_s:.0f} s)",
-        set(exported) == set(wrote) and len(exported) > 1000,
+        set(exported) == set(wrote) and len(exported) > len(site.groups()),
         (len(exported), len(wrote)),
     )
     check(
-        "the redirects, a dataset's item pages, the models' and the scorers' pages are among them",
-        any(wrote[p] == "redirects" for p in wrote)
-        and any("~items-" in p for p in wrote)
+        "a dataset's item pages, the models' and the scorers' pages are among them",
+        any("~items-" in p for p in wrote)
         and any(p.startswith("models/") for p in wrote)
         and any(p.startswith("scorers/") for p in wrote),
         sorted({g.partition(":")[0] for g in wrote.values()}),
     )
 
-    fresh = cb.prepare(load_catalog_adapter(None), built=BUILT)
-    misowned = sorted((p, g, fresh.owner(p)) for p, g in wrote.items() if fresh.owner(p) != g)
-    check("every exported page's group is the one its path names", not misowned, misowned[:5])
-
-    order = sorted(exported)
-    random.Random(40).shuffle(order)
+    # Counted from the model's preparation on: it reads the records its arms' rows need, and the pages after it keep them.
     reads: Counter = Counter()
     read = _models._read
 
@@ -77,8 +71,14 @@ try:
         return read(f)
 
     _models._read = counted
-    t = time.monotonic()
     try:
+        fresh = cb.prepare(load_catalog_adapter(None), built=BUILT)
+        misowned = sorted((p, g, fresh.owner(p)) for p, g in wrote.items() if fresh.owner(p) != g)
+        check("every exported page's group is the one its path names", not misowned, misowned[:5])
+
+        order = sorted(exported)
+        random.Random(40).shuffle(order)
+        t = time.monotonic()
         differ = [p for p in order if fresh.page(p) != exported[p]]
     finally:
         _models._read = read

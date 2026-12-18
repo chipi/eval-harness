@@ -12,13 +12,13 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "ag_llama_l_v1",
       "labels": {
         "family": "llama",
         "price_tier": "large",
         "usd_per_mtok_in": 0.18,
         "usd_per_mtok_out": 0.6
-      }
+      },
+      "system_id": "ag_llama_l_v1"
     },
     "data": {
       "dataset_id": "ag_news_200",

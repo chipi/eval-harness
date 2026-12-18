@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import builtins
 import importlib
+import keyword
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+
+from evaluation_harness.ops import notes
 
 KINDS = ("read", "edit", "decision", "work")
 #: The kinds that run as jobs (P3): their route is a POST that answers 202 with the job.
 JOB_KINDS = ("decision", "work")
 
 
+def py_name(name: str) -> str:
+    """An input's name as a body's parameter: `_` after a Python keyword or builtin (`from_`, `round_`)."""
+    return name + "_" if keyword.iskeyword(name) or hasattr(builtins, name) else name
+
+
 @dataclass(frozen=True)
 class Op:
-    """One operation: `name` is its command (`evh goal-show`); `route` its resource, `{goal}` a part of the path and a
+    """One operation: `name` is its command (`evh goal show`); `route` its resource, `{goal}` a part of the path and a
     positional of the command; `inputs` the rest, as JSON Schema properties; `run` a dotted `module:function` taking
     the inputs (and `by`, for a write), loaded only when called; `text` how the command prints its answer; `output`,
     when declared, the result's JSON Schema, which the API's description gives as the 200's.
@@ -31,7 +40,9 @@ class Op:
     groups of inputs of which a call names at most one.
 
     A decision or a work operation is a job (P3): `run` is its `body`, a function that prints and returns the exit code,
-    `text` is empty, `printer` unused. Its route's parts are inputs too (required, named flags on the command line, never
+    `text` is empty, `printer` unused. A converted job (`converted`) has a `text` as a read has: `run` is then its core,
+    a function that answers a dict and never prints (a refusal is a `Problem`, or `die`), `text` how the command prints
+    that dict, `output` its schema; its worker is `evaluation_harness.job_run`, not the command line. Its route's parts are inputs too (required, named flags on the command line, never
     positionals): `parts` maps a part of the route to the input it fills (default: the input of the same name), `parts_fn`
     (dotted, taking the parts by name) builds the inputs of a part that is composite; a route's request body is the inputs
     the parts do not fill. `locks` are what the job holds: templates `("system:{system}", True)` (the key, exclusive or
@@ -81,6 +92,11 @@ class Op:
         """Whether it runs as a job: a work operation, or a decision that is not answered in the server's process."""
         return self.kind in JOB_KINDS and not self.in_process
 
+    def converted(self) -> bool:
+        """Whether a job's `run` is a core function that answers a dict and never prints, with the text its command
+        prints made from that dict (`text`): its worker runs it in its own process, not through the command line."""
+        return self.is_job() and bool(self.text)
+
     def part_inputs(self) -> dict[str, str]:
         """For a job: the input each part of the route fills."""
         return {p: self.parts.get(p, p) for p in self.path_params()}
@@ -111,19 +127,63 @@ class Op:
             raise ValueError(
                 f"{self.name} is a {self.kind}: it runs as a job (`evh {self.name}`, or POST {self.route})"
             )
+
+        def answer() -> Any:
+            return notes.answered(lambda: _load(self.run)(**kwargs))
+
         # Whatever a view kept is looked at against the data, once, before it is used.
         with view_cache.operation():
             if self.name in CACHED_READS and catalog_adapter.harness_own():
-                return view_cache.result(self.name, kwargs, lambda: _load(self.run)(**kwargs))
-            return _load(self.run)(**kwargs)
+                return view_cache.result(self.name, kwargs, answer)
+            return answer()
 
     def body(self, **inputs: Any) -> int:
-        """A job's body run in this process: it prints, and answers the command's exit code."""
-        return int(_load(self.run)(**inputs) or 0)
+        """A job's body run in this process, given every input (`complete`): it prints, and answers the command's exit
+        code."""
+        return int(_load(self.run)(**self.complete(inputs)) or 0)
+
+    def run_job(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """A converted job's core run in this process, given every input (`complete`): its answer with its notes. What it
+        refuses with `die` is the model's `Problem`. The caller sets where its events go (`_events.to`)."""
+        from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
+
+        with refusing():
+            return notes.answered(lambda: _load(self.run)(**self.complete(inputs)))
+
+    def complete(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """Every input of the operation, as a body takes it: the schema's default where the call gave none, else a flag
+        false, a repeatable option an empty list, an object empty, anything else None; a path a `Path`; an input named
+        like a Python keyword or builtin with `_` after it (`from_`, `round_`), so a body's parameter never hides one. An
+        input it does not declare is refused."""
+        from pathlib import Path  # noqa: PLC0415
+
+        unknown = sorted(set(inputs) - set(self.inputs))
+        if unknown:
+            raise TypeError(f"{self.name}: not inputs: {', '.join(unknown)}")
+        out: dict[str, Any] = {}
+        for name, spec in self.inputs.items():
+            if name in inputs:
+                value = inputs[name]
+            elif "default" in spec:
+                value = spec["default"]
+            elif spec.get("type") == "boolean":
+                value = False
+            elif spec.get("type") == "array" and spec.get("x-nargs") != "+":
+                value = []
+            elif spec.get("type") == "object":
+                value = {}
+            else:
+                value = None
+            if spec.get("format") == "path" and isinstance(value, str):
+                value = Path(value)
+            out[py_name(name)] = value
+        return out
 
     def say(self, result: dict[str, Any]) -> str:
-        """Its answer as the command prints it."""
-        return _load(self.text)(result)
+        """Its answer as the command prints it: its own text, then its notes, as every operation's end."""
+        text = _load(self.text)(result)
+        said = [f"  NOTE: {n}" for n in result.get("notes") or []] if isinstance(result, dict) else []
+        return "\n".join([text, *said]) if said else text
 
     def print_text(self, **kwargs: Any) -> int:
         """Print its answer as the command always printed it (its `printer`), from the inputs; the printer's own exit
@@ -199,8 +259,8 @@ def input_problem(exc: Any) -> str:
 #: date. A read not named here is computed every time; a new one is named only with a test that its answer is the same
 #: with and without the cache (tests/test_view_cache_views.py).
 CACHED_READS = frozenset({
-    "overview-show", "arm-list", "dataset-arm-list", "goal-leaderboard", "metric-list", "activity-show", "dataset-list",
-    "dataset-show", "goal-list", "model-list", "reference-list", "leaderboard", "capture-list",
+    "view-overview", "arm-list", "goal-leaderboard", "metric-list", "view-activity", "dataset-list",
+    "dataset-show", "goal-list", "model-list", "reference-list", "dataset-leaderboard", "capture-list",
 })  # fmt: skip
 
 

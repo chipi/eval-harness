@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Serve the catalog and the run inspector: on this machine (127.0.0.1) by default, or --public behind a proxy.
 
-    evh catalog-serve [--port N] [--adapter path/to/file.py:Class]
+    evh catalog serve [--port N] [--adapter path/to/file.py:Class]
     make catalog-serve
 
 Builds nothing, and needs nothing built: the catalog's pages are rendered when they are asked for (RFC-040), the same
-pages `evh catalog` writes. Static files are the data tree (its "files" links open run folders) and any page a project's
+pages `evh catalog build` writes. Static files are the data tree (its "files" links open run folders) and any page a project's
 own builder wrote into the catalog's folder. Three JSON endpoints feed the inspector page (and GET /api/health says the
 server is up); a local server also answers the API (/api/v1/, RFC-026):
 
@@ -52,7 +52,7 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 if __name__ == "__main__":
-    # `evh catalog-serve` runs this file as `__main__`; the views and charts ask `evaluation_harness.catalog_serve` for
+    # `evh catalog serve` runs this file as `__main__`; the views and charts ask `evaluation_harness.catalog_serve` for
     # the adapter the server serves. Left to import it, that is a second copy with its own `A`, which `refresh` never
     # reaches: an inspector read set it, and every later read of the arms and charts was of the data as it was then.
     _sys.modules["evaluation_harness.catalog_serve"] = _sys.modules[__name__]
@@ -76,6 +76,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 
 from evaluation_harness import (  # noqa: E402
+    _actor,
     _artifact,
     _common,
     _store,
@@ -272,7 +273,7 @@ def _error(exc: SystemExit) -> dict:
 
 
 def sheet_csv(query: str) -> tuple[int, bytes, str]:
-    """The sheet as a download (RFC-023): the CSV `evh sheet-export --csv` writes, built in memory by the same
+    """The sheet as a download (RFC-023): the CSV `evh sheet export --out` writes, built in memory by the same
     code, so the page still writes nothing. The local inspector only: a sheet carries item text and outputs."""
     if _visibility.public():
         return 403, b"the sheet shows item text and outputs: not served publicly", "text/plain; charset=utf-8"
@@ -284,7 +285,7 @@ def sheet_csv(query: str) -> tuple[int, bytes, str]:
     if fill not in (None, "label"):
         return (
             400,
-            b"fill=label (a blind fill needs its key written beside the sheet: evh sheet-export --csv)",
+            b"fill=label (a blind fill needs its key written beside the sheet: evh sheet export --out)",
             "text/plain; charset=utf-8",
         )
     choices = [c.strip() for c in params.get("choices", [""])[0].split(",") if c.strip()] or None
@@ -306,7 +307,7 @@ def sheet_csv(query: str) -> tuple[int, bytes, str]:
 def sheet(params: dict) -> dict:
     """The sheet (RFC-023, UXS-002 05): one dataset's items down, a column per arm across (the first stands for
     production): outputs and scores, a column per label set, the winners, the signals, the footer per arm;
-    `evh sheet-show D` in the browser. The local inspector only: it carries outputs and labels."""
+    `evh sheet show D` in the browser. The local inspector only: it carries outputs and labels."""
     if _visibility.public():
         return {"error": "the sheet shows outputs and labels: not served publicly"}
     from evaluation_harness import _picks, _sheet  # noqa: PLC0415
@@ -759,8 +760,9 @@ FRESH_EVERY_S = 0.25
 FRESH_POLL_S = 0.2
 _ENDED = ("succeeded", "failed", "cancelled", "lost")
 #: What the server knows of the data under its pages. `on` only for a server that has pages of its own (not --public:
-#: its pages and data are a deployment's copy, which the deploy rebuilds); `seen` is the data's state last looked at.
-FRESH: dict[str, Any] = {"on": False, "seen": None, "looked": 0.0}
+#: its pages and data are a deployment's copy, which the deploy rebuilds); `seen` is the data's state last looked at,
+#: `day` the day it was (a model's "stale" mark is against today, so a new day is a change).
+FRESH: dict[str, Any] = {"on": False, "seen": None, "looked": 0.0, "day": ""}
 _FRESH_LOCK = threading.Lock()
 #: The catalog's pages, rendered when asked for from one model of the data (RFC-040, catalog_build.Site). `gen` counts
 #: the changes the server has seen; `site` is the newest model and `site_gen` the change it was prepared after, so a
@@ -791,6 +793,12 @@ def data_state(first: bool = False) -> tuple[tuple, int]:
         roots.append(Path(goals))
     got = [_store.fingerprint(r, newest=first) for r in roots]
     return tuple(g[:2] for g in got), max(g[2] for g in got)
+
+
+def _fingerprint() -> tuple:
+    """The data's state, taken before a model is prepared and after each page's render: the page is kept only if the two
+    agree."""
+    return data_state()[0]
 
 
 def say(line: str, err: bool = False) -> None:
@@ -856,7 +864,9 @@ def current_site():
             if (got := kept(asked)) is not None:
                 return got
             gen = SITE["gen"]
+        state = _fingerprint()
         site = catalog_build.prepare(A, once=False)  # the server's adapter holds its scores itself
+        site.state = state
         with _SITE_LOCK:
             SITE["prepared"] += 1
             if gen >= SITE["site_gen"]:
@@ -871,12 +881,9 @@ def site_page(rel: str) -> tuple[Any, str | None]:
         _ASKING["n"] += 1
     try:
         site = current_site()
-        got = site.page(rel)
+        got = site.page(rel, fingerprint=_fingerprint)
     except Exception as exc:
-        why = f"{type(exc).__name__}: {exc}"
-        with _SITE_LOCK:
-            SITE["failed"] = {"at": _common.now(), "why": why}
-        say(f"catalog: {rel} could not be rendered: {why}", err=True)
+        _failed(f"{rel} could not be rendered", exc)
         raise
     finally:
         with _ASKING_CV:
@@ -886,6 +893,14 @@ def site_page(rel: str) -> tuple[Any, str | None]:
         with _SITE_LOCK:
             SITE["failed"] = None
     return site, got
+
+
+def _failed(what: str, exc: Exception) -> None:
+    """A model or a page could not be made: said in the log and on health until a page renders."""
+    why = f"{type(exc).__name__}: {exc}"
+    with _SITE_LOCK:
+        SITE["failed"] = {"at": _common.now(), "why": why}
+    say(f"catalog: {what}: {why}", err=True)
 
 
 def renew(why: str) -> None:
@@ -908,7 +923,7 @@ def _pages_warmer() -> None:
                 _ASKING_CV.wait_for(lambda: _ASKING["n"] == 0)
             with catalog_build._RENDER_LOCK:
                 if _ASKING["n"] == 0:  # looked at under the lock: a request that came meanwhile goes first
-                    site.page(path)
+                    site.page(path, fingerprint=_fingerprint)
                     return
 
     while True:
@@ -924,13 +939,14 @@ def _pages_warmer() -> None:
                     break
                 render_ahead(site, path)
         except Exception as exc:  # noqa: BLE001 -- said; a request renders what it asks for and says the same
-            say(f"catalog: the pages could not be rendered ahead: {type(exc).__name__}: {exc}", err=True)
+            _failed("the pages could not be rendered ahead", exc)
 
 
 def fresh_check(force: bool = False, why: str = "") -> bool:
-    """Look at the data's state and, when it is not the one last seen, refresh what the server read and render the pages
-    from it. Called before every request, at most every FRESH_EVERY_S; `force`: now, whatever the last look. True when
-    the data had changed."""
+    """Look at the data's state and, when it is not the one last seen or the day is a new one, refresh what the server
+    read and render the pages from it. Called before every request, at most every FRESH_EVERY_S; `force`: now, whatever
+    the last look. True when the data had changed. What was seen is kept only once the refresh is done: a refresh that
+    fails is tried again on the next look."""
     if not FRESH["on"] or not _FRESH_LOCK.acquire(blocking=force):
         return False
     try:
@@ -939,11 +955,12 @@ def fresh_check(force: bool = False, why: str = "") -> bool:
             return False
         FRESH["looked"] = now
         state, _newest = data_state()
-        if state == FRESH["seen"]:
+        day = _common.today().isoformat()
+        if state == FRESH["seen"] and day == FRESH["day"]:
             return False
-        FRESH["seen"] = state
         refresh()
-        renew(why or "the data changed")
+        renew(why or ("the data changed" if state != FRESH["seen"] else "a new day"))
+        FRESH["seen"], FRESH["day"] = state, day
         return True
     finally:
         _FRESH_LOCK.release()
@@ -955,9 +972,10 @@ def data_changed(why: str) -> None:
     if not FRESH["on"]:
         return
     with _FRESH_LOCK:
-        FRESH["seen"] = data_state()[0]  # after the write: a later change differs from it
+        state = data_state()[0]  # after the write: a later change differs from it
         refresh()
         renew(why)
+        FRESH["seen"] = state
 
 
 def watch_write_job(job: dict) -> None:
@@ -992,7 +1010,7 @@ def _look() -> None:
 def start_fresh() -> None:
     """Begin keeping the pages current (a server with pages of its own, RFC-040): they are rendered when asked for from
     the data as it is, so nothing waits for a build, not even the first. The slowest are rendered ahead."""
-    FRESH.update(on=True, looked=time.monotonic())
+    FRESH.update(on=True, looked=time.monotonic(), day=_common.today().isoformat())
     FRESH["seen"] = data_state(first=True)[0]
     threading.Thread(target=_pages_warmer, daemon=True).start()
     _WARM.set()
@@ -1111,8 +1129,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _observed(self, serve) -> None:
         """Serve the request, then tell the hooks how it went; on an unhandled error answer a JSON 500 (`{error}`) when
         nothing was sent yet, and tell the hooks, or print the traceback on the server's stderr without them: a page
-        always reads an answer (before 0.8.0, without --hooks the error propagated and the browser got a broken
-        response)."""
+        always reads an answer."""
         t0, self._status = time.monotonic(), 0
         path = urlparse(self.path).path
         try:
@@ -1124,7 +1141,8 @@ class Handler(SimpleHTTPRequestHandler):
                 body = json.dumps({"error": "a migration holds the project; try again when it ends"}).encode()
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                if self.command != "HEAD":
+                    self.wfile.write(body)
                 return
             _look()
             serve()
@@ -1339,6 +1357,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return True
             inputs: dict = {}
             optional = False
+            acting: tuple[str, str | None] | None = (
+                None  # a write's actor: by, and for an agent whom it acts for
+            )
             if op.kind == "read":
                 q = parse_qs(url.query)
                 # `optional=1`: the caller shows the answer only when there is one (a Workbench chart, a file a project
@@ -1381,6 +1402,7 @@ class Handler(SimpleHTTPRequestHandler):
                     )
                 inputs = body
                 inputs["by"] = by.strip() + (f" for {for_.strip()}" if by.startswith("agent:") else "")
+                acting = (by.strip(), for_.strip() if isinstance(for_, str) else None)
             try:
                 if public:  # as the public MCP server checks a call: the tool's own schema, and the sizes
                     mcp_server.check_arguments(op, {**params, **inputs}, public=True)
@@ -1399,9 +1421,12 @@ class Handler(SimpleHTTPRequestHandler):
                     200, {"command": name, "version": __version__, "result": None, "empty": why, "kind": kind}
                 )
 
-            def call(op=op, params=params, inputs=inputs):
+            def call(op=op, params=params, inputs=inputs, acting=acting):
                 if not public:
-                    return op.call(**params, **inputs)
+                    if acting is None:
+                        return op.call(**params, **inputs)
+                    with _actor.calling(*acting):
+                        return op.call(**params, **inputs)
                 with (
                     _COMPUTE,
                     _visibility.public_call(True),
@@ -1479,7 +1504,7 @@ class Handler(SimpleHTTPRequestHandler):
         watch_write_job(j)
         from evaluation_harness._jobs_cmd import start_warnings  # noqa: PLC0415
 
-        # What `evh jobs-start` prints as the job starts: the answer only, not the job's record.
+        # What `evh job start` prints as the job starts: the answer only, not the job's record.
         return self._json(
             202,
             {**j, "warnings": start_warnings(name, inputs if isinstance(inputs, dict) else {})},
@@ -1519,10 +1544,15 @@ class Handler(SimpleHTTPRequestHandler):
                         found = _jobs.list_jobs(
                             q.get("state"), (q.get("operation") or [None])[0], (q.get("goal") or [None])[0]
                         )
-                        offset = int((q.get("offset") or ["0"])[0])
-                        limit = int((q.get("limit") or ["0"])[0])
-                        if offset < 0 or limit < 0:
-                            raise ValueError("offset and limit are 0 or more")
+                        page = {k: (q.get(k) or ["0"])[0] for k in ("offset", "limit")}
+                        if not all(v.isascii() and v.isdigit() for v in page.values()):
+                            raise ValueError(
+                                "offset and limit are whole numbers, 0 or more, not "
+                                + ", ".join(
+                                    f"{k}={v!r}" for k, v in page.items() if not (v.isascii() and v.isdigit())
+                                )
+                            )
+                        offset, limit = int(page["offset"]), int(page["limit"])
                     except ValueError as exc:
                         return self._json(400, {"error": f"jobs: {exc}"}, cache=False)
                     shown = found[offset : offset + limit] if limit else found[offset:]
@@ -1608,7 +1638,7 @@ class Handler(SimpleHTTPRequestHandler):
         self._observed(self._no_write)
 
     def do_DELETE(self):
-        """Nothing is deleted by DELETE (the Configure page's delete is retired, PRD-017; `evh data-rm` deletes)."""
+        """Nothing is deleted by DELETE (the Configure page's delete is retired, PRD-017; `evh data delete` deletes)."""
         self._observed(self._no_write)
 
     def _no_write(self) -> None:
@@ -1616,7 +1646,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
 
     def do_HEAD(self):
-        """Handle HEAD requests with access checks. A public server has no file to serve (its pages are nginx's)."""
+        """Handle HEAD requests with access checks, observed and looked at the data before as a GET. A public server has
+        no file to serve (its pages are nginx's)."""
+        self._observed(self._head)
+
+    def _head(self) -> None:
         if LIMITS["hosts"]:
             self.send_error(404)
         elif not self._refuse() and not self._from_site(urlparse(self.path).path, head=True):
@@ -1796,7 +1830,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store" if code >= 400 or not cache else "public, max-age=300")
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def log_message(self, fmt, *args):
         """Log API requests only; suppress static file serving noise. A token in a request line (the session route's
@@ -1875,8 +1910,8 @@ def main() -> int:
         metavar="CATALOG_DIR",
         help="answer every comparison this built catalog links to, in the background",
     )
-    # The pages' own options, as `evh catalog` takes them (RFC-040): the server renders the pages it would write.
-    pages = ap.add_argument_group("the pages (as evh catalog takes them)")
+    # The pages' own options, as `evh catalog build` takes them (RFC-040): the server renders the pages it would write.
+    pages = ap.add_argument_group("the pages (as evh catalog build takes them)")
     pages.add_argument("--brand", default="eval catalog", help="the name beside the logo")
     pages.add_argument(
         "--api", default="/api/", help="where the inspector's API answers, for pages served under a path"
@@ -1903,7 +1938,17 @@ def main() -> int:
         die("--public and --behind-proxy are two deployments: one at a time", "bad-argument")
     from evaluation_harness import catalog_build  # noqa: PLC0415
 
-    catalog_build.SECTIONS = catalog_build.configure(args)
+    catalog_build.SECTIONS = catalog_build.configure(
+        api=args.api,
+        brand=args.brand,
+        head=args.head,
+        about=args.about,
+        repo=args.repo,
+        mcp=args.mcp,
+        mcp_howto=args.mcp_howto,
+        card=args.card,
+        link=args.link,
+    )
     if args.port is None:
         from evaluation_harness._common import project_port  # noqa: PLC0415
 

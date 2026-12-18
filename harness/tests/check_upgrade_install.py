@@ -10,7 +10,7 @@ latest GitHub Release, read-only: `gh release download`), make a project with it
 store (`files`, `sqlite`), the tutorial and three runs on the offline echo provider; build this tree's
 wheel with the documented command (`python -m build harness`, RELEASING.md); install it over the
 previous one; then, in each project, `evh --version`, `evh migrate --check`, `evh migrate --dry-run`,
-`evh validate`, `evh runs-list` and `evh leaderboard` must exit 0 and say the new version and the data
+`evh check`, `evh run list` and `evh dataset leaderboard` must exit 0 and say the new version and the data
 format. The runs made by the old release must still be listed.
 
 A project whose data format is older than this tree's is told to migrate (`migrate --check` refuses, the
@@ -184,15 +184,15 @@ def read_commands(
             f"{label}: migrate --check exits 0 after it",
             out,
         )
-    code, out = sh([evh, "validate"], proj, env)
+    code, out = sh([evh, "check"], proj, env)
     ok(code == 0 and "VALIDATION PASSED" in out, f"{label}: validate passes", out)
-    code, out = sh([evh, "runs-list"], proj, env)
+    code, out = sh([evh, "run", "list"], proj, env)
     ok(
         code == 0 and all(r in out for r in run_ids),
         f"{label}: runs-list exits 0 and lists the {len(run_ids)} runs of the old release",
         out,
     )
-    code, out = sh([evh, "leaderboard", "tickets_v1"], proj, env)
+    code, out = sh([evh, "dataset", "leaderboard", "tickets_v1"], proj, env)
     ok(code == 0 and "tickets_author_v1" in out, f"{label}: leaderboard tickets_v1 exits 0", out)
 
 

@@ -1,8 +1,8 @@
 """Move a project's data between files and its database (RFC-025), the whole of data/ at once.
 
-    evh data-migrate --to sqlite --dry-run   what would move
-    evh data-migrate --to sqlite             everything under data/ into data/project.sqlite (store: sqlite first)
-    evh data-migrate --to files              back (store: files first)
+    evh data move --to sqlite --dry-run   what would move
+    evh data move --to sqlite             everything under data/ into data/project.sqlite (store: sqlite first)
+    evh data move --to files              back (store: files first)
 
 A project is files or its database, never both. Each file is written to the target, read back and compared (a file's
 sha256; a run's outputs by item, text, sha256 and order; its checkpoint's rows by their exact text, each of its scores'
@@ -11,32 +11,24 @@ any difference stops the move with that file in its old place. A move a crash st
 Into SQLite the outputs and score sets go in the order of their run's time (run.json's `started_at`, else `created_at`; a
 run with neither first), then the key, so a score set's id is its place in that order and a run added since lands after
 every older one: a release's rsync of the database stays small (RFC-033).
-Refused while the project's store (`store` in config.yaml, or EVAL_STORE) is not the target, while data/ holds Python
-(code is never in the database: keep it outside data/ and name it by path), and while a run is still in the layout
-before 0.8.0 (`evh migrate` first).
+Refused while the project's store (`store` in config.yaml, or EVAL_STORE) is not the target, and while data/ holds
+Python (code is never in the database: keep it outside data/ and name it by path).
 """
 
 from __future__ import annotations
 
 import datetime
-import hashlib
 import json
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _common, _jsonout, _outputs, _store
 from evaluation_harness._common import die
-from evaluation_harness.ops import legacy
 
 #: The per-item files of a run (its outputs, its checkpoint) and of each of its scores (their rows): kept in the
 #: database's per-item tables, not as files.
 PER_ITEM = (_outputs.FILE, _outputs.PREDICTIONS, _outputs.ROWS)
-
-
-def _sha(b: bytes) -> str:
-    return hashlib.sha256(b).hexdigest()
 
 
 def _disk_files(data: Path) -> list[Path]:
@@ -135,12 +127,6 @@ def _refusals(data: Path, files: list[Path]) -> None:
             + "\n  ".join(str(p.relative_to(data)) for p in code[:10]),
             "not-allowed",
         )
-    old = sorted({p.parent.parent for p in files if p.parent.name == "outputs" and _is_run(p.parent.parent)})
-    if old:
-        die(
-            f"{len(old)} run(s) in the layout before 0.8.0 (an outputs/ folder): evh migrate first",
-            "not-allowed",
-        )
 
 
 def to_sqlite(dry_run: bool) -> dict[str, int]:
@@ -173,7 +159,7 @@ def to_sqlite(dry_run: bool) -> dict[str, int]:
             )
         if there is None:
             _store.write_bytes(p, b, p.stat().st_mtime_ns)  # the file's own time, not the migration's
-        if _sha(_store.read_bytes(p)) != _sha(b):
+        if _common.sha256_bytes(_store.read_bytes(p)) != _common.sha256_bytes(b):
             die(f"{p.relative_to(data)}: read back from the database differs; it stays a file", "mismatch")
         p.unlink()
     for d in runs:
@@ -181,7 +167,7 @@ def to_sqlite(dry_run: bool) -> dict[str, int]:
         n["runs"] += d.parent.name != "scores"
         n["outputs"] += len(outs)
         texts = [(o["item_id"], o["text"], o["sha256"]) for o in outs]
-        bad = [i for i, t, s in texts if _outputs.sha256(t) != s]
+        bad = [i for i, t, s in texts if _common.sha256_text(t) != s]
         if bad:
             die(
                 f"{d.relative_to(data)}: output(s) whose text does not match its sha256: {', '.join(bad[:5])}",
@@ -251,17 +237,12 @@ def to_files(dry_run: bool) -> dict[str, int]:
         )
     conn = sqlite3.connect(str(path), timeout=60)
     have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    if "rows" in have:
-        die(
-            f"{path.name} still holds the per-item rows of an older format (table `rows`): evh migrate first",
-            "old-format",
-        )
     disk = _outputs.store_named("files")
     for key, blob, sha, mtime_ns in conn.execute(
         "SELECT path, data, sha256, mtime_ns FROM files ORDER BY path"
     ).fetchall():
         b = bytes(blob)
-        if _sha(b) != sha:
+        if _common.sha256_bytes(b) != sha:
             die(f"{key}: its bytes in the database do not match their sha256", "mismatch")
         n["files"] += 1
         n["bytes"] += len(b)
@@ -333,22 +314,25 @@ def to_files(dry_run: bool) -> dict[str, int]:
     return n
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    to: str,
+    dry_run: bool,
+) -> int:
     """Move every file under data/ into the project's database, or back."""
-    args = legacy.namespace(inputs, "data-migrate")
     configured = _common.store()
-    if configured != args.to:
+    if configured != to:
         die(
-            f"the project's store is {configured}: set `store: {args.to}` in config.yaml (or EVAL_STORE={args.to})"
+            f"the project's store is {configured}: set `store: {to}` in config.yaml (or EVAL_STORE={to})"
             " first, so nothing writes to the old place after the move",
             "not-allowed",
         )
-    n = to_sqlite(args.dry_run) if args.to == "sqlite" else to_files(args.dry_run)
+    n = to_sqlite(dry_run) if to == "sqlite" else to_files(dry_run)
     _outputs.reset()
-    verb = "would move" if args.dry_run else "moved"
+    verb = "would move" if dry_run else "moved"
     print(
         f"{n['files']} file(s) ({n['bytes']:,} bytes) and {n['runs']} run(s)' {n['outputs']} output(s) and "
-        f"{n['rows']} row(s) {verb} into the {args.to} store"
+        f"{n['rows']} row(s) {verb} into the {to} store"
     )
-    _jsonout.values({"to": args.to, "dry_run": bool(args.dry_run), **n})
+    _jsonout.values({"to": to, "dry_run": bool(dry_run), **n})
     return 0

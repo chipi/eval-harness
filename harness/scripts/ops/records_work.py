@@ -5,7 +5,7 @@ production system's records and what is made from one. Each is a POST on its res
 
 from __future__ import annotations
 
-from evaluation_harness.ops import legacy
+from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
 OPS = (
@@ -58,7 +58,7 @@ OPS = (
            "unlabelled": {"type": "boolean", "description": "only the items no label set labels yet"},
            "judge_disagrees": {"type": "boolean", "description": "only the items where a judge on a validation disagrees with the people's ratings (its term of the validation figure is under chance)"},
            "scores_only": {"type": "boolean", "description": "leave the runs' outputs out, keep their scores"},
-           "fill": {"type": "string", "enum": ["label", "pick", "scores", "tags"], "description": "add the columns to fill. label: label, also right, note. pick, scores: the outputs as blind columns A, B, C... shuffled per row, a key beside the sheet (sheet.key.json), the rubric as its first row; tags: a failure_modes column beside each arm's output (with --modes), a key beside the sheet; evh sheet-import --sheet reads it back"},
+           "fill": {"type": "string", "enum": ["label", "pick", "scores", "tags"], "description": "add the columns to fill. label: label, also right, note. pick, scores: the outputs as blind columns A, B, C... shuffled per row, a key beside the sheet (sheet.key.json), the rubric as its first row; tags: a failure_modes column beside each arm's output (with --modes), a key beside the sheet; evh sheet import --sheet reads it back"},
            "modes": {"type": "string", "description": "with --fill tags: the failure-mode list the tags name (data/failure-modes/<id>.yaml)"},
            "choices": {"type": "string", "description": "with --fill label: the allowed answers, comma-separated (e.g. file,dismiss,escalate), written into the label column's header"},
            "seed": {"type": "integer", "description": "with --fill pick or scores: the shuffle's seed (default 0)"},
@@ -83,7 +83,7 @@ OPS = (
            "capture": {"type": "string", "description": "the capture whose records hold the decisions (and outcomes)"},
            "map": {"type": "string", "format": "path", "description": "the mapping: YAML rules", "x-file": "upload"},
            "set": {"type": "string", "description": "the label set's name (lowercase, _ . -)"},
-           "outcomes": legacy.OUTCOMES,
+           "outcomes": outcomes.OUTCOMES,
            "from_set": {"type": "string", "description": "a relabel: keep this earlier set's labels and add what matured since"},
            "keep_vanished": {"type": "boolean", "description": "with --from-set: keep an earlier label today's rules no longer give (said), instead of refusing"},
            "reproduced_by": {"type": "string", "description": "a replay run at the recorded versions (RFC-030): keep a label only where it reproduces production's decision (with --production); a version dated by commit time counts as approximate (RFC-031 X2)"},
@@ -111,7 +111,7 @@ OPS = (
            "kind": {"type": "string", "enum": ["person", "model", "rule"], "default": "person", "description": "the labels' source"},
            "reason": {"type": "string", "description": "why these labels are the yardstick (a sentence)"},
        }),
-    Op("import-run", "work", "per-item scores from another tool, as a run the tests can read",
+    Op("run-import", "work", "per-item scores from another tool, as a run the tests can read",
        "POST", "/datasets/{dataset}/runs/import", "evaluation_harness.import_run:body", "",
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "system_id", "scores", "primary_metric", "build_ref", "source", "scorer_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset the scores are on"},
@@ -132,14 +132,14 @@ OPS = (
            "made_at": {"type": "string", "description": "when the run was made (ISO, with an offset): what a hypothesis in the system's file is tested against, committed before it to be named in advance; without it that is not determinable"},
            "goal": {"type": "string", "description": "the goal this run answers (data/goals/<goal_id>.yaml); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create)"},
        }),
-    Op("metrics-add", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
+    Op("run-add-metrics", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
        "POST", "/runs/{run}/metrics", "evaluation_harness.metrics_add:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:run_dataset_locks", required=("run", "scores", "why",), inputs={
            "run": {"type": "string", "description": "the finished run the metrics are added to"},
            "scores": {"type": "string", "format": "path", "description": "JSONL, as import-run reads it: item_id + a numeric column per metric (a key starting with _ is skipped); items of this run only", "x-file": "upload"},
            "why": {"type": "string", "description": "why these metrics are added and where they came from (recorded with who added them)"},
        }),
-    Op("capture", "work", "keep a production system's records as a capture (data/captures/)",
+    Op("capture-create", "work", "keep a production system's records as a capture (data/captures/)",
        "POST", "/captures/{capture}", "evaluation_harness.capture:body", "",
        locks=(("captures", True),), required=("importer", "query", "capture",), inputs={
            "importer": {"type": "string", "description": "a built-in name or a project importer's name (a code file, path.py:Class, is never taken by a job)", "pattern": "^[a-z0-9][a-z0-9_]*$"},
@@ -185,7 +185,7 @@ OPS = (
            "goal": {"type": "string", "description": "the goal its run is measured for"},
            "labels": {"type": "string", "x-metavar": "SET", "description": "score against this label set of the dataset (RFC-023)"},
        }),
-    Op("importer-check", "work", "check an importer: its records are well-formed, ids unique, two reads the same",
+    Op("capture-check-importer", "work", "check an importer: its records are well-formed, ids unique, two reads the same",
        "POST", "/importers/{importer}/check", "evaluation_harness.importer_check:body", "",
        locks=(), required=("importer", "query",), inputs={
            "importer": {"type": "string", "description": "a built-in name or a project importer's name (a code file, path.py:Class, is never taken by a job)", "pattern": "^[a-z0-9][a-z0-9_]*$"},

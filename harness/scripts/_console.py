@@ -37,3 +37,12 @@ def dump_json(doc: Any, indent: int | None = None, default: Callable[[Any], Any]
     except (UnicodeEncodeError, LookupError):
         text = json.dumps(doc, indent=indent, default=default)
     return text
+
+
+def table_text(cols: list[str], rows: list[list[str]]) -> list[str]:
+    """A table as lines: the heads, a rule, a line a row, the columns aligned."""
+    w = [max([len(c)] + [len(r[i]) for r in rows]) for i, c in enumerate(cols)]
+    out = ["  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(cols)).rstrip()]
+    out.append("  " + "  ".join("-" * x for x in w))
+    out.extend("  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip() for r in rows)
+    return out

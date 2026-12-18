@@ -52,15 +52,13 @@ Each check exists because its absence let a real defect through somewhere:
   V22 dataset records a dataset whose stored version is not the one its lineage gives (MAJOR.MINOR:
                      1.0 from nothing or a split, MINOR + 1 for added items, MAJOR + 1 for removed or
                      changed ones), a split side naming a parent version that is not its parent's, or
-                     a licence not on evh licences' list (E2), a source block with a key or value
+                     a licence not on evh dataset licences' list (E2), a source block with a key or value
                      outside its form, item rows without an item_url to fill (E1), or a card key
                      that is not one of Croissant RAI's (E4); a sealed side whose open side changed
                      since it was sealed, or a run on it no unseal named (the fleet's feedback 29); an
                      exposure register that breaks its row schema or is of a dataset that is not a sealed
                      side (RFC-031); a line of the pick list that breaks its schema (RFC-023)
-                     (PLAN_0.8.0 E3; `evh migrate` brings old records to the format)
-  V23 run outputs    a run still in the old layout (an outputs/ folder, or a data/runs-* folder: `evh migrate`),
-                     or a score derived from outputs its run does not have (RFC-024); a project in both stores
+  V23 run outputs    a score derived from outputs its run does not have (RFC-024); a project in both stores
                      (RFC-025)
   V24 prompts        a prompt version whose bytes do not hash to its name, or a run naming one not recorded; a
                      run's deployment.code incomplete (RFC-028, RFC-030)
@@ -88,7 +86,7 @@ Each check exists because its absence let a real defect through somewhere:
 
 Exit 6 on any failure, so it can gate (RUNBOOK's exit codes).
 
-    evh validate
+    evh check
 """
 
 from __future__ import annotations
@@ -118,14 +116,18 @@ from evaluation_harness._common import (
     SCHEMAS,
     data_rel,
     die,
+    dig,
     goal_policy,
+    json_dict,
     jsonl_lines,
     load_goals,
     load_module,
     read_json,
     sha256,
+    sha256_bytes,
     system_files,
 )
+from evaluation_harness._number import is_number
 from evaluation_harness._runs import (
     ASSUMED,
     assumed_note,
@@ -178,7 +180,7 @@ def arm_of(sd: Path, rec: dict) -> str:
 
 def arms() -> dict[str, list[tuple[Path, dict]]]:
     """arm prefix -> its scores with their records, by run id then key. Every run is in data/runs (a throwaway pass is
-    `evh run --scratch`, under .build/), so every score is the project's record."""
+    `evh run create --scratch`, under .build/), so every score is the project's record."""
     out: dict[str, list[tuple[Path, dict]]] = {}
     for sd, rec in _mr.scored(label_is=None):
         out.setdefault(arm_of(sd, rec), []).append((sd, rec))
@@ -222,6 +224,22 @@ def check(label: str, ok: object, detail: str = "") -> None:
     else:
         print(f"  FAIL {label}" + (f" — {detail}" if detail else ""))
         problems.append(label)
+
+
+_VALIDATORS: dict[int, tuple[dict, Any]] = {}
+
+
+def schema_valid(doc: Any, schema: dict) -> None:
+    """jsonschema.validate, the schema itself checked once, not once a document: on the six evals' 4,990 documents that
+    check was 90 of the 100 s `evh check` took. Raises the same error (its best match)."""
+    kept = _VALIDATORS.get(id(schema))
+    if kept is None or kept[0] is not schema:
+        cls = jsonschema.validators.validator_for(schema)
+        cls.check_schema(schema)
+        kept = _VALIDATORS[id(schema)] = (schema, cls(schema))
+    error = jsonschema.exceptions.best_match(kept[1].iter_errors(doc))
+    if error is not None:
+        raise error
 
 
 def parsed(path: Path) -> Any:
@@ -272,7 +290,7 @@ def v1_schemas() -> None:
             bad += 1
             print(f"       {data_rel(_mr.run_dir(rid))}/{_mr.RUN}: does not parse")
         for sd in _mr.scores_of(rid):
-            for name, got in ((_mr.SCORE, _mr.meta(sd)), (_mr.METRICS, _mr._json(sd / _mr.METRICS))):
+            for name, got in ((_mr.SCORE, _mr.meta(sd)), (_mr.METRICS, json_dict(sd / _mr.METRICS))):
                 if not got:
                     bad += 1
                     print(f"       {data_rel(sd)}/{name}: does not parse")
@@ -295,7 +313,7 @@ def v1_schemas() -> None:
                     if f.suffix == ".yaml"
                     else read_json(f)
                 )
-                jsonschema.validate(doc, schema)
+                schema_valid(doc, schema)
             except jsonschema.ValidationError as exc:
                 bad += 1
                 print(f"       {data_rel(f)}: {exc.message[:90]}")
@@ -357,8 +375,8 @@ def v3_provenance() -> None:
 def v4_materialized() -> None:
     """Every item of every materialized copy is there and has its frozen hash. A dataset with
     no copy here (materialized data is not committed, so CI has none) is not checked, and the
-    output says so by name: the check used to print `ok` for it, and for a copy that had lost
-    files, which is green for something never looked at."""
+    output says so by name: `ok` for it, and for a copy that had lost
+    files, would be green for something never looked at."""
     drifted, missing, unchecked, checked = [], [], [], 0
     gone: list[str] = []
     for ds_file in sorted(_store.glob(DATASETS, "*.json")):
@@ -638,15 +656,11 @@ def _v5_guards(arm: str, scores: list[tuple[Path, dict]]) -> tuple[int, list[str
 def v6_baselines() -> None:
     """V6: every baseline version's promoted_from run still exists, and the version still says what it carried from
     it (the tier, adapter, fingerprint and format); each line's versions run 1..n, each replacing the one before
-    and a rollback restoring an earlier one (RFC-027). A baseline still in the old layout (one file per dataset)
-    fails it, with the command that moves it."""
+    and a rollback restoring an earlier one (RFC-027)."""
     from evaluation_harness import _baselines  # noqa: PLC0415
     from evaluation_harness.promote_baseline import carried, run_record  # noqa: PLC0415
 
-    broken = [
-        f"{b.name}: the old layout, one baseline per dataset: evh migrate moves it"
-        for b in sorted(_store.glob(BASELINES, "*.json"))
-    ]
+    broken: list[str] = []
     for g, ds in _baselines.lines():
         vs = _baselines.versions(g, ds)
         line = f"{g or _baselines.NO_GOAL}/{ds}"
@@ -683,18 +697,6 @@ def v6_baselines() -> None:
                 broken.append(f"{name}: {k} is {d.get(k)!r}, its run records {v!r}")
     for x in broken:
         print(f"       {x}")
-    # WHO ACTED (RFC-027): a record from before 0.8.0 names nobody until `evh migrate` writes "before 0.8.0".
-    # A note, not a failure: picks are append-only, and a record a test or a person wrote by hand is not wrong.
-    from evaluation_harness.baselines_migrate import plan  # noqa: PLC0415
-
-    unnamed = [
-        what.split(" on ", 1)[-1] for what, _f, _n in plan() if what.startswith("actor")
-    ]  # "actor on <file>", "actor/split on <file>"
-    if unnamed:
-        shown = ", ".join(unnamed[:3]) + (f", and {len(unnamed) - 3} more" if len(unnamed) > 3 else "")
-        print(
-            f"  note: {len(unnamed)} record(s) name no actor (who made them): {shown}; evh migrate writes one"
-        )
     check(
         "V6 every baseline's source run still exists and matches what the baseline carries",
         not broken,
@@ -753,7 +755,7 @@ def v7_committed_runs_are_readable() -> None:
     check(
         "V7 every committed run has its first score",
         not bad,
-        f"{len(bad)} run(s) stopped before they finished (a run.json, nothing scored): resume each with evh run --resume <run_id>, or delete it",
+        f"{len(bad)} run(s) stopped before they finished (a run.json, nothing scored): resume each with evh run create --resume <run_id>, or delete it",
     )
 
 
@@ -921,26 +923,23 @@ def _v9_sqlite_incomplete() -> list[str]:
 def v10_derived_runs_carry_the_current_scorer() -> None:
     """A score that CLAIMS to be a product of the current code must carry ALL its hashes.
 
-    Re-scores exist to be re-derivable for $0, and each records the scorer it was derived with. Nothing ever compared those to the code
-    in the tree, so a change to `_shared/extraction.py` or `_shared/retrieval.py` left
+    Re-scores exist to be re-derivable for $0, and each records the scorer it was derived with. Without a comparison
+    of those to the code in the tree, a change to `_shared/extraction.py` or `_shared/retrieval.py` leaves
     every stored figure attributed to a scorer that no longer exists, with `make ci`
     green.
 
-    THE FIRST VERSION OF THIS CHECK COMPARED ONE HASH OF THREE. A rescored run records
-    `scorer_sha256`, `normalizer_sha256` AND `parser_sha256`; V10 read only the first,
-    which is `extraction.scorer_sha256` -- the set-F1 rule. So changing the NER PARSER
-    left V10 green, and the parser is the component that produced every number in
-    `runs-rescored`, the component whose bugs rounds 2, 3 and 4 all found, and the
-    component that changed in the very commit V10 shipped in. The can-fail guard planted
-    `_ARTICLES`, a constant of the set scorer, so it proved V10 could see `extraction.py`
-    and nothing whatever about the parser. Every key the score stores is now compared.
-    Found by external review, round 5.
+    EVERY HASH THE SCORE STORES IS COMPARED, NOT ONE OF THREE. A rescored run records
+    `scorer_sha256`, `normalizer_sha256` AND `parser_sha256`; reading only the first,
+    which is `extraction.scorer_sha256` -- the set-F1 rule, would leave V10 green when the NER PARSER
+    changed, and the parser is the component that produced every number in
+    `runs-rescored`. A can-fail guard that plants `_ARTICLES`, a constant of the set scorer, proves V10
+    can see `extraction.py` and nothing whatever about the parser.
 
-    AN ABSENT FIELD IS A FAILURE HERE, NOT A SKIP. It used to print `skip` and pass, so
-    deleting `rescored_with` from all 27 runs left VALIDATION PASSED -- the check
+    AN ABSENT FIELD IS A FAILURE HERE, NOT A SKIP. Printing `skip` and passing would let
+    deleting `rescored_with` from all 27 runs leave VALIDATION PASSED -- the check
     vanishing exactly when the thing it reads is gone, which is what its own docstring
-    said it must not do. A derived arm with scores in it must state its provenance.
-    Only the `runs` arm may be silent. Also round 5.
+    says it must not do. A derived arm with scores in it must state its provenance.
+    Only the `runs` arm may be silent.
 
     The `runs` arm is a NOTE, never a failure. Those scores legitimately carry the hash they
     were measured with -- recording it is the entire point.
@@ -958,13 +957,6 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
         (src["arms"], src["glob"], tuple(src["path"]), src["module"], src["callable"])
         for src in policy().get("scorer_sources") or []
     ]
-
-    def _dig(d, path):
-        for k in path:
-            if not isinstance(d, dict):
-                return None
-            d = d.get(k)
-        return d
 
     by_arm = arms()
     for directory, pat, path, modfile, fn in SOURCES:
@@ -999,7 +991,7 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
                 if len(_mr.scores_of(_mr.run_of(sd))) > 1
                 else _mr.run_of(sd).name
             )
-            rec = _dig(doc, path)
+            rec = dig(doc, path)
             if rec is None:
                 silent.append(name)
                 continue
@@ -1065,7 +1057,7 @@ def v8_no_duplicate_system_ids() -> None:
     same fingerprint hash), as `model.runs.set_of` says. What a run is called says nothing, and two `--repeat`
     invocations are two sets: runs that carry one `repeat_index` twice are not a set.
     """
-    #: The arms whose runs back a report. A throwaway pass (`evh run --scratch`) is outside the data.
+    #: The arms whose runs back a report. A throwaway pass (`evh run create --scratch`) is outside the data.
     # The `linux` arm was omitted when it was added, so the sixth committed arm was the one place a duplicate
     # system_id could still land -- and the latency claims read it by filesystem order, so a duplicate changed the
     # answer depending on how the names sorted. That is the round-3 ext4 defect in the sixth arm. Round 5.
@@ -1111,7 +1103,7 @@ def v8_no_duplicate_system_ids() -> None:
         shown = ", ".join(carrying[:3]) + (f", and {len(carrying) - 3} more" if len(carrying) > 3 else "")
         notes.append(
             f"V8 {len(carrying)} system id(s) contain the dataset id of one of their own runs: {shown}; "
-            "what a system is run for is the run's, not the system's (`--dataset` names it at `evh run`), "
+            "what a system is run for is the run's, not the system's (`--dataset` names it at `evh run create`), "
             "so one system serves every dataset"
         )
     for x in bad[:6]:
@@ -1196,7 +1188,7 @@ def verdict_problems(verdicts_dir: Path, sets_dir: Path) -> list[str]:
             bad.append(f"{label}: n is {v.get('n')!r}, the block has {len(blocks[b])}")
         if f.name != f"{v['item_id']}.{p}.b{b}.json" or f.parent.name != v.get("judge"):
             bad.append(f"{label}: file location does not match its judge/item/pass/block")
-        redo = f"evh judge-score --dataset-id {m.get('dataset_id')} --scorer {scorer_dir} --retry-unparsed"
+        redo = f"evh scorer judge {scorer_dir} --dataset {m.get('dataset_id')} --retry-unparsed"
         bad.extend(f"{label}: {p_}" for p_ in reply_problems(v, fix=redo))
     return bad
 
@@ -1388,7 +1380,7 @@ def v14_goals() -> None:
     for gid, g in goals.items():
         if jsonschema is not None:
             try:
-                jsonschema.validate(g, schema)
+                schema_valid(g, schema)
             except jsonschema.ValidationError as exc:
                 bad.append(f"goals/{gid}.yaml: {exc.message[:90]}")
         # The tie-break names axes the goal weighs: quality, cost, speed or one of its own, not ignored.
@@ -1433,7 +1425,7 @@ def v14_goals() -> None:
             filed[str(m["goal"])].append((run, m))
         runs_on_ds[str(m.get("dataset_id"))].append((run, m))
         recorded_on[str(m.get("dataset_id"))].update(
-            k for k, v in (m.get("scores") or {}).items() if isinstance(v, (int, float))
+            k for k, v in (m.get("scores") or {}).items() if is_number(v)
         )
         if rid in named_runs:  # a run's goal and format are its own, whatever it was scored as
             continue
@@ -1625,7 +1617,7 @@ def v15_item_fields() -> None:
         if ds.get("fields_sha256") != _fields.digest(ds["items"]):
             bad.append(
                 f"{where}: fields_sha256 is not the hash of the items' fields "
-                "(edited by hand? `dataset-create --update-fields` records the change)"
+                "(edited by hand? `evh dataset create --update-fields` records the change)"
             )
     for x in bad[:30]:
         print(f"       {x}")
@@ -1672,10 +1664,10 @@ def v16_references() -> None:
                 tier, name = rel.split("/", 1)
                 bad.append(
                     f"{label}: no manifest, so nothing says where it came from. Make it a promoted reference where it "
-                    f"is: evh label-import --sheet {data_rel(base)}/{rel} --dataset-id {name} --set {name}_hand --by WHO, then "
-                    f"evh reference-promote --dataset-id {name} --labels {name}_hand --tier {tier} --reason … --by WHO "
+                    f"is: evh label import {name} {name}_hand --sheet {data_rel(base)}/{rel} --by WHO, then "
+                    f"evh reference promote {name} --labels {name}_hand --tier {tier} --reason … --by WHO "
                     f"(the promotion adopts the folder: its texts are the labels'). For gold a script builds: "
-                    f"evh reference-manifest --reference-id {rel} --source <how it is built>"
+                    f"evh reference manifest {rel} --source <how it is built>"
                 )
             continue
         mf = parsed(mf_path)
@@ -1813,7 +1805,7 @@ def v19_label_sets() -> None:
 def v20_hypotheses() -> None:
     """V20: every `hypothesis:` in a system (ADR-0025) has its keys, a direction that is better, worse or
     no-worse, an `against` that is another system of the project, and a measure that is one of the system's metrics.
-    The systems are system_files(); evh run refuses the same mistakes before it spends anything."""
+    The systems are system_files(); evh run create refuses the same mistakes before it spends anything."""
     import yaml  # noqa: PLC0415
     from evaluation_harness import _hypothesis  # noqa: PLC0415
 
@@ -1838,7 +1830,7 @@ def v20_hypotheses() -> None:
 
 
 def v32_added_metrics() -> None:
-    """V32: a run's `metrics-added.json` (RFC-042 E, `evh metrics-add`) can be read, holds only items the run has and metrics
+    """V32: a run's `metrics-added.json` (RFC-042 E, `evh run add-metrics`) can be read, holds only items the run has and metrics
     its own score does not, every value a number, and its run is not on a dataset whose text is hidden (which `metrics-add`
     refuses: a release copies the run's files whole)."""
     from evaluation_harness import _metrics_added, _outputs, _visibility  # noqa: PLC0415
@@ -1856,7 +1848,7 @@ def v32_added_metrics() -> None:
             continue
         raw = _outputs.rows(sd, errors="replace", meta=False) or []
         items = {r["item_id"] for r in raw if "item_id" in r}
-        own = set((_mr._json(sd / _mr.METRICS) or {}).get("scores") or ()) | {
+        own = set((json_dict(sd / _mr.METRICS) or {}).get("scores") or ()) | {
             k for r in raw for k in r if k != "item_id" and not k.startswith("_")
         }
         bad += [f"{data_rel(d)}: {p}" for p in _metrics_added.problems(d, items, own)]
@@ -2030,8 +2022,8 @@ def _side_problems(docs: dict[str, dict]) -> list[str]:
 
 
 def v22_dataset_records() -> None:
-    """V22: each dataset's stored version is the one its lineage gives (PLAN_0.8.0 E3), so a hand-edited or
-    pre-0.8.0 version is caught; `evh migrate` writes the right ones."""
+    """V22: each dataset's stored version is the one its lineage gives (PLAN_0.8.0 E3), so a hand-edited version is
+    caught."""
     from evaluation_harness import _card, _dataset_version, _licences, _source  # noqa: PLC0415
 
     docs = (
@@ -2062,7 +2054,9 @@ def v22_dataset_records() -> None:
         ):
             bad.append(f"datasets/{i}.json: items carry source_row, but source.item_url has no {{row}}")
         if "licence" in d and _licences.problem(str(d["licence"])):
-            bad.append(f"datasets/{i}.json: licence {d['licence']!r} is not on the list (evh licences)")
+            bad.append(
+                f"datasets/{i}.json: licence {d['licence']!r} is not on the list (evh dataset licences)"
+            )
         sp = d.get("split") or {}
         if sp and sp.get("from") in docs and sp.get("from_version") != version_of(sp.get("from")):
             bad.append(
@@ -2081,7 +2075,7 @@ def v22_dataset_records() -> None:
     for b in bad[:10]:
         print(f"       {b}")
     if bad and len(bad) > len(sealed) + len(side):
-        print("       evh migrate writes the versions the lineage gives (--dry-run shows them first)")
+        print("       write the version its lineage gives into the record")
     check(
         f"V22 dataset records — {len(docs)} dataset(s), each version its lineage's"
         + (
@@ -2112,7 +2106,7 @@ def v24_prompt_versions() -> None:
             except (FileNotFoundError, ValueError):
                 bad.append(f"{name}/{sha16}: its text file is missing")
                 continue
-            if _prompts.sha256(data) != v.get("sha256") or v.get("id") != f"{name}/{sha16}":
+            if sha256_bytes(data) != v.get("sha256") or v.get("id") != f"{name}/{sha16}":
                 bad.append(f"{name}/{sha16}: its bytes do not hash to its name and record")
             known.add((name, str(v.get("sha256"))))
             parent = v.get("parent")
@@ -2198,7 +2192,7 @@ def v26_faithfulness() -> None:
             n += 1
             rec = json.loads(_store.read_text(model_faithfulness.record_file(mid, k), encoding="utf-8"))
             try:
-                jsonschema.validate(rec, schema)
+                schema_valid(rec, schema)
             except jsonschema.ValidationError as exc:
                 bad.append(f"{mid}/{k}: {exc.message}")
                 continue
@@ -2303,9 +2297,9 @@ def v28_rows_in_format_7() -> None:
     if len(bad) > 10:
         print(f"       ... and {len(bad) - 10} more")
     check(
-        f"V28 rows — {n} score set(s), every line a row, none holding its run's settings or a usage key format 7 drops",
+        f"V28 rows — {n} score set(s), every line a row, none holding its run's settings or a usage key not kept",
         not bad,
-        f"{len(bad)} problem(s): evh migrate moves the settings and usage; a line that is no row is for the file's owner to correct",
+        f"{len(bad)} problem(s), for the file's owner to correct",
     )
 
 
@@ -2369,7 +2363,7 @@ def v29_repeats_and_the_arms_that_read_them() -> None:
 
 
 def _imported(rec: dict[str, Any]) -> bool:
-    """Whether a score's record says it came from an import (`evh import-run`): the harness did not score it, so it
+    """Whether a score's record says it came from an import (`evh run import`): the harness did not score it, so it
     cannot vouch for where the reference the importer named lives."""
     return bool(rec.get("imported")) or str(rec.get("adapter") or "").startswith("imported:")
 
@@ -2440,8 +2434,7 @@ def v30_recorded_links() -> None:
 
 
 def v23_run_outputs() -> None:
-    """V23: every run's outputs can be read (RFC-024): none is left in the old layout (an outputs/ folder), and a
-    score derived from them has them. And the project is files or its database, never both
+    """V23: a score derived from its run's outputs has them (RFC-024). And the project is files or its database, never both
     (RFC-025): with files no data/project.sqlite; with the database nothing under data/ on disk but it."""
     from evaluation_harness import _common, _outputs, _store  # noqa: PLC0415
 
@@ -2450,21 +2443,16 @@ def v23_run_outputs() -> None:
     if _common.store() == "files":
         if _store.is_file(db):
             bad.append(
-                f"{_store.DB} beside the files while the project's store is files: evh data-migrate --to files"
+                f"{_store.DB} beside the files while the project's store is files: evh data move --to files"
             )
     else:
         on_disk = _store.stray_files()
         if on_disk:
             bad.append(
                 f"{len(on_disk)} file(s) under data/ on disk while the project's store is sqlite (first:"
-                f" {on_disk[0].relative_to(DATA)}): evh data-migrate --to sqlite"
+                f" {on_disk[0].relative_to(DATA)}): evh data move --to sqlite"
             )
     runs = [_mr.run_dir(rid) for rid in _mr.run_ids()]
-    for old in sorted(_store.glob(DATA, "runs-*")):
-        bad.append(f"{old.relative_to(DATA)}: a folder of runs of the layout before format 4: evh migrate")
-    for d in runs:
-        if _outputs.old_layout(d):
-            bad.append(f"{d.relative_to(DATA)}: an outputs/ folder (the layout before 0.8.0): evh migrate")
     # A re-score reads its run's outputs: a score that says it was derived from them finds them.
     for sd, rec in _mr.scored(label_is=None):
         if rec.get("derived") and _outputs.source(sd) is None:
@@ -2510,7 +2498,7 @@ def v18_model_records() -> None:
             params = _models.resolve(cfg, DATA).get("params") or {}
             if cfg.get("system_id") not in (rec.get("smokes") or {}):
                 notes.append(
-                    f"{c.name}: never smoked (evh arm-smoke --system {cfg.get('system_id')} --dataset <id>)"
+                    f"{c.name}: never smoked (evh arm smoke --system {cfg.get('system_id')} --dataset <id>)"
                 )
             if (rec.get("capabilities") or {}).get("reasons") and "max_tokens" not in params:
                 notes.append(f"{c.name}: {rid} reasons, and no max_tokens bounds its replies")
@@ -2531,7 +2519,7 @@ def v18_model_records() -> None:
 
 def note_uncommitted_runs() -> None:
     """A note, never a failure: finished runs whose run.json git ignores (a project that ignores data/runs). They are
-    on this disk only; a fresh clone, CI and the published catalog never see them. A throwaway pass is `evh run
+    on this disk only; a fresh clone, CI and the published catalog never see them. A throwaway pass is `evh run create
     --scratch`, which writes outside the data."""
     from evaluation_harness import _common as _c  # noqa: PLC0415
 
@@ -2556,7 +2544,7 @@ def note_uncommitted_runs() -> None:
     if n:
         notes.append(
             f"{data_rel(RUNS)}: {n} finished run(s) that git ignores, so they are not committed and no catalog "
-            "shows them. Stop ignoring data/runs in .gitignore (a throwaway pass is evh run --scratch)."
+            "shows them. Stop ignoring data/runs in .gitignore (a throwaway pass is evh run create --scratch)."
         )
 
 
@@ -2583,8 +2571,8 @@ def note_round_scorers() -> None:
                 notes.append(
                     f"round {rnd['round_id']} of {rnd['goal']}: its arms through {adapter} were scored by {len(seen)} "
                     f"versions of that adapter, {parts}. An edit to its calling code alone makes a new version too: "
-                    f"evh score-preview --goal {rnd['goal']} --round {rnd['round_id']} shows whether re-scoring moves "
-                    f'anything; evh rescore --goal {rnd["goal"]} --round {rnd["round_id"]} --why "..." puts them on one'
+                    f"evh goal score-preview {rnd['goal']} --round {rnd['round_id']} shows whether re-scoring moves "
+                    f'anything; evh run rescore --goal {rnd["goal"]} --round {rnd["round_id"]} --reason "..." puts them on one'
                 )
 
 

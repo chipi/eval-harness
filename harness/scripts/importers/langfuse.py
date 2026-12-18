@@ -13,7 +13,7 @@ tags, latency, total_cost, session_id, release, metadata}, created_at, source = 
 url: the trace's path on the host, without the host}, outcome = its scores, when observations were
 read.
 
-evh capture --importer langfuse --query '{"name": "triage", "since": "2026-10-01"}' --capture c1
+evh capture create --importer langfuse --query '{"name": "triage", "since": "2026-10-01"}' --capture c1
 """
 
 from __future__ import annotations

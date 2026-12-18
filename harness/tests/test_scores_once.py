@@ -3,7 +3,7 @@
 
     python tests/test_scores_once.py
 
-On this repository's runs, `evh goal-list` read 1,054 arms' scores for 686 arms (the collect, the goals' groups and the
+On this repository's runs, `evh goal list` read 1,054 arms' scores for 686 arms (the collect, the goals' groups and the
 adapter's own `describe` asking again): 79% of its CPU, which the evals MCP server pays at cpus 0.5 on every fresh
 call. With a counting adapter behind the views' loader: no arm's scores are read twice by a view or by a catalog
 build, the adapter's own methods included (a wrapper around it missed those: arms read three times).
@@ -112,7 +112,7 @@ check(
     dict(READS),
 )
 
-# A view: evh goal-list, in this process, with the counting adapter behind it (scores read once per arm, as the
+# A view: evh goal list, in this process, with the counting adapter behind it (scores read once per arm, as the
 # project's shared adapter does).
 READS.clear()
 _ops.result("goal-list", scores_once(Counting()))
@@ -120,7 +120,7 @@ twice = {
     a: n for a, n in READS.items() if n != 1
 }  # goal-list shows no round: a view of a round reads its own
 check(
-    f"evh goal-list: every arm's scores read exactly once ({len(READS)} arms read)",
+    f"evh goal list: every arm's scores read exactly once ({len(READS)} arms read)",
     READS and not twice,
     dict(list(twice.items())[:5]),
 )

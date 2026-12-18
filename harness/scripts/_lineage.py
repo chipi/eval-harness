@@ -7,7 +7,7 @@
 `change` is the one sentence the author gives. What differs between the system's and its parent's runs is never typed: it
 is the parts `run-compare` names between their latest runs on a dataset (compare_runs.moved_between), so a step that says
 it changes the prompt and moved the deployment shows both. A step that moved more than one part is flagged. Every reader of
-a parent (`system-show`, the arm page, `pair-test`, `evh lineage`, validate V31, the write that refuses a bad one) reads it
+a parent (`system-show`, the arm page, `pair-test`, `evh system lineage`, validate V31, the write that refuses a bad one) reads it
 here.
 """
 
@@ -75,7 +75,7 @@ def problems(system: str, rec: Any, ids: set[str], others: dict[str, dict[str, s
     if p == system:
         return ["parent.system: a system is not its own parent (it names itself)"]
     if p not in ids:
-        return [f"parent.system: no system {p!r} (evh system-list)"]
+        return [f"parent.system: no system {p!r} (evh system list)"]
     chain = chain_from(system, {**{k: v["system"] for k, v in others.items()}, system: p})
     if chain[-1] == system:
         return [f"parent: a cycle, {' -> '.join(chain)}"]

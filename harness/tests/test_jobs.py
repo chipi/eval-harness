@@ -3,7 +3,7 @@
 
     python tests/test_jobs.py
 
-Every job command has its locks named. Then a real `evh catalog-serve` in a throwaway tutorial project ($0,
+Every job command has its locks named. Then a real `evh catalog serve` in a throwaway tutorial project ($0,
 offline; a slow arm sleeps per item): a run job without `max_cost_usd`, a decision without `by`, a read asked as a
 job and a call without the data header are refused before a job exists; a run job ends `succeeded`, its envelope in
 the result and its actor the job's `by`; a second run of the same system waits (`queued`, naming the lock and the
@@ -48,19 +48,19 @@ from evaluation_harness.ops import locks as op_locks  # noqa: E402
 with mock.patch.object(_model_runs, "run", lambda *_a, **_k: {"system_id": "slow_v1"}):
     run_key = {
         k
-        for k, _ex in op_locks.locks_for(ops.OPS["run"], {"system": "slow_v1", "dataset": "tk_v1"})
+        for k, _ex in op_locks.locks_for(ops.OPS["run-create"], {"system": "slow_v1", "dataset": "tk_v1"})
         if k.startswith("system:")
     }
     rm_key = {
         k
-        for k, _ex in op_locks.locks_for(ops.OPS["data-rm"], {"path": "runs/slow_v1_20261113"})
+        for k, _ex in op_locks.locks_for(ops.OPS["data-delete"], {"path": "runs/slow_v1_20261113"})
         if k.startswith("system:")
     }
     # The same run spelled as data-rm reads it (resolved): each takes its system's lock.
     rm_spelled = {
         spelled: {
             k
-            for k, _ex in op_locks.locks_for(ops.OPS["data-rm"], {"path": spelled})
+            for k, _ex in op_locks.locks_for(ops.OPS["data-delete"], {"path": spelled})
             if k.startswith("system:")
         }
         for spelled in ("/runs/slow_v1_20261113", "./runs/slow_v1_20261113", "runs//slow_v1_20261113")
@@ -133,7 +133,7 @@ def serve(*extra):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port), *extra],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port), *extra],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -184,20 +184,27 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "slow.py").write_text(SLOW, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"
+            "label",
+            "import",
+            "tk_v1",
+            "g",
+            "--sheet",
+            str(KIT / "gold"),
+            "--by",
+            "t",
         )
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the jobs test", "--by", "t",
         )
     )  # fmt: skip
@@ -207,7 +214,7 @@ try:
         "systems/slow_v1.yaml",
         "system_id: slow_v1\nadapter: slow.py\nparams:\n  provider: echo\n  sleep: 1.5\n  cost: 0.01\n",
     )
-    r = r if r.returncode else evh("catalog")
+    r = r if r.returncode else evh("catalog", "build")
     check(
         "setup: a project with gold, a fast arm and a slow one",
         r.returncode == 0,
@@ -215,9 +222,9 @@ try:
     )
     srv, PORT, TOKEN = serve()
 
-    st, j = op_job("run", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana")
+    st, j = op_job("run-create", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana")
     st2, _j = op_job("run-promote", {"run": "x", "reason": "no one is named for it"})
-    st3, _j = op_job("leaderboard", {"dataset": "tk_v1"}, by="person:ana")
+    st3, _j = op_job("dataset-leaderboard", {"dataset": "tk_v1"}, by="person:ana")
     st4, _j = call(
         "POST",
         "/api/v1/jobs",
@@ -237,7 +244,7 @@ try:
         and "a job is {operation, inputs" in j5.get("error", ""),
         (st, st2, st3, st4, st5, j, j5),
     )
-    st, j = op_job("run", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
+    st, j = op_job("run-create", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
     done = until(j.get("id"), ("succeeded", "failed")) if st == 202 else {}
     run_id = (done.get("run_id") or "") if done else ""
     m = (
@@ -249,7 +256,7 @@ try:
         "a run job: 202, then succeeded, its envelope in the result, its run named up front, its actor the job's by",
         st == 202
         and done.get("state") == "succeeded"
-        and (done.get("result") or {}).get("command") == "run"
+        and (done.get("result") or {}).get("command") == "run-create"
         and m.get("actor", {}).get("name") == "ana",
         (st, {k: done.get(k) for k in ("state", "exit", "refusal", "run_id")}),
     )
@@ -266,9 +273,9 @@ try:
     )
 
     # Locks: a second run of one system waits for the first.
-    st, a = op_job("run", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
+    st, a = op_job("run-create", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
     until(a["id"], ("running",), 30)
-    st, b = op_job("run", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
+    st, b = op_job("run-create", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
     time.sleep(1.5)
     _st, bq = call("GET", f"/api/v1/jobs/{b['id']}")
     check(
@@ -314,7 +321,7 @@ try:
     _c.project_root.cache_clear()
     held = _jobs.take_locks([("dataset:hold_x", True)], "the test")
     qid = _jobs.new_id()
-    _jobs.create("prompt-version", {"name": "who_q", "text": "x", "note": "n"}, "person:ana",
+    _jobs.create("prompt-create", {"name": "who_q", "text": "x", "note": "n"}, "person:ana",
                            [("aaa:first", True), ("dataset:hold_x", True)], {}, None, qid)  # fmt: skip
     _jobs.start(qid)
     end = time.monotonic() + 30
@@ -430,7 +437,9 @@ try:
         paid > 0 and abs(float(rjob.get("env", {}).get("EVAL_MAX_COST_USD", "nan")) - (1 - paid)) < 1e-6,
         (paid, rjob.get("env")),
     )
-    st, f = op_job("run", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=0.01)
+    st, f = op_job(
+        "run-create", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=0.01
+    )
     fdone = until(f.get("id"), ("succeeded", "failed", "cancelled"), 120) if st == 202 else {}
     st, refusal = call("POST", f"/api/v1/jobs/{f.get('id')}/resume")
     check(
@@ -442,7 +451,7 @@ try:
     )
 
     # A supervisor that dies.
-    st, e = op_job("run", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
+    st, e = op_job("run-create", {"system": "slow_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
     run_e = until(e["id"], ("running",), 30)
     os.kill(run_e["supervisor_pid"], signal.SIGKILL)
     time.sleep(0.5)
@@ -469,7 +478,7 @@ try:
         for i in sorted(p.stem for p in (proj / "tickets").glob("*.txt"))
     )
     st, imp = op_job(
-        "import-run",
+        "run-import",
         {
             "dataset_id": "tk_v1", "system_id": "imported_v1", "primary_metric": "acc", "source": "a test",
             "scorer_id": "test", "build_ref": "test", "scores": {"name": "scores.jsonl", "content_base64": base64.b64encode(scores.encode()).decode()},
@@ -496,8 +505,9 @@ try:
     # Step 6: the terminal's jobs are the same jobs. Started with jobs-start, listed by the API, stopped by jobs-stop;
     # one the API started, followed by jobs-logs.
     r = evh(
-        "jobs-start",
-        "run",
+        "job",
+        "start",
+        "run-create",
         "--arg",
         "system=slow_v1",
         "--arg",
@@ -514,7 +524,7 @@ try:
     _st, lj = call("GET", "/api/v1/jobs")
     listed = any(x.get("id") == tj.get("id") for x in lj.get("jobs", []))
     until(tj.get("id"), ("running",), 60)
-    r2 = evh("jobs-stop", tj.get("id", "none"))
+    r2 = evh("job", "stop", tj.get("id", "none"))
     _st, after = call("GET", f"/api/v1/jobs/{tj.get('id')}")
     check(
         "jobs-start: a job the API lists (its actor this process's); jobs-stop stops it (cancelled)",
@@ -527,8 +537,9 @@ try:
     origins = {}
     for tag, extra in (("env", ()), ("flag", ("--by", "person:flagged"))):
         rc = evh(
-            "jobs-start",
-            "prompt-version",
+            "job",
+            "start",
+            "prompt-create",
             "--arg",
             f"name=cli_{tag}",
             "--arg",
@@ -558,53 +569,17 @@ try:
         origins == {"env": "environment", "flag": "flag"},
         origins,
     )
-    st, aj = op_job("run", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
-    r3 = evh("jobs-logs", aj.get("id", "none"), "--follow")
-    r4 = evh("jobs-status", aj.get("id", "none"))
+    st, aj = op_job("run-create", {"system": "fast_v1", "dataset": "tk_v1"}, by="person:ana", max_cost_usd=1)
+    r3 = evh("job", "logs", aj.get("id", "none"), "--follow")
+    r4 = evh("job", "list", aj.get("id", "none"))
     check(
         "jobs-logs --follow: a job the API started, followed to its end; jobs-status reads it",
         r3.returncode == 0 and f"[{aj.get('id')} succeeded]" in r3.stdout and "[6/6]" in r3.stdout
         and "succeeded" in r4.stdout,
         (st, r3.stdout[-300:], r3.stderr[-200:], r4.stdout[-200:]),
     )  # fmt: skip
-    # A record of a job from before jobs became operations (`command`/`argv`, no `operation`) is runtime state a
-    # project can still hold in .build/jobs: every reader shows it as a job of an unknown operation, never a crash.
-    old_id = "20200101T000000-a0b1c2"
-    old_dir = proj / ".build" / "jobs" / old_id
-    old_dir.mkdir(parents=True)
-    (old_dir / "job.json").write_text(
-        json.dumps({"id": old_id, "command": "catalog", "argv": ["--out", "x"], "by": None, "locks": [["catalog", True]],
-                    "env": {}, "created_at": "2020-01-01T00:00:00Z", "harness": "0.7.2"}), encoding="utf-8"
-    )  # fmt: skip
-    (old_dir / "state.json").write_text(
-        json.dumps({"state": "succeeded", "exit": 0, "refusal": None}), encoding="utf-8"
-    )
-    (old_dir / "log").write_text("old log line\n", encoding="utf-8")
-    o1 = evh("jobs-status")
-    o2 = evh("jobs-status", "--json")
-    o3 = evh("jobs-status", old_id)
-    o4 = evh("jobs-logs", old_id)
-    st_o, listing = call("GET", "/api/v1/jobs")
-    st_o1, one = call("GET", f"/api/v1/jobs/{old_id}")
-    try:
-        cli_json = {j["id"]: j for j in json.loads(o2.stdout)["result"]["values"]["jobs"]}
-    except (ValueError, KeyError):
-        cli_json = {}
-    api_jobs = {j["id"]: j for j in listing.get("jobs", [])} if isinstance(listing, dict) else {}
-    check(
-        "a job record from before operations: jobs-status (list, --json, one), jobs-logs and GET /jobs[/id] show it as "
-        "a job of an unknown operation",
-        all(r.returncode == 0 for r in (o1, o2, o3, o4))
-        and old_id in o1.stdout and "unknown" in o3.stdout and "old log line" in o4.stdout
-        and cli_json.get(old_id, {}).get("operation") == "unknown"
-        and cli_json[old_id].get("state") == "succeeded"
-        and st_o == 200 and api_jobs.get(old_id, {}).get("operation") == "unknown"
-        and st_o1 == 200 and one.get("operation") == "unknown",
-        ([r.returncode for r in (o1, o2, o3, o4)], o1.stderr[-300:], o2.stderr[-300:], o3.stderr[-300:], st_o, st_o1),
-    )  # fmt: skip
-    shutil.rmtree(old_dir)
-    r5 = evh("jobs-start", "round-close", "--arg", "goal=g")
-    r6 = evh("jobs-start", "goal-list")
+    r5 = evh("job", "start", "round-close", "--arg", "goal=g")
+    r6 = evh("job", "start", "goal-list")
     check(
         "jobs-start refuses as the API does: a read is not a job; and needs no server",
         r6.returncode != 0 and "not a job" in r6.stderr and r5.returncode != 0,
@@ -612,7 +587,7 @@ try:
     )
 
     # Step 4: a catalog job builds beside the served folder and swaps it in; the pages are served throughout.
-    st, cj = op_job("catalog", {}, by="person:ana")
+    st, cj = op_job("catalog-build", {}, by="person:ana")
     check("a job just started reads queued, not lost, before its supervisor takes its lock",
           st == 202 and cj.get("state") in ("queued", "running"), (st, cj.get("state")))  # fmt: skip
     codes = []
@@ -689,11 +664,11 @@ try:
     # never the server's own EVH_ACTOR / EVH_FOR (every agent job was recorded for whoever the server ran as).
     env["EVH_ACTOR"], env["EVH_FOR"] = "agent:server-shell", "person:mallory"
     srv, PORT, TOKEN = serve()
-    no_for, _ = op_job("prompt-version", {"name": "who_p", "text": "a", "note": "n"}, by="agent:bot")
+    no_for, _ = op_job("prompt-create", {"name": "who_p", "text": "a", "note": "n"}, by="agent:bot")
     st_a, ja = op_job(
-        "prompt-version", {"name": "who_p", "text": "b", "note": "n"}, by="agent:bot", **{"for": "person:ana"}
+        "prompt-create", {"name": "who_p", "text": "b", "note": "n"}, by="agent:bot", **{"for": "person:ana"}
     )
-    st_p, jp = op_job("prompt-version", {"name": "who_p", "text": "c", "note": "n"}, by="person:bea")
+    st_p, jp = op_job("prompt-create", {"name": "who_p", "text": "c", "note": "n"}, by="person:bea")
     da = until(ja.get("id"), ("succeeded", "failed"), 60) if st_a == 202 else {}
     dp = until(jp.get("id"), ("succeeded", "failed"), 60) if st_p == 202 else {}
     srv.terminate()
@@ -737,7 +712,7 @@ try:
 
     file_before = served_file()
     (proj / "config.yaml").write_text(f"store: {target}\n", encoding="utf-8")
-    st2, mj = op_job("data-migrate", {"to": target}, by="person:ana")
+    st2, mj = op_job("data-move", {"to": target}, by="person:ana")
     mjd = until(mj.get("id"), ("succeeded", "failed", "lost"), 180) if st2 == 202 else {}
     after = {}
     for _ in range(40):

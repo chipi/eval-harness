@@ -150,7 +150,7 @@ def pointwise() -> dict[str, int]:
         per.setdefault(v["item_id"], {}).setdefault(it["primary"][v["block"]][0], []).append(v["scores"][0])
     hi = lo = 0
     for a in per.values():
-        b, d = a.get("cnn_bart_l_n200_v1"), a.get("cnn_deepseek_m_n200_v1")
+        b, d = a.get("cnn_bart_l_v1"), a.get("cnn_deepseek_m_v2")
         if b and d and len(b) == len(d) == 2:
             hi += sum(d) > sum(b)
             lo += sum(d) < sum(b)
@@ -183,13 +183,13 @@ def compute(scorer: str = SCORER) -> dict[str, Any]:
     item_ids = [i["item_id"] for i in m["items"]]
     scores = js.load_scores(m, sc, vdir)
     proj = js.project(sc, scores, item_ids)
-    summ = js.summarise(m, sc, js.set_arms(m), scores, proj, {}, "recomputed", True, vdir)
+    summ = js.summarise(m, sc, m["arms"], scores, proj, {}, "recomputed", True, vdir)
 
     files = [json.loads(_store.read_text(f)) for f in _store.glob(vdir, "*/*.json")]
     hosted = []
     for a in m["arms"]:
         if ((model_runs.run(a["run"]) or {}).get("params") or {}).get("provider") == "litellm":
-            hosted.append(a["config_id"])
+            hosted.append(a["system_id"])
     pa = summ["per_arm"]
     hscores = [pa[c]["judge_score"] for c in hosted]
     hc = json.loads(
@@ -198,14 +198,12 @@ def compute(scorer: str = SCORER) -> dict[str, Any]:
     h_bart = sum(x["preferred"] == "bart_l" for x in hc["pairs"])
     h_ds = sum(x["preferred"] == "deepseek_m" for x in hc["pairs"])
     j_ds = sum(
-        proj[x["item_id"]]["cnn_deepseek_m_n200_v1"]["_mean"]
-        > proj[x["item_id"]]["cnn_bart_l_n200_v1"]["_mean"]
+        proj[x["item_id"]]["cnn_deepseek_m_v2"]["_mean"] > proj[x["item_id"]]["cnn_bart_l_v1"]["_mean"]
         for x in hc["pairs"]
         if x["item_id"] in proj
     )
     j_bart = sum(
-        proj[x["item_id"]]["cnn_deepseek_m_n200_v1"]["_mean"]
-        < proj[x["item_id"]]["cnn_bart_l_n200_v1"]["_mean"]
+        proj[x["item_id"]]["cnn_deepseek_m_v2"]["_mean"] < proj[x["item_id"]]["cnn_bart_l_v1"]["_mean"]
         for x in hc["pairs"]
         if x["item_id"] in proj
     )
@@ -221,7 +219,7 @@ def compute(scorer: str = SCORER) -> dict[str, Any]:
         "billed_usd": round(sum(f.get("cost_usd") or 0.0 for f in files), 4),
         "items_total": len(item_ids),
         "items_scored": len(proj),
-        "bart_l_judge_score": round(pa["cnn_bart_l_n200_v1"]["judge_score"], 4),
+        "bart_l_judge_score": round(pa["cnn_bart_l_v1"]["judge_score"], 4),
         "hosted_judge_score_range": _range(hscores),
         "hosted_all_above_every_bart": min(hscores) > max(pa[c]["judge_score"] for c in pa if "bart" in c),
         "hosted_leader": max(hosted, key=lambda c: pa[c]["judge_score"]),

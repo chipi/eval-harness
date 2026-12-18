@@ -1,5 +1,5 @@
 # The fields a Harbor task carries that `source.py` reads from its task.toml. Copy it to the project's data/fields/ and pass
-# `--fieldset harbor_tasks` to `evh dataset-create`: the harness defines no field, a project declares its own.
+# `--fieldset harbor_tasks` to `evh dataset create`: the harness defines no field, a project declares its own.
 fieldset_id: harbor_tasks
 description: Facts about a Harbor task, read from its task.toml.
 fields:

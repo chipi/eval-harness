@@ -48,7 +48,7 @@ made to show how its code is replayed.
 | [`replay-filing`](replay-filing) | a filing stage's own code replayed over its history, each decision at the commit that ran it, proven faithful to production before it is scored (RFC-030); synthetic, made by a script, $0 |
 
 Two more are dataset sources, not evals: each turns a published human evaluation of news summaries into a rated dataset
-for `evh judge-validate` ([RUNBOOK §12](../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs)), the check of
+for `evh scorer validate` ([RUNBOOK §12](../harness/docs/RUNBOOK.md#validating-a-judge-what-the-gate-needs)), the check of
 a judge against people.
 
 | Example | What it builds |
@@ -219,7 +219,7 @@ cd ../../harness
 make dataset-create DATASET_ID=<id> ARGS='--source-dir data/sources/<id>'
 make dataset-materialize DATASET_ID=<id>
 for s in ../examples/<name>/systems/*.yaml; do
-  ../examples/<name>/.venv/bin/python scripts/cli.py run --system "$(basename "$s" .yaml)" --dataset <id> --goal <goal>
+  ../examples/<name>/.venv/bin/python scripts/cli.py run create --system "$(basename "$s" .yaml)" --dataset <id> --goal <goal>
 done
 ```
 
@@ -253,6 +253,6 @@ mirrored there. All citations but one were verified by fetching them and compari
 download recipe, and dataset identity travels as a content hash (`items_sha256`,
 `corpus_sha256`) recorded inside every run. **The models' outputs are committed** — every
 run's `predictions.jsonl` and `outputs/` — because they are the evidence every score is
-recomputed from (`make rescore`). For summarisation that means model-written summaries of
+recomputed from (`make run-rescore`). For summarisation that means model-written summaries of
 the CNN/DailyMail articles, which quote and paraphrase them; the corpus is Apache-2.0 per
 its dataset card.

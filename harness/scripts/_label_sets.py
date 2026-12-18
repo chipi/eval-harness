@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _ids, _store
-from evaluation_harness._common import die, load_dataset, now, read_json, write_json
+from evaluation_harness._common import die, load_dataset, now, read_json, sha256_text, write_json
 from evaluation_harness.model import datasets as model_datasets
 
 SOURCES = ("person", "model", "rule", "dataset")
@@ -43,10 +43,6 @@ def set_dir(dataset_id: str, name: str) -> Path:
     if not SET_ID.ok(name):
         die(f"label set {name!r}: {SET_ID.problem(name)} ({SET_ID.says()})", "bad-argument")
     return model_datasets.label_set_dir(f"{dataset_id}/{name}")
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def answers(label: str) -> list[str]:
@@ -274,15 +270,15 @@ def write_set(
             'Several right answers are written {"accept": ["escalate", "file"]}.',
             "invalid-file",
         )
-    # Everything that can refuse is checked before anything is written (a missing --guideline used to be
-    # found after the texts were on disk, and the half set then blocked its own name), and the set is
+    # Everything that can refuse is checked before anything is written (a missing --guideline found after the texts
+    # were on disk would leave a half set that blocks its own name), and the set is
     # written into a hidden folder beside it, then renamed into place: never a half set.
     guide = guideline_of(guideline)
     texts = {iid: label_text(answers(str(labels[iid]))) + "\n" for iid in sorted(labels)}
     rows: dict[str, dict[str, Any]] = {
         iid: {
             **{k: v for k, v in ((item_info or {}).get(iid) or {}).items() if v is not None},
-            "sha256": _sha(t),
+            "sha256": sha256_text(t),
             "item_sha256": str(items[iid].get("source_sha256") or ""),
         }
         for iid, t in texts.items()
@@ -448,7 +444,7 @@ def item_labels(dataset_id: str, item: str, data: Path | None = None) -> list[di
                 {
                     "set": f"{doc['dataset_id']}/{doc['set']}",
                     "kind": src.get("kind", ""),
-                    "by": src.get("by") or src.get("config_id") or src.get("capture") or "",
+                    "by": src.get("by") or src.get("system_id") or src.get("capture") or "",
                     "text": label_line(_store.read_text(t, encoding="utf-8")) if _store.is_file(t) else None,
                     "note": (row or {}).get("note") or "",
                 }

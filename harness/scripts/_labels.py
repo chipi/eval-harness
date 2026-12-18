@@ -36,8 +36,8 @@ def label_parser(adapter_spec: str | None):
 
     Returns None when it cannot -- on a machine without the example's venv, or for a
     run whose adapter has moved -- and the caller then falls back to the frozen
-    `_meta.predicted`. Degrading to the old behaviour is correct; silently reporting
-    two different parsers in one table was not.
+    `_meta.predicted`. Degrading to the frozen value is correct; silently reporting
+    two different parsers in one table is not.
     """
     task = getattr(adapter_module(adapter_spec), "TASK", None)
     return getattr(task, "parse_label", None) if task is not None else None
@@ -55,7 +55,7 @@ def predictions(dataset_id: str, match: str | None) -> dict:
                 continue
             # RE-PARSE FROM THE STORED OUTPUT when it is available, exactly as
             # `score()` does. `_meta.predicted` is the parse FROZEN AT RUN TIME, so
-            # after a parser change plus `make rescore`, accuracy reflected the new
+            # after a parser change plus `make run-rescore`, accuracy reflected the new
             # parser and macro-F1 the old one -- two numbers in the same report
             # measuring two different systems. Parser changes are precisely what this
             # repo studies (one was worth 8.6 accuracy points), so this was the worst

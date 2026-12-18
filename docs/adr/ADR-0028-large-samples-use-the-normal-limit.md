@@ -9,7 +9,7 @@
 
 Above 30 items the paired sign-flip test estimates its p from 20,000 seeded permutations, and the contender test
 (ADR-0026) from 9,999 bootstrap-t resamples, both in pure Python. S1 measured what that costs at scale: at 10,000 items
-one sign-flip p took 8.1 s and one bootstrap-t p 22.9 s; a 50-arm catalog took 1,532 s and every `evh goal-list` as long
+one sign-flip p took 8.1 s and one bootstrap-t p 22.9 s; a 50-arm catalog took 1,532 s and every `evh goal list` as long
 again, almost all of it these draws. The plan (S2): a large-sample approximation where simulation shows it accurate,
 else cheaper resampling.
 
@@ -23,7 +23,7 @@ of T = (m + margin) / se, whose limit is the standard normal, so p = 1 − Φ(T)
 [−1, 1] with a third of items tied at 0; a 0/1 outcome; heavy tails, Student t with 3 degrees of freedom; sparse,
 95% of items unchanged; clusters of 3 and of 8 with a shared effect), 40 of each per size, with effects spread over
 |z| ≈ 1 to 3.5, where decisions are made. A size counts units: items, or for the cluster kinds clusters (10,000
-clusters of 8 are 80,000 items). Each is tested both ways, the sign-flip on the units' totals as `pair-test --cluster`
+clusters of 8 are 80,000 items). Each is tested both ways, the sign-flip on the units' totals as `evh stats pair --cluster`
 flips them: the resampled p as the harness computes it (the tool sets the threshold out of reach, so it resamples at
 every size), and the limit. Seeded: the same command prints the same table. The run below took 1,128 s on
 24 processes.
@@ -46,20 +46,20 @@ their level: real errors of the limit.
 
 From `LARGE_SAMPLE` = 10,000 units (items, or clusters when the test is clustered) both tests report their normal
 limit. Below it nothing changes: the same draws, the same p, bit for bit; every committed result has at most 280
-items and keeps its numbers. `family-test` draws its opponents from one random stream: the stream moves past an
+items and keeps its numbers. `stats-family` draws its opponents from one random stream: the stream moves past an
 opponent that takes the limit as if its signs were drawn, whenever a later opponent is still resampled, so a family
 that mixes sizes keeps those p's too. Both commands say which way each p was found (`method`: `exact`, `sampled`,
 `normal limit`). A p from the limit is not a count over draws: it is not a multiple of 1/(permutations + 1), and it
 can be 0.0 (printed `<0.0001`; a consumer taking its logarithm must allow for it).
 
 Beside it, the cost that remains below 10,000 is paid once: every `evh` command keeps its estimated p's in the
-project's ignored `.cache/evh-p.jsonl`, as `evh mcp` already did (`EVH_P_CACHE` names another file; empty turns it
+project's ignored `.cache/evh-p.jsonl`, as `evh mcp serve` already did (`EVH_P_CACHE` names another file; empty turns it
 off). The key holds the data and the algorithm, so a kept p is never stale.
 
 ## Consequences
 
 - Positive: at 10,000 items a comparison costs milliseconds instead of half a minute: the bench's 50-arm catalog took
-  12.8 s (1,532 s before) and `family-test` 1.6 s (332.5 s); `goal-leaderboard` after `catalog` reads the p's the catalog drew
+  12.8 s (1,532 s before) and `stats-family` 1.6 s (332.5 s); `goal-leaderboard` after `catalog` reads the p's the catalog drew
   (the p cache, now on by default). The intervals were already analytic above 30 items.
 - Negative: below 10,000 items a first comparison still resamples, measured at 1,000 items about 1 s a sign-flip and
   2 s a bootstrap-t, at 10,000 8.1 s and 22.9 s (so up to about 23 s just below the threshold): heavy-tailed or

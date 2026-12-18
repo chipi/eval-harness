@@ -1,8 +1,8 @@
 """Re-measure a frozen eval with a validated LLM judge (docs/adr/ADR-0001).
 
-    make judge-score DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1 ARGS=--dry-run
-    make judge-score DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1
-    make leaderboard DATASET_ID=cnn_dailymail_200 ARGS='--label judged/judge-summ-v1'
+    make scorer-judge DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1 ARGS=--dry-run
+    make scorer-judge DATASET_ID=cnn_dailymail_200 SCORER=judge-summ-v1
+    make dataset-leaderboard DATASET_ID=cnn_dailymail_200 ARGS='--label judged/judge-summ-v1'
 
 The judging PASS: listwise, every arm, verdicts stored as a frozen record.
 
@@ -78,6 +78,7 @@ from evaluation_harness._common import (
     in_checkout,
     now,
     read_json,
+    sha256_text,
     write_json,
 )
 from evaluation_harness._fingerprint import seal
@@ -112,7 +113,6 @@ from evaluation_harness.judging import (
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model import scorers as _scorers
 from evaluation_harness.model.entity import Problem
-from evaluation_harness.ops import legacy
 
 try:
     import yaml
@@ -184,7 +184,7 @@ def _keep_withheld(record: Path, text: str) -> Path:
 
 def unnamed_dimensions(sc: dict[str, Any], prompt: str) -> list[str]:
     """A grade scorer's dimensions its prompt does not name (case aside): asked for scores without the keys, a judge
-    invents its own, and every reply comes back unparsed (the 0.8.0 newcomer run paid for 80). A pick or a pairwise
+    invents its own, and every reply comes back unparsed (an unparsed reply is still paid for). A pick or a pairwise
     message carries its own shape, so they need none."""
     if mode_of(sc) != DEFAULT_MODE:
         return []
@@ -197,8 +197,8 @@ def unparsed_cause(
 ) -> str:
     """Why a reply gave no verdict, for the line judge-score prints: empty, cut off at the
     token limit, not JSON, or JSON of the wrong shape, with its character count. Of the wrong shape, a grade names the
-    keys the reply had and the dimensions the prompt must ask for (the 0.8.0 newcomer run: a prompt that did not name
-    them got 80 replies of the judges' own keys, every one unparsed, and the line did not say what was expected)."""
+    keys the reply had and the dimensions the prompt must ask for (a prompt that did not name
+    them got 80 replies of the judges' own keys, every one unparsed, and the line must say what was expected)."""
     n = len(output or "")
     cut = finish_reason == "length"
     if not output:
@@ -247,10 +247,6 @@ def cutoff_hint(cut_empty: int, calls: int, sc: dict[str, Any]) -> str:
         "`reasoning: {enabled: false}` in the judge's params (not for provider anthropic). Either "
         "changes the judge, so save it as a new scorer version (a new scorer_id) and run again."
     )
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def records_sha256(vdir: Path) -> str:
@@ -438,7 +434,7 @@ def validation_problems(
     metric = v.get("metric")
     named = {r.get("judge"): r for r in v["runs"] if isinstance(r, dict)}
     want = sc["prompt"].get("sha256_at_16") or ""
-    have = _sha(prompt_text(sc, prompt_root))
+    have = sha256_text(prompt_text(sc, prompt_root))
     if not want:
         out.append("prompt.sha256_at_16 is required once a `validation` block exists")
     elif want != have:
@@ -531,7 +527,7 @@ def block_sizes(n_outputs: int, per_call: int) -> list[int]:
 
 def shuffled(arm_ids: Sequence[str], seed: Any, salt: str, item_id: str) -> list[str]:
     """The arms in a hashed order: different for each item and pass (salt), the same on a rerun."""
-    return sorted(arm_ids, key=lambda a: _sha(f"{seed}|{salt}|{item_id}|{a}"))
+    return sorted(arm_ids, key=lambda a: sha256_text(f"{seed}|{salt}|{item_id}|{a}"))
 
 
 def blocks_for(arm_ids: Sequence[str], seed: Any, salt: str, item_id: str, per_call: int) -> list[list[str]]:
@@ -571,7 +567,7 @@ def pick_subset(item_ids: Sequence[str], frac: float, seed: Any, salt: str) -> l
     if not frac or frac <= 0:
         return []
     k = min(len(item_ids), max(1, round(frac * len(item_ids))))
-    chosen = set(sorted(item_ids, key=lambda i: _sha(f"{seed}|{salt}|{i}"))[:k])
+    chosen = set(sorted(item_ids, key=lambda i: sha256_text(f"{seed}|{salt}|{i}"))[:k])
     return [i for i in item_ids if i in chosen]
 
 
@@ -633,29 +629,6 @@ def read_outputs(arm: dict[str, Any], item_ids: Sequence[str]) -> dict[str, str]
     return out
 
 
-def as_judged(dataset_id: str, arms: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The arms under the ids a stored judging set of exactly these runs gave them, when there is one (owner,
-    2026-11-13: a judging set is frozen evidence and keeps the ids it was judged under, RFC-032 step 3). Its arm order
-    and its blocks are made of those ids, so the set rebuilt from them is the stored one and its verdicts are found;
-    a judged run still takes its run's own id (its metrics are its source run's)."""
-    runs = {a["run"] for a in arms}
-    for f in sorted(_store.glob(SETS, f"{dataset_id}-*.json")) if _store.is_dir(SETS) else []:
-        # a stored set names an arm by config_id (its id hashes the key); a system id is read from it
-        by_run = {x.get("run"): x.get("config_id") for x in read_json(f).get("arms") or []}
-        if set(by_run) == runs and any(by_run[a["run"]] != a["system_id"] for a in arms):
-            return sorted(({**a, "system_id": by_run[a["run"]]} for a in arms), key=lambda a: a["system_id"])
-    return arms
-
-
-def set_arms(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    """A stored judging set's arms as the rest of the harness reads an arm: the `config_id` the set keeps (its id
-    hashes the key) is the arm's `system_id`."""
-    return [
-        {**{k: v for k, v in a.items() if k != "config_id"}, "system_id": a["config_id"]}
-        for a in manifest["arms"]
-    ]
-
-
 def build_manifest(
     sc: dict[str, Any],
     dataset_id: str,
@@ -687,7 +660,7 @@ def build_manifest(
         items.append(
             {
                 "item_id": i,
-                "article_sha256": _sha(articles[i]),
+                "article_sha256": sha256_text(articles[i]),
                 **dict(zip(("primary", "position"), _blocks_of(mode, arm_ids, seed, i, per_call))),
             }
         )
@@ -696,10 +669,12 @@ def build_manifest(
         "dataset_items_sha256": items_sha256,
         "arms": [
             {
-                "config_id": a["system_id"],  # the set id hashes this key: stored sets keep its name
+                "system_id": a["system_id"],
                 "run": a["run"],
                 "family": a.get("family"),
-                "outputs_sha256": _sha(_canon([[i, _sha(outputs[a["system_id"]][i])] for i in item_ids])),
+                "outputs_sha256": sha256_text(
+                    _canon([[i, sha256_text(outputs[a["system_id"]][i])] for i in item_ids])
+                ),
             }
             for a in arms
         ],
@@ -709,7 +684,7 @@ def build_manifest(
             "order_seed": seed,
             "block_sizes": [2] if mode == "pairwise" else block_sizes(len(arm_ids), per_call),
         },
-        "prompt_sha256_at_16": _sha(base_prompt),
+        "prompt_sha256_at_16": sha256_text(base_prompt),
         # Only a declared task and a declared mode are hashed, so a grade scorer keeps the set id it had.
         **({"task": task_for(sc)} if sc.get("task") else {}),
         **({"mode": mode} if mode != DEFAULT_MODE else {}),
@@ -718,7 +693,7 @@ def build_manifest(
         "position_items": pick_subset(list(item_ids), pr["position_check_fraction"], seed, "position-subset"),
         "noise_items": pick_subset(list(item_ids), pr["noise_check_fraction"], seed, "noise-subset"),
     }
-    digest = _sha(_canon(body))
+    digest = sha256_text(_canon(body))
     return {
         "judging_set_id": f"{dataset_id}-{len(arm_ids)}arms-{digest[:12]}",
         "judging_set_sha256": digest,
@@ -728,7 +703,7 @@ def build_manifest(
 
 def manifest_hash(manifest: dict[str, Any]) -> str:
     """Recompute a stored manifest's hash: everything but the two identity fields."""
-    return _sha(
+    return sha256_text(
         _canon({k: v for k, v in manifest.items() if k not in ("judging_set_id", "judging_set_sha256")})
     )
 
@@ -780,7 +755,7 @@ def freeze(manifest: dict[str, Any], sets_dir: Path | None = None) -> Path:
 def judge_fingerprint(j: dict[str, Any]) -> str:
     """Identity of a judge: its params, without the credential that pays for its calls. The
     cost cap and the controls are not part of it."""
-    return _sha(_canon({"id": j["id"], "params": identity_params(j["params"])}))[:16]
+    return sha256_text(_canon({"id": j["id"], "params": identity_params(j["params"])}))[:16]
 
 
 def stale_judge_message(path: Path, j: dict[str, Any]) -> str:
@@ -976,9 +951,9 @@ def run_judging(
                         "pass": pass_name,
                         "block": block,
                         "n": n,
-                        "prompt_sha256": _sha(msg),
+                        "prompt_sha256": sha256_text(msg),
                         "output": None if why else res.output,
-                        "output_sha256": _sha(res.output or ""),
+                        "output_sha256": sha256_text(res.output or ""),
                         "output_withheld": bool(why),
                         **({"withheld_reason": why} if why else {}),
                         **answer,
@@ -1025,7 +1000,7 @@ def run_judging(
                     cut_empty += 1 if (not res.output and fr == "length") else 0
                     # A judge whose first replies all come back empty at the token limit will do so for the whole
                     # pass (a reasoning model spending its max_tokens thinking): stop after EARLY_CUTOFF calls, not
-                    # after paying for every one (the 0.7.1 newcomer run: tutorial 3's thinking judge at 400).
+                    # after paying for every one (tutorial 3's thinking judge at 400).
                     first = first_replies.setdefault(j["id"], [])
                     if len(first) < EARLY_CUTOFF:
                         first.append(not res.output and fr == "length")
@@ -1677,7 +1652,7 @@ PRICE_DRIFT = 1.2
 def price_drift(sc: dict[str, Any], vdir: Path) -> list[str]:
     """Per judge whose provider billed its calls: the bill against what the scorer's declared prices give for the same
     tokens, a line when they differ by more than PRICE_DRIFT. The dry run estimates at the declared prices, so stale
-    ones make every later estimate wrong (the 0.8.0 newcomer run: eval-gpt-mini billed 2.5x the prices it was given,
+    ones make every later estimate wrong (eval-gpt-mini billed 2.5x the prices it was given,
     and the dry run estimated half the bill)."""
     out = []
     for j in sc["judges"]:
@@ -1722,7 +1697,7 @@ def effective_cap(sc: dict[str, Any]) -> float | None:
 def judge_access(sc: dict[str, Any]) -> list[tuple[str, str, list[str]]]:
     """(judge id, where its calls go and which key pays, what is missing) for every judge,
     resolved without a call: its `key_file` alone when it names one, else the
-    arms' <NAME>; it says which, and refuses a judge for a set EVAL_JUDGE_<NAME> (removed in 0.9.0)."""
+    arms' <NAME>; it says which."""
     out: list[tuple[str, str, list[str]]] = []
     for j in sc["judges"]:
         p = j["params"]
@@ -1766,24 +1741,33 @@ def real_call(message: str, params: dict[str, Any]) -> Any:
     return call_judge(message, params)
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    scorer: str,
+    dry_run: bool,
+    unvalidated: bool,
+    no_calls: bool,
+    retry_unparsed: bool,
+    match: str | None,
+    arms: str | None,
+) -> int:
     """Re-measure a frozen eval with a validated LLM judge."""
-    args = legacy.namespace(inputs, "judge-score")
     # Piped or redirected to a log, stdout is block-buffered and the progress lines came all at once at the end
-    # (as in `evh run`): a line is written when it is printed.
+    # (as in `evh run create`): a line is written when it is printed.
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
-    sc = load_scorer(SCORERS / f"{args.scorer}.yaml")
-    if sc["dataset_id"] != args.dataset_id:
+    sc = load_scorer(SCORERS / f"{scorer}.yaml")
+    if sc["dataset_id"] != dataset_id:
         die(
-            f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {args.dataset_id!r}",
+            f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {dataset_id!r}",
             "mismatch",
         )
     problems = validation_problems(sc)
     validated = not problems
-    if problems and not args.unvalidated:
+    if problems and not unvalidated:
         print(f"REFUSED: judge scorer {sc['scorer_id']} is not validated:", file=sys.stderr)
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
@@ -1798,39 +1782,38 @@ def body(**inputs: Any) -> int:
         for p in problems:
             print(f"  - {p}")
 
-    ds_file = DATA / "datasets" / f"{dataset_id_ok(args.dataset_id)}.json"
+    ds_file = DATA / "datasets" / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(ds_file):
-        die(f"no dataset {args.dataset_id}", "not-found")
+        die(f"no dataset {dataset_id}", "not-found")
     ds = read_json(ds_file)
     items = ds["items"]
     item_ids = [it["item_id"] for it in items]
-    mat = MATERIALIZED / args.dataset_id
+    mat = MATERIALIZED / dataset_id
     articles = {}
     for it in items:
         f = mat / (it.get("source_path") or f"{it['item_id']}.txt")
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
-                f"({how(f'evh dataset-materialize --dataset-id {args.dataset_id}', f'make dataset-materialize DATASET_ID={args.dataset_id}')})",
+                f"({how(f'evh dataset materialize {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
                 "not-materialized",
             )
         articles[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
-    arms = discover_arms(args.dataset_id, args.match or sc.get("arms_match", ""))
-    if args.arms:
-        arms = select_arms(arms, args.arms)
-    if len(arms) < 2:
-        die(f"found {len(arms)} arm run(s) on {args.dataset_id} in data/runs", "not-enough")
-    vers = config_versions(arms)
+    arm_runs = discover_arms(dataset_id, match or sc.get("arms_match", ""))
+    if arms:
+        arm_runs = select_arms(arm_runs, arms)
+    if len(arm_runs) < 2:
+        die(f"found {len(arm_runs)} arm run(s) on {dataset_id} in data/runs", "not-enough")
+    vers = config_versions(arm_runs)
     if len(vers) > 1:
         print(
             f"WARNING: the arm set mixes system versions {', '.join(vers)}: v1 and v2 of one arm are "
             "judged as two arms. Narrow it with --match _v2 (or the scorer's arms_match) if that "
             "is not what you mean."
         )
-    arms = as_judged(args.dataset_id, arms)
-    outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arms}
+    outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arm_runs}
     base = prompt_text(sc)
-    unnamed = [] if args.no_calls else unnamed_dimensions(sc, base)
+    unnamed = [] if no_calls else unnamed_dimensions(sc, base)
     if unnamed:
         die(
             f"{sc['scorer_id']}: its prompt does not name the dimension(s) {', '.join(unnamed)}. A grade is one JSON "
@@ -1840,12 +1823,12 @@ def body(**inputs: Any) -> int:
             "invalid-file",
         )
     items_sha = (
-        (_model_runs.record(Path(arms[0]["dir"])) or {})
+        (_model_runs.record(Path(arm_runs[0]["dir"])) or {})
         .get("fingerprint", {})
         .get("data", {})
         .get("items_sha256")
     )
-    manifest = build_manifest(sc, args.dataset_id, items_sha, item_ids, arms, articles, outputs, base)
+    manifest = build_manifest(sc, dataset_id, items_sha, item_ids, arm_runs, articles, outputs, base)
     sid = manifest["judging_set_id"]
     vdir = VERDICTS / sc["scorer_id"] / sid
     cap = effective_cap(sc)
@@ -1854,10 +1837,10 @@ def body(**inputs: Any) -> int:
     per_item = {
         "grade": f"blocks per item {manifest['protocol']['block_sizes']}",
         "pick": "one pick of all the arms per item",
-        "pairwise": f"{len(arms) * (len(arms) - 1) // 2} pair calls per item",
+        "pairwise": f"{len(arm_runs) * (len(arm_runs) - 1) // 2} pair calls per item",
     }[mode]
     print(
-        f"  arms {len(arms)}, items {len(item_ids)}, "
+        f"  arms {len(arm_runs)}, items {len(item_ids)}, "
         + (f"mode {mode}, " if mode != DEFAULT_MODE else "")
         + f"{per_item}, position items {len(manifest['position_items'])}, "
         f"noise items {len(manifest['noise_items'])}"
@@ -1868,11 +1851,11 @@ def body(**inputs: Any) -> int:
     for jid, where, found in judge_access(sc):
         print(f"  judge {jid:8s} {where}")
         # --no-calls reads stored verdicts only: a key it never uses is not missing.
-        for p in [] if args.no_calls else found:
+        for p in [] if no_calls else found:
             print(f"    MISSING: {p}")
         blocked = blocked or bool(found)
 
-    if args.dry_run:
+    if dry_run:
         # A note of what the real run will do, as run's dry run gives: the estimate is still wanted, so exit 0.
         stale = stale_judge_records(manifest, sc, vdir)
         if stale:
@@ -1906,10 +1889,10 @@ def body(**inputs: Any) -> int:
         )
         return 0
 
-    call = None if args.no_calls else real_call
+    call = None if no_calls else real_call
     if call and blocked:
         die(
-            "a judge cannot be called (MISSING above): nothing was sent. `evh env-check` shows what each role reads.",
+            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
             "not-configured",
         )
     # Refused before anything is written: a pass that would mix judge definitions leaves no judging set behind.
@@ -1918,9 +1901,7 @@ def body(**inputs: Any) -> int:
     freeze(manifest)
     if call and cap is None:
         die("no cost cap: set cost_cap_usd in the scorer, or EVAL_JUDGE_MAX_COST_USD", "not-configured")
-    stats = run_judging(
-        manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=args.retry_unparsed
-    )
+    stats = run_judging(manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=retry_unparsed)
     scores = load_scores(manifest, sc, vdir)
     proj = project(sc, scores, item_ids)
     if not proj:
@@ -1929,8 +1910,8 @@ def body(**inputs: Any) -> int:
     if sc.get("supersedes"):
         print(f"  {sc['scorer_id']} supersedes {sc['supersedes']}: {sc.get('why')}")
     words = {c: {i: len(str(t).split()) for i, t in o.items()} for c, o in outputs.items()}
-    summ = summarise(manifest, sc, arms, scores, proj, stats, label, validated, vdir, lengths=words)
-    written = write_scored_runs(manifest, sc, arms, proj, label, validated)
+    summ = summarise(manifest, sc, arm_runs, scores, proj, stats, label, validated, vdir, lengths=words)
+    written = write_scored_runs(manifest, sc, arm_runs, proj, label, validated)
     summary = SUMMARIES / f"{_model_runs.key(sc['scorer_id'], sid)}.json"
     _store.mkdir(SUMMARIES, parents=True, exist_ok=True)
     write_json(summary, summ)
@@ -1954,12 +1935,12 @@ def body(**inputs: Any) -> int:
     print(
         "  "
         + how(
-            f"evh leaderboard {args.dataset_id} --label judged/{sc['scorer_id']}",
-            f"make leaderboard DATASET_ID={args.dataset_id} ARGS='--label judged/{sc['scorer_id']}'",
+            f"evh dataset leaderboard {dataset_id} --label judged/{sc['scorer_id']}",
+            f"make dataset-leaderboard DATASET_ID={dataset_id} ARGS='--label judged/{sc['scorer_id']}'",
         )
     )
     if explain_of(sc):
-        print(f"  the judges' reasons, the lowest scores first: evh judge-verdicts {sc['scorer_id']}")
+        print(f"  the judges' reasons, the lowest scores first: evh scorer verdicts {sc['scorer_id']}")
     if stats["aborted"]:
         return EXIT_STOPPED
     return 0

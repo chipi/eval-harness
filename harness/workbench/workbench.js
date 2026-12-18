@@ -209,7 +209,7 @@ success_criteria:
       const m = missing(g);
       $("#goalsave").disabled = m.length > 0;
       $("#goalwhy").textContent = m.length ? `Still to fill: ${m.map((k) => (k === "goal_id" ? "its id" : H[`goal.${k}`].title)).join(", ")}.` : "";
-      $(".cmd pre").textContent = `# data/goals/<id>.yaml, checked before it is saved\nevh data-put goals/${g.goal_id || "<id>"}.yaml goal.yaml --new\n\n# goal.yaml\n${goalYaml({ ...g, goal_id: g.goal_id || "<id>" })}`;
+      $(".cmd pre").textContent = `# data/goals/<id>.yaml, checked before it is saved\nevh data set goals/${g.goal_id || "<id>"}.yaml goal.yaml --new\n\n# goal.yaml\n${goalYaml({ ...g, goal_id: g.goal_id || "<id>" })}`;
     };
     f.addEventListener("input", sync);
     $("#fillex")?.addEventListener("click", () => { S.draft = { ...M.goal }; save(); render(); });
@@ -333,7 +333,7 @@ success_criteria:
           <label class="choice"><input type="radio" name="role" value="test" ${(h.role || "test") === "test" ? "checked" : ""}> ${w("test")} <small>the final answer, kept untouched</small></label></div></div>
         <div class="actions" style="margin-top:0"><button class="btn primary" id="hfmake" type="button">Make the dataset</button><span class="muted" style="font-size:13px">a job: reads the ${esc(h.limit ?? 200)} rows and freezes each with its hash</span></div>
         <div id="hfjob"></div>`)}
-      ${cmd(`evh dataset-create --source huggingface --dataset-id ${id} --licence ${src.licence} \\\n  --query '${JSON.stringify(query)}'`)}
+      ${cmd(`evh dataset create ${id} --source huggingface --licence ${src.licence} \\\n  --query '${JSON.stringify(query)}'`)}
     </div>`;
   }
   function wireHF() {
@@ -398,7 +398,7 @@ success_criteria:
       <div class="reader"><div class="pane"><div class="kicker">${w("item", "the item")} · article (first 600 characters)</div>${esc(it.article)}…</div>
         <div class="pane"><div class="kicker">its highlights</div>${esc(it.highlights)}</div></div>
       ${S.looked ? "" : `<div class="actions" style="margin-top:0"><button class="btn primary" id="looked" type="button">I've looked</button></div>`}
-      ${cmd(`evh dataset-profile --dataset-id ${id}\nevh dataset-items ${id}`)}`
+      ${cmd(`evh dataset profile ${id}\nevh dataset items ${id}`)}`
       : note("profile-only-cnn");
     const ways = [
       ["promote", "It came with answers", "promote the highlights as they are", "gold"],
@@ -410,12 +410,12 @@ success_criteria:
       <div class="kicker">Step 3 of 5 · ${esc(S.goal.goal_id)} · ${esc(id)}</div>
       <h1>Prepare ${esc(id)}</h1>
       <p class="lead hintable">Three things the dataset needs before anything runs. Each is done once per dataset. ${q("prepare")}</p>
-      ${part("a", "prepare.fetch", "Fetch its items", true, S.fetched ? `<div class="note">${n} of ${n} items fetched and checked against their hashes${cnn ? ` · items ${short(P.items_sha256)}` : ""}.</div>${cmd(`evh dataset-materialize --dataset-id ${id}`)}`
-        : `<div class="actions" style="margin-top:0"><button class="btn primary" id="fetch" type="button">Fetch ${n} items</button></div><div id="fetchjob"></div>${cmd(`evh dataset-materialize --dataset-id ${id}`)}`, S.fetched ? `${n} / ${n} checked` : "")}
+      ${part("a", "prepare.fetch", "Fetch its items", true, S.fetched ? `<div class="note">${n} of ${n} items fetched and checked against their hashes${cnn ? ` · items ${short(P.items_sha256)}` : ""}.</div>${cmd(`evh dataset materialize ${id}`)}`
+        : `<div class="actions" style="margin-top:0"><button class="btn primary" id="fetch" type="button">Fetch ${n} items</button></div><div id="fetchjob"></div>${cmd(`evh dataset materialize ${id}`)}`, S.fetched ? `${n} / ${n} checked` : "")}
       ${part("b", "prepare.look", "Look inside", S.fetched, look, S.looked ? "looked at" : "")}
       ${part("c", "prepare.reference", "Its reference set", S.fetched, ref ? `<div class="note"><span class="tag gold">${esc(ref.tier)}</span> <code>${esc(ref.id)}</code> · ${n} references · by ${esc(ref.by)} · “${esc(ref.why)}”</div>
           <div class="actions" style="margin-top:0"><a class="btn" href="#reference">Change the reference set</a><a class="btn" href="#label">Label items yourself</a></div>
-          ${cmd(`evh reference-promote --dataset-id ${id} --labels ${id}_highlights --tier ${ref.tier} \\\n  --by ${ref.by} --reason "${ref.why}"`)}`
+          ${cmd(`evh reference promote ${id} --labels ${id}_highlights --tier ${ref.tier} \\\n  --by ${ref.by} --reason "${ref.why}"`)}`
         : `<div class="cards" role="radiogroup">${ways.map(([k, name, what]) => `<button type="button" class="card" data-way="${k}" aria-pressed="${S.way === k}"><b>${esc(name)}</b><span>${esc(what)}</span></button>`).join("")}</div>
           ${S.way === "promote" ? `<div class="field"><div class="name">Tier</div><div class="choices row"><label class="choice"><input type="radio" name="tier" value="gold" checked> ${w("gold")} <small>checked by people</small></label><label class="choice"><input type="radio" name="tier" value="silver"> ${w("silver")} <small>a model's answers</small></label></div></div>
             <div class="field"><div class="name">Who</div><div><input type="text" id="refby" value="you"></div></div>
@@ -498,7 +498,7 @@ success_criteria:
       ${part("c", "models.smoke", "Check each on three items", chosen.size > 0, smoke, checked.length ? `${checked.length} checked` : "")}
       <div class="actions"><span class="status ${checked.length >= 2 ? "ok" : ""}">Ready when: at least two arms checked (${checked.length})</span><span class="grow"></span>
         <a class="btn ${checked.length >= 2 ? "primary" : ""}" href="${checked.length >= 2 ? "#eval" : "#hub"}">${checked.length >= 2 ? "Next: the eval →" : "Back to the goal"}</a></div>
-      ${cmd(`# once per model, for every goal\nevh model-onboard --model-id <model_id>\n# each arm, on the dataset's first three items\nevh arm-smoke --system ${cfg ? cfg.arm : "<system>"} --dataset ${ds() || "cnn_dailymail_200"} --items 3`)}
+      ${cmd(`# once per model, for every goal\nevh model onboard <model_id>\n# each arm, on the dataset's first three items\nevh arm smoke --system ${cfg ? cfg.arm : "<system>"} --dataset ${ds() || "cnn_dailymail_200"} --items 3`)}
     </div>`;
   }
   function wireModels() {
@@ -535,7 +535,7 @@ success_criteria:
       ${tx("$0", l + zeroW / 2, Hh - b + 14)}
       ${xt.map((v) => { const x = X({ usd_per_item: v }); return tx(`$${Math.round(v * 1e6).toLocaleString("en")}`, x, Hh - b + 14, x > W - r - 30 ? "end" : "middle"); }).join("")}
       ${tx("cost per 1M articles (log) →", W - r, Hh - 4, "end")}${tx("coverage ↑", 4, phone ? 14 : 10, "start")}
-      ${arms.map((a) => { const [, k] = VERD(a); return `<circle cx="${X(a)}" cy="${Y(a.coverage)}" r="${a.config_id === sel ? 7 : 5}" class="dot-${k}" data-arm="${esc(a.config_id)}"><title>${esc(a.arm)} · ${a.coverage.toFixed(3)} · ${perM(a.usd_per_item)} per 1M</title></circle>`; }).join("")}
+      ${arms.map((a) => { const [, k] = VERD(a); return `<circle cx="${X(a)}" cy="${Y(a.coverage)}" r="${a.system_id === sel ? 7 : 5}" class="dot-${k}" data-arm="${esc(a.system_id)}"><title>${esc(a.arm)} · ${a.coverage.toFixed(3)} · ${perM(a.usd_per_item)} per 1M</title></circle>`; }).join("")}
       ${phone ? "" : arms.filter((a) => a.rank <= 2).map((a) => tx(a.arm, X(a) + 9, Y(a.coverage) - 7, "start")).join("")}
     </svg>`;
   }
@@ -558,7 +558,7 @@ success_criteria:
     return out; };
   const thrTxt = (h) => (h ? String(+h.thr.toFixed(4)) : "—");
   // the mockup's round 1 (mockup.html, with its data); the live Workbench (index.html) loads no mock data
-  const R1HOLM = M ? holmOf(M.arms.filter((a) => a.p != null && a.p !== "").map((a) => ({ id: a.config_id, p: a.p }))) : {};
+  const R1HOLM = M ? holmOf(M.arms.filter((a) => a.p != null && a.p !== "").map((a) => ({ id: a.system_id, p: a.p }))) : {};
   function compareTable(arms, sel, family) {
     const max = Math.max(...arms.map((a) => a.coverage));
     const srt = S.sort || { col: "rank", dir: 1 }, val = { rank: (a) => a.rank, arm: (a) => a.arm, coverage: (a) => -a.coverage, cost: (a) => a.usd_per_item, speed: (a) => a.p50_ms };
@@ -568,11 +568,11 @@ success_criteria:
       return `<th class="${cls}" aria-sort="${srt.col === col ? (up ? "ascending" : "descending") : "none"}"><button type="button" class="sortbtn" data-sort="${col}">${label}${srt.col === col ? (up ? " ↑" : " ↓") : ""}</button></th>`; };
     const opts = [["rank", "rank"], ["arm", "arm"], ["coverage", "coverage, best first"], ["cost", "cost"], ["speed", "speed"]];
     return `<label class="sortpick">sort by <select id="r1sort">${opts.map(([c, l]) => `<option value="${c}" ${srt.col === c ? "selected" : ""}>${l}</option>`).join("")}</select></label><div class="tablewrap"><table class="cmp"><thead><tr>${sh("rank", "#", "num")}${sh("arm", "arm")}${sh("coverage", "coverage, best first")}<th>vs the leader<small>${w("Holm")} across ${family}: the ${w("raw p")} and its ${w("threshold")}</small></th>${sh("cost", "per 1M articles", "num")}${sh("speed", "per article", "num")}</tr></thead><tbody>
-      ${arms.map((a) => { const [v, k] = VERD(a); return `<tr data-arm="${esc(a.config_id)}" class="${a.config_id === sel ? "sel" : ""}"><td class="num">${a.rank}</td>
-        <td><button type="button" class="armbtn mono" data-armbtn="${esc(a.config_id)}" aria-expanded="${a.config_id === sel}">${esc(a.arm)}</button> ${a.baseline ? '<span class="tag gold">baseline</span>' : ""} ${a.recommended ? '<span class="tag rec">recommended</span>' : ""}</td>
+      ${arms.map((a) => { const [v, k] = VERD(a); return `<tr data-arm="${esc(a.system_id)}" class="${a.system_id === sel ? "sel" : ""}"><td class="num">${a.rank}</td>
+        <td><button type="button" class="armbtn mono" data-armbtn="${esc(a.system_id)}" aria-expanded="${a.system_id === sel}">${esc(a.arm)}</button> ${a.baseline ? '<span class="tag gold">baseline</span>' : ""} ${a.recommended ? '<span class="tag rec">recommended</span>' : ""}</td>
         <td><div class="cov"><span class="num">${a.coverage.toFixed(3)}</span><i style="width:${(100 * a.coverage) / max}%"></i></div></td>
-        <td><span class="verdict v-${k}">${esc(v)}</span>${a.p ? `<br><small class="muted num p">raw p ${esc(a.p)} · threshold ${thrTxt(R1HOLM[a.config_id])}</small>` : ""}</td>
-        <td class="num">${perM(a.usd_per_item)}</td><td class="num">${secs(a.p50_ms)}</td></tr>${a.config_id === sel ? `<tr class="panelrow"><td colspan="6">${armPanel(a)}</td></tr>` : ""}`; }).join("")}</tbody></table></div>`;
+        <td><span class="verdict v-${k}">${esc(v)}</span>${a.p ? `<br><small class="muted num p">raw p ${esc(a.p)} · threshold ${thrTxt(R1HOLM[a.system_id])}</small>` : ""}</td>
+        <td class="num">${perM(a.usd_per_item)}</td><td class="num">${secs(a.p50_ms)}</td></tr>${a.system_id === sel ? `<tr class="panelrow"><td colspan="6">${armPanel(a)}</td></tr>` : ""}`; }).join("")}</tbody></table></div>`;
   }
   function screenEval() {
     if (!S.goal) { location.hash = "#start"; return ""; }
@@ -599,7 +599,7 @@ success_criteria:
           <div class="inline" style="margin-top:8px"><button type="button" class="btn" id="showall">${S.showAll ? "Hide" : "Show"} the ${arms.length - arms.filter((a) => a.verdict !== "significant: worse").length} significantly worse</button><span class="muted" style="font-size:13px">select an arm to read its summaries</span></div>`
           : `<p class="muted">${r.retired} run${r.retired === 1 ? "" : "s"} retired in this round; no new arms.</p>`}
         <div class="part" style="margin-top:20px"><div class="parthead"><h3>Its conclusion</h3><span class="grow"></span>${r.promoted ? `<span class="status ok">promoted ${esc(r.promoted.replace(/_\d{8}T\d{6}Z$/, ""))}</span>` : ""}</div><p style="margin:10px 0 0">${esc(r.conclusion)}</p></div>
-        ${cmd(`evh round-show ${M.goal.goal_id} ${r.id}\nevh goal-leaderboard ${M.goal.goal_id}`, "the commands that show this")}`;
+        ${cmd(`evh round show ${M.goal.goal_id} ${r.id}\nevh goal leaderboard ${M.goal.goal_id}`, "the commands that show this")}`;
     }
     return `<div class="screen wide">
       <div class="kicker">Step 5 of 5 · ${esc(S.goal.goal_id)} · ${esc(ds() || "cnn_dailymail_200")}</div>
@@ -616,38 +616,38 @@ success_criteria:
   function baselineLine() {
     const b = (M.round5 || {}).baseline;
     if (!b) return "";
-    const who = b.actor && b.actor.type !== "unknown" ? `by ${b.actor.type}:${b.actor.name}` : "who promoted it was not recorded (before 0.8.0)";
+    const who = b.actor && b.actor.type !== "unknown" ? `by ${b.actor.type}:${b.actor.name}` : "who promoted it was not recorded";
     const reason = (b.reason || "").replace(/\.+$/, "");
     const above = M.answer || "";
     const fresh = reason && !above.startsWith(reason.slice(0, 40));
     return `<div class="note" style="margin-bottom:16px"><b>The baseline</b> ${q("eval.baseline")} version ${b.current} for this goal on ${esc(b.dataset)}: ${esc((b.promoted_from || "").replace(/_\d{8}T\d{6}Z$/, ""))}, promoted ${esc((b.promoted_at || "").slice(0, 10))}; ${esc(who)}${fresh ? `; its reason: ${esc(reason)}` : "; its reason is the standing answer above"}. Every later promotion is a new version with who and why; an earlier one comes back by rollback, never by editing.
-      ${cmd(`evh baselines --goal ${esc(b.goal)} --all-versions\nevh baseline-rollback --goal ${esc(b.goal)} --dataset ${esc(b.dataset)} --to <version> --reason "…" --by person:<you>`, "the commands that show and roll it back")}</div>`;
+      ${cmd(`evh baseline list --goal ${esc(b.goal)} --all-versions\nevh baseline rollback --goal ${esc(b.goal)} --dataset ${esc(b.dataset)} --to <version> --reason "…" --by person:<you>`, "the commands that show and roll it back")}</div>`;
   }
   function roundOpen(r4) {
     const base = M.arms[0];
     // r4 re-runs the local arms the project has re-runs of (its Linux re-runs), so every result on it is real; a hosted
     // arm has no re-run in the project and stays in r1 (the re-critique: a run said "3 runs", its rows "no run").
-    const own = Object.keys(M.reruns || {}).filter((id) => id !== base.config_id).map((id) => M.arms.find((a) => a.config_id === id)).filter(Boolean);
+    const own = Object.keys(M.reruns || {}).filter((id) => id !== base.system_id).map((id) => M.arms.find((a) => a.system_id === id)).filter(Boolean);
     const hosted = (S.checked || []).map((id) => armOf(M.models.find((m) => m.id === id))).filter((a) => a && a !== base && !own.includes(a));
     const clones = r4.clones || [];
     const est = own.reduce((s, a) => s + a.usd_per_item * 200, 0);
-    const costs = est > 0 || clones.some((c) => M.arms.find((a) => a.config_id === c.from).usd_per_item > 0);
+    const costs = est > 0 || clones.some((c) => M.arms.find((a) => a.system_id === c.from).usd_per_item > 0);
     const ran = !!r4.ran, retired = r4.retired || {};
     const results = ran ? [base, ...own].sort((a, b) => a.rank - b.rank) : [];
     const paid = results.some((a) => a.usd_per_item > 0);
-    const covMax = Math.max(...results.map((a) => ((a !== base ? M.reruns[a.config_id] : (M.reruns || {})[base.config_id]) || a).coverage), 0.0001);
+    const covMax = Math.max(...results.map((a) => ((a !== base ? M.reruns[a.system_id] : (M.reruns || {})[base.system_id]) || a).coverage), 0.0001);
     // The baseline's own re-run on the same machine is what the pair tests compared against (its r1 run was a Mac's).
-    const baseRe = (M.reruns || {})[base.config_id];
+    const baseRe = (M.reruns || {})[base.system_id];
     const CH = { prompt: "the prompt", model: "the model", temperature: "the temperature", max_tokens: "the most it may write" };
-    // r4's verdicts are `evh round-list`': every arm in play against the round's leader (the best mean, bart_l carried in
+    // r4's verdicts are `evh round list`': every arm in play against the round's leader (the best mean, bart_l carried in
     // among them), Holm across them (rounds.evidence); arms_of leaves the retired out, so a retire narrows it. The
     // project's pair tests are each arm against bart_l, so they are the round's while bart_l leads it, as it does on
     // these re-runs (the Bonferroni test of a leader against the baseline runs only when the two differ).
-    const inPlay = own.filter((a) => !retired[a.config_id]);
-    const covOf = (a) => ((a === base ? baseRe : M.reruns[a.config_id]) || a).coverage;
+    const inPlay = own.filter((a) => !retired[a.system_id]);
+    const covOf = (a) => ((a === base ? baseRe : M.reruns[a.system_id]) || a).coverage;
     const leader = [base, ...inPlay].reduce((x, y) => (covOf(y) > covOf(x) ? y : x));
-    const H4 = holmOf(inPlay.filter((a) => M.reruns[a.config_id] && M.reruns[a.config_id].p != null).map((a) => ({ id: a.config_id, p: M.reruns[a.config_id].p })));
-    const verdictOf = (a) => { const rr = M.reruns[a.config_id], h = H4[a.config_id];
+    const H4 = holmOf(inPlay.filter((a) => M.reruns[a.system_id] && M.reruns[a.system_id].p != null).map((a) => ({ id: a.system_id, p: M.reruns[a.system_id].p })));
+    const verdictOf = (a) => { const rr = M.reruns[a.system_id], h = H4[a.system_id];
       return !h ? ["not tested", "ns"] : h.ok ? (rr.delta > 0 ? ["significantly ahead", "lead"] : ["significantly worse", "worse"]) : ["not significantly different", "ns"]; };
     return `<div class="roundhead"><${r4.closed || ran ? "p" : "h2"} class="kicker">round r4 · ${r4.closed ? `closed ${esc(r4.closedAt || "")} by you` : "open"} · from r1</${r4.closed || ran ? "p" : "h2"}>${r4.closed || ran ? `<h2 class="question">${esc(r4.question || "")}</h2>` : ""}</div>
       ${r4.closed || ran ? "" : `<div class="form" style="margin-top:12px">${field("eval.question", `<input type="text" id="r4q" value="${esc(r4.question || "")}" placeholder="e.g. ${esc(H["eval.question"].example)}">`)}</div>`}
@@ -655,10 +655,10 @@ success_criteria:
         ${r4.closed ? `<details class="adv armsfold"><summary>the round's ${own.length + 1} arms</summary>` : ""}<div class="body">${hosted.length ? `<p class="picks">Your ${hosted.length} pick${hosted.length === 1 ? "" : "s"} from step 4 (${hosted.map((a) => esc(a.arm)).join(", ")}) ha${hosted.length === 1 ? "s" : "ve"} no re-run in the project, so this round re-runs the ${own.length} local arms that have one; ${hosted.length === 1 ? "it stays" : "they stay"} in r1, where ${hosted.length === 1 ? "it was" : "they were"} compared.</p>` : ""}<div class="tablewrap"><table><thead><tr><th>arm</th><th>model</th>${costs ? `<th class="num">${ran ? "cost of 200 items" : "dry run: 200 items"}</th>` : ""}</tr></thead><tbody>
           <tr><td class="mono">bart_l <span class="tag gold">baseline</span><div class="muted runof">carried from r1 (--keep)</div></td><td class="mono">${esc(base.model)}</td>${costs ? '<td class="num">carried</td>' : ""}</tr>
           ${own.map((a) => `<tr><td class="mono">${esc(a.arm)}</td><td class="mono">${esc(a.model || "—")}</td>${costs ? `<td class="num">${usd(a.usd_per_item * 200)}</td>` : ""}</tr>`).join("")}
-          ${clones.map((c, ci) => { const f = M.arms.find((a) => a.config_id === c.from); return `<tr><td class="mono">${esc(f.arm)} · ${esc(c.change)} <span class="tag new">clone</span>${ran || r4.closed ? "" : ` <button class="linkbtn" type="button" data-unclone="${ci}">Remove</button>`}</td><td class="mono">${esc(f.model || "—")}</td>${costs ? `<td class="num">${usd(f.usd_per_item * 200)}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>
+          ${clones.map((c, ci) => { const f = M.arms.find((a) => a.system_id === c.from); return `<tr><td class="mono">${esc(f.arm)} · ${esc(c.change)} <span class="tag new">clone</span>${ran || r4.closed ? "" : ` <button class="linkbtn" type="button" data-unclone="${ci}">Remove</button>`}</td><td class="mono">${esc(f.model || "—")}</td>${costs ? `<td class="num">${usd(f.usd_per_item * 200)}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>
           <div class="muted fine">${costs ? "Each estimate is the arm's real r1 cost per item × 200 (a clone's, its source's); a local arm costs nothing but the machine's time." : "Every arm here runs locally: $0 for the 200 items, only the machine's time; bart_l is carried, not run again."}</div>
           ${ran || r4.closed ? "" : `<details class="adv" id="clonebox" ${r4.cloneOpen ? "open" : ""}><summary>Clone an arm and change one thing</summary><div class="inline" style="margin-top:10px">
-            <select id="clfrom" aria-label="the arm to clone">${[...own].map((a) => `<option value="${esc(a.config_id)}">${esc(a.arm)}</option>`).join("")}</select>
+            <select id="clfrom" aria-label="the arm to clone">${[...own].map((a) => `<option value="${esc(a.system_id)}">${esc(a.arm)}</option>`).join("")}</select>
             <select id="clwhat" aria-label="what changes">${Object.entries(CH).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
             <input type="text" id="clto" placeholder="its new value" aria-describedby="clmsg" style="width:220px"><button class="btn" type="button" id="cladd">Add the clone</button></div><div class="why-off" id="clmsg" role="status"></div>
             <div class="hint" style="margin:6px 0 0">one change, so a difference in its score is that change's; a clone runs once its config is written (not in this mockup)</div></details>`}</div>${r4.closed ? "</details>" : ""}</div>
@@ -667,23 +667,23 @@ success_criteria:
       <div class="part ${ran ? "" : "off"}"><div class="parthead"><span class="letter">3</span><h3 id="results-h">Results</h3>${q("eval.compare")}</div>
         ${ran ? `<div class="body">${(() => { const by = (x) => inPlay.filter((a) => verdictOf(a)[0] === x).map((a) => a.arm);
             const ahead = by("significantly ahead"), worse = by("significantly worse"), same = by("not significantly different");
-            const parts = [worse.length && `${worse.length} significantly worse (${worse.join(", ")}), which <code>evh round-list</code> suggests retiring`,
+            const parts = [worse.length && `${worse.length} significantly worse (${worse.join(", ")}), which <code>evh round list</code> suggests retiring`,
               same.length && `${same.length} not significantly different (${same.join(", ")}), which more items may tell apart`].filter(Boolean).join("; ");
             return `<p class="roundanswer"><b>${ahead.length ? `${ahead.join(", ")} ahead of bart_l` : "No arm was shown ahead of bart_l"}</b>${parts ? `: ${parts}` : ""}. ${leader === base ? "bart_l leads the round and stays the baseline." : ""}</p>`; })()}
-          <p class="muted fine cmpnote">vs bart_l, the round's leader: every arm in play against it, ${w("Holm")} across the ${inPlay.length}, as <code>evh round-list</code> tests them (a retire narrows it). Each row: ${w("Δ")}, the ${w("raw p")} and its ${w("threshold")}.</p>
+          <p class="muted fine cmpnote">vs bart_l, the round's leader: every arm in play against it, ${w("Holm")} across the ${inPlay.length}, as <code>evh round list</code> tests them (a retire narrows it). Each row: ${w("Δ")}, the ${w("raw p")} and its ${w("threshold")}.</p>
           <div class="tablewrap"><table class="cmp r4res"><thead><tr><th>arm</th><th><span class="vh">actions</span></th><th>coverage</th><th>vs bart_l</th>${paid ? '<th class="num">per 1M articles</th>' : ""}<th class="num">per article</th></tr></thead><tbody>
-          ${results.map((a) => { const [v, k] = VERD(a); const rt = retired[a.config_id]; const isBase = a === base; const rr = a !== base ? M.reruns[a.config_id] : baseRe;
+          ${results.map((a) => { const [v, k] = VERD(a); const rt = retired[a.system_id]; const isBase = a === base; const rr = a !== base ? M.reruns[a.system_id] : baseRe;
             const run = rr ? `${isBase ? "carried · " : ""}Linux re-run, ${esc(rr.created_at.slice(0, 10))}` : "r1's (no re-run)";
-            const act = !r4.closed && rt ? `<button class="linkbtn" type="button" data-unretire="${esc(a.config_id)}">Undo the retire</button>` : r4.closed || rt || isBase ? "" : `<button class="linkbtn" type="button" data-retire="${esc(a.config_id)}" data-name="${esc(a.arm)}">Retire</button>`;
-            return `<tr class="${rt ? "retired" : ""}"><td class="mono" data-rowname="${esc(a.config_id)}">${esc(a.arm)} ${isBase ? '<span class="tag gold">baseline</span>' : ""}<div class="muted runof">${run}</div>${rt ? `<div class="muted runof">retired: ${esc(rt)}</div>` : ""}</td><td class="acts">${act}</td><td><div class="cov"><span class="num">${(rr ? rr.coverage : a.coverage).toFixed(3)}</span><i style="width:${(100 * (rr ? rr.coverage : a.coverage)) / covMax}%"></i></div></td>
-              <td>${a === leader ? '<span class="muted">the leader</span>' : rt ? '<span class="muted">retired: not tested</span>' : rr ? (() => { const [vv, kk] = verdictOf(a); return `<span class="verdict v-${kk}">${vv}</span><br><small class="muted p">Δ ${rr.delta >= 0 ? "+" : ""}${rr.delta.toFixed(4)} · raw p ${esc(rr.p)} · threshold ${thrTxt(H4[a.config_id])}</small>`; })() : `<span class="verdict v-${k}">${esc(v)}</span>${a.p ? ` <small class="muted">p ${esc(a.p)}</small>` : ""}`}</td>${paid ? `<td class="num">${perM(a.usd_per_item)}</td>` : ""}
+            const act = !r4.closed && rt ? `<button class="linkbtn" type="button" data-unretire="${esc(a.system_id)}">Undo the retire</button>` : r4.closed || rt || isBase ? "" : `<button class="linkbtn" type="button" data-retire="${esc(a.system_id)}" data-name="${esc(a.arm)}">Retire</button>`;
+            return `<tr class="${rt ? "retired" : ""}"><td class="mono" data-rowname="${esc(a.system_id)}">${esc(a.arm)} ${isBase ? '<span class="tag gold">baseline</span>' : ""}<div class="muted runof">${run}</div>${rt ? `<div class="muted runof">retired: ${esc(rt)}</div>` : ""}</td><td class="acts">${act}</td><td><div class="cov"><span class="num">${(rr ? rr.coverage : a.coverage).toFixed(3)}</span><i style="width:${(100 * (rr ? rr.coverage : a.coverage)) / covMax}%"></i></div></td>
+              <td>${a === leader ? '<span class="muted">the leader</span>' : rt ? '<span class="muted">retired: not tested</span>' : rr ? (() => { const [vv, kk] = verdictOf(a); return `<span class="verdict v-${kk}">${vv}</span><br><small class="muted p">Δ ${rr.delta >= 0 ? "+" : ""}${rr.delta.toFixed(4)} · raw p ${esc(rr.p)} · threshold ${thrTxt(H4[a.system_id])}</small>`; })() : `<span class="verdict v-${k}">${esc(v)}</span>${a.p ? ` <small class="muted">p ${esc(a.p)}</small>` : ""}`}</td>${paid ? `<td class="num">${perM(a.usd_per_item)}</td>` : ""}
               <td class="num">${secs(rr ? rr.p50_ms : a.p50_ms)}</td></tr>`; }).join("")}
-          ${clones.map((c) => `<tr><td class="mono">${esc(M.arms.find((a) => a.config_id === c.from).arm)} · ${esc(c.change)} <span class="tag new">clone</span><div class="muted runof">not run</div></td><td></td><td class="num">—</td><td class="muted">no run in the project</td>${paid ? '<td class="num">—</td>' : ""}<td class="num">—</td></tr>`).join("")}</tbody></table></div>
+          ${clones.map((c) => `<tr><td class="mono">${esc(M.arms.find((a) => a.system_id === c.from).arm)} · ${esc(c.change)} <span class="tag new">clone</span><div class="muted runof">not run</div></td><td></td><td class="num">—</td><td class="muted">no run in the project</td>${paid ? '<td class="num">—</td>' : ""}<td class="num">—</td></tr>`).join("")}</tbody></table></div>
           ${note("r4-rows")}
           ${r4.closed ? `<div class="note"><b>Closed.</b> Its conclusion is part of the answer at the top.</div>` : `<div class="field"><div class="name">The conclusion ${q("eval.close")}</div><div><textarea id="r4c" rows="2" placeholder="what the round showed, and what it decided">${esc(r4.draft || "")}</textarea></div></div>
           <div class="actions" style="margin-top:0"><button class="btn primary" id="closer4" type="button" ${words(r4.draft) >= 3 ? "" : "disabled"}>Close the round</button><span class="muted" style="font-size:13px">the baseline stays bart_l<span id="closehint">${words(r4.draft) >= 3 ? "" : " · write a sentence: what did the round show?"}</span></span></div><div id="closeconfirm"></div>`}</div>` : ""}</div>
       <div class="actions">${r4.closed ? `<a class="btn primary" href="#review">Review the outputs</a>${S.r5 ? "" : `<button class="btn" type="button" id="openr5">Open the next round</button>`}<a class="btn" href="#judge">Score with a judge too</a>` : `<a class="btn" href="#judge">Score with a judge too</a><a class="btn" href="#review">Review the outputs</a>`}</div>
-      ${cmd(`evh round-open --goal ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r1 \\\n  --keep ${base.config_id} --hypothesis "${r4.question || "<the question>"}"\n# commit the round file before the runs; each run names its goal and round:\n${own.map((a) => `evh run --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4 --dry-run`).join("\n")}\n${own.map((a) => `evh run --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4`).join("\n")}${Object.entries(retired).map(([id, why]) => `\nevh round-retire --goal ${M.goal.goal_id} --round r4 --arm ${id} --reason "${why}"`).join("")}\nevh round-close --goal ${M.goal.goal_id} --round r4 --conclusion "${(r4.conclusion || r4.draft || "<what it showed and decided>").replace(/"/g, "'")}" --by person:<you>`)}`;
+      ${cmd(`evh round open ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r1 \\\n  --keep ${base.system_id} --hypothesis "${r4.question || "<the question>"}"\n# commit the round file before the runs; each run names its goal and round:\n${own.map((a) => `evh run create --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4 --dry-run`).join("\n")}\n${own.map((a) => `evh run create --system ${a.arm} --dataset ${ds() || "cnn_dailymail_200"} --goal ${M.goal.goal_id} --round r4`).join("\n")}${Object.entries(retired).map(([id, why]) => `\nevh round retire ${M.goal.goal_id} r4 --arm ${id} --reason "${why}"`).join("")}\nevh round close ${M.goal.goal_id} r4 --conclusion "${(r4.conclusion || r4.draft || "<what it showed and decided>").replace(/"/g, "'")}" --by person:<you>`)}`;
   }
   // r5, opened from r4's conclusion: its question and what it would run. The project has no runs past r4's re-runs,
   // so the round stops at its question and says so (a mockup shows only what the project holds).
@@ -692,7 +692,7 @@ success_criteria:
       <p class="muted" style="margin:8px 0 0;max-width:72ch">It starts from r4's conclusion: ${esc(S.r4.conclusion || "")}</p>
       <div class="form" style="margin-top:12px">${field("eval.question", `<input type="text" id="r5q" value="${esc(r5.question || "")}" placeholder="e.g. ${esc(H["eval.question"].example)}">`)}</div>
       ${note("r5-stops")}
-      ${cmd(`evh round-open --goal ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r4 \\\n  --keep ${M.arms[0].config_id} --hypothesis "${r5.question || "<the question>"}"`)}`;
+      ${cmd(`evh round open ${M.goal.goal_id} --dataset ${ds() || "cnn_dailymail_200"} --from r4 \\\n  --keep ${M.arms[0].system_id} --hypothesis "${r5.question || "<the question>"}"`)}`;
   }
   function wireEval() {
     main.querySelectorAll("[data-tab]").forEach((b) => {
@@ -722,7 +722,7 @@ success_criteria:
     });
     $("#runr4")?.addEventListener("click", (e) => {
       e.target.disabled = true;
-      const k = Object.keys(M.reruns || {}).filter((id) => id !== M.arms[0].config_id && M.arms.some((a) => a.config_id === id)).length;
+      const k = Object.keys(M.reruns || {}).filter((id) => id !== M.arms[0].system_id && M.arms.some((a) => a.system_id === id)).length;
       progress($("#runjob"), `run · ${k} arms`, k * 200, "items", () => { S.r4.ran = true; save(); focusNext = "#results-h"; render(); });
     });
     $("#r4c")?.addEventListener("input", (e) => {

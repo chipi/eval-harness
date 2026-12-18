@@ -19,7 +19,7 @@ fates are all recorded.
 ## Decision
 
 - **A lane, not a rewrite.** New commands (`capture`, `capture-scrub`, `capture-list`,
-  `dataset-from-capture`, `label-from-capture` (with `reference-promote`, ADR-0022), `dataset-split`, `importer-check`) end in the
+  `dataset-from-capture`, `label-from-capture` (with `reference-promote`, ADR-0022), `dataset-split`, `capture-check-importer`) end in the
   files the method already reads: a dataset with lineage, a reference. No existing command changes
   its arguments or its output for data without the new optional fields (a dataset's `tags`,
   `made_from`, `text`; a reference's `from_outcomes`).

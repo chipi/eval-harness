@@ -19,10 +19,10 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["config_id", "run", "outputs_sha256"],
+        "required": ["system_id", "run", "outputs_sha256"],
         "additionalProperties": false,
         "properties": {
-          "config_id": {"type": "string"},
+          "system_id": {"type": "string"},
           "run": {"type": "string"},
           "family": {"type": ["string", "null"]},
           "outputs_sha256": {"$ref": "#/$defs/sha256"}

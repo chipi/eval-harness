@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/triage-fleet/adapter.py",
   "build": {
     "dirty": false,
@@ -16,7 +11,7 @@
   "deployment_id": "x3",
   "fingerprint": {
     "arm": {
-      "config_id": "triage_local_x3_gpt_oss_20b_v2",
+      "system_id": "triage_local_x3_gpt_oss_20b_v2",
       "labels": {
         "usd_per_mtok_in": 0,
         "usd_per_mtok_out": 0

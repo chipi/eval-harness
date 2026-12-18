@@ -8,14 +8,16 @@ declare what the pilots do not: a spend without its cap, a body that repeats a p
 a reason that is no field of a job, an unknown input, an input outside its pattern or enum, a system that does not exist,
 the defaults filled, the locks from the declaration, a run id made for a resumable operation (and a record with none for
 one that is not), an upload kept and an artifact placed in the job's folder, a resume that gives the new job what the
-stopped one left of its cap and is refused above one repeat or while the job runs. Then a real `evh catalog-serve` and the
+stopped one left of its cap and is refused above one repeat or while the job runs. Then a real `evh catalog serve` and the
 two pilots, cost-report (work) and round-close (decision), through their resource routes, through POST /api/v1/jobs and
-through `evh jobs-start`: 202 with the job, the record's shape (operation, inputs, by, locks, env, created_at, harness; no
+through `evh job start`: 202 with the job, the record's shape (operation, inputs, by, locks, env, created_at, harness; no
 command, argv or reason), a child started as `cli.py <operation> --json --inputs-file`, its log live, its envelope in
 result.json, its actor the job's; a refusal before a job exists (no data header 403, no `by`, a part repeated in the body,
 an input the operation does not take, the old shape for an operation, an operation that is not one); a job that fails
 says why (`refusal`); a second job of a goal waits for the first's lock and is stopped; the OpenAPI document describes
 both with 202 and their locks.
+A converted job, data-delete, through its route: run by its worker (job_run), not the command line; its envelope the typed
+answer, a refusal `failed` with its kind, while cost-report (not converted) still runs as `cli.py`.
 """
 
 import base64
@@ -62,7 +64,7 @@ def serve():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -127,19 +129,18 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "o",
         )
@@ -148,7 +149,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
             "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
         )
     )  # fmt: skip
@@ -158,7 +159,11 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = r if r.returncode else evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        r = (
+            r
+            if r.returncode
+            else evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        )
     check(
         "setup: the tutorial dataset, gold and two arms run", r.returncode == 0, (r.stdout + r.stderr)[-300:]
     )
@@ -402,12 +407,12 @@ try:
             registry.OPS.pop(op.name, None)
 
     # ── the two pilots, through a real server ─────────────────────────────────────────────────────────────────────
-    r = evh("catalog")
+    r = evh("catalog", "build")
     check("setup: the catalog the server serves", r.returncode == 0, (r.stdout + r.stderr)[-300:])
     PORT, TOKEN = serve()
 
     def open_round(*extra):
-        return evh("round-open", "--goal", "tickets_summary", "--dataset", "tickets_v1", *extra)
+        return evh("round", "open", "tickets_summary", "--dataset", "tickets_v1", *extra)
 
     r = open_round(
         "--hypothesis",
@@ -535,11 +540,11 @@ try:
     st, nope = call(
         "POST", "/api/v1/goals/no_such_goal/rounds/r1/close", {"conclusion": conclusion, "by": "person:ana"}
     )
-    dn = until(nope.get("id"))
     check(
-        "a goal that does not exist is the job's refusal, not the route's: 202, then failed with refusal not-found",
-        st == 202 and dn.get("state") == "failed" and dn.get("refusal") == "not-found",
-        (st, dn.get("state"), dn.get("refusal"), log_of(nope.get("id", ""))[-200:]),
+        "a goal that does not exist is refused at the route (404, naming it), as a system that does not exist is: no "
+        "job is made to fail",
+        st == 404 and "no_such_goal" in nope.get("error", "") and "id" not in nope,
+        (st, nope),
     )
 
     # POST /jobs: the generic way, and what it refuses
@@ -575,7 +580,7 @@ try:
     # the terminal: jobs-start, with the inputs' names as the operation has them
     r = open_round("--from", "r1", "--keep", "all")
     r = evh(
-        "jobs-start", "round-close", "--arg", "goal=tickets_summary", "--arg", "round=r2", "--arg",
+        "job", "start", "round-close", "--arg", "goal=tickets_summary", "--arg", "round=r2", "--arg",
         "conclusion=carried on unchanged for the second slice", "--by", "person:cara", "--json",
     )  # fmt: skip
     tj = (
@@ -585,9 +590,9 @@ try:
     )
     td = until(tj.get("id", "none"))
     trec = on_disk(tj["id"]) if tj.get("id") else {}
-    print(f"      job.json of `evh jobs-start round-close`:\n{json.dumps(trec, indent=2, sort_keys=True)}")
+    print(f"      job.json of `evh job start round-close`:\n{json.dumps(trec, indent=2, sort_keys=True)}")
     check(
-        "evh jobs-start round-close --arg goal=... --arg round=...: a job of the operation, the actor the terminal's --by, "
+        "evh job start round-close --arg goal=... --arg round=...: a job of the operation, the actor the terminal's --by, "
         "the same record shape; the round closes",
         r.returncode == 0
         and trec.get("operation") == "round-close"
@@ -603,19 +608,19 @@ try:
         (r.returncode, r.stderr[-300:], td.get("state"), trec),
     )
     nobody = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "jobs-start", "round-close", "--arg", "goal=g"],
+        [sys.executable, str(HERE / "cli.py"), "job", "start", "round-close", "--arg", "goal=g"],
         cwd=proj, env={k: v for k, v in env.items() if k != "EVH_ACTOR"},
         capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     check(
         "jobs-start without an actor names the flag and where it goes (080d scenario F2)",
         nobody.returncode != 0
-        and "evh jobs-start --by person:NAME round-close" in nobody.stderr
+        and "evh job start --by person:NAME round-close" in nobody.stderr
         and "before the operation" in nobody.stderr,
         nobody.stderr[-300:],
     )
-    r2 = evh("jobs-start", "round-close", "--arg", "goal=g", "--reason", "x", "--by", "person:cara")
-    r3 = evh("jobs-start", "round-close", "--arg", "goal=g", "--by", "person:cara")
+    r2 = evh("job", "start", "round-close", "--arg", "goal=g", "--reason", "x", "--by", "person:cara")
+    r3 = evh("job", "start", "round-close", "--arg", "goal=g", "--by", "person:cara")
     check(
         "jobs-start refuses what the API refuses: --reason (it has none: a decision's reason is an input), an input "
         "missing",
@@ -626,7 +631,7 @@ try:
         (r2.stderr[-200:], r3.stderr[-200:]),
     )
     r4 = evh(
-        "jobs-start", "pick", "--arg", "dataset_id=tickets_v1", "--arg", "item=t01", "--by", "person:cara", "--json"
+        "job", "start", "dataset-pick", "--arg", "dataset_id=tickets_v1", "--arg", "item=t01", "--by", "person:cara", "--json"
     )  # fmt: skip
     pj = (
         (json.loads(r4.stdout).get("result") or {}).get("values", {}).get("job", {})
@@ -664,7 +669,7 @@ try:
         and not _runstore.exists(proj, "studies/tickets_summary/s_up.yaml"),
         (st_s, ds.get("state"), ds.get("refusal"), log_of(sj_s.get("id", ""))[-300:]),
     )
-    sj = evh("jobs-status", tj.get("id", "none"))
+    sj = evh("job", "list", tj.get("id", "none"))
     check(
         "jobs-status names the operation and shows the inputs",
         "round-close" in sj.stdout and "inputs: " in sj.stdout and '"round": "r2"' in sj.stdout,
@@ -683,11 +688,11 @@ try:
         "has the report's lines, its log the same, as it was printed",
         st == 202
         and set(crec) == {"id", "operation", "inputs", "by", "locks", "env", "created_at", "harness"}
-        and crec["operation"] == "cost-report"
+        and crec["operation"] == "run-cost"
         and crec["inputs"] == {"dataset_id": "tickets_v1"}
         and crec["locks"] == [["project", False]]
         and cd.get("state") == "succeeded"
-        and cres["command"] == "cost-report"
+        and cres["command"] == "run-cost"
         and any("NO provider bill" in ln for b in cres["result"]["blocks"] for ln in b.get("lines", []))
         and "NO provider bill" in log_of(cj["id"]),
         (st, cd.get("state"), cd.get("refusal"), log_of(cj["id"])[-300:]),
@@ -708,7 +713,7 @@ try:
     st, vj = call(
         "POST",
         "/api/v1/jobs",
-        {"operation": "cost-report", "inputs": {"dataset_id": "tickets_v1"}, "by": "person:ana"},
+        {"operation": "run-cost", "inputs": {"dataset_id": "tickets_v1"}, "by": "person:ana"},
     )
     until(vj.get("id"))
     print(
@@ -726,7 +731,7 @@ try:
         st == 400 and "not of type" in e["error"],
         (st, e),
     )
-    r = evh("jobs-start", "cost-report", "--arg", "dataset_id=tickets_v1", "--by", "person:ana", "--json")
+    r = evh("job", "start", "run-cost", "--arg", "dataset_id=tickets_v1", "--by", "person:ana", "--json")
     tc = (
         (json.loads(r.stdout).get("result") or {}).get("values", {}).get("job", {})
         if r.returncode == 0
@@ -734,11 +739,60 @@ try:
     )
     tcd = until(tc.get("id", "none"))
     check(
-        "evh jobs-start cost-report --arg dataset_id=...: the same job",
+        "evh job start run-cost --arg dataset_id=...: the same job",
         r.returncode == 0
         and tcd.get("state") == "succeeded"
         and on_disk(tc["id"])["inputs"] == crec["inputs"],
         (r.returncode, r.stderr[-200:], tcd.get("state")),
+    )
+
+    # data-delete, a converted job: its worker (job_run) runs the core, no command line; run-cost above is not converted
+    # and still runs through cli.py (its envelope has `blocks`, the collected printing)
+    scratch = "systems/zz_scratch_v1.yaml"
+    _runstore.write_text(
+        proj, scratch, (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8")
+    )
+    D = "/api/v1/data/file/remove"
+    st, dj = call("POST", D, {"path": scratch, "dry_run": True, "by": "person:ana"})
+    dd = until(dj.get("id"))
+    dres = on_disk(dj["id"], "result.json")
+    check(
+        "data-delete is converted and run-cost is not; --dry-run as a job: its envelope is the typed answer (no blocks, "
+        "no values), nothing deleted",
+        ops.OPS["data-delete"].converted()
+        and not ops.OPS["run-cost"].converted()
+        and st == 202
+        and dd.get("state") == "succeeded"
+        and dres["command"] == "data-delete"
+        and dres["result"]
+        == {"path": scratch, "kind": "setting", "dry_run": True, "deleted": False, "notes": []}
+        and _runstore.exists(proj, scratch),
+        (st, dd.get("state"), dres, log_of(dj.get("id", ""))[-300:]),
+    )
+    st, dj2 = call("POST", D, {"path": scratch, "by": "person:ana"})
+    dd2 = until(dj2.get("id"))
+    check(
+        "data-delete as a job deletes the setting; its envelope says it is gone",
+        st == 202
+        and dd2.get("state") == "succeeded"
+        and on_disk(dj2["id"], "result.json")["result"]
+        == {"path": scratch, "kind": "setting", "dry_run": False, "deleted": True, "notes": []}
+        and not _runstore.exists(proj, scratch),
+        (st, dd2.get("state"), log_of(dj2.get("id", ""))[-300:]),
+    )
+    st, dj3 = call("POST", D, {"path": "datasets/tickets_v1.json", "by": "person:ana"})
+    dd3 = until(dj3.get("id"))
+    check(
+        "a refusal in a converted job: failed, its refusal kind read from the folder's refusal.json (the worker's own "
+        "record, not the log), no result.json",
+        st == 202
+        and dd3.get("state") == "failed"
+        and dd3.get("refusal") == "not-allowed"
+        and dd3.get("exit") == 1
+        and on_disk(dj3["id"], "refusal.json")["kind"] == "not-allowed"
+        and "ERROR (not-allowed): " in log_of(dj3["id"])
+        and not (_jobs.job_dir(dj3["id"]) / "result.json").exists(),
+        (st, dd3, log_of(dj3.get("id", ""))[-300:]),
     )
 
     # locks: a second job of a goal waits for the first's lock; stopped, it is cancelled; the lock freed, it runs
@@ -754,7 +808,7 @@ try:
     ):
         time.sleep(0.1)
     waiting = call("GET", f"/api/v1/jobs/{q['id']}")[1]
-    r_stop = evh("jobs-stop", q["id"])
+    r_stop = evh("job", "stop", q["id"])
     stopped = call("GET", f"/api/v1/jobs/{q['id']}")[1]
     for fd in held:
         os.close(fd)

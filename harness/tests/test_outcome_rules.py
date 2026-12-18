@@ -4,7 +4,7 @@
     python tests/test_outcome_rules.py
 
 The rule language first (_outcome_rules). Then, in a throwaway project built from the tutorial ($0, offline): two
-arms run against gold/tickets_v1; a capture's outcomes become a `rule` label set (`evh label-from-capture`); it is
+arms run against gold/tickets_v1; a capture's outcomes become a `rule` label set (`evh label from-capture`); it is
 promoted to silver and the runs rescored against it. With gold beside it the goal recommends from gold and shows
 the silver group; with no gold the silver group is governed like any silver (ADR-0022: outcomes are no special case
 once promoted). A dataset's tags group and filter it.
@@ -74,16 +74,15 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     (data / "goals").mkdir()
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    evh("dataset", "materialize", "tickets_v1")
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -91,8 +90,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
-            "--dataset-id",
+            "reference",
+            "promote",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -112,7 +111,9 @@ try:
         _runstore.write_text(
             proj, f"systems/{c}_v1.yaml", (KIT / "systems" / f"{c}_v1.yaml").read_text(encoding="utf-8")
         )
-        r = evh("run", "--system", f"{c}_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+        r = evh(
+            "run", "create", "--system", f"{c}_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+        )
         check(f"setup: {c} runs", r.returncode == 0, said(r)[-300:])
 
     items = [it["item_id"] for it in _runstore.read_json(proj, "datasets/tickets_v1.json")["items"]]
@@ -121,21 +122,29 @@ try:
         for i, iid in enumerate(items)
     ]
     (proj / "out.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-    evh("capture", "--importer", "jsonl", "--query", json.dumps({"path": "out.jsonl"}), "--capture", "oc")
+    evh(
+        "capture",
+        "create",
+        "oc",
+        "--importer",
+        "jsonl",
+        "--query",
+        json.dumps({"path": "out.jsonl"}),
+    )
     (proj / "map.yaml").write_text(
         "- {when: {verdict: open}, skip: true}\n- {when: {verdict: fixed}, label: file}\n- {when: {verdict: noise}, label: dismiss}\n",
         encoding="utf-8",
     )
     r = evh(
-        "label-from-capture",
-        "--dataset-id",
+        "label",
+        "from-capture",
+        "outcomes",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "oc",
         "--map",
         "map.yaml",
-        "--set",
-        "outcomes",
     )
     lab = "labels/tickets_v1/outcomes"
     doc = (
@@ -167,15 +176,15 @@ try:
         encoding="utf-8",
     )
     r = evh(
-        "label-from-capture",
-        "--dataset-id",
+        "label",
+        "from-capture",
+        "outcomes_two",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "oc",
         "--map",
         "map_two.yaml",
-        "--set",
-        "outcomes_two",
     )
     two = "labels/tickets_v1/outcomes_two"
     check(
@@ -194,15 +203,15 @@ try:
     _runstore.rmtree(proj, two)
     (proj / "map_empty.yaml").write_text("- {when: {verdict: fixed}, label: []}\n", encoding="utf-8")
     r = evh(
-        "label-from-capture",
-        "--dataset-id",
+        "label",
+        "from-capture",
+        "outcomes_empty",
+        "--dataset",
         "tickets_v1",
         "--capture",
         "oc",
         "--map",
         "map_empty.yaml",
-        "--set",
-        "outcomes_empty",
     )
     check(
         "a rule's empty label list is refused", r.returncode != 0 and "label list" in said(r), said(r)[-300:]
@@ -224,13 +233,21 @@ try:
         for iid, o, a in zip(items[:5], outs, ages, strict=True)
     ]  # items[5] is not in the capture
     (proj / "out2.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
-    evh("capture", "--importer", "jsonl", "--query", json.dumps({"path": "out2.jsonl"}), "--capture", "oc2")
+    evh(
+        "capture",
+        "create",
+        "oc2",
+        "--importer",
+        "jsonl",
+        "--query",
+        json.dumps({"path": "out2.jsonl"}),
+    )
     (proj / "map_age.yaml").write_text(
         "- {when: {verdict: open}, skip: true}\n- {when: {verdict: fixed}, min_age_days: 14, label: file}\n"
         "- {when: {verdict: noise}, label: dismiss}\n",
         encoding="utf-8",
     )
-    r = evh("label-coverage-show", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--json")
+    r = evh("label", "coverage", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--json")
     cov = json.loads(r.stdout).get("result") or {} if r.returncode == 0 else {}
     by = {x["item_id"]: x for x in cov.get("by_item") or []}
     young = by.get(items[1]) or {}
@@ -250,7 +267,7 @@ try:
         [(x["now"], x["when_mature"]) for x in cov.get("rules") or []] == [(1, 0), (1, 1), (1, 0)],
         json.dumps(cov.get("rules")),
     )
-    r = evh("label-coverage-show", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--items")
+    r = evh("label", "coverage", "tickets_v1", "--capture", "oc2", "--map", "map_age.yaml", "--items")
     check(
         "label-coverage-show (text): the classes, the rules, and each item with its maturing date; nothing written",
         r.returncode == 0
@@ -262,8 +279,8 @@ try:
     )
     name = "tickets_v1_outcomes"
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "outcomes",
@@ -286,17 +303,18 @@ try:
         and m.get("caveat", "").startswith("SILVER:"),
         said(r)[-300:],
     )
-    r = evh("validate")
+    r = evh("check")
     check("validate passes with it (V16, V19)", r.returncode == 0, said(r)[-400:])
     r = evh(
+        "run",
         "rescore",
-        "--dataset-id",
+        "--dataset",
         "tickets_v1",
-        "--reference-id",
+        "--reference",
         f"silver/{name}",
     )
     check("the runs rescore against it", r.returncode == 0, said(r)[-300:])
-    r = evh("goal-leaderboard", "tickets_summary")
+    r = evh("goal", "leaderboard", "tickets_summary")
     lines = r.stdout.splitlines()
     check(
         "with gold beside it: one recommendation, from gold; the silver group shown, not recommended",
@@ -317,20 +335,20 @@ try:
         )
         + "\n",
     )
-    r = evh("dataset-list", "--tag", "source=support")
+    r = evh("dataset", "list", "--tag", "source=support")
     check(
-        "evh dataset-list --tag: the datasets with that tag, with the tag shown",
+        "evh dataset list --tag: the datasets with that tag, with the tag shown",
         r.returncode == 0 and "tickets_v1" in r.stdout and "source=support" in r.stdout,
         said(r)[-600:],
     )
-    r = evh("dataset-list", "--tag", "source=nothing")
+    r = evh("dataset", "list", "--tag", "source=nothing")
     check(
-        "evh dataset-list --tag no dataset has: none listed",
+        "evh dataset list --tag no dataset has: none listed",
         r.returncode == 0 and "tickets_v1" not in r.stdout,
     )
-    r = evh("dataset-show", "tickets_v1")
-    check("evh dataset-show: its tags", "tags: source=support" in r.stdout, said(r)[:500])
-    r = evh("catalog")
+    r = evh("dataset", "show", "tickets_v1")
+    check("evh dataset show: its tags", "tags: source=support" in r.stdout, said(r)[:500])
+    r = evh("catalog", "build")
     page = (
         (proj / ".build" / "catalog" / "datasets.html").read_text(encoding="utf-8")
         if r.returncode == 0
@@ -349,7 +367,7 @@ try:
         for key, lbl, _rec in _runview.scores_of(proj, rid):
             if lbl == "":
                 _runstore.rmtree(proj, f"runs/{rid}/scores/{key}")
-    r = evh("goal-leaderboard", "tickets_summary")
+    r = evh("goal", "leaderboard", "tickets_summary")
     check(
         "NO GOLD: the promoted rule set is governed like any silver: its group recommends",
         r.returncode == 0 and f"scored against silver/{name}" in r.stdout and "recommended:" in r.stdout,

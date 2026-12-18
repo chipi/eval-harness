@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_local_x3_qwen3_30b_a3b_v1",
       "labels": {
         "usd_per_mtok_in": 0,
         "usd_per_mtok_out": 0
-      }
+      },
+      "system_id": "triage_local_x3_qwen3_30b_a3b_v1"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

@@ -1,8 +1,8 @@
 {
   "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
+    "type": "person",
+    "name": "marko",
+    "from": "flag"
   },
   "adapter": "examples/retrieval-scifact/adapter.py",
   "build": {
@@ -11,9 +11,10 @@
     "source": "git"
   },
   "dataset_id": "scifact_200",
-  "evidence": null,
+  "evidence": {
+    "compared_to": null
+  },
   "goal": "scientific_retrieval_scifact",
-  "migrated": true,
   "promoted_at": "2026-10-25T14:08:24Z",
   "promoted_from": "sf_e5_base_n200_v1_20260928T174656Z",
   "reason": "Build e5_base retrieval first: 0.7191 at $0 per query, not significantly different from any of the twelve BM25-then-rerank pipelines; add a reranker on its top 20 only if about +0.07 nDCG@10 is worth about $732 per 1M queries. REPORT_RETRIEVAL, executive summary.",

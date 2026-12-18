@@ -1,7 +1,7 @@
 """One arm against a declared family of opponents, Holm step-down over the whole family.
 
-    evh family-test cnn_dailymail_200 \
-        --a cnn_bart_l_n200_v1 --against _n200_v1 --metric coverage
+    evh stats family cnn_dailymail_200 \
+        --a cnn_bart_l_v1 --against cnn_bart_m_v1,cnn_bart_s_v1,cnn_lead3_v1 --metric coverage
 
 WHY THIS AND NOT k(k-1)/2
   `leaderboard.py --significance` asks "which of all 325 pairs differ?" and pays Nemenyi's
@@ -205,7 +205,7 @@ def body(dataset: str, **given: Any) -> int:
 def replayed(dataset: str, given: dict[str, Any], compute: Any) -> dict[str, Any]:
     """The operation's answer (`compute()`: the blocks and values), replayed from the project's cache when the exact same
     test has run, as `text` replays the printed one (EVAL_NO_CACHE=1 forces a recomputation)."""
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     with refusing():
         args = _args(dataset, given)
@@ -247,7 +247,7 @@ def text(dataset: str, **given: Any) -> int:
     with (
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(err),
-        _jsonout.collect("family-test", False),
+        _jsonout.collect("stats-family", False),
     ):
         rc = _run(args)
     sys.stdout.write(out.getvalue())
@@ -312,38 +312,18 @@ def _round_defaults(args, runs: list) -> Any:
     return values
 
 
-def _run(args) -> int:
-    # Two runs sharing a system_id are averaged together below without
-    # saying so. See _runs.warn_on_ambiguous_runs.
-    sel = model_datasets.selection_only(args.dataset_id)
-    if sel:
-        print(model_datasets.SELECTION_NOTE)
-    warn_on_ambiguous_runs(args.label, args.dataset_id)
-    args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
-    runs = runs_on(args.dataset_id, label=args.label)
-    if not args.round:
-        runs = _one_reference(args, runs)
-    refuse_run_level(runs, args.metric, "family-test")
-    values = None
-    if args.round:
-        from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415
-
-        values = _round_defaults(args, runs)
-        keep_arms = set(arms_of(resolve(args.round, args.goal))) | {args.a}
-        runs = [(d, m) for d, m in runs if m["system_id"] in keep_arms]
-    lower = ranks_lower(runs, args.metric, args.asc, args.desc)
-    if values is not None:
-        A = values(args.a, args.metric)
-    else:
-        A = per_item(
-            [r for r in runs if r[1]["system_id"] == args.a], args.metric, reduce=args.reduce or "mean"
-        )
-    if not A:
-        die(f"no runs for {args.a} on {args.dataset_id}", "not-found")
-
-    drop, keep = item_selection(args.exclude_dataset, args.items)
-
-    keys = item_clusters(args.dataset_id, args.cluster) if args.cluster else None
+def _opponent_rows(
+    args,
+    runs: list,
+    A: dict,
+    values: Any,
+    drop: set[str],
+    keep: set[str] | None,
+    keys: dict | None,
+    lower: bool,
+) -> list[dict]:
+    """The family: one row per opponent with enough shared items, in _opponents order, each carrying the test's
+    unit values."""
     rows: list[dict] = []
     for opp in _opponents(runs, args.against, args.a):
         B = (
@@ -374,6 +354,42 @@ def _run(args) -> int:
                 "unit_values": units,
             }
         )
+    return rows
+
+
+def _run(args) -> int:
+    # Two runs sharing a system_id are averaged together below without
+    # saying so. See _runs.warn_on_ambiguous_runs.
+    sel = model_datasets.selection_only(args.dataset_id)
+    if sel:
+        print(model_datasets.SELECTION_NOTE)
+    warn_on_ambiguous_runs(args.label, args.dataset_id)
+    args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
+    runs = runs_on(args.dataset_id, label=args.label)
+    if not args.round:
+        runs = _one_reference(args, runs)
+    refuse_run_level(runs, args.metric, "stats-family")
+    values = None
+    if args.round:
+        from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415
+
+        values = _round_defaults(args, runs)
+        keep_arms = set(arms_of(resolve(args.round, args.goal))) | {args.a}
+        runs = [(d, m) for d, m in runs if m["system_id"] in keep_arms]
+    lower = ranks_lower(runs, args.metric, args.asc, args.desc)
+    if values is not None:
+        A = values(args.a, args.metric)
+    else:
+        A = per_item(
+            [r for r in runs if r[1]["system_id"] == args.a], args.metric, reduce=args.reduce or "mean"
+        )
+    if not A:
+        die(f"no runs for {args.a} on {args.dataset_id}", "not-found")
+
+    drop, keep = item_selection(args.exclude_dataset, args.items)
+
+    keys = item_clusters(args.dataset_id, args.cluster) if args.cluster else None
+    rows = _opponent_rows(args, runs, A, values, drop, keep, keys, lower)
     if not rows:
         die("no opponents with enough shared items", "not-enough")
     # In opponent order, from the one stream. An opponent past LARGE_SAMPLE takes the normal limit; the stream still
@@ -488,7 +504,7 @@ def _run(args) -> int:
         ],
     ):
         # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
-        # positive delta read as A losing most items (the 0.8.0 newcomer run), when 23 of the 32 were ties.
+        # positive delta read as A losing most items, when 23 of the 32 were ties.
         print(
             f"    {'opponent':{width}} {'delta':>9} {'A wins-losses (ties)':>22} {'p':>8} {'thresh':>8}   verdict"
         )

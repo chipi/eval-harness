@@ -1,4 +1,4 @@
-"""The statistics reads as operations (RFC-032 step 9): `evh leaderboard`, `pair-test`, `family-test` and `rank-stability`,
+"""The statistics reads as operations (RFC-032 step 9): `evh dataset leaderboard`, `pair-test`, `family-test` and `rank-stability`,
 each over the runs of one dataset. Their answer is what `--json` always gave, the printed lines and tables in order and
 the command's named results (`result.values`: the ranking and ordering test per reference, the test's p and verdict);
 the command line prints them as it always printed them, a table fitted to the terminal."""
@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from evaluation_harness.ops import legacy
+from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
 _S = "evaluation_harness.ops.stats"
@@ -16,7 +17,7 @@ _ASC = {"type": "boolean", "description": "lower is better (default: inferred fr
 _DESC = {"type": "boolean", "description": "higher is better, whatever the runs declare"}
 _LABEL = {
     "type": "string",
-    "description": 'the arm label the runs are read under (default: "", the plain runs; `evh runs-list` shows the labels present, e.g. "repeats" or a re-score\'s)',
+    "description": 'the arm label the runs are read under (default: "", the plain runs; `evh run list` shows the labels present, e.g. "repeats" or a re-score\'s)',
 }
 _ROUND = {"type": "string", "description": "a round of a goal (rN; ADR-0004)"}
 _GOAL = {"type": "string", "description": "the goal the round belongs to, when several goals have one"}
@@ -34,21 +35,74 @@ _REDUCE = {
     "description": "how an arm's repeats make one score per item: mean (the default), majority or at_least_K, for 0/1 scores (with round: default the goal's primary.reduce)",
 }
 _SEED = {"type": "integer", "description": "the permutations' seed (default 20260926)"}
+_RATE = {"type": ["number", "null"]}
+#: stats-rank-stability's answer: a row per half size (rank_stability.measure).
+_RANK_STABILITY = {
+    "type": "object",
+    "required": [
+        "dataset",
+        "metric",
+        "arms",
+        "items",
+        "draws",
+        "seed",
+        "leader",
+        "rows",
+        "worst_ties",
+        "saturated",
+    ],
+    "properties": {
+        "dataset": _STR,
+        "metric": _STR,
+        "arms": {"type": "integer"},
+        "items": {"type": "integer", "description": "the items every arm has"},
+        "draws": {"type": "integer"},
+        "seed": {"type": "integer"},
+        "leader": {"type": "string", "description": "the full set's best arm"},
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n_per_half": {"type": "integer"},
+                    "rho_mean": {**_RATE, "description": "null: every draw tied every arm"},
+                    "rho_5th_pct": _RATE,
+                    "p_same_winner": {**_RATE, "description": "of the decided draws; null: none decided"},
+                    "median_rank_move": {"type": "number"},
+                    "arms_tied_first": {"type": "number"},
+                    "ties_decide": {
+                        "type": "boolean",
+                        "description": "two or more arms tie first on average",
+                    },
+                    "undecided_draws": {"type": "integer"},
+                },
+            },
+        },
+        "worst_ties": {
+            "type": "number",
+            "description": "the most arms tied first, from the sizes where ties mean something",
+        },
+        "saturated": {
+            "type": "boolean",
+            "description": "worst_ties is 2 or more: read the tie column before rho",
+        },
+    },
+}
 
 OPS = (
-    Op("leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
+    Op("dataset-leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
        "GET", "/datasets/{dataset}/leaderboard", f"{_S}:leaderboard", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer=f"{_S}:print_leaderboard", inputs={
            "sort": {"type": "string", "description": "metric to rank by (default: the first quality metric)"},
            "asc": _ASC,
            "desc": _DESC,
            "match": {"type": "string", "description": "only arms whose system_id contains this substring"},
-           "label": {"type": "string", "description": 'only the arms read under this label: "" the runs\' own scores; "silver", "repeats", "linux", "judged/<scorer>", "rescored <scorer>" ... (evh runs-list names those present); default: every arm'},
+           "label": {"type": "string", "description": 'only the arms read under this label: "" the runs\' own scores; "silver", "repeats", "linux", "judged/<scorer>", "rescored <scorer>" ... (evh run list names those present); default: every arm'},
            "round": {"type": "string", "description": "only the arms this round of a goal compared, under their labels (rN; ADR-0004)"},
            "goal": {"type": "string", "description": "the goal that reads the dataset (default: the one that names it; with round, the round's goal)"},
            "wide": {"type": "boolean", "description": "print every metric column, however wide (default: as many as fit the terminal, the ranking metric first)"},
        }),
-    Op("pair-test", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
+    Op("stats-pair", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
        "GET", "/datasets/{dataset}/pair-test", f"{_S}:pair_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer=f"{_S}:print_pair_test", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
@@ -72,7 +126,7 @@ OPS = (
            "asc": _ASC,
            "desc": _DESC,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
-    Op("family-test", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
+    Op("stats-family", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
        "GET", "/datasets/{dataset}/family-test", f"{_S}:family_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
        printer="evaluation_harness.family_test:text", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
@@ -92,9 +146,9 @@ OPS = (
            "round": {"type": "string", "description": "only opponents in play in this round of a goal (rN; ADR-0004)"},
            "goal": _GOAL,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
-    Op("rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
-       "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_S}:print_rank_stability", inputs={
+    Op("stats-rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
+       "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_rank_stability",
+       output=_RANK_STABILITY, inputs={
            "metric": {"type": "string", "description": "default: the metric that decides on the dataset: its goal's measure, else the runs' primary metric"},
            "match": {"type": "string", "description": "only arms whose system_id contains this substring"},
            "draws": {"type": "integer", "minimum": 1, "description": "random halves drawn per size (default 400)"},
@@ -117,5 +171,19 @@ def family_test(dataset: str, **given: Any) -> dict[str, Any]:
     return module.replayed(dataset, given, lambda: _family_run(dataset=dataset, **given))
 
 
-rank_stability, print_rank_stability = legacy.of("evaluation_harness.rank_stability", as_json="as_json")
+def rank_stability(dataset: str, **given: Any) -> dict[str, Any]:
+    """stats-rank-stability's answer."""
+    from evaluation_harness import rank_stability as rs  # noqa: PLC0415
+
+    with refusing():
+        return rs.stability(dataset, **given)
+
+
+def say_rank_stability(r: dict[str, Any]) -> str:
+    """stats-rank-stability's answer as text."""
+    from evaluation_harness import rank_stability as rs  # noqa: PLC0415
+
+    return rs.say(r)
+
+
 say_blocks = legacy.say_blocks

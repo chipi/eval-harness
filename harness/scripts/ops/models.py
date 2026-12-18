@@ -1,5 +1,5 @@
 """The model's and its deployments' operations (RFC-032 step 2): `evh model-*`, `evh deployment-*`, and the resources
-under /api/v1/models. Onboarding a deployment is `evh model-onboard`, a job of its own until work moves onto the model
+under /api/v1/models. Onboarding a deployment is `evh model onboard`, a job of its own until work moves onto the model
 (step 4)."""
 
 from __future__ import annotations
@@ -26,15 +26,13 @@ OPS = (
        }),
     Op("model-show", "read", "one model and its deployments, each with its state; its settings history, whether each deployment's build matches the record, and its arms: the goal, the settings, the smoke and the result of each", "GET", "/models/{model}",
        f"{_M}:show_model", f"{_M}:say_model"),
-    Op("model-new", "edit", "make a model record, checked against its schema", "POST", "/models/{model}",
+    Op("model-create", "edit", "make a model record, checked against its schema", "POST", "/models/{model}",
        f"{_M}:new_model", f"{_M}:say_saved", inputs={"set": _SET}, required=("set",)),
     Op("model-set", "edit", "change a model's fields, checked; its comments kept", "PATCH", "/models/{model}",
        f"{_M}:set_model", f"{_M}:say_saved", inputs={"set": _SET, "unset": _UNSET}),
     Op("deployment-show", "read", "one deployment: where it runs, its checks and its state", "GET",
        "/models/{model}/deployments/{deployment}", f"{_M}:show_deployment", f"{_M}:say_deployment"),
-    Op("deployment-history", "read", "a deployment's saves, newest first: when, by whom, what it was", "GET",
-       "/models/{model}/deployments/{deployment}/history", f"{_M}:deployment_history", f"{_M}:say_history"),
-    Op("deployment-new", "edit", "make a deployment of a model (where it runs, its endpoint), checked", "POST",
+    Op("deployment-create", "edit", "make a deployment of a model (where it runs, its endpoint), checked", "POST",
        "/models/{model}/deployments/{deployment}", f"{_M}:new_deployment", f"{_M}:say_saved",
        inputs={"set": _SET}, required=("set",)),
     Op("deployment-set", "edit", "change a deployment's fields (not its checks: they are its history)", "PATCH",
@@ -205,15 +203,6 @@ def show_deployment(model: str, deployment: str) -> dict[str, Any]:
     }
 
 
-def deployment_history(model: str, deployment: str) -> dict[str, Any]:
-    """The deployment's saves."""
-    from evaluation_harness.model.models import DEPLOYMENT  # noqa: PLC0415
-
-    rid = f"{model}/{deployment}"
-    DEPLOYMENT.get(rid)
-    return {"model": model, "deployment": deployment, "saves": DEPLOYMENT.history(rid)}
-
-
 def new_deployment(model: str, deployment: str, set: dict[str, Any], by: str) -> dict[str, Any]:
     """Make the deployment from its fields."""
     from evaluation_harness.model.models import DEPLOYMENT  # noqa: PLC0415
@@ -264,7 +253,7 @@ def say_model(r: dict[str, Any]) -> str:
             f"  {d['deployment']:<14} {d['record'].get('where', '')}: onboarding {on}, {d['state']['checks']} check(s)"
         )
     if not r["deployments"]:
-        lines.append("  no deployments: evh deployment-new <model> <id> --set where=...")
+        lines.append("  no deployments: evh deployment create <model> <id> --set where=...")
     return "\n".join(lines)
 
 
@@ -274,20 +263,13 @@ def say_deployment(r: dict[str, Any]) -> str:
     on = st["onboarding"]
     lines = [f"{r['model']}/{r['deployment']}: {rec.get('where', '')}"]
     lines.append(
-        f"  onboarding  {on['status']} at {on['at']}" if on else "  onboarding  none yet: evh model-onboard"
+        f"  onboarding  {on['status']} at {on['at']}" if on else "  onboarding  none yet: evh model onboard"
     )
     for cid, s in st["smokes"].items():
         lines.append(f"  smoke       {cid}: {s['status']} at {s['at']}")
     for kind, why in st["accepted"].items():
         lines.append(f"  accepted    {kind}: {why}")
     return "\n".join(lines)
-
-
-def say_history(r: dict[str, Any]) -> str:
-    """deployment-history's answer as text."""
-    if not r["saves"]:
-        return f"{r['model']}/{r['deployment']}: no saves recorded (made by evh migrate or by hand)"
-    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 
 def say_saved(r: dict[str, Any]) -> str:

@@ -3,7 +3,7 @@
 <!-- impeccable:product-schema 1 -->
 
 The shared product record is the repository's root PRODUCT.md. This file holds what is particular to the catalog
-(`evh catalog`, `evh catalog-serve`) and the run inspector.
+(`evh catalog build`, `evh catalog serve`) and the run inspector.
 
 ## Platform
 

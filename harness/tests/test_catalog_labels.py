@@ -6,7 +6,7 @@ added items, where a reference was promoted from, production's recorded arm.
 
 In a throwaway project built from the tutorial ($0, offline): a model's label set (a run's outputs) and a person's
 (a sheet), the person's promoted to gold, an arm scored against the model's set, a capture with production's
-recorded arm, a pick waiting for the governed dataset and a version made from another; then `evh catalog`. Every
+recorded arm, a pick waiting for the governed dataset and a version made from another; then `evh catalog build`. Every
 page says what UXS-001 says it shows, and writes nothing a page could act on (the selection gives a command).
 """
 
@@ -61,8 +61,8 @@ try:
     (data / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, out(r)[-300:])
     (data / "goals").mkdir()
     _runstore.write_text(
@@ -74,11 +74,18 @@ try:
         text = (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8")
         _runstore.write_text(proj, f"systems/tickets_{arm}_v1.yaml", text)
         r = evh(
-            "run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+            "run",
+            "create",
+            "--system",
+            f"tickets_{arm}_v1",
+            "--dataset",
+            "tickets_v1",
+            "--goal",
+            "tickets_summary",
         )
         check(f"setup: the {arm} arm runs", r.returncode == 0, out(r)[-300:])
     author = next(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_author_v1_"))
-    r = evh("label-from-run", "--run", author, "--set", "author_v1")
+    r = evh("label", "from-run", "author_v1", "--run", author)
     check("setup: a model's label set", r.returncode == 0, out(r)[-300:])
     with (proj / "sheet.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -87,20 +94,19 @@ try:
             [["t01_login", "Login fails."], ["t02_invoice", "Invoice wrong."], ["t03_export", "Export."]]
         )
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "owner_v1",
         "--sheet",
         "sheet.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_v1",
         "--by",
         "owner",
     )
     check("setup: a person's label set", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "owner_v1",
@@ -113,7 +119,7 @@ try:
     )
     check("setup: the person's set promoted to gold", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary",
+        "run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary",
         "--labels", "tickets_v1/author_v1",
     )  # fmt: skip
     check("setup: an arm scored against the model's label set", r.returncode == 0, out(r)[-300:])
@@ -129,19 +135,20 @@ try:
     (proj / "prod.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
     r = evh(
         "capture",
+        "create",
+        "prod_c1",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "prod.jsonl"}),
-        "--capture",
-        "prod_c1",
     )
-    r = r if r.returncode else evh("dataset-from-capture", "--capture", "prod_c1", "--dataset-id", "prod_v1")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "prod_v1")
+    r = r if r.returncode else evh("dataset", "from-capture", "prod_v1", "--capture", "prod_c1")
+    r = r if r.returncode else evh("dataset", "materialize", "prod_v1")
     check("setup: a capture and its dataset", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "arm-from-capture",
-        "--dataset-id",
+        "arm",
+        "from-capture",
+        "--dataset",
         "prod_v1",
         "--capture",
         "prod_c1",
@@ -152,17 +159,21 @@ try:
     )
     check("setup: production's recorded arm", r.returncode == 0, out(r)[-300:])
     r = evh(
-        "pick", "--dataset-id", "prod_v1", "--item", "p1", "--for", "tickets_v1", "--note", "nothing like it"
+        "dataset",
+        "pick",
+        "prod_v1",
+        "--item",
+        "p1",
+        "--for",
+        "tickets_v1",
+        "--note",
+        "nothing like it",
     )
-    r = (
-        r
-        if r.returncode
-        else evh("dataset-extend", "--dataset", "tickets_v1", "--dataset-id", "tickets_v2", "--picks")
-    )
+    r = r if r.returncode else evh("dataset", "extend", "tickets_v1", "--as", "tickets_v2", "--picks")
     check("setup: a version made from a pick", r.returncode == 0, out(r)[-300:])
     r = evh(
+        "dataset",
         "pick",
-        "--dataset-id",
         "prod_v1",
         "--item",
         "p2",
@@ -175,9 +186,9 @@ try:
     )
     check("setup: a pick waiting", r.returncode == 0, out(r)[-300:])
     lead = sorted(n for n in _runstore.listdir(proj, "runs") if n.startswith("tickets_lead1_v1_"))[0]
-    r = evh("run-promote", "--run", lead, "--reason", "The lead sentence is enough, for the catalog's test.")
+    r = evh("run", "promote", lead, "--reason", "The lead sentence is enough, for the catalog's test.")
     check("setup: a baseline promoted", r.returncode == 0, out(r)[-300:])
-    r = evh("catalog", "--out", "cat")
+    r = evh("catalog", "build", "--out", "cat")
     check("the catalog builds", r.returncode == 0, out(r)[-600:])
 
     cov = re.search(r'<table[^>]*id="coverage".*?</table>', page("index.html"), flags=re.S)
@@ -251,7 +262,7 @@ try:
         and "capture prod_c1" in pick_row
         and "case=new" in pick_row
         and "owner" in pick_row
-        and 'data-prefix="evh dataset-extend --dataset tickets_v1 --dataset-id &lt;next&gt;"' in dp
+        and 'data-prefix="evh dataset extend tickets_v1 --as &lt;next&gt;"' in dp
         and 'data-flag="--pick"' in dp
         and "sheet=1&item=p2" in pick_row,
         pick_row[:700],
@@ -296,7 +307,7 @@ try:
     )
     check(
         "a dataset with no labels says so, with the commands",
-        "No labels yet" in pp and "evh label-sheet --dataset-id prod_v1" in pp,
+        "No labels yet" in pp and "evh label sheet prod_v1" in pp,
         "",
     )
     cp = page("captures.html")
@@ -331,7 +342,7 @@ try:
         "a promoted arm's page: its deploy sheet (what was sent, the bookkeeping not sent, the command)",
         'id="deploy-sheet"' in bp
         and "settings sent" in bp
-        and "evh deploy-sheet tickets_lead1_v1" in bp
+        and "evh system deploy-sheet tickets_lead1_v1" in bp
         and "No capture here says what production ran" in bp,
         "",
     )

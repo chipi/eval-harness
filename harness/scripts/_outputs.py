@@ -46,12 +46,10 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from evaluation_harness import _common, _store
-from evaluation_harness._common import jsonl_lines
+from evaluation_harness._common import jsonl_lines, sha256_text
 from evaluation_harness.model import results as _results
 
 FILE = "outputs.jsonl"
-#: The folder of <item>.txt a run had before 0.8.0 (`evh migrate` moves it into FILE).
-OLD_DIR = "outputs"
 #: The checkpoint of rows a pass appends as it goes (a crashed run has no predictions.jsonl yet); deleted by finish().
 ROWS = "rows.partial.jsonl"
 #: A run's rows in the files store.
@@ -248,13 +246,8 @@ _ROWS_CACHE: _Kept = (
 _ROWS_INDEX: _Kept = _Kept()
 
 
-def sha256(text: str) -> str:
-    """The sha256 of an output's UTF-8 bytes."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _line(item_id: str, text: str) -> str:
-    return json.dumps({"item_id": item_id, "text": text, "sha256": sha256(text)}, ensure_ascii=False)
+    return json.dumps({"item_id": item_id, "text": text, "sha256": sha256_text(text)}, ensure_ascii=False)
 
 
 def _forget_rows(path: Path) -> None:
@@ -887,11 +880,6 @@ class SqliteStore:
         conn = _store.connect(create=create)
         if conn is not None and id(conn) not in self._ready:
             have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-            if "rows" in have:  # format 6's table: `evh migrate` (m0007) moves it into the tables above
-                _common.die(
-                    f"{_store.db_path()} still holds the per-item rows of an older format (table `rows`): run evh migrate",
-                    "old-format",
-                )
             # Read-only, nothing is created: a release made without runs has no such tables, and no outputs.
             if _store.readonly():
                 self._ready[id(conn)] = set(TABLES) <= have
@@ -990,7 +978,7 @@ class SqliteStore:
             assert conn is not None
             k = self.key(run_dir)
             conn.execute(
-                "INSERT OR REPLACE INTO outputs VALUES (?, ?, ?, ?)", (k, item_id, text, sha256(text))
+                "INSERT OR REPLACE INTO outputs VALUES (?, ?, ?, ?)", (k, item_id, text, sha256_text(text))
             )
             self._cache.pop(k, None)
             _store.wrote()
@@ -1003,7 +991,7 @@ class SqliteStore:
             conn = self._db(create=True)
             assert conn is not None
             k = self.key(run_dir)
-            rows = [(k, item, texts[item], sha256(texts[item])) for item in order if item in texts]
+            rows = [(k, item, texts[item], sha256_text(texts[item])) for item in order if item in texts]
             conn.execute("BEGIN IMMEDIATE")
             try:
                 conn.execute("DELETE FROM outputs WHERE run = ?", (k,))
@@ -1296,11 +1284,6 @@ def output(run_dir: Path, item_id: str) -> str | None:
     """One item's output, or None when the run has none for it."""
     src = source(run_dir)
     return store().read(src).get(item_id) if src else None
-
-
-def old_layout(run_dir: Path) -> bool:
-    """Whether a run is still in the layout before 0.8.0 (an `outputs/` folder of <item>.txt): `evh migrate` moves it."""
-    return _store.is_dir(Path(run_dir) / OLD_DIR)
 
 
 def has_outputs(run_dir: Path) -> bool:

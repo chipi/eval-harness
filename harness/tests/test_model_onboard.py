@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""evh model-onboard (RFC-020), against a fake OpenAI-shaped server that reasons unless told not to.
+"""evh model onboard (RFC-020), against a fake OpenAI-shaped server that reasons unless told not to.
 
 python tests/test_model_onboard.py
 """
@@ -86,8 +86,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
-            "--model-id",
+            "model",
+            "onboard",
             "fake-1b",
             "--deployment",
             "here",
@@ -145,8 +145,8 @@ with tempfile.TemporaryDirectory() as td:
     )
 
     acc_run = subprocess.run(
-        [sys.executable, str(HERE / "scripts" / "cli.py"), "deployment-accept", "fake-1b", "here",
-         "--flag", "determinism", "--why", "it is checked again on every onboarding"],
+        [sys.executable, str(HERE / "scripts" / "cli.py"), "deployment", "accept", "fake-1b", "here",
+         "--flag", "determinism", "--reason", "it is checked again on every onboarding"],
         capture_output=True, text=True, env={**env, "EVH_ACTOR": "person:tester"}, encoding="utf-8",
     )  # fmt: skip
     check(
@@ -162,8 +162,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
-            "--model-id",
+            "model",
+            "onboard",
             "fake-1b",
             "--deployment",
             "here",
@@ -185,8 +185,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
-            "--model-id",
+            "model",
+            "onboard",
             "fake-1b",
             "--deployment",
             "here",
@@ -214,8 +214,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
-            "--model-id",
+            "model",
+            "onboard",
             "fake-1b",
             "--deployment",
             "here",
@@ -245,7 +245,7 @@ with tempfile.TemporaryDirectory() as td:
     other = {**rec["deployments"][0], "id": "there", "where": "there"}
     put(td, {**rec, "deployments": [rec["deployments"][0], other]})
     run = subprocess.run(
-        [sys.executable, str(HERE / "scripts" / "cli.py"), "model-onboard", "--model-id", "fake-1b"],
+        [sys.executable, str(HERE / "scripts" / "cli.py"), "model", "onboard", "fake-1b"],
         capture_output=True,
         text=True,
         env=env,
@@ -260,8 +260,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "model-onboard",
-            "--model-id",
+            "model",
+            "onboard",
             "fake-1b",
             "--deployment",
             "there",
@@ -280,6 +280,70 @@ with tempfile.TemporaryDirectory() as td:
         and "checked_at" in deps["there"]
         and "checked_at" not in deps["here"],
         {k: sorted(v) for k, v in deps.items()},
+    )
+
+# ── via-arm: a baseline onboarded through an arm, through the generic core worker ──
+import shutil  # noqa: E402
+
+import _cli  # noqa: E402
+from _model_records import stamp  # noqa: E402
+
+VIA_ADAPTER = """
+from types import SimpleNamespace
+
+def call_system(text, params):
+    words = text.split()[:5]
+    return SimpleNamespace(output=" ".join(words), tokens_in=1, tokens_out=len(words), cost_usd=None,
+                           latency_ms=None, extra={}, meta={})
+
+def score(output, reference):
+    return {"words": float(len(output.split()))}
+"""
+
+with tempfile.TemporaryDirectory() as td2:
+    proj = Path(td2)
+    venv = dict(os.environ, EVAL_HOME=str(proj), EVAL_BUILD_REF="test-onboard-via", EVAL_MAX_RETRIES="0")
+    for k in ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD"):
+        venv.pop(k, None)
+    (proj / "data" / "systems").mkdir(parents=True)
+    stamp(proj / "data")
+    (proj / "data" / "models").mkdir(parents=True)
+    shutil.copytree(HERE / "tutorial" / "tickets", proj / "tutorial" / "tickets")
+    (proj / "adapter.py").write_text(VIA_ADAPTER, encoding="utf-8")
+    _runstore.write_text(
+        proj,
+        "systems/lead_v1.yaml",
+        "system_id: lead_v1\nadapter: adapter.py\nparams:\n  max_tokens: 9\n",
+    )
+    r = _cli.run(proj, venv, "dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else _cli.run(proj, venv, "dataset", "materialize", "tickets_v1")
+    check(
+        "via-arm setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:]
+    )
+    put(proj, {"model_id": "lead", "kind": "baseline", "aliases": ["lead-5"]})
+    run = _cli.run(proj, venv, "model", "onboard", "lead", "--system", "lead_v1", "--dataset", "tickets_v1")
+    dep = (view(proj, "lead").get("deployments") or [{}])[0]
+    check(
+        "onboard via-arm: a baseline is onboarded through an arm that runs it, end to end through the core worker",
+        run.returncode == 0
+        and "ONBOARD PASS" in run.stdout
+        and dep.get("id") == "local"
+        and (dep.get("onboarding") or {}).get("status") == "pass"
+        and "SMOKE PASS" in ((dep.get("onboarding") or {}).get("report") or {}).get("smoke", ""),
+        (run.stdout + run.stderr)[-600:],
+    )
+    # A smoke that cannot run must refuse the onboarding, not write a false ONBOARD PASS.
+    before_refusal = view(proj, "lead")
+    # store-aware (RFC-025): the DB rows under sqlite, the tree under files
+    _runstore.rmtree(proj, "materialized")
+    run = _cli.run(proj, venv, "model", "onboard", "lead", "--system", "lead_v1", "--dataset", "tickets_v1")
+    check(
+        "onboard via-arm: a smoke that cannot run refuses the onboarding and writes nothing",
+        run.returncode != 0
+        and "ONBOARD PASS" not in run.stdout
+        and "ERROR (not-materialized)" in run.stdout + run.stderr
+        and view(proj, "lead") == before_refusal,
+        (run.stdout + run.stderr)[-600:],
     )
 
 srv.shutdown()

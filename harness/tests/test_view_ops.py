@@ -52,9 +52,10 @@ from evaluation_harness.catalog_adapter import load_catalog_adapter, scores_once
 from evaluation_harness.cli import COMMANDS  # noqa: E402
 from evaluation_harness.model.entity import Problem  # noqa: E402
 from evaluation_harness.ops import cli as ops_cli  # noqa: E402
-from evaluation_harness.ops import legacy, registry, views  # noqa: E402
+from evaluation_harness.ops import outcomes, registry, views  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
-_outcomes_items = legacy.OUTCOMES["items"]
+_outcomes_items = outcomes.OUTCOMES["items"]
 
 NEW = {op.name: op for op in views.OPS}
 registry.OPS.update(NEW)  # what `ops/registry.py` does once it lists views
@@ -129,8 +130,8 @@ try:
     hand = {c for c, (script, _about) in COMMANDS.items() if script != "op_command.py"}
     others = [o for n, o in registry.OPS.items() if n not in NEW]
     check(
-        "the nine operations are reads, none named for a command that exists, none declared twice",
-        len(NEW) == 9
+        "the eight operations are reads, none named for a command that exists, none declared twice",
+        len(NEW) == 8
         and all(o.kind == "read" and o.method == "GET" for o in NEW.values())
         and not set(NEW) & hand
         and not set(NEW) & {o.name for o in others},
@@ -159,35 +160,34 @@ try:
         ),
     )
     check(
-        "the routes: overview, arms (all, a dataset's, one), metrics (all, one), activity, compare, label coverage",
+        "the routes: overview, arms (all, one), metrics (all, one), activity, compare, label coverage",
         {n: o.route for n, o in NEW.items()}
         == {
-            "overview-show": "/overview",
+            "view-overview": "/overview",
             "arm-list": "/arms",
-            "dataset-arm-list": "/datasets/{dataset}/arms",
             "arm-show": "/arms/{label}/{dataset}/{system}",
             "metric-list": "/metrics",
             "metric-show": "/metrics/{metric}",
-            "activity-show": "/activity",
+            "view-activity": "/activity",
             "comparison-show": "/compare",
-            "label-coverage-show": "/datasets/{dataset}/label-coverage",
+            "label-coverage": "/datasets/{dataset}/label-coverage",
         },
     )
 
     # -- the text is the command's, the data is the view -------------------------------------------------------
     def same_text(op: str, kwargs: dict, argv: list[str]) -> bool:
         """The operation's text is what its command prints."""
-        r = evh(op, *argv)
+        r = evh(*argv_for(op, list(argv)))
         return r.returncode == 0 and NEW[op].say(NEW[op].call(**kwargs)) == r.stdout.rstrip("\n")
 
     check(
-        "overview-show says what `evh overview-show` prints, for the default period and for all time",
-        same_text("overview-show", {}, [])
-        and same_text("overview-show", {"period": "all"}, ["--period", "all"]),
+        "overview-show says what `evh view overview` prints, for the default period and for all time",
+        same_text("view-overview", {}, [])
+        and same_text("view-overview", {"period": "all"}, ["--period", "all"]),
     )
     check(
-        "activity-show says what `evh activity-show` prints, with its period and its arms",
-        same_text("activity-show", {"period": "30d", "arms": "1"}, ["--period", "30d", "--arms", "1"]),
+        "activity-show says what `evh view activity` prints, with its period and its arms",
+        same_text("view-activity", {"period": "30d", "arms": "1"}, ["--period", "30d", "--arms", "1"]),
     )
     check(
         "metric-list and metric-show say what their commands print, whole and for one dataset and one metric",
@@ -199,17 +199,17 @@ try:
         and same_text("metric-show", {"metric": "acc", "dataset": "ds1"}, ["acc", "--dataset", "ds1"]),
     )
     check(
-        "arm-list, dataset-arm-list and arm-show say what their commands print",
+        "arm-list and arm-show say what their commands print",
         same_text("arm-list", {}, [])
         and same_text("arm-list", {"systems": "1", "period": "30d"}, ["--systems", "1", "--period", "30d"])
         and same_text("arm-list", {"where": "local"}, ["--where", "local"])
-        and same_text("dataset-arm-list", {"dataset": "ds1"}, ["ds1"])
+        and same_text("arm-list", {"dataset": "ds1"}, ["--dataset", "ds1"])
         and same_text(
             "arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, ["runs", "ds1", "arm_b"]
         ),
     )
     check(
-        "comparison-show says what `evh comparison-show --runs` prints",
+        "comparison-show says what `evh comparison show --runs` prints",
         same_text(
             "comparison-show",
             {"runs": "runs/ds1/arm_a,runs/ds1/arm_b", "baseline": "runs/ds1/arm_a"},
@@ -217,7 +217,7 @@ try:
         ),
     )
 
-    ov = NEW["overview-show"].call(period="all")
+    ov = NEW["view-overview"].call(period="all")
     check(
         "overview-show: the period, the tiles, each goal at a glance, activity, spend, coverage and what was recorded",
         ov["period"]["key"] == "all"
@@ -229,7 +229,7 @@ try:
     )
     check(
         "overview-show: a period that is not one is refused",
-        refused(NEW["overview-show"].call, period="fortnight")[0] == "bad-argument",
+        refused(NEW["view-overview"].call, period="fortnight")[0] == "bad-argument",
     )
     arms = NEW["arm-list"].call()
     check(
@@ -244,8 +244,7 @@ try:
     check(
         "arm-list: a dataset, a place and the goal's quality narrow the rows",
         ids(dataset="ds2") == ["runs/ds2/arm_c"]
-        and [r["arm"] for r in NEW["dataset-arm-list"].call(dataset="ds1")["arms"]]
-        == ["runs/ds1/arm_a", "runs/ds1/arm_b"]
+        and ids(dataset="ds1") == ["runs/ds1/arm_a", "runs/ds1/arm_b"]
         and ids(where="hosted") == []
         and ids(where="local") == ["runs/ds1/arm_a", "runs/ds1/arm_b", "runs/ds2/arm_c"]
         and ids(quality="below") == ["runs/ds1/arm_a"]
@@ -261,8 +260,8 @@ try:
         and refused(NEW["arm-list"].call, period="fortnight")[0] == "bad-argument",
     )
     check(
-        "dataset-arm-list: a dataset that is not there is refused as not found",
-        refused(NEW["dataset-arm-list"].call, dataset="nope")[0] == "not-found",
+        "arm-list --dataset: a dataset that is not there is refused as not found",
+        refused(NEW["arm-list"].call, dataset="nope")[0] == "not-found",
     )
     one = NEW["arm-show"].call(label="runs", dataset="ds1", system="arm_b")
     check(
@@ -302,13 +301,13 @@ try:
         "metric-show: a metric nothing records is refused as not found",
         refused(NEW["metric-show"].call, metric="nope")[0] == "not-found",
     )
-    act = NEW["activity-show"].call(period="all")
+    act = NEW["view-activity"].call(period="all")
     check(
         "activity-show: runs by dataset, by arm and by kind; the arms are as many as asked",
         {r["dataset"] for r in act["by_dataset"]} == {"ds1", "ds2"}
         and act["by_arm"]["active"] == 3
-        and len(NEW["activity-show"].call(period="all", arms="1")["by_arm"]["rows"]) == 1
-        and refused(NEW["activity-show"].call, arms="many")[0] == "bad-argument",
+        and len(NEW["view-activity"].call(period="all", arms="1")["by_arm"]["rows"]) == 1
+        and refused(NEW["view-activity"].call, arms="many")[0] == "bad-argument",
         act["by_arm"],
     )
     cmp_ = NEW["comparison-show"].call(runs="runs/ds1/arm_a,runs/ds1/arm_b", baseline="runs/ds1/arm_a")
@@ -351,13 +350,19 @@ try:
     ]
     (proj / "dec.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     made = evh(
-        "capture", "--importer", "jsonl", "--query", json.dumps({"path": "dec.jsonl"}), "--capture", "dec"
+        "capture",
+        "create",
+        "dec",
+        "--importer",
+        "jsonl",
+        "--query",
+        json.dumps({"path": "dec.jsonl"}),
     )
     check("setup: a capture of three decisions", made.returncode == 0, (made.stdout + made.stderr)[-300:])
     (proj / "rules.yaml").write_text(
         "- {when: {verdict: y}, label: file}\n- {when: {verdict: n}, label: dismiss}\n", encoding="utf-8"
     )
-    lc = NEW["label-coverage-show"]
+    lc = NEW["label-coverage"]
     cov = lc.call(dataset="dec_v1", capture="dec", map="rules.yaml")
     check(
         "label-coverage-show: each item's class under the rules, counts, rules and the one item the capture lacks",
@@ -368,9 +373,9 @@ try:
         and cov["map"] == "rules.yaml",
         cov["counts"],
     )
-    cmd = evh("label-coverage-show", "dec_v1", "--capture", "dec", "--map", "rules.yaml")
+    cmd = evh("label", "coverage", "dec_v1", "--capture", "dec", "--map", "rules.yaml")
     check(
-        "label-coverage-show: says what `evh label-coverage-show` prints",
+        "label-coverage-show: says what `evh label coverage` prints",
         cmd.returncode == 0 and lc.say(cov) == cmd.stdout.rstrip("\n"),
         (lc.say(cov), cmd.stdout),
     )
@@ -426,25 +431,24 @@ try:
         return json.loads(buf.getvalue())
 
     wanted = {
-        "overview-show": ("/overview?period=all", ["--period", "all"]),
+        "view-overview": ("/overview?period=all", ["--period", "all"]),
         "arm-list": ("/arms?dataset=ds1&systems=1", ["--dataset", "ds1", "--systems", "1"]),
-        "dataset-arm-list": ("/datasets/ds1/arms", ["ds1"]),
         "arm-show": ("/arms/runs/ds1/arm_b", ["runs", "ds1", "arm_b"]),
         "metric-list": ("/metrics?period=7d", ["--period", "7d"]),
         "metric-show": ("/metrics/acc?dataset=ds1", ["acc", "--dataset", "ds1"]),
-        "activity-show": ("/activity?period=all&arms=2", ["--period", "all", "--arms", "2"]),
+        "view-activity": ("/activity?period=all&arms=2", ["--period", "all", "--arms", "2"]),
         "comparison-show": (
             "/compare?runs=runs/ds1/arm_a,runs/ds1/arm_b&baseline=runs/ds1/arm_a",
             ["--runs", "runs/ds1/arm_a,runs/ds1/arm_b", "--baseline", "runs/ds1/arm_a"],
         ),
-        "label-coverage-show": (
+        "label-coverage": (
             "/datasets/dec_v1/label-coverage?capture=dec&map=rules.yaml",
             ["dec_v1", "--capture", "dec", "--map", "rules.yaml"],
         ),
     }
     got = {n: (get(path), cli(n, *argv)) for n, (path, argv) in wanted.items()}
     check(
-        "the API's resource answers the command's --json: the same envelope and the same result, for all nine",
+        "the API's resource answers the command's --json: the same envelope and the same result, for all eight",
         all(
             st == 200 and body == env and env["command"] == n and set(env) == {"command", "version", "result"}
             for n, ((st, body), env) in got.items()
@@ -458,13 +462,13 @@ try:
             for n, kw, env in (
                 ("arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, got["arm-show"][0][1]),
                 ("metric-show", {"metric": "acc", "dataset": "ds1"}, got["metric-show"][0][1]),
-                ("dataset-arm-list", {"dataset": "ds1"}, got["dataset-arm-list"][0][1]),
+                ("arm-list", {"dataset": "ds1", "systems": "1"}, got["arm-list"][0][1]),
             )
         ),
     )
     st404 = {
         "arm": get("/arms/runs/ds1/nope"),
-        "dataset": get("/datasets/nope/arms"),
+        "dataset": get("/arms?dataset=nope"),
         "metric": get("/metrics/nope"),
         "label-coverage map": get("/datasets/dec_v1/label-coverage?capture=dec&map=../x.yaml"),
     }
@@ -495,7 +499,7 @@ try:
     srv.shutdown()
 
     # -- the legacy commands are gone ---------------------------------------------------------------------------
-    for c in ("overview", "arms", "metrics", "activity", "inspect", "label-coverage"):
+    for c in ("overview", "arms", "metrics", "activity", "inspect"):
         check(f"`evh {c}` is not a command: its operation is", c not in COMMANDS and c not in NEW)
 finally:
     shutil.rmtree(proj, ignore_errors=True)

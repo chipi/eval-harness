@@ -39,7 +39,7 @@ DEPLOYMENT = Entity(
 )
 
 
-#: The onboarding status a record's chip and `evh model-list --status` name, by the status it records.
+#: The onboarding status a record's chip and `evh model list --status` name, by the status it records.
 STATUS = {"pass": "vetted", "check": "check"}
 
 
@@ -91,7 +91,9 @@ def accept(rid: str, flag: str, why: str, by: str) -> dict[str, Any]:
     """Accept a flag kind as this deployment's own nature (a hosted gateway: no build to pin), with why: its
     `accepted`, and the decision kept in its checks with who made it."""
     if not why or len(why.split()) < 3:
-        raise Problem("--why must be a sentence: why is this flag this deployment's nature?", "bad-argument")
+        raise Problem(
+            "--reason must be a sentence: why is this flag this deployment's nature?", "bad-argument"
+        )
     kind = flag.split(":", 1)[0].strip()
     if not kind:
         raise Problem(

@@ -37,9 +37,7 @@ OPS = (
            "top": {"type": "integer", "minimum": 1, "description": "only the first N arms in the goal's own order"},
            "include_selection": {"type": "boolean", "description": "also the goal's selection-only datasets (use: selection, or the validation side of a split), marked selection; by default they are left out and named"},
        }),
-    Op("goal-history", "read", "a goal's saves, newest first: when, by whom, what it was", "GET", "/goals/{goal}/history",
-       "evaluation_harness.ops.goals:history", "evaluation_harness.ops.goals:say_history"),
-    Op("goal-new", "edit", "make a goal, checked against its schema and the datasets and references it names", "POST",
+    Op("goal-create", "edit", "make a goal, checked against its schema and the datasets and references it names", "POST",
        "/goals/{goal}", "evaluation_harness.ops.goals:new", "evaluation_harness.ops.goals:say_saved",
        inputs={"set": _SET}, required=("set",)),
     Op("goal-set", "edit", "change a goal's fields, checked as a new one is; its comments kept", "PATCH", "/goals/{goal}",
@@ -142,7 +140,7 @@ def status(goal: str) -> dict[str, Any]:
 def leaderboard(
     goal: str, arms: list[str] | None = None, top: int | None = None, include_selection: bool = False
 ) -> dict[str, Any]:
-    """The goal's decision on each of its datasets (the model's view: what the goal page and `evh goal-list` show), read
+    """The goal's decision on each of its datasets (the model's view: what the goal page and `evh goal list` show), read
     with the adapter the server serves when one is set."""
     from evaluation_harness import catalog_serve  # noqa: PLC0415
     from evaluation_harness.catalog_adapter import shared_adapter  # noqa: PLC0415
@@ -150,14 +148,6 @@ def leaderboard(
 
     A = getattr(catalog_serve, "A", None) or shared_adapter()
     return goal_views.leaderboard(A, goal, arms=arms, top=top, include_selection=include_selection)
-
-
-def history(goal: str) -> dict[str, Any]:
-    """The goal's saves, newest first."""
-    from evaluation_harness.model.goals import GOAL  # noqa: PLC0415
-
-    GOAL.get(goal)
-    return {"goal": goal, "saves": GOAL.history(goal)}
 
 
 def _with_warnings(saved: dict[str, Any]) -> dict[str, Any]:
@@ -186,7 +176,7 @@ def change(
 def say_list(r: dict[str, Any]) -> str:
     """goal-list's answer as text: one goal a row, with its recommendation and, with a period, what moved in it."""
     if not r["goals"]:
-        return "no goals yet: evh goal-new <id> --set title=... (the GUIDE's step 1)"
+        return "no goals yet: evh goal create <id> --set title=... (the GUIDE's step 1)"
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_goals, r)
@@ -231,13 +221,6 @@ def say_leaderboard(r: dict[str, Any]) -> str:
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_goal, r)
-
-
-def say_history(r: dict[str, Any]) -> str:
-    """goal-history's answer as text: one save a line."""
-    if not r["saves"]:
-        return f"{r['goal']}: no saves recorded (made before 0.8.0, or by hand)"
-    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 
 def say_saved(r: dict[str, Any]) -> str:

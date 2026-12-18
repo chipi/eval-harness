@@ -64,7 +64,7 @@ try:
     }  # fmt: skip
     (proj / "croissant.json").write_text(json.dumps(desc), encoding="utf-8")
     q = json.dumps({"path": "croissant.json", "text": "text", "id": "id"})
-    r = evh("fieldset-propose", "--source", "croissant", "--query", q, "--fieldset-id", "notes")
+    r = evh("fieldset", "propose", "notes", "--source", "croissant", "--query", q)
     doc = yaml.safe_load(r.stdout) if r.returncode == 0 else {}
     by = {f["name"]: f for f in doc.get("fields") or []}
     check(
@@ -77,7 +77,7 @@ try:
     )
     check("nothing written without --write", not _runstore.exists(proj, "fields/notes.yaml"))
     qa = json.dumps({"path": "croissant.json", "text": "text", "id": "id", "answer": "label"})
-    r = evh("fieldset-propose", "--source", "croissant", "--query", qa, "--fieldset-id", "notes", "--json")
+    r = evh("fieldset", "propose", "notes", "--source", "croissant", "--query", qa, "--json")
     got = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
         "fieldset"
     ) or {}
@@ -87,8 +87,8 @@ try:
         [f["name"] for f in got.get("fields") or []] == ["words"] and got.get("fieldset_id") == "notes",
         (r.returncode, r.stderr[-300:], got),
     )
-    r = evh("fieldset-propose", "--source", "croissant", "--query", q, "--fieldset-id", "notes", "--write")
-    r2 = evh("fieldset-propose", "--source", "croissant", "--query", q, "--fieldset-id", "notes", "--write")
+    r = evh("fieldset", "propose", "notes", "--source", "croissant", "--query", q, "--write")
+    r2 = evh("fieldset", "propose", "notes", "--source", "croissant", "--query", q, "--write")
     check(
         "--write writes it; a second --write is refused",
         r.returncode == 0
@@ -99,8 +99,8 @@ try:
     )
     q2 = json.dumps({"path": "croissant.json", "text": "text", "id": "id", "fields": ["label", "words"]})
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "n_v1",
         "--source",
         "croissant",

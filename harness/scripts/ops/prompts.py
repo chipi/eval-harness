@@ -1,5 +1,5 @@
-"""The prompt versions' operations (RFC-028, RFC-032 step 3): `evh prompt-list`, `evh prompt-show`, and the resources
-under /api/v1/prompts. A version is recorded by a run, `evh prompt-version` or a study; these read them."""
+"""The prompt versions' operations (RFC-028, RFC-032 step 3): `evh prompt list`, `evh prompt show`, and the resources
+under /api/v1/prompts. A version is recorded by a run, `evh prompt create` or a study; these read them."""
 
 from __future__ import annotations
 
@@ -8,19 +8,108 @@ from typing import Any
 from evaluation_harness.ops.registry import Op
 
 _P = "evaluation_harness.ops.prompts"
+_STR = {"type": "string"}
+#: A run that used a version, with its primary score.
+_RUN = {
+    "type": "object",
+    "required": ["run_id", "system_id", "dataset_id", "metric", "score"],
+    "properties": {
+        "run_id": _STR,
+        "system_id": {"type": ["string", "null"]},
+        "dataset_id": {"type": ["string", "null"]},
+        "metric": {"type": ["string", "null"], "description": "the run's primary measure"},
+        "score": {"type": ["number", "null"], "description": "its score on that measure"},
+    },
+}
+_PROMPT_LIST = {
+    "type": "object",
+    "required": ["prompts"],
+    "properties": {
+        "prompts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "versions", "latest", "runs"],
+                "properties": {
+                    "name": {"type": "string", "description": "the prompt's name (segments joined by /)"},
+                    "versions": {"type": "integer", "description": "how many versions are recorded"},
+                    "latest": {"type": ["string", "null"], "description": "the newest version's id"},
+                    "runs": {"type": "integer", "description": "the runs that used any version"},
+                },
+            },
+        }
+    },
+}
+_PROMPT_SHOW = {
+    "type": "object",
+    "required": ["name", "versions"],
+    "properties": {
+        "name": _STR,
+        "versions": {
+            "type": "array",
+            "description": "oldest first",
+            "items": {
+                "type": "object",
+                "required": ["id", "name", "sha256", "parent", "note", "created_at", "n", "runs"],
+                "properties": {
+                    "id": {"type": "string", "description": "<name>/<sha16>"},
+                    "name": _STR,
+                    "sha256": {"type": "string", "description": "the hash of its bytes"},
+                    "parent": {"type": ["string", "null"], "description": "the version it was made from"},
+                    "note": {"type": "string", "description": "how it came to be recorded"},
+                    "actor": {"type": "object", "description": "who recorded it"},
+                    "created_at": _STR,
+                    "source": {
+                        "type": "object",
+                        "description": "where it was read from: a path and a commit",
+                    },
+                    "extension": _STR,
+                    "bytes": {"type": "integer"},
+                    "n": {"type": "integer", "description": "its number among the name's versions, from 1"},
+                    "runs": {"type": "array", "items": _RUN, "description": "the runs that used it"},
+                    "text": {
+                        "type": "string",
+                        "description": "its text, when asked for and the prompts are published here",
+                    },
+                },
+            },
+        },
+    },
+}
+_PROMPT_DIFF = {
+    "type": "object",
+    "required": ["a", "b", "diff", "runs"],
+    "properties": {
+        "a": _STR,
+        "b": _STR,
+        "diff": {
+            "type": "string",
+            "description": "a unified diff of the two texts; empty when they are the same",
+        },
+        "text_hidden": {
+            "type": "boolean",
+            "description": "true when the prompts are not published here, and the diff is left out",
+        },
+        "runs": {
+            "type": "object",
+            "description": "per version id, the runs that used it",
+            "additionalProperties": {"type": "array", "items": _RUN},
+        },
+    },
+}
 
 OPS = (
     Op("prompt-list", "read", "every prompt name: how many versions, the latest, and how many runs used one", "GET",
-       "/prompts", f"{_P}:list_prompts", f"{_P}:say_list"),
+       "/prompts", f"{_P}:list_prompts", f"{_P}:say_list", output=_PROMPT_LIST),
     Op("prompt-show", "read", "one prompt's versions, oldest first: each one's parent, note, who made it and the runs "
-       "that used it", "GET", "/prompts/versions", f"{_P}:show_prompt", f"{_P}:say_prompt",
+       "that used it", "GET", "/prompts/versions", f"{_P}:show_prompt", f"{_P}:say_prompt", output=_PROMPT_SHOW,
        inputs={
            "name": {"type": "string", "description": "the prompt's name (segments joined by /)"},
            "text": {"type": "boolean", "description": "each version's text too"},
        },
        required=("name",)),
     Op("prompt-diff", "read", "two prompt versions compared: their text as a unified diff, and the runs of each (RFC-028)",
-       "GET", "/prompts/diff", f"{_P}:diff_prompts", f"{_P}:say_diff",
+       "GET", "/prompts/diff", f"{_P}:diff_prompts", f"{_P}:say_diff", output=_PROMPT_DIFF,
        inputs={
            "a": {"type": "string", "description": "a version id, <name>/<sha16>"},
            "b": {"type": "string", "description": "the other version id"},
@@ -108,7 +197,7 @@ def diff_prompts(a: str, b: str) -> dict[str, Any]:
     import difflib  # noqa: PLC0415
 
     from evaluation_harness import _format, _prompt_cmd, _prompts, _visibility  # noqa: PLC0415
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     _format.require()
     with refusing():

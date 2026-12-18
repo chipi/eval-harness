@@ -29,7 +29,7 @@ SYSTEM ?=
 
 .DEFAULT_GOAL := help
 .PHONY: help setup release-smoke verify list plan data reproduce compare site docs deploy-dry deploy deploy-check serve serve-dev mcp-dev obs-vendor llms llms-check browser-check browser-real-check budget-check hooks-check guard-check commands-check catalog-render-check stores-check \
-	quality-install quality lint format type security audit-locks deadcode docstrings spelling shell complexity
+	quality-install quality lint format type security audit-locks deadcode docstrings spelling shell complexity complexity-baseline
 
 help:
 	@sed -n '1,21p' Makefile | sed 's/^# \{0,1\}//'
@@ -116,7 +116,7 @@ serve-dev: obs-vendor
 	  ARGS="--hooks $(abspath infra/inspector/hooks.py) $(ARGS)"
 
 mcp-dev: obs-vendor
-	EVALS_ENV=dev PYTHONPATH=$(abspath harness/.build/vendor) $(MAKE) -C harness mcp \
+	EVALS_ENV=dev PYTHONPATH=$(abspath harness/.build/vendor) $(MAKE) -C harness mcp-serve \
 	  ARGS="--http --hooks $(abspath infra/mcp/hooks.py) $(ARGS)"
 
 budget-check: obs-vendor
@@ -148,8 +148,7 @@ deploy-check:
 	PYTHON=$(abspath $(PY)) bash infra/deploy/test_dispatch.sh
 
 # ── code quality ─────────────────────────────────────────────────────────────────────────
-# The tools are pinned in harness/requirements-dev.txt. Every gate fails the target; only
-# `complexity` reports. Ruff and codespell run from here (their config is at the root),
+# The tools are pinned in harness/requirements-dev.txt. Every gate fails the target. Ruff and codespell run from here (their config is at the root),
 # mypy and interrogate from harness/ (theirs is in harness/pyproject.toml).
 SPELLED := '*.py' '*.md' '*.sh' '*.yml' '*.yaml' '*.toml' '*.html' '*.js' '*.css' '*.txt' \
 	':!:harness/data/**' ':!:examples/*/data/**' ':!:harness/workbench/mockup/mock.js'
@@ -202,5 +201,13 @@ shell:
 	git ls-files -z -- '*.sh' | xargs -0 $(BIN)/shellcheck
 	$(BIN)/actionlint -shellcheck $(BIN)/shellcheck
 
+# Function size and complexity (tools/complexity_check.py): a function over C901 15 or 50 statements fails unless
+# tools/complexity_baseline.json holds it at or above its number, and the baseline only shrinks. radon's report
+# follows, for reading.
 complexity:
+	$(PY) harness/tests/test_complexity_check.py
+	$(PY) tools/complexity_check.py
 	$(BIN)/radon cc harness/scripts harness/tests harness/tools -nc -s --total-average
+
+complexity-baseline:
+	$(PY) tools/complexity_check.py --update

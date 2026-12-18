@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Fingerprint v5 (RFC-021): its parts, what is and is not in the hash, the three deployment sources, the
-migration of a v4 record, and run-compare naming the part that moved.
+"""Fingerprint v5 (RFC-021): its parts, what is and is not in the hash, the three deployment sources, and
+run-compare naming the part that moved.
 
 python tests/test_fingerprint_v5.py
 """
 
-import contextlib
 import hashlib
-import io
 import json
 import os
 import subprocess
@@ -18,11 +16,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from evaluation_harness import _fingerprint as fpmod  # noqa: E402
-from evaluation_harness import _jsonout, _models, compare_runs  # noqa: E402
-from evaluation_harness import fingerprint_migrate as mig  # noqa: E402
+from evaluation_harness import _models, compare_runs  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.catalog_adapter import _flat_conditions  # noqa: E402
-from evaluation_harness.model import runs as model_runs  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _model_records  # noqa: E402
@@ -75,7 +71,7 @@ check(
 )
 check(
     "v5: the arm is its config id (and its labels, none here)",
-    fp["arm"] == {"config_id": "c1", "labels": None},
+    fp["arm"] == {"system_id": "c1", "labels": None},
     fp["arm"],
 )
 check(
@@ -415,244 +411,11 @@ with tempfile.TemporaryDirectory() as td:
     )
 
 
-# ── the migration of a v4 record ──────────────────────────────────────────────
-def v4(model_decl, params, derived=False):
-    return {
-        "version": 4,
-        "instrument": {
-            "harness": {"version": "0.5.0", "commit": "abc"},
-            "adapter": {"id": "a.py", "sha256": "s"},
-        },
-        "system_under_test": {"model": model_decl, "libraries": {"openai": "3.1", "numpy": "2.0"}},
-        "data": {
-            "dataset_id": "d1",
-            "items_sha256": "i",
-            "n_items": 1,
-            "reference_id": None,
-            "reference_tier": None,
-            "references_sha256": None,
-        },
-        "host": {
-            "label": None,
-            "platform": "Linux/x86_64",
-            "release": "7",
-            "processor": None,
-            "cpu_count": 32,
-            "python": "3.14",
-        },
-        "arm": {"config_id": "c1", "params": params},
-        "hash": None if derived else "0" * 64,
-    }
-
-
-declared = {
-    "identity_declared": True,
-    "id": "org/span",
-    "revision": "abc123",
-    "revision_source": "hf-snapshot",
-    "device": "cpu",
-    "precision": "fp32",
-    "prompt_sha256": "p" * 64,
-}
-m_adapter = mig.migrate_fingerprint(
-    v4(
-        declared,
-        {"model": "org/span", "device": "cpu", "precision": "fp32", "num_beams": 4, "api_key_env": "K"},
-    )
-)
-check(
-    "migrate: an adapter-declared v4 identity is source adapter, in process, with v4's libraries; its declared prompt hash is a setting",
-    m_adapter["version"] == 5
-    and m_adapter["deployment"]["source"] == "adapter"
-    and m_adapter["deployment"]["in_process"] is True
-    and m_adapter["deployment"]["libraries"] == {"openai": "3.1", "numpy": "2.0"}
-    and m_adapter["deployment"]["weights"]["revision"] == "abc123"
-    and m_adapter["deployment"]["declared"] is None
-    and m_adapter["runner"]["libraries"] is None
-    and m_adapter["runner"]["platform"] == "Linux/x86_64"
-    and m_adapter["settings"] == {"num_beams": 4, "declared": {"prompt_sha256": "p" * 64}}
-    and "host" not in m_adapter
-    and "system_under_test" not in m_adapter,
-    m_adapter,
-)
-m_params = mig.migrate_fingerprint(
-    v4({"identity_declared": False}, {"model": "gw-alias", "provider": "gateway", "usd_per_mtok_in": 2.0})
-)
-check(
-    "migrate: an undeclared v4 identity is source params, and the libraries stay with the runner",
-    m_params["deployment"]["source"] == "params"
-    and m_params["deployment"]["model"] == "gw-alias"
-    and m_params["deployment"]["weights"]["digest"] is None
-    and m_params["deployment"]["libraries"] is None
-    and m_params["runner"]["libraries"] == {"openai": "3.1", "numpy": "2.0"}
-    and m_params["settings"] == {}
-    and m_params["arm"]["labels"] == {"usd_per_mtok_in": 2.0},
-    m_params,
-)
-check(
-    "migrate: the hashes are those a fresh build computes (parts, then the hash over them)",
-    all(m_params[f"{p}_sha256"] == sha(fpmod.hashed_view(p, m_params[p])) for p in fpmod.PARTS)
-    and m_params["hash"] == fpmod.combined_hash(m_params),
-)
-check(
-    "migrate: a derived run keeps its whole hash null and re-hashes its parts",
-    mig.migrate_fingerprint(v4({"identity_declared": False}, {"model": "m"}, derived=True))["hash"] is None,
-)
-check(
-    "migrate: a v5 fingerprint already at the current rules comes back the same",
-    mig.migrate_fingerprint(m_params) == m_params,
-)
-older_v5 = json.loads(json.dumps(m_params))
-older_v5["settings"]["usd_per_mtok_out"] = 4.0
-older_v5["arm"].pop("labels")
-older_v5["instrument_sha256"] = "stale"
-re_sealed = mig.migrate_fingerprint(older_v5)
-check(
-    "migrate: an earlier v5 one is brought to the current rules: its price leaves the settings, its hashes re-sealed",
-    re_sealed["settings"] == {}
-    and re_sealed["arm"]["labels"] == {"usd_per_mtok_out": 4.0}
-    and re_sealed["instrument_sha256"] == m_params["instrument_sha256"]
-    and mig.migrate_fingerprint(re_sealed) == re_sealed,
-    re_sealed["arm"],
-)
-
-local_v5 = mig.migrate_fingerprint(v4({"identity_declared": False}, {"model": "lead3"}))
-check("migrate: a local system with no hook is in process", local_v5["deployment"]["in_process"] is True)
-older_local = json.loads(json.dumps(local_v5))
-older_local["deployment"].update(in_process=False, libraries=None)
-older_local["runner"]["libraries"] = {"numpy": "2.0"}
-check(
-    "migrate: an earlier v5 local one, given its params, moves the libraries to the deployment",
-    (
-        lambda f: (
-            f["deployment"]["in_process"]
-            and f["deployment"]["libraries"] == {"numpy": "2.0"}
-            and f["runner"]["libraries"] is None
-        )
-    )(mig.migrate_fingerprint(older_local, {"model": "lead3"})),
-)
-check(
-    "migrate: without the run's params it changes nothing (a gateway run must not turn local)",
-    mig.migrate_fingerprint(m_params)["deployment"]["in_process"] is False
-    and mig.migrate_fingerprint(older_local)["deployment"]["in_process"] is False,
-)
-
-# the tool, over a small tree of the layout before step 4 (the migration runs its steps in order, so the runs end in
-# data/runs with their scores): counts, the baseline's hash, idempotence, derived runs take their source's parts
-with tempfile.TemporaryDirectory() as td:
-    data = Path(td) / "data"
-
-    def put(rel, doc):
-        f = data / rel / "metrics.json"
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        return f
-
-    ident = {"dataset_id": "d1", "build": {"ref": "x", "dirty": False}, "scores": {}}
-    put(
-        "runs/r1",
-        {
-            **ident,
-            "run_id": "r1",
-            "config_id": "c1",
-            "params": {"model": "org/span"},
-            "fingerprint": v4(declared, {"model": "org/span"}),
-        },
-    )
-    put(
-        "runs/r2",
-        {
-            **ident,
-            "run_id": "r2",
-            "config_id": "c2",
-            "params": {"model": "gw"},
-            "fingerprint": v4({"identity_declared": False}, {"model": "gw"}),
-        },
-    )
-    put(
-        "runs-rescored/abcdef0123456789/runs/r1",
-        {
-            **ident,
-            "run_id": "r1",
-            "config_id": "c1",
-            "derived": {"kind": "rescore", "from": "r1", "with": {"sha256": "t" * 64}},
-            "params": {"model": "org/span"},
-            "fingerprint": v4(declared, {"model": "org/span"}, derived=True),
-        },
-    )
-    (data / "baselines" / "_dataset" / "d").mkdir(parents=True)
-    b = data / "baselines" / "_dataset" / "d" / "1.json"
-    b.write_text(
-        json.dumps(
-            {"version": 1, "goal": None, "promoted_from": "r1", "fingerprint_hash": "0" * 64},
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    (data / "systems").mkdir()
-    for s in ("c1", "c2"):  # the last step refuses a run whose system the project lacks
-        (data / "systems" / f"{s}.yaml").write_text(f"system_id: {s}\n", encoding="utf-8")
-    cmd = [sys.executable, str(HERE / "scripts" / "cli.py"), "migrate"]
-    # the fixture is a files project, whatever store the suite runs in
-    menv = {**os.environ, "EVAL_HOME": td, "EVAL_DATA_DIR": "data", "EVAL_STORE": "files"}
-    first = subprocess.run(cmd, capture_output=True, text=True, env=menv, encoding="utf-8")
-    # a score as the project now reads it: <run>/<label>, its record (the run's facts with the score's over them)
-    docs = {
-        f"{rd.name}/{model_runs.label(sd, rec) or 'runs'}": rec
-        for rd in sorted((data / "runs").glob("*"))
-        for sd in model_runs.scores_of(rd)
-        if (rec := model_runs.record(sd))
-    }
-    check(
-        "migration tool: prints before and after, the runs migrated and the deployment sources",
-        first.returncode == 0
-        and "before: 3 v4" in first.stdout
-        and "after:  3 v5" in first.stdout
-        and "runs migrated: 3" in first.stdout
-        and "deployment source adapter: 2" in first.stdout
-        and "deployment source params: 1" in first.stdout
-        and "baselines whose fingerprint_hash was updated: 1" in first.stdout,
-        first.stdout + first.stderr,
-    )
-    r1 = docs["r1/runs"]["fingerprint"]
-    check(
-        "migration tool: only the fingerprint changed; the run keeps its other fields",
-        docs["r1/runs"]["params"] == {"model": "org/span"} and r1["version"] == 5 and r1["hash"] != "0" * 64,
-    )
-    check(
-        "migration tool: a derived run carries its source run's deployment and settings, and its hash stays null",
-        docs["r1/rescored abcdef01"]["fingerprint"]["deployment"] == r1["deployment"]
-        and docs["r1/rescored abcdef01"]["fingerprint"]["settings"] == r1["settings"]
-        and docs["r1/rescored abcdef01"]["fingerprint"]["hash"] is None,
-    )
-    check(
-        "migration tool: the baseline carries the run's new hash",
-        json.loads(b.read_text(encoding="utf-8"))["fingerprint_hash"] == r1["hash"],
-    )
-
-    def tree_bytes() -> dict:
-        return {
-            p: p.read_bytes() for p in sorted(data.rglob("*")) if p.is_file() and p.name != "project.yaml"
-        }
-
-    before_bytes = tree_bytes()
-    (data / "project.yaml").unlink()  # the steps again (the stamp would say "nothing to do")
-    second = subprocess.run(cmd, capture_output=True, text=True, env=menv, encoding="utf-8")
-    check(
-        "migration tool: idempotent, a v5 fingerprint is left as it is",
-        "runs migrated: 0" in second.stdout and before_bytes == tree_bytes(),
-        second.stdout,
-    )
-
-
 # ── run-compare names the part that moved ────────────────────────────────────
 def report(a, b):
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        compare_runs._report_fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
-    return buf.getvalue()
+    return "\n".join(
+        compare_runs._say_fingerprint(compare_runs.fingerprint_delta({"fingerprint": a}, {"fingerprint": b}))
+    )
 
 
 on_dgx = build({**base_params})
@@ -722,9 +485,8 @@ def with_harness(fp, **over):
 
 
 def report_json(a, b):
-    with _jsonout.capture() as c:
-        compare_runs._report_fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
-    return "\n".join(ln for blk in c.blocks for ln in blk.get("lines", [])), c.values["fingerprint"]
+    fp = compare_runs.fingerprint_delta({"fingerprint": a}, {"fingerprint": b})
+    return "\n".join(compare_runs._say_fingerprint(fp)), fp
 
 
 inst_a = with_harness(on_dgx, commit="aaaaaaaaaaaa", dirty=False)
@@ -744,7 +506,8 @@ check(
     "instrument" not in fpj["moved"]
     and "instrument" not in fpj["confounds"]
     and fpj["match"] is True
-    and fpj.get("project_commit_moved") is True,
+    and (fpj["commit"] or {}).get("then") == "aaaaaaaaaaaa"
+    and fpj["commit"]["now"] == "bbbbbbbbbbbb",
     fpj,
 )
 out, fpj = report_json(inst_a, with_harness(on_dgx, commit="aaaaaaaaaaaa", dirty=False, code_sha256="f" * 64))
@@ -826,7 +589,8 @@ with tempfile.TemporaryDirectory() as td:
         [
             sys.executable,
             str(HERE / "scripts" / "cli.py"),
-            "run-compare",
+            "run",
+            "compare",
             "--baseline",
             "run_a",
             "--candidate",
@@ -839,7 +603,7 @@ with tempfile.TemporaryDirectory() as td:
         encoding="utf-8",
     )
     check(
-        "evh run-compare: names the deployment that differs",
+        "evh run compare: names the deployment that differs",
         run.returncode == 0 and "deployment differs: m:1b@dgx vs m:1b@mac" in run.stdout,
         run.stdout[-600:] + run.stderr[-300:],
     )
@@ -909,7 +673,7 @@ check(
     (build_declared.get("build.ref"), build_imported.get("build.ref"), build_at_head.get("build.ref")),
 )
 
-# ── end to end: evh run with a record and a deployment, and V18 ───────
+# ── end to end: evh run create with a record and a deployment, and V18 ───────
 import shutil  # noqa: E402
 
 KIT = HERE / "tutorial"
@@ -959,8 +723,8 @@ try:
     (proj / "data" / "models").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     (proj / "adapter.py").write_text(ADAPTER, encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset is frozen and materialized", r.returncode == 0, r.stderr[-300:])
     _model_records.put(
         proj,
@@ -981,12 +745,17 @@ try:
         },
     )
     r = evh(
-        "run", "--system", system("named", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1"
+        "run",
+        "create",
+        "--system",
+        system("named", "model_record: gem\ndeployment: dgx\n"),
+        "--dataset",
+        "tickets_v1",
     )
     m = metrics_of("named_v1_")
     d = (m.get("fingerprint") or {}).get("deployment") or {}
     check(
-        "evh run: a system naming a record and a deployment fingerprints the deployment from the record",
+        "evh run create: a system naming a record and a deployment fingerprints the deployment from the record",
         r.returncode == 0
         and d.get("source") == "record"
         and d.get("id") == "gem@dgx"
@@ -995,16 +764,16 @@ try:
         (r.stdout + r.stderr)[-500:],
     )
     check(
-        "evh run: the run's record has model_record and deployment_id",
+        "evh run create: the run's record has model_record and deployment_id",
         m.get("model_record") == "gem" and m.get("deployment_id") == "dgx",
         {k: m.get(k) for k in ("model_record", "deployment_id")},
     )
     rec = _model_records.view(proj, "gem")
     r = evh(
-        "run", "--system", system("rep0", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
+        "run", "create", "--system", system("rep0", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
     )  # fmt: skip
     check(
-        "evh run --repeat: no note while the deployment's own onboarding has not found it deterministic",
+        "evh run create --repeat: no note while the deployment's own onboarding has not found it deterministic",
         r.returncode == 0 and "expect its" not in r.stdout,
         r.stdout[-300:],
     )
@@ -1015,24 +784,24 @@ try:
     }
     _model_records.put(proj, rec)
     r = evh(
-        "run", "--system", system("rep", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
+        "run", "create", "--system", system("rep", "model_record: gem\ndeployment: dgx\n"), "--dataset", "tickets_v1", "--repeat", "2"
     )  # fmt: skip
     check(
-        "evh run --repeat: a model onboarded as deterministic, at temperature 0, is said to give identical passes",
+        "evh run create --repeat: a model onboarded as deterministic, at temperature 0, is said to give identical passes",
         r.returncode == 0 and "expect its 2 passes to be identical" in r.stdout and "on dgx" in r.stdout,
         r.stdout[-400:],
     )
-    r = evh("run", "--system", system("plain", ""), "--dataset", "tickets_v1")
+    r = evh("run", "create", "--system", system("plain", ""), "--dataset", "tickets_v1")
     m2 = metrics_of("plain_v1_")
     check(
-        "evh run: a system naming neither is the params source and records no deployment_id",
+        "evh run create: a system naming neither is the params source and records no deployment_id",
         r.returncode == 0
         and (m2["fingerprint"]["deployment"]["source"] == "params")
         and "deployment_id" not in m2,
         (r.stdout + r.stderr)[-300:],
     )
     _model_records.put(proj, {"model_id": "lead", "kind": "baseline", "aliases": ["lead-5"]})
-    r = evh("model-onboard", "--model-id", "lead", "--system", system("lead", ""), "--dataset", "tickets_v1")
+    r = evh("model", "onboard", "lead", "--system", system("lead", ""), "--dataset", "tickets_v1")
     lead = _model_records.view(proj, "lead")
     dep = (lead.get("deployments") or [{}])[0]
     check(
@@ -1045,15 +814,20 @@ try:
         (r.stdout + r.stderr)[-600:],
     )
     r = evh(
-        "run", "--system", system("typo", "model_record: gem\ndeployment: x3\n"), "--dataset", "tickets_v1"
+        "run",
+        "create",
+        "--system",
+        system("typo", "model_record: gem\ndeployment: x3\n"),
+        "--dataset",
+        "tickets_v1",
     )
     check(
-        "evh run: a deployment the record lacks is refused before anything runs",
+        "evh run create: a deployment the record lacks is refused before anything runs",
         r.returncode != 0 and "no such deployment" in r.stdout + r.stderr,
         (r.stdout + r.stderr)[-300:],
     )
     system("orphan", "deployment: dgx\n")
-    v = evh("validate")
+    v = evh("check")
     check(
         "V18: a deployment the record lacks, and a deployment without a model_record, are named and fail",
         v.returncode != 0
@@ -1066,7 +840,7 @@ try:
         "system_id: elsewhere_v1\ndeployment: dgx\n", encoding="utf-8"
     )
     _runstore.write_text(proj, "validate.json", json.dumps({"systems": ["arms/*.yaml"]}))
-    v = evh("validate")
+    v = evh("check")
     check(
         "V18: a system outside data/systems is read when validate.json's `systems` names it",
         v.returncode != 0

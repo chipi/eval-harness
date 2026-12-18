@@ -32,6 +32,7 @@ The decisions every change must respect:
 {{doc docs/adr/ADR-0029-one-model-two-surfaces.md | one model; the command line, the API, MCP and OpenAPI are made from one registry of operations}}
 {{doc docs/adr/ADR-0030-per-item-results-as-tables.md | per-item results: tables in the SQLite store, JSONL in the files store}}
 {{doc docs/adr/ADR-0031-a-baseline-per-reference.md | a baseline per reference; import-run --onto scores an imported run again}}
+{{doc docs/adr/ADR-0032-operation-results-are-typed.md | operation results: typed, one schema each; no blocks form}}
 {{doc docs/adr/ADR-0024-several-projects-on-one-machine.md | several projects on one machine: each its own stable port, each named where two could be confused}}
 {{doc docs/adr/ADR-0021-a-deployment-is-vetted.md | what is fingerprinted and vetted is a deployment, not a model}}
 {{doc docs/adr/ADR-0026-contenders-by-non-inferiority.md | how a goal decides: contenders shown no worse than the leader}}
@@ -48,6 +49,7 @@ What a change in each part of the code should read first.
 {{doc docs/rfc/RFC-032-one-model-two-surfaces.md | the registry, the surfaces, the steps that built them}}
 {{doc docs/rfc/RFC-026-an-api-for-every-command.md | the API and its jobs, as first designed}}
 {{doc docs/uxs/UXS-003-cli-and-onboarding.md | the command line as people use it}}
+{{doc docs/rfc/RFC-043-commands-by-domain.md | commands by domain, with standard verbs (built, 0.9.0)}}
 - **Stores, run records and formats** (`harness/scripts/_store.py`, `harness/scripts/_outputs.py`, `harness/scripts/_runs.py`, `harness/scripts/migrations/`):
 {{doc docs/rfc/RFC-025-runs-in-sqlite.md | the SQLite store, a project's choice}}
 {{doc docs/rfc/RFC-033-per-item-results-as-a-model.md | per-item results as a model, in both stores (its "As built")}}

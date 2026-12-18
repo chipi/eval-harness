@@ -104,7 +104,7 @@ def test_init(tmp: Path) -> None:
         and (proj / ".gitignore").is_file(),
         r.stdout[:200],
     )
-    found = evh_run("data-ls", cwd=proj, env=env)
+    found = evh_run("data", "list", cwd=proj, env=env)
     store_now = "sqlite" if _runstore.sqlite() else "files"
     check(
         "after init, a command run in the project finds it (its data/ folder), in its store",
@@ -144,7 +144,7 @@ def test_list_runs(tmp: Path) -> None:
 
     # No runs yet
     r = evh_run("init", "--store", store_under_test(), "--tutorial", cwd=proj, env=env)
-    r = evh_run("runs-list", cwd=proj, env=env)
+    r = evh_run("run", "list", cwd=proj, env=env)
     check(
         "runs-list (no runs): exit 0, says 'no runs yet'",
         r.returncode == 0 and "no runs yet" in r.stdout,
@@ -152,30 +152,30 @@ def test_list_runs(tmp: Path) -> None:
     )
 
     # No baselines yet
-    r = evh_run("baselines", cwd=proj, env=env)
+    r = evh_run("baseline", "list", cwd=proj, env=env)
     check(
-        "evh baselines (none): exit 0, says 'no baselines yet'",
+        "evh baseline list (none): exit 0, says 'no baselines yet'",
         r.returncode == 0 and "no baselines" in r.stdout,
         r.stdout[:200],
     )
 
     # Create a dataset and run
     r = evh_run(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
         cwd=proj,
         env=env,
     )
-    r = evh_run("dataset-materialize", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    r = evh_run("dataset", "materialize", "tickets_v1", cwd=proj, env=env)
     kit_system(proj, "tickets_lead1_v1.yaml")
-    r = evh_run("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", cwd=proj, env=env)
-    check("evh run: succeeds", r.returncode == 0, r.stderr[:200])
+    r = evh_run("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", cwd=proj, env=env)
+    check("evh run create: succeeds", r.returncode == 0, r.stderr[:200])
 
     # Now list the run
-    r = evh_run("runs-list", cwd=proj, env=env)
+    r = evh_run("run", "list", cwd=proj, env=env)
     check(
         "runs-list (with run): shows run_id and metrics",
         r.returncode == 0 and "tickets_lead1" in r.stdout and "dataset_id" in r.stdout,
@@ -229,21 +229,22 @@ def test_sweep(tmp: Path) -> None:
     # Setup: init, dataset, materialize, arms
     evh_run("init", "--store", store_under_test(), "--tutorial", cwd=proj, env=env)
     evh_run(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
         cwd=proj,
         env=env,
     )
-    evh_run("dataset-materialize", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    evh_run("dataset", "materialize", "tickets_v1", cwd=proj, env=env)
     for arm in ("lead1", "lead2"):
         kit_system(proj, f"tickets_{arm}_v1.yaml")
 
     # Dry run: costs nothing
     system_list = system_ids(proj)
     r = evh_run(
+        "run",
         "sweep",
         "--systems",
         *system_list,
@@ -262,6 +263,7 @@ def test_sweep(tmp: Path) -> None:
     # Real sweep
     system_list = system_ids(proj)
     r = evh_run(
+        "run",
         "sweep",
         "--systems",
         *system_list,
@@ -293,20 +295,20 @@ def test_cost_report(tmp: Path) -> None:
     # Setup: init, dataset, run with cost
     evh_run("init", "--store", store_under_test(), "--tutorial", cwd=proj, env=env)
     evh_run(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
         cwd=proj,
         env=env,
     )
-    evh_run("dataset-materialize", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    evh_run("dataset", "materialize", "tickets_v1", cwd=proj, env=env)
     kit_system(proj, "tickets_lead1_v1.yaml")
-    evh_run("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", cwd=proj, env=env)
+    evh_run("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", cwd=proj, env=env)
 
     # cost-report with no runs (nothing billed yet)
-    r = evh_run("cost-report", "--dataset-id", "tickets_v1", cwd=proj, env=env)
+    r = evh_run("run", "cost", "--dataset", "tickets_v1", cwd=proj, env=env)
     check(
         "cost-report (empty runs): exits 0, says 'no runs matched' or empty table",
         r.returncode == 0 or "no runs matched" in r.stdout,
@@ -314,7 +316,7 @@ def test_cost_report(tmp: Path) -> None:
     )
 
     # cost-report on all datasets
-    r = evh_run("cost-report", cwd=proj, env=env)
+    r = evh_run("run", "cost", cwd=proj, env=env)
     check(
         "cost-report (all): exit 0",
         r.returncode == 0,

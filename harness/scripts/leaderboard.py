@@ -12,8 +12,8 @@ against, each arm one row (its runs' repeats collapse into it and their spread i
 exceeds the gap to its neighbour is not distinguishable from it, and the table says so), flagged and led as the
 goal page has it.
 
-    evh leaderboard my_v1
-    evh leaderboard my_v1 --sort overlap_f1
+    evh dataset leaderboard my_v1
+    evh dataset leaderboard my_v1 --sort overlap_f1
 """
 
 from __future__ import annotations
@@ -112,11 +112,9 @@ NEMENYI_Q05 = {
     # publishes for k = 2..25 to within 0.0007, which is below the precision Demsar
     # prints, and `test_nemenyi_table` asserts that every time.
     #
-    # It used to stop at 25 and this file REFUSED to print a critical difference above
-    # that, rather than reuse a smaller k's value and understate the CD. The refusal
-    # was right; the scope was not. Four of five evals here have 26-28 arms, so
-    # four of five had no pairwise verdict at all -- over roughly thirty lines of
-    # arithmetic. Found by external review.
+    # The table runs past 25: refusing a critical difference above that, rather than reusing a smaller k's value
+    # (which would understate the CD), leaves no pairwise verdict for four of five evals here, which have 26-28
+    # arms -- over roughly thirty lines of arithmetic.
     2: 1.9600,
     3: 2.3437,
     4: 2.5690,
@@ -217,7 +215,7 @@ def significance(
             f"\n  NOTE: these scores are rounded to ~{decimals} decimals, so arms that\n"
             f"        genuinely tie on an item can differ by rounding alone and be\n"
             f"        ordered anyway — which inflates the p-value. If the adapter's score()\n"
-            f"        rounds, stop it rounding; then `{how('evh rescore', 'make rescore')}` regenerates them."
+            f"        rounds, stop it rounding; then `{how('evh run rescore', 'make run-rescore')}` regenerates them."
         )
 
     # Friedman, as a permutation test: shuffle which arm got which rank WITHIN each item
@@ -296,7 +294,7 @@ def significance(
     # Resample ITEMS, re-rank the whole table each time, and report PROBABILITIES rather
     # than an interval.
     #
-    # This used to print a 95% rank interval per arm. Those are MARGINAL: each is correct
+    # Not a 95% rank interval per arm. Those are MARGINAL: each is correct
     # on its own, but jointly they cover only ~57% of resamples, and two non-overlapping
     # intervals read as "this pair differs significantly" when that is exactly the claim they
     # cannot make -- the critical-difference line above is the only thing that can. A
@@ -311,13 +309,11 @@ def significance(
     for _ in range(R):
         idx = [rng.randrange(N) for _ in range(N)]
         mu = {a: statistics.fmean(V[a][j] for j in idx) for a in arms}
-        # MIDRANKS. `sorted` is stable and `arms` is alphabetical, so tied arms used to
+        # MIDRANKS. `sorted` is stable and `arms` is alphabetical, so tied arms would
         # take positions in NAME order -- on a saturated metric where many arms tie,
-        # P(1st) was largely reporting which arm sorts first alphabetically. The same
-        # bug was fixed in rank_stability.py and not looked for here.
-        # ...and honour `asc` here too. The within-item ranks above were fixed for
-        # `--asc` while this bootstrap still sorted descending, so the table said an
-        # arm was rank 1 and P(1st) said 0.00 for the same arm in the same output.
+        # P(1st) would largely report which arm sorts first alphabetically.
+        # ...and honour `asc` here too. A bootstrap that sorts descending under `--asc` makes the table say an
+        # arm is rank 1 and P(1st) say 0.00 for the same arm in the same output.
         order = sorted(arms, key=lambda x: mu[x] if asc else -mu[x])
         i = 0
         while i < len(order):
@@ -366,8 +362,7 @@ def significance(
         + f", in the bottom {top_n}.\n    NOT a pairwise claim -- the critical-difference line above is the only\n"
         f"    pairwise verdict here."
     )
-    # Ties used to be broken by arm NAME, which on a saturated metric made P(1st) a measure of
-    # the alphabet; tied arms now share a midrank.
+    # Tied arms share a midrank: broken by arm name, P(1st) on a saturated metric would measure the alphabet.
     print(
         "    P(1st) means UNIQUELY first: tied arms share a midrank, so a draw counts\n"
         "    for nobody and the column can sum to less than 1."
@@ -580,8 +575,8 @@ def _metric_kinds(by_config: dict[str, list[dict]]) -> dict[str, str]:
     # leaderboard built from runs that predate the fix. `llm_named_unknown` counts
     # document ids a reranker INVENTED; undeclared, it landed in the quality columns
     # where higher reads as better, so an arm that hallucinated more looked improved.
-    # It was corrected in the adapter and kept showing as quality here, because the runs
-    # measured before the fix carry the old declaration.
+    # A correction in the adapter would keep showing as quality here, because the runs
+    # measured before it carry the old declaration.
     #
     # The runs remain the fallback for an adapter that cannot be imported (a missing
     # dependency, a moved file), which is why they are read first and overridden second
@@ -594,9 +589,8 @@ def _metric_kinds(by_config: dict[str, list[dict]]) -> dict[str, str]:
                     disagree.pop(k, None)  # the adapter settles it; not a conflict
                 declared[k] = v
 
-    # Two runs of the same metric declaring different kinds is a real disagreement and
-    # used to be resolved by dict ordering -- silently, by whichever run happened to be
-    # read last. Say so instead.
+    # Two runs of the same metric declaring different kinds is a real disagreement; dict
+    # ordering would settle it silently, by whichever run happened to be read last. Say so instead.
     for k, vs in sorted(disagree.items()):
         print(
             f"  WARNING: runs disagree on metric kind for {k!r}: {sorted(vs)} — "
@@ -706,7 +700,7 @@ def _run(args: argparse.Namespace) -> int:
         measure = goal["success_criteria"]["primary"]["measure"]
         note = (
             f"goal {goal['goal_id']} reads {measure!r} on {ds}, which no arm here records (the arms record "
-            f"{', '.join(seen)}); each arm is read on its own headline. `evh validate` warns about it (V14)."
+            f"{', '.join(seen)}); each arm is read on its own headline. `evh check` warns about it (V14)."
         )
         print(f"  NOTE: {note}")
         goal, seen = None, None
@@ -732,8 +726,8 @@ def _run(args: argparse.Namespace) -> int:
             die(
                 f"no arm on dataset {ds!r} records {measure}, which goal {goal['goal_id']} reads"
                 + (
-                    f"; the arms record {', '.join(seen)}.\n  Read the dataset without the goal: evh leaderboard {ds} "
-                    "(no --goal or --round); `evh validate` warns about the goal's measure (V14)"
+                    f"; the arms record {', '.join(seen)}.\n  Read the dataset without the goal: evh dataset leaderboard {ds} "
+                    "(no --goal or --round); `evh check` warns about the goal's measure (V14)"
                     if seen is not None
                     else ""
                 ),
@@ -745,7 +739,7 @@ def _run(args: argparse.Namespace) -> int:
             + (f" read as {args.label!r}" if args.label else "")
             + (f" in round {args.round}" if args.round else "")
             + ".\n  "
-            + how("evh runs-list", "make runs-list")
+            + how("evh run list", "make run-list")
             + "   to see what exists",
             "not-found",
         )
@@ -843,7 +837,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             f"no runs on dataset {args.dataset_id!r}"
             + (f" matching {args.match!r}" if args.match else "")
             + ".\n  "
-            + how("evh runs-list", "make runs-list")
+            + how("evh run list", "make run-list")
             + "   to see what exists",
             "not-found",
         )
@@ -1013,7 +1007,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             )
         )
         # Why, as the goal page says it: a recommendation printed under "NO detectable arm effect" read as a
-        # contradiction (the 0.8.0 newcomer run) until the reasons said no contender was shown within the margin.
+        # contradiction until the reasons said no contender was shown within the margin.
         for w in dec.get("why") or []:
             print(_wrap(w, 4))
     # A run scored against references for only some of its items: its quality mean is over those.
@@ -1046,7 +1040,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         print(
             f"\n  RANKED ON A DESCRIPTIVE METRIC ({sort_key}) — it measures what the output\n"
             "  WAS, not whether it was good, so this ordering rewards verbosity. Author\n"
-            f"  references (labels you promote: evh reference-promote) so runs carry a quality score, or pass\n"
+            f"  references (labels you promote: evh reference promote) so runs carry a quality score, or pass\n"
             "  --sort <metric> explicitly."
         )
 
@@ -1077,7 +1071,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         )
         for scorer in sorted({j.split(",")[0] for j in judged if j.endswith("unvalidated judge")}):
             print(
-                f"  To validate {scorer}: evh judge-validate --scorer {scorer} --dataset <a dataset people rated> "
+                f"  To validate {scorer}: evh scorer validate {scorer} --dataset <a dataset people rated> "
                 "(--dry-run costs it first; RUNBOOK §12)"
             )
         _judging_summary(found, getattr(A, "data_dir", None))

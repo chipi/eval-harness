@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the project's own scrubber over a capture's records, and record it (RFC-019).
 
-    evh capture-scrub fleet_2026_10 --command "python signal-fleet/mvp/scrub.py --dir {records}"
+    evh capture scrub fleet_2026_10 --command "python signal-fleet/mvp/scrub.py --dir {records}"
 
 {records} is replaced by the capture's records folder; the scrubber edits the JSON files in place.
 The records are re-hashed afterwards: capture.json keeps each record's new `sha256` and
@@ -56,6 +56,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0])
     ap.add_argument("capture", help="the capture's id")
     ap.add_argument("--command", required=True, help="the scrubber; {records} is the records folder")
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="the answer as one JSON object (the envelope every --json command gives)",
+    )
     args = ap.parse_args()
     if "{records}" not in args.command:
         die("--command must name {records}, the folder the scrubber works on", "bad-argument")
@@ -118,4 +123,6 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    raise SystemExit(main())
+    from evaluation_harness import _jsonout
+
+    raise SystemExit(_jsonout.run_main("capture-scrub", main))

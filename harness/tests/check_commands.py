@@ -12,12 +12,14 @@ hit it. This checks, in every fenced block and inline code span of the current d
   - `make <target>` (here or `make -C harness`): the target exists in one of the two
     Makefiles, every VAR=value names a variable that Makefile uses, and every --flag inside
     ARGS="..." is one the script behind the target accepts;
+  - the RUNBOOK's "Every command" names every command `evh` has (in a code span), so a new one is listed;
   - every EVAL_*/EVH_* variable a doc, a Makefile's help or harness/.env.example names is one the harness's code reads
     (not checked in the
     upgrade notes or the design records, which name variables as they were or as proposed).
 
 History is not checked: the research journal, the CHANGELOG and a release's full notes (docs/releases/, the
-CHANGELOG's long form since 0.8.1) describe commands as they were when written. Nor is a proposal: an ADR or RFC whose status is Proposed or Draft describes commands
+CHANGELOG's long form) describe commands as they were when written, and so does RFC-043, the rename's
+record: its map gives each command's 0.8.3 name and its alternatives the forms never built. Nor is a proposal: an ADR or RFC whose status is Proposed or Draft describes commands
 that do not exist yet; it is checked once accepted. Nor is a part of a shipped doc marked planned: a heading,
 list item (with what is indented under it), table row or paragraph that says "(0.6.0, planned" describes work
 still to be built, and is checked once the build takes the marker off. Exits 1 on any problem.
@@ -37,7 +39,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # harness/: the ev
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in tests/
 HARNESS = HERE.parent
 REPO = HARNESS.parent
-from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.cli import COMMANDS, resolve  # noqa: E402
+from evaluation_harness.ops.grammar import COMMAND_LINES, CONTEXTS, domains, line_of  # noqa: E402
+
+DOMAINS = frozenset(domains())
 
 DOCS = [
     REPO / "README.md",
@@ -47,7 +52,11 @@ DOCS = [
     *sorted((REPO / "examples").glob("*/README.md")),
     HARNESS / "project_kit" / "AGENTS.md",
 ]
-SKIP = {HARNESS / "CHANGELOG.md", *(REPO / "docs" / "releases").glob("*.md")}
+SKIP = {
+    HARNESS / "CHANGELOG.md",
+    *(REPO / "docs" / "releases").glob("*.md"),
+    REPO / "docs" / "rfc" / "RFC-043-commands-by-domain.md",
+}
 FENCE = re.compile(r"^```(\w*)")
 PLANNED = re.compile(r"\(\d+\.\d+(?:\.\d+)?, planned\b")
 ITEM = re.compile(r"^(\s*)(?:[-*]|\d+\.)\s")
@@ -68,12 +77,15 @@ def makefile(path: Path) -> tuple:
                 targets.setdefault(t, [])
         elif line.startswith("\t") and current:
             for s in re.findall(
-                r"(scripts/cli\.py [a-z][a-z0-9-]*|scripts/[\w]+\.py|site/[\w]+\.py|examples/[\w./-]+\.py)",
+                r"(scripts/cli\.py [a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*| --env)?|scripts/[\w]+\.py|site/[\w]+\.py"
+                r"|examples/[\w./-]+\.py)",
                 line,
             ):
-                runs = (
-                    ("evh", s.split()[1]) if s.startswith("scripts/cli.py ") else (path.parent / s).resolve()
-                )
+                if s.startswith("scripts/cli.py "):
+                    found = resolve(s.split()[1:])
+                    runs = ("evh", found[0] if found else s.split(" ", 1)[1])
+                else:
+                    runs = (path.parent / s).resolve()
                 for t in current:
                     targets[t].append(runs)
     return targets, set(re.findall(r"\$\((\w+)\)", text)) | set(re.findall(r"^(\w+)\s*[?:]?=", text, re.M))
@@ -96,7 +108,7 @@ def evh_flags(name: str) -> frozenset:
     """Extract all --flags from `evh <name> --help`: a command made from an operation of the model (RFC-032) shares
     its script with the others, and only evh tells it which it is."""
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), name, "--help"],
+        [sys.executable, str(HERE / "cli.py"), *line_of(name).split(), "--help"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -189,35 +201,19 @@ def planned_lines(text: str) -> set:
     return out
 
 
-#: Names that were commands and are not (or were proposed and never built): a doc names the command that does the job
-#: now (owner, 2026-12-01: "drop all old stuff, use new commands"). History is not checked (SKIP, Proposed and Draft).
-REMOVED = frozenset(
-    {
-        "baseline-promote",
-        "baselines-migrate",
-        "dataset-migrate",
-        "experiment-run",
-        "fingerprint-migrate",
-        "label-coverage",
-        "reference-create",
-        "reference-from-outcomes",
-        "round-run",
-        "run-migrate",
-    }
-)
 #: Spans shaped like a command that are something else: a GitHub Actions workflow key.
 NOT_COMMANDS = frozenset({"run-name"})
 BARE = re.compile(r"[a-z]+(?:-[a-z0-9]+)+")
 
 
 def bare_name(word: str) -> str | None:
-    """Why a span that starts with `word` and no `evh` names no command, None when it is fine: a removed name, or one
-    shaped as a command is (the first word of one and the last word of one, `baseline-promote`) that none is."""
+    """Why a span that starts with `word` and no `evh` names no command, None when it is fine: one shaped as a command's
+    id is (the first word of one and the last word of one, `baseline-promote`) that none is."""
     if word in COMMANDS or word in NOT_COMMANDS or not BARE.fullmatch(word):
         return None
     first = {c.split("-", 1)[0] for c in COMMANDS if "-" in c}
     last = {c.rsplit("-", 1)[1] for c in COMMANDS if "-" in c}
-    if word in REMOVED or (word.split("-", 1)[0] in first and word.rsplit("-", 1)[1] in last):
+    if word.split("-", 1)[0] in first and word.rsplit("-", 1)[1] in last:
         return f"`{word}`: no such command (`evh --help` lists them)"
     return None
 
@@ -237,16 +233,19 @@ def check_line(cmd: str) -> list:
             problems.append(why)
             continue
         if words[0] == "evh" and len(words) > 1:
-            name = words[1]
-            if name.startswith("-"):
+            if words[1].startswith(("-", "<")):
                 continue
-            if name not in COMMANDS:
-                problems.append(f"`evh {name}`: no such command")
+            found = resolve(words[1:])
+            if found is None:
+                if words[1] in DOMAINS and (len(words) == 2 or words[2].startswith(("-", "<"))):
+                    continue  # `evh dataset`: the domain's verbs
+                problems.append(f"`evh {' '.join(words[1:3])}`: no such command")
                 continue
+            name, rest, line = found
             ok = evh_flags(name)
             problems += [
-                f"`evh {name} {w}`: {COMMANDS[name][0]} has no {w}"
-                for w in words[2:]
+                f"`evh {line} {w}`: {COMMANDS[name][0]} has no {w}"
+                for w in rest
                 if w.startswith("--") and w.split("=")[0] not in ok
             ]
         elif words[0] == "make" and len(words) > 1:
@@ -284,7 +283,6 @@ def check_line(cmd: str) -> list:
 
 
 ENV = re.compile(r"\b(?:EVAL|EVH)_[A-Z0-9_]+")
-JUDGE = "EVAL_JUDGE_"
 #: Docs that name variables as they were, or as they are proposed: the upgrade notes list what was removed, and
 #: the design records (ADR, RFC, PRD, UXS) keep their history.
 ENV_SKIP_DIRS = {"adr", "rfc", "prd", "uxs"}
@@ -321,16 +319,14 @@ def make_help(mk: Path) -> str:
 
 
 def unread_env(text: str, code: str, skipped: set | frozenset = frozenset()) -> list:
-    """(line, name) for each EVAL_*/EVH_* variable a doc names that the code never reads. A judge's
-    `EVAL_JUDGE_<NAME>` counts as read when the code reads the prefix and names <NAME> (`_providers.JUDGE_PREFIX`)."""
+    """(line, name) for each EVAL_*/EVH_* variable a doc names that the code never reads."""
     read = set(ENV.findall(code))
-    words = set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", code))
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         if n in skipped:
             continue
         for name in ENV.findall(line):
-            if name in read or (name.startswith(JUDGE) and JUDGE in read and name[len(JUDGE) :] in words):
+            if name in read:
                 continue
             out.append((n, name))
     return out
@@ -351,23 +347,69 @@ def old_run_folders(text: str, skipped: set | frozenset = frozenset()) -> list:
     ]
 
 
+def every_command(text: str) -> str:
+    """`text`'s "## Every command" section, "" when it has none."""
+    if "\n## Every command\n" not in text:
+        return ""
+    return text.split("\n## Every command\n", 1)[-1].split("\n## ", 1)[0]
+
+
+def unlisted(text: str, commands) -> list:
+    """The commands that `text`'s "## Every command" section names in no code span, by a line (`evh dataset create`) or
+    an id (a span's words, split on spaces, commas, `·` and `|`), in the order given."""
+    spans = INLINE.findall(every_command(text))
+    named = {w for span in spans for w in re.split(r"[\s,·|\\]+", span)}
+
+    def by_line(c: str) -> bool:
+        return any(
+            re.search(rf"(?<![\w-]){re.escape(line)}(?![\w-])", span)
+            for line in COMMAND_LINES.get(c, ())
+            for span in spans
+        )
+
+    return [c for c in commands if c not in named and not by_line(c)]
+
+
+def misfiled(text: str) -> list:
+    """Where "## Every command" leaves the help's order (RFC-043): after "The loop", one `###` per context, in the help's
+    order, and each table row under the context of its first command's domain (a root verb's is The tool)."""
+    parts = re.split(r"^### (.+)$", every_command(text), flags=re.M)
+    headings, want = parts[1::2], ["The loop", *(c for c, _, _ in CONTEXTS)]
+    bad = [] if headings == want else [f"the headings are {headings}, want {want}"]
+    context_of = domains()
+    for heading, body in zip(headings, parts[2::2]):
+        if heading == "The loop":
+            continue
+        for row in body.splitlines():
+            first = re.search(r"`evh ([a-z][\w-]*)", row) if row.startswith("|") else None
+            if first and (got := context_of.get(first.group(1), "The tool")) != heading:
+                bad.append(f"`evh {first.group(1)} …` is under {heading}; its context is {got}")
+    return bad
+
+
 def self_check() -> list:
     """Each rule must fire on a line that breaks it, and stay quiet on one that does not:
     a checker that reports nothing proves nothing until it is shown to report something."""
     cases = [
-        ("evh pair-test x --nope", True),
+        ("evh stats pair x --nope", True),
         ("evh nosuch", True),
         ("make nosuch-target", True),
         ('make dataset-create DATASET_ID=x ARGS="--nope"', True),
-        ("make leaderboard NOSUCHVAR=1", True),
+        ("make dataset-leaderboard NOSUCHVAR=1", True),
         ('make dataset-create DATASET_ID=x ARGS="--fieldset t"', False),
-        ("evh leaderboard x --sort overlap_f1", False),
+        ("evh dataset leaderboard x --sort overlap_f1", False),
+        ("evh dataset leaderboard x --sort overlap_f1", False),
+        ("evh dataset leaderboard x --nope", True),
+        ("evh dataset creat", True),
+        ("evh dataset", False),
+        ("evh check --env", False),
+        ("evh goal history G --json", False),
         ("make -C harness ci", False),
         ("baseline-promote", True),
         ("reference-create --from-run r", True),
-        ("label-coverage --dataset-id d", True),
+        ("dataset-unseal --dataset-id d", True),
         ("run-promote --run r", False),
-        ("label-coverage-show d", False),
+        ("label-coverage d", False),
         ("run-name", False),
         ("judge-summ-v1", False),
     ]
@@ -398,15 +440,14 @@ def self_check() -> list:
     want_left = ["nosuch-a", "nosuch-d", "nosuch-g"]
     if got != want_left:
         bad.append(f"self-check: planned parts skipped wrongly: left {got}, want {want_left}")
-    code = 'os.environ.get("EVAL_HOME")\nJUDGE_PREFIX = "EVAL_JUDGE_"\nKEY = "ANTHROPIC_API_KEY"\n'
+    code = 'os.environ.get("EVAL_HOME")\nKEY = "ANTHROPIC_API_KEY"\n'
     env_doc = (
-        "`EVAL_HOME` and `EVAL_JUDGE_ANTHROPIC_API_KEY` are read\n"
-        "`EVAL_RUNS_DIR=x evh leaderboard my_v1` and `EVAL_JUDGE_NOSUCH_KEY` are not\n"
+        "`EVAL_HOME` is read\n`EVAL_RUNS_DIR=x evh dataset leaderboard my_v1` and `EVAL_NOSUCH_KEY` are not\n"
     )
     got_env = [name for _, name in unread_env(env_doc, code)]
-    if got_env != ["EVAL_RUNS_DIR", "EVAL_JUDGE_NOSUCH_KEY"]:
+    if got_env != ["EVAL_RUNS_DIR", "EVAL_NOSUCH_KEY"]:
         bad.append(
-            f"self-check: variables nothing reads: reported {got_env}, want EVAL_RUNS_DIR, EVAL_JUDGE_NOSUCH_KEY"
+            f"self-check: variables nothing reads: reported {got_env}, want EVAL_RUNS_DIR, EVAL_NOSUCH_KEY"
         )
     env_example = "# the host\n#   EVAL_HOME=x\nEVAL_HOME=\n# gone\nEVAL_RUNS_DIR=\n"
     got_example = [(n, name) for n, name in unread_env(env_example, code)]
@@ -417,6 +458,43 @@ def self_check() -> list:
     ]
     if got_dirs != ["data/runs-judged"]:
         bad.append(f"self-check: old run folders: reported {got_dirs}, want data/runs-judged")
+    book = "# R\n\n## Every command\n\n| a | `evh run create --system x` · `goal-list`, `arm-list` |\n\n## 1. Later\n\n`evh dataset pick`\n"
+    got_unlisted = unlisted(book, ["run-create", "goal-list", "arm-list", "dataset-pick", "system-create"])
+    if got_unlisted != ["dataset-pick", "system-create"]:
+        bad.append(
+            f"self-check: commands the RUNBOOK does not list: reported {got_unlisted}, want dataset-pick, system-create"
+        )
+
+    def planted(rows: list) -> str:
+        return "# R\n\n## Every command\n\n" + "".join(f"### {h}\n\n| a | `evh {c}` |\n\n" for h, c in rows)
+
+    filed = [
+        ("The loop", "dataset show D"),
+        ("Data", "dataset show D"),
+        ("Systems", "system list"),
+        ("Measurement", "run list"),
+        ("Decisions", "goal list"),
+        ("Views", "view overview"),
+        ("The tool", "check"),
+    ]
+    swapped = [
+        filed[0],
+        ("Data", "system list"),
+        ("Systems", "dataset show D"),
+        *filed[3:5],
+        ("Views", "check"),
+        filed[6],
+    ]
+    got_misfiled = misfiled(planted(swapped))
+    want_misfiled = [
+        "`evh system …` is under Data; its context is Systems",
+        "`evh dataset …` is under Systems; its context is Data",
+        "`evh check …` is under Views; its context is The tool",
+    ]
+    if misfiled(planted(filed)) or got_misfiled != want_misfiled:
+        bad.append(f"self-check: RUNBOOK rows misfiled: reported {got_misfiled}, want {want_misfiled}")
+    if not misfiled(planted([("The loop", "check"), ("Datasets", "dataset show D")])):
+        bad.append("self-check: an Every command heading that is no context is not reported")
     return bad
 
 
@@ -431,6 +509,15 @@ def main() -> int:
     bad += [
         f".env.example:{n}: {name}: nothing reads this variable"
         for n, name in unread_env((HARNESS / ".env.example").read_text(encoding="utf-8"), code)
+    ]
+    runbook = HARNESS / "docs" / "RUNBOOK.md"
+    bad += [
+        f'{runbook.relative_to(REPO)}: `evh {c}` is not under "Every command": list it in the table it belongs to'
+        for c in unlisted(runbook.read_text(encoding="utf-8"), sorted(COMMANDS))
+    ]
+    bad += [
+        f"{runbook.relative_to(REPO)}: Every command: {m}"
+        for m in misfiled(runbook.read_text(encoding="utf-8"))
     ]
     for doc in DOCS:
         if doc in SKIP or not doc.is_file():

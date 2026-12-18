@@ -9,10 +9,12 @@ by swapping the process's stdout and the held-out reads of a call are module sta
 
 from __future__ import annotations
 
-import contextlib
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
+
+from evaluation_harness._console import table_text
+from evaluation_harness.ops.refusing import refusing
 
 _LOCK = threading.RLock()
 
@@ -29,59 +31,6 @@ BLOCKS: dict[str, Any] = {
     },
     "required": ["blocks"],
 }
-
-
-#: The joins as an operation takes them (the API, the MCP tools): one object per outside capture (`_outcome_join.joins_of`).
-OUTCOMES: dict[str, Any] = {
-    "type": "array",
-    "description": "the outside captures the outcome is read from (an outside system's records), each joined to a "
-    "decision; the rules read each under its own name",
-    "items": {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["capture", "join"],
-        "properties": {
-            "capture": {"type": "string", "description": "another capture holding the outcome"},
-            "join": {
-                "type": "string",
-                "description": "ITEM_FIELD=RECORD_FIELD: what ties a decision to the other capture's record",
-            },
-            "as": {
-                "type": "string",
-                "description": "the name the rules read its fields under, NAME.field (default: the capture's id)",
-            },
-            "within": {
-                "type": "string",
-                "description": "a window after the item's time, -1m,+15m: only records made in it match",
-            },
-            "identity": {
-                "type": "string",
-                "description": "ITEM_FIELD=RECORD_FIELD that must also agree: a reused id is gone, not another's outcome",
-            },
-            "gone_if_missing": {
-                "type": "boolean",
-                "description": "an item whose key no record of the other capture carries is gone from the source",
-            },
-        },
-    },
-}
-
-
-@contextlib.contextmanager
-def refusing() -> Iterator[None]:
-    """What the commands' helpers refuse with `die` (an exit that names the kind), as the model's own refusal: the
-    server answers it, the command prints it as it always did."""
-    import re  # noqa: PLC0415
-
-    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
-
-    try:
-        yield
-    except SystemExit as exc:
-        m = re.fullmatch(r"ERROR \(([a-z-]+)\): (.*)", str(exc.code or ""), re.S)
-        if m is None:
-            raise
-        raise Problem(m.group(2), m.group(1)) from None
 
 
 def pair(
@@ -120,15 +69,6 @@ def of(
     return pair(body, as_json)
 
 
-def table_text(cols: list[str], rows: list[list[str]]) -> list[str]:
-    """A table as lines: the heads, a rule, a line a row, the columns aligned."""
-    w = [max([len(c)] + [len(r[i]) for r in rows]) for i, c in enumerate(cols)]
-    out = ["  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(cols)).rstrip()]
-    out.append("  " + "  ".join("-" * x for x in w))
-    out.extend("  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip() for r in rows)
-    return out
-
-
 def say_blocks(result: dict[str, Any]) -> str:
     """An answer made of blocks as text: the lines as printed, a table as aligned columns."""
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
@@ -144,36 +84,3 @@ def say_blocks(result: dict[str, Any]) -> str:
             cols = b.get("columns") or []
             out.extend(table_text(cols, [[cell(r.get(c)) for c in cols] for r in b.get("rows") or []]))
     return "\n".join(out)
-
-
-def namespace(inputs: dict[str, Any], command: str, dests: dict[str, str] | None = None) -> Any:
-    """A job's body called with its inputs, as the Namespace its old parser gave it: every input of the operation, the
-    schema's default (a flag false, a repeatable option an empty list, anything else None) where the call gave none, a
-    path as a `Path`, under the name its option stored it as (`dests`: `from` was `from_`)."""
-    import argparse  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
-
-    from evaluation_harness.ops.registry import OPS  # noqa: PLC0415
-
-    op = OPS[command]
-    unknown = sorted(set(inputs) - set(op.inputs))
-    if unknown:
-        raise TypeError(f"{command}: not inputs: {', '.join(unknown)}")
-    out: dict[str, Any] = {}
-    for name, spec in op.inputs.items():
-        if name in inputs:
-            value = inputs[name]
-        elif "default" in spec:
-            value = spec["default"]
-        elif spec.get("type") == "boolean":
-            value = False
-        elif spec.get("type") == "array" and spec.get("x-nargs") != "+":
-            value = []
-        elif spec.get("type") == "object":
-            value = {}
-        else:
-            value = None
-        if spec.get("format") == "path" and isinstance(value, str):
-            value = Path(value)
-        out[(dests or {}).get(name, name)] = value
-    return argparse.Namespace(**out)

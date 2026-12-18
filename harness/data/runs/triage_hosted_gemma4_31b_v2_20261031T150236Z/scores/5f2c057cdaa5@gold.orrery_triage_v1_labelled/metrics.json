@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_hosted_gemma4_31b_v2",
       "labels": {
         "usd_per_mtok_in": 0.2,
         "usd_per_mtok_out": 0.4
-      }
+      },
+      "system_id": "triage_hosted_gemma4_31b_v2"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

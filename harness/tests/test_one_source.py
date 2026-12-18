@@ -222,6 +222,16 @@ def f1(S: Source) -> list[Hit]:
                 out.append(S.hit("F1/better-word", i))
             elif v in WORDS and S.s(i + 1) == "," and S.value(i + 2) in WORDS and S.opener(i) >= 0:
                 out.append(S.hit("F1/declared-direction-read", i))
+    # the rule's answer overruled beside it: `lower_is_better(...) or <a direction>`
+    for i, t in enumerate(S.toks):
+        if (
+            t.type == tokenize.NAME
+            and t.string == "lower_is_better"
+            and S.s(i + 1) == "("
+            and S.s(i - 1) != "def"
+            and S.s(S.close(i + 1) + 1) == "or"
+        ):
+            out.append(S.hit("F1/direction-beside-the-rule", i))
     return [h for h in out if (h.rel, h.fn) not in F1_OWNER_FNS]
 
 
@@ -417,13 +427,18 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     "its two valid words; `_runs.recorded_direction` reads it back from the run",
     (
         "F1/declared-direction-read",
+        "_study.py",
+        "lower_is_better",
+    ): "the one place a study's direction is decided: its own declaration (an imported study's), else `_runs.direction`",
+    (
+        "F1/declared-direction-read",
         "axes.py",
         "axes_of",
     ): "an axis's declared word; an undeclared one asks `direction_of`, which is `_runs.direction`",
     (
         "F1/declared-direction-read",
         "promote_baseline.py",
-        "evidence",
+        "_goal_pair_inputs",
     ): "passes the goal's declaration on to the pair test; "
     "none leaves it to the rule (also in test_goal_block_direction's READS)",
     (
@@ -451,11 +466,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "metrics_add.py",
         "_own_names",
     ): "the names a score already records, to refuse adding one again: the keys, not which way they go",
-    (
-        "F1/declared-directions-read",
-        "migrations/m0004_runs.py",
-        "",
-    ): "the score record's keys, which the migration moves",
     (
         "F1/declared-directions-read",
         "model/runs.py",
@@ -504,7 +514,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "arm_runs",
     ): "the adapter's listing, oldest first as its contract says; "
     "the latest run of an arm is `_latest`, which is `model.runs.latest`",
-    ("F2/purpose-or-label", "run.py", "_run"): "a writer: asks where a repeat will be read before it runs "
+    ("F2/purpose-or-label", "run.py", "body"): "a writer: asks where a repeat will be read before it runs "
     "(`_repeat_reading`, the owner's); R4 is on the writers",
     (
         "F2/purpose-or-label",
@@ -524,9 +534,9 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F2/run-id-suffix",
         "run.py",
-        "taken",
+        "_run_id_taken",
     ): "a writer: names the passes of `--repeat N`; membership is `repeat_index` (`model.runs.set_of`)",
-    ("F2/run-id-suffix", "run.py", "_run"): "the same",
+    ("F2/run-id-suffix", "run.py", "body"): "the same",
     # F3
     ("F3/cost-or-zero", "_spend.py", "run_child"): "a total of what a child recorded",
     (
@@ -534,12 +544,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "_spend.py",
         "_run_spend",
     ): "a total of recorded costs: the cap's ledger adds what is known",
-    (
-        "F3/cost-or-zero",
-        "catalog_adapter.py",
-        "smoke_spend",
-    ): "a total of the items' recorded costs, for a report with no "
-    "`spent_usd`; a smoke of no spend adds no event",
     ("F3/cost-or-zero", "judge_score.py", "stored_cost"): "a total of the verdicts' recorded costs",
     ("F3/cost-or-zero", "judge_score.py", "run_judging"): "the same",
     ("F3/cost-or-zero", "judge_score.py", "summarise"): "the same",
@@ -559,7 +563,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "rescore.py",
         "_rescore_row",
     ): "compares a bill with the old recorded cost to say a row was re-costed (a writer)",
-    ("F3/cost-or-zero", "run.py", "_run"): "a total of the runs made (a writer)",
+    ("F3/cost-or-zero", "run.py", "body"): "a total of the runs made (a writer)",
     ("F3/cost-truth", "_spend.py", "add"): "adding 0 or nothing to the running total changes nothing",
     ("F3/cost-truth", "_spend.py", "net"): "the same",
     ("F3/cost-truth", "catalog_adapter.py", "smoke_spend"): "a smoke that spent nothing is no spend event",
@@ -584,7 +588,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F4/hosts",
         "catalog_serve.py",
-        "do_HEAD",
+        "_head",
     ): "transport: the listener's host allow-list, not whether the surface is public; a listener with hosts serves no "
     "file: nginx does",
     (
@@ -624,13 +628,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     # F6
     ("F6/baselines-folder", "_common.py", "_paths"): "defines the folder",
     ("F6/baselines-folder", "_common.py", ""): "the same",
-    ("F6/baselines-folder", "baselines_migrate.py", "plan"): "a migration reads the old layout",
-    ("F6/baselines-folder", "fingerprint_migrate.py", "step"): "a migration reads every version file",
-    (
-        "F6/baselines-folder",
-        "migrations/m0005_rounds.py",
-        "_baselines",
-    ): "a migration reads the layout of its day",
     ("F6/baselines-folder", "validate_tree.py", ""): "validate checks the files as they lie",
     ("F6/baselines-folder", "validate_tree.py", "v1_schemas"): "validate checks the files as they lie",
     ("F6/baselines-folder", "validate_tree.py", "v6_baselines"): "validate checks the files as they lie",
@@ -695,6 +692,9 @@ PROBES: dict[str, str] = {
     "F1/declared-direction-read": 'def which(goal):\n    return goal["direction"] in ("lower", "higher")\n',
     "F1/declared-directions-read": 'def which(rec):\n    return rec.get("metric_directions")\n',
     "F1/better-word": 'WORD = "neutral: a description"\n',
+    "F1/direction-beside-the-rule": (
+        'def which(goal, s):\n    return lower_is_better(goal, "m") or s.get("direction") == "lower"\n'
+    ),
     "F2/run-id-suffix": 'import re\ndef rep(run_id):\n    return re.search(r"_r\\d+$", run_id)\n',
     "F2/order-by-time": 'def latest(runs):\n    return sorted(runs, key=lambda r: r["created_at"])[-1]\n',
     "F2/order-by-id": 'def latest(runs):\n    return max(runs, key=lambda r: r["run_id"])\n',

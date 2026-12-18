@@ -1,0 +1,39 @@
+"""The live text of an operation: a line for whoever watches it (a person at the terminal, a job's log).
+
+A helper says what it is doing with `say`, never with `print`: the surface that runs the operation sets where the lines
+go (`to`). The command prints them on its stdout, or on its stderr under `--json`, so stdout holds the answer alone; a
+job's worker sends them to its stderr, which is the job's log. With no sink set `say` prints to the current stdout, so a
+helper that said its line with `print` before behaves as it did inside a body whose stdout `_jsonout` collects.
+
+The sink is the call's, not the process's (the MCP server answers calls at once, in threads), as the notes are
+(`ops/notes.py`).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import sys
+from collections.abc import Iterator
+from typing import TextIO
+
+_SINK: contextvars.ContextVar[TextIO | None] = contextvars.ContextVar("evh_events", default=None)
+
+
+def say(text: str) -> None:
+    """A line for whoever watches the operation running now."""
+    sink = _SINK.get()
+    if sink is None:
+        print(text, file=sys.stdout)
+    else:
+        print(text, file=sink, flush=True)
+
+
+@contextlib.contextmanager
+def to(stream: TextIO) -> Iterator[None]:
+    """What `say` writes while the block runs goes to `stream`, a line at a time."""
+    token = _SINK.set(stream)
+    try:
+        yield
+    finally:
+        _SINK.reset(token)

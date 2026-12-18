@@ -1,8 +1,8 @@
-"""The datasets' operations (RFC-032 step 6): `evh dataset-list`, `dataset-show`, `fieldset-*`, `failure-modes-*`,
+"""The datasets' operations (RFC-032 step 6): `evh dataset list`, `dataset-show`, `fieldset-*`, `failure-modes-*`,
 `label-set-*`, `tag-set-*`, `reference-*`, `capture-*`, and the resources under /api/v1/datasets, /fieldsets,
 /failure-modes, /references and /captures. A dataset, a label set, a tag set, a reference and a capture are written by
 their own commands (dataset-create, label-import, reference-promote, capture, ...), never edited: only the fieldsets and
-the failure-mode lists are. The older views (`evh dataset-list`, `references`, `captures`, `labels`, `tags`) stay as they
+the failure-mode lists are. The older views (`evh dataset list`, `references`, `captures`, `labels`, `tags`) stay as they
 are until the catalog moves onto the model (step 8)."""
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ OPS = (
        "GET", "/fieldsets", f"{_D}:list_fieldsets", f"{_D}:say_fieldsets"),
     Op("fieldset-show", "read", "one fieldset: its fields and the datasets that use it", "GET", "/fieldsets/{fieldset}",
        f"{_D}:show_fieldset", f"{_D}:say_fieldset"),
-    Op("fieldset-new", "edit", "make a fieldset (data/fields/<id>.yaml), checked against its schema", "POST",
+    Op("fieldset-create", "edit", "make a fieldset (data/fields/<id>.yaml), checked against its schema", "POST",
        "/fieldsets/{fieldset}", f"{_D}:new_fieldset", f"{_D}:say_saved", inputs={"set": _SET}, required=("set",)),
     Op("fieldset-set", "edit", "change a fieldset's fields, checked; its comments kept", "PATCH", "/fieldsets/{fieldset}",
        f"{_D}:set_fieldset", f"{_D}:say_saved", inputs={"set": _SET, "unset": _UNSET}),
@@ -47,23 +47,23 @@ OPS = (
        "GET", "/failure-modes", f"{_D}:list_failure_modes", f"{_D}:say_failure_modes"),
     Op("failure-modes-show", "read", "one failure-mode list: its modes and the tag sets made from it", "GET",
        "/failure-modes/{failure_modes}", f"{_D}:show_failure_modes", f"{_D}:say_failure_mode"),
-    Op("failure-modes-new", "edit", "make a failure-mode list (data/failure-modes/<id>.yaml), checked against its schema",
+    Op("failure-modes-create", "edit", "make a failure-mode list (data/failure-modes/<id>.yaml), checked against its schema",
        "POST", "/failure-modes/{failure_modes}", f"{_D}:new_failure_modes", f"{_D}:say_saved",
        inputs={"set": _SET}, required=("set",)),
     Op("failure-modes-set", "edit", "change a failure-mode list's fields, checked; its comments kept", "PATCH",
        "/failure-modes/{failure_modes}", f"{_D}:set_failure_modes", f"{_D}:say_saved",
        inputs={"set": _SET, "unset": _UNSET}),
-    Op("label-set-list", "read", "a dataset's label sets: who gave the labels, from what, under which guideline, how many, when; which sets cover its items, a set of another dataset covering the items it shares; how often two sets agree (kappa, alpha) with each pair's confusion matrix and, on request, the items people contest", "GET",
+    Op("label-list", "read", "a dataset's label sets: who gave the labels, from what, under which guideline, how many, when; which sets cover its items, a set of another dataset covering the items it shares; how often two sets agree (kappa, alpha) with each pair's confusion matrix and, on request, the items people contest", "GET",
        "/datasets/{dataset}/label-sets", f"{_D}:list_label_sets", f"{_D}:say_label_sets",
        inputs={
            "contested": {"type": "boolean", "description": "per item, how many people's label sets agree with the gold reference, the most contested first"},
        }),
-    Op("label-set-show", "read", "one label set: its record (the item count for the items), its folder and the references promoted from it; with items, the label of each item",
+    Op("label-show", "read", "one label set: its record (the item count for the items), its folder and the references promoted from it; with items, the label of each item",
        "GET", "/datasets/{dataset}/label-sets/{set}", f"{_D}:show_label_set", f"{_D}:say_label_set",
        inputs={"items": {"type": "boolean", "description": "the label of each item too"}}, public_hidden=("items",)),
-    Op("tag-set-list", "read", "a dataset's tag sets: the failure-mode list each is named from, the outputs tagged; and per arm how often each failure mode was tagged", "GET",
+    Op("tag-list", "read", "a dataset's tag sets: the failure-mode list each is named from, the outputs tagged; and per arm how often each failure mode was tagged", "GET",
        "/datasets/{dataset}/tag-sets", f"{_D}:list_tag_sets", f"{_D}:say_tag_sets"),
-    Op("tag-set-show", "read", "one tag set: its record (the runs and outputs counted), the failure modes tagged and how often",
+    Op("tag-show", "read", "one tag set: its record (the runs and outputs counted), the failure modes tagged and how often",
        "GET", "/datasets/{dataset}/tag-sets/{set}", f"{_D}:show_tag_set", f"{_D}:say_tag_set"),
     Op("reference-list", "read", "every reference: its tier, dataset, items, who wrote it, the label set and person or model it came from, and how many arms are scored against it",
        "GET", "/references", f"{_D}:list_references", f"{_D}:say_references", inputs={"period": _PERIOD}),
@@ -234,7 +234,7 @@ def list_label_sets(dataset: str, contested: bool = False) -> dict[str, Any]:
     from evaluation_harness._label_sets import agreement, agreement_all, coverage  # noqa: PLC0415
     from evaluation_harness._label_sets import contested as contested_items  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     with refusing():
         rows = v.list_label_sets(dataset)
@@ -376,7 +376,7 @@ def _table(rows: list[tuple[str, ...]]) -> str:
 def say_datasets(r: dict[str, Any]) -> str:
     """dataset-list's answer as text: one dataset a line."""
     if not r["datasets"]:
-        return "no datasets yet: evh dataset-create --dataset-id <id> --source-dir <folder>"
+        return "no datasets yet: evh dataset create <id> --source-dir <folder>"
     from evaluation_harness import catalog_views  # noqa: PLC0415
 
     return catalog_views.say(catalog_views.print_datasets, r)
@@ -424,9 +424,7 @@ def say_dataset(r: dict[str, Any]) -> str:
 def say_fieldsets(r: dict[str, Any]) -> str:
     """fieldset-list's answer as text: one fieldset a line."""
     if not r["fieldsets"]:
-        return (
-            "no fieldsets yet: evh fieldset-new <id> --set fields.0.name=<field> --set fields.0.type=choice"
-        )
+        return "no fieldsets yet: evh fieldset create <id> --set fields.0.name=<field> --set fields.0.type=choice"
     return _table(
         [
             (f["fieldset"], f"{f['fields']} fields", ", ".join(f["datasets"]) or "no dataset", f["file"])
@@ -449,7 +447,7 @@ def say_fieldset(r: dict[str, Any]) -> str:
 def say_failure_modes(r: dict[str, Any]) -> str:
     """failure-modes-list's answer as text: one list a line."""
     if not r["failure_modes"]:
-        return "no failure-mode lists yet: evh failure-modes-new <id> --set modes.0.id=<mode>"
+        return "no failure-mode lists yet: evh failure-modes create <id> --set modes.0.id=<mode>"
     return _table(
         [
             (f["failure_modes"], f"{f['modes']} modes", f"{len(f['tag_sets'])} tag set(s)", f["file"])
@@ -507,7 +505,7 @@ def _pair_line(p: dict[str, Any]) -> str:
 def say_label_sets(r: dict[str, Any]) -> str:
     """label-set-list's answer as text: the sets that cover the dataset's items, how they agree, the items people contest."""
     if not r["coverage"] and not r["label_sets"]:
-        return f"{r['dataset']}: no labels yet (evh label-sheet, evh label-import, evh label-from-run)"
+        return f"{r['dataset']}: no labels yet (evh label sheet, evh label import, evh label from-run)"
     from evaluation_harness._label_sets import source_line  # noqa: PLC0415
 
     out = [f"{r['dataset']}: {r['items']} item(s), {len(r['coverage'])} label set(s)"]
@@ -563,7 +561,7 @@ def say_label_set(r: dict[str, Any]) -> str:
 def say_tag_sets(r: dict[str, Any]) -> str:
     """tag-set-list's answer as text: one set a line."""
     if not r["tag_sets"]:
-        return f"{r['dataset']} has no tag sets (evh sheet-import --tags)"
+        return f"{r['dataset']} has no tag sets (evh sheet import --tags)"
     return _table(
         [
             (
@@ -589,7 +587,7 @@ def say_tag_set(r: dict[str, Any]) -> str:
 def say_references(r: dict[str, Any]) -> str:
     """reference-list's answer as text: one reference a line."""
     if not r["references"]:
-        return "no references yet: evh reference-promote"
+        return "no references yet: evh reference promote"
     return _table(
         [
             (
@@ -623,7 +621,7 @@ def say_reference(r: dict[str, Any]) -> str:
 def say_captures(r: dict[str, Any]) -> str:
     """capture-list's answer as text: one capture a line."""
     if not r["captures"]:
-        return "no captures yet: evh capture --importer ... --query ... --capture <id>"
+        return "no captures yet: evh capture create <id> --importer ... --query ..."
     return _table(
         [
             (

@@ -11,7 +11,7 @@ Nothing here is run by `make guide-check`: it calls a paid API.
 
 The adapter bundled with the harness (what an arm uses when the project has no `adapter.py`, and
 what tutorial 1's adapter reaches through `PROVIDERS`) knows these providers. The same providers
-are used by judges (in `judge-score` and the judge panel). Each provider reads the variables
+are used by judges (in `scorer-judge` and the judge panel). Each provider reads the variables
 in its row, from the environment or from a `.env` file at the project root. Arms and judges read the
 same variables, so judging shares the arms' credentials unless a judge is given its own (below).
 
@@ -38,10 +38,6 @@ through to it). That is how judging pays from its own key and budget: a judge is
 writing `key_file` into a scorer that has judged scores: a scorer is hashed as written, and a changed scorer is
 a new scorer. Where a key is kept is in no fingerprint: the judge's is the same with its key in a file or in the
 environment.
-
-`EVAL_JUDGE_<NAME>` (a judge's own variable, read before `<NAME>`) was the old way and is **removed** (0.9.0): it is
-no longer read, and a judge with no `key_file` is refused while one is set, naming the variable and the `key_file` way.
-Unset it, or give the judge a `key_file`.
 
 Every provider takes `model`, `temperature` (default 0), `max_tokens`, `base_url` (an address
 that overrides the environment's) and `api_key_env` (another variable to read the key from).
@@ -71,7 +67,7 @@ that names a `key_file`, where its key comes from:
 
 <!-- guide-check: skip -->
 ```bash
-evh env-check
+evh check --env
 ```
 
 With only the `.env` above, its provider table reads:
@@ -80,7 +76,6 @@ With only the `.env` above, its provider table reads:
 .env: loaded 2 var(s)   (/path/to/your/project/.env)
 
 hosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>
-(EVAL_JUDGE_<NAME> is no longer read: removed in 0.9.0)
   provider    variable             arms                                           judges
   openai      OPENAI_API_KEY       not set                                        not set
               OPENAI_BASE_URL      not set (the default address)                  not set (the default address)
@@ -109,7 +104,7 @@ params:
 ```
 
 A `prompt:` that contains `: ` (a colon and a space) must stay quoted, as this one is: unquoted, the
-file is not YAML and `evh run` refuses it (`invalid-file`, naming the file and the line). For example,
+file is not YAML and `evh run create` refuses it (`invalid-file`, naming the file and the line). For example,
 `prompt: "Answer in two lines: label: <intent>"`.
 
 With a LiteLLM proxy the same system is `provider: litellm` and `model:` the proxy's name for it
@@ -138,25 +133,25 @@ the two differed by 0.67× to 3.76× per arm.
 <!-- guide-check: skip -->
 ```bash
 git add -A && git commit -qm "briefs: the hosted system"
-evh run --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --dry-run    # calls nothing
-evh run --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3
-evh leaderboard briefs_v1
-evh cost-report
+evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --dry-run    # calls nothing
+evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3
+evh dataset leaderboard briefs_v1
+evh run cost
 ```
 
 The dry run prints the calls, the estimated cost and the cap. `--repeat 3` measures the arm's own
 noise: a hosted model at temperature 0 is often not deterministic, and a difference smaller than
-its spread is not a difference. If outputs stop at `max_tokens`, `evh run` warns and names
+its spread is not a difference. If outputs stop at `max_tokens`, `evh run create` warns and names
 the items: they are scored as if complete, so raise `max_tokens` in a new `system_id`.
 
 The leaderboard now shows each arm's quality, `total_cost_usd` and `latency_ms`, and its
-**frontier**: the arms no other arm beats on quality, cost and speed together. `evh run`
+**frontier**: the arms no other arm beats on quality, cost and speed together. `evh run create`
 prints what the command spent over every repeat (`spent $0.001063 (the provider's bill)` or `(the system's price table: tokens x usd_per_mtok_in / usd_per_mtok_out, the provider sent no bill)`), and the repeat spread names cost and speed as what they
-are (`cost, not a quality metric`), not as determinism. When the bill is more than 1.2× off the declared prices, `evh run` and `judge-score` print a NOTE saying so. Each item that was billed keeps the
-bill in its `_meta.usage.cost`, and `cost-report` sets each run's bill, summed from those, against
+are (`cost, not a quality metric`), not as determinism. When the bill is more than 1.2× off the declared prices, `evh run create` and `scorer-judge` print a NOTE saying so. Each item that was billed keeps the
+bill in its `_meta.usage.cost`, and `run-cost` sets each run's bill, summed from those, against
 the cost it recorded, listing apart the runs with no bill (priced from the table)
 ([RUNBOOK §4](../../harness/docs/RUNBOOK.md#4-point-the-harness-at-your-system)). Then compare and choose as
-before (`family-test`, `run-promote`), with the cost in the reason: "as good as X at a tenth of
+before (`stats-family`, `run-promote`), with the cost in the reason: "as good as X at a tenth of
 the price" is a decision; "scored higher" is not yet one.
 
 ## When a run stops partway
@@ -168,11 +163,11 @@ exact command to continue it:
 
 <!-- guide-check: skip -->
 ```bash
-evh run --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --resume <run_id>
+evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --resume <run_id>
 ```
 
 A resumed pass calls the model only for the items that are missing. Or delete the run directory;
-until one or the other, `evh validate` fails on it (V7). Retries wrap every call
+until one or the other, `evh check` fails on it (V7). Retries wrap every call
 (`EVAL_MAX_RETRIES`, `EVAL_RETRY_MAX_DELAY`); every variable and exit code:
 [RUNBOOK](../../harness/docs/RUNBOOK.md#environment-variables).
 

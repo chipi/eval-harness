@@ -24,7 +24,7 @@
 #   ~0.95  -> the order is right
 #   ~0.25  -> the order is permuted; accuracy collapses to chance on a balanced set
 #   between -> read the confusion matrix. A consistent off-diagonal band IS a permutation:
-#             `classification_report.py --dataset-id ag_news_200 --arm ag_bert_base_ta_n200_v1`
+#             `classification_report.py --dataset-id ag_news_200 --arm ag_bert_base_ta_v1`
 #
 # That published figure is also an instrument check on us, the same role bert_mini's 0.945
 # played against the literature.

@@ -14,16 +14,16 @@ screens in the order a goal goes through them.
 The server that serves the Workbench also serves the catalog's pages, so it starts once they are built:
 
 ```bash
-evh catalog
+evh catalog build
 ```
 ```text
 catalog: .../my-evals/.build/catalog — 1 goals, 1 datasets, 4 arms, 4 systems, 1 references
-inspect: evh catalog-serve, then open the address it prints
+inspect: evh catalog serve, then open the address it prints
 ```
 
 <!-- guide-check: background -->
 ```bash
-evh catalog-serve
+evh catalog serve
 ```
 <!-- guide-check: varies 127.0.0.1 -->
 ```text
@@ -47,17 +47,17 @@ every change and every job (`person:<name>`).
 
 | screen | what you do there | the commands it calls |
 | --- | --- | --- |
-| **Home** | every goal with where it stands and its next step; what is running | `goal-list`, `goal-status`, `jobs-status` |
-| **Set the goal** / **The goal** | the decision, how you will judge, which way is better | `goal-new`, `goal-set` |
-| **Add a dataset** | one the project has, or one from a source: its query, a preview, its fields kept, its expected answers | `source-preview`, `fieldset-propose`, `dataset-create` |
+| **Home** | every goal with where it stands and its next step; what is running | `goal-list`, `goal-status`, `job-list` |
+| **Set the goal** / **The goal** | the decision, how you will judge, which way is better | `goal-create`, `goal-set` |
+| **Add a dataset** | one the project has, or one from a source: its query, a preview, its fields kept, its expected answers | `dataset-preview`, `fieldset-propose`, `dataset-create` |
 | **Prepare the dataset** | fetch the items, look inside, make the reference set; or label the items on a sheet and submit it | `dataset-materialize`, `dataset-profile`, `label-sheet`, `label-import`, `reference-promote` |
-| **Choose the systems** | a system from a model where it runs, its prompt and settings; a clone with one thing changed; each checked on three items under a cap. A model is listed there when it has a model record that says where it runs; with none (a project whose systems only name a model), **Clone it, change one thing** on a system the project has is the way to a new one, and **Bring in a model** writes the record | `system-new`, `prompt-version`, `arm-smoke` |
+| **Choose the systems** | a system from a model where it runs, its prompt and settings; a clone with one thing changed; each checked on three items under a cap. A model is listed there when it has a model record that says where it runs; with none (a project whose systems only name a model), **Clone it, change one thing** on a system the project has is the way to a new one, and **Bring in a model** writes the record | `system-create`, `prompt-create`, `arm-smoke` |
 | **Its rounds** | rounds: a question, its arms run as one sweep under a cap, the evidence, an arm retired with why, the round closed and its leader promoted | `round-open`, `sweep`, `round-carry`, `round-retire`, `round-close`, `baseline-rollback` |
-| **Review the outputs** | two arms side by side: which is better (blind), or what went wrong (tags from a failure-mode list) | `sheet-export`, `sheet-import`, `failure-modes-new` |
+| **Review the outputs** | two arms side by side: which is better (blind), or what went wrong (tags from a failure-mode list) | `sheet-export`, `sheet-import`, `failure-modes-create` |
 | **Learn from production** | records captured and made a dataset, production's decisions scored as an arm, the rows where it was wrong picked for the next version, labels from what happened later, a replay of the code that ran | `capture`, `dataset-from-capture`, `arm-from-capture`, `sheet-show`, `pick`, `dataset-extend`, `label-from-capture`, `faithfulness` |
-| **Change the reference set** | what another label set moves before anything is promoted; promoted with why; a scoring change previewed | `rescore`, `reference-promote`, `score-preview` |
-| **A judge for this goal** | its judges and their validation as stored, its cost first, then the arms judged under a cap | `scorer-new`, `scorer-set`, `judge-score`, `cost-report` |
-| **The held-out test** | a dataset split and its test side sealed (the screen seals by default; `evh dataset-split` leaves the side open unless given `--seal`, and a goal's `role: test` dataset is a test set either way, shown as "not sealed"); its reads recorded and the leak check; counts for safety only; opened for one candidate (one look); the confirmation with the read items left out | `dataset-split`, `exposure-add`, `exposure-check`, `sealed-counts`, `dataset-unseal`, `pair-test` |
+| **Change the reference set** | what another label set moves before anything is promoted; promoted with why; a scoring change previewed | `rescore`, `reference-promote`, `goal-score-preview` |
+| **A judge for this goal** | its judges and their validation as stored, its cost first, then the arms judged under a cap | `scorer-create`, `scorer-set`, `scorer-judge`, `run-cost` |
+| **The held-out test** | a dataset split and its test side sealed (the screen seals by default; `evh dataset split` leaves the side open unless given `--seal`, and a goal's `role: test` dataset is a test set either way, shown as "not sealed"); its reads recorded and the leak check; counts for safety only; opened for one candidate (one look); the confirmation with the read items left out | `dataset-split`, `heldout-add`, `heldout-check`, `heldout-counts`, `heldout-unseal`, `stats-pair` |
 | **Studies** | a search over one thing at a time on the validation items (`study-run` opens a round of the goal on that dataset, recorded with the study, and closes it when the study ends; it does not count against the one-open-round rule), its trials and best, an agent's proposals asked and told, confirmed once on a test set | `study-run`, `study-ask`, `study-tell`, `study-stop`, `study-confirm`, `study-import` |
 
 On a goal's screens a **rail** on the left lists the goal's five steps, each marked done, current, open or locked from
@@ -70,7 +70,7 @@ page lists them all.
 The models (bring one in, add where it runs, run its probes, accept a flag with why), the **Jobs**, the **Prompts** and
 the **Settings** are on the home page's bar.
 
-The evidence is drawn where it is read (RFC-034), each chart with its numbers folded under it and the `evh chart`
+The evidence is drawn where it is read (RFC-034), each chart with its numbers folded under it and the `evh view chart`
 command that answers the same: on **The eval**, the round's arms against where it started, the difference in quality
 against the difference in cost, a quadrant named only for a difference the tests support, then every arm against the
 leader with its interval, where they differ item by item and their latency; on a **study**, its trials and the best so
@@ -94,8 +94,8 @@ A system's prompt is kept as **versions**. In step 4 the prompt you type is reco
 (`<goal>/prompt`) and the system points at it; a clone with a changed prompt records a new version made from the one
 before. Every run records the version it sent. A study changes prompts the same way: its agent proposes a new text,
 and each trial's text is a new version. The **Prompts** page shows every prompt's versions with their text, who made
-each, what it was made from and the runs that sent it, and compares two versions; `evh prompt-show --name
-<goal>/prompt --text` and `evh prompt-diff` say the same in a terminal.
+each, what it was made from and the runs that sent it, and compares two versions; `evh prompt show --name
+<goal>/prompt --text` and `evh prompt diff` say the same in a terminal.
 
 ## Where to go next
 

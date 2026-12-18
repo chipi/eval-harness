@@ -5,6 +5,7 @@ holds the whole project, exclusive. Each is a POST on its resource and answers 2
 
 from __future__ import annotations
 
+from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
 _PATH = {
@@ -12,9 +13,25 @@ _PATH = {
     "x-file": "no",
     "description": "the setting, relative to data/ (goals/x.yaml, systems/x.yaml, validate.json, ...)",
 }
+_COUNT = {"type": "integer"}
+#: data-delete's answer: what went, or with dry_run what would go.
+_DELETED = {
+    "type": "object",
+    "required": ["path", "kind", "dry_run", "deleted"],
+    "properties": {
+        "path": {"type": "string", "description": "what was deleted, relative to data/"},
+        "kind": {"type": "string", "enum": ["setting", "run"]},
+        "dry_run": {"type": "boolean", "description": "nothing was deleted: this is what would go"},
+        "deleted": {"type": "boolean", "description": "whether it is gone"},
+        "files": {**_COUNT, "description": "a run: the files its folder held"},
+        "outputs": {**_COUNT, "description": "a run: the outputs it had"},
+        "rows": {**_COUNT, "description": "a run: the rows of all its scores"},
+        "notes": notes.SCHEMA,
+    },
+}
 
 OPS = (
-    Op("data-put", "work", "create or change a setting (system, goal, fieldset, ...), checked first",
+    Op("data-set", "work", "create or change a setting (system, goal, fieldset, ...), checked first",
        "POST", "/data/file", "evaluation_harness.data_put:body", "",
        locks=(("settings", True),), required=("path",),
        one_of=("file", "set", "unset"), inputs={
@@ -28,9 +45,9 @@ OPS = (
            "check": {"type": "boolean", "description": "only check it; save nothing"},
            "new": {"type": "boolean", "description": "refuse a setting that exists already"},
        }),
-    Op("data-rm", "work", "delete a setting, or a whole run",
-       "POST", "/data/file/remove", "evaluation_harness.data_rm:body", "",
-       locks=(), locks_fn="evaluation_harness.ops.locks:data_rm_locks", required=("path",), inputs={
+    Op("data-delete", "work", "delete a setting, or a whole run",
+       "POST", "/data/file/remove", "evaluation_harness.data_rm:delete", "evaluation_harness.data_rm:say_deleted",
+       locks=(), locks_fn="evaluation_harness.ops.locks:data_rm_locks", required=("path",), output=_DELETED, inputs={
            "path": {**_PATH, "description": "a setting (goals/x.yaml) or a run's folder (runs/<run id>), relative "
                                             "to data/"},
            "dry_run": {"type": "boolean", "description": "say what would go; delete nothing"},
@@ -42,13 +59,13 @@ OPS = (
            "check": {"type": "boolean", "description": "only compare the data's format with this release's"},
            "dry_run": {"type": "boolean", "description": "say what each step would change; write nothing"},
        }),
-    Op("data-migrate", "work", "move the project's data/ into its SQLite database or back (RFC-025)",
+    Op("data-move", "work", "move the project's data/ into its SQLite database or back (RFC-025)",
        "POST", "/project/store/move", "evaluation_harness.data_migrate:body", "",
        locks="project", required=("to",), inputs={
            "to": {"type": "string", "enum": ["files", "sqlite"], "description": "the store to move the data into"},
            "dry_run": {"type": "boolean", "description": "count what would move; move nothing"},
        }),
-    Op("catalog", "work", "build the catalog: static pages over the runs, by dataset",
+    Op("catalog-build", "work", "build the catalog: static pages over the runs, by dataset",
        "POST", "/catalog/build", "evaluation_harness.catalog_build:body", "",
        locks=(("catalog", True),), tool_hidden=("out", "adapter", "head", "about"), inputs={
            "out": {"type": "string", "format": "path", "description": "where the pages go (default .build/catalog)"},
@@ -72,7 +89,7 @@ OPS = (
                     "description": "where the project's files can be read, e.g. https://github.com/o/r/blob/main/: a "
                                    "project path in a goal's links or a guardrail's source links there"},
            "mcp": {"type": "string", "x-metavar": "URL",
-                   "description": "the deployment's MCP server (evh mcp --http): every page's footer names its tool "
+                   "description": "the deployment's MCP server (evh mcp serve --http): every page's footer names its tool "
                                   "call beside its terminal command"},
            "card": {"type": "string", "x-metavar": "URL",
                     "description": "the image a shared link's card shows (https://..., 1200x630; none by default)"},

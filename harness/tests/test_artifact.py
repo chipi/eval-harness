@@ -8,9 +8,9 @@ Four layers, offline and at $0:
   the rules      `_artifact.normalise` / `link`: a path inside the project is kept as a relative POSIX path; a `..`, an
                  absolute path outside, a symlink out, a non-string and the project itself are refused with a reason;
                  a stored path is checked again when read (a hand-edited row).
-  a run          `evh run` normalises `meta["artifact"]` at write: the row keeps the clean path, or drops it with
-                 `artifact_refused` and says so once; the item is not failed. `evh comparison-item` prints the path
-                 beside the arm and `--json` carries it (`views[arm].artifact`, `artifacts`); `evh arm-smoke` does too.
+  a run          `evh run create` normalises `meta["artifact"]` at write: the row keeps the clean path, or drops it with
+                 `artifact_refused` and says so once; the item is not failed. `evh comparison items --item` prints the path
+                 beside the arm and `--json` carries it (`views[arm].artifact`, `artifacts`); `evh arm smoke` does too.
   the server     the static handler serves `artifacts/` and every `served_dirs` directory with `nosniff` and
                  `Content-Security-Policy: sandbox`, never the catalog's own pages with it, and answers 404 for a path
                  that reaches outside its prefix through a symlink; `/api/item` of a public server carries no link.
@@ -245,30 +245,29 @@ try:
     )
     shutil.rmtree(linked, ignore_errors=True)
 
-    # --- a run: write-time normalisation, comparison-item, the smoke ----------------------------------------------
+    # --- a run: write-time normalisation, comparison-items --item, the smoke ----------------------------------------------
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     if not _runstore.sqlite():
         (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "owner",
         )
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the tutorial dataset and its gold", r.returncode == 0, (r.stdout + r.stderr)[-300:])
@@ -281,7 +280,7 @@ try:
     (proj / "artifacts" / "link").symlink_to("/etc")
 
     runs = {
-        sid: evh("run", "--system", sid, "--dataset", "tickets_v1", "--run-id", f"r_{sid}") for sid in SYSTEMS
+        sid: evh("run", "create", f"r_{sid}", "--system", sid, "--dataset", "tickets_v1") for sid in SYSTEMS
     }
     check(
         "every run finishes (a refused artifact does not fail an item)",
@@ -324,36 +323,36 @@ try:
         and "artifact dropped" not in runs["none_v1"].stdout,
     )
 
-    r = evh("comparison-item", "--runs", "dir_v1", "--item", "t01_login")
+    r = evh("comparison", "items", "--runs", "dir_v1", "--item", "t01_login")
     check(
-        "comparison-item prints the path beside the arm: (run R · artifact artifacts/h1/trial_a)",
+        "comparison-items --item prints the path beside the arm: (run R · artifact artifacts/h1/trial_a)",
         r.returncode == 0 and "artifact artifacts/h1/trial_a)" in r.stdout and "(run r_dir_v1" in r.stdout,
         r.stdout[-500:],
     )
-    r = evh("comparison-item", "--runs", "dir_v1", "--item", "t01_login", "--json")
+    r = evh("comparison", "items", "--runs", "dir_v1", "--item", "t01_login", "--json")
     views = (value_of(r, "item") or {}).get("views") or {}
     art = next((v.get("artifact") for v in views.values()), None)
     check(
-        "comparison-item --json: views[arm].artifact carries path, kind and url",
+        "comparison-items --item --json: views[arm].artifact carries path, kind and url",
         art == {"path": "artifacts/h1/trial_a", "kind": "dir", "url": "/artifacts/h1/trial_a/"},
         art,
     )
     got = value_of(r, "artifacts")
     check(
-        "comparison-item --json: `artifacts` lists {arm, path, kind, url} for the Workbench",
+        "comparison-items --item --json: `artifacts` lists {arm, path, kind, url} for the Workbench",
         isinstance(got, list)
         and len(got) == 1
         and got[0].get("path") == "artifacts/h1/trial_a"
         and got[0].get("arm"),
         got,
     )
-    r = evh("comparison-item", "--runs", "report_v1", "--item", "t01_login", "--json")
+    r = evh("comparison", "items", "--runs", "report_v1", "--item", "t01_login", "--json")
     art = next((v.get("artifact") for v in ((value_of(r, "item") or {}).get("views") or {}).values()), None)
     check("a path under no served prefix: its kind, no url", art == {"path": "reports/x", "kind": "dir"}, art)
-    r = evh("comparison-item", "--runs", "gone_v1", "--item", "t01_login", "--json")
+    r = evh("comparison", "items", "--runs", "gone_v1", "--item", "t01_login", "--json")
     art = next((v.get("artifact") for v in ((value_of(r, "item") or {}).get("views") or {}).values()), None)
     check("a path that is not there: kind missing", art is not None and art["kind"] == "missing", art)
-    r = evh("comparison-item", "--runs", "none_v1", "--item", "t01_login", "--json")
+    r = evh("comparison", "items", "--runs", "none_v1", "--item", "t01_login", "--json")
     art = list(((value_of(r, "item") or {}).get("views") or {}).values())
     check(
         "an arm with no artifact: no key, and `artifacts` is empty",
@@ -361,7 +360,7 @@ try:
         (art, value_of(r, "artifacts")),
     )
 
-    r = evh("comparison-item", "--runs", "fail_v1", "--item", "t02_invoice", "--json")
+    r = evh("comparison", "items", "--runs", "fail_v1", "--item", "t02_invoice", "--json")
     view: dict[str, Any] = next(iter(((value_of(r, "item") or {}).get("views") or {}).values()), {})
     check(
         "a failed item has no output but keeps the artifact its exception named: the view says it failed and links the directory",
@@ -379,7 +378,7 @@ try:
         for x in rows:
             x["_meta"] = {**(x.get("_meta") or {}), "artifact": "../../etc"}
         _runstore.put_rows(sd, rows)
-    r = evh("comparison-item", "--runs", "dir_v1", "--item", "t01_login", "--json")
+    r = evh("comparison", "items", "--runs", "dir_v1", "--item", "t01_login", "--json")
     art = next((v.get("artifact") for v in ((value_of(r, "item") or {}).get("views") or {}).values()), None)
     check(
         "a hand-edited row with `../../etc`: the read refuses it, no url",
@@ -388,11 +387,11 @@ try:
     )
     check(
         "... and the printed line says refused, not the path as a link",
-        "refused" in evh("comparison-item", "--runs", "dir_v1", "--item", "t01_login").stdout,
+        "refused" in evh("comparison", "items", "--runs", "dir_v1", "--item", "t01_login").stdout,
     )
 
-    r = evh("arm-smoke", "--system", "dir_v1", "--dataset", "tickets_v1", "--items", "1", "--json")
-    items = (json.loads(r.stdout).get("result", {}).get("values", {}) or {}).get("items") or []
+    r = evh("arm", "smoke", "--system", "dir_v1", "--dataset", "tickets_v1", "--items", "1", "--json")
+    items = (json.loads(r.stdout).get("result") or {}).get("items") or []
     check(
         "arm-smoke --json: each item carries its artifact (path, kind, url)",
         items
@@ -400,18 +399,18 @@ try:
         == {"path": "artifacts/h1/trial_a", "kind": "dir", "url": "/artifacts/h1/trial_a/"},
         items[:1],
     )
-    r = evh("arm-smoke", "--system", "dir_v1", "--dataset", "tickets_v1", "--items", "1")
+    r = evh("arm", "smoke", "--system", "dir_v1", "--dataset", "tickets_v1", "--items", "1")
     check(
         "arm-smoke prints the artifact's path", "artifact artifacts/h1/trial_a" in r.stdout, r.stdout[-400:]
     )
-    r = evh("arm-smoke", "--system", "up_v1", "--dataset", "tickets_v1", "--items", "1", "--json")
-    items = (json.loads(r.stdout).get("result", {}).get("values", {}) or {}).get("items") or []
+    r = evh("arm", "smoke", "--system", "up_v1", "--dataset", "tickets_v1", "--items", "1", "--json")
+    items = (json.loads(r.stdout).get("result") or {}).get("items") or []
     check(
         "arm-smoke: an artifact outside the project is dropped, as a run drops it",
         items and "artifact" not in items[0],
         items[:1],
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate tolerates an artifacts/ directory (with a symlink out) at the project root",
         r.returncode in (0, 6)
@@ -420,7 +419,7 @@ try:
     )
 
     # --- a live `catalog-serve`, local and --public ----------------------------------------------------------------------
-    r = evh("catalog")
+    r = evh("catalog", "build")
     arm_id = "runs/tickets_v1/abs_v1"
 
     def api_item(port: int, host: str) -> tuple[int, str]:
@@ -447,7 +446,7 @@ try:
     finally:
         _serve.stop(srv_p, proj)
     check(
-        "a live `catalog-serve --public … --publish outputs` serves the output and no artifact: no path, no url, no key",
+        "a live `evh catalog serve --public … --publish outputs` serves the output and no artifact: no path, no url, no key",
         st == 200 and '"kind": "text"' in body.replace('":"', '": "') and "artifact" not in body,
         (st, body[:300]),
     )

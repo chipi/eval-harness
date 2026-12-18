@@ -1,0 +1,26 @@
+{
+  "block": 1,
+  "cost_known": true,
+  "cost_usd": 7.9228e-05,
+  "created_at": "2026-10-20T20:13:19Z",
+  "finish_reason": "stop",
+  "item_id": "e8c90d557031700caa1afb66dfc85358ef719108",
+  "judge": "qwen_s",
+  "judge_fp": "c0ecf5eb99cea0b5",
+  "latency_ms": 969.187,
+  "n": 1,
+  "output": "{\"coherence\": [5], \"consistency\": [5], \"fluency\": [5], \"relevance\": [5]}",
+  "output_sha256": "7c35105ed57bd80e6ae0a28da5130e13af8b41a0f7e240eb6e308d8a2c5ab12f",
+  "output_withheld": false,
+  "pass": "primary",
+  "prompt_sha256": "af49a829be92d9315f6b32674bcbacca9c3156bace67aa911cbaed2bd1379534",
+  "provider": "Alibaba",
+  "response_model": "eval-qwen-flash",
+  "scores": [
+    5.0
+  ],
+  "set_id": "cnn_dailymail_200-2arms-cb827c039513",
+  "tokens_in": 2270,
+  "tokens_out": 28,
+  "truncated": 0.0
+}

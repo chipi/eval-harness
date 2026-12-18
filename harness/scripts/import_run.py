@@ -1,9 +1,9 @@
 """Import per-item scores produced OUTSIDE the harness, as a run the harness can test.
 
-    evh import-run --dataset-id my_v1 --system-id arm_a \\
+    evh run import --dataset my_v1 --system arm_a \\
         --scores scores.jsonl --primary-metric wer --asc \\
         --build-ref <commit of the system that produced the outputs> \\
-        --source path/to/original/run --scorer-id my_scorer --scorer-file path/to/scorer.py
+        --source path/to/original/run --scored-by my_scorer --scorer-file path/to/scorer.py
 
 WHY THIS EXISTS
   A project that already has runs -- made by its own pipeline, scored by its own scorers
@@ -30,13 +30,13 @@ WHAT IT RECORDS
   before --made-at (the run's own time; without it, not determinable).
 
 A SECOND SCORE (ADR-0031)
-  --onto RUN with --reference-id REF adds the scores to an imported run as another score, against a reference it is
+  --onto RUN with --reference REF adds the scores to an imported run as another score, against a reference it is
   not scored against yet (the dataset relabelled): one run, read under REF's id as its own arm, and promoted
-  with `evh run-promote --reference REF` as that reference's baseline.
+  with `evh run promote --reference REF` as that reference's baseline.
 
 A SCORER IS ITS CODE
   Pass --scorer-file (repeatable): the run then records the hash of the scoring code, and two runs that both record
-  one and agree were scored by one scorer, whatever their --scorer-id (comparisons, a round's promotion hold and a repeat's
+  one and agree were scored by one scorer, whatever their --scored-by (comparisons, a round's promotion hold and a repeat's
   membership read them as one). Name the scorer by the commit that last changed it, not the project's HEAD. Without a
   file the id decides, and a comparison with a file on one side only names the run that has none.
 
@@ -51,7 +51,6 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _jsonout, _outputs, _store
 from evaluation_harness._common import (
@@ -75,7 +74,6 @@ from evaluation_harness._common import (
 from evaluation_harness._fingerprint import build_fingerprint
 from evaluation_harness._record import non_number, run_record
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 
 def read_scores(path: Path) -> list:
@@ -96,10 +94,10 @@ def read_scores(path: Path) -> list:
 
 def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
     """The tier recorded for the reference the scores are against: the one given, else the one a `gold/<name>` or
-    `silver/<name>` id names. The id is otherwise free-form (0.8.0 took any, and a project keeps its references where it
+    `silver/<name>` id names. The id is otherwise free-form (a project keeps its references where it
     likes). A tier with no reference is refused: it would say scored against nothing."""
     if tier and not reference_id:
-        die(f"--reference-tier {tier} names a tier of --reference-id, and none is given", "bad-argument")
+        die(f"--reference-tier {tier} names a tier of --reference, and none is given", "bad-argument")
     if not reference_id:
         return None
     found, _, name = reference_id.partition("/")
@@ -107,7 +105,7 @@ def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
         return tier
     if tier and tier != found:
         die(
-            f"--reference-tier {tier} but --reference-id {reference_id} is {found}: a reference's tier is the one its id "
+            f"--reference-tier {tier} but --reference {reference_id} is {found}: a reference's tier is the one its id "
             "names",
             "mismatch",
         )
@@ -116,7 +114,7 @@ def _reference_tier(reference_id: str | None, tier: str | None) -> str | None:
 
 def _goal_named(goal: str | None) -> None:
     """The goal the import answers is one of the project's; with none named, the project's goal policy (data/goals/
-    policy.yaml) must not require one yet, as `evh run` is held to it."""
+    policy.yaml) must not require one yet, as `evh run create` is held to it."""
     if goal:
         if goal not in load_goals():
             die(
@@ -126,7 +124,7 @@ def _goal_named(goal: str | None) -> None:
     elif since := goal_required_from():
         die(
             f"goals are required from {since} (data/goals/policy.yaml): name the goal this run answers with --goal "
-            "(evh goal-list)",
+            "(evh goal list)",
             "bad-argument",
         )
 
@@ -156,114 +154,98 @@ def _hypothesis_of(system_id: str, made_at: str | None) -> dict:
     return rec
 
 
-def _onto(args: Any) -> dict:
+def _onto(
+    *, onto: str, run_id: str | None, reference_id: str | None, dataset_id: str, system_id: str
+) -> dict:
     """--onto RUN: the scores are another score of an imported run already here, against another reference (a dataset
     relabelled): the run stays one run (V8), the score is written beside its others and read under its reference.
-    Refused for a run that was not imported (its outputs are stored: `evh rescore` scores them again), for another
-    dataset or system than the run's, without --reference-id, and against a reference the run is already scored against.
+    Refused for a run that was not imported (its outputs are stored: `evh run rescore` scores them again), for another
+    dataset or system than the run's, without --reference, and against a reference the run is already scored against.
     Returns the run's record."""
-    if args.run_id:
+    if run_id:
         die(
-            "--onto names the run the score is added to; --run-id names a new one: one or the other",
+            "--onto names the run the score is added to; RUN names a new one: one or the other",
             "bad-argument",
         )
-    if not args.reference_id:
+    if not reference_id:
         die(
-            "--onto needs --reference-id: a run's next score is against another reference than the ones it has",
+            "--onto needs --reference: a run's next score is against another reference than the ones it has",
             "bad-argument",
         )
-    rec = _model_runs.run(_model_runs.run_dir(args.onto))
+    rec = _model_runs.run(_model_runs.run_dir(onto))
     if rec is None:
-        die(f"--onto {args.onto}: no such run", "not-found")
+        die(f"--onto {onto}: no such run", "not-found")
     if not (rec.get("params") or {}).get("imported"):
         die(
-            f"--onto {args.onto}: the run was not imported; its outputs are stored, and evh rescore scores them again",
+            f"--onto {onto}: the run was not imported; its outputs are stored, and evh run rescore scores them again",
             "not-allowed",
         )
-    if (rec.get("dataset_id"), rec.get("system_id")) != (args.dataset_id, args.system_id):
+    if (rec.get("dataset_id"), rec.get("system_id")) != (dataset_id, system_id):
         die(
-            f"--onto {args.onto}: the run is {rec.get('system_id')} on {rec.get('dataset_id')}, not "
-            f"{args.system_id} on {args.dataset_id}",
+            f"--onto {onto}: the run is {rec.get('system_id')} on {rec.get('dataset_id')}, not "
+            f"{system_id} on {dataset_id}",
             "mismatch",
         )
-    for sd in _model_runs.scores_of(args.onto):
+    for sd in _model_runs.scores_of(onto):
         ref = (((_model_runs.record(sd) or {}).get("fingerprint") or {}).get("data") or {}).get(
             "reference_id"
         )
-        if ref == args.reference_id:
+        if ref == reference_id:
             die(
-                f"{args.onto} is already scored against {ref} ({sd.name}): a score is not written over, so nothing is",
+                f"{onto} is already scored against {ref} ({sd.name}): a score is not written over, so nothing is",
                 "would-overwrite",
             )
     return rec
 
 
-def body(**inputs: Any) -> int:
-    """Import external scores as a harness run."""
-    args = legacy.namespace(inputs, "import-run")
-    plain_id_ok(args.system_id, "--system-id")
-    if args.run_id:
-        plain_id_ok(args.run_id, "--run-id")
-    _goal_named(args.goal)
-    made_at = None
-    if args.made_at:
+def _parse_made_at(made_at: str | None) -> str | None:
+    """The normalized ISO date-time --made-at stands for, or None when it was not given."""
+    if made_at:
         from evaluation_harness._fields import moment  # noqa: PLC0415
 
-        t = moment(args.made_at)
+        t = moment(made_at)
         if t is None:
             die(
-                f"--made-at {args.made_at!r}: an ISO date-time with an offset (2026-11-01T10:00:00Z)",
+                f"--made-at {made_at!r}: an ISO date-time with an offset (2026-11-01T10:00:00Z)",
                 "bad-argument",
             )
         if t > moment(now()):
             die(
-                f"--made-at {args.made_at}: is after now ({now()}); a run is imported after it was made",
+                f"--made-at {made_at}: is after now ({now()}); a run is imported after it was made",
                 "bad-argument",
             )
         made_at = t.isoformat()
-    reference_tier = _reference_tier(args.reference_id, args.reference_tier)
-    if args.reference_id:
-        refuse_unknown_reference(args.reference_id)
-    ds_file = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
-    if not _store.is_file(ds_file):
-        die(
-            f"dataset {args.dataset_id} is not frozen: {ds_file} does not exist. "
-            f"Freeze the items first (evh dataset-create).",
-            "not-found",
-        )
-    dataset = read_json(ds_file)
-    known = {it["item_id"] for it in dataset["items"]}
+    return made_at
 
-    rows = read_scores(args.scores)
-    seen: set[str] = set()
-    metrics: set[str] = set()
+
+def _check_rows(
+    rows: list,
+    *,
+    known: set[str],
+    seen: set[str],
+    metrics: set[str],
+    scores: Path,
+    dataset_id: str,
+) -> None:
+    """Check every scored row against the frozen dataset, filling in the items seen and the metrics scored."""
     for row in rows:
         iid = row["item_id"]
         if iid in seen:
-            die(f"item {iid!r} is scored twice in {args.scores}", "invalid-file")
+            die(f"item {iid!r} is scored twice in {scores}", "invalid-file")
         if iid not in known:
-            die(f"item {iid!r} is not in dataset {args.dataset_id}", "not-found")
+            die(f"item {iid!r} is not in dataset {dataset_id}", "not-found")
         seen.add(iid)
         if (
             bad := non_number(row)
         ) is not None:  # the one test of every writer (infinity too: the old one let it by)
             die(f"item {iid!r}: {bad}", "invalid-file")
         metrics.update(k for k in row if k != "item_id" and not k.startswith("_"))
-    if args.primary_metric not in metrics:
-        die(
-            f"--primary-metric {args.primary_metric!r} is not among the scored metrics: {sorted(metrics)}",
-            "bad-argument",
-        )
-    missing = sorted(known - seen)
-    if missing and not args.allow_subset:
-        die(
-            f"{len(missing)} of {len(known)} items have no scores (first: {missing[0]}). "
-            f"Pass --allow-subset to import anyway; the coverage is recorded on the run.",
-            "not-enough",
-        )
 
+
+def _metric_kinds(metric_kind: list[str]) -> dict[str, str]:
+    """The kinds --metric-kind named, as a mapping from metric name to kind."""
     kinds = {}
-    for spec in args.metric_kind:
+    for spec in metric_kind:
         k, _, v = spec.partition("=")
         if v not in ("quality", "descriptive", "cost", "speed"):
             die(
@@ -271,50 +253,120 @@ def body(**inputs: Any) -> int:
                 "bad-argument",
             )
         kinds[k] = v
+    return kinds
 
-    scores = {}
-    for m in sorted(metrics):
-        vals = [r[m] for r in rows if m in r]
-        scores[m] = round(sum(vals) / len(vals), 6)
 
-    onto = _onto(args) if args.onto else None
-    run_id = args.onto or args.run_id or f"{args.system_id}_{now().replace('-', '').replace(':', '')}"
-    run_dir = _model_runs.run_dir(run_id)
-    if onto is None and _store.exists(run_dir):
-        die(f"{run_dir} already exists", "would-overwrite")
-
+def _scorer_sha256(scorer_file: list[str]) -> str | None:
+    """The hash of the scorer files given: one file's own hash, or one hash over all of them in order."""
     scorer_sha256 = None
-    if args.scorer_file:
+    if scorer_file:
         from evaluation_harness._codeid import file_sha256  # noqa: PLC0415
 
         parts = []
-        for f in args.scorer_file:
-            h = file_sha256(f)
+        for f in scorer_file:
+            h = file_sha256(Path(f))
             if h is None:
                 die(f"cannot read --scorer-file {f}", "not-found")
             parts.append(h)
         # One file: its own hash. Several: one hash over theirs, in the order given.
         scorer_sha256 = parts[0] if len(parts) == 1 else hashlib.sha256("\n".join(parts).encode()).hexdigest()
+    return scorer_sha256
+
+
+def body(
+    *,
+    dataset_id: str,
+    system_id: str,
+    scores: Path,
+    primary_metric: str,
+    asc: bool,
+    build_ref: str,
+    source: str,
+    scorer_id: str,
+    scorer_file: list[str],
+    reference_id: str | None,
+    reference_tier: str | None,
+    metric_kind: list[str],
+    allow_subset: bool,
+    run_id: str | None,
+    onto: str | None,
+    made_at: str | None,
+    goal: str | None,
+) -> int:
+    """Import external scores as a harness run."""
+    plain_id_ok(system_id, "--system")
+    if run_id:
+        plain_id_ok(run_id, "RUN")
+    _goal_named(goal)
+    made_at = _parse_made_at(made_at)
+    tier = _reference_tier(reference_id, reference_tier)
+    if reference_id:
+        refuse_unknown_reference(reference_id)
+    ds_file = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
+    if not _store.is_file(ds_file):
+        die(
+            f"dataset {dataset_id} is not frozen: {ds_file} does not exist. "
+            f"Freeze the items first (evh dataset create).",
+            "not-found",
+        )
+    dataset = read_json(ds_file)
+    known = {it["item_id"] for it in dataset["items"]}
+
+    rows = read_scores(scores)
+    seen: set[str] = set()
+    metrics: set[str] = set()
+    _check_rows(rows, known=known, seen=seen, metrics=metrics, scores=scores, dataset_id=dataset_id)
+    if primary_metric not in metrics:
+        die(
+            f"--primary-metric {primary_metric!r} is not among the scored metrics: {sorted(metrics)}",
+            "bad-argument",
+        )
+    missing = sorted(known - seen)
+    if missing and not allow_subset:
+        die(
+            f"{len(missing)} of {len(known)} items have no scores (first: {missing[0]}). "
+            f"Pass --allow-subset to import anyway; the coverage is recorded on the run.",
+            "not-enough",
+        )
+
+    kinds = _metric_kinds(metric_kind)
+
+    means = {}
+    for m in sorted(metrics):
+        vals = [r[m] for r in rows if m in r]
+        means[m] = round(sum(vals) / len(vals), 6)
+
+    onto_rec = None
+    if onto:
+        onto_rec = _onto(
+            onto=onto, run_id=run_id, reference_id=reference_id, dataset_id=dataset_id, system_id=system_id
+        )
+    rid = onto or run_id or f"{system_id}_{now().replace('-', '').replace(':', '')}"
+    run_dir = _model_runs.run_dir(rid)
+    if onto_rec is None and _store.exists(run_dir):
+        die(f"{run_dir} already exists", "would-overwrite")
+
+    scorer_sha256 = _scorer_sha256(scorer_file)
     imported = {
-        "source": args.source,
-        "scorer_id": args.scorer_id,
+        "source": source,
+        "scorer_id": scorer_id,
         "scorer_sha256": scorer_sha256,
-        "scores_file": args.scores.name,
+        "scores_file": scores.name,
         # The exact bytes imported: a name can be reused, a hash cannot.
-        "scores_sha256": sha256(args.scores),
+        "scores_sha256": sha256(scores),
         "items_scored": len(seen),
         "items_in_dataset": len(known),
     }
-    params = {"imported": True, "source": args.source}
+    params = {"imported": True, "source": source}
     fingerprint = build_fingerprint(
         root=ROOT,
         data_dir=DATA,
         dataset=dataset,
-        reference_id=args.reference_id,
-        reference_tier=reference_tier,
-        system_id=args.system_id,
+        reference_id=reference_id,
+        reference_tier=tier,
+        system_id=system_id,
         params=params,
-        adapter_id=f"imported:{args.scorer_id}",
+        adapter_id=f"imported:{scorer_id}",
         adapter_path=None,
         # The scoring code is the instrument: inside the hash, so two imports scored by different
         # versions of it are not "the same conditions". `imported` (added below) stays outside:
@@ -323,46 +375,46 @@ def body(**inputs: Any) -> int:
     )
     fingerprint["imported"] = imported
     # A score added to a run keeps the run's own record (its hypothesis among it): only the measurement is new.
-    hypothesis = _hypothesis_of(args.system_id, made_at) if onto is None else {}
+    hypothesis = _hypothesis_of(system_id, made_at) if onto_rec is None else {}
 
     metrics_doc = run_record(
-        run_id=run_id,
-        dataset_id=args.dataset_id,
-        system_id=args.system_id,
-        build={"ref": args.build_ref, "dirty": None, "source": "import-run --build-ref"},
-        scores=scores,
+        run_id=rid,
+        dataset_id=dataset_id,
+        system_id=system_id,
+        build={"ref": build_ref, "dirty": None, "source": "import-run --build-ref"},
+        scores=means,
         n_items=len(rows),
         params=params,
-        adapter=f"imported:{args.scorer_id}",
+        adapter=f"imported:{scorer_id}",
         metric_kinds=kinds,
         # --asc is the importer's way of saying what an adapter says with METRIC_DIRECTIONS.
-        metric_directions={args.primary_metric: "lower"} if args.asc else None,
-        primary_metric=args.primary_metric,
+        metric_directions={primary_metric: "lower"} if asc else None,
+        primary_metric=primary_metric,
         fingerprint=fingerprint,
         imported=imported,
-        reference_tier=reference_tier,
-        goal=args.goal or None,
+        reference_tier=tier,
+        goal=goal or None,
         **hypothesis,
     )
     # An import without scorer files has no instrument hash: the scorer's id stands in, hashed, so the score has
     # a key.
-    scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(args.scorer_id)
+    scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(scorer_id)
     cover = f"{len(seen)}/{len(known)} items" + (" (subset)" if missing else "")
-    if onto is not None:
+    if onto_rec is not None:
         # Read under the reference's id: a run's scores against two references are two arms, each with its own baseline
         # (rescore's label names every silver reference `silver`, and one shadowed the other: eval, 2026-12-16).
-        label_as = args.reference_id
+        label_as = reference_id or ""
         score_dir = _model_runs.write_score(
-            run_id, scorer, args.reference_id, {**onto, **metrics_doc}, label_as=label_as
+            rid, scorer, reference_id, {**onto_rec, **metrics_doc}, label_as=label_as
         )
         _outputs.write_rows(score_dir, rows)
         print(
-            f"scored {run_id} again, against {args.reference_id}: {cover}, {len(metrics)} metric(s), "
-            f"{args.primary_metric}={scores[args.primary_metric]}, read as {label_as!r}"
+            f"scored {rid} again, against {reference_id}: {cover}, {len(metrics)} metric(s), "
+            f"{primary_metric}={means[primary_metric]}, read as {label_as!r}"
         )
     else:
         _model_runs.write_run(
-            run_id,
+            rid,
             {
                 **_model_runs.run_part(metrics_doc),
                 "started_at": now(),
@@ -370,18 +422,15 @@ def body(**inputs: Any) -> int:
                 "machine": _model_runs.machine_of(fingerprint),
             },
         )
-        score_dir = _model_runs.write_score(run_id, scorer, args.reference_id, metrics_doc, first=True)
+        score_dir = _model_runs.write_score(rid, scorer, reference_id, metrics_doc, first=True)
         _outputs.write_rows(score_dir, rows)
-        print(
-            f"imported {run_id}: {cover}, {len(metrics)} metric(s), "
-            f"{args.primary_metric}={scores[args.primary_metric]}"
-        )
+        print(f"imported {rid}: {cover}, {len(metrics)} metric(s), {primary_metric}={means[primary_metric]}")
     print(f"  {run_dir}")
     if hypothesis:
         from evaluation_harness._hypothesis import said  # noqa: PLC0415
 
         print(f"  hypothesis  named in advance: {said(hypothesis['hypothesis_in_advance'])}")
-    if args.reference_id and not reference_found(args.reference_id):
-        print(f"note: {missing_reference_note(args.reference_id, {run_id})}", file=sys.stderr)
-    _jsonout.values({"run_id": run_id, "dir": str(run_dir), "items": len(seen), "scores": scores})
+    if reference_id and not reference_found(reference_id):
+        print(f"note: {missing_reference_note(reference_id, {rid})}", file=sys.stderr)
+    _jsonout.values({"run_id": rid, "dir": str(run_dir), "items": len(seen), "scores": means})
     return 0

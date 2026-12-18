@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh comparison-crosstab --crosstab` and `--items-out`, on the committed triage runs ($0, offline).
+"""`evh comparison crosstab --crosstab` and `--items-out`, on the committed triage runs ($0, offline).
 
     python tests/test_inspect_crosstab.py
 
@@ -40,13 +40,13 @@ def run_cmd(command, *args, public=False):
 
 
 def evh(*args, public=False):
-    """`evh comparison-crosstab`."""
-    return run_cmd("comparison-crosstab", *args, public=public)
+    """`evh comparison crosstab`."""
+    return run_cmd("comparison", "crosstab", *args, public=public)
 
 
 def items(*args, public=False):
-    """`evh comparison-items`."""
-    return run_cmd("comparison-items", *args, public=public)
+    """`evh comparison items`."""
+    return run_cmd("comparison", "items", *args, public=public)
 
 
 def js(*args):

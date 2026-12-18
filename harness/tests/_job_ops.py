@@ -81,3 +81,34 @@ LIVE = Op(
 )  # fmt: skip
 
 ALL = (SPEND, PLAIN, DECIDE, MIGRATE, LIVE)
+
+
+def core(*, note: str | None = None, mode: str | None = None) -> dict:
+    """A converted job's core: says a line, answers a dict; `mode` refuses, crashes or asks for the exit code 6."""
+    from evaluation_harness import _common, _events  # noqa: PLC0415
+
+    _events.say("working")
+    if mode == "refuse":
+        _common.die("nothing like it", "not-found")
+    if mode == "crash":
+        raise RuntimeError("boom")
+    _events.say("done")
+    return {"echo": note, "mode": mode}
+
+
+def say_core(result: dict) -> str:
+    """What the command prints of the core's answer."""
+    return f"echo: {result['echo']}"
+
+
+def flagged(result: dict) -> int:
+    """The exit code the answer asks for."""
+    return 6 if result["mode"] == "flag" else 0
+
+
+#: A converted job: not in ALL, which holds the unconverted ones the declaration checks go over.
+CORE = Op(
+    "t-core", "work", "synthetic: a converted job that says two lines", "POST", "/t/core", f"{_S}:core", f"{_S}:say_core",
+    locks=(), status=f"{_S}:flagged", inputs={"note": {"type": "string"}, "mode": {"type": "string"}},
+    output={"type": "object", "properties": {"echo": {"type": ["string", "null"]}, "mode": {"type": ["string", "null"]}}},
+)  # fmt: skip

@@ -6,8 +6,8 @@ the whole sweep — ~$1.45 and 80 minutes to answer "what would this look like u
 different measure". That is backwards, and it is why a scorer bug survived two sweeps:
 checking it would have cost another one.
 
-    evh rescore --dataset-id my_v1 [--match _v2]
-    evh rescore --goal my_goal --round r1 --why "what changed in the scoring, and why"
+    evh run rescore --dataset my_v1 [--match _v2]
+    evh run rescore --goal my_goal --round r1 --reason "what changed in the scoring, and why"
 
 A re-score is a SCORE under the run it re-reads (data/runs/<run>/scores/<scorer>@<reference>/), never over the
 first one. Two reasons: that first score is the record of what was actually measured and paid for, and a re-score
@@ -31,7 +31,7 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _outputs, _progress, _runs, _store
+from evaluation_harness import _events, _outputs, _progress, _runs, _store
 from evaluation_harness._adapter import load_recorded_adapter, score_wants_source
 from evaluation_harness._common import (
     DATA,
@@ -63,7 +63,6 @@ from evaluation_harness._record import (
 )
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 #: Carried across from the original run rather than recomputed: these describe the CALL,
 #: not the measurement. A rescore that recomputed a latency would be reporting a number
@@ -94,7 +93,7 @@ def _item_sources(dataset_id: str) -> dict[str, str]:
 
 
 def _references_for(m: dict[str, Any], reference_id: str | None) -> tuple[Path | None, str | None]:
-    """(the reference directory to score against, its tier): the run's own, or `--reference-id`.
+    """(the reference directory to score against, its tier): the run's own, or `--reference`.
 
     NEW REFERENCES, OLD OUTPUTS. The usual life of a golden dataset: runs are made against
     silver because nothing better exists, then a person writes or reviews gold. The outputs
@@ -249,16 +248,15 @@ def _check_references(
                 f"  or make them again:\n"
                 f"    "
                 + how(
-                    f"evh dataset-create --dataset-id {m.get('dataset_id')} --source-dir …",
+                    f"evh dataset create {m.get('dataset_id')} --source-dir …",
                     f"make dataset-create DATASET_ID={m.get('dataset_id')}",
                 ),
                 "not-materialized",
             )
         if refs_found < len(rows):
-            print(
+            _events.say(
                 f"    WARNING: only {refs_found} of {len(rows)} items have a "
-                f"reference under {ref_dir}; the rest scored against None",
-                flush=True,
+                f"reference under {ref_dir}; the rest scored against None"
             )
 
 
@@ -305,10 +303,10 @@ def _rescored_fingerprint(
         fp_data["references_sha256_at_measurement"] = prior_refs
         # Onto ANOTHER reference set the hashes always differ (other files): that is
         # the move, recorded above, not a change. Only the same set's files changing
-        # under the run is (found by the GUIDE's check, 0.4.0).
+        # under the run is.
         if not moved:
             fp_data["references_changed_since_measurement"] = True
-            print(
+            _events.say(
                 f"    WARNING: {run_name}: the reference files have CHANGED since "
                 f"this run was measured; scores here are against the current ones"
             )
@@ -391,6 +389,27 @@ def measured_runs(dataset_id: str, configs: set[str] | None = None) -> list[tupl
     return out
 
 
+def _resolved_adapter(rid: str, m: dict, adapters: dict[str, Any]) -> Any:
+    """The adapter a run recorded, resolved and cached, or None when the run records no adapter."""
+    spec = m.get("adapter")
+    if not spec:
+        _events.say(f"  SKIP {rid}: the run records no adapter")
+        return None
+    if spec not in adapters:
+        # The id the run recorded, resolved under the project (and in a checkout the
+        # repository root, where the examples' ids start): _adapter.load_recorded_adapter,
+        # shared with silver-calibrate.
+        found = load_recorded_adapter(spec)
+        if found is None:
+            die(
+                f"adapter not found for {rid}: {spec!r} is under none of "
+                f"{', '.join(str(x) for x in adapter_search_dirs())}",
+                "not-found",
+            )
+        adapters[spec] = found
+    return adapters[spec]
+
+
 def rescore_one(
     d: Path,
     m: dict,
@@ -410,23 +429,10 @@ def rescore_one(
     somewhere throwaway) and nothing into the project."""
     adapters = {} if adapters is None else adapters
     rid = m["run_id"]
-    spec = m.get("adapter")
-    if not spec:
-        print(f"  SKIP {rid}: the run records no adapter")
+    resolved = _resolved_adapter(rid, m, adapters)
+    if resolved is None:
         return None
-    if spec not in adapters:
-        # The id the run recorded, resolved under the project (and in a checkout the
-        # repository root, where the examples' ids start): _adapter.load_recorded_adapter,
-        # shared with silver-calibrate.
-        found = load_recorded_adapter(spec)
-        if found is None:
-            die(
-                f"adapter not found for {rid}: {spec!r} is under none of "
-                f"{', '.join(str(x) for x in adapter_search_dirs())}",
-                "not-found",
-            )
-        adapters[spec] = found
-    _call, score, adapter_id, adapter_path, _warm, _fp = adapters[spec]
+    _call, score, adapter_id, adapter_path, _warm, _fp = resolved
     wants_source = score_wants_source(score)
     ref_dir, tier = _references_for(m, reference_id)
     mat = MATERIALIZED / m["dataset_id"]
@@ -522,7 +528,7 @@ def rescore_one(
         new["faithfulness"] = faith  # a replay's (RFC-030), as the records stood when it was re-scored
     if not_scorable:
         new["not_scorable"] = not_scorable
-        print(
+        _events.say(
             f"  note: {rid}: {len(not_scorable)} item(s) not scorable under this variant: their label holds only "
             "under production's action, and this run acted otherwise (RFC-031); left out of its scores"
         )
@@ -571,13 +577,13 @@ def rescore_one(
                 "would-overwrite",
             )
         if not quiet:
-            print(f"  {rid}  already scored by {key}: not written again")
+            _events.say(f"  {rid}  already scored by {key}: not written again")
         return held, _model_runs.record(held) or new
     sd = _model_runs.write_score(rid, scorer, reference, new, label_as=label_as)
     _outputs.write_rows(sd, rows)  # no outputs of its own: they are its run's (RFC-024)
     if not quiet:
         note = f", {recosted} re-costed from the bill" if recosted else ""
-        print(f"  {rid}  -> {len(rows)} item(s){note}  ({label_as})")
+        _events.say(f"  {rid}  -> {len(rows)} item(s){note}  ({label_as})")
     return sd, new
 
 
@@ -610,65 +616,73 @@ def rescore_runs(
     return done
 
 
-def body(**inputs: Any) -> int:
-    """Re-score finished runs from their stored outputs: no API calls, no money."""
-    args = legacy.namespace(inputs, "rescore", {"round": "round_id"})
-    if args.labels:
-        if args.reference_id or args.round_id:
-            die("--labels is its own target: not with --reference-id or --round", "bad-argument")
-        if not args.dataset_id:
-            die("--labels needs --dataset-id", "bad-argument")
-        args.reference_id = labels_reference(args.labels, args.dataset_id)
-    elif args.reference_id and not _store.is_dir(reference_dir(args.reference_id)):
+def body(
+    *,
+    dataset_id: str | None,
+    match: str | None,
+    label: str | None,
+    reference_id: str | None,
+    labels: str | None,
+    goal: str | None,
+    round_: str | None,
+    why: str,
+    unfaithful: bool,
+) -> dict[str, Any]:
+    """Re-score finished runs from their stored outputs: no API calls, no money. Returns the typed result; the
+    per-run lines go to the event stream as they happen, and `say_rescore` renders the summary from the result."""
+    scored_against = reference_id
+    if labels:
+        if reference_id or round_:
+            die("--labels is its own target: not with --reference or --round", "bad-argument")
+        if not dataset_id:
+            die("--labels needs --dataset", "bad-argument")
+        scored_against = labels_reference(labels, dataset_id)
+    elif scored_against and not _store.is_dir(reference_dir(scored_against)):
         roots = reference_roots()
         there = ", ".join(["data/references", *(data_rel(r) for r in roots)])
         die(
-            f"no reference set {args.reference_id} in {there}"
+            f"no reference set {scored_against} in {there}"
             if roots
-            else f"no reference set at data/references/{args.reference_id}",
+            else f"no reference set at data/references/{scored_against}",
             "not-found",
         )
+    of_dataset = dataset_id
     rnd = None
-    if args.round_id:
-        if not args.goal:
+    if round_:
+        if not goal:
             die("--round needs --goal", "bad-argument")
-        if len(args.why.split()) < 3:
-            die("--round needs --why, a sentence: what changed in the scoring, and why?", "bad-argument")
+        if len(why.split()) < 3:
+            die("--round needs --reason, a sentence: what changed in the scoring, and why?", "bad-argument")
         from evaluation_harness import _rounds  # noqa: PLC0415
 
-        rnd = _rounds.find(args.goal, args.round_id)
+        rnd = _rounds.find(goal, round_)
         if rnd is None:
-            die(f"no round {args.round_id} of {args.goal}", "not-found")
-        args.dataset_id = rnd["dataset_id"]
-        todo = measured_runs(args.dataset_id, set(_rounds.arms_of(rnd)))
-    elif not args.dataset_id:
-        die("--dataset-id, or --goal with --round", "bad-argument")
+            die(f"no round {round_} of {goal}", "not-found")
+        of_dataset = rnd["dataset_id"]
+        todo = measured_runs(of_dataset, set(_rounds.arms_of(rnd)))
+    elif not of_dataset:
+        die("--dataset, or --goal with --round", "bad-argument")
     else:
-        todo = [
-            (d, m)
-            for d, m in measured_runs(args.dataset_id)
-            if not args.match or args.match in m["system_id"]
-        ]
+        todo = [(d, m) for d, m in measured_runs(of_dataset) if not match or match in m["system_id"]]
     if not todo:
         die(
-            f"no runs on {args.dataset_id!r}" + (f" matching {args.match!r}" if args.match else ""),
+            f"no runs on {of_dataset!r}" + (f" matching {match!r}" if match else ""),
             "not-found",
         )
     # A replay is scored only once it reproduces production (RFC-030): every run checked before any is written.
     from evaluation_harness import _faith  # noqa: PLC0415
 
-    faith = {m["run_id"]: _faith.allow_scoring(m, "re-scoring", args.unfaithful) for d, m in todo}
-    print(f"rescoring {len(todo)} run(s)")
-    done = rescore_runs(todo, label_as=args.label, reference_id=args.reference_id, faith=faith)
-    labels = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
-    print(f"\n{len(done)} run(s) rescored, read as {', '.join(repr(x) for x in labels)}")
-    _jsonout.values({"rescored": [str(d) for d, _ in done], "labels": labels})
+    faith = {m["run_id"]: _faith.allow_scoring(m, "re-scoring", unfaithful) for d, m in todo}
+    _events.say(f"rescoring {len(todo)} run(s)")
+    done = rescore_runs(todo, label_as=label, reference_id=scored_against, faith=faith)
+    read_as = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
+    recorded = None
     if rnd is not None and done:
         from evaluation_harness import _rounds  # noqa: PLC0415
 
         sha = (done[0][1].get("derived") or {}).get("with", {}).get("sha256", "")
         rnd.setdefault("scoring", []).append(
-            {"at": now(), "scorer": sha[:12], "why": args.why, "written": labels, "runs": len(done)}
+            {"at": now(), "scorer": sha[:12], "why": why, "written": read_as, "runs": len(done)}
         )
         src_ref = {m["run_id"]: _reference_of(m) for _d, m in todo}
         _rounds.read_under_rescore(
@@ -677,20 +691,35 @@ def body(**inputs: Any) -> int:
             frozenset(m["system_id"] for _d, m in done if src_ref.get(m["run_id"]) != _reference_of(m)),
         )
         _rounds.save(rnd)
-        print(f"  round {rnd['round_id']} of {rnd['goal']} records the scoring: {args.why}")
-    for line in cut_off_lines(todo, done):
-        print(line)
-    next_cmd = f"evh goal-leaderboard {rnd['goal']}" if rnd else "evh goal-list"
+        recorded = {"round": rnd["round_id"], "goal": rnd["goal"], "why": why}
+    next_cmd = f"evh goal leaderboard {rnd['goal']}" if rnd else "evh goal list"
     src_ref = {m["run_id"]: _reference_of(m) for d, m in todo}
-    print(
-        closing_line([(src_ref.get(m["run_id"]), _reference_of(m)) for d, m in done])
-        + how(next_cmd, "make catalog")
-    )
-    return 0
+    return {
+        "rescored": [str(d) for d, _ in done],
+        "labels": read_as,
+        "recorded": recorded,
+        "cut_off": cut_off_lines(todo, done),
+        "closing": closing_line([(src_ref.get(m["run_id"]), _reference_of(m)) for d, m in done])
+        + how(next_cmd, "make catalog-build"),
+    }
+
+
+def say_rescore(result: dict[str, Any]) -> str:
+    """What `evh run rescore` prints after its per-run lines: the summary, the round's record, the cut-off
+    warnings, and what the goals read of it."""
+    out = [
+        f"\n{len(result['rescored'])} run(s) rescored, read as {', '.join(repr(x) for x in result['labels'])}"
+    ]
+    rec = result.get("recorded")
+    if rec:
+        out.append(f"  round {rec['round']} of {rec['goal']} records the scoring: {rec['why']}")
+    out.extend(result.get("cut_off") or [])
+    out.append(result["closing"])
+    return "\n".join(out)
 
 
 def cut_off_lines(todo: list[tuple[Path, dict]], done: list[tuple[Path, dict]]) -> list[str]:
-    """A warning for each re-scored run whose stored outputs stopped at max_tokens, as `evh run` gives it: a re-score
+    """A warning for each re-scored run whose stored outputs stopped at max_tokens, as `evh run create` gives it: a re-score
     reads those outputs again and scores them as if complete."""
     rescored = {m["run_id"] for _d, m in done}
     lines = []

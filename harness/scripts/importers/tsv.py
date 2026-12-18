@@ -1,7 +1,7 @@
 """The tsv importer: a tab-separated file with a header row; one row is one record (a ledger, an
 export). Query keys: see importers/_rows.py; `delimiter` reads a comma-separated file instead.
 
-evh capture --importer tsv --query '{"path": "ledger.tsv", "id": "occurrence_id", "created_at": "ts"}' --capture c1
+evh capture create --importer tsv --query '{"path": "ledger.tsv", "id": "occurrence_id", "created_at": "ts"}' --capture c1
 """
 
 from __future__ import annotations

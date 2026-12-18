@@ -1,6 +1,6 @@
-"""The catalog's views as resources (RFC-032 step 8): `evh overview-show`, `arm-list`, `dataset-arm-list`, `arm-show`,
+"""The catalog's views as resources (RFC-032 step 8): `evh view overview`, `arm-list`, `arm-show`,
 `metric-list`, `metric-show`, `activity-show`, `comparison-show` and `label-coverage-show`, and the resources under
-/api/v1/overview, /arms, /datasets/{dataset}/arms, /metrics, /activity, /compare and /datasets/{dataset}/label-coverage.
+/api/v1/overview, /arms, /metrics, /activity, /compare and /datasets/{dataset}/label-coverage.
 Each reads what the command of the same name reads (model/overview_views, arm_views, metric_views, activity_views,
 compare, label_coverage.coverage) and says it in the words the command prints: the API gives `evh <op> --json`.
 
@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness.catalog_periods import DEFAULT, PERIODS
-from evaluation_harness.ops import legacy
+from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
 _V = "evaluation_harness.ops.views"
@@ -62,7 +62,7 @@ _COMPARE = {
     "goal": {"type": "string", "description": "the goal the round belongs to, when several goals have one"},
     "label": {
         "type": "string",
-        "description": 'the label system ids are looked up under: "", silver, repeats, "rescored cd35dc1f", judged/<scorer> (default: the plain arm); `evh runs-list` shows what is there',
+        "description": 'the label system ids are looked up under: "", silver, repeats, "rescored cd35dc1f", judged/<scorer> (default: the plain arm); `evh run list` shows what is there',
     },
     "baseline": {
         "type": "string",
@@ -121,29 +121,27 @@ _COVERAGE = {
         "type": "string",
         "description": "also say what a relabel of this earlier label set would add and change today",
     },
-    "outcomes": legacy.OUTCOMES,
+    "outcomes": outcomes.OUTCOMES,
 }
 
 OPS = (
-    Op("overview-show", "read", "the catalog's home page: the period's tiles with trends, each goal's decision at a glance, runs per day, spend, what each dataset has, what was recorded",
+    Op("view-overview", "read", "the catalog's home page: the period's tiles with trends, each goal's decision at a glance, runs per day, spend, what each dataset has, what was recorded",
        "GET", "/overview", f"{_V}:overview", f"{_V}:say_overview", inputs={"period": _PERIOD}),
     Op("arm-list", "read", "every arm: how it was measured, its model and provider, its roles under the goals, its cost and speed; with systems, one row per system across the datasets it ran on",
        "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}),
-    Op("dataset-arm-list", "read", "a dataset's arms, as arm-list gives them", "GET", "/datasets/{dataset}/arms",
-       f"{_V}:list_dataset_arms", f"{_V}:say_arms", inputs=_ARMS),
     Op("arm-show", "read", "one arm in full: where it ran, what it was scored against, its headline, cost and speed, metrics, runs, config and conditions, the same system scored other ways, its rounds and notes",
        "GET", "/arms/{label}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm"),
     Op("metric-list", "read", "what each metric measures: which way is better, where it is recorded, the goals that decide on it or weigh it",
        "GET", "/metrics", f"{_V}:list_metrics", f"{_V}:say_metrics", inputs={"dataset": _DATASET, "period": _PERIOD}),
     Op("metric-show", "read", "one metric in full: how it is computed, its kind, and the arms recording it on each dataset, best first",
        "GET", "/metrics/{metric}", f"{_V}:show_metric", f"{_V}:say_metric", inputs={"dataset": _DATASET}),
-    Op("activity-show", "read", "runs, spend and tokens in a period by dataset, by arm and by kind, against the period before",
+    Op("view-activity", "read", "runs, spend and tokens in a period by dataset, by arm and by kind, against the period before",
        "GET", "/activity", f"{_V}:activity", f"{_V}:say_activity",
        inputs={"period": _PERIOD, "arms": {"type": "string", "description": "how many arms to list, what moved most first (default 20)"}}),
     Op("comparison-show", "read", "arms compared on one metric: each tested against the baseline with the paired test, Holm across them, the conditions that differ and, with by, a breakdown; the inspector's /api/compare",
        "GET", "/compare", f"{_V}:comparison", f"{_V}:say_comparison", printer=f"{_V}:print_comparison", inputs=_COMPARE,
        one_of=("runs", "round")),
-    Op("label-coverage-show", "read", "how far an outcome rule set labels a dataset now: each item labelled, skipped, not yet mature (and when), unmatched or not in the capture; per rule, what it takes now and when mature",
+    Op("label-coverage", "read", "how far an outcome rule set labels a dataset now: each item labelled, skipped, not yet mature (and when), unmatched or not in the capture; per rule, what it takes now and when mature",
        "GET", "/datasets/{dataset}/label-coverage", f"{_V}:label_coverage", f"{_V}:say_label_coverage", printer=f"{_V}:print_label_coverage",
        inputs=_COVERAGE, required=("capture", "map"),
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),
@@ -213,7 +211,7 @@ def overview(period: str | None = None) -> dict[str, Any]:
 
 
 def say_overview(r: dict[str, Any]) -> str:
-    """overview-show's answer as text: what `evh overview-show` prints."""
+    """overview-show's answer as text: what `evh view overview` prints."""
     return _say("print_overview", r)
 
 
@@ -250,25 +248,13 @@ def list_arms(
     systems: str | None = None,
     period: str | None = None,
 ) -> dict[str, Any]:
-    """Every arm that fits the filters, and with `systems` one row per system."""
-    return _arms(dataset, where, tier, weights, quality, systems, period)
-
-
-def list_dataset_arms(
-    dataset: str,
-    where: str | None = None,
-    tier: str | None = None,
-    weights: str | None = None,
-    quality: str | None = None,
-    systems: str | None = None,
-    period: str | None = None,
-) -> dict[str, Any]:
-    """The dataset's arms: arm-list for one dataset, which has to exist (a dataset frozen or with an arm)."""
-    return _arms(dataset, where, tier, weights, quality, systems, period, known=True)
+    """Every arm that fits the filters, and with `systems` one row per system; a dataset named has to exist (frozen or
+    with an arm)."""
+    return _arms(dataset, where, tier, weights, quality, systems, period, known=bool(dataset))
 
 
 def say_arms(r: dict[str, Any]) -> str:
-    """arm-list's answer as text: what `evh arm-list` prints, the arms grouped by dataset as the arms page groups them."""
+    """arm-list's answer as text: what `evh arm list` prints, the arms grouped by dataset as the arms page groups them."""
     return _say("print_arms", r)
 
 
@@ -282,7 +268,7 @@ def show_arm(label: str, dataset: str, system: str) -> dict[str, Any]:
 
 
 def say_arm(r: dict[str, Any]) -> str:
-    """arm-show's answer as text: what `evh arm-show` prints."""
+    """arm-show's answer as text: what `evh arm show` prints."""
     return _say("print_arm", r)
 
 
@@ -296,7 +282,7 @@ def list_metrics(dataset: str | None = None, period: str | None = None) -> dict[
 
 
 def say_metrics(r: dict[str, Any]) -> str:
-    """metric-list's answer as text: what `evh metric-list` prints."""
+    """metric-list's answer as text: what `evh metric list` prints."""
     return _say("print_metrics", r)
 
 
@@ -310,7 +296,7 @@ def show_metric(metric: str, dataset: str | None = None) -> dict[str, Any]:
 
 
 def say_metric(r: dict[str, Any]) -> str:
-    """metric-show's answer as text: what `evh metric-show METRIC` prints."""
+    """metric-show's answer as text: what `evh metric show METRIC` prints."""
     return _say("print_metric", r)
 
 
@@ -329,7 +315,7 @@ def activity(period: str | None = None, arms: str | None = None) -> dict[str, An
 
 
 def say_activity(r: dict[str, Any]) -> str:
-    """activity-show's answer as text: what `evh activity-show` prints."""
+    """activity-show's answer as text: what `evh view activity` prints."""
     return _say("print_activity", r)
 
 
@@ -525,7 +511,7 @@ def compare_analysis(d: dict[str, Any], names: dict[str, str], x: str | None) ->
 
 
 def say_comparison(r: dict[str, Any]) -> str:
-    """comparison-show's answer as text: what `evh comparison-show` prints (the verdicts, the arms with only an average,
+    """comparison-show's answer as text: what `evh comparison show` prints (the verdicts, the arms with only an average,
     the conditions that differ, with `by` the breakdown, with `analysis` the charts as numbers)."""
     from evaluation_harness import catalog_views  # noqa: PLC0415
     from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
@@ -533,7 +519,7 @@ def say_comparison(r: dict[str, Any]) -> str:
     def show(d: dict[str, Any]) -> None:
         if d.get("selection_only"):
             print(SELECTION_NOTE)
-        for w in [*(d.get("notes") or []), *(d.get("warnings") or [])]:
+        for w in d.get("warnings") or []:
             print(f"NOTE: {w}")
         if d.get("state") == "not scorable":
             return
@@ -573,7 +559,7 @@ def label_coverage(
     items: bool = False,
     outcomes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """The dataset's labels against the capture under the rules (`evh label-coverage-show`, nothing written); with
+    """The dataset's labels against the capture under the rules (`evh label coverage`, nothing written); with
     `outcomes` the outcome read from other captures, joined to each decision."""
     from evaluation_harness import _jsonout, _outcome_join, _visibility  # noqa: PLC0415
     from evaluation_harness._outcome_rules import load_rules  # noqa: PLC0415
@@ -591,7 +577,7 @@ def label_coverage(
 
 
 def say_label_coverage(r: dict[str, Any]) -> str:
-    """label-coverage-show's answer as text: what `evh label-coverage-show` prints, without the item list."""
+    """label-coverage-show's answer as text: what `evh label coverage` prints, without the item list."""
     from evaluation_harness import _jsonout, label_coverage  # noqa: PLC0415
 
     buf = io.StringIO()
@@ -601,7 +587,7 @@ def say_label_coverage(r: dict[str, Any]) -> str:
 
 
 def print_label_coverage(dataset: str, capture: str, map: str, items: bool = False, **rest: Any) -> None:
-    """`evh label-coverage-show` on the terminal: the answer as `say_label_coverage` gives it, and with `items` every item
+    """`evh label coverage` on the terminal: the answer as `say_label_coverage` gives it, and with `items` every item
     with its class (and maturing date)."""
     from evaluation_harness import label_coverage as coverage_module  # noqa: PLC0415
 
@@ -610,7 +596,7 @@ def print_label_coverage(dataset: str, capture: str, map: str, items: bool = Fal
 
 
 def print_comparison(**inputs: Any) -> None:
-    """`evh comparison-show` on the terminal: the comparison whole (the analysis charts need each item's score), said as
+    """`evh comparison show` on the terminal: the comparison whole (the analysis charts need each item's score), said as
     `say_comparison` says it."""
     inputs.pop("series", None)
     print(say_comparison(compared(**inputs)))

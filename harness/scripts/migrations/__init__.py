@@ -6,7 +6,8 @@ Each module `mNNNN_<what>.py` moves the data from format NNNN-1 to NNNN and has:
 - `run(dry_run)`: what it changes, printed, and written unless `dry_run`.
 
 A step works on the stored data, never through the current model's code, which moves on after it is written: a project
-of any released format reaches the current one through every step in between. Steps are kept from 0.8.0 on.
+of any format from `_format.OLDEST` on reaches the current one through every step in between. Older data is brought to
+`_format.OLDEST` by the release that last migrated it (`_format.OLDEST_BY`) first.
 """
 
 from __future__ import annotations
@@ -15,9 +16,11 @@ import importlib
 import pkgutil
 from types import ModuleType
 
+from evaluation_harness import _format
+
 
 def steps() -> list[ModuleType]:
-    """Every step, in its number's order; their numbers run 1, 2, … without a gap."""
+    """Every step, in its number's order; their numbers run on from `_format.OLDEST` without a gap."""
     mods = [
         importlib.import_module(f"{__name__}.{m.name}")
         for m in pkgutil.iter_modules(__path__)
@@ -25,6 +28,7 @@ def steps() -> list[ModuleType]:
     ]
     mods.sort(key=lambda m: m.NUMBER)
     numbers = [m.NUMBER for m in mods]
-    if numbers != list(range(1, len(mods) + 1)):
-        raise RuntimeError(f"migration steps must be numbered 1..n without a gap: {numbers}")
+    first = _format.OLDEST + 1
+    if numbers != list(range(first, first + len(mods))):
+        raise RuntimeError(f"migration steps must be numbered {first}..n without a gap: {numbers}")
     return mods

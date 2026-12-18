@@ -24,9 +24,9 @@ Each layer freezes what it produces, so the next one can be redone without redoi
 | layer | what it records | commands | what it refuses |
 |---|---|---|---|
 | **1. Data** | a dataset: every item and the sha256 of its bytes, from a file or a pinned URL, and the typed fields a project declares for it | `dataset-create`, `dataset-materialize` | a working copy whose bytes differ from the frozen hashes; a field nobody declared |
-| **2. Arms and runs** | a system per arm; per run its outputs, scores, cost, latency and a fingerprint of the system, the instrument and the data | `evh run`, `sweep`, `import-run` | a run missing any of the three inputs; an unknown goal |
-| **3. Scoring** | scores are arithmetic over stored outputs, so they can be redone | `rescore` ($0), `judge-score` (billed, optional) | a judge that is not validated |
-| **4. Decisions** | paired tests, rankings, baselines with a reason | `pair-test`, `family-test`, `leaderboard`, `run-promote` | comparing runs on two different `dataset_id`s |
+| **2. Arms and runs** | a system per arm; per run its outputs, scores, cost, latency and a fingerprint of the system, the instrument and the data | `evh run create`, `sweep`, `run-import` | a run missing any of the three inputs; an unknown goal |
+| **3. Scoring** | scores are arithmetic over stored outputs, so they can be redone | `rescore` ($0), `scorer-judge` (billed, optional) | a judge that is not validated |
+| **4. Decisions** | paired tests, rankings, baselines with a reason | `stats-pair`, `stats-family`, `leaderboard`, `run-promote` | comparing runs on two different `dataset_id`s |
 | **5. Goals** | what an evaluation is for and the measure that decides | `--goal` on run, validate V14 | a run or baseline naming a goal that does not exist |
 | **6. Looking** | the catalog (static pages), the run inspector (a local server), and the same read commands as MCP tools for an agent | `catalog`, `catalog-serve`, `mcp` | item text in the static pages or a public server's answers; mixed datasets in one comparison |
 
@@ -37,8 +37,8 @@ catalog and the inspector are driven in headless Chromium (`browser-check`).
 
 ### One paired test
 
-Every significance answer comes from one module, `evaluation_harness.stats`: `pair-test`,
-`family-test` and the run inspector all call it, so they cannot disagree. A two-sided sign-flip
+Every significance answer comes from one module, `evaluation_harness.stats`: `stats-pair`,
+`stats-family` and the run inspector all call it, so they cannot disagree. A two-sided sign-flip
 test, exact over all 2^n sign patterns at 30 items or fewer, a seeded sampled estimate from 31 items, and
 the permutation distribution's normal limit from 10,000 items,
 with Holm's correction over a declared family. The leaderboard's Friedman and Nemenyi test
@@ -55,7 +55,7 @@ That makes three kinds of re-measurement possible on the same outputs:
 |---|---|---|
 | a new reference | what an output is scored against, e.g. adjudicated gold | $0, `rescore` |
 | a new code scorer | the metric, written as code | $0, `rescore` |
-| a judge scorer | the metric, delivered by an LLM | billed, `judge-score` |
+| a judge scorer | the metric, delivered by an LLM | billed, `scorer-judge` |
 
 A judge is a model, so it is treated like an arm: fingerprinted, noisy, able to prefer its own
 family. The harness therefore:

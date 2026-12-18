@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "caveat": "GOLD: promoted as gold from the labels its script fetches (person \u00b7 the dataset's authors): the answers a decision rests on.",
   "created_at": "2026-09-25T23:19:24Z",
   "dataset_id": "cnn_dailymail_200",
@@ -210,6 +205,7 @@
     "ffff11a2f44d731cd80c86819a89b7e227581415": "bac7bbaf251a57d853dbd8f7449c8bc0e82707b4ac1492d74cb072763804419d"
   },
   "n_items": 200,
+  "promoted_by": "person:marko",
   "promoted_from": {
     "dataset_id": "cnn_dailymail_200",
     "labels": null,

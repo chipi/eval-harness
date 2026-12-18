@@ -4,7 +4,7 @@
 
 On a stand-in adapter (no project): one rule for which arms a leader may be read from (a goal and a round share it),
 the leader against the baseline corrected for the arms it was chosen from, the baseline's gap as one comparison, the
-goal's leaderboard (`goal-leaderboard`) and a dataset read without a goal (`evh leaderboard`).
+goal's leaderboard (`goal-leaderboard`) and a dataset read without a goal (`evh dataset leaderboard`).
 """
 
 import sys
@@ -259,7 +259,7 @@ check(
     said[:600],
 )
 
-# -- a dataset read without a goal (evh leaderboard) ----------------------------------------------------------------
+# -- a dataset read without a goal (evh dataset leaderboard) ----------------------------------------------------------------
 free = gv.dataset_groups(AA, by_ds, DS, None)
 free_rows = {r["arm"] for g in free for r in g["rows"]}
 check(

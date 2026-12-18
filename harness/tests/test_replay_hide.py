@@ -10,7 +10,7 @@ without it has a faithfulness record, and scoring the hidden replay is refused u
 the default variant reproduces production on all 20 (the fleet's requirement before any variant counts). A
 candidate at the third commit, with the same hiding, records its history confound (items where production filed an
 issue it did not, and a person closed that issue later), writes their ids beside the run, and every score on it says so.
-P2: `evh periods` numbers the code record's deployed periods; `evh period-compare` puts a period's production, its
+P2: `evh period list` numbers the code record's deployed periods; `evh period compare` puts a period's production, its
 code as it ran and the candidate side by side, and says when the as-run replay disagrees with production there.
 X2: a rule label set keeps a label only where the replay at the recorded versions reproduces production's decision;
 a version whose deployment was dated by commit time counts as approximate.
@@ -50,6 +50,13 @@ def evh(*args):
     return _cli.run(proj, env, *args)
 
 
+def result(r):
+    try:
+        return json.loads(r.stdout).get("result") or {}
+    except ValueError:
+        return {}
+
+
 def values(r):
     try:
         return (json.loads(r.stdout).get("result") or {}).get("values") or {}
@@ -75,12 +82,12 @@ try:
         capture_output=True, text=True, encoding="utf-8",
     )  # fmt: skip
     steps = [
-        ("capture", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
-        ("dataset-from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+        ("capture", "create", "filing_prod", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"})),
+        ("dataset", "from-capture", "filing_history_v1", "--capture", "filing_prod", "--fieldset", "filing",
          "--field", "ts", "--field", "started", "--field", "production_issue"),
-        ("dataset-materialize", "--dataset-id", "filing_history_v1"),
-        ("label-import", "--sheet", "replay-filing/gold", "--dataset-id", "filing_history_v1", "--set", "gold", "--by", "person:t"),
-        ("reference-promote", "--dataset-id", "filing_history_v1", "--labels", "gold", "--tier", "gold",
+        ("dataset", "materialize", "filing_history_v1"),
+        ("label", "import", "filing_history_v1", "gold", "--sheet", "replay-filing/gold", "--by", "person:t"),
+        ("reference", "promote", "filing_history_v1", "--labels", "gold", "--tier", "gold",
          "--reason", "what each decision should have done", "--by", "person:t"),
     ]  # fmt: skip
     r = None
@@ -90,6 +97,7 @@ try:
             break
     prod = evh(
         "run",
+        "create",
         "--system",
         "filing_production_v1",
         "--dataset",
@@ -113,7 +121,16 @@ try:
         .replace("hide: {kinds: [reopened]}", "hide: {kinds: [], window: always}")
     )
     _runstore.write_text(proj, "systems/filing_bad_hide_v1.yaml", bad)
-    r = evh("run", "--system", "filing_bad_hide_v1", "--dataset", "filing_history_v1", "--goal", "filing")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "filing_bad_hide_v1",
+        "--dataset",
+        "filing_history_v1",
+        "--goal",
+        "filing",
+    )
     check(
         "a malformed replay.hide is refused, saying its shape",
         r.returncode != 0 and "replay.hide is" in said(r),
@@ -122,6 +139,7 @@ try:
 
     f0 = evh(
         "faithfulness",
+        "measure",
         "--system",
         "filing_replay_v1",
         "--dataset",
@@ -131,7 +149,14 @@ try:
         "--json",
     )
     r = evh(
-        "run", "--system", "filing_replay_hidden_v1", "--dataset", "filing_history_v1", "--goal", "filing"
+        "run",
+        "create",
+        "--system",
+        "filing_replay_hidden_v1",
+        "--dataset",
+        "filing_history_v1",
+        "--goal",
+        "filing",
     )
     check(
         "the hiding is part of the adapter's identity: the record made without it does not let the hidden replay be scored",
@@ -143,6 +168,7 @@ try:
     )
     f1 = evh(
         "faithfulness",
+        "measure",
         "--system",
         "filing_replay_hidden_v1",
         "--dataset",
@@ -159,6 +185,7 @@ try:
     )
     hid = evh(
         "run",
+        "create",
         "--system",
         "filing_replay_hidden_v1",
         "--dataset",
@@ -177,6 +204,7 @@ try:
     )
     cand = evh(
         "run",
+        "create",
         "--system",
         "filing_candidate_v3_hidden",
         "--dataset",
@@ -215,7 +243,7 @@ try:
         json.dumps((mc.get("scores") or {}).get("history_confound")),
     )
     pt = evh(
-        "pair-test", "filing_history_v1", "--a", "filing_candidate_v3_hidden",
+        "stats", "pair", "filing_history_v1", "--a", "filing_candidate_v3_hidden",
         "--b", "filing_replay_hidden_v1", "--metric", "exact",
     )  # fmt: skip
     check(
@@ -226,7 +254,8 @@ try:
 
     # ── P2: a past period at its own code, beside the candidate ───────────────────────────────────────────────────
     per = evh(
-        "periods",
+        "period",
+        "list",
         "toy_filing",
         "--system",
         "filing_replay_hidden_v1",
@@ -234,7 +263,7 @@ try:
         "filing_history_v1",
         "--json",
     )
-    ps = values(per).get("periods") or []
+    ps = result(per).get("periods") or []
     check(
         "periods: the code record's three deployed periods, numbered, with the items of the replay's dataset in each",
         per.returncode == 0
@@ -243,7 +272,8 @@ try:
         said(per)[-500:],
     )
     PC = [
-        "period-compare",
+        "period",
+        "compare",
         "--production",
         "filing_production_v1",
         "--period",
@@ -260,7 +290,7 @@ try:
         "--candidate",
         "filing_candidate_v3_hidden",
     )
-    pv = values(pc)
+    pv = result(pc)
     check(
         "period-compare: period 1's eight items; the replay agrees with production there, so it counts; production "
         "and the code that ran score alike, 7 of 8 (gold fixes the info alert), the candidate beside them",
@@ -288,11 +318,11 @@ try:
     )  # fmt: skip
     check(
         "period-compare --production takes a run id too, with the same answer as its system id",
-        pc_id.returncode == 0 and values(pc_id).get("production") == pv.get("production"),
+        pc_id.returncode == 0 and result(pc_id).get("production") == pv.get("production"),
         said(pc_id)[-400:],
     )
     bad_pc = evh(
-        *PC,
+        *[x for x in PC if x != "--json"],
         "filing_candidate_v3_hidden",
         "--dataset",
         "filing_history_v1",
@@ -301,7 +331,7 @@ try:
     )
     check(
         "period-compare: a 'code that ran' that disagrees with production on the period (v3 merges d05) does not count",
-        bad_pc.returncode == 0 and values(bad_pc).get("counts") is False and "DOES NOT COUNT" in said(bad_pc),
+        bad_pc.returncode == 0 and "DOES NOT COUNT (disagrees on" in bad_pc.stdout,
         said(bad_pc)[-500:],
     )
 
@@ -312,7 +342,7 @@ try:
     # The fleet's beta (F9): dated_by on a version, not on its deployment, was accepted and dated nothing.
     wrong = {**rec, "versions": [{**rec["versions"][0], "dated_by": "commit"}, *rec["versions"][1:]]}
     _runstore.write_text(proj, "models/toy_filing.yaml", yaml.safe_dump(wrong, sort_keys=False))
-    w = evh("periods", "toy_filing")
+    w = evh("period", "list", "toy_filing")
     check(
         "a code record with dated_by on a version (not its deployment) is refused, saying where it goes",
         w.returncode != 0 and "dated_by" in said(w) and "versions[].deployed[].dated_by" in said(w),
@@ -324,15 +354,16 @@ try:
     _runstore.write_text(proj, "models/toy_filing.yaml", yaml.safe_dump(rec, sort_keys=False))
     (proj / "lab.yaml").write_text("- {absent: [no_such_field], label: decided}\n", encoding="utf-8")
     LAB = [
-        "label-from-capture",
-        "--dataset-id",
+        "label",
+        "from-capture",
+        "--dataset",
         "filing_history_v1",
         "--capture",
         "filing_prod",
         "--map",
         "lab.yaml",
     ]
-    x = evh(*LAB, "--set", "lab_hidden", "--reproduced-by", run_id(hid), "--production", prod_id)
+    x = evh(*LAB[:2], "lab_hidden", *LAB[2:], "--reproduced-by", run_id(hid), "--production", prod_id)
     doc = (
         _runstore.read_json(proj, "labels/filing_history_v1/lab_hidden/labels.json")
         if x.returncode == 0
@@ -348,7 +379,7 @@ try:
         and kinds == ["approximate", "yes"],
         said(x)[-500:] + json.dumps(rb),
     )
-    x2 = evh(*LAB, "--set", "lab_cand", "--reproduced-by", cid, "--production", prod_id)
+    x2 = evh(*LAB[:2], "lab_cand", *LAB[2:], "--reproduced-by", cid, "--production", prod_id)
     doc2 = (
         _runstore.read_json(proj, "labels/filing_history_v1/lab_cand/labels.json")
         if x2.returncode == 0
@@ -363,14 +394,15 @@ try:
         and doc2.get("n_items") == 20 - rb2.get("not_reproduced", 0),
         said(x2)[-500:] + json.dumps(rb2),
     )
-    per2 = evh("periods", "toy_filing", "--json")
+    per2 = evh("period", "list", "toy_filing", "--json")
+    per2_text = evh("period", "list", "toy_filing")
     check(
         "periods says how each period was dated: the first by commit time (approximate)",
-        [x.get("dated_by") for x in values(per2).get("periods") or []][:1] == ["commit"]
-        and "approximate" in said(per2),
-        said(per2)[-400:],
+        [x.get("dated_by") for x in result(per2).get("periods") or []][:1] == ["commit"]
+        and "approximate" in said(per2_text),
+        said(per2)[-400:] + said(per2_text)[-400:],
     )
-    evh("catalog")
+    evh("catalog", "build")
     page = next((proj / ".build" / "catalog" / "a").glob("*filing_candidate_v3_hidden*.html"), None)
     check(
         "the catalog's arm page marks the candidate's history confound",
@@ -380,7 +412,7 @@ try:
         str(page),
     )
     _runstore.unlink(proj, "systems/filing_bad_hide_v1.yaml")
-    v = evh("validate")
+    v = evh("check")
     check(
         "validate passes",
         v.returncode == 0,

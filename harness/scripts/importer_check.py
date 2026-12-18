@@ -1,13 +1,13 @@
 """Check an importer against the record contract: does what it reads make a valid capture?
 
-    evh importer-check --importer jsonl --query '{"path": "export.jsonl"}'
-    evh importer-check --importer fleet --query @query.json --limit 50
+    evh capture check-importer --importer jsonl --query '{"path": "export.jsonl"}'
+    evh capture check-importer --importer fleet --query @query.json --limit 50
 
 It reads the records twice and checks that every record is well-formed (an id that can be a file
 name, a body or fields, a parsable created_at), that no id repeats, that both reads give the
 same hashes (an importer whose records change between two reads cannot be captured), and that it
 keeps to a window: every record inside the query's [since, until), and, when the query names no
-since, a third read from the middle record's time on returns nothing older (`evh capture
+since, a third read from the middle record's time on returns nothing older (`evh capture create
 --since-capture` relies on it). One PASS or FAIL line per check; exit 1 on any failure. Nothing is
 written.
 """
@@ -18,11 +18,9 @@ import itertools
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Any
 
 from evaluation_harness import _importers, _store
 from evaluation_harness._common import EXIT_PROBLEMS, die
-from evaluation_harness.ops import legacy
 
 
 def query_of(text: str) -> dict:
@@ -47,12 +45,11 @@ def read_all(name: str, query: dict, limit: int | None) -> list:
         die(f"--importer {name}: reading failed: {type(exc).__name__}: {exc}", "failed")
 
 
-def body(**inputs: Any) -> int:
+def body(*, importer: str, query: str, limit: int | None) -> int:
     """Check an importer; exit 1 on any failure."""
-    args = legacy.namespace(inputs, "importer-check")
-    query = query_of(args.query)
-    first = read_all(args.importer, query, args.limit)
-    second = read_all(args.importer, query, args.limit)
+    query_doc = query_of(query)
+    first = read_all(importer, query_doc, limit)
+    second = read_all(importer, query_doc, limit)
 
     failed = 0
 
@@ -61,7 +58,7 @@ def body(**inputs: Any) -> int:
         failed += not ok
         print(f"  {'PASS' if ok else 'FAIL'} {label}" + (f": {detail}" if detail and not ok else ""))
 
-    print(f"importer {args.importer}: {len(first)} record(s)")
+    print(f"importer {importer}: {len(first)} record(s)")
     line(bool(first), "it yields records", "none")
     bad = [p for rec in first for p in _importers.problems(rec)]
     line(
@@ -76,7 +73,7 @@ def body(**inputs: Any) -> int:
         h1 = [_importers.record_sha256(_importers.normalise(r)) for r in first]
         h2 = [_importers.record_sha256(_importers.normalise(r)) for r in second]
         line(h1 == h2, "two reads give the same records", f"{sum(a != b for a, b in zip(h1, h2))} differ")
-        window = _importers.window_of(query)
+        window = _importers.window_of(query_doc)
         if window:
             out = [
                 r["id"] for r in first if _importers.outside(window, _importers.normalise(r)["created_at"])
@@ -87,9 +84,9 @@ def body(**inputs: Any) -> int:
                 f"{len(out)} outside: {', '.join(out[:5])}",
             )
         times = sorted(t for t in (_importers.normalise(r)["created_at"] for r in first) if t)
-        if not query.get("since") and len(times) > 1:
+        if not query_doc.get("since") and len(times) > 1:
             mid = times[len(times) // 2]
-            probe = read_all(args.importer, {**query, "since": mid}, args.limit)
+            probe = read_all(importer, {**query_doc, "since": mid}, limit)
             old = [
                 r["id"]
                 for r in probe

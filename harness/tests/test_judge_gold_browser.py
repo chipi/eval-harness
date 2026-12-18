@@ -39,7 +39,7 @@ def serve(proj: Path, env: dict, log: Path) -> tuple:
         port = s.getsockname()[1]
     with open(log, "w", encoding="utf-8") as fh:
         p = subprocess.Popen(
-            [sys.executable, "-m", "evaluation_harness", "catalog-serve", "--port", str(port)],
+            [sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port)],
             cwd=proj,
             env=env,
             stdout=fh,
@@ -79,7 +79,7 @@ def main() -> int:
             env.pop(k, None)
         info = gold.build(tmp, env)
         arm, ds, items = info["arm"], info["dataset"], info["items"]
-        r = gold.evh(tmp, env, "catalog")
+        r = gold.evh(tmp, env, "catalog", "build")
         if r.returncode:
             raise SystemExit(f"catalog: {r.stdout}{r.stderr}")
         server, base = serve(tmp, env, tmp / "serve.log")

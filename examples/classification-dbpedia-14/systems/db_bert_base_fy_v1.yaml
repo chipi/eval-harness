@@ -36,7 +36,7 @@
 #               tweak to bury.
 #
 #     $PY tools/classification_report.py --dataset-id dbpedia_280 \
-#         --arm db_bert_base_fy_n200_v1
+#         --arm db_bert_base_fy_v1
 system_id: db_bert_base_fy_v1
 adapter: ../adapter.py
 params:

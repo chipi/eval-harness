@@ -6,9 +6,13 @@ the command holds its locks for as long as it lives, whatever happens to the sup
 group, waits, and writes how it ended: `succeeded`, `failed` (the exit code and the refusal kind), or `cancelled` when
 it was stopped. The command's envelope goes to result.json.
 
-The command of a job is `cli.py <operation> --json --inputs-file <job folder>/inputs.json` (RFC-032 P3): the command
-line's own prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes), its log live, its inputs read from the file the job
-was given: no command line to build.
+The command of a job is one of two. A converted operation (`Op.converted`) runs as its worker, `python -m
+evaluation_harness.job_run <job id>`: the core code in its own process, its events on stderr, its envelope on stdout,
+its refusal in the folder's refusal.json. Every other is `cli.py <its line> --json --inputs-file <job
+folder>/inputs.json` (RFC-032 P3): the command line's own prelude (.env, EVAL_VIA_EVH, the p-cache, the exit codes),
+its log live, its inputs read from the file the job was given: no command line to build. Both end by the same exit
+codes, so the state written below is read from either alike; the refusal kind comes from refusal.json where it exists,
+and from the log's `ERROR (<kind>)` line where it does not.
 """
 
 from __future__ import annotations
@@ -29,7 +33,42 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jobs
+from evaluation_harness import _common, _jobs, ops
+from evaluation_harness.ops import grammar
+
+
+def _job_env(job: dict[str, Any], d: Path, job_id: str, converted: bool) -> dict[str, str]:
+    """The environment a job's command runs in: who acted from the job alone, its locks, its live spend and progress."""
+    # Who acted comes from the job alone (RFC-027): the server's or terminal's own EVH_ACTOR / EVH_FOR never reach it,
+    # or every agent job would be recorded for whoever the server ran as.
+    inherited = {k: v for k, v in os.environ.items() if k not in ("EVH_ACTOR", "EVH_FOR", "EVH_ACTOR_FROM")}
+    env = {**inherited, **{k: str(v) for k, v in (job.get("env") or {}).items()}}
+    # The command knows it runs as a job (data-migrate waits for the server to let go of the database).
+    env["EVH_JOB"] = job_id
+    # The locks it holds (passed to it), so a command that takes one for a moment does not wait on itself.
+    env["EVH_LOCKS"] = ",".join(k for k, _ex in job["locks"])
+    # What it has spent so far, kept as it goes: a resumed job is given what this one left.
+    env["EVH_SPENT_LIVE"] = str(d / "spent.json")
+    # How far it has got (items done of how many), kept as it goes, for the job's record (RFC-032: a job reports progress).
+    env["EVH_PROGRESS_LIVE"] = str(d / "progress.json")
+    by = job["by"]  # who acted (RFC-027): a job has no terminal, so the actor comes from the call
+    env["EVH_ACTOR"] = by if ":" in by else f"person:{by}"
+    # `-m` finds the package where this one is, whatever the project's own path holds (as _jobs.start).
+    if converted:
+        here = str(Path(__file__).resolve().parents[1])
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (here, env.get("PYTHONPATH", "")) if x)
+    return env
+
+
+def _refusal(d: Path, code: int, log_tail: str) -> str | None:
+    """The kind a failed job refused with, or None for one that ended any other way.
+
+    It travels by the job's own file (refusal.json, what a converted worker writes): the log's `ERROR (<kind>)` line is
+    the fallback for an unconverted job, whose refusal exists only as what its command printed.
+    """
+    if code == 0:
+        return None
+    return _jobs._read_json(d / "refusal.json").get("kind") or _jobs.refusal_kind(log_tail)
 
 
 def main(job_id: str) -> int:
@@ -52,23 +91,18 @@ def main(job_id: str) -> int:
     if (d / "stop").exists():  # stopped while it waited
         _jobs._write_json(d / "state.json", {**state, "state": "cancelled", "ended_at": _common.now()})
         return 0
-    cli = str(Path(__file__).resolve().parent / "cli.py")
-    cmd = [sys.executable, cli, job["operation"], "--json", "--inputs-file", str(d / "inputs.json")]
-    # Who acted comes from the job alone (RFC-027): the server's or terminal's own EVH_ACTOR / EVH_FOR never reach it,
-    # or every agent job would be recorded for whoever the server ran as.
-    inherited = {k: v for k, v in os.environ.items() if k not in ("EVH_ACTOR", "EVH_FOR", "EVH_ACTOR_FROM")}
-    env = {**inherited, **{k: str(v) for k, v in (job.get("env") or {}).items()}}
-    # The command knows it runs as a job (data-migrate waits for the server to let go of the database).
-    env["EVH_JOB"] = job_id
-    # The locks it holds (passed to it), so a command that takes one for a moment does not wait on itself.
-    env["EVH_LOCKS"] = ",".join(k for k, _ex in job["locks"])
-    # What it has spent so far, kept as it goes: a resumed job is given what this one left.
-    env["EVH_SPENT_LIVE"] = str(d / "spent.json")
-    # How far it has got (items done of how many), kept as it goes, for the job's record (RFC-032: a job reports progress).
-    env["EVH_PROGRESS_LIVE"] = str(d / "progress.json")
-    by = job.get("by")
-    if by:  # who acted (RFC-027): a job has no terminal, so the actor comes from the call
-        env["EVH_ACTOR"] = by if ":" in by else f"person:{by}"
+    op = ops.get(job["operation"])
+    converted = op is not None and op.converted()
+    if converted:
+        cmd = [sys.executable, "-m", "evaluation_harness.job_run", job_id]
+    else:
+        cli = str(Path(__file__).resolve().parent / "cli.py")
+        cmd = [
+            sys.executable,
+            cli,
+            *grammar.argv_for(job["operation"], ["--json", "--inputs-file", str(d / "inputs.json")]),
+        ]
+    env = _job_env(job, d, job_id, converted)
     # A stop ends the supervisor with SIGTERM while no group is recorded (a queued job's way). One that lands between
     # the command's start and the write of its group would leave the command running under a `cancelled` job, its
     # locks held: until the group is recorded the signal is only noted, and the command stopped then.
@@ -112,12 +146,7 @@ def main(job_id: str) -> int:
     stopped = (d / "stop").exists()
     end = "cancelled" if stopped else ("succeeded" if code == 0 else "failed")
     log_tail = (d / "log").read_text(encoding="utf-8", errors="replace")[-20000:]
-    state.update(
-        state=end,
-        exit=code,
-        ended_at=_common.now(),
-        refusal=None if code == 0 else _jobs.refusal_kind(log_tail),
-    )
+    state.update(state=end, exit=code, ended_at=_common.now(), refusal=_refusal(d, code, log_tail))
     _jobs._write_json(d / "state.json", state)
     return 0
 

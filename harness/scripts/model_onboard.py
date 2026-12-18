@@ -1,7 +1,7 @@
 """Onboard a model once, for every eval (RFC-020): probe it and write what was found into its record.
 
-    evh model-onboard --model-id <model_id> --deployment <id>        an LLM: probes through the deployment's endpoint
-    evh model-onboard --model-id <model_id> --system <id> --dataset <id>   an ML model or a baseline: through a system that runs it
+    evh model onboard <model_id> --deployment <id>        an LLM: probes through the deployment's endpoint
+    evh model onboard <model_id> --system <id> --dataset <id>   an ML model or a baseline: through a system that runs it
                                                           (--deployment names the deployment it is written to)
 
 An LLM is probed task-independently, through the endpoint its record gives for that deployment (a built-in
@@ -13,9 +13,9 @@ provider: an OpenAI-shaped server such as Ollama or vLLM, LiteLLM, OpenRouter, A
   speed         tokens out per second
   determinism   the same request twice, the same answer or not
   cut off       a reply that hits the probe's own cap (a task's caps and call limits are its arms', checked by
-                `evh arm-smoke`)
+                `evh arm smoke`)
 
-An ML model or a baseline is onboarded through an arm that runs it: `evh arm-smoke`'s checks on two
+An ML model or a baseline is onboarded through an arm that runs it: `evh arm smoke`'s checks on two
 items, with the facts its adapter reports (device, precision, load time).
 
 ONBOARD PASS (exit 0) or ONBOARD CHECK with the flags (exit 6). The onboarding is added to the deployment's checks
@@ -26,15 +26,16 @@ ONBOARD PASS (exit 0) or ONBOARD CHECK with the flags (exit 6). The onboarding i
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _models
-from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, now, today
-from evaluation_harness.ops import legacy
+from evaluation_harness import _common, _models
+from evaluation_harness._common import DATA, EXIT_PROBLEMS, REFUSALS, die, now, today, write_text_atomic
 
 PROBE = (
     "Answer with one JSON object and nothing else, in the form "
@@ -74,10 +75,6 @@ def _call(params: dict[str, Any]) -> tuple[Any, float]:
 
 def _reasoned(c: Any) -> bool:
     return bool((c.reasoning_tokens or 0) > 0 or (c.meta or {}).get("reasoning_chars"))
-
-
-#: Facts of one deployment, never of the model: an older record that holds them at its top loses them.
-DEPLOYMENT_FACTS = ("deterministic", "tokens_per_s")
 
 
 def probe_llm(rec: dict[str, Any], dep: dict[str, Any]) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
@@ -164,7 +161,7 @@ def probe_llm(rec: dict[str, Any], dep: dict[str, Any]) -> tuple[dict[str, Any],
 def refuse_demo_adapter(system_id: str, dataset_id: str) -> None:
     """Refuse (`not-configured`) a system whose calls would go to the bundled demo adapter with no provider to serve
     them: its smoke would pass on the adapter's echo, and the pass would be written as the model's check. A system whose
-    runs are imported (`evh import-run`) names no adapter, so this is the one that reaches here."""
+    runs are imported (`evh run import`) names no adapter, so this is the one that reaches here."""
     from evaluation_harness import _models  # noqa: PLC0415
     from evaluation_harness._adapter import load_adapter  # noqa: PLC0415
     from evaluation_harness._common import BUNDLED_ADAPTER_ID  # noqa: PLC0415
@@ -187,22 +184,69 @@ def refuse_demo_adapter(system_id: str, dataset_id: str) -> None:
         )
 
 
-def body(**inputs: Any) -> int:
+def _smoke_via_arm(system: str, dataset: str) -> dict[str, Any]:
+    """The arm's smoke through the generic core worker (B3/P3): op name + inputs file, no job folder, no CLI; its
+    typed result, or the worker's refusal re-raised here so a smoke that cannot run never writes ONBOARD PASS."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    here = str(Path(__file__).resolve().parents[1])
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(x for x in (here, env.get("PYTHONPATH", "")) if x)
+    with tempfile.TemporaryDirectory(prefix="evh-onboard-") as td:
+        inputs = Path(td) / "inputs.json"
+        write_text_atomic(
+            inputs,
+            json.dumps(
+                {"system": system, "dataset": dataset, "items": 2, "no_record": True},
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+        )
+        cmd = [sys.executable, "-m", "evaluation_harness.op_worker", "arm-smoke", str(inputs)]
+        # the child is told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
+        out, _paid = _spend.run_child(
+            cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )  # given what is left of the cap
+    try:
+        return json.loads(out.stdout)[
+            "result"
+        ]  # pass (exit 0) and SMOKE CHECK (exit 6) both carry the envelope
+    except (ValueError, KeyError):
+        pass
+    for ln in out.stderr.splitlines():
+        if ln.startswith("ERROR ("):
+            kind = ln[len("ERROR (") :].split(")", 1)[0]
+            # the child's refusal, re-raised with its own kind (op_worker.py:51's idiom): the kind is the
+            # worker's, not a literal here, so _common.die carries it; an unknown kind falls back to "failed".
+            _common.die(ln.split("): ", 1)[-1], kind if kind in REFUSALS else "failed")
+    die(
+        f"arm smoke through the worker failed (exit {out.returncode}): {(out.stderr or out.stdout)[-2000:]}",
+        "failed",
+    )
+
+
+def body(
+    *,
+    model_id: str,
+    deployment: str | None,
+    system: str | None,
+    dataset: str | None,
+) -> int:
     """Onboard one deployment (or an arm's model); exit 0 on ONBOARD PASS, 6 (EXIT_PROBLEMS) on ONBOARD CHECK."""
-    args = legacy.namespace(inputs, "model-onboard")
-    rec = _models.find(DATA, args.model_id)
+    rec = _models.find(DATA, model_id)
     if rec is None:
         die(
-            f"no model record {args.model_id!r}: write data/models/{args.model_id}.yaml first (model_id, kind, aliases)",
+            f"no model record {model_id!r}: write data/models/{model_id}.yaml first (model_id, kind, aliases)",
             "not-found",
         )
     before = json.loads(json.dumps(rec))  # what this run read, so it writes back only what it changed
-    print(f"model-onboard: {args.model_id} ({rec.get('kind')})")
+    print(f"model-onboard: {model_id} ({rec.get('kind')})")
     if rec.get("kind") == "llm":
         deployments = rec.get("deployments") or []
         dep = (
-            _models.deployment_of(rec, args.deployment)
-            if args.deployment
+            _models.deployment_of(rec, deployment)
+            if deployment
             else (deployments[0] if len(deployments) == 1 else None)
         )
         if dep is None:
@@ -246,47 +290,32 @@ def body(**inputs: Any) -> int:
         if found:
             dep["digest"] = found
         dep["checked_at"] = now()
-        kept = {k: v for k, v in (rec.get("capabilities") or {}).items() if k not in DEPLOYMENT_FACTS}
         rec["capabilities"] = {
-            **kept,
+            **(rec.get("capabilities") or {}),
             **{k: v for k, v in caps.items() if v is not None or k == "reasoning_off"},
         }
         where = dep["where"]
     else:
-        if not args.system or not args.dataset:
+        if not system or not dataset:
             die(
-                f"{args.model_id} is {rec.get('kind')}: onboard it through a system that runs it "
+                f"{model_id} is {rec.get('kind')}: onboard it through a system that runs it "
                 "(--system <id> --dataset <id>)",
                 "bad-argument",
             )
-        refuse_demo_adapter(args.system, args.dataset)
+        refuse_demo_adapter(system, dataset)
 
-        cmd = [
-            sys.executable,
-            str(Path(__file__).with_name("cli.py")),
-            "arm-smoke",
-            "--system",
-            args.system,
-            "--dataset",
-            args.dataset,
-            "--items",
-            "2",
-            "--no-record",
-        ]
-        from evaluation_harness import _spend  # noqa: PLC0415
+        result = _smoke_via_arm(system, dataset)
+        from evaluation_harness.arm_smoke import say_smoke  # noqa: PLC0415
 
-        # the child is told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
-        out, _paid = _spend.run_child(
-            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
-        )  # given what is left of the cap
-        print(out.stdout.rstrip())
-        flags = [ln.strip()[2:] for ln in out.stdout.splitlines() if ln.startswith("  - ")]
-        report = {"via_arm": args.system, "smoke": out.stdout[-4000:]}
-        where = "via " + args.system
+        text = say_smoke(result)
+        print(text)
+        flags = result["flags"]
+        report = {"via_arm": system, "smoke": (text + "\n")[-4000:]}
+        where = "via " + system
         deployments = rec.setdefault("deployments", [])
-        dep = _models.deployment_of(rec, args.deployment) if args.deployment else None
-        if args.deployment and dep is None:
-            dep = {"id": args.deployment, "where": "local"}
+        dep = _models.deployment_of(rec, deployment) if deployment else None
+        if deployment and dep is None:
+            dep = {"id": deployment, "where": "local"}
             deployments.append(dep)
         elif dep is None and len(deployments) == 1:
             dep = deployments[0]
@@ -321,13 +350,13 @@ def body(**inputs: Any) -> int:
         if added:
             doc.setdefault("history", []).extend(h for h in added if h not in (doc.get("history") or []))
 
-    _models.update_deployment(DATA, args.model_id, dep["id"], probed, where=dep.get("where") or "local")
-    _models.update_record(DATA, args.model_id, merge)
+    _models.update_deployment(DATA, model_id, dep["id"], probed, where=dep.get("where") or "local")
+    _models.update_record(DATA, model_id, merge)
     print("ONBOARD PASS" if not flags else "ONBOARD CHECK")
     for f in accepted:
         why = (rec.get("accepted") or {}).get(f.split(":", 1)[0], "")
         print(f"  accepted: {f} ({why})")
     for f in flags:
         print(f"  - {f}")
-    print(f"  written into data/deployments/{args.model_id}/{dep['id']}.yaml (its checks)")
+    print(f"  written into data/deployments/{model_id}/{dep['id']}.yaml (its checks)")
     return 0 if not flags else EXIT_PROBLEMS

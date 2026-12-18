@@ -4,7 +4,7 @@
     python tests/test_scorer_inputs.py
 
 A project's `score()` looked its numbers up in a file the harness never hashed: the file was rebuilt, the scorer kept
-its identity, and `evh rescore` refused (would-overwrite) over rows that differed for a reason its message did not
+its identity, and `evh run rescore` refused (would-overwrite) over rows that differed for a reason its message did not
 name. In a throwaway project with the tutorial's six tickets: an adapter that declares `SCORER_INPUTS` has the files'
 bytes in its scorer hash (a changed file is a new scorer and a rescore writes it; the record says which files the
 score depended on); an adapter that declares nothing keeps the exact hash of its file, whatever the files it reads
@@ -111,13 +111,13 @@ try:
     if not _runstore.sqlite():
         (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = r if r.returncode else evh(
-        "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tickets_v1", "--set", "g", "--by", "owner",
+        "label", "import", "tickets_v1", "g", "--sheet", str(KIT / "gold"), "--by", "owner",
     )  # fmt: skip
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the tutorial dataset and its gold", r.returncode == 0, out(r)[-300:])
@@ -130,7 +130,7 @@ try:
         )
 
     # --- the adapter declares the file: its bytes are part of the scorer ---
-    r = evh("run", "--system", "declared_v1", "--dataset", "tickets_v1", "--run-id", "D1")
+    r = evh("run", "create", "--system", "declared_v1", "--dataset", "tickets_v1", "D1")
     m = first_score("D1")
     inputs = adapter_part(m).get("inputs")
     value_sha = hashlib.sha256((proj / "cache" / "value.json").read_bytes()).hexdigest()
@@ -144,14 +144,14 @@ try:
         adapter_part(m).get("sha256") != file_sha("declared"),
         adapter_part(m),
     )
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--match", "declared_v1")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--match", "declared_v1")
     check(
         "declared: a rescore with the file as it was finds the score already there",
         r.returncode == 0 and "already scored" in out(r) and len(scores_of("D1")) == 1,
         out(r)[-400:],
     )
     write_cache(0.75)
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--match", "declared_v1")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--match", "declared_v1")
     new = rescored("D1")
     check(
         "declared (the reported case): the file changed, so the scorer is another and the rescore writes its own score "
@@ -169,7 +169,7 @@ try:
         and with_.get("sha256") != adapter_part(m).get("sha256"),
         json.dumps(with_),
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "declared: `evh validate` takes a record with `inputs`",
         r.returncode == 0 and "VALIDATION PASSED" in out(r) and "Traceback" not in out(r),
@@ -188,7 +188,7 @@ try:
 
     # --- nothing declared: the hash is the adapter file's, exactly as before ---
     write_cache(0.25)
-    r = evh("run", "--system", "undeclared_v1", "--dataset", "tickets_v1", "--run-id", "U1")
+    r = evh("run", "create", "--system", "undeclared_v1", "--dataset", "tickets_v1", "U1")
     m = first_score("U1")
     check(
         "undeclared: the scorer's hash is exactly the adapter file's own hash, and nothing new is recorded",
@@ -206,7 +206,7 @@ try:
         before == after == (file_sha("undeclared"), {}),
         (before, after),
     )
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--match", "undeclared_v1")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--match", "undeclared_v1")
     text = out(r)
     check(
         "undeclared: the rows differ under the same scorer, the rescore refuses, and its message names a file the "
@@ -230,7 +230,7 @@ try:
         ("absolute", "not a path relative"),
         ("bare_string", "must be a list"),
     ):
-        r = evh("run", "--system", f"{name}_v1", "--dataset", "tickets_v1", "--run-id", f"X_{name}")
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1", f"X_{name}")
         check(
             f"{name}: refused as invalid-file, saying why, with no traceback",
             r.returncode != 0

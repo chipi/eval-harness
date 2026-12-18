@@ -1,6 +1,6 @@
 """An item's outcome from another capture (RFC-031 L1, X3): what an outside system recorded later about a decision.
 
-    evh label-from-capture --dataset-id triage_v1 --capture decisions --map outcomes.yaml --set s \\
+    evh label from-capture s --dataset triage_v1 --capture decisions --map outcomes.yaml \\
         --outcomes issues_2026_11 --join fingerprint=fingerprint --within -1m,+15m \\
         [--identity first_seen=first_seen] [--gone-if-missing]
 
@@ -29,19 +29,11 @@ import re
 from datetime import timedelta
 from typing import Any
 
-from evaluation_harness._common import die
+from evaluation_harness._common import die, dig
 from evaluation_harness._importers import parse_time
 
 _SPAN = re.compile(r"^([+-]?\d+(?:\.\d+)?)([smhd])$")
 _UNIT = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
-
-
-def _dig(d: Any, dotted: str) -> Any:
-    for part in dotted.split("."):
-        if not isinstance(d, dict):
-            return None
-        d = d.get(part)
-    return d
 
 
 def _pair(text: str | None, flag: str) -> tuple[str, str] | None:
@@ -63,7 +55,7 @@ def _span(text: str) -> timedelta:
 def _value(rec: dict, field: str) -> Any:
     """A record's field: its fields, else its outcome, else the record itself (id, created_at)."""
     for where in (rec.get("fields"), rec.get("outcome"), rec):
-        v = _dig(where or {}, field)
+        v = dig(where or {}, field)
         if v is not None:
             return v
     return None
@@ -287,7 +279,7 @@ def groups(raw: list[str] | None = None) -> list[dict[str, Any]]:
 
 
 def joins_of(outcomes: list[dict[str, Any]] | None) -> Joins | None:
-    """The joins an operation was asked for (`ops.legacy.OUTCOMES`), or None."""
+    """The joins an operation was asked for (`ops.outcomes.OUTCOMES`), or None."""
     if not outcomes:
         return None
     return Joins(
@@ -306,7 +298,7 @@ def joins_of(outcomes: list[dict[str, Any]] | None) -> Joins | None:
 
 
 def outcomes_from_argv(raw: list[str] | None = None) -> list[dict[str, Any]]:
-    """The command line's joins as `ops.legacy.OUTCOMES` has them: each `--outcomes CAPTURE` with the options after it."""
+    """The command line's joins as `ops.outcomes.OUTCOMES` has them: each `--outcomes CAPTURE` with the options after it."""
     out = []
     for g in groups(raw):
         o: dict[str, Any] = {"capture": g["outcomes"]}

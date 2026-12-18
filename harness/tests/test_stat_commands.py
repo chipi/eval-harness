@@ -152,7 +152,7 @@ def test_compare_runs_identical_builds() -> int:
 
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
-        "scripts/cli.py", "run-compare", "--baseline", "run_a", "--candidate", "run_b", env=env, cwd=tmp
+        "scripts/cli.py", "run", "compare", "--baseline", "run_a", "--candidate", "run_b", env=env, cwd=tmp
     )
 
     check(
@@ -174,7 +174,7 @@ def test_compare_runs_different_datasets() -> int:
 
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
-        "scripts/cli.py", "run-compare", "--baseline", "run_a", "--candidate", "run_b", env=env, cwd=tmp
+        "scripts/cli.py", "run", "compare", "--baseline", "run_a", "--candidate", "run_b", env=env, cwd=tmp
     )
 
     check(
@@ -198,7 +198,8 @@ def test_compare_runs_with_noise_floor() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "run-compare",
+        "run",
+        "compare",
         "--baseline",
         "run_a",
         "--candidate",
@@ -242,8 +243,8 @@ def test_bootstrap_test_basic() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
-        "--dataset-id",
+        "stats",
+        "bootstrap",
         dataset_id,
         "--a",
         "arm_a",
@@ -281,8 +282,8 @@ def test_bootstrap_test_refuses_non_classification() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
-        "--dataset-id",
+        "stats",
+        "bootstrap",
         dataset_id,
         "--a",
         "arm_a",
@@ -327,8 +328,8 @@ def test_holdout_significance_basic() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
+        "stats",
         "holdout",
-        "--dataset-id",
         dataset_id,
         "--exclude-dataset",
         exclude_dataset_id,
@@ -383,8 +384,8 @@ def test_silver_calibrate_basic() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "silver-calibrate",
-        "--dataset-id",
+        "reference",
+        "calibrate",
         dataset_id,
         "--ref-match",
         "_v1",
@@ -433,8 +434,8 @@ def test_silver_calibrate_refuses_too_few_arms() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "silver-calibrate",
-        "--dataset-id",
+        "reference",
+        "calibrate",
         dataset_id,
         "--ref-match",
         "_v1",
@@ -461,7 +462,15 @@ def test_compare_runs_missing_run() -> int:
 
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
-        "scripts/cli.py", "run-compare", "--baseline", "run_a", "--candidate", "nonexistent", env=env, cwd=tmp
+        "scripts/cli.py",
+        "run",
+        "compare",
+        "--baseline",
+        "run_a",
+        "--candidate",
+        "nonexistent",
+        env=env,
+        cwd=tmp,
     )
 
     check("compare_runs missing run: exit non-zero", result.returncode != 0)
@@ -492,8 +501,8 @@ def test_bootstrap_test_missing_opponent() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
-        "--dataset-id",
+        "stats",
+        "bootstrap",
         dataset_id,
         "--a",
         "arm_a",
@@ -524,7 +533,7 @@ def mutation_test_compare_runs() -> int:
 
     # First run: check that it reports the correct delta
     result_ok = run_script(
-        "scripts/cli.py", "run-compare", "--baseline", "run_a", "--candidate", "run_b", env=env, cwd=tmp
+        "scripts/cli.py", "run", "compare", "--baseline", "run_a", "--candidate", "run_b", env=env, cwd=tmp
     )
     check("mutation compare_runs baseline: runs ok", result_ok.returncode == 0)
     check(
@@ -573,8 +582,8 @@ def mutation_test_silver_calibrate() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "silver-calibrate",
-        "--dataset-id",
+        "reference",
+        "calibrate",
         dataset_id,
         "--ref-match",
         "_v1",
@@ -619,8 +628,8 @@ def mutation_test_bootstrap_test() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
-        "bootstrap-test",
-        "--dataset-id",
+        "stats",
+        "bootstrap",
         dataset_id,
         "--a",
         "arm_a",
@@ -669,8 +678,8 @@ def mutation_test_holdout() -> int:
     env = {"EVAL_HOME": str(tmp)}
     result = run_script(
         "scripts/cli.py",
+        "stats",
         "holdout",
-        "--dataset-id",
         dataset_id,
         "--exclude-dataset",
         exclude_dataset_id,
@@ -722,13 +731,14 @@ def table_rows(env_: dict, first_column: str) -> list[dict]:
 def test_json_pair_test() -> int:
     """pair-test --json: the text's numbers by name; the text itself is unchanged."""
     tmp, _meta, env = json_tree()
-    base = ["scripts/cli.py", "pair-test", "dsj", "--a", "arm_a", "--b", "arm_b"]
+    base = ["scripts/cli.py", "stats", "pair", "dsj", "--a", "arm_a", "--b", "arm_b"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
     v = e["result"]["values"]
     check(
-        "pair-test --json: one envelope on stdout, exit 0", js.returncode == 0 and e["command"] == "pair-test"
+        "pair-test --json: one envelope on stdout, exit 0",
+        js.returncode == 0 and e["command"] == "stats-pair",
     )
     check(
         "pair-test --json: a, b, metric, n, wins, ties",
@@ -793,13 +803,13 @@ def test_json_pair_test() -> int:
 def test_json_family_test() -> int:
     """family-test --json: the opponents as a table, Holm's adjusted p beside the text's threshold."""
     tmp, _meta, env = json_tree()
-    base = ["scripts/cli.py", "family-test", "dsj", "--a", "arm_a", "--against", "arm_"]
+    base = ["scripts/cli.py", "stats", "family", "dsj", "--a", "arm_a", "--against", "arm_"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
     v = e["result"]["values"]
     rows = table_rows(e, "opponent")
-    check("family-test --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "family-test")
+    check("family-test --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "stats-family")
     check(
         "family-test --json: the family, alpha, metric, n and the counts the text ends with",
         (v["a"], v["against"], v["metric"], v["n"], v["family_size"], v["alpha"], v["correction"])
@@ -845,7 +855,7 @@ def test_json_family_test() -> int:
     )
     cached_text = run_script(*base, env=cached_env, cwd=tmp)
     check("family-test: the text after the JSON is still the text", cached_text.stdout == text.stdout)
-    bad = run_script(*[*base[:4], "no_such_arm", *base[5:]], "--json", env=env, cwd=tmp)
+    bad = run_script(*[*base[:5], "no_such_arm", *base[6:]], "--json", env=env, cwd=tmp)
     check(
         "family-test --json: a refusal is on stderr, nothing on stdout, exit non-zero",
         bad.returncode != 0 and bad.stdout == "" and "no runs for no_such_arm" in bad.stderr,
@@ -857,7 +867,7 @@ def test_json_family_test() -> int:
 def test_json_leaderboard() -> int:
     """leaderboard --json: the ranking, the ordering test and the frontier as numbers."""
     tmp, _meta, env = json_tree()
-    base = ["scripts/cli.py", "leaderboard", "dsj"]
+    base = ["scripts/cli.py", "dataset", "leaderboard", "dsj"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
@@ -920,7 +930,7 @@ def test_json_leaderboard() -> int:
         "leaderboard --json: the printed lines are the text's lines (the tables aside)",
         all(ln in text.stdout for ln in printed_lines(e)),
     )
-    bad = run_script("scripts/cli.py", "leaderboard", "no_such_ds", "--json", env=env, cwd=tmp)
+    bad = run_script("scripts/cli.py", "dataset", "leaderboard", "no_such_ds", "--json", env=env, cwd=tmp)
     check(
         "leaderboard --json: a refusal is on stderr, nothing on stdout, exit non-zero",
         bad.returncode != 0 and bad.stdout == "" and "no runs on dataset" in bad.stderr,
@@ -932,12 +942,12 @@ def test_json_leaderboard() -> int:
 def test_json_run_compare() -> int:
     """run-compare --json: the fingerprint result, the metric rows and the noise verdict."""
     tmp, meta, env = json_tree()
-    base = ["scripts/cli.py", "run-compare", "--baseline", "run_arm_a", "--candidate", "run_arm_b"]
+    base = ["scripts/cli.py", "run", "compare", "--baseline", "run_arm_a", "--candidate", "run_arm_b"]
     text = run_script(*base, "--noise", "0.1", env=env, cwd=tmp)
     js = run_script(*base, "--noise", "0.1", "--json", env=env, cwd=tmp)
     e = parsed(js)
-    v = e["result"]["values"]
-    rows = {r["metric"]: r for r in table_rows(e, "metric")}
+    v = e["result"]
+    rows = {r["metric"]: r for r in v["metrics"]}
     check("run-compare --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "run-compare")
     check(
         "run-compare --json: acc baseline, candidate, delta and verdict are the text's",
@@ -965,15 +975,15 @@ def test_json_run_compare() -> int:
     wide = parsed(run_script(*base, "--noise", "1000", "--json", env=env, cwd=tmp))
     check(
         "run-compare --json: a delta under the floor is NOISE, and counts for nothing",
-        {r["verdict"] for r in table_rows(wide, "metric")} == {"NOISE (<= 1000.0)"}
-        and wide["result"]["values"]["moved_beyond_noise"] == 0,
-        wide["result"]["values"],
+        {r["verdict"] for r in wide["result"]["metrics"]} == {"NOISE (<= 1000.0)"}
+        and wide["result"]["moved_beyond_noise"] == 0,
+        wide["result"],
     )
     rel = "runs/run_arm_b/run.json"
     m = _runstore.read_json(project(meta), rel)
     del m["fingerprint"]
     _runstore.write_text(project(meta), rel, json.dumps(m))
-    old = parsed(run_script(*base, "--json", env=env, cwd=tmp))["result"]["values"]
+    old = parsed(run_script(*base, "--json", env=env, cwd=tmp))["result"]
     check(
         "run-compare --json: a run that predates fingerprinting is not comparable, and says why",
         old["fingerprint"]["comparable"] is False
@@ -983,13 +993,13 @@ def test_json_run_compare() -> int:
         old,
     )
     write_run(meta, "run_other", "other_ds", "arm_a", {"acc": 0.5})
-    bad = run_script(*base[:4], "--candidate", "run_other", "--json", env=env, cwd=tmp)
+    bad = run_script(*base[:5], "--candidate", "run_other", "--json", env=env, cwd=tmp)
     check(
         "run-compare --json: different datasets are REFUSED on stderr, nothing on stdout",
         bad.returncode != 0 and bad.stdout == "" and "REFUSED" in bad.stderr,
         (bad.stdout, bad.stderr),
     )
-    trav = run_script(*base[:4], "--candidate", "../data/runs/run_arm_b", "--json", env=env, cwd=tmp)
+    trav = run_script(*base[:5], "--candidate", "../data/runs/run_arm_b", "--json", env=env, cwd=tmp)
     check(
         "run-compare: a run id that is a path is refused, not read",
         trav.returncode != 0 and trav.stdout == "" and "not a path" in trav.stderr,
@@ -999,22 +1009,23 @@ def test_json_run_compare() -> int:
 
 
 def test_json_rank_stability() -> int:
-    """rank-stability --json: its table and conclusion; too few items is a refusal under --json."""
+    """rank-stability --json: its table and conclusion; too few items is a refusal; two runs claiming one system are
+    the answer's notes."""
     tmp, meta, env = json_tree()
-    base = ["scripts/cli.py", "rank-stability", "dsj", "--draws", "30"]
+    base = ["scripts/cli.py", "stats", "rank-stability", "dsj", "--draws", "30"]
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
-    v = e["result"]["values"]
-    rows = table_rows(e, "n_per_half")
+    v = e["result"]
+    rows = v["rows"]
     check(
         "rank-stability --json: one envelope, exit 0",
-        js.returncode == 0 and e["command"] == "rank-stability",
+        js.returncode == 0 and e["command"] == "stats-rank-stability",
         js.stderr,
     )
     check(
-        "rank-stability --json: arms, items, draws, the sizes measured and the leader",
-        (v["arms"], v["items"], v["draws"], v["sizes"], v["leader"]) == (4, 40, 30, [5, 10, 20], "arm_a")
+        "rank-stability --json: arms, items, draws, the leader, and no notes",
+        (v["arms"], v["items"], v["draws"], v["leader"], v["notes"]) == (4, 40, 30, "arm_a", [])
         and "4 arms, 40 items, metric=acc, 30 draws per size" in text.stdout
         and f"full-40 ordering's leader: {v['leader']}" in text.stdout,
         v,
@@ -1026,7 +1037,8 @@ def test_json_rank_stability() -> int:
             f"{r['n_per_half']:>11} {r['rho_mean']:>21.3f} {r['rho_5th_pct']:>9.3f}" in text.stdout
             for r in rows
         )
-        and all(f"{r['arms_tied_first']:>14.1f}" in text.stdout for r in rows),
+        and all(f"{r['arms_tied_first']:>14.1f}" in text.stdout for r in rows)
+        and all(r["ties_decide"] == (r["arms_tied_first"] >= 2.0) for r in rows),
         rows,
     )
     check(
@@ -1037,18 +1049,33 @@ def test_json_rank_stability() -> int:
     ids = [f"j{i:02d}" for i in range(8)]
     for arm in ("s_a", "s_b", "s_c"):
         write_run(meta, f"run_{arm}", "dss", arm, {"acc": 0.5}, outputs={i: {"acc": 1.0} for i in ids})
-    small = ["scripts/cli.py", "rank-stability", "dss"]
+    small = ["scripts/cli.py", "stats", "rank-stability", "dss"]
     t = run_script(*small, env=env, cwd=tmp)
     j = run_script(*small, "--json", env=env, cwd=tmp)
     check(
-        "rank-stability: too few items prints its message on stdout and exits 1, as ever",
-        t.returncode == 1 and "too few for two disjoint halves of 5" in t.stdout,
-        t.stdout,
+        "rank-stability: too few items is a refusal: stderr, nothing on stdout, exit 1",
+        t.returncode == 1 and t.stdout == "" and "too few for two disjoint halves of 5" in t.stderr,
+        (t.stdout, t.stderr),
     )
     check(
         "rank-stability --json: too few items is a refusal: stderr, nothing on stdout, exit 1",
         j.returncode == 1 and j.stdout == "" and "too few for two disjoint halves of 5" in j.stderr,
         (j.stdout, j.stderr),
+    )
+    many = [f"k{i:02d}" for i in range(12)]
+    for run_id, arm in (("run_n_a1", "n_a"), ("run_n_a2", "n_a"), ("run_n_b", "n_b"), ("run_n_c", "n_c")):
+        write_run(
+            meta, run_id, "dsn", arm, {"acc": 0.5}, outputs={i: {"acc": float(i < "k06")} for i in many}
+        )
+    twice = ["scripts/cli.py", "stats", "rank-stability", "dsn", "--draws", "10"]
+    nt, nj = run_script(*twice, env=env, cwd=tmp), run_script(*twice, "--json", env=env, cwd=tmp)
+    said = parsed(nj)["result"]["notes"] if nj.returncode == 0 else []
+    check(
+        "rank-stability: two runs claiming one system are a note of the answer, and the text's WARNING",
+        len(said) == 1
+        and said[0].startswith("2 runs claim system_id 'n_a' — run_n_a1, run_n_a2.")
+        and f"NOTE: {said[0]}" in nt.stdout,
+        (said, nt.stdout[:600], nj.stderr[-300:]),
     )
     # The 0.8.0 newcomer run: 20 items gave one row, no line to flatten. The fixed sizes are drawn first, in their
     # order, so adding sizes moves none of their numbers; then the smallest half and the largest one.
@@ -1062,19 +1089,19 @@ def test_json_rank_stability() -> int:
         and sizes_for(12) == [5, 6],
         (sizes_for(20), sizes_for(280), sizes_for(9), sizes_for(12)),
     )
-    return 8
+    return 9
 
 
 def test_json_runs_list() -> int:
     """runs-list --json: a row per run, a row per baseline."""
     tmp, meta, env = json_tree()
-    text = run_script("scripts/cli.py", "runs-list", env=env, cwd=tmp)
-    js = run_script("scripts/cli.py", "runs-list", "--json", env=env, cwd=tmp)
+    text = run_script("scripts/cli.py", "run", "list", env=env, cwd=tmp)
+    js = run_script("scripts/cli.py", "run", "list", "--json", env=env, cwd=tmp)
     e = parsed(js)
     rows = e["result"]["runs"]
     check(
         "runs-list --json: one envelope, a row per run, the count beside them",
-        js.returncode == 0 and len(rows) == 4 and e["result"]["count"] == 4 and e["command"] == "runs-list",
+        js.returncode == 0 and len(rows) == 4 and e["result"]["count"] == 4 and e["command"] == "run-list",
         e["result"]["count"],
     )
     a = next(r for r in rows if r["run_id"] == "run_arm_a")
@@ -1091,10 +1118,10 @@ def test_json_runs_list() -> int:
         all(r["run_id"] in text.stdout for r in rows) and len(rows) == len(rows_of_text(text.stdout)),
         text.stdout,
     )
-    none = parsed(run_script("scripts/cli.py", "baselines", "--json", env=env, cwd=tmp))["result"]
+    none = parsed(run_script("scripts/cli.py", "baseline", "list", "--json", env=env, cwd=tmp))["result"]
     check(
-        "evh baselines --json: no baselines is an empty list",
-        none == {"schema": "evh-baselines/1", "baselines": []},
+        "evh baseline list --json: no baselines is an empty list",
+        none == {"schema": "evh-baselines/1", "baselines": [], "notes": []},
         none,
     )
     if not _runstore.sqlite():
@@ -1116,11 +1143,11 @@ def test_json_runs_list() -> int:
             }
         ),
     )
-    bl = parsed(run_script("scripts/cli.py", "baselines", "--json", env=env, cwd=tmp))["result"]
+    bl = parsed(run_script("scripts/cli.py", "baseline", "list", "--json", env=env, cwd=tmp))["result"]
     brow = bl["baselines"]
-    bl_text = run_script("scripts/cli.py", "baselines", env=env, cwd=tmp).stdout
+    bl_text = run_script("scripts/cli.py", "baseline", "list", env=env, cwd=tmp).stdout
     check(
-        "evh baselines --json: one entry per baseline, its scores as numbers; the text says the same",
+        "evh baseline list --json: one entry per baseline, its scores as numbers; the text says the same",
         len(brow) == 1
         and (brow[0]["promoted_from"], brow[0]["reason"], brow[0]["scores"]["acc"])
         == ("run_arm_a", "the best of four", 1.0)
@@ -1177,7 +1204,16 @@ def test_rank_stability_reads_rescores() -> int:
         )
     env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
     out = run_script(
-        "scripts/cli.py", "rank-stability", "dsr", "--metric", "kiwi", "--draws", "30", env=env, cwd=tmp
+        "scripts/cli.py",
+        "stats",
+        "rank-stability",
+        "dsr",
+        "--metric",
+        "kiwi",
+        "--draws",
+        "30",
+        env=env,
+        cwd=tmp,
     )
     check(
         "rank-stability: a metric only the re-scores hold is ranked over the three arms and their 40 items",
@@ -1213,7 +1249,7 @@ def test_holdout_reads_rescores() -> int:
             {i: {"kiwi": 0.9 - 0.1 * n - 0.001 * k} for k, i in enumerate(ids)},
         )
     env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
-    out = run_script("scripts/cli.py", "holdout", "--dataset-id", "dsh", "--metric", "kiwi", env=env, cwd=tmp)
+    out = run_script("scripts/cli.py", "stats", "holdout", "dsh", "--metric", "kiwi", env=env, cwd=tmp)
     check(
         "holdout: a metric only the re-scores hold is tested over the three arms",
         out.returncode == 0 and "3 arm(s)" in out.stdout and "arm_a" in out.stdout,
@@ -1231,8 +1267,8 @@ def test_runs_list_says_coverage() -> int:
     rows = {i: {"acc": 1.0, **({"kiwi": 0.5} if n < 4 else {})} for n, i in enumerate(ids)}
     write_run(meta, "run_part", "dsc", "arm_p", {"acc": 1.0, "kiwi": 0.5}, outputs=rows)
     env = {"EVAL_HOME": str(tmp), "EVAL_NO_CACHE": "1"}
-    text = run_script("scripts/cli.py", "runs-list", env=env, cwd=tmp)
-    js = parsed(run_script("scripts/cli.py", "runs-list", "--json", env=env, cwd=tmp))
+    text = run_script("scripts/cli.py", "run", "list", env=env, cwd=tmp)
+    js = parsed(run_script("scripts/cli.py", "run", "list", "--json", env=env, cwd=tmp))
     row = js["result"]["runs"][0]
     check(
         "runs-list: a mean over 4 of the run's 10 items says so beside it; a metric on every item does not",

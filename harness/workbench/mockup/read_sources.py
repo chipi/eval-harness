@@ -1,4 +1,4 @@
-"""Read each dataset source the way `evh dataset-create --source NAME` would, with the example its module documents,
+"""Read each dataset source the way `evh dataset create --source NAME` would, with the example its module documents,
 and keep what it describes and its first rows for the Workbench mockup: build/source_previews.json (a source read before with the same
 query is kept, so a run retries only what failed). Nothing is written to the project.
 
@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-H = Path(__file__).resolve().parents[1]
+H = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(H))
 
 from evaluation_harness import _sources  # noqa: E402

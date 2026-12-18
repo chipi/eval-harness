@@ -1,6 +1,6 @@
 """Faithfulness records and the gate (RFC-030 R2).
 
-A faithfulness record is written once by `evh faithfulness`: a replay at the recorded versions over every item,
+A faithfulness record is written once by `evh faithfulness measure`: a replay at the recorded versions over every item,
 compared with production's arm by the adapter's `same(a, b)`. A disagreement whose cause is outside the system is
 named in the exceptions beside it (appended, who and when), never edited into the record. The records and where they
 are (data/faithfulness/) are model/faithfulness.
@@ -117,7 +117,7 @@ def gate(
             if other is not None
             else f"no faithfulness record of {model_id} on {dataset_id}"
         )
-        return {"faithful": False, "record": None, "why": f"{why}: run evh faithfulness"}
+        return {"faithful": False, "record": None, "why": f"{why}: run evh faithfulness measure"}
     ref = f"{model_id}/{rec['n']}"
     moved = [
         what
@@ -136,7 +136,7 @@ def gate(
         "named": len(rec.get("exceptions") or []),
     }
     if moved:
-        out["why"] = f"record {ref} was made with {' and '.join(moved)}: run evh faithfulness again"
+        out["why"] = f"record {ref} was made with {' and '.join(moved)}: run evh faithfulness measure again"
     elif left:
         c = rec.get("counts") or {}
         out["why"] = (

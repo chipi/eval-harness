@@ -70,10 +70,10 @@ try:
     r = evh("init", "--store", store_under_test(), "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", "tk_v1"),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the render test", "--by", "t"),
+        ("dataset", "create", "tk_v1", "--source-dir", "tickets"),
+        ("dataset", "materialize", "tk_v1"),
+        ("label", "import", "tk_v1", "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the render test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     for cid, n in (("one_v1", 1), ("two_v1", 2)):
@@ -81,8 +81,8 @@ try:
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
     for cid in ("one_v1", "two_v1"):
-        r = r if r.returncode else evh("run", "--system", cid, "--dataset", "tk_v1")
-    r = r if r.returncode else evh("goal-new", GOAL, *(x for s in SETS for x in ("--set", s)))
+        r = r if r.returncode else evh("run", "create", "--system", cid, "--dataset", "tk_v1")
+    r = r if r.returncode else evh("goal", "create", GOAL, *(x for s in SETS for x in ("--set", s)))
     r = r if r.returncode else _render_proj.add_recorded_arm(evh, proj)
     check(
         "setup: a project with a goal, two runs and production's recorded arm",
@@ -212,6 +212,95 @@ try:
         not wrong and not errors and not any(t.is_alive() for t in threads),
         (sorted(set(wrong))[:5], errors[:3]),
     )
+
+    # ── the pages kept are bounded in bytes ─────────────────────────────────────────────────────────────────────────
+    group_bytes: dict[str, int] = {}
+    for p, g in pages.items():
+        group_bytes[g] = group_bytes.get(g, 0) + len(exported[p].encode("utf-8"))
+    cap = 2 * max(group_bytes.values())
+    check(
+        "setup: the site is larger than the bound, so the bound is reached",
+        sum(group_bytes.values()) > cap,
+        (sum(group_bytes.values()), cap),
+    )
+    bounded = cb.prepare(load_catalog_adapter(None), built=BUILT)
+    bounded.pages_bytes = cap
+    over, differ = [], []
+    for p in sorted(pages) * 2:
+        if bounded.page(p) != exported[p]:
+            differ.append(p)
+        kept = sum(len(t.encode("utf-8")) for t in bounded._pages.values())
+        if kept > cap:
+            over.append((p, kept))
+    check(
+        f"the pages kept never pass the bound ({cap} bytes), and a page let go is rendered again, the same",
+        not over and not differ,
+        (over[:3], differ[:3]),
+    )
+
+    # ── a page rendered while the data changed is served once, not kept ─────────────────────────────────────────────
+    moving = cb.prepare(load_catalog_adapter(None), built=BUILT)
+    ticks = iter(range(10**6))
+    goal = cb.goal_page(GOAL)
+    got = moving.page(goal, fingerprint=lambda: next(ticks))
+    check(
+        "the data changed during the render: the page is answered, and not kept",
+        got == exported[goal] and goal not in moving._pages and pages[goal] not in moving._rendered,
+        sorted(moving._pages)[:5],
+    )
+    got = moving.page(goal, fingerprint=lambda: "still")
+    check(
+        "the data still during the render: the page is kept",
+        got == exported[goal] and moving._pages.get(goal) == got,
+    )
+    behind = cb.prepare(load_catalog_adapter(None), built=BUILT)
+    behind.state = "prepared from"
+    looks: list[int] = []
+
+    def written() -> str:
+        looks.append(1)
+        return "written since"
+
+    got = behind.page(goal, fingerprint=written)
+    check(
+        "the data changed after the model was prepared, before the render: the page is answered, and not kept",
+        got == exported[goal] and goal not in behind._pages,
+        sorted(behind._pages)[:5],
+    )
+    check(
+        "a model that knows its state looks at the data once a render, not twice", len(looks) == 1, len(looks)
+    )
+    behind.page(goal, fingerprint=lambda: "prepared from")
+    check("the data as the model was prepared from: the page is kept", goal in behind._pages)
+
+    # ── a model's decisions: made once per state, under the renders' lock, the model's own included ─────────────────
+    from evaluation_harness.model import goal_views
+
+    made: list[bool] = []
+    real_decide = goal_views._group_decision
+
+    def deciding(*a, **kw):
+        made.append(cb._RENDER_LOCK._is_owned())
+        return real_decide(*a, **kw)
+
+    goal_views._group_decision = deciding
+    try:
+        once = cb.prepare(load_catalog_adapter(None), built=BUILT)
+        for p in sorted(pages):
+            once.page(p)
+    finally:
+        goal_views._group_decision = real_decide
+    check(
+        "setup: the model and its pages make decisions",
+        bool(made),
+        len(made),
+    )
+    check(
+        "each decision is made once for the state, the model's own (its arms' rows) included",
+        len(made) == len(once._decisions),
+        (len(made), len(once._decisions)),
+    )
+    check("every decision is made under the renders' lock", all(made), made.count(False))
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

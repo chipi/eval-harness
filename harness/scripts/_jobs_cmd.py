@@ -1,13 +1,13 @@
 """The jobs from the terminal (RFC-026 step 6): the same jobs the API starts, in the project's .build/jobs/.
 
-    evh jobs-start OPERATION [--arg NAME=VALUE ...] [--max-cost-usd N] [--by WHO]
-    evh jobs-status [JOB_ID] [--state STATE] [--json]
-    evh jobs-logs JOB_ID [--follow] [--from BYTE]
-    evh jobs-stop JOB_ID
-    evh jobs-resume JOB_ID
+    evh job start OPERATION [--arg NAME=VALUE ...] [--max-cost-usd N] [--by WHO]
+    evh job list [JOB_ID] [--state STATE] [--json]
+    evh job logs JOB_ID [--follow] [--from BYTE]
+    evh job stop JOB_ID
+    evh job resume JOB_ID
 
 `--arg` names an input as the API does: the operation's input name (`evh OPERATION --help` shows it as the option, its
-dashes underscores: `--dataset-id` is `dataset_id`); a system by its id, `--arg repeat=3`, a flag as `--arg NAME=true`;
+dashes underscores: `--max-cost-usd` is `max_cost_usd`); a system by its id, `--arg repeat=3`, a flag as `--arg NAME=true`;
 repeated, it makes a list; `@FILE` uploads a file. A decision's reason is one of its inputs. A job started here is listed
 by the API and stopped by it, and one the Workbench started is followed here. No server is needed.
 """
@@ -96,10 +96,10 @@ def _line(j: dict[str, Any]) -> str:
 
 
 def start_warnings(operation: str, inputs: dict[str, Any]) -> list[str]:
-    """What a `run` job started with these inputs cannot do, said as it starts (0.8.1 scenario, step 12): the run's own log
+    """What a `run` job started with these inputs cannot do, said as it starts: the run's own log
     says so only once the job is under way. A warning, not a refusal: a free arm run for its outputs, or by a script
     that names no goal, is a use the job allows."""
-    if operation != "run" or inputs.get("dry_run") or inputs.get("labels") or inputs.get("scratch"):
+    if operation != "run-create" or inputs.get("dry_run") or inputs.get("labels") or inputs.get("scratch"):
         return []
     out = []
     dataset = str(inputs.get("dataset") or "")
@@ -108,19 +108,19 @@ def start_warnings(operation: str, inputs: dict[str, Any]) -> list[str]:
     if dataset and _reference_for(dataset)[1] is None:
         out.append(
             f"WARNING: no reference set for {dataset}: nothing will be scored, only the outputs kept. A reference set is "
-            f"labels you promote: evh label-from-run --run <run_id> --set <name>, then evh reference-promote "
-            f'--dataset-id {dataset} --labels <name> --tier gold|silver --reason "..." --by <you>'
+            f"labels you promote: evh label from-run <name> --run <run_id>, then evh reference promote "
+            f'{dataset} --labels <name> --tier gold|silver --reason "..." --by <you>'
         )
     if not inputs.get("goal"):
         out.append(
             "WARNING: no goal: the run is measured for none, so no goal's page or round reads it. "
-            "Add --arg goal=<goal> (evh goal-list)"
+            "Add --arg goal=<goal> (evh goal list)"
         )
     return out
 
 
 def start(argv: list[str]) -> int:
-    """evh jobs-start: an operation started as a job, checked as the API checks it."""
+    """evh job start: an operation started as a job, checked as the API checks it."""
     ap = argparse.ArgumentParser(prog=evh_prog(), description="start an operation as a job (RFC-026)")
     ap.add_argument(
         "operation",
@@ -135,7 +135,7 @@ def start(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _actor, _api  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-start", a.json):
+    with _jsonout.collect("job-start", a.json):
         try:
             op = _api.job_operation(a.operation)
             inputs = args_of(a.arg)
@@ -145,7 +145,7 @@ def start(argv: list[str]) -> int:
                     inputs[name] = [value]
             if not _who():
                 die(
-                    f"{op.name}: name who asked: evh jobs-start --by person:NAME {op.name} ... (the flag goes before "
+                    f"{op.name}: name who asked: evh job start --by person:NAME {op.name} ... (the flag goes before "
                     "the operation), or set EVH_ACTOR=person:NAME; an agent: agent:NAME with EVH_FOR=person:NAME "
                     "(RFC-027)",
                     "bad-argument",
@@ -158,13 +158,13 @@ def start(argv: list[str]) -> int:
         except _api.Refused as exc:
             _refused(exc)
         print(_line(j))
-        print(f"follow it: evh jobs-logs {j['id']} --follow")
+        print(f"follow it: evh job logs {j['id']} --follow")
         _jsonout.value("job", j)
     return 0
 
 
 def status(argv: list[str]) -> int:
-    """evh jobs-status: every job, newest first, or one."""
+    """evh job list: every job, newest first, or one."""
     ap = argparse.ArgumentParser(prog=evh_prog(), description="the jobs, or one job (RFC-026)")
     ap.add_argument("job_id", nargs="?", help="one job (default: every job, newest first)")
     ap.add_argument(
@@ -179,7 +179,7 @@ def status(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-status", a.json):
+    with _jsonout.collect("job-list", a.json):
         if a.job_id:
             try:
                 j = _jobs.read(a.job_id)
@@ -207,7 +207,7 @@ def status(argv: list[str]) -> int:
 
 
 def logs(argv: list[str]) -> int:
-    """evh jobs-logs: a job's log, from a byte on, or followed until the job ends."""
+    """evh job logs: a job's log, from a byte on, or followed until the job ends."""
     ap = argparse.ArgumentParser(prog=evh_prog(), description="a job's log (RFC-026)")
     ap.add_argument("job_id")
     ap.add_argument("--from", dest="offset", type=int, default=0, metavar="BYTE", help="from this byte on")
@@ -237,7 +237,7 @@ def logs(argv: list[str]) -> int:
 
 
 def stop(argv: list[str]) -> int:
-    """evh jobs-stop: the job's process group stopped; it ends cancelled."""
+    """evh job stop: the job's process group stopped; it ends cancelled."""
     ap = argparse.ArgumentParser(
         prog=evh_prog(), description="stop a job (RFC-026): its process group, cancelled"
     )
@@ -246,7 +246,7 @@ def stop(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-stop", a.json):
+    with _jsonout.collect("job-stop", a.json):
         try:
             j = _jobs.stop(a.job_id)
         except (FileNotFoundError, ValueError):
@@ -257,7 +257,7 @@ def stop(argv: list[str]) -> int:
 
 
 def resume(argv: list[str]) -> int:
-    """evh jobs-resume: a stopped or lost run continued by a new job."""
+    """evh job resume: a stopped or lost run continued by a new job."""
     ap = argparse.ArgumentParser(
         prog=evh_prog(), description="resume a stopped or lost run job, as a new job"
     )
@@ -266,7 +266,7 @@ def resume(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _api, _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("jobs-resume", a.json):
+    with _jsonout.collect("job-resume", a.json):
         try:
             j = _api.resume_job(a.job_id)
         except (FileNotFoundError, ValueError):

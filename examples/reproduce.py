@@ -14,11 +14,11 @@ plan     what a rerun involves before anything is spent: every arm, what it cost
          which route a hosted arm would take. Free, offline.
 data     the example's environment (`uv sync`), its public data (`fetch.py`), and the
          hash check against the committed dataset files (`make dataset-materialize`).
-run      reruns the chosen arms as throwaway runs (`scripts/cli.py run --scratch`, under
+run      reruns the chosen arms as throwaway runs (`scripts/cli.py run create --scratch`, under
          harness/.build/scratch/runs/ -- gitignored, read by nothing that reads runs), never
          beside the committed runs, which stay the record. A hosted arm's spend is
          capped at twice what it was billed when measured (EVAL_MAX_COST_USD per run).
-         Each arm is `scripts/cli.py run --system <id> --dataset <the eval's dataset>` on the
+         Each arm is `scripts/cli.py run create --system <id> --dataset <the eval's dataset>` on the
          system in the example's systems/ folder. --system adds a system of your own, on the
          same items: a system id the harness can find (data/systems/), or a system file
          (system_id: <prefix><name>_v1, params, adapter; no dataset_id, goal or round),
@@ -245,7 +245,8 @@ def data(exp: dict, light: bool = False) -> int:
         _run(["uv", "run", "fetch.py", *args], cwd=ex)
     for d in exp["datasets"]:
         _run(
-            [str(_venv_python(exp)), "scripts/cli.py", "dataset-materialize", "--dataset-id", d], cwd=HARNESS
+            [str(_venv_python(exp)), "scripts/cli.py", "dataset", "materialize", d],
+            cwd=HARNESS,
         )
     print(f"\ndata for {exp['slug']} fetched and hash-checked against the committed dataset files")
     return 0
@@ -302,6 +303,7 @@ def _run_cmd(venv: Path, system_id: str, exp: dict, goal: str | None) -> list:
         str(venv),
         "scripts/cli.py",
         "run",
+        "create",
         "--system",
         system_id,
         "--dataset",
@@ -376,11 +378,6 @@ def _run_new_arm(exp: dict, arms: dict, given: str, venv: Path) -> None:
         raise SystemExit(f"no system file at {path} (and {given!r} is not a system id)")
     if rec is not None and not isinstance(rec, dict):
         raise SystemExit(f"{path.name}: not a system file (a system_id and its params)")
-    if rec is not None and {"config_id", "dataset_id", "goal", "round"} & rec.keys():
-        raise SystemExit(
-            f"{path.name}: a system names system_id and its settings, not config_id, dataset_id, goal or round "
-            f"(the dataset is {exp['dataset']}); see docs/REPRODUCE.md"
-        )
     sid = rec.get("system_id", "") if rec is not None else given
     if _arm(exp, sid) is None:
         raise SystemExit(
@@ -458,7 +455,8 @@ def _family(exp: dict, runs: list, cids: dict, arm: str | None = None) -> tuple[
             [
                 sys.executable,
                 str(HARNESS / "scripts" / "cli.py"),
-                "family-test",
+                "stats",
+                "family",
                 exp["dataset"],
                 "--a",
                 a_cid,

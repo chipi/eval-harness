@@ -3,7 +3,7 @@
 
     python tests/test_croissant.py
 
-A dataset with a licence, a card and fields, made from a parent: `dataset-card --format croissant` gives the 1.1
+A dataset with a licence, a card and fields, made from a parent: `evh dataset card --format croissant` gives the 1.1
 document (conformsTo, the licence's SPDX page, the card as rai: properties, the parent as prov:wasDerivedFrom, the record file
 with its real sha256, a record set whose fields carry the field set's types); without --creator it names creator as
 missing on stderr and invents none; the text card lists the answered questions.
@@ -49,14 +49,14 @@ try:
     for n in "abc":
         (proj / "src" / f"{n}.txt").write_text(f"item {n}\n", encoding="utf-8")
     (proj / "f.csv").write_text("item_id,words,channel\na,2,email\nb,2,chat\nc,2,email\n", encoding="utf-8")
-    r = evh("dataset-create", "--dataset-id", "n_v1", "--source-dir", "src", "--licence", "CC-BY-4.0")
+    r = evh("dataset", "create", "n_v1", "--source-dir", "src", "--licence", "CC-BY-4.0")
     (proj / "src" / "d.txt").write_text("item d\n", encoding="utf-8")
     r = (
         r
         if r.returncode
         else evh(
-            "dataset-create",
-            "--dataset-id",
+            "dataset",
+            "create",
             "n_v2",
             "--source-dir",
             "src",
@@ -73,13 +73,13 @@ try:
     (proj / "card.yaml").write_text(
         "dataUseCases: Testing the export.\ndataBiases: Four short notes.\n", encoding="utf-8"
     )
-    r = r if r.returncode else evh("dataset-describe", "--dataset-id", "n_v2", "--card", "card.yaml")
+    r = r if r.returncode else evh("dataset", "set", "n_v2", "--card", "card.yaml")
     check(
         "setup: a dataset with a licence, a card, fields and a parent",
         r.returncode == 0,
         (r.stdout + r.stderr)[-300:],
     )
-    r = evh("dataset-card", "n_v2", "--format", "croissant")
+    r = evh("dataset", "card", "n_v2", "--format", "croissant")
     doc = json.loads(r.stdout) if r.returncode == 0 else {}
     check(
         "Croissant 1.1: conformsTo, the licence's SPDX page, the version, the parent, the card as rai:",
@@ -116,7 +116,8 @@ try:
         r.stderr[-300:],
     )
     r = evh(
-        "dataset-card",
+        "dataset",
+        "card",
         "n_v2",
         "--format",
         "croissant",
@@ -131,7 +132,7 @@ try:
         and "creator" not in r.stderr,
         r.stderr[-300:],
     )
-    r = evh("dataset-card", "n_v2")
+    r = evh("dataset", "card", "n_v2")
     check(
         "the text card: version, licence, and each answered question",
         r.returncode == 0
@@ -141,7 +142,7 @@ try:
         and "2 of 20 questions answered" in r.stdout,
         r.stdout[-500:],
     )
-    r = evh("dataset-card", "n_v2", "--format", "hf-readme")
+    r = evh("dataset", "card", "n_v2", "--format", "hf-readme")
     head = r.stdout.split("---")[1] if r.stdout.startswith("---") else ""
     check(
         "the Hugging Face README: the Hub's licence key, the card's answers under the Hub template's headings",

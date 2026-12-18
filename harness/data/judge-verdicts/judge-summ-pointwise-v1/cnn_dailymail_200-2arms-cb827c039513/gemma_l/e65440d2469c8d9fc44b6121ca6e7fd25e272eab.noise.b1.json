@@ -1,0 +1,26 @@
+{
+  "block": 1,
+  "cost_known": true,
+  "cost_usd": 0.00013662,
+  "created_at": "2026-10-20T20:18:30Z",
+  "finish_reason": "stop",
+  "item_id": "e65440d2469c8d9fc44b6121ca6e7fd25e272eab",
+  "judge": "gemma_l",
+  "judge_fp": "5031d8671837eb80",
+  "latency_ms": 2799.982,
+  "n": 1,
+  "output": "```json\n{\"coherence\": [3], \"consistency\": [4], \"fluency\": [5], \"relevance\": [3]}\n```",
+  "output_sha256": "3564f6ff0ee75694c01fd8b75ea8a08a2f61fe6da473d69cebbd7be9064b3c36",
+  "output_withheld": false,
+  "pass": "noise",
+  "prompt_sha256": "2981845620c53babf1198f05914feeee879271963b7e7ccf0813a5ceaee0c0b0",
+  "provider": "Parasail",
+  "response_model": "eval-gemma-31b",
+  "scores": [
+    3.75
+  ],
+  "set_id": "cnn_dailymail_200-2arms-cb827c039513",
+  "tokens_in": 1928,
+  "tokens_out": 33,
+  "truncated": 0.0
+}

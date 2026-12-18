@@ -1,6 +1,6 @@
-"""The evidence charts as one operation (RFC-034): `evh chart KIND`, `GET /api/v1/charts/{kind}`, an MCP tool. Its
+"""The evidence charts as one operation (RFC-034): `evh view chart KIND`, `GET /api/v1/charts/{kind}`, an MCP tool. Its
 answer is what the chart draws (`rows` under `columns`), its title and caption, and the drawing (`svg`); the command
-prints the table and the caption, and writes the drawing to `--svg FILE` when asked."""
+prints the table and the caption, and writes the drawing to `--out FILE` when asked."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from evaluation_harness.ops.registry import Op
 _C = "evaluation_harness.ops.charts"
 
 OPS = (
-    Op("chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items, trend or progression; what it draws as a table, its caption, and the drawing as SVG",
+    Op("view-chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items, trend or progression; what it draws as a table, its caption, and the drawing as SVG",
        "GET", "/charts/{kind}", f"{_C}:chart", f"{_C}:say_chart",
        inputs={
            "goal": {"type": "string", "description": "the goal (gain-cost, intervals, study-progress, latency, items, trend, progression)"},

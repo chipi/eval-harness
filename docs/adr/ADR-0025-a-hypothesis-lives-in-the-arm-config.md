@@ -7,7 +7,7 @@
 
 ## Context
 
-`evh pair-test` is uncorrected, and says so: "valid only if this pair was named before the table was read".
+`evh stats pair` is uncorrected, and says so: "valid only if this pair was named before the table was read".
 Nothing recorded the naming, so a pair picked after reading the leaderboard and a pair planned a week earlier
 printed the same line. A beta agent measuring one change against a baseline asked for the prediction to be on
 the record.
@@ -26,13 +26,13 @@ the record.
 - **The fingerprint does not change.** A hypothesis predicts; it does not change what was measured. It is a
   system key outside `params`, which is all the fingerprint reads of a system, and a test pins the hash with and
   without one.
-- **Checked** by `evh validate` (V20 reads every `hypothesis:` in a system) and by `evh run`, before anything is spent: the keys, the direction
+- **Checked** by `evh check` (V20 reads every `hypothesis:` in a system) and by `evh run create`, before anything is spent: the keys, the direction
   (better, worse, no-worse), `against` an existing system, `measure` one of the arm's metrics.
-- **Reported** by `evh pair-test` (named in advance: yes, with the commit, no, or not determinable; and whether
-  the result agrees with the direction) and by `evh goal-leaderboard` beside the arm.
+- **Reported** by `evh stats pair` (named in advance: yes, with the commit, no, or not determinable; and whether
+  the result agrees with the direction) and by `evh goal leaderboard` beside the arm.
 - **A hypothesis found in the system that the run does not carry reads "no"**: it was added after the run. That is
   the one way a "no" is reached for a run made before the block existed.
-- **A pair the tool chose is not a named pair.** `pair-test --round` without `--a` takes the round's leader, so
+- **A pair the tool chose is not a named pair.** `evh stats pair --round` without `--a` takes the round's leader, so
   it is corrected for the arms in play (Bonferroni) and says so.
 
 ## Consequences

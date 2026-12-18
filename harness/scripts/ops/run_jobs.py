@@ -6,14 +6,185 @@ operation that spends takes `max_cost_usd`."""
 
 from __future__ import annotations
 
+from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+#: arm-smoke's answer: what it checked, what it flags, and what it cost.
+_SMOKE = {
+    "type": "object",
+    "required": [
+        "status",
+        "flags",
+        "spent_usd",
+        "cost_basis",
+        "calls",
+        "calls_unpriced",
+        "projection",
+        "items",
+        "accepted",
+        "report",
+    ],
+    "properties": {
+        "status": {"type": "string", "enum": ["pass", "check"], "description": "the smoke's verdict"},
+        "flags": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "what to revisit before the full run: one line per thing",
+        },
+        "spent_usd": {"type": "number", "description": "what the smoke spent"},
+        "cost_basis": {
+            "type": "string",
+            "enum": ["none", "bill", "price", "mixed"],
+            "description": "where spent_usd came from: the provider's bill, the system's price, both, neither",
+        },
+        "calls": {"type": "integer", "description": "the model calls the smoke made"},
+        "calls_unpriced": {"type": "integer", "description": "calls that reported no cost"},
+        "projection": {
+            "type": "object",
+            "description": "the full run from the smoke ({} when nothing ran)",
+            "properties": {
+                "items": {"type": "integer"},
+                "minutes": {"type": "number"},
+                "worst_minutes": {"type": "number"},
+                "usd": {"type": ["number", "null"], "description": "null unless every item recorded a cost"},
+            },
+        },
+        "items": {
+            "type": "array",
+            "description": "one row per item smoked",
+            "items": {
+                "type": "object",
+                "required": ["item", "s", "notice"],
+                "properties": {
+                    "item": {"type": "string", "description": "the item's id"},
+                    "s": {"type": "number", "description": "the call's seconds"},
+                    "error": {"type": "string", "description": "why it failed, when it did"},
+                    "output_chars": {"type": "integer"},
+                    "cost_usd": {"type": ["number", "null"]},
+                    "scored": {"type": "boolean", "description": "the scorer could read the output"},
+                    "score_error": {"type": "string", "description": "why it could not"},
+                    "deterministic": {
+                        "type": ["boolean", "null"],
+                        "description": "item 1 twice: the same output; null when not checked",
+                    },
+                    "artifact": {"type": "object", "description": "the artifact the call named (RFC-038)"},
+                    "reply": {"type": "string", "description": "the output whole"},
+                    "facts": {"type": "object", "description": "the ML facts the call reported"},
+                    "calls": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "the model calls this item made",
+                    },
+                    "notice": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "what was said before this row",
+                    },
+                },
+            },
+        },
+        "accepted": {
+            "type": "array",
+            "description": "the flags the model record accepts",
+            "items": {
+                "type": "object",
+                "required": ["flag", "why"],
+                "properties": {
+                    "flag": {"type": "string"},
+                    "why": {"type": "string", "description": "the record's word for accepting it"},
+                },
+            },
+        },
+        "report": {
+            "type": "object",
+            "description": "what the run saw and said",
+            "required": [
+                "replies",
+                "lines",
+                "system",
+                "dataset",
+                "items_requested",
+                "once",
+                "settings",
+                "model_record",
+                "calls",
+                "capped",
+            ],
+            "properties": {
+                "replies": {"type": "boolean", "description": "each reply was asked for whole"},
+                "lines": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "what the smoke says past the rows: spend, verdict, recording",
+                },
+                "system": {"type": "string"},
+                "dataset": {"type": "string"},
+                "items_requested": {"type": "integer"},
+                "once": {"type": "boolean", "description": "the adapter declares CALL_ONCE"},
+                "settings": {"type": "object", "description": "the params shown, as given"},
+                "model_record": {
+                    "type": "string",
+                    "description": "the record it checked against ('' for none)",
+                },
+                "calls": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "every model call the smoke made",
+                },
+                "capped": {
+                    "type": ["string", "null"],
+                    "description": "the item the cost cap stopped before, if it did",
+                },
+            },
+        },
+        "notes": notes.SCHEMA,
+    },
+}
+
+#: run-rescore's answer: what it wrote, what the goals read of it, and what it says beside.
+_RESCORE = {
+    "type": "object",
+    "required": ["rescored", "labels", "recorded", "cut_off", "closing"],
+    "properties": {
+        "rescored": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the score directories written, or the ones already held and not written again",
+        },
+        "labels": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "what the scores are read as",
+        },
+        "recorded": {
+            "type": ["object", "null"],
+            "description": "the round's scoring record, when --round wrote one",
+            "required": ["round", "goal", "why"],
+            "properties": {
+                "round": {"type": "string"},
+                "goal": {"type": "string"},
+                "why": {"type": "string", "description": "the reason given"},
+            },
+        },
+        "cut_off": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "runs whose outputs stopped at max_tokens: their scores are of truncated replies",
+        },
+        "closing": {
+            "type": "string",
+            "description": "what the goals read of these scores, and how to see it",
+        },
+        "notes": notes.SCHEMA,
+    },
+}
+
 OPS = (
-    Op("run", "work", "run one arm over a dataset (--dry-run to cost it)",
+    Op("run-create", "work", "run one arm over a dataset (--dry-run to cost it)",
        "POST", "/systems/{system}/runs", "evaluation_harness.run:body", "",
        locks=(("system:{system}", True), ("dataset:{dataset}", False)), spends=True, resume=("resume", "run_id",), required=("system", "dataset",), inputs={
-           "system": {"type": "string", "description": "the system to run: its id (evh system-list)", "x-ref": "system"},
-           "dataset": {"type": "string", "description": "the dataset it runs on: its id (evh dataset-list)"},
+           "system": {"type": "string", "description": "the system to run: its id (evh system list)", "x-ref": "system"},
+           "dataset": {"type": "string", "description": "the dataset it runs on: its id (evh dataset list)"},
            "goal": {"type": "string", "description": "the goal this run is measured for (ADR-0002); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create; --scratch excepted)"},
            "round": {"type": "string", "description": "the round of its goal the run belongs to (ADR-0004): needs --goal, on the round's dataset"},
            "labels": {"type": "string", "x-metavar": "SET", "description": "score against this label set of the dataset (SET or DATASET/SET) instead of its gold or silver (RFC-023)"},
@@ -29,20 +200,20 @@ OPS = (
            "unfaithful": {"type": "boolean", "description": "a replay (RFC-030) whose faithfulness record does not agree with production is scored anyway, by a person (an agent is refused); the run and every page showing it say so"},
            "allow_unpriced": {"type": "boolean", "description": "run an arm of a round with a budget although its system declares no price (usd_per_mtok_in / usd_per_mtok_out; 0 is a price): the budget leaves it out and the round records that. Without it the run is refused"},
        }),
-    Op("sweep", "work", "run several arms, then the leaderboard",
+    Op("run-sweep", "work", "run several arms, then the leaderboard",
        "POST", "/datasets/{dataset}/sweeps", "evaluation_harness.sweep:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:sweep_locks", spends=True, required=("systems", "dataset",), inputs={
-           "systems": {"type": "array", "items": {"type": "string"}, "x-nargs": "+", "description": "the systems to run: their ids (evh system-list)", "x-ref": "system"},
+           "systems": {"type": "array", "items": {"type": "string"}, "x-nargs": "+", "description": "the systems to run: their ids (evh system list)", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the one dataset they all run on"},
            "goal": {"type": "string", "description": "the goal the runs are measured for"},
            "round": {"type": "string", "description": "the round of its goal the runs belong to (needs --goal)"},
            "repeat": {"type": "integer", "default": 1, "description": "run each arm N times"},
            "dry_run": {"type": "boolean", "description": "cost it without calling anything"},
-           "scratch": {"type": "boolean", "description": "a throwaway sweep: each arm written under .build/scratch/runs (evh run --scratch), no leaderboard"},
+           "scratch": {"type": "boolean", "description": "a throwaway sweep: each arm written under .build/scratch/runs (evh run create --scratch), no leaderboard"},
            "sort": {"type": "string", "description": "leaderboard metric"},
            "allow_unpriced": {"type": "boolean", "description": "run an arm of a round with a budget although its system declares no price: the budget leaves it out and the round records that (each arm's run is refused without it)"},
        }),
-    Op("judge-score", "work", "re-measure frozen outputs with a validated LLM judge (--dry-run first)",
+    Op("scorer-judge", "work", "re-measure frozen outputs with a validated LLM judge (--dry-run first)",
        "POST", "/scorers/{scorer}/judge", "evaluation_harness.judge_score:body", "",
        locks=(("dataset:{dataset_id}", True),), spends=True, required=("dataset_id", "scorer",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose arms' frozen outputs are judged"},
@@ -54,12 +225,12 @@ OPS = (
            "match": {"type": "string", "description": "arm set: system_id substring (default: the scorer's arms_match, else every arm on the dataset)"},
            "arms": {"type": "string", "description": "comma-separated system_ids or substrings: judge only these arms (a subset is its own judging set id)"},
        }),
-    Op("rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
-       "POST", "/runs/rescore", "evaluation_harness.rescore:body", "",
-       locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), inputs={
+    Op("run-rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
+       "POST", "/runs/rescore", "evaluation_harness.rescore:body", "evaluation_harness.rescore:say_rescore",
+       locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), output=_RESCORE, inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose runs to re-score (or --goal and --round)"},
            "match": {"type": "string", "description": "only runs whose system_id contains this substring"},
-           "label": {"type": "string", "description": "the label the scores are read under (default: 'rescored <8 characters of the scorer>'; 'silver' with --reference-id silver/...; 'labels-<dataset>-<set>' with --labels)"},
+           "label": {"type": "string", "description": "the label the scores are read under (default: 'rescored <8 characters of the scorer>'; 'silver' with --reference silver/...; 'labels-<dataset>-<set>' with --labels)"},
            "reference_id": {"type": "string", "description": "score against THIS reference set (e.g. gold/my_v1) instead of the one each run recorded -- for when gold arrives after the runs"},
            "labels": {"type": "string", "x-metavar": "SET", "description": "score against a label set of the dataset (SET or DATASET/SET), without promoting it; read under its own label (labels-<dataset>-<set>), never where a goal reads a re-score (RFC-023)"},
            "goal": {"type": "string", "description": "with --round: re-score that round's arms"},
@@ -68,9 +239,10 @@ OPS = (
            "unfaithful": {"type": "boolean", "description": "re-score a replay (RFC-030) whose faithfulness record does not agree with production, as a person (an agent is refused); the record says so"},
        }),
     Op("arm-smoke", "work", "smoke an arm on a few items before its full run: checks, projection, flags",
-       "POST", "/systems/{system}/smoke", "evaluation_harness.arm_smoke:body", "",
-       locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset",), inputs={
-           "system": {"type": "string", "description": "the system to smoke: its id (evh system-list)", "x-ref": "system"},
+       "POST", "/systems/{system}/smoke", "evaluation_harness.arm_smoke:smoke",
+       "evaluation_harness.arm_smoke:say_smoke", status="evaluation_harness.arm_smoke:smoke_status",
+       locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset",), output=_SMOKE, inputs={
+           "system": {"type": "string", "description": "the system to smoke: its id (evh system list)", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the dataset whose first items it runs"},
            "goal": {"type": "string", "description": "the goal its full run is for"},
            "round": {"type": "string", "description": "the round its full run is in: the smoke spends on the round (needs --goal)"},
@@ -87,7 +259,7 @@ OPS = (
            "system": {"type": "string", "description": "a system that runs the model (an ML model or a baseline): its id", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the dataset whose first items the system runs (with --system)"},
        }),
-    Op("faithfulness", "work", "replay a system at the commits production ran and compare it with production's arm, item by item",
+    Op("faithfulness-measure", "work", "replay a system at the commits production ran and compare it with production's arm, item by item",
        "POST", "/systems/{system}/faithfulness", "evaluation_harness.faithfulness:body", "",
        locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset", "production",), inputs={
            "system": {"type": "string", "description": "the replay system (replay:, model_record: a code record): its id", "x-ref": "system"},
@@ -103,13 +275,13 @@ OPS = (
            "item": {"type": "string", "description": "the item whose disagreement is named"},
            "cause": {"type": "string", "description": "what outside the system caused it, in words"},
        }),
-    Op("score-preview", "work", "what the scorer in this tree would move in a goal's decision; writes nothing",
+    Op("goal-score-preview", "work", "what the scorer in this tree would move in a goal's decision; writes nothing",
        "POST", "/goals/{goal}/score-preview", "evaluation_harness.score_preview:body", "",
        locks=(), required=("goal",), inputs={
            "goal": {"type": "string", "description": "the goal whose decision is previewed"},
            "round": {"type": "string", "description": "only this round's arms (its own and those it carried)"},
        }),
-    Op("silver-calibrate", "work", "how far silver reference sets drift from gold",
+    Op("reference-calibrate", "work", "how far silver reference sets drift from gold",
        "POST", "/datasets/{dataset}/silver-calibration", "evaluation_harness.silver_calibrate:body", "",
        locks=(), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
@@ -119,7 +291,7 @@ OPS = (
            "metric": {"type": "string", "description": "default: the adapter's PRIMARY_METRIC"},
            "group_by": {"type": "string", "default": "family", "description": "params key for the sibling-bias report; '' to skip"},
        }),
-    Op("bootstrap-test", "work", "bootstrap intervals for corpus-level metrics",
+    Op("stats-bootstrap", "work", "bootstrap intervals for corpus-level metrics",
        "POST", "/datasets/{dataset}/bootstrap-tests", "evaluation_harness.bootstrap_test:body", "",
        locks=(), parts={"dataset": "dataset_id"}, tool_hidden=("items",), required=("dataset_id", "a", "against",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
@@ -133,7 +305,7 @@ OPS = (
            "items": {"type": "string", "format": "path", "description": "file of item_ids; restrict to exactly these"},
            "cluster": {"type": "string", "x-metavar": "FIELD", "description": "an item field whose items are not independent: resample whole clusters (values of it), not items"},
        }),
-    Op("holdout", "work", "tune on a pilot slice, confirm on the rest",
+    Op("stats-holdout", "work", "tune on a pilot slice, confirm on the rest",
        "POST", "/datasets/{dataset}/holdout", "evaluation_harness.holdout_significance:body", "",
        locks=(), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},

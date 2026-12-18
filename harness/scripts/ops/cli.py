@@ -3,33 +3,47 @@ with --json, as the envelope every command gives. The route's parts are position
 type object is KEY=VALUE pairs (the value read as YAML, as `data-put --set` reads it), an array is a repeatable option
 (`x-nargs: "+"`: one option followed by its values), a boolean a flag. A write takes --by (who acted, RFC-027).
 
-A decision or a work operation (a job, P3) takes everything as named options, the route's parts too (`evh round-close
---goal G --round r1 --conclusion ...`): a part is never a positional. Its options are the inputs' schema made argparse:
-`default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups. What the schema
-requires is required by argparse, except when the line has `--inputs-file FILE`, a hidden option that takes every input
-from a JSON file (the way a job's supervisor starts the command): then the file is checked for them instead."""
+A decision or a work operation (a job, P3) takes its route's parts as positionals too, the owner first, shown by name as
+a read's are (`evh round close goal round --conclusion ...`, RFC-043 section 2). Its options are the inputs' schema
+made argparse: `default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups.
+What the schema requires is required by argparse, except when the line has `--inputs-file FILE`, a hidden option that
+takes every input from a JSON file (the way a job's supervisor starts the command): then the file is checked for them
+instead."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
 from evaluation_harness._console import dump_json
+from evaluation_harness.ops import grammar
 from evaluation_harness.ops.registry import Op
 
 
-def _flag(name: str, spec: dict[str, Any] | None = None) -> str:
-    """The option of an input: its name with dashes, or what `x-flag` says (an input that cannot be called what the option
-    is called: pick's `--for` is the input `targets`, since `for` is who the call acts for)."""
-    return (spec or {}).get("x-flag") or f"--{name.replace('_', '-')}"
+def _flag(op: Op, name: str) -> str:
+    """The option of an input (RFC-043 section 2): what `x-flag` says (an input that cannot be called what the option is
+    called: pick's `--for` is the input `targets`, since `for` is who the call acts for), else the grammar's name."""
+    return grammar.option(op.name, name, op.inputs.get(name, {}).get("x-flag", ""))
+
+
+def _shown(op: Op, name: str) -> str:
+    """An input as the line names it: a positional by its name (goal, as a read's part), an option by its flag."""
+    return name.removesuffix("_id") if name in positionals(op) else _flag(op, name)
+
+
+def positionals(op: Op) -> list[str]:
+    """The inputs the command takes as positionals, in order: the operation's own, then the grammar's."""
+    own = grammar.positionals(op.name, op.part_inputs() if op.is_job() else {}, op.inputs)
+    return list(dict.fromkeys([*op.positional, *own]))
 
 
 class _Once(argparse.Action):
     """An option that takes one value: given again, refused, naming it. argparse keeps the last and says nothing, so
-    `round-open --keep a --keep b` kept one arm of two (robotics-evals, 2026-12-01)."""
+    `evh round open --keep a --keep b` kept one arm of two (robotics-evals, 2026-12-01)."""
 
     def __call__(self, parser, namespace, values, option_string=None):
         seen = namespace.__dict__.setdefault("_given_once", set())
@@ -42,38 +56,56 @@ class _Once(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def _typed(command: str) -> str:
+    """The command as `evh` was given it (`EVH_LINE`, RFC-043), when it runs this command; else its name."""
+    if os.environ.get("EVH_COMMAND") == command and os.environ.get("EVH_LINE"):
+        return os.environ["EVH_LINE"]
+    return command
+
+
 def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
     """The command's parser, made from the operation. `strict` false: a job's required options are not required of the
     line (they come from its --inputs-file)."""
     job = op.is_job()
-    ap = argparse.ArgumentParser(prog=f"evh {op.name}", description=op.about)
+    ap = argparse.ArgumentParser(prog=f"evh {_typed(op.name)}", description=op.about)
     if not job:
         for p in op.path_params():
             ap.add_argument(p, help=f"the {p}'s id")
+    pos = positionals(op)
+    # A shared verb typed as `<domain> history` is handed the domain as its first positional (cli.resolve): the line
+    # already says it, so its help and errors do not ask for it.
+    handed = pos[0] if op.name in grammar.SHARED and _typed(op.name) != op.name else None
+    for name in pos:
+        spec = op.inputs[name]
+        many = spec.get("type") == "array"
+        needed = name in op.required and (strict or not job)
+        ap.add_argument(
+            name,
+            nargs=("+" if needed else "*") if many else (None if needed else "?"),
+            type=str if many else {"integer": int, "number": float}.get(spec.get("type"), str),
+            choices=spec.get("enum"),
+            metavar=_shown(op, name),
+            help=argparse.SUPPRESS if name == handed else spec.get("description", ""),
+        )
     groups: dict[str, Any] = {}
     for names in op.exclusive:
         group = ap.add_mutually_exclusive_group()
         groups.update(dict.fromkeys(names, group))
     for name, spec in op.inputs.items():
         target = groups.get(name, ap)
-        flags = [*([spec["x-short"]] if spec.get("x-short") else []), _flag(name, spec)]
+        if name in pos:
+            continue
+        flags = [*([spec["x-short"]] if spec.get("x-short") else []), _flag(op, name)]
         help_ = spec.get("description", "")
         t = spec.get("type")
         kind = {"integer": int, "number": float}.get(t, str)
-        metavar = spec.get("x-metavar")
+        metavar = spec.get("x-metavar") or (
+            _flag(op, name)[2:].upper().replace("-", "_")
+            if name.endswith("_id") or name in grammar.OPTION
+            else None
+        )
         choices = spec.get("enum") if job else None
-        if name in op.positional:
-            many = t == "array"
-            ap.add_argument(
-                name,
-                nargs=("+" if name in op.required else "*")
-                if many
-                else (None if name in op.required else "?"),
-                type=kind if not many else str,
-                choices=spec.get("enum"),
-                help=help_,
-            )
-        elif t == "array" and spec.get("items", {}).get("type") == "object":
+        if t == "array" and spec.get("items", {}).get("type") == "object":
             from evaluation_harness import _outcome_join  # noqa: PLC0415
 
             _outcome_join.add_arguments(ap)  # --outcomes CAPTURE, each with the options after it
@@ -187,9 +219,7 @@ def _job_inputs(
     }
     if args.inputs_file:
         also = [
-            _flag(n, op.inputs[n])
-            for n, v in given.items()
-            if v != ap.get_default(n) and not _joins(op.inputs[n])
+            _shown(op, n) for n, v in given.items() if v != ap.get_default(n) and not _joins(op.inputs[n])
         ]
         if also:
             ap.error(f"--inputs-file takes every input from the file: not also {', '.join(also)}")
@@ -200,22 +230,36 @@ def _job_inputs(
         if v not in (None, [], {}) or name in op.required:
             inputs[name] = v
     if op.one_of and not any(given[n] not in (None, [], {}, False) for n in op.one_of):
-        ap.error(f"one of {', '.join(_flag(n, op.inputs[n]) for n in op.one_of)} is needed")
+        ap.error(f"one of {', '.join(_shown(op, n) for n in op.one_of)} is needed")
     return inputs
 
 
 def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line: list[str]) -> int:
-    """A decision or a work operation as a command: its body prints (live on stderr under --json, so a job's log
-    follows it) and answers the exit code; --json prints the envelope after."""
-    from evaluation_harness import _common, _jsonout  # noqa: PLC0415
+    """A decision or a work operation as a command. A converted one answers a dict (`Op.run_job`): its events are
+    printed as they happen, on stdout, or on stderr under --json, and then its text, or its envelope. Another's body
+    prints (live on stderr under --json, so a job's log follows it) and answers the exit code; --json prints the
+    envelope after."""
+    from evaluation_harness import _common, _events, _jsonout  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     inputs = _job_inputs(op, ap, args, line)
     try:
+        if op.converted():
+            with _events.to(sys.stderr if args.json else sys.stdout):
+                result = op.run_job(inputs)
+            print(job_envelope(op, result) if args.json else op.say(result))
+            return op.exit_code(result)
         with _jsonout.collect(op.name, args.json, live=sys.stderr):
             return op.body(**inputs)
     except Problem as exc:
         _common.die(str(exc), exc.kind)
+
+
+def job_envelope(op: Op, result: dict[str, Any]) -> str:
+    """A converted job's answer as `--json` prints it, and as its worker hands it to the supervisor for result.json."""
+    from evaluation_harness._version import __version__  # noqa: PLC0415
+
+    return dump_json({"command": op.name, "version": __version__, "result": result}, default=str)
 
 
 def main(op: Op, argv: list[str] | None = None) -> int:

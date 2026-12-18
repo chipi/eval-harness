@@ -1,11 +1,11 @@
 """Counts over a held-out side, for safety only, never to judge effect (RFC-031 H2).
 
-    evh sealed-counts triage_v1_test [--by disposition,gate] [--capture fleet_live]
+    evh heldout counts triage_v1_test [--by disposition,gate] [--capture fleet_live]
 
 Per UTC day (the split's time key) and per value of each allowed field: how many held-out items (and, with
 `--capture`, how many of a capture's records on the held-out side of the boundary: what arrived since the split, the
-live watch). The fields allowed are the ones the side was sealed with (`dataset-split --seal --count-by`, extended by a
-person with `evh dataset-seal-counts`), not chosen by whoever reads the counts: the fleet left out the signal class on
+live watch). The fields allowed are the ones the side was sealed with (`evh dataset split --seal --count-by`, extended by a
+person with `evh heldout allow-counts`), not chosen by whoever reads the counts: the fleet left out the signal class on
 purpose, as what tuning would read. No id or text is printed, and no minimum count hides a small one (one dropped
 error is news). A project's own derived counts come from `exposure.counts_hook` in config.yaml (`file.py:fn`, called
 with the records, returning (day, name, n) rows). Reading counts is not a read of any item: nothing is recorded.
@@ -14,11 +14,10 @@ with the records, returning (day, name, n) rows). Reading counts is not a read o
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from types import SimpleNamespace
 from typing import Any
 
-from evaluation_harness import _exposure, _jsonout, _seal
-from evaluation_harness._common import die, load_dataset, load_module
+from evaluation_harness import _exposure, _seal
+from evaluation_harness._common import die, dig, load_dataset, load_module
 from evaluation_harness._importers import parse_time
 
 SAID = "for safety only, never to judge effect (RFC-031): counts, no item"
@@ -30,14 +29,6 @@ def allowed(dataset_id: str) -> list[str]:
     return list(s.get("count_by") or []) + [
         x["field"] for x in s.get("count_by_added") or [] if x.get("field")
     ]
-
-
-def _dig(d: Any, dotted: str) -> Any:
-    for part in dotted.split("."):
-        if not isinstance(d, dict):
-            return None
-        d = d.get(part)
-    return d
 
 
 def _value(v: Any) -> str:
@@ -57,21 +48,24 @@ def _value(v: Any) -> str:
     return text
 
 
-def body(dataset: str, by: str | None = None, capture: str | None = None, no_day: bool = False) -> int:
-    """Count a held-out side's items, and a capture's records past its boundary, by the fields it was sealed with."""
-    args = SimpleNamespace(dataset_id=dataset, by=by, capture=capture, no_day=no_day)
-    if not _exposure.applies(args.dataset_id):
-        die(f"{args.dataset_id} is not a held-out side (no seal)", "not-allowed")
-    ok = allowed(args.dataset_id)
-    fields = [f.strip() for f in (args.by or "").split(",") if f.strip()] or ok
+def counts(
+    dataset: str, by: str | None = None, capture: str | None = None, no_day: bool = False
+) -> dict[str, Any]:
+    """A held-out side's items, and a capture's records past its boundary, counted per day by the fields it was sealed
+    with: `counts` by group (the held-out items, the capture, the project's own), then by day, then `n` and
+    `field=value`."""
+    if not _exposure.applies(dataset):
+        die(f"{dataset} is not a held-out side (no seal)", "not-allowed")
+    ok = allowed(dataset)
+    fields = [f.strip() for f in (by or "").split(",") if f.strip()] or ok
     refused = [f for f in fields if f not in ok]
     if refused:
         die(
             f"{', '.join(refused)}: not a field this held-out side may be counted by (allowed: "
-            f"{', '.join(ok) or 'none'}). A person adds one with evh dataset-seal-counts",
+            f"{', '.join(ok) or 'none'}). A person adds one with evh heldout allow-counts",
             "not-allowed",
         )
-    doc = load_dataset(args.dataset_id)
+    doc = load_dataset(dataset)
     split = doc.get("split") or {}
     key = split.get("key") if split.get("split_by") == "time" else None
     boundary = parse_time(split.get("at")) if split.get("at") else None
@@ -86,7 +80,7 @@ def body(dataset: str, by: str | None = None, capture: str | None = None, no_day
         )
     )
     records: list[dict] = []
-    if args.capture:
+    if capture:
         if boundary is None:
             die(
                 "--capture needs a side split at a time boundary (dataset-split --split-by time --at T)",
@@ -94,41 +88,51 @@ def body(dataset: str, by: str | None = None, capture: str | None = None, no_day
             )
         from evaluation_harness.dataset_from_capture import load_capture  # noqa: PLC0415
 
-        _cdoc, recs = load_capture(args.capture)
+        _cdoc, recs = load_capture(capture)
         records = [r for r in recs if (t := parse_time(r.get("created_at"))) is not None and t >= boundary]
         groups.append(
             (
-                f"capture {args.capture} since the boundary",
+                f"capture {capture} since the boundary",
                 [(str(r.get("created_at") or ""), r.get("fields") or {}) for r in records],
             )
         )
-    print(f"{args.dataset_id}: {SAID}")
     out: dict[str, Any] = {}
     for name, rows in groups:
         per_day: dict[str, Counter] = defaultdict(Counter)
         for when, values in rows:
             t = parse_time(when) if when else None
-            day = "all" if args.no_day or t is None else t.date().isoformat()
+            day = "all" if no_day or t is None else t.date().isoformat()
             per_day[day]["n"] += 1
             for f in fields:
-                per_day[day][f"{f}={_value(_dig(values, f))}"] += 1
-        print(f"{name}: {len(rows)}")
-        for day in sorted(per_day):
-            c = per_day[day]
-            print(f"  {day}  n={c['n']}  " + "  ".join(f"{k}:{v}" for k, v in sorted(c.items()) if k != "n"))
+                per_day[day][f"{f}={_value(dig(values, f))}"] += 1
         out[name] = {d: dict(c) for d, c in per_day.items()}
     hook = _exposure_counts_hook()
     if hook is not None:
         extra: dict[str, Counter] = defaultdict(Counter)
         for day, label, n in hook(records or [], doc["items"]) or []:
             extra[str(day)][str(label)] += int(n)
-        print("the project's own counts:")
-        for day in sorted(extra):
-            print(f"  {day}  " + "  ".join(f"{k}:{v}" for k, v in sorted(extra[day].items())))
         out["project"] = {d: dict(c) for d, c in extra.items()}
-    _jsonout.value("counts", out)
-    _jsonout.value("said", SAID)
-    return 0
+    return {"dataset": dataset, "said": SAID, "fields": fields, "counts": out}
+
+
+def say(r: dict[str, Any]) -> str:
+    """The counts as text: each group's total, then a line a day; the project's own counts as they came."""
+    lines = [f"{r['dataset']}: {r['said']}"]
+    for name, days in r["counts"].items():
+        if name == "project":
+            lines.append("the project's own counts:")
+            lines.extend(
+                f"  {day}  " + "  ".join(f"{k}:{v}" for k, v in sorted(days[day].items()))
+                for day in sorted(days)
+            )
+            continue
+        lines.append(f"{name}: {sum(c['n'] for c in days.values())}")
+        lines.extend(
+            f"  {day}  n={days[day]['n']}  "
+            + "  ".join(f"{k}:{v}" for k, v in sorted(days[day].items()) if k != "n")
+            for day in sorted(days)
+        )
+    return "\n".join(lines)
 
 
 def _exposure_counts_hook():
