@@ -12,13 +12,12 @@ scoring. Then `evh run rescore --goal G --round rN --reason "..."` applies it to
 
 from __future__ import annotations
 
-import contextlib
 import io
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jsonout, _rounds
+from evaluation_harness import _common, _events, _jsonout, _rounds
 from evaluation_harness import catalog_build as cb
 from evaluation_harness import rescore as rs
 from evaluation_harness._common import die, load_goals
@@ -98,7 +97,7 @@ def body(*, goal: str, round_: str | None) -> int:
         # The scratch root (model.runs) is where a preview's runs and scores go: pointed at the temporary directory
         # for this process, so the catalog below reads them as it reads data/runs.
         _common.SCRATCH_RUNS = root
-        with contextlib.redirect_stdout(io.StringIO()):
+        with _events.to(io.StringIO()):
             for ds in datasets:
                 per_ds[ds] = 0
                 for d, m in rs.measured_runs(ds, configs):

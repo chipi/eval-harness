@@ -480,7 +480,8 @@ try:
         "--json",
     )
     with _runstore._InProject(proj):
-        rescored = [_R.record(Path(x)) or {} for x in values(resc_ok).get("rescored") or []]
+        # run-rescore is a converted job (RFC-032): its --json answer is the typed result, not values (RFC-013).
+        rescored = [_R.record(Path(x)) or {} for x in result(resc_ok).get("rescored") or []]
     check(
         "a finished replay is judged by what its own fingerprint names: rescoring an unfaithful one is refused, a "
         "person's --unfaithful rescores it, and the derived record carries the replay's faithfulness",

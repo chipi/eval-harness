@@ -141,6 +141,44 @@ _SMOKE = {
     },
 }
 
+#: run-rescore's answer: what it wrote, what the goals read of it, and what it says beside.
+_RESCORE = {
+    "type": "object",
+    "required": ["rescored", "labels", "recorded", "cut_off", "closing"],
+    "properties": {
+        "rescored": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the score directories written, or the ones already held and not written again",
+        },
+        "labels": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "what the scores are read as",
+        },
+        "recorded": {
+            "type": ["object", "null"],
+            "description": "the round's scoring record, when --round wrote one",
+            "required": ["round", "goal", "why"],
+            "properties": {
+                "round": {"type": "string"},
+                "goal": {"type": "string"},
+                "why": {"type": "string", "description": "the reason given"},
+            },
+        },
+        "cut_off": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "runs whose outputs stopped at max_tokens: their scores are of truncated replies",
+        },
+        "closing": {
+            "type": "string",
+            "description": "what the goals read of these scores, and how to see it",
+        },
+        "notes": notes.SCHEMA,
+    },
+}
+
 OPS = (
     Op("run-create", "work", "run one arm over a dataset (--dry-run to cost it)",
        "POST", "/systems/{system}/runs", "evaluation_harness.run:body", "",
@@ -188,8 +226,8 @@ OPS = (
            "arms": {"type": "string", "description": "comma-separated system_ids or substrings: judge only these arms (a subset is its own judging set id)"},
        }),
     Op("run-rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
-       "POST", "/runs/rescore", "evaluation_harness.rescore:body", "",
-       locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), inputs={
+       "POST", "/runs/rescore", "evaluation_harness.rescore:body", "evaluation_harness.rescore:say_rescore",
+       locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), output=_RESCORE, inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose runs to re-score (or --goal and --round)"},
            "match": {"type": "string", "description": "only runs whose system_id contains this substring"},
            "label": {"type": "string", "description": "the label the scores are read under (default: 'rescored <8 characters of the scorer>'; 'silver' with --reference silver/...; 'labels-<dataset>-<set>' with --labels)"},

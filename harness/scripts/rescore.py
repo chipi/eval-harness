@@ -31,7 +31,7 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _outputs, _progress, _runs, _store
+from evaluation_harness import _events, _outputs, _progress, _runs, _store
 from evaluation_harness._adapter import load_recorded_adapter, score_wants_source
 from evaluation_harness._common import (
     DATA,
@@ -254,10 +254,9 @@ def _check_references(
                 "not-materialized",
             )
         if refs_found < len(rows):
-            print(
+            _events.say(
                 f"    WARNING: only {refs_found} of {len(rows)} items have a "
-                f"reference under {ref_dir}; the rest scored against None",
-                flush=True,
+                f"reference under {ref_dir}; the rest scored against None"
             )
 
 
@@ -307,7 +306,7 @@ def _rescored_fingerprint(
         # under the run is.
         if not moved:
             fp_data["references_changed_since_measurement"] = True
-            print(
+            _events.say(
                 f"    WARNING: {run_name}: the reference files have CHANGED since "
                 f"this run was measured; scores here are against the current ones"
             )
@@ -394,7 +393,7 @@ def _resolved_adapter(rid: str, m: dict, adapters: dict[str, Any]) -> Any:
     """The adapter a run recorded, resolved and cached, or None when the run records no adapter."""
     spec = m.get("adapter")
     if not spec:
-        print(f"  SKIP {rid}: the run records no adapter")
+        _events.say(f"  SKIP {rid}: the run records no adapter")
         return None
     if spec not in adapters:
         # The id the run recorded, resolved under the project (and in a checkout the
@@ -529,7 +528,7 @@ def rescore_one(
         new["faithfulness"] = faith  # a replay's (RFC-030), as the records stood when it was re-scored
     if not_scorable:
         new["not_scorable"] = not_scorable
-        print(
+        _events.say(
             f"  note: {rid}: {len(not_scorable)} item(s) not scorable under this variant: their label holds only "
             "under production's action, and this run acted otherwise (RFC-031); left out of its scores"
         )
@@ -578,13 +577,13 @@ def rescore_one(
                 "would-overwrite",
             )
         if not quiet:
-            print(f"  {rid}  already scored by {key}: not written again")
+            _events.say(f"  {rid}  already scored by {key}: not written again")
         return held, _model_runs.record(held) or new
     sd = _model_runs.write_score(rid, scorer, reference, new, label_as=label_as)
     _outputs.write_rows(sd, rows)  # no outputs of its own: they are its run's (RFC-024)
     if not quiet:
         note = f", {recosted} re-costed from the bill" if recosted else ""
-        print(f"  {rid}  -> {len(rows)} item(s){note}  ({label_as})")
+        _events.say(f"  {rid}  -> {len(rows)} item(s){note}  ({label_as})")
     return sd, new
 
 
@@ -628,8 +627,9 @@ def body(
     round_: str | None,
     why: str,
     unfaithful: bool,
-) -> int:
-    """Re-score finished runs from their stored outputs: no API calls, no money."""
+) -> dict[str, Any]:
+    """Re-score finished runs from their stored outputs: no API calls, no money. Returns the typed result; the
+    per-run lines go to the event stream as they happen, and `say_rescore` renders the summary from the result."""
     scored_against = reference_id
     if labels:
         if reference_id or round_:
@@ -673,11 +673,10 @@ def body(
     from evaluation_harness import _faith  # noqa: PLC0415
 
     faith = {m["run_id"]: _faith.allow_scoring(m, "re-scoring", unfaithful) for d, m in todo}
-    print(f"rescoring {len(todo)} run(s)")
+    _events.say(f"rescoring {len(todo)} run(s)")
     done = rescore_runs(todo, label_as=label, reference_id=scored_against, faith=faith)
     read_as = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
-    print(f"\n{len(done)} run(s) rescored, read as {', '.join(repr(x) for x in read_as)}")
-    _jsonout.values({"rescored": [str(d) for d, _ in done], "labels": read_as})
+    recorded = None
     if rnd is not None and done:
         from evaluation_harness import _rounds  # noqa: PLC0415
 
@@ -692,16 +691,31 @@ def body(
             frozenset(m["system_id"] for _d, m in done if src_ref.get(m["run_id"]) != _reference_of(m)),
         )
         _rounds.save(rnd)
-        print(f"  round {rnd['round_id']} of {rnd['goal']} records the scoring: {why}")
-    for line in cut_off_lines(todo, done):
-        print(line)
+        recorded = {"round": rnd["round_id"], "goal": rnd["goal"], "why": why}
     next_cmd = f"evh goal leaderboard {rnd['goal']}" if rnd else "evh goal list"
     src_ref = {m["run_id"]: _reference_of(m) for d, m in todo}
-    print(
-        closing_line([(src_ref.get(m["run_id"]), _reference_of(m)) for d, m in done])
-        + how(next_cmd, "make catalog-build")
-    )
-    return 0
+    return {
+        "rescored": [str(d) for d, _ in done],
+        "labels": read_as,
+        "recorded": recorded,
+        "cut_off": cut_off_lines(todo, done),
+        "closing": closing_line([(src_ref.get(m["run_id"]), _reference_of(m)) for d, m in done])
+        + how(next_cmd, "make catalog-build"),
+    }
+
+
+def say_rescore(result: dict[str, Any]) -> str:
+    """What `evh run rescore` prints after its per-run lines: the summary, the round's record, the cut-off
+    warnings, and what the goals read of it."""
+    out = [
+        f"\n{len(result['rescored'])} run(s) rescored, read as {', '.join(repr(x) for x in result['labels'])}"
+    ]
+    rec = result.get("recorded")
+    if rec:
+        out.append(f"  round {rec['round']} of {rec['goal']} records the scoring: {rec['why']}")
+    out.extend(result.get("cut_off") or [])
+    out.append(result["closing"])
+    return "\n".join(out)
 
 
 def cut_off_lines(todo: list[tuple[Path, dict]], done: list[tuple[Path, dict]]) -> list[str]:

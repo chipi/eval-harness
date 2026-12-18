@@ -207,6 +207,8 @@ try:
         "data-delete": ({"path": f"runs/{runs['one_v1']}", "dry_run": True}, ("path", "kind", "dry_run")),
         # A smoke spends, so it is one item, records nothing, and names no round (it would reserve on one).
         "arm-smoke": ({"system": "p1_v1", "dataset": "tk_val", "items": 1, "no_record": True}, ("status", "calls")),
+        # A re-score spends nothing: the run is already scored by this tree's scorer, so it reads the score held.
+        "run-rescore": ({"dataset_id": "tk_val", "match": "one_v1"}, ("rescored", "closing")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)
