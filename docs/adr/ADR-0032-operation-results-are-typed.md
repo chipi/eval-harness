@@ -1,6 +1,8 @@
 # ADR-0032 — Operation results are typed; the blocks form goes
 
 **Status:** Accepted (owner, 2026-12-03: the answers on item 1A of the 0.9 trimming)
+Superseded by [ADR-0033](ADR-0033-surfaces-call-the-core.md): the decision stands as built, with the
+progress file, the migration promise and the counts corrected there.
 **Date:** 2026-12-03
 **Detail:** [RFC-018](../rfc/RFC-018-read-only-mcp-server.md) ("What 0.8.0 changes": each command its own result and
 schema, the generic `blocks` form gone), [RFC-032](../rfc/RFC-032-one-model-two-surfaces.md) and
