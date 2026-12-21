@@ -3642,6 +3642,7 @@ for mode_, n_ in (("grade", 3), ("pick", 3), ("pairwise", 2)):
         f"the fake judge gives a reason that parses ({mode_})", judging.parse_why(out_, mode_, n_) is not None
     )
 
+
 # ── pacing: a judge's min_interval_s and max_attempts ───────────────────────
 def _paced_scorer():
     sc = scorer(protocol={**scorer()["protocol"], "outputs_per_call": 1})
@@ -3673,7 +3674,9 @@ check(
         {
             **sc_pace["judges"][0],
             "params": {
-                k: v for k, v in sc_pace["judges"][0]["params"].items() if k not in ("min_interval_s", "max_attempts")
+                k: v
+                for k, v in sc_pace["judges"][0]["params"].items()
+                if k not in ("min_interval_s", "max_attempts")
             },
         }
     ),
