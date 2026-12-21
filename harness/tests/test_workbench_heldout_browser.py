@@ -356,9 +356,14 @@ try:
             looks = json.loads(
                 evh("heldout", "looks", "--dataset", "sup_v1_test", "--json").stdout.splitlines()[-1]
             )["result"]["sets"][0]
+            # heldout-unseal is a converted job (batch 2a): its typed result renders as fieldsView's field/value
+            # table, not the old prose blocks — the look is the `look_number` row, the hypothesis the `commit` row.
+            unseal_rows = page.locator("#us-out table tbody tr")
             check(
                 "Open it for one candidate (dataset-unseal): its committed hypothesis, one look recorded",
-                len(looks.get("looks") or []) == 1 and "look 1" in page.locator("#us-out").inner_text(),
+                len(looks.get("looks") or []) == 1
+                and unseal_rows.filter(has_text="look_number").first.inner_text().split()[-1] == "1"
+                and unseal_rows.filter(has_text="commit").first.inner_text().split()[-1] != "—",
                 (page.locator("#us-out").inner_text()[:400], looks),
             )
             # the side's reference, now that a candidate is named (the prepare screen's work, done here by command)
