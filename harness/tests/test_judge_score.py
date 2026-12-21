@@ -3682,6 +3682,47 @@ check(
     ),
 )
 with tempfile.TemporaryDirectory() as tmp:
+    import jsonschema
+    import yaml
+    from evaluation_harness._codeid import content_sha256
+
+    clean = {k: v for k, v in real.items() if not k.startswith("_")}
+    check(
+        "pacing: a scorer without pacing hashes as before (no recorded scorer_sha256 moves)",
+        real["_sha256"] == content_sha256(clean),
+    )
+    paced = dict(
+        clean,
+        judges=[
+            dict(
+                clean["judges"][0],
+                params={**clean["judges"][0]["params"], "min_interval_s": 10, "max_attempts": 1},
+            ),
+            *clean["judges"][1:],
+        ],
+    )
+    pp = Path(tmp) / "paced.yaml"
+    pp.write_text(yaml.safe_dump(paced), encoding="utf-8")
+    check(
+        "pacing: a scorer paced for a rate-limited plan keeps its hash (its scores stay its own)",
+        js.load_scorer(pp)["_sha256"] == real["_sha256"],
+    )
+    bad = dict(
+        paced,
+        judges=[
+            dict(paced["judges"][0], params={**paced["judges"][0]["params"], "max_attempts": 0}),
+            *paced["judges"][1:],
+        ],
+    )
+    sv = jsonschema.Draft202012Validator(
+        json.loads((HERE.parent / "schemas" / "scorer.schema.json").read_text(encoding="utf-8"))
+    )
+    check(
+        "pacing: the scorer's schema declares min_interval_s and max_attempts, and refuses max_attempts 0",
+        not list(sv.iter_errors(paced)) and list(sv.iter_errors(bad)),
+        [e.message for e in sv.iter_errors(paced)],
+    )
+with tempfile.TemporaryDirectory() as tmp:
     ft = _FakeTime()
     starts: dict[str, list[float]] = {"ja": [], "jb": []}
     sent: list[dict] = []

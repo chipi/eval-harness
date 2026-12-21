@@ -37,7 +37,9 @@
               "base_url": {"type": "string", "minLength": 1},
               "usd_per_mtok_in": {"type": "number", "minimum": 0},
               "usd_per_mtok_out": {"type": "number", "minimum": 0},
-              "family": {"type": "string", "minLength": 1, "description": "The judge model's vendor family (vendor_a, openai, ...): a scorer needs judges from two families at least (ADR-0001 §4), which judge_score checks when it loads the scorer."}
+              "family": {"type": "string", "minLength": 1, "description": "The judge model's vendor family (vendor_a, openai, ...): a scorer needs judges from two families at least (ADR-0001 §4), which judge_score checks when it loads the scorer."},
+              "min_interval_s": {"type": "number", "exclusiveMinimum": 0, "description": "Pacing for a rate-limited plan: at least this many seconds between the starts of the judge's calls. Not sent, and in no hash: neither the judge's fingerprint nor the scorer's."},
+              "max_attempts": {"type": "integer", "minimum": 1, "description": "Pacing: how many times a call that fails transiently (a 429, a 5xx) is tried; 1 stops the pass at the first. Absent: EVAL_MAX_RETRIES. Not sent, and in no hash."}
             }
           }
         }

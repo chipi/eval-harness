@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from evaluation_harness import _outputs, _progress, _providers, _runs, _spend, _store
-from evaluation_harness._codeid import content_sha256, file_sha256
+from evaluation_harness._codeid import file_sha256
 from evaluation_harness._common import (
     BOOKKEEPING_PREFIXES,
     DATA,
@@ -274,7 +274,7 @@ def load_scorer(path: Path, data: Path | None = None) -> dict[str, Any]:
         die(f"no such scorer: {path}", "not-found")
     sc = yaml.safe_load(_store.read_text(path, encoding="utf-8")) or {}
     # Its content, not its bytes: a comment in the YAML is documentation and changes no judgement.
-    sc["_sha256"] = content_sha256(sc)
+    sc["_sha256"] = _scorers.content_hash(sc)
     sc["_dir"] = str(path.resolve().parent)
     if sc.get("kind") != "judge":
         die(f"{path.name}: kind must be 'judge', got {sc.get('kind')!r}", "invalid-file")
@@ -777,8 +777,7 @@ def freeze(manifest: dict[str, Any], sets_dir: Path | None = None) -> Path:
 
 
 # ── verdicts ─────────────────────────────────────────────────────────────────
-#: A judge's pacing params: how its calls are spaced and retried, not what it judges. In no identity hash and never sent.
-PACING_PARAMS = ("min_interval_s", "max_attempts")
+PACING_PARAMS = _scorers.PACING_PARAMS
 
 #: The clock and the pause of the pacing, here so a test can move time without waiting.
 _now = time.monotonic
