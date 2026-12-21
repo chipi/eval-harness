@@ -1,8 +1,8 @@
 """The commands that work on datasets, as operations that run as jobs (RFC-032 step 9 P3, step 4): create, describe,
 materialize, profile, split, unseal, extend, publish, the counts a held-out side may show, the pick list, the exposure
 register and the field sets proposed from a source. Each is a POST on its resource and answers 202 with the job; its body
-is the command's own (`evaluation_harness.<module>:body`), which prints and answers the exit code — preview and
-materialize answer a typed result instead, rendered by their `say_`."""
+is the command's own (`evaluation_harness.<module>:body`). The converted ones — preview, materialize, set, pick,
+allow-counts, unseal — answer a typed result, rendered by their `say_`; the rest still print and answer the exit code."""
 
 from __future__ import annotations
 
@@ -58,6 +58,100 @@ _MATERIALIZE = {
     },
 }
 
+#: dataset-set's answer: what changed on the record (or that nothing did), or the card's questions to fill.
+_SET = {
+    "type": "object",
+    "properties": {
+        "template": {
+            "type": "string",
+            "description": "the card's questions as YAML, to fill (--card-template); nothing is written",
+        },
+        "dataset_id": {"type": "string"},
+        "said": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "what changed, one phrase per change; empty when nothing did",
+        },
+        "written": {"type": "boolean", "description": "whether the record was rewritten"},
+        "note": {
+            "type": ["string", "null"],
+            "description": "a caveat beside the change (a validation side stays selection only)",
+        },
+        "version": {"type": "string", "description": "the dataset's version, unchanged"},
+    },
+}
+
+#: dataset-pick's answer: the picks written to the list, or the drops.
+_PICK = {
+    "type": "object",
+    "required": ["action", "dataset_id", "items"],
+    "properties": {
+        "action": {"type": "string", "enum": ["pick", "drop"]},
+        "dataset_id": {"type": "string", "description": "the production dataset the items come from"},
+        "items": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the item ids picked or dropped",
+        },
+        "targets": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the governed datasets the picks are for (sorted; empty: no target yet)",
+        },
+        "tags": {"type": "object", "description": "the pick's tags, as KEY=VALUE gave them"},
+    },
+}
+
+#: heldout-allow-counts' answer: the fields the side's counts may now show.
+_COUNTS = {
+    "type": "object",
+    "required": ["dataset_id", "allowed", "already"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "allowed": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "every field the counts may be grouped by, the added one last",
+        },
+        "already": {
+            "type": "boolean",
+            "description": "true when the field was already allowed: nothing written",
+        },
+        "reason": {"type": "string", "description": "why the field was added, as the person said it"},
+    },
+}
+
+#: heldout-unseal's answer: the look taken, and the systems the side is now open to.
+_UNSEAL = {
+    "type": "object",
+    "required": ["dataset_id", "system", "against", "look_number", "level", "newly_opened", "opened"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "system": {"type": "string", "description": "the candidate the side is opened to"},
+        "against": {"type": "string", "description": "the arm its hypothesis names"},
+        "look_number": {"type": "integer", "description": "which look at this held-out side this is"},
+        "level": {"type": "number", "description": "the one-sided level decisions on it are tested at"},
+        "commit": {
+            "type": ["string", "null"],
+            "description": "the commit that named the hypothesis in advance (null for a database system)",
+        },
+        "why": {
+            "type": ["string", "null"],
+            "description": "why no commit speaks for the system, when none does",
+        },
+        "newly_opened": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the systems this unseal opened (empty when both were already open)",
+        },
+        "opened": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "every system the side is open to",
+        },
+    },
+}
+
 OPS = (
     Op("dataset-preview", "work", "what a dataset source holds: its description and first items, before a dataset is made from it; writes nothing",
        "POST", "/source-previews", "evaluation_harness.source_preview:body", "evaluation_harness.source_preview:say_preview",
@@ -93,14 +187,14 @@ OPS = (
            "lineage_only": {"type": "boolean", "description": "with --from: record which dataset an existing one was made from, its items untouched (a dataset already cited by runs gains the link; its version follows from it)"},
        }),
     Op("dataset-set", "work", "change a dataset's licence, description or use (evidence or selection), never its items or version",
-       "POST", "/dataset-descriptions", "evaluation_harness.dataset_describe:body", "",
-       locks=(("dataset:{dataset_id}", True),), required=(), inputs={
+       "POST", "/dataset-descriptions", "evaluation_harness.dataset_describe:body", "evaluation_harness.dataset_describe:say_set",
+       locks=(("dataset:{dataset_id}", True),), required=(), output=_SET, inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
            "licence": {"type": "string", "description": "an id from evh dataset licences, unknown, LicenseRef-<name>, or none to clear it"},
            "description": {"type": "string", "description": "a new description"},
            "use": {"type": "string", "enum": ["evidence", "selection"], "description": "selection: the dataset is for choosing a checkpoint, prompt or setting, never for evidence (its runs leave the cross-dataset views and cannot be promoted); evidence takes the mark off"},
            "card": {"type": "string", "format": "path", "description": "a YAML or JSON card (from --card-template): it replaces the card", "x-file": "upload"},
-           "card_template": {"type": "boolean", "description": "print the card's questions as YAML to fill"},
+           "card_template": {"type": "boolean", "description": "answer the card's questions as YAML to fill"},
        }),
     Op("dataset-materialize", "work", "hash-checked working copy of a dataset",
        "POST", "/datasets/{dataset}/materialize", "evaluation_harness.materialize:body", "evaluation_harness.materialize:say_materialize",
@@ -128,16 +222,16 @@ OPS = (
            "force": {"type": "boolean", "description": "overwrite the two datasets if nothing cites them yet"},
        }),
     Op("heldout-unseal", "decision", "open a sealed test side to one candidate system whose hypothesis is committed (one look)",
-       "POST", "/datasets/{dataset}/unseal", "evaluation_harness.dataset_unseal:body", "",
-       locks=(), locks_fn="evaluation_harness.ops.locks:split_locks", why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "system", "reason",), inputs={
+       "POST", "/datasets/{dataset}/unseal", "evaluation_harness.dataset_unseal:body", "evaluation_harness.dataset_unseal:say_unseal",
+       locks=(), locks_fn="evaluation_harness.ops.locks:split_locks", why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "system", "reason",), output=_UNSEAL, inputs={
            "dataset_id": {"type": "string", "description": "the sealed dataset (a split's test side)"},
            "system": {"type": "string", "description": "the candidate system: its id"},
            "reason": {"type": "string", "description": "why this candidate, and why now: a sentence"},
            "confirm_extra_look": {"type": "boolean", "description": "past the set's limit of looks (RFC-029): the person's consent to look again (an agent cannot)"},
        }),
     Op("heldout-allow-counts", "decision", "allow one more field in a held-out side's counts: a person's decision, recorded (RFC-031)",
-       "POST", "/datasets/{dataset}/sealed-counts/allow", "evaluation_harness.dataset_seal_counts:body", "",
-       locks=(("dataset:{dataset_id}", True),), why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "add", "reason",), inputs={
+       "POST", "/datasets/{dataset}/sealed-counts/allow", "evaluation_harness.dataset_seal_counts:body", "evaluation_harness.dataset_seal_counts:say_counts",
+       locks=(("dataset:{dataset_id}", True),), why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "add", "reason",), output=_COUNTS, inputs={
            "dataset_id": {"type": "string", "description": "the held-out side"},
            "add": {"type": "string", "description": "the item field to allow"},
            "reason": {"type": "string", "description": "why the counts need it"},
@@ -169,8 +263,8 @@ OPS = (
            "write": {"type": "boolean", "description": "write data/fields/<id>.yaml; refused when it exists"},
        }),
     Op("dataset-pick", "work", "pick production items for the next version of governed datasets, or drop a pick",
-       "POST", "/datasets/{dataset}/picks", "evaluation_harness.pick:body", "",
-       locks=(("picks", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "item",), inputs={
+       "POST", "/datasets/{dataset}/picks", "evaluation_harness.pick:body", "evaluation_harness.pick:say_pick",
+       locks=(("picks", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "item",), output=_PICK, inputs={
            "dataset_id": {"type": "string", "description": "the dataset the items are in (usually a production one)"},
            "item": {"type": "array", "items": {"type": "string"}, "description": "an item to pick (repeatable)"},
            "targets": {"x-flag": "--for", "type": "array", "items": {"type": "string"}, "description": "a dataset it may join (repeatable)"},

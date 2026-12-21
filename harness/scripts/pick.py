@@ -28,8 +28,8 @@ def body(
     tag: list[Any],
     note: str,
     drop: bool,
-) -> int:
-    """Pick items, or drop picks."""
+) -> dict[str, Any]:
+    """Pick items, or drop picks; the list keeps every line."""
     from evaluation_harness._actor import actor, stated  # noqa: PLC0415
 
     ds = load_dataset(dataset_id)
@@ -54,8 +54,7 @@ def body(
                 for i in item
             ]
         )
-        print(f"dropped {len(item)} pick(s) of {dataset_id}")
-        return 0
+        return {"action": "drop", "dataset_id": dataset_id, "items": list(item)}
     tags = {}
     for t in tag:
         k, sep, v = t.partition("=")
@@ -83,6 +82,19 @@ def body(
             for i in item
         ]
     )
-    where = f" for {', '.join(sorted(set(targets)))}" if targets else " (no target yet)"
-    print(f"picked {len(item)} item(s) of {dataset_id}{where}; evh dataset picks lists what waits")
-    return 0
+    return {
+        "action": "pick",
+        "dataset_id": dataset_id,
+        "items": list(item),
+        "targets": sorted(set(targets)),
+        "tags": tags,
+    }
+
+
+def say_pick(result: dict[str, Any]) -> str:
+    """What was picked or dropped, and where it waits."""
+    ds = result["dataset_id"]
+    if result["action"] == "drop":
+        return f"dropped {len(result['items'])} pick(s) of {ds}"
+    where = f" for {', '.join(result['targets'])}" if result["targets"] else " (no target yet)"
+    return f"picked {len(result['items'])} item(s) of {ds}{where}; evh dataset picks lists what waits"

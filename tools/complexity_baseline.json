@@ -161,8 +161,7 @@
    "PLR0915": 107
   },
   "harness/scripts/dataset_describe.py::body": {
-   "C901": 19,
-   "PLR0915": 51
+   "C901": 18
   },
   "harness/scripts/dataset_extend.py::body": {
    "C901": 18,

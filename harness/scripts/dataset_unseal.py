@@ -11,6 +11,7 @@ system is still refused. Each unseal is one look at the held-out side.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import yaml
 from evaluation_harness import _hypothesis, _seal, _store
@@ -31,8 +32,8 @@ def body(
     system: str,
     reason: str,
     confirm_extra_look: bool,
-) -> int:
-    """Open a sealed dataset to a candidate system."""
+) -> dict[str, Any]:
+    """Open a sealed dataset to a candidate system; the look is recorded with it."""
     ds_id = dataset_id_ok(dataset_id)
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
@@ -92,16 +93,31 @@ def body(
         }
         doc["unsealed"] = [*(doc.get("unsealed") or []), entry]
         write_json(DATASETS / f"{ds_id}.json", doc)
-    n = taken["number"]
-    print(f"  look {n}: decisions on it are tested one-sided at {taken['level']:.4%} (evh heldout looks)")
-    print(
-        f"data/datasets/{ds_id}.json  unsealed for {system} against {hyp['against']} "
+    return {
+        "dataset_id": ds_id,
+        "system": system,
+        "against": str(hyp["against"]),
+        "look_number": taken["number"],
+        "level": taken["level"],
+        "commit": named.get("commit"),
+        "why": named.get("why"),
+        "newly_opened": opened,
+        "opened": sorted(_seal.opened_for(doc) | set(opened)),
+    }
+
+
+def say_unseal(result: dict[str, Any]) -> str:
+    """The look's level, the systems the side is now open to, and what named the comparison in advance."""
+    n = result["look_number"]
+    out = [f"  look {n}: decisions on it are tested one-sided at {result['level']:.4%} (evh heldout looks)"]
+    out.append(
+        f"data/datasets/{result['dataset_id']}.json  unsealed for {result['system']} against {result['against']} "
         + (
-            f"(look {n} at this held-out side; hypothesis committed {str(named.get('commit'))[:8]})"
-            if named.get("commit")
-            else f"(look {n} at this held-out side; {named.get('why')}: this unseal names it in advance)"
+            f"(look {n} at this held-out side; hypothesis committed {str(result['commit'])[:8]})"
+            if result["commit"]
+            else f"(look {n} at this held-out side; {result['why']}: this unseal names it in advance)"
         )
     )
-    if opened:
-        print(f"  now open to: {', '.join(sorted(_seal.opened_for(doc) | set(opened)))}")
-    return 0
+    if result["newly_opened"]:
+        out.append(f"  now open to: {', '.join(result['opened'])}")
+    return "\n".join(out)

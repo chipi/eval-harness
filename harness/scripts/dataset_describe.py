@@ -17,6 +17,7 @@ RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _card, _licences, _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, read_json, write_json
@@ -49,11 +50,10 @@ def body(
     use: str | None,
     card: Path | None,
     card_template: bool,
-) -> int:
+) -> dict[str, Any]:
     """Set or clear a dataset's licence or use, or set its description or card_doc."""
     if card_template:
-        print(_card.template(), end="")
-        return 0
+        return {"template": _card.template()}
     if not dataset_id:
         die("name the dataset: evh dataset set D", "bad-argument")
     if licence is None and description is None and card is None and use is None:
@@ -96,12 +96,38 @@ def body(
         if not card_doc:
             doc.pop("card")
     if not said:
-        print(f"{dataset_id}: already so, nothing written")
+        return {
+            "dataset_id": dataset_id,
+            "said": [],
+            "written": False,
+            "note": note,
+            "version": doc.get("version"),
+        }
+    write_json(f, doc)
+    return {
+        "dataset_id": dataset_id,
+        "said": said,
+        "written": True,
+        "note": note,
+        "version": doc.get("version"),
+    }
+
+
+def say_set(result: dict[str, Any]) -> str:
+    """What changed (or that nothing did), with the card's questions when that is what was asked for."""
+    if result.get("template") is not None:
+        return result["template"].removesuffix(
+            "\n"
+        )  # print adds the newline the old `end=""` left to the template
+    ds = result["dataset_id"]
+    if not result["said"]:
+        line = f"{ds}: already so, nothing written"
     else:
-        write_json(f, doc)
-        print(
-            f"data/datasets/{dataset_id}.json: {'; '.join(said)}; the items and version {doc.get('version')} unchanged"
+        line = (
+            f"data/datasets/{ds}.json: {'; '.join(result['said'])}; "
+            f"the items and version {result['version']} unchanged"
         )
-    if note:
-        print(note)
-    return 0
+    out = [line]
+    if result.get("note"):
+        out.append(result["note"])
+    return "\n".join(out)

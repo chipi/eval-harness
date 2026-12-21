@@ -39,7 +39,6 @@ import _runstore  # noqa: E402
 import jsonschema  # noqa: E402
 from evaluation_harness import _events, _format  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
-from evaluation_harness.model import datasets as _datasets  # noqa: E402
 from evaluation_harness.ops import OPS, openapi  # noqa: E402
 
 PREFIX = "/api/v1"
@@ -96,8 +95,15 @@ def build() -> dict[str, str]:
             (gold / f"t{i:02d}.txt").write_text(" ".join(s[:2]) + "\n", encoding="utf-8")
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
+    # The test side carries a date field, so a sealed side's counts have a field to be allowed (allow-counts).
+    _runstore.write_text(proj, "fields/t.yaml", "fieldset_id: t\nfields:\n  - name: opened\n    type: date\n")
+    (proj / "opened.csv").write_text(
+        "item_id,opened\n" + "".join(f"t{i:02d},2026-11-{i - 11:02d}\n" for i in range(12, 24)),
+        encoding="utf-8",
+    )
     for ds, side in (("tk_val", "val"), ("tk_test", "test")):
-        evh("dataset", "create", ds, "--source-dir", f"src_{side}")
+        extra = ("--fieldset", "t", "--fields", "opened.csv") if ds == "tk_test" else ()
+        evh("dataset", "create", ds, "--source-dir", f"src_{side}", *extra)
         evh("dataset", "materialize", ds)
         evh("label", "import", ds, "g", "--sheet", f"gold_{side}", "--by", "t")
         evh(
@@ -149,7 +155,37 @@ def build() -> dict[str, str]:
     (proj / "prompts" / "user.txt").write_text("Summarise in one short line.\n", encoding="utf-8")
     evh("run", "create", "--system", "p1_v1", "--dataset", "tk_val")
     runs = sorted(_runstore.listdir(proj, "runs"))
-    return {p: next(r for r in runs if r.startswith(p + "_")) for p in ("one_v1", "two_v1")}
+    run_ids = {p: next(r for r in runs if r.startswith(p + "_")) for p in ("one_v1", "two_v1")}
+    _seal_side()
+    return run_ids
+
+
+def _seal_side() -> None:
+    """A sealed test side of tk_test with a date field (so its counts may be allowed), and a committed hypothesis
+    naming it, so allow-counts and unseal have something to act on. Everything is committed: an unseal refuses a
+    hypothesis that is not in git."""
+    import subprocess  # noqa: PLC0415
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+            cwd=proj,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    (proj / ".gitignore").write_text(".build/\n.cache/\n", encoding="utf-8")
+    evh("dataset", "split", "tk_test", "--split-by", "hash", "--test", "0.5", "--seal")
+    _runstore.write_text(
+        proj,
+        "systems/seal_cand_v1.yaml",
+        "system_id: seal_cand_v1\nparams:\n  provider: echo\n  sentences: 2\n"
+        "hypothesis:\n  against: two_v1\n  measure: overlap_f1\n  direction: better\n"
+        '  statement: "two sentences summarise a ticket better than one"\n',
+    )
+    git("add", "-A")
+    git("commit", "-q", "-m", "fixture")
 
 
 def result_schema(doc: dict[str, Any], op: Any) -> dict[str, Any]:
@@ -202,6 +238,9 @@ try:
         "stats-family": ({"dataset": "tk_val", "a": "two_v1", "against": "one_v1"}, ("blocks",)),
         "stats-rank-stability": ({"dataset": "tk_val"}, ("rows",)),
         "check": ({}, ("blocks",)),
+        # The unseal spends look 1 on a committed hypothesis, and refuses a dirty tree: it runs before the jobs
+        # below write (a promotion's baseline, a re-score's closing), which dirty it.
+        "heldout-unseal": ({"dataset_id": "tk_test_test", "system": "seal_cand_v1", "reason": "the candidate is ready to be tested against its baseline"}, ("look_number", "opened")),
         "run-compare": ({"baseline": runs["one_v1"], "candidate": runs["two_v1"]}, ("metrics", "fingerprint")),
         # A converted job (B4/M8): its answer is what the job's worker writes to `result.json`, so it is checked
         # against the same schema a read's answer is, not printed and scraped. Dry run: it deletes nothing.
@@ -212,8 +251,9 @@ try:
         "run-rescore": ({"dataset_id": "tk_val", "match": "one_v1"}, ("rescored", "closing")),
         # The echo arms record $0 and carry no provider bill, so they read in no_bill, not in the billed rows.
         "run-cost": ({"dataset_id": "tk_val"}, ("no_bill",)),
-        # The built-in folder source over the materialized dataset: a preview reads and writes nothing.
-        "dataset-preview": ({"source": "folder", "query": json.dumps({"path": str(_datasets.materialized_dir("tk_val"))}), "rows": 3}, ("source", "described", "items")),
+        # The built-in folder source over the fixture's ticket folder (on disk in every store; a materialized
+        # dir is a database path under sqlite): a preview reads and writes nothing.
+        "dataset-preview": ({"source": "folder", "query": json.dumps({"path": str(proj / "src_val")}), "rows": 3}, ("source", "described", "items")),
         # Already materialized by build(): the no-op answer, rebuilt false.
         "dataset-materialize": ({"dataset_id": "tk_val"}, ("dataset_id", "path", "n_items")),
         # Drop two_v1 from the open round, then carry it back through its plain runs; close r2 and open r3 on the
@@ -223,6 +263,11 @@ try:
         "run-promote": ({"run": runs["one_v1"], "reason": "the kept arm is the one to hold", "allow_dirty": True}, ("goal", "dataset_id", "version", "path", "line", "shown", "system_id")),
         "round-close": ({"goal": "g", "round": "r2", "conclusion": "the round showed the kept arm holds"}, ("goal", "round_id")),
         "round-open": ({"goal": "g", "dataset": "tk_val", "hypothesis": "a third round after the close", "keep": "one_v1"}, ("round_id", "goal", "dataset_id", "path", "starts_from", "carried")),
+        # Batch 2a's other converted jobs: a description edit, a waiting pick, and a field the sealed side's
+        # counts may group by.
+        "dataset-set": ({"dataset_id": "tk_val", "description": "tickets for the output gate"}, ("said",)),
+        "dataset-pick": ({"dataset_id": "tk_val", "item": ["t00"]}, ("items",)),
+        "heldout-allow-counts": ({"dataset_id": "tk_test_test", "add": "opened", "reason": "group by the opening date"}, ("allowed",)),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)
