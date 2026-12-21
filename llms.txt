@@ -26,7 +26,7 @@ that lists every document with its status.
 
 ## Decisions and specs
 
-- [ADRs](docs/adr/index.md): the decisions that shape the architecture; 21 documents, each with its status (16 built, 5 accepted)
+- [ADRs](docs/adr/index.md): the decisions that shape the architecture; 22 documents, each with its status (16 built, 6 accepted)
 - [RFCs](docs/rfc/index.md): the technical designs, with their alternatives; 31 documents, each with its status (24 built, 3 draft, 2 accepted, 1 proposed, 1 superseded)
 - [PRDs](docs/prd/index.md): what users need, and why; 11 documents, each with its status (11 built)
 - [UXS](docs/uxs/index.md): what users see and type; 5 documents, each with its status (5 active)
@@ -37,6 +37,7 @@ The decisions every change must respect:
 - [ADR-0030 — Per-item results as tables in the SQLite store; the files store stays JSONL](docs/adr/ADR-0030-per-item-results-as-tables.md): per-item results: tables in the SQLite store, JSONL in the files store (status: Accepted (owner, 2026-11-15, RFC-033))
 - [ADR-0031 — A baseline per reference; an imported run scored again against another reference](docs/adr/ADR-0031-a-baseline-per-reference.md): a baseline per reference; import-run --onto scores an imported run again (status: Accepted (owner, 2026-12-16))
 - [ADR-0034 — A judge sees an output as its reader does](docs/adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md): an adapter's judge_view: judges and blind sheets see the output as its reader does (status: Accepted (owner, 2026-12-21))
+- [ADR-0035 — A graded pairwise verdict, and both orders counted](docs/adr/ADR-0035-a-graded-pairwise-verdict-and-both-orders.md): pairwise_scale graded5 (much or slightly better) and counterbalance (both orders counted) (status: Accepted (owner, 2026-12-21))
 - [ADR-0024 — Several projects run on one machine, and share nothing](docs/adr/ADR-0024-several-projects-on-one-machine.md): several projects on one machine: each its own stable port, each named where two could be confused (status: Accepted (owner, 2026-11-01), with RFC-023)
 - [ADR-0021 — A deployment, not a model, is what is vetted and fingerprinted](docs/adr/ADR-0021-a-deployment-is-vetted.md): what is fingerprinted and vetted is a deployment, not a model (status: Accepted (owner, 2026-10-31), built in 0.6.0)
 - [ADR-0026 — A contender is shown no worse than the leader; a strategy is a default margin](docs/adr/ADR-0026-contenders-by-non-inferiority.md): how a goal decides: contenders shown no worse than the leader (status: Accepted (owner, 2026-11-05))

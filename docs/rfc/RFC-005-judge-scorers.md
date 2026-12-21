@@ -115,7 +115,10 @@ because a judge is validated in the mode it is used: a judge that grades like pe
   k − 1 others, else 0.
 - **`mode: pairwise`**: the judge sees two outputs at a time and says which is better (`{"better": 1}`, `2` or
   `"tie"`), for every pair of arms on every item (n(n − 1)/2 calls an item; `--dry-run` says how many). Each arm's
-  per-item `won` is its share of the item's pairs it won, a tie counting a half.
+  per-item `won` is its share of the item's pairs it won, a tie counting a half. Two options
+  ([ADR-0035](../adr/ADR-0035-a-graded-pairwise-verdict-and-both-orders.md)): `pairwise_scale: graded5` asks how much
+  better as well (`{"better": 1, "strength": "slightly"}`), a pair giving 1, 0.75, 0.5, 0.25 or 0; `counterbalance:
+  true` judges every pair in both orders and an item's `won` is the mean of the two.
 
 For pick and pairwise, `won` is the projected metric (`judge_won`, the mean over judges, is the primary), written as
 judged runs exactly as grading's: goals, rounds, `comparison-show` and the paired tests read them unchanged. The controls

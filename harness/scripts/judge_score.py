@@ -90,7 +90,9 @@ from evaluation_harness.judging import (
     DEFAULT_MODE,
     DIMS,
     FAKE,
+    GRADED_SHARE,
     MODES,
+    PAIRWISE_SCALES,
     build_message,
     build_pairwise_message,
     build_pick_message,
@@ -101,6 +103,7 @@ from evaluation_harness.judging import (
     parse_block,
     parse_pairwise,
     parse_pick,
+    parse_strength,
     parse_why,
     quotes_source,
     render_prompt,  # noqa: F401 — re-exported: validate_tree and the tests call js.render_prompt
@@ -338,6 +341,17 @@ def explain_of(doc: dict[str, Any]) -> bool:
     return doc.get("explain") is True
 
 
+def scale_of(doc: dict[str, Any]) -> str:
+    """How a pairwise verdict is given (ADR-0035): the scorer's (a frozen set's, a validation's) `pairwise_scale`,
+    `binary` when it has none."""
+    return doc.get("pairwise_scale") or "binary"
+
+
+def counterbalanced(doc: dict[str, Any]) -> bool:
+    """Whether every pair is judged in both orders and an item's number is the mean of the two (ADR-0035)."""
+    return doc.get("counterbalance") is True
+
+
 def mode_problems(sc: dict[str, Any]) -> list[str]:
     """What is wrong with a scorer's `mode` and what hangs on it; empty when nothing is.
 
@@ -362,6 +376,18 @@ def mode_problems(sc: dict[str, Any]) -> list[str]:
                 f"every pair of arms is its own call, so set it to 2"
             )
         ]
+    scale = scale_of(sc)
+    if scale not in PAIRWISE_SCALES:
+        return [f"pairwise_scale must be one of {', '.join(PAIRWISE_SCALES)}, got {scale!r}"]
+    if mode != "pairwise" and (scale != "binary" or counterbalanced(sc)):
+        return [f"pairwise_scale and counterbalance are for mode pairwise; mode is {mode!r}"]
+    if isinstance(v, dict) and scale_of(v) != scale:
+        return [
+            (
+                f"validation.pairwise_scale is {scale_of(v)!r} but pairwise_scale is {scale!r}: a judge asked how "
+                "much better is another judge, validated as such"
+            )
+        ]
     return []
 
 
@@ -383,6 +409,7 @@ def judge_params(sc: dict[str, Any], j: dict[str, Any]) -> dict[str, Any]:
         p["_task"] = task_for(sc)
         p["_mode"] = mode_of(sc)
         p["_explain"] = explain_of(sc)
+        p["_scale"] = scale_of(sc)
     return p
 
 
@@ -490,6 +517,11 @@ def validation_problems(
             out.append(
                 f"judge {j['id']!r}: run {r['run']} measured mode={mode_of(rec)!r}, "
                 f"the scorer uses {mode_of(sc)!r}"
+            )
+        if scale_of(rec) != scale_of(sc):
+            out.append(
+                f"judge {j['id']!r}: run {r['run']} measured pairwise_scale={scale_of(rec)!r}, the scorer uses "
+                f"{scale_of(sc)!r}: a judge asked how much better is another judge, validated as such"
             )
         for k in OUTPUT_PARAMS:
             if rec.get(k) != j["params"].get(k):
@@ -720,8 +752,13 @@ def build_manifest(
         **({"task": task_for(sc)} if sc.get("task") else {}),
         **({"mode": mode} if mode != DEFAULT_MODE else {}),
         **({"explain": True} if explain_of(sc) else {}),
+        **({"pairwise_scale": scale_of(sc)} if scale_of(sc) != "binary" else {}),
+        **({"counterbalance": True} if counterbalanced(sc) else {}),
         "items": items,
-        "position_items": pick_subset(list(item_ids), pr["position_check_fraction"], seed, "position-subset"),
+        # Counterbalanced, the swapped order is half the measure: every item is judged in it.
+        "position_items": list(item_ids)
+        if counterbalanced(sc)
+        else pick_subset(list(item_ids), pr["position_check_fraction"], seed, "position-subset"),
         "noise_items": pick_subset(list(item_ids), pr["noise_check_fraction"], seed, "noise-subset"),
     }
     digest = _sha(_canon(body))
@@ -761,6 +798,7 @@ def message_for(
         [outputs[a][item["item_id"]] for a in arm_ids],
         task["source_label"],
         task["output_label"],
+        **({"graded": True} if scale_of(manifest) == "graded5" else {}),
     )
     if not explain_of(manifest):
         return msg
@@ -840,6 +878,17 @@ def tasks(manifest: dict[str, Any]) -> list[tuple[dict[str, Any], str, int]]:
     all items first, so a cap that bites leaves whole items rather than a few items with
     every control."""
     by_id = {it["item_id"]: it for it in manifest["items"]}
+    if counterbalanced(manifest):
+        # Both orders are the measure: an item's are spent together, so a cap leaves whole items.
+        out = [
+            (it, p, b)
+            for it in manifest["items"]
+            for p in ("primary", "position")
+            for b in range(len(it["primary"]))
+        ]
+        return out + [
+            (by_id[i], "noise", b) for i in manifest["noise_items"] for b in range(len(by_id[i]["primary"]))
+        ]
     out = [(it, "primary", b) for it in manifest["items"] for b in range(len(it["primary"]))]
     for name, ids in (("position", manifest["position_items"]), ("noise", manifest["noise_items"])):
         out += [
@@ -861,13 +910,19 @@ def stored_cost(vdir: Path) -> float:
     return total
 
 
-def parse_reply(mode: str, output: str, n: int, task: dict[str, Any]) -> dict[str, Any]:
+def parse_reply(
+    mode: str, output: str, n: int, task: dict[str, Any], scale: str = "binary"
+) -> dict[str, Any]:
     """The verdict fields a reply parses to, under the key its mode stores them in; None when
-    it did not parse."""
+    it did not parse. A graded5 pair that names the better one without how much did not parse."""
     if mode == "pick":
         return {"best": parse_pick(output, n)}
     if mode == "pairwise":
-        return {"better": parse_pairwise(output)}
+        better = parse_pairwise(output)
+        if scale != "graded5" or better in (None, "tie"):
+            return {"better": better}
+        strength = parse_strength(output)
+        return {"better": better, "strength": strength} if strength else {"better": None}
     return {"scores": parse_block(output, n, task["dimensions"], task["scale"])}
 
 
@@ -978,7 +1033,7 @@ def run_judging(
                 est, known = call_cost(res, j["params"])
                 cost = est if est is not None else 0.0
                 meta = getattr(res, "meta", None) or {}
-                answer = parse_reply(mode_of(manifest), res.output, n, task_for(sc))
+                answer = parse_reply(mode_of(manifest), res.output, n, task_for(sc), scale_of(manifest))
                 arms = item["position" if pass_name == "position" else "primary"][block]  # noqa: S105 — a judging pass, not a password
                 source = shingles([articles[item["item_id"]], *(outputs[a][item["item_id"]] for a in arms)])
                 why = withheld_reason(res.output, source)
@@ -1094,12 +1149,24 @@ def run_judging(
 
 
 # ── projection ───────────────────────────────────────────────────────────────
-def block_outcome(mode: str, arm_ids: Sequence[str], value: Any) -> Any:
+def block_outcome(mode: str, arm_ids: Sequence[str], value: Any, strength: str | None = None) -> Any:
     """What a stored verdict says about the arms of its block: a pick, the arms named best
-    (a sorted tuple); a pairwise call, the winning arm or TIE."""
+    (a sorted tuple); a pairwise call, the winning arm or TIE, and a graded5 one (the winning arm, its strength)."""
     if mode == "pick":
         return tuple(sorted(arm_ids[i - 1] for i in value))
-    return TIE if value == "tie" else arm_ids[value - 1]
+    if value == "tie":
+        return TIE
+    return (arm_ids[value - 1], strength) if strength else arm_ids[value - 1]
+
+
+def pair_share(outcome: Any, arm: str) -> float:
+    """What a pairwise outcome gives `arm` of its pair: a win 1, a tie 0.5, a loss 0; graded5 (ADR-0035) a win by much 1,
+    by slightly 0.75, a tie 0.5, a loss by slightly 0.25, by much 0."""
+    if outcome == TIE:
+        return 0.5
+    winner, strength = outcome if isinstance(outcome, tuple) else (outcome, "much")
+    share = GRADED_SHARE[strength]
+    return share if winner == arm else 1.0 - share
 
 
 def load_readings(
@@ -1116,9 +1183,12 @@ def load_readings(
                 blocks = it["position" if p == "position" else "primary"]
                 for b, arm_ids in enumerate(blocks):
                     f = verdict_path(vdir, j["id"], it["item_id"], p, b)
-                    v = read_json(f).get(VERDICT_KEY[mode]) if _store.is_file(f) else None
+                    rec = read_json(f) if _store.is_file(f) else {}
+                    v = rec.get(VERDICT_KEY[mode])
                     if v is not None:
-                        out[j["id"]][p].setdefault(it["item_id"], {})[b] = block_outcome(mode, arm_ids, v)
+                        out[j["id"]][p].setdefault(it["item_id"], {})[b] = block_outcome(
+                            mode, arm_ids, v, rec.get("strength")
+                        )
     return out
 
 
@@ -1126,7 +1196,7 @@ def won_from(mode: str, blocks: Sequence[Sequence[str]], outcomes: dict[int, Any
     """Each arm's `won` on one item from a judge's complete reading of it.
 
     pick: 1 when the arm alone was named best, 1/k when it shares the best with k - 1 others,
-    else 0. pairwise: the share of the arm's pairs it won, a tie counting a half.
+    else 0. pairwise: the mean of what the arm's pairs gave it (`pair_share`).
     """
     if mode == "pick":
         best = outcomes[0]
@@ -1134,11 +1204,7 @@ def won_from(mode: str, blocks: Sequence[Sequence[str]], outcomes: dict[int, Any
     wins: dict[str, float] = {}
     for b, pair in enumerate(blocks):
         for a in pair:
-            wins.setdefault(a, 0.0)
-            if outcomes[b] == TIE:
-                wins[a] += 0.5
-            elif outcomes[b] == a:
-                wins[a] += 1.0
+            wins[a] = wins.get(a, 0.0) + pair_share(outcomes[b], a)
     return {a: w / (len(wins) - 1) for a, w in wins.items()}
 
 
@@ -1180,23 +1246,24 @@ def load_scores(
 
 
 def project(
-    sc: dict[str, Any], scores: dict[str, dict[str, dict[str, dict[str, float]]]], item_ids: Sequence[str]
+    sc: dict[str, Any],
+    scores: dict[str, dict[str, dict[str, dict[str, float]]]],
+    item_ids: Sequence[str],
+    both_orders: bool = False,
 ) -> dict[str, dict[str, dict[str, float]]]:
     """{item: {arm: {judge_id: s, '_mean': mean over judges}}}, only for items EVERY judge
-    completed: a mean over a different set of judges per item would not be one measurement."""
+    completed: a mean over a different set of judges per item would not be one measurement. `both_orders`
+    (a counterbalanced set, ADR-0035): a judge's number is the mean of its primary and swapped readings, and an item
+    counts only when every judge completed both."""
     jids = [j["id"] for j in sc["judges"]]
+    passes = ("primary", "position") if both_orders else ("primary",)
     out: dict[str, dict[str, dict[str, float]]] = {}
     for i in item_ids:
-        if not all(i in scores[j]["primary"] for j in jids):
+        if not all(i in scores[j][p] for j in jids for p in passes):
             continue
         arms = scores[jids[0]]["primary"][i].keys()
-        out[i] = {
-            a: {
-                **{j: scores[j]["primary"][i][a] for j in jids},
-                "_mean": statistics.fmean(scores[j]["primary"][i][a] for j in jids),
-            }
-            for a in arms
-        }
+        read = {a: {j: statistics.fmean(scores[j][p][i][a] for p in passes) for j in jids} for a in arms}
+        out[i] = {a: {**read[a], "_mean": statistics.fmean(read[a].values())} for a in arms}
     return out
 
 
@@ -1235,12 +1302,28 @@ _MODE_NOTES = {
 }
 
 
+def _pairwise_note(manifest: dict[str, Any]) -> str:
+    """What a graded5 or counterbalanced set (ADR-0035) adds to the pairwise note; "" for neither."""
+    out = ""
+    if scale_of(manifest) == "graded5":
+        out += (
+            " Graded: a pair gives its arms 1 and 0 when one is much better, 0.75 and 0.25 when slightly, 0.5 each "
+            "on a tie; a control keeps a verdict when its winner and its strength both stay."
+        )
+    if counterbalanced(manifest):
+        out += (
+            " Counterbalanced: every pair was judged in both orders and an item's won is the mean of the two; an "
+            "item counts only when both orders parsed for every judge."
+        )
+    return out
+
+
 def item_comparisons(
     mode: str, blocks: Sequence[Sequence[str]], outcomes: dict[int, Any]
 ) -> list[tuple[str, str, float, float]]:
     """(arm, arm, first's win, second's win) for every comparison one judge's reading of an item
     holds, a tie being half a win each way. A pick: each arm named best beats each arm not named;
-    arms sharing the best tie with each other. A pairwise call: its pair."""
+    arms sharing the best tie with each other. A pairwise call: its pair, split by `pair_share`."""
     out: list[tuple[str, str, float, float]] = []
     if mode == "pick":
         best = outcomes[0]
@@ -1248,8 +1331,8 @@ def item_comparisons(
         out += [(x, y, 0.5, 0.5) for x, y in itertools.combinations(best, 2)]
         return out
     for b, (x, y) in enumerate(blocks):
-        o = outcomes[b]
-        out.append((x, y, 0.5, 0.5) if o == TIE else (x, y, 1.0, 0.0) if o == x else (x, y, 0.0, 1.0))
+        share = pair_share(outcomes[b], x)
+        out.append((x, y, share, 1.0 - share))
     return out
 
 
@@ -1464,8 +1547,9 @@ def summarise(
             for j in jids
         }
         by_id = {it["item_id"]: it for it in manifest["items"]}
+        orders = ("primary", "position") if counterbalanced(manifest) else ("primary",)
         per_item = [
-            [c for j in jids for c in item_comparisons(mode, by_id[i]["primary"], readings[j]["primary"][i])]
+            [c for j in jids for p in orders for c in item_comparisons(mode, by_id[i][p], readings[j][p][i])]
             for i in proj
         ]
         arm_ids = sorted(per_arm)
@@ -1523,7 +1607,7 @@ def summarise(
                     "dimension and block scores are pooled. The position control re-forms the blocks."
                 )
                 if graded
-                else _MODE_NOTES[mode]
+                else _MODE_NOTES[mode] + _pairwise_note(manifest)
             ),
             (
                 "self_family: the arm and the judge are the same vendor family. own_minus_others "
@@ -1946,7 +2030,7 @@ def body(**inputs: Any) -> int:
         manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=args.retry_unparsed
     )
     scores = load_scores(manifest, sc, vdir)
-    proj = project(sc, scores, item_ids)
+    proj = project(sc, scores, item_ids, counterbalanced(manifest))
     if not proj:
         print("no item has a complete verdict from every judge; nothing to project")
         return EXIT_STOPPED if stats["aborted"] else EXIT_NOTHING

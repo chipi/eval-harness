@@ -2947,6 +2947,127 @@ with tempfile.TemporaryDirectory() as tmp:
         ),
     )
 
+# ── pairwise graded5 and counterbalance (ADR-0035) ───────────────────────────────────────
+check(
+    "graded5: a reply names the better one and how much; a winner without its strength does not parse",
+    js.parse_reply("pairwise", '{"better": 2, "strength": "Slightly"}', 2, {}, "graded5")
+    == {"better": 2, "strength": "slightly"}
+    and js.parse_reply("pairwise", '{"better": "tie"}', 2, {}, "graded5") == {"better": "tie"}
+    and js.parse_reply("pairwise", '{"better": 1}', 2, {}, "graded5") == {"better": None}
+    and js.parse_reply("pairwise", '{"better": 1, "strength": "a lot"}', 2, {}, "graded5") == {"better": None}
+    and js.parse_reply("pairwise", '{"better": 1}', 2, {}) == {"better": 1},
+)
+check(
+    "graded5: a pair gives its first arm 1, .75, .5, .25, 0 and the second the rest",
+    [
+        js.pair_share(o, "x")
+        for o in (("x", "much"), ("x", "slightly"), js.TIE, ("y", "slightly"), ("y", "much"))
+    ]
+    == [1.0, 0.75, 0.5, 0.25, 0.0]
+    and js.pair_share("x", "x") == 1.0
+    and js.pair_share("x", "y") == 0.0,
+)
+mw_bin = mmanifest(mscorer("pairwise", pairwise_scale="binary"))
+mw_g = mmanifest(mscorer("pairwise", pairwise_scale="graded5"))
+mw_c = mmanifest(mscorer("pairwise", counterbalance=True))
+check(
+    "graded5 and counterbalance enter the set's hash; binary written out keeps a binary set's id",
+    mw_bin["judging_set_id"] == mw_["judging_set_id"]
+    and len({mw_["judging_set_id"], mw_g["judging_set_id"], mw_c["judging_set_id"]}) == 3
+    and mw_g["pairwise_scale"] == "graded5"
+    and mw_c["counterbalance"] is True
+    and "pairwise_scale" not in mw_bin
+    and "counterbalance" not in mw_,
+)
+check(
+    "judging-set schema: graded5 and counterbalanced sets validate, and so does an arm shown through judge_view",
+    all(jsonschema.Draft202012Validator(sets_schema).is_valid(m) for m in (mw_g, mw_c))
+    and jsonschema.Draft202012Validator(sets_schema).is_valid(
+        dict(mw_, arms=[dict(mw_["arms"][0], judge_view=True), *mw_["arms"][1:]])
+    ),
+)
+check(
+    "counterbalance: every item is judged in both orders, an item's two orders spent together",
+    mw_c["position_items"] == MITEMS
+    and [(t[0]["item_id"], t[1]) for t in js.tasks(mw_c)][:12]
+    == [(MITEMS[0], "primary")] * 6 + [(MITEMS[0], "position")] * 6,
+)
+check(
+    "graded5 and counterbalance are refused outside pairwise; an unknown scale and a validation on another scale too",
+    "mode pairwise" in " ".join(js.mode_problems(mscorer("pick", counterbalance=True)))
+    and "mode pairwise" in " ".join(js.mode_problems(mscorer("pick", pairwise_scale="graded5")))
+    and "pairwise_scale must be one of"
+    in " ".join(js.mode_problems(mscorer("pairwise", pairwise_scale="graded3")))
+    and "validation.pairwise_scale is 'binary'"
+    in " ".join(
+        js.mode_problems(mscorer("pairwise", pairwise_scale="graded5", validation={"mode": "pairwise"}))
+    ),
+)
+with tempfile.TemporaryDirectory() as tmp:
+    td = Path(tmp)
+    sc_g = mscorer("pairwise", pairwise_scale="graded5")
+    outs_g = m_outputs({3: 30})  # arm 3 more than twice as long as any other: the fake judge says much
+    st = mrun(td, sc_g, mw_g, outputs=outs_g)
+    stored = json.loads((td / "ja" / f"{MITEMS[0]}.primary.b0.json").read_text(encoding="utf-8"))
+    vschema = json.loads((SCHEMAS / "verdict.schema.json").read_text(encoding="utf-8"))
+    check(
+        "graded5: a verdict stores `better` and `strength`, and validates",
+        stored.get("strength") in ("much", "slightly")
+        and jsonschema.Draft202012Validator(vschema).is_valid(stored)
+        and not st["aborted"],
+        str(stored),
+    )
+    proj_g = mproj(sc_g, mw_g, td)
+    want_g = {MIDS[0]: 0.5 / 3, MIDS[1]: 1.0 / 3, MIDS[2]: 1.5 / 3, MIDS[3]: 1.0}
+    check(
+        "graded5: won is the mean of what an arm's pairs gave it (slightly .75/.25, much 1/0)",
+        all(abs(proj_g[i][c]["_mean"] - want_g[c]) < 1e-12 for i in MITEMS for c in MIDS),
+        str({c: proj_g[MITEMS[0]][c]["_mean"] for c in MIDS}),
+    )
+    sm_g = js.summarise(
+        mw_g, sc_g, MARMS, js.load_scores(mw_g, sc_g, td), proj_g, st, "unvalidated judge", False, td
+    )
+    check(
+        "graded5 summary: the controls keep a verdict only with its strength; the note says how it is read",
+        all(sm_g["controls"][j]["position"]["agreement"] == 1.0 for j in ("ja", "jb"))
+        and "Graded:" in json.dumps(sm_g),
+    )
+with tempfile.TemporaryDirectory() as tmp:
+    td = Path(tmp)
+    # Judges that always prefer the first-listed output: all position bias, no preference between the arms.
+    sc_c = mscorer("pairwise", prefer=("first", "first"), counterbalance=True)
+    sc_p = mscorer("pairwise", prefer=("first", "first"))
+    st = mrun(td, sc_c, mw_c)
+    check(
+        "counterbalance: calls = judges x (36 pairs in each order + 18 noise) = 2 x 90",
+        st["calls"] == 180 == 2 * len(js.tasks(mw_c)) and not st["aborted"],
+    )
+    scores_c = js.load_scores(mw_c, sc_c, td)
+    proj_c = js.project(sc_c, scores_c, MITEMS, True)
+    proj_p = js.project(sc_p, scores_c, MITEMS)
+    check(
+        "counterbalance: a judge that always prefers the first-listed output gives every arm 0.5; one order alone does not",
+        all(abs(proj_c[i][c]["_mean"] - 0.5) < 1e-12 for i in MITEMS for c in MIDS)
+        and any(abs(proj_p[i][c]["_mean"] - 0.5) > 0.1 for i in MITEMS for c in MIDS),
+    )
+    partial = {
+        j: dict(p, position={k: v for k, v in p["position"].items() if k != MITEMS[0]})
+        for j, p in scores_c.items()
+    }
+    check(
+        "counterbalance: an item counts only when every judge completed both orders",
+        MITEMS[0] not in js.project(sc_c, partial, MITEMS, True)
+        and len(js.project(sc_c, partial, MITEMS, True)) == 5,
+    )
+    sm_c = js.summarise(mw_c, sc_c, MARMS, scores_c, proj_c, st, "unvalidated judge", False, td)
+    check(
+        "counterbalance summary: Bradley-Terry reads both orders (6 items x 2 judges x 6 pairs x 2), position agreement 0",
+        sm_c["bradley_terry"]["comparisons"] == 144
+        and all(sm_c["controls"][j]["position"]["agreement"] == 0.0 for j in ("ja", "jb"))
+        and "Counterbalanced:" in json.dumps(sm_c),
+        str((sm_c["bradley_terry"]["comparisons"], sm_c["controls"]["ja"]["position"])),
+    )
+
 # ── Bradley-Terry ────────────────────────────────────────────────────────────────────
 r_ = js._bt_solve([[0.0, 3.0], [1.0, 0.0]], [1.0, 1.0])
 check(

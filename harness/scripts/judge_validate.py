@@ -189,6 +189,8 @@ def judge_system_params(sc: dict[str, Any], judge: dict[str, Any]) -> dict[str, 
         "judge": judge["id"],
         "mode": js.mode_of(sc),
         "explain": js.explain_of(sc),
+        # Only a graded scale is written, so a binary judge's validation system keeps its settings.
+        **({"pairwise_scale": js.scale_of(sc)} if js.scale_of(sc) != "binary" else {}),
         "outputs_per_call": int(sc["protocol"]["outputs_per_call"]),
         "order_seed": sc["protocol"].get("order_seed", 0),
         "task": js.task_for(sc),
@@ -358,6 +360,7 @@ def _block(
     return {
         "dataset_id": dataset_id,
         **({"mode": mode} if mode != "grade" else {}),
+        **({"pairwise_scale": js.scale_of(sc)} if js.scale_of(sc) != "binary" else {}),
         "metric": metric,
         "dimensions": dimensions,
         "what": what,

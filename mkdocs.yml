@@ -133,6 +133,7 @@ nav:
           - "ADR-0030: Per-item results as tables in the SQLite store; the files store stays JSONL (accepted, 0.8.0)": adr/ADR-0030-per-item-results-as-tables.md
           - "ADR-0031: A baseline per reference; an imported run scored again against another reference (accepted)": adr/ADR-0031-a-baseline-per-reference.md
           - "ADR-0034: A judge sees an output as its reader does (accepted)": adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md
+          - "ADR-0035: A graded pairwise verdict, and both orders counted (accepted)": adr/ADR-0035-a-graded-pairwise-verdict-and-both-orders.md
   - The evals:
       - Reproduce it: REPRODUCE.md
       - Protocol: PROTOCOL.md
