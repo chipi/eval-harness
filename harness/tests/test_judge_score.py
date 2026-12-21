@@ -3642,4 +3642,110 @@ for mode_, n_ in (("grade", 3), ("pick", 3), ("pairwise", 2)):
         f"the fake judge gives a reason that parses ({mode_})", judging.parse_why(out_, mode_, n_) is not None
     )
 
+# ── pacing: a judge's min_interval_s and max_attempts ───────────────────────
+def _paced_scorer():
+    sc = scorer(protocol={**scorer()["protocol"], "outputs_per_call": 1})
+    sc["judges"][0]["params"] = {**sc["judges"][0]["params"], "min_interval_s": 10, "max_attempts": 1}
+    return sc
+
+
+class _FakeTime:
+    """A clock that moves only when a call or a pause says so."""
+
+    def __init__(self):
+        self.t = 0.0
+        self.pauses = []
+
+    def now(self):
+        return self.t
+
+    def pause(self, s):
+        self.pauses.append(s)
+        self.t += s
+
+
+sc_pace = _paced_scorer()
+m_pace = manifest_for(sc_pace, arms=ARMS[:2])
+check(
+    "pacing: min_interval_s and max_attempts are no part of a judge's identity (a stored verdict stays valid)",
+    js.judge_fingerprint(sc_pace["judges"][0])
+    == js.judge_fingerprint(
+        {
+            **sc_pace["judges"][0],
+            "params": {
+                k: v for k, v in sc_pace["judges"][0]["params"].items() if k not in ("min_interval_s", "max_attempts")
+            },
+        }
+    ),
+)
+with tempfile.TemporaryDirectory() as tmp:
+    ft = _FakeTime()
+    starts: dict[str, list[float]] = {"ja": [], "jb": []}
+    sent: list[dict] = []
+    inner = fake_judge()
+
+    def timed_judge(message, params):
+        starts["ja" if params["model"] == "m_a" else "jb"].append(ft.t)
+        sent.append(params)
+        ft.t += 2.0  # a call takes 2 s
+        return inner(message, params)
+
+    saved_clock = (js._now, js._pause)
+    js._now, js._pause = ft.now, ft.pause
+    try:
+        st_p = js.run_judging(
+            m_pace, sc_pace, BASE, ARTICLES, OUTPUTS, Path(tmp), timed_judge, None, log=lambda *_: None
+        )
+    finally:
+        js._now, js._pause = saved_clock
+    gaps = [b - a for a, b in zip(starts["ja"], starts["ja"][1:])]
+    check(
+        "pacing: calls of a judge with min_interval_s 10 start at least 10 s apart; a judge without it is not held",
+        len(starts["ja"]) > 3
+        and all(g >= 10 - 1e-9 for g in gaps)
+        and ft.pauses
+        and all(0 < s <= 10 for s in ft.pauses),
+        (gaps[:4], ft.pauses[:4]),
+    )
+    check(
+        "pacing: the pacing keys are not sent to the provider, and the pass completes",
+        all("min_interval_s" not in p and "max_attempts" not in p for p in sent) and not st_p["aborted"],
+    )
+    check("pacing: the first call of a judge is not delayed", starts["ja"][0] == 0.0, starts["ja"][:2])
+
+with tempfile.TemporaryDirectory() as tmp:
+    attempts_seen: dict[str, object] = {}
+    calls_by: dict[str, int] = {"ja": 0, "jb": 0}
+    inner2 = fake_judge()
+    real_cwr = js.call_with_retries
+
+    def rec_cwr(fn, args=(), **kw):
+        attempts_seen[kw.get("label", "").split()[0]] = kw.get("attempts")
+        return real_cwr(fn, args, sleep=lambda s: None, **kw)
+
+    def failing(message, params):
+        j = "ja" if params["model"] == "m_a" else "jb"
+        calls_by[j] += 1
+        if j == "ja":
+            raise RuntimeError("Error code: 429 - Too Many Requests")
+        return inner2(message, params)
+
+    saved_cwr = (js.call_with_retries, js._now, js._pause)
+    ft2 = _FakeTime()
+    js.call_with_retries, js._now, js._pause = rec_cwr, ft2.now, ft2.pause
+    try:
+        st_f = js.run_judging(
+            m_pace, sc_pace, BASE, ARTICLES, OUTPUTS, Path(tmp), failing, None, log=lambda *_: None
+        )
+    finally:
+        js.call_with_retries, js._now, js._pause = saved_cwr
+    check(
+        "pacing: a 429 on a judge with max_attempts 1 is not retried: one call, the pass stops",
+        calls_by["ja"] == 1
+        and st_f["aborted"]
+        and "429" in st_f.get("call_failed", "")
+        and attempts_seen.get("ja") == 1,
+        (calls_by, st_f.get("call_failed"), attempts_seen),
+    )
+
 sys.exit(summary())

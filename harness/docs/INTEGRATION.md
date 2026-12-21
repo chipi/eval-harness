@@ -337,6 +337,8 @@ decides where its calls go. A judge with its own `key_file` uses that file's key
 credentials (`<VAR>`; `EVAL_JUDGE_<VAR>` is no longer read, removed in 0.9.0), so you can run judges on separate budgets or the same one
 ([RUNBOOK §12](RUNBOOK.md#12-re-measure-with-a-validated-judge)).
 
+A judge's `min_interval_s` (seconds between the starts of its calls) and `max_attempts` (1 = a 429 or 5xx is not retried and stops the pass) pace a rate-limited plan; they are in no identity hash and are not sent to the provider.
+
 ---
 
 ## Getting ground truth when you have none

@@ -777,10 +777,19 @@ def freeze(manifest: dict[str, Any], sets_dir: Path | None = None) -> Path:
 
 
 # ── verdicts ─────────────────────────────────────────────────────────────────
+#: A judge's pacing params: how its calls are spaced and retried, not what it judges. In no identity hash and never sent.
+PACING_PARAMS = ("min_interval_s", "max_attempts")
+
+#: The clock and the pause of the pacing, here so a test can move time without waiting.
+_now = time.monotonic
+_pause = time.sleep
+
+
 def judge_fingerprint(j: dict[str, Any]) -> str:
-    """Identity of a judge: its params, without the credential that pays for its calls. The
-    cost cap and the controls are not part of it."""
-    return _sha(_canon({"id": j["id"], "params": identity_params(j["params"])}))[:16]
+    """Identity of a judge: its params, without the credential that pays for its calls and without its pacing.
+    The cost cap and the controls are not part of it."""
+    params = {k: v for k, v in identity_params(j["params"]).items() if k not in PACING_PARAMS}
+    return _sha(_canon({"id": j["id"], "params": params}))[:16]
 
 
 def stale_judge_message(path: Path, j: dict[str, Any]) -> str:
@@ -902,6 +911,7 @@ def run_judging(
     }
     cut_empty = 0
     first_replies: dict[str, list[bool]] = {}  # per judge: its first replies, empty at the token limit
+    last_start: dict[str, float] = {}  # per judge with a min_interval_s: when its last call began
     work = tasks(manifest)
     try:
         for k, (item, pass_name, block) in enumerate(work):
@@ -931,6 +941,14 @@ def run_judging(
                     msg = message_for(manifest, base, articles, outputs, item, pass_name, block)
                 n = len(item["position" if pass_name == "position" else "primary"][block])  # noqa: S105 — a judging pass, not a password
                 took: list[float] = []
+                pace = j["params"].get("min_interval_s")
+                if pace and j["id"] in last_start:
+                    wait = float(pace) - (_now() - last_start[j["id"]])
+                    if wait > 0:
+                        _pause(wait)
+                if pace:
+                    last_start[j["id"]] = _now()
+                attempts = j["params"].get("max_attempts")
 
                 def timed(m: str, prm: dict[str, Any], _call=call, _took=took) -> Any:
                     t0 = time.perf_counter()
@@ -942,8 +960,9 @@ def run_judging(
                 try:
                     res = call_with_retries(
                         timed,
-                        (msg, judge_params(sc, j)),
+                        (msg, {k: v for k, v in judge_params(sc, j).items() if k not in PACING_PARAMS}),
                         label=f"{j['id']} {item['item_id'][:8]} {pass_name} b{block}",
+                        attempts=int(attempts) if attempts else None,
                     )
                 except SystemExit:
                     raise
