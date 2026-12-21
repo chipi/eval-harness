@@ -15,15 +15,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _sources, _store
+from evaluation_harness import _sources, _store
 from evaluation_harness._common import die
 
 #: How much of an item's text a preview shows.
 TEXT_CHARS = 600
 
 
-def body(*, source: str, query: str | None, rows: int) -> int:
-    """Read the source's description and its first items; print them and give them as values."""
+def body(*, source: str, query: str | None, rows: int) -> dict[str, Any]:
+    """Read the source's description and its first items; nothing is written under data/."""
     try:
         query_doc = json.loads(query or "{}")
     except ValueError as e:
@@ -45,18 +45,24 @@ def body(*, source: str, query: str | None, rows: int) -> int:
                 close()
     except (ValueError, OSError) as e:
         die(f"--source {source}: {e}", "invalid-file")
-    shown_rows = [_row(it) for it in first]
-    print(f"{source}: {json.dumps(said.get('source') or {}, sort_keys=True)}")
+    return {"source": source, "described": said, "items": [_row(it) for it in first], "written": False}
+
+
+def say_preview(result: dict[str, Any]) -> str:
+    """The preview as it reads on the terminal: where the source is, its licence and columns, its first items."""
+    said = result["described"]
+    out = [f"{result['source']}: {json.dumps(said.get('source') or {}, sort_keys=True)}"]
     if said.get("licence"):
-        print(f"  licence {said['licence']}")
+        out.append(f"  licence {said['licence']}")
     if said.get("features"):
-        print("  columns " + ", ".join(f"{k} ({v})" for k, v in said["features"].items()))
-    for r in shown_rows:
+        out.append("  columns " + ", ".join(f"{k} ({v})" for k, v in said["features"].items()))
+    for r in result["items"]:
         shown = r.get("text") or r.get("file") or r.get("source_url") or ""
-        print(f"  {r['item_id']}: {shown[:120]!r}" + (f"  fields {r['fields']}" if r.get("fields") else ""))
-    print(f"  {len(shown_rows)} item(s) shown; nothing written")
-    _jsonout.values({"source": source, "described": said, "items": shown_rows, "written": False})
-    return 0
+        out.append(
+            f"  {r['item_id']}: {shown[:120]!r}" + (f"  fields {r['fields']}" if r.get("fields") else "")
+        )
+    out.append(f"  {len(result['items'])} item(s) shown; nothing written")
+    return "\n".join(out)
 
 
 def _row(it: dict[str, Any]) -> dict[str, Any]:

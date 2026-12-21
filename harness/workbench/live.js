@@ -648,7 +648,8 @@
         const j = await send("POST", "/source-previews", { source: d.source, query: JSON.stringify(queryOf(d)), rows: 5, by });
         const done = await watchJob(j.id, out, "reading the source");
         if (done.state !== "succeeded") { out.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
-        previews[goal] = (done.result || {}).result?.values || {};
+        const pvres = (done.result || {}).result || {};
+        previews[goal] = pvres.values || pvres;
         const pv = previews[goal], said = pv.described || {};
         out.innerHTML = `<p class="note">${esc(JSON.stringify(said.source || {}))}${said.licence ? ` · licence ${esc(said.licence)}` : ""}</p>
           <div class="tablewrap"><table><thead><tr><th>item</th><th>text</th><th>answer</th></tr></thead><tbody>${(pv.items || []).map((it) => `<tr><td class="mono">${esc(it.item_id)}</td><td class="clip"><div>${esc(it.text || it.file || it.source_url || "")}</div></td><td class="clip"><div>${esc(it.answer ?? "—")}</div></td></tr>`).join("")}</tbody></table></div>`;

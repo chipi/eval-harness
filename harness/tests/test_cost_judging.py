@@ -179,15 +179,10 @@ try:
         r.stdout,
     )
 
-    # --json: the lines are the text's, and the rows are there to read.
+    # --json: the typed answer carries the rows the table printed; the text is the renderer's.
     r = evh(syn, "run", "cost", "--json")
     doc = json.loads(r.stdout)
-    blocks = [ln for b in doc["result"]["blocks"] for ln in b.get("lines", [])]
-    text = [ln for ln in r.stderr.splitlines() if ln.strip()]
-    rows = doc["result"]["values"]["judging"]
-    check(
-        "--json: its lines are the text's, in order", blocks == text and bool(text), (blocks[-3:], text[-3:])
-    )
+    rows = doc["result"]["judging"]
     check(
         "--json: the judging rows say the same as the table",
         len(rows) == 3
@@ -200,7 +195,7 @@ try:
     r = evh(syn, "run", "cost", "--dataset", "dsv", "--json")
     check(
         "--json with a dataset: only that dataset's rows",
-        {x["dataset"] for x in json.loads(r.stdout)["result"]["values"]["judging"]} == {"dsv"},
+        {x["dataset"] for x in json.loads(r.stdout)["result"]["judging"]} == {"dsv"},
         r.stdout[-300:],
     )
 
@@ -241,7 +236,7 @@ want_billed = sum(float(d.get("cost_usd") or 0) for d in docs if d.get("cost_kno
 want_est = sum(float(d.get("cost_usd") or 0) for d in docs if not d.get("cost_known", True))
 repo = {"EVAL_STORE": "files"}  # this repository's data is files
 r = evh(HARNESS, "run", "cost", "--json", **repo)
-rows = json.loads(r.stdout)["result"]["values"]["judging"]
+rows = json.loads(r.stdout)["result"]["judging"]
 check(
     "this repository: every verdict is counted, and its cost is the sum of the files",
     len(files) > 0
@@ -255,12 +250,11 @@ check(
     {(x["scorer"], x["set"]) for x in rows} == {(f.parts[-4], f.parts[-3]) for f in files},
 )
 r = evh(HARNESS, "run", "cost", "--dataset", "cnn_dailymail_200", "--json", **repo)
-rows_cnn = json.loads(r.stdout)["result"]["values"]["judging"]
+rows_cnn = json.loads(r.stdout)["result"]["judging"]
 r = evh(HARNESS, "run", "cost", "--dataset", "ag_news_200", "--json", **repo)
 check(
     "this repository: the dataset filter goes through the judging set's dataset_id (every set is on cnn_dailymail_200)",
-    sum(x["verdicts"] for x in rows_cnn) == len(files)
-    and "judging" not in (json.loads(r.stdout)["result"].get("values") or {}),
+    sum(x["verdicts"] for x in rows_cnn) == len(files) and not json.loads(r.stdout)["result"].get("judging"),
     r.stdout[-200:],
 )
 

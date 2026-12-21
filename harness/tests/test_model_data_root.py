@@ -482,7 +482,7 @@ try:
     )
 
     # -- judge spend: one computation for `evh run cost` and the catalog's chart ---------------------------------------
-    cr = json.loads(evh("run", "cost", "--json").stdout)["result"]["values"]["judging"]
+    cr = json.loads(evh("run", "cost", "--json").stdout)["result"]["judging"]
     judge = [s for s in LP["spend"] if s["kind"] == "judge"]
     check(
         "judge spend: what the catalog charts is what cost-report counts (billed), the unpriced calls shown apart",

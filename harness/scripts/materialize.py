@@ -14,8 +14,9 @@ failure, not a warning.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _fetch, _store
+from evaluation_harness import _events, _fetch, _store
 from evaluation_harness._common import (
     die,
     load_dataset,
@@ -30,14 +31,13 @@ def body(
     *,
     dataset_id: str,
     force: bool,
-) -> int:
+) -> dict[str, Any]:
     """Materialize a dataset from sources and verify hashes."""
     ds = load_dataset(dataset_id)
     out = _datasets.materialized_dir(dataset_id)
 
     if _store.exists(out) and not force:
-        print(f"{out} exists — nothing to do (--force to rebuild)")
-        return 0
+        return {"dataset_id": dataset_id, "path": str(out), "n_items": len(ds["items"]), "rebuilt": False}
     # Built beside the old copy and put in its place only when every item is verified: a failed run leaves what was
     # there (a --force that failed deleted the good copy; one without it left an empty folder that `exists` then
     # took for a copy).
@@ -49,8 +49,14 @@ def body(
         _store.adopt(stage, out)
     finally:
         _store.rmtree(stage, ignore_errors=True)
-    print(f"{out}  ({len(ds['items'])} item(s), all hashes verified)")
-    return 0
+    return {"dataset_id": dataset_id, "path": str(out), "n_items": len(ds["items"]), "rebuilt": True}
+
+
+def say_materialize(result: dict[str, Any]) -> str:
+    """The one line the terminal reads: what was rebuilt and verified, or that the copy was already there."""
+    if not result["rebuilt"]:
+        return f"{result['path']} exists — nothing to do (--force to rebuild)"
+    return f"{result['path']}  ({result['n_items']} item(s), all hashes verified)"
 
 
 def _build(ds: dict, src_root: Path, stage: Path) -> None:
@@ -100,11 +106,11 @@ def _build(ds: dict, src_root: Path, stage: Path) -> None:
 
     if missing or drifted or unfetched:
         for rel in missing:
-            print(f"  MISSING  {rel}")
+            _events.say(f"  MISSING  {rel}")
         for rel, was, now_ in drifted:
-            print(f"  CHANGED  {rel}  frozen={was} actual={now_}")
+            _events.say(f"  CHANGED  {rel}  frozen={was} actual={now_}")
         for rel, why in unfetched:
-            print(f"  FETCH    {rel}  {why}")
+            _events.say(f"  FETCH    {rel}  {why}")
         die(
             f"{len(missing)} missing, {len(drifted)} changed, {len(unfetched)} not fetched as pinned "
             "since the dataset was frozen.\n"

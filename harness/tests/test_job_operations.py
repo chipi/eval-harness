@@ -497,18 +497,13 @@ try:
     res = on_disk(j["id"], "result.json")
     log = log_of(j["id"])
     check(
-        "its envelope is in result.json (command, version, result.blocks), and its log has what it printed, the promotion's "
-        "lines too (a call, no longer a process of its own)",
+        "its envelope is in result.json (command, version, the typed answer naming the promoted run), and its log has "
+        "the promotion's report (a call, no longer a process of its own)",
         res.get("command") == "round-close"
-        and res["result"]["blocks"]
-        and "round r1 of tickets_summary closed; " + lead2_run + " promoted" in log
-        and "version" in log,
+        and res["result"]["round_id"] == "r1"
+        and res["result"]["promoted"] == lead2_run
+        and "version 1 of tickets_summary's baseline on tickets_v1" in log,
         (res, log[-400:]),
-    )
-    check(
-        "the promotion's named values reach the envelope (the baseline's version and evidence), as a call inside it",
-        (res["result"].get("values") or {}).get("version") is not None,
-        res["result"].get("values"),
     )
     base = _runstore.listdir(proj, "baselines")
     check("the promotion wrote the baseline", bool(base), base)
@@ -685,7 +680,7 @@ try:
     cres = on_disk(cj["id"], "result.json")
     check(
         "POST /reports/cost: 202; its record holds the project shared and no other lock; the job succeeds, its envelope "
-        "has the report's lines, its log the same, as it was printed",
+        "is the typed report (rows, no_bill), not collected printing",
         st == 202
         and set(crec) == {"id", "operation", "inputs", "by", "locks", "env", "created_at", "harness"}
         and crec["operation"] == "run-cost"
@@ -693,8 +688,8 @@ try:
         and crec["locks"] == [["project", False]]
         and cd.get("state") == "succeeded"
         and cres["command"] == "run-cost"
-        and any("NO provider bill" in ln for b in cres["result"]["blocks"] for ln in b.get("lines", []))
-        and "NO provider bill" in log_of(cj["id"]),
+        and cres["result"]["no_bill"]
+        and "blocks" not in cres["result"],
         (st, cd.get("state"), cd.get("refusal"), log_of(cj["id"])[-300:]),
     )
     st, none_ = call("POST", C, {"by": "person:ana"})
@@ -746,8 +741,8 @@ try:
         (r.returncode, r.stderr[-200:], tcd.get("state")),
     )
 
-    # data-delete, a converted job: its worker (job_run) runs the core, no command line; run-cost above is not converted
-    # and still runs through cli.py (its envelope has `blocks`, the collected printing)
+    # data-delete, a converted job: its worker (job_run) runs the core, no command line; run-create below is not
+    # converted and still runs through cli.py (its envelope has `blocks`, the collected printing)
     scratch = "systems/zz_scratch_v1.yaml"
     _runstore.write_text(
         proj, scratch, (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8")
@@ -757,10 +752,10 @@ try:
     dd = until(dj.get("id"))
     dres = on_disk(dj["id"], "result.json")
     check(
-        "data-delete is converted and run-cost is not; --dry-run as a job: its envelope is the typed answer (no blocks, "
+        "data-delete is converted and run-create is not; --dry-run as a job: its envelope is the typed answer (no blocks, "
         "no values), nothing deleted",
         ops.OPS["data-delete"].converted()
-        and not ops.OPS["run-cost"].converted()
+        and not ops.OPS["run-create"].converted()
         and st == 202
         and dd.get("state") == "succeeded"
         and dres["command"] == "data-delete"

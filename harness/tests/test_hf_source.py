@@ -158,9 +158,7 @@ try:
     pv = evh(
         "dataset", "preview", "--source", "huggingface", "--query", json.dumps(qa), "--limit", "2", "--json"
     )
-    pv_items = (json.loads(pv.stdout).get("result", {}).get("values", {}) if pv.returncode == 0 else {}).get(
-        "items"
-    )
+    pv_items = (json.loads(pv.stdout).get("result", {}) if pv.returncode == 0 else {}).get("items")
     check(
         "source-preview shows each item's answer from the answer column",
         [(i["item_id"], i.get("answer")) for i in pv_items or []] == [("row_1", "1"), ("row_2", "0")],

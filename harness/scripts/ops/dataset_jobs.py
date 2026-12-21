@@ -1,16 +1,67 @@
 """The commands that work on datasets, as operations that run as jobs (RFC-032 step 9 P3, step 4): create, describe,
 materialize, profile, split, unseal, extend, publish, the counts a held-out side may show, the pick list, the exposure
 register and the field sets proposed from a source. Each is a POST on its resource and answers 202 with the job; its body
-is the command's own (`evaluation_harness.<module>:body`), which prints and answers the exit code."""
+is the command's own (`evaluation_harness.<module>:body`), which prints and answers the exit code — preview and
+materialize answer a typed result instead, rendered by their `say_`."""
 
 from __future__ import annotations
 
 from evaluation_harness.ops.registry import Op
 
+#: dataset-preview's answer: the source's own description and its first items as the source gives them.
+_PREVIEW = {
+    "type": "object",
+    "required": ["source", "described", "items", "written"],
+    "properties": {
+        "source": {"type": "string", "description": "the source that was read"},
+        "described": {
+            "type": "object",
+            "description": "the source's own description: where it is pinned (source), its licence, its features",
+        },
+        "items": {
+            "type": "array",
+            "description": "the first items as the source gives them",
+            "items": {
+                "type": "object",
+                "required": ["item_id"],
+                "properties": {
+                    "item_id": {"type": "string"},
+                    "text": {
+                        "type": "string",
+                        "description": "the item's text, cut to a few hundred characters",
+                    },
+                    "chars": {"type": "integer", "description": "the text's full length"},
+                    "file": {"type": "string", "description": "the file the item points at, by name"},
+                    "source_url": {"type": "string"},
+                    "answer": {"type": "string"},
+                    "row": {"description": "the source's own row for the item"},
+                    "fields": {"type": "object", "description": "the item's fields"},
+                },
+            },
+        },
+        "written": {"type": "boolean", "description": "always false: a preview writes nothing under data/"},
+    },
+}
+
+#: dataset-materialize's answer: where the verified copy is, and whether this call built it.
+_MATERIALIZE = {
+    "type": "object",
+    "required": ["dataset_id", "path", "n_items", "rebuilt"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "path": {"type": "string", "description": "the materialized/ directory"},
+        "n_items": {"type": "integer", "description": "the dataset's items"},
+        "rebuilt": {
+            "type": "boolean",
+            "description": "false when the copy was already there and nothing was done (--force rebuilds)",
+        },
+    },
+}
+
 OPS = (
     Op("dataset-preview", "work", "what a dataset source holds: its description and first items, before a dataset is made from it; writes nothing",
-       "POST", "/source-previews", "evaluation_harness.source_preview:body", "",
-       locks=(), required=("source",), inputs={
+       "POST", "/source-previews", "evaluation_harness.source_preview:body", "evaluation_harness.source_preview:say_preview",
+       locks=(), required=("source",), output=_PREVIEW, inputs={
            "source": {"type": "string", "x-metavar": "NAME", "description": "the dataset source: folder, manifest, huggingface, kaggle, zenodo, openml, croissant, the project's own (data/dataset_sources/NAME.py) or path/to/source.py:Class", "pattern": "^[a-z0-9][a-z0-9_]*$"},
            "query": {"type": "string", "default": "{}", "description": "what to read, as JSON (each source says its keys), as dataset-create --query takes it"},
            "rows": {"type": "integer", "default": 5, "minimum": 1, "maximum": 50, "description": "how many items to show"},
@@ -52,8 +103,8 @@ OPS = (
            "card_template": {"type": "boolean", "description": "print the card's questions as YAML to fill"},
        }),
     Op("dataset-materialize", "work", "hash-checked working copy of a dataset",
-       "POST", "/datasets/{dataset}/materialize", "evaluation_harness.materialize:body", "",
-       locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
+       "POST", "/datasets/{dataset}/materialize", "evaluation_harness.materialize:body", "evaluation_harness.materialize:say_materialize",
+       locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id",), output=_MATERIALIZE, inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
            "force": {"type": "boolean", "description": "rebuild even if it exists"},
        }),

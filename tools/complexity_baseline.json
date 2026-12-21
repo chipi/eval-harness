@@ -266,8 +266,8 @@
    "PLR0915": 145
   },
   "harness/scripts/promote_baseline.py::body": {
-   "C901": 20,
-   "PLR0915": 82
+   "C901": 17,
+   "PLR0915": 70
   },
   "harness/scripts/reference_promote.py::body": {
    "PLR0915": 53

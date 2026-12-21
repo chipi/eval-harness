@@ -622,7 +622,7 @@ try:
         "/source-previews", {"source": "folder", "query": json.dumps({"path": "tutorial/tickets"}), "rows": 2}
     )
     _st, shown = call("GET", f"/api/v1/jobs/{rec.get('id', 'none')}") if st == 202 else (0, {})
-    seen = ((shown.get("result") or {}).get("result") or {}).get("values") or {}
+    seen = (shown.get("result") or {}).get("result") or {}
     data_after = sorted(str(p.relative_to(proj)) for p in (proj / "data").rglob("*") if p.is_file())
     check(
         "POST /source-previews (source-preview): a job giving the source's description and its first items, each with "

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _baselines, _common, _jsonout, _store
+from evaluation_harness import _baselines, _common, _events, _store
 from evaluation_harness._common import (
     BOOKKEEPING_PREFIXES,
     RUNS,
@@ -285,8 +285,8 @@ def body(
     unfaithful: bool,
     override_guard: bool,
     reference: str | None,
-) -> int:
-    """Promote a run to baseline status: print what was written, answer the exit code. A refusal is `die`."""
+) -> dict[str, Any]:
+    """Promote a run to baseline status: the written version and its evidence as a typed result. A refusal is `die`."""
     if not reason.strip():
         die('a reason is required: --reason "..."', "bad-argument")
     from evaluation_harness._actor import require_named  # noqa: PLC0415
@@ -344,7 +344,7 @@ def body(
     if goal_doc is not None:
         measure = ((goal_doc.get("success_criteria") or {}).get("primary") or {}).get("measure")
         if measure and measure not in m["scores"]:
-            print(
+            _events.say(
                 f"  WARNING: goal {goal_id}'s primary measure {measure!r} is none of the scores of {m['run_id']} "
                 f"({', '.join(k for k in m['scores'] if not k.startswith(BOOKKEEPING_PREFIXES))}): this baseline "
                 "answers nothing on it"
@@ -364,7 +364,7 @@ def body(
     # is none of the round's arms has no round evidence: it is read as the goal page reads it, never let through unread.
     read_in = round_ if in_round.get("arm") else None
     if round_ and goal_doc is not None and not read_in:
-        print(
+        _events.say(
             f"  {m['run_id']} is none of round {round_}'s arms: its limits are read as the goal page reads them"
         )
     out_on = guard_reasons(m, str(goal_id), goal_doc, read_in, reference) if goal_doc is not None else []
@@ -378,7 +378,7 @@ def body(
             "not-allowed",
         )
     if out_on:
-        print(
+        _events.say(
             f"  --override-guard: {m['system_id']} is out on the goal's limits ({'; '.join(out_on)}); recorded"
         )
 
@@ -421,7 +421,7 @@ def body(
         k = _looks.key(m["dataset_id"], m["system_id"], b_cfg, measure, "superiority")
         with _looks.taking(m["dataset_id"], k, consent=confirm_extra_look) as look:
             look_ctx["look"] = {**look, "override": override_no_evidence}
-            print(
+            _events.say(
                 f"  look {look['number']} at test set {m['dataset_id']}, one-sided at {look['level']:.4%}"
                 + (" (the same question as before: its look reused)" if look["reused"] else "")
             )
@@ -432,43 +432,20 @@ def body(
         f", against {promoted_ref}" if promoted_ref else ""
     )
     out = _baselines.folder(goal_id, m["dataset_id"]) / f"{doc['version']}.json"
-    print(f"{out}  version {doc['version']} of {line}")
-    _jsonout.values(
-        {
-            "goal": goal_id,
-            "dataset_id": m["dataset_id"],
-            "version": doc["version"],
-            "path": str(out),
-            "evidence": doc["evidence"],
-        }
-    )
-    ev = doc["evidence"]
-    if ev.get("compared_to") is not None:
-        vd = ev.get("verdict")
-        print(
-            f"  against version {ev['compared_to']}: "
-            + (
-                f"{vd['outcome']}, delta {vd['delta']:+.4f}, p {vd['p']:.4g} on {ev.get('measure')} (n={ev.get('n')})"
-                if vd
-                else "no test (" + "; ".join(ev.get("not_comparable") or []) + ")"
-            )
-        )
     # The scores it reads by, not the bookkeeping (`resumed`, `self_family_*`): the baseline file
     # keeps every key, as its run has them (V6 compares the two).
     shown = {k: v for k, v in m["scores"].items() if not k.startswith(BOOKKEEPING_PREFIXES)}
-    if repeats:
-        print(
-            f"  NOTE: {m['system_id']} has {len(repeats['runs'])} repeats; the catalog, the inspector and the tests read"
-            f" their mean.\n        The baseline records this run's own scores and, under `repeats`, the mean:"
-        )
-        print("\n".join(repeats_lines(shown, repeats)))
-        return 0
-    from evaluation_harness.ops.records import _num  # noqa: PLC0415
-
-    w = max([len(k) for k in shown] + [6])
-    for k, v in sorted(shown.items()):
-        print(f"    {k:{w}} {_num(v)}")
-    return 0
+    return {
+        "goal": goal_id,
+        "dataset_id": m["dataset_id"],
+        "version": doc["version"],
+        "path": str(out),
+        "evidence": doc["evidence"],
+        "line": line,
+        "shown": shown,
+        "repeats": repeats,
+        "system_id": m["system_id"],
+    }
 
 
 def repeats_lines(shown: dict[str, Any], repeats: dict[str, Any]) -> list[str]:
@@ -481,3 +458,32 @@ def repeats_lines(shown: dict[str, Any], repeats: dict[str, Any]) -> list[str]:
         for k in sorted(shown)
         if k in repeats["mean_scores"]
     ]
+
+
+def say_promote(result: dict[str, Any]) -> str:
+    """The promotion said as the command line says it: the version written, its comparison, then the scores it reads by."""
+    lines = [f"{result['path']}  version {result['version']} of {result['line']}"]
+    ev = result["evidence"]
+    if ev.get("compared_to") is not None:
+        vd = ev.get("verdict")
+        lines.append(
+            f"  against version {ev['compared_to']}: "
+            + (
+                f"{vd['outcome']}, delta {vd['delta']:+.4f}, p {vd['p']:.4g} on {ev.get('measure')} (n={ev.get('n')})"
+                if vd
+                else "no test (" + "; ".join(ev.get("not_comparable") or []) + ")"
+            )
+        )
+    shown, repeats = result["shown"], result["repeats"]
+    if repeats:
+        lines.append(
+            f"  NOTE: {result['system_id']} has {len(repeats['runs'])} repeats; the catalog, the inspector and the tests"
+            f" read their mean.\n        The baseline records this run's own scores and, under `repeats`, the mean:"
+        )
+        lines.append("\n".join(repeats_lines(shown, repeats)))
+    else:
+        from evaluation_harness.ops.records import _num  # noqa: PLC0415
+
+        w = max([len(k) for k in shown] + [6])
+        lines.extend(f"    {k:{w}} {_num(v)}" for k, v in sorted(shown.items()))
+    return "\n".join(lines)

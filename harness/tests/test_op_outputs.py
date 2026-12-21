@@ -39,6 +39,7 @@ import _runstore  # noqa: E402
 import jsonschema  # noqa: E402
 from evaluation_harness import _events, _format  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
+from evaluation_harness.model import datasets as _datasets  # noqa: E402
 from evaluation_harness.ops import OPS, openapi  # noqa: E402
 
 PREFIX = "/api/v1"
@@ -209,6 +210,19 @@ try:
         "arm-smoke": ({"system": "p1_v1", "dataset": "tk_val", "items": 1, "no_record": True}, ("status", "calls")),
         # A re-score spends nothing: the run is already scored by this tree's scorer, so it reads the score held.
         "run-rescore": ({"dataset_id": "tk_val", "match": "one_v1"}, ("rescored", "closing")),
+        # The echo arms record $0 and carry no provider bill, so they read in no_bill, not in the billed rows.
+        "run-cost": ({"dataset_id": "tk_val"}, ("no_bill",)),
+        # The built-in folder source over the materialized dataset: a preview reads and writes nothing.
+        "dataset-preview": ({"source": "folder", "query": json.dumps({"path": str(_datasets.materialized_dir("tk_val"))}), "rows": 3}, ("source", "described", "items")),
+        # Already materialized by build(): the no-op answer, rebuilt false.
+        "dataset-materialize": ({"dataset_id": "tk_val"}, ("dataset_id", "path", "n_items")),
+        # Drop two_v1 from the open round, then carry it back through its plain runs; close r2 and open r3 on the
+        # baseline the promotion just wrote.
+        "round-retire": ({"goal": "g", "round": "r2", "arm": "two_v1", "reason": "the second arm adds nothing here"}, ("arm", "round_id", "reason", "gone")),
+        "round-carry": ({"goal": "g", "round": "r2", "arm": "two_v1"}, ("arm", "round_id", "how", "runs")),
+        "run-promote": ({"run": runs["one_v1"], "reason": "the kept arm is the one to hold", "allow_dirty": True}, ("goal", "dataset_id", "version", "path", "line", "shown", "system_id")),
+        "round-close": ({"goal": "g", "round": "r2", "conclusion": "the round showed the kept arm holds"}, ("goal", "round_id")),
+        "round-open": ({"goal": "g", "dataset": "tk_val", "hypothesis": "a third round after the close", "keep": "one_v1"}, ("round_id", "goal", "dataset_id", "path", "starts_from", "carried")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)
