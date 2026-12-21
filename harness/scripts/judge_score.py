@@ -60,6 +60,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from evaluation_harness import _outputs, _progress, _providers, _runs, _spend, _store
+from evaluation_harness._adapter import judge_view_of, judge_viewed
 from evaluation_harness._codeid import file_sha256
 from evaluation_harness._common import (
     BOOKKEEPING_PREFIXES,
@@ -594,6 +595,7 @@ def discover_arms(dataset_id: str, match: str) -> list[dict[str, Any]]:
                 "dir": d,
                 "family": (m.get("params") or {}).get("family")
                 or (m.get("fingerprint", {}).get("settings") or {}).get("family"),
+                "adapter": m.get("adapter"),
             }
         )
     return arms
@@ -619,7 +621,9 @@ def select_arms(arms: Sequence[dict[str, Any]], spec: str) -> list[dict[str, Any
 
 
 def read_outputs(arm: dict[str, Any], item_ids: Sequence[str]) -> dict[str, str]:
-    """All outputs of one arm; die if any item's file is missing."""
+    """All outputs of one arm, each as its adapter's judge_view shows it when it has one (ADR-0034); die if any
+    item's file is missing."""
+    view = judge_view_of(arm.get("adapter"))
     out = {}
     for i in item_ids:
         text = _outputs.output(Path(arm["dir"]), i)
@@ -629,7 +633,7 @@ def read_outputs(arm: dict[str, Any], item_ids: Sequence[str]) -> dict[str, str]
                 f"arm's output for every item",
                 "not-enough",
             )
-        out[i] = text
+        out[i] = judge_viewed(view, text, f"{arm['run']} {i}")
     return out
 
 
@@ -700,6 +704,8 @@ def build_manifest(
                 "run": a["run"],
                 "family": a.get("family"),
                 "outputs_sha256": _sha(_canon([[i, _sha(outputs[a["system_id"]][i])] for i in item_ids])),
+                # Only a view is recorded, so a set of outputs judged as stored keeps the id it had.
+                **({"judge_view": True} if judge_view_of(a.get("adapter")) else {}),
             }
             for a in arms
         ],

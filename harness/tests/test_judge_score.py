@@ -3792,4 +3792,70 @@ with tempfile.TemporaryDirectory() as tmp:
         (calls_by, st_f.get("call_failed"), attempts_seen),
     )
 
+# ── judge_view: the judge is shown the output as its reader sees it (ADR-0034) ─────────────
+with tempfile.TemporaryDirectory() as tmp:
+    viewing = Path(tmp) / "viewing_adapter.py"
+    viewing.write_text(
+        "import json\n\ndef judge_view(output):\n"
+        "    d = json.loads(output)\n"
+        "    return d['title'] + '\\n' + '\\n'.join('- ' + b for b in d['bullets'])\n",
+        encoding="utf-8",
+    )
+    failing_view = Path(tmp) / "failing_adapter.py"
+    failing_view.write_text(
+        "def judge_view(output):\n    raise ValueError('cut mid-bullet')\n", encoding="utf-8"
+    )
+    stored_json = {i: json.dumps({"title": f"T {i}", "bullets": ["one", "two"]}) for i in ITEMS}
+    real_output = js._outputs.output
+    js._outputs.output = lambda d, i: stored_json[i]  # type: ignore[assignment]
+    try:
+        viewed_arm = {**ARMS[0], "dir": tmp, "adapter": str(viewing)}
+        viewed_out = js.read_outputs(viewed_arm, ITEMS)
+        plain = js.read_outputs({**ARMS[0], "dir": tmp}, ITEMS)
+        check(
+            "judge_view: an arm whose adapter has judge_view is read through it; one without is read as stored",
+            viewed_out["itemA"] == "T itemA\n- one\n- two" and plain == stored_json,
+            viewed_out["itemA"],
+        )
+        check(
+            "judge_view: a view that fails is refused, never replaced by the stored output",
+            raises_exit(
+                lambda: js.read_outputs({**ARMS[0], "dir": tmp, "adapter": str(failing_view)}, ITEMS)
+            ),
+        )
+    finally:
+        js._outputs.output = real_output
+    m_plain = manifest_for()
+    m_view = manifest_for(arms=[{**ARMS[0], "adapter": str(viewing)}, *ARMS[1:]])
+    check(
+        "judge_view: the set records the view on its arm, and a set judged as stored keeps its id",
+        m_view["arms"][0].get("judge_view") is True
+        and not any("judge_view" in a for a in m_plain["arms"])
+        and m_plain["judging_set_id"]
+        == manifest_for(arms=[dict(a, adapter=None) for a in ARMS])["judging_set_id"]
+        and m_view["judging_set_id"] != m_plain["judging_set_id"],
+    )
+    from evaluation_harness import _sheet
+
+    real_run = _sheet._model_runs.run
+    _sheet._model_runs.run = lambda r, data=None: {"adapter": str(viewing)} if r == "rv" else {}  # type: ignore[assignment]
+    try:
+        sheet_model = {
+            "dataset_id": "ds-not-here",
+            "arms": [{"token": t, "run": t, "path": t, "system_id": t} for t in ("rv", "rp")],
+        }
+        sheet_rows = [{"item": "itemA", "decisions": {"rv": stored_json["itemA"], "rp": "plain text"}}]
+        _h, sheet_body, sheet_key, _left = _sheet.blind(sheet_model, sheet_rows, "pick", rubric="r")
+        sheet_cells = set(sheet_body[1][2:4])
+        letter_of = {v["arm"]: k for k, v in sheet_key["rows"]["itemA"].items()}
+        check(
+            "judge_view: a blind sheet shows a person what a judge is shown, and its key hashes that text",
+            sheet_cells == {"T itemA\n- one\n- two", "plain text"}
+            and sheet_key["rows"]["itemA"][letter_of[0]]["text_sha256"]
+            == _sheet.text_sha256("T itemA\n- one\n- two"),
+            sheet_body[1],
+        )
+    finally:
+        _sheet._model_runs.run = real_run
+
 sys.exit(summary())

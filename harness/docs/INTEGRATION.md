@@ -264,6 +264,7 @@ in the same file:
 |---|---|---|
 | `decision(output)` | the decision in one output (a disposition, a label), without the reasons and traces around it | the sheet shows it per arm; with no `same`, two outputs agree when their decisions do |
 | `title(item)` | a line that names an item (an alert's name, a ticket's subject) | the sheet shows it as the item's start, else the item's own first characters |
+| `judge_view(output)` | the output as its reader sees it (a summary's title and bullets, not the JSON stored) | `judge-score` and a blind sheet (`sheet-export --fill pick\|scores`) show it in the output's place; a view that fails is refused; metrics and labels read the stored output ([ADR-0034](../../docs/adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md)) |
 | `same(a, b)` | whether two outputs are one decision | agreement: `comparison-show --disagree 1`, the sheet's disagree and split, `label-sheet --items disagree` (default: the same decision, else the same text) |
 | `recorded_output(record)` | production's own decision, from a capture's record | `arm-from-capture` (else `--field`) |
 | `production_ran(record)` | what production ran for a record, under the keys a run's items report (`_meta`) | `deploy-sheet --capture` |
