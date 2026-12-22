@@ -427,15 +427,20 @@ def _lineage(parent_id: str, dataset_id: str, items: list) -> dict:
     }
 
 
-def _say_lineage(lin: dict | None) -> None:
-    if not lin:
-        return
+def _lineage_line(lin: dict) -> str:
+    """The line that says what a new version changed against the dataset it is made from."""
     n = {k: len(lin[k]) for k in ("added", "removed", "changed")}
-    print(
+    return (
         f"  derived from {lin['dataset_id']}: {n['added']} added, {n['removed']} removed, "
         f"{n['changed']} changed"
         + ("  (the same items: a new id for the same selection)" if not any(n.values()) else "")
     )
+
+
+def _say_lineage(lin: dict | None) -> None:
+    if not lin:
+        return
+    print(_lineage_line(lin))
 
 
 def parent_version(dataset_id: str | None) -> str | None:

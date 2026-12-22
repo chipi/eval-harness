@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Any
 
 from evaluation_harness import _sources, _store
 from evaluation_harness._common import (
@@ -26,7 +27,7 @@ from evaluation_harness._common import (
 )
 
 
-def body(*, dataset_id: str, to: str, query: str) -> int:
+def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
     """Publish one dataset through a source's publish(), and record where it went."""
     f = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
@@ -65,11 +66,26 @@ def body(*, dataset_id: str, to: str, query: str) -> int:
         if "exists" in str(e):
             die(f"--to {to}: {e}", "would-overwrite")
         die(f"--to {to}: {e}", "failed")
-    record.setdefault("published", []).append({**got, "at": now()})
+    at = now()
+    record.setdefault("published", []).append({**got, "at": at})
     write_json(f, record)
-    print(
-        f"{dataset_id}: published to {got['repo']} at {got['revision']} "
-        f"({'private' if got.get('private') else 'public'}), {len(items)} item(s), every file read back and matching"
+    return {
+        "dataset_id": dataset_id,
+        "to": to,
+        "repo": got["repo"],
+        "revision": got["revision"],
+        "private": bool(got.get("private")),
+        "url": got["url"],
+        "n_items": len(items),
+        "at": at,
+    }
+
+
+def say_publish(result: dict[str, Any]) -> str:
+    """Where the dataset went, its revision and visibility, and its url."""
+    return (
+        f"{result['dataset_id']}: published to {result['repo']} at {result['revision']} "
+        f"({'private' if result['private'] else 'public'}), {result['n_items']} item(s), "
+        "every file read back and matching\n"
+        f"  {result['url']}"
     )
-    print(f"  {got['url']}")
-    return 0

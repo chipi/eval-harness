@@ -1,8 +1,9 @@
 """The commands that work on datasets, as operations that run as jobs (RFC-032 step 9 P3, step 4): create, describe,
 materialize, profile, split, unseal, extend, publish, the counts a held-out side may show, the pick list, the exposure
 register and the field sets proposed from a source. Each is a POST on its resource and answers 202 with the job; its body
-is the command's own (`evaluation_harness.<module>:body`). The converted ones — preview, materialize, set, pick,
-allow-counts, unseal — answer a typed result, rendered by their `say_`; the rest still print and answer the exit code."""
+is the command's own (`evaluation_harness.<module>:body`). The converted ones — preview, materialize, set, pick, allow-counts, unseal, extend, publish, propose,
+heldout-add, heldout-check — answer a typed result, rendered by their `say_`; the rest still print and answer the exit
+code."""
 
 from __future__ import annotations
 
@@ -152,6 +153,158 @@ _UNSEAL = {
     },
 }
 
+#: dataset-extend's answer: the new version's file, its item counts, and what it changed against the dataset it came from.
+_EXTEND = {
+    "type": "object",
+    "required": ["dataset_id", "dataset", "path", "n_items", "from_v1", "added", "lineage", "hidden"],
+    "properties": {
+        "dataset_id": {"type": "string", "description": "the new version's id (--as)"},
+        "dataset": {"type": "string", "description": "the dataset it was extended"},
+        "path": {"type": "string", "description": "the new version's file, under the project's data/"},
+        "n_items": {"type": "integer", "description": "the new version's items"},
+        "from_v1": {"type": "integer", "description": "how many of them came from the dataset extended"},
+        "added": {
+            "type": "array",
+            "description": "the picks that became items of the new version",
+            "items": {
+                "type": "object",
+                "required": ["item_id", "from"],
+                "properties": {
+                    "item_id": {"type": "string"},
+                    "from": {"type": "string", "description": "the dataset the item was picked from"},
+                    "capture": {
+                        "type": ["string", "null"],
+                        "description": "the capture the pick names, when it named one",
+                    },
+                    "note": {"type": ["string", "null"], "description": "the pick's own note"},
+                },
+            },
+        },
+        "lineage": {
+            "type": "object",
+            "description": "the ids the new version adds to, removes from and changes against the dataset it came from",
+            "required": ["dataset_id", "added", "removed", "changed"],
+            "properties": {
+                "dataset_id": {"type": "string", "description": "the dataset it came from"},
+                "added": {"type": "array", "items": {"type": "string"}},
+                "removed": {"type": "array", "items": {"type": "string"}},
+                "changed": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "the ids kept with other bytes",
+                },
+            },
+        },
+        "hidden": {
+            "type": "boolean",
+            "description": "true when an item's text stays hidden (a picked dataset had it hidden)",
+        },
+    },
+}
+
+#: dataset-publish's answer: where the dataset went, its revision, its visibility and its url.
+_PUBLISH = {
+    "type": "object",
+    "required": ["dataset_id", "to", "repo", "revision", "private", "url", "n_items", "at"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "to": {"type": "string", "description": "the source that published it (huggingface, folder, ...)"},
+        "repo": {"type": "string", "description": "the repository the dataset's files went to"},
+        "revision": {"type": "string", "description": "the revision the source named for it"},
+        "private": {"type": "boolean", "description": "true when the source kept it from public view"},
+        "url": {"type": "string", "description": "where to read it, as the source gives the link"},
+        "n_items": {"type": "integer", "description": "the items published"},
+        "at": {"type": "string", "description": "when it was published (ISO 8601)"},
+    },
+}
+
+#: fieldset-propose's answer: the field set proposed from a source's features, and where it went when it was accepted.
+_PROPOSE = {
+    "type": "object",
+    "required": ["fieldset", "written", "path", "n_fields", "text"],
+    "properties": {
+        "fieldset": {
+            "type": "object",
+            "description": "the proposal as a field set: its id, its description and its fields",
+            "required": ["fieldset_id", "description", "fields"],
+            "properties": {
+                "fieldset_id": {"type": "string"},
+                "description": {"type": "string"},
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["name", "type", "description"],
+                        "properties": {
+                            "name": {"type": "string"},
+                            "type": {
+                                "type": "string",
+                                "description": "text, integer, number, choice, date, datetime, ...",
+                            },
+                            "values": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "a choice's values, as the sample gave them",
+                            },
+                            "description": {
+                                "type": "string",
+                                "description": "the source's feature it came from",
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "written": {
+            "type": "boolean",
+            "description": "true with --write: the file under data/fields/ was written",
+        },
+        "path": {
+            "type": ["string", "null"],
+            "description": "the field set's file when it was written, else null (a dry run writes nothing)",
+        },
+        "n_fields": {"type": "integer", "description": "the fields proposed"},
+        "text": {"type": "string", "description": "the proposal as YAML, to read before accepting it"},
+    },
+}
+
+#: heldout-add's answer: what the register took, and how much of the side that leaves exposed.
+_ADD = {
+    "type": "object",
+    "required": ["dataset_id", "added", "already", "exposed", "items"],
+    "properties": {
+        "dataset_id": {"type": "string", "description": "the held-out side the reads were recorded for"},
+        "added": {"type": "integer", "description": "the reads written to the register"},
+        "already": {"type": "integer", "description": "the reads the register already had"},
+        "exposed": {
+            "type": "integer",
+            "description": "the items now exposed, left out of every score on the side",
+        },
+        "items": {"type": "integer", "description": "the side's items"},
+    },
+}
+
+#: heldout-check's answer: how much of the side the project's public repos name, and what the register lacks.
+_CHECK = {
+    "type": "object",
+    "required": ["dataset_id", "items", "repos", "named", "new", "out", "sealed_at"],
+    "properties": {
+        "dataset_id": {"type": "string", "description": "the held-out side that was checked"},
+        "items": {"type": "integer", "description": "the side's items, whose ids were searched for"},
+        "repos": {"type": "integer", "description": "the public repos searched"},
+        "named": {"type": "integer", "description": "the items a public repo names after their time"},
+        "new": {"type": "integer", "description": "the ones the exposure register lacks (a leak: exit 6)"},
+        "out": {
+            "type": ["string", "null"],
+            "description": "the TSV the leaks went to (--out, and only when there is one), for heldout-add --from",
+        },
+        "sealed_at": {
+            "type": ["string", "null"],
+            "description": "when the side was sealed: a naming before it is the side's own making, not a leak",
+        },
+    },
+}
+
 OPS = (
     Op("dataset-preview", "work", "what a dataset source holds: its description and first items, before a dataset is made from it; writes nothing",
        "POST", "/source-previews", "evaluation_harness.source_preview:body", "evaluation_harness.source_preview:say_preview",
@@ -237,8 +390,9 @@ OPS = (
            "reason": {"type": "string", "description": "why the counts need it"},
        }),
     Op("dataset-extend", "work", "the next version of a dataset: its items and the picks you choose",
-       "POST", "/datasets/{dataset}/extend", "evaluation_harness.dataset_extend:body", "",
-       locks=(("dataset:{dataset_id}", True), ("picks", True)), one_of=("picks", "pick",), exclusive=(("picks", "pick",), ), required=("dataset", "dataset_id",), inputs={
+       "POST", "/datasets/{dataset}/extend", "evaluation_harness.dataset_extend:body",
+       "evaluation_harness.dataset_extend:say_extend",
+       locks=(("dataset:{dataset_id}", True), ("picks", True)), one_of=("picks", "pick",), exclusive=(("picks", "pick",), ), required=("dataset", "dataset_id",), output=_EXTEND, inputs={
            "dataset": {"type": "string", "description": "the governed dataset this version grows from (V1)"},
            "dataset_id": {"type": "string", "description": "the new version's id (V2)"},
            "picks": {"type": "boolean", "description": "every pick waiting for V1"},
@@ -246,15 +400,17 @@ OPS = (
            "description": {"type": "string", "description": "what this version is"},
        }),
     Op("dataset-publish", "work", "publish a dataset to a new repo (Hugging Face), private first, read back and checked by sha256",
-       "POST", "/datasets/{dataset}/publish", "evaluation_harness.dataset_publish:body", "",
-       locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "to",), inputs={
+       "POST", "/datasets/{dataset}/publish", "evaluation_harness.dataset_publish:body",
+       "evaluation_harness.dataset_publish:say_publish",
+       locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "to",), output=_PUBLISH, inputs={
            "dataset_id": {"type": "string", "description": "the dataset to publish"},
            "to": {"type": "string", "x-metavar": "SOURCE", "description": "the source that writes it (huggingface)", "pattern": "^[a-z0-9][a-z0-9_]*$"},
            "query": {"type": "string", "default": "{}", "description": "where to write it, as JSON (huggingface: {\"repo\": \"owner/name\"})"},
        }),
     Op("fieldset-propose", "work", "a field set proposed from a dataset source's features, for a person to accept (--write)",
-       "POST", "/fieldset-proposals", "evaluation_harness.fieldset_propose:body", "",
-       locks=(), required=("source", "fieldset_id",), inputs={
+       "POST", "/fieldset-proposals", "evaluation_harness.fieldset_propose:body",
+       "evaluation_harness.fieldset_propose:say_propose",
+       locks=(), required=("source", "fieldset_id",), output=_PROPOSE, inputs={
            "source": {"type": "string", "description": "a dataset source, as dataset-create --source names one", "pattern": "^[a-z0-9][a-z0-9_]*$"},
            "query": {"type": "string", "default": "{}", "description": "what to read, as JSON"},
            "fieldset_id": {"type": "string", "description": "the field set's id (data/fields/<id>.yaml)"},
@@ -273,8 +429,9 @@ OPS = (
            "drop": {"type": "boolean", "description": "take these items off the waiting list"},
        }),
     Op("heldout-add", "work", "record reads of a held-out side's items: each is left out of every later score on it (RFC-031)",
-       "POST", "/datasets/{dataset}/exposure", "evaluation_harness.exposure_add:body", "",
-       locks=(("exposure:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
+       "POST", "/datasets/{dataset}/exposure", "evaluation_harness.exposure_add:body",
+       "evaluation_harness.exposure_add:say_add",
+       locks=(("exposure:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id",), output=_ADD, inputs={
            "dataset_id": {"type": "string", "description": "the held-out side"},
            "item": {"type": "array", "items": {"type": "string"}, "description": "an item read (repeatable)"},
            "what": {"type": "string", "description": "what was read: \"decision and reason\", \"label in a test fixture\", ..."},
@@ -283,8 +440,9 @@ OPS = (
            "from": {"type": "string", "format": "path", "description": "a TSV of reads (item_id, what, and optionally by, at)", "x-file": "upload"},
        }),
     Op("heldout-check", "work", "search the project's public repos for a held-out side's item ids: leaks the register lacks (RFC-031)",
-       "POST", "/exposure/check", "evaluation_harness.exposure_check:body", "",
-       locks=(), required=("dataset_id",), inputs={
+       "POST", "/exposure/check", "evaluation_harness.exposure_check:body",
+       "evaluation_harness.exposure_check:say_check", status="evaluation_harness.exposure_check:check_status",
+       locks=(), required=("dataset_id",), output=_CHECK, inputs={
            "dataset_id": {"type": "string", "description": "the held-out side"},
            "out": {"type": "string", "format": "path", "description": "write the leaks not in the register as a TSV for exposure-add --from", "x-file": "artifact"},
        }),

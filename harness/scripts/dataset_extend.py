@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _store
+from evaluation_harness import _events, _store
 from evaluation_harness._common import (
     DATASETS,
     SOURCES,
@@ -28,7 +28,7 @@ from evaluation_harness._common import (
     sha256,
 )
 from evaluation_harness._picks import append, waiting
-from evaluation_harness.dataset_create import _fieldset, _lineage, _relative_source_dir, _say_lineage, _write
+from evaluation_harness.dataset_create import _fieldset, _lineage, _lineage_line, _relative_source_dir, _write
 from evaluation_harness.model import datasets as _datasets
 
 
@@ -39,7 +39,7 @@ def body(
     picks: bool,
     pick: list[Any],
     description: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Make the next version of a dataset from it and chosen picks."""
     v1 = load_dataset(dataset)
     out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
@@ -92,7 +92,7 @@ def body(
             die(f"{p['from']} no longer has {p['item']}", "mismatch")
         if p["item"] in v1_items:
             if v1_items[p["item"]].get("source_sha256") == it.get("source_sha256"):
-                print(f"  {p['item']} is already in {dataset}: kept once")
+                _events.say(f"  {p['item']} is already in {dataset}: kept once")
                 continue
             die(f"{p['item']} is in {dataset} with other content: an id names one item", "mismatch")
         f = _datasets.source_dir(ds) / it.get("source_path", it["item_id"])
@@ -132,15 +132,30 @@ def body(
         source=v1.get("source") or {},
     )
     append([{"action": "used", "item": a["item_id"], "from": a["from"], "into": dataset_id} for a in added])
-    print(
-        f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s): {len(v1_items)} of {dataset}, {len(added)} picked)"
-    )
-    _say_lineage(lineage)
-    print(
+    return {
+        "dataset_id": dataset_id,
+        "dataset": dataset,
+        "path": str(out.relative_to(DATASETS.parents[1])),
+        "n_items": len(items),
+        "from_v1": len(v1_items),
+        "added": added,
+        "lineage": lineage,
+        "hidden": hidden,
+    }
+
+
+def say_extend(result: dict[str, Any]) -> str:
+    """The new version's file with its item counts, its lineage, and the next command."""
+    out = [
+        (
+            f"{result['path']}  ({result['n_items']} item(s): {result['from_v1']} of {result['dataset']}, "
+            f"{len(result['added'])} picked)"
+        ),
+        _lineage_line(result["lineage"]),
         "Next: "
         + how(
-            f"evh dataset materialize {dataset_id}",
-            f"make dataset-materialize DATASET_ID={dataset_id}",
-        )
-    )
-    return 0
+            f"evh dataset materialize {result['dataset_id']}",
+            f"make dataset-materialize DATASET_ID={result['dataset_id']}",
+        ),
+    ]
+    return "\n".join(out)

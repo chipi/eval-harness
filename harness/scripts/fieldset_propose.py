@@ -18,7 +18,7 @@ import sys
 from typing import Any
 
 import yaml
-from evaluation_harness import _fields, _ids, _jsonout, _sources, _store
+from evaluation_harness import _fields, _ids, _sources, _store
 from evaluation_harness._common import FIELDS, die, write_text_atomic
 
 #: A source's feature types (schema.org's, Hugging Face's and Python's spellings) as the field set's types.
@@ -74,7 +74,7 @@ def body(
     sample: int,
     max_choices: int,
     write: bool,
-) -> int:
+) -> dict[str, Any]:
     """Print (or write) a field set proposed from a source's features."""
     if not _ids.SNAKE.ok(fieldset_id):
         die(
@@ -121,21 +121,36 @@ def body(
     if problems:
         die("the proposal is not a valid field set: " + "; ".join(problems[:5]), "invalid-file")
     text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
-    _jsonout.values({"fieldset": doc, "written": bool(write)})
+    # The YAML is the thing to read, so it is part of the answer either way: the terminal shows it, a job's result.json
+    # carries it.
     if not write:
-        print(text, end="")
         print(
             f"# {len(fields)} field(s). Read it; to accept: the same command with --write",
             file=sys.stderr,
         )
-        return 0
-    out = FIELDS / f"{fieldset_id}.yaml"
-    if _store.exists(out):
+        return {"fieldset": doc, "written": False, "path": None, "n_fields": len(fields), "text": text}
+    path = FIELDS / f"{fieldset_id}.yaml"
+    if _store.exists(path):
         die(
-            f"{out} exists: a field set is not overwritten (name another field set)",
+            f"{path} exists: a field set is not overwritten (name another field set)",
             "would-overwrite",
         )
-    _store.mkdir(out.parent, parents=True, exist_ok=True)
-    write_text_atomic(out, text)
-    print(f"wrote {out}: {len(fields)} field(s); use it: dataset-create … --fieldset {fieldset_id}")
-    return 0
+    _store.mkdir(path.parent, parents=True, exist_ok=True)
+    write_text_atomic(path, text)
+    return {
+        "fieldset": doc,
+        "written": True,
+        "path": str(path),
+        "n_fields": len(fields),
+        "text": text,
+    }
+
+
+def say_propose(result: dict[str, Any]) -> str:
+    """The proposal's YAML to read before accepting it, or the file it was written to and how to use it."""
+    if not result["written"]:
+        return result["text"].removesuffix("\n")  # print adds the newline the old `end=""` left to the YAML
+    return (
+        f"wrote {result['path']}: {result['n_fields']} field(s); use it: "
+        f"dataset-create … --fieldset {result['fieldset']['fieldset_id']}"
+    )

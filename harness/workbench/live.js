@@ -664,7 +664,10 @@
         const j = await send("POST", "/fieldset-proposals", { source: d.source, query: JSON.stringify(queryOf(d)), fieldset_id: (d.id || "proposed").trim() || "proposed", by });
         const done = await watchJob(j.id, out, "proposing fields");
         if (done.state !== "succeeded") { out.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
-        d.fields = ((done.result || {}).result?.values?.fieldset?.fields || []).map((f) => ({ ...f, keep: true }));
+        // fieldset-propose is a converted job, so its result *is* the answer -- not the printed command's
+        // `{blocks, values}` a legacy job wraps it in.
+        const ans = (done.result || {}).result || {};
+        d.fields = ((ans.values || ans).fieldset?.fields || []).map((f) => ({ ...f, keep: true }));
         keepDraft(goal, d);
         out.innerHTML = fieldRows(d.fields) || '<p class="muted">The source proposes no field.</p>';
       } catch (e) { out.innerHTML = refusal(e); }

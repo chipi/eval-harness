@@ -17,8 +17,9 @@ import csv
 import io
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _exposure, _jsonout, _store
+from evaluation_harness import _exposure, _store
 from evaluation_harness._common import die, load_dataset
 
 
@@ -48,7 +49,7 @@ def body(
     at: str | None,
     read_by: str | None,
     from_: Path | None,
-) -> int:
+) -> dict[str, Any]:
     """Record reads."""
     if not _exposure.applies(dataset_id):
         die(
@@ -78,11 +79,19 @@ def body(
     added = 0
     for (read_what, by, read_at), items in groups.items():
         added += _exposure.record(dataset_id, items, read_what, by=by or None, at=read_at or None)
-    total = len(_exposure.exposed(dataset_id))
-    n_items = len(known)
-    print(
-        f"{dataset_id}: {added} read(s) recorded ({len(reads) - added} already in the register); "
-        f"{total} of {n_items} item(s) now exposed, left out of every score on it"
+    return {
+        "dataset_id": dataset_id,
+        "added": added,
+        "already": len(reads) - added,
+        "exposed": len(_exposure.exposed(dataset_id)),
+        "items": len(known),
+    }
+
+
+def say_add(result: dict[str, Any]) -> str:
+    """How many reads were recorded, and how much of the held-out side that leaves exposed."""
+    return (
+        f"{result['dataset_id']}: {result['added']} read(s) recorded "
+        f"({result['already']} already in the register); "
+        f"{result['exposed']} of {result['items']} item(s) now exposed, left out of every score on it"
     )
-    _jsonout.values({"dataset_id": dataset_id, "added": added, "exposed": total, "items": n_items})
-    return 0

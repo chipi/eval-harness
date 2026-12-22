@@ -27,8 +27,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _exposure, _jsonout, _seal, _store
-from evaluation_harness._common import die, load_dataset, load_module
+from evaluation_harness import _exposure, _seal, _store
+from evaluation_harness._common import EXIT_PROBLEMS, die, load_dataset, load_module
 from evaluation_harness._importers import parse_time
 
 MISSES = "not caught: a paraphrase, a title, a range or list written without the ids' prefix, a private repo, a transcript"
@@ -81,7 +81,7 @@ def body(
     *,
     dataset_id: str,
     out: Path | None,
-) -> int:
+) -> dict[str, Any]:
     """Search, count, write the new reads."""
     if not _exposure.applies(dataset_id):
         die(f"{dataset_id} is not a held-out side (no seal)", "not-allowed")
@@ -135,12 +135,29 @@ def body(
             f"{x['item_id']}\t{x['what']}\t{x['by']}\t{x['at']}" for x in leaks
         ]
         _store.write_text(out, "\n".join(lines) + "\n", encoding="utf-8")
-    print(
-        f"{dataset_id}: {hits} of {len(doc['items'])} held-out item(s) named in {len(repos)} public repo(s) "
-        f"after their time; {len(leaks)} not in the register"
-        + (f" (written to {out}: evh heldout add {dataset_id} --from {out})" if out and leaks else "")
+    return {
+        "dataset_id": dataset_id,
+        "items": len(doc["items"]),
+        "repos": len(repos),
+        "named": hits,
+        "new": len(leaks),
+        "out": str(out) if (out and leaks) else None,
+        "sealed_at": _seal.record_of(dataset_id).get("sealed", {}).get("at"),
+    }
+
+
+def say_check(result: dict[str, Any]) -> str:
+    """What was found and what the register still lacks, and that a check never catches everything."""
+    ds = result["dataset_id"]
+    written = result.get("out")
+    line = (
+        f"{ds}: {result['named']} of {result['items']} held-out item(s) named in {result['repos']} "
+        f"public repo(s) after their time; {result['new']} not in the register"
+        + (f" (written to {written}: evh heldout add {ds} --from {written})" if written else "")
     )
-    print(f"  {MISSES}")
-    sealed_at = _seal.record_of(dataset_id).get("sealed", {}).get("at")
-    _jsonout.values({"dataset_id": dataset_id, "named": hits, "new": len(leaks), "sealed_at": sealed_at})
-    return 6 if leaks else 0
+    return f"{line}\n  {MISSES}"
+
+
+def check_status(result: dict[str, Any]) -> int:
+    """A leak the register lacks exits `EXIT_PROBLEMS`, as the pre-conversion check did; otherwise 0."""
+    return EXIT_PROBLEMS if result.get("new") else 0

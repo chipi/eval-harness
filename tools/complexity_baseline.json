@@ -165,7 +165,7 @@
   },
   "harness/scripts/dataset_extend.py::body": {
    "C901": 18,
-   "PLR0915": 61
+   "PLR0915": 58
   },
   "harness/scripts/dataset_from_capture.py::body": {
    "C901": 19,

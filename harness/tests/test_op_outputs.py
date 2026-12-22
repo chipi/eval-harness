@@ -14,6 +14,7 @@ exercised on this project fails; the operations that declare none are counted, s
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -70,6 +71,9 @@ NOT_EXERCISED = {
     "period-compare": "needs a model record with periods and a captured production",
     "faithfulness-show": "needs a model record and the faithfulness record of a replay",
     "label-mutants": "needs a capture and a label map",
+    # Its `to` names a source with a `publish()`, and the only one the harness ships is the Hub's, which needs the
+    # network and a Hub login; `tests/test_publish.py` covers it offline against a fake Hub instead.
+    "dataset-publish": "needs a source that can publish (the Hub's, online); tests/test_publish.py has the fake",
 }
 
 
@@ -160,10 +164,47 @@ def build() -> dict[str, str]:
     return run_ids
 
 
+#: The four notes a field set is proposed from: `fieldset-propose` reads a croissant description of them.
+NOTES_CSV = (
+    "id,text,label,words\nn1,first note,a,2\nn2,second note,b,2\nn3,third note,a,2\nn4,fourth note,b,2\n"
+)
+
+
+def _column(name: str) -> dict[str, Any]:
+    """One croissant field's source: a column of the one file the notes are in."""
+    return {"fileObject": {"@id": "notes.csv"}, "extract": {"column": name}}
+
+
+def _propose_and_expose_fixture() -> None:
+    """A croissant description of four notes beside the project, and the `exposure.public_repos` naming the
+    project's own checkout: what fieldset-propose reads and what heldout-check searches. Both are on disk at the
+    project's root, outside data/, so either store sees the same thing."""
+    (proj / "config.yaml").write_text('exposure:\n  public_repos: ["."]\n', encoding="utf-8")
+    (proj / "notes.csv").write_text(NOTES_CSV, encoding="utf-8")
+    desc = {
+        "@type": "sc:Dataset",
+        "name": "notes",
+        "distribution": [
+            {"@type": "cr:FileObject", "@id": "notes.csv", "contentUrl": "notes.csv", "encodingFormat": "text/csv",
+             "sha256": hashlib.sha256(NOTES_CSV.encode()).hexdigest()}
+        ],
+        "recordSet": [
+            {"@type": "cr:RecordSet", "name": "default", "field": [
+                {"name": "default/id", "dataType": "sc:Text", "source": _column("id")},
+                {"name": "default/text", "dataType": "sc:Text", "source": _column("text")},
+                {"name": "default/label", "dataType": "sc:Text", "source": _column("label")},
+                {"name": "default/words", "dataType": "sc:Integer", "source": _column("words")},
+            ]}
+        ],
+    }  # fmt: skip
+    (proj / "croissant.json").write_text(json.dumps(desc), encoding="utf-8")
+
+
 def _seal_side() -> None:
-    """A sealed test side of tk_test with a date field (so its counts may be allowed), and a committed hypothesis
-    naming it, so allow-counts and unseal have something to act on. Everything is committed: an unseal refuses a
-    hypothesis that is not in git."""
+    """A sealed test side of tk_test with a date field (so its counts may be allowed), a committed hypothesis
+    naming it, so allow-counts and unseal have something to act on, and a committed pick waiting on the parent,
+    so dataset-extend has one to choose. Everything is committed: an unseal refuses a hypothesis that is not in
+    git, and reads the dirt of the whole tree to decide."""
     import subprocess  # noqa: PLC0415
 
     def git(*args: str) -> None:
@@ -184,6 +225,11 @@ def _seal_side() -> None:
         "hypothesis:\n  against: two_v1\n  measure: overlap_f1\n  direction: better\n"
         '  statement: "two sentences summarise a ticket better than one"\n',
     )
+    # A pick waiting on the sealed side's parent, which dataset-extend below turns into a next version. It has
+    # to come from another dataset: an item already in the one being extended is kept once, and adds nothing.
+    with _events.to(io.StringIO()):
+        OPS["dataset-pick"].run_job({"dataset_id": "tk_test", "item": ["t12"]})
+    _propose_and_expose_fixture()
     git("add", "-A")
     git("commit", "-q", "-m", "fixture")
 
@@ -268,10 +314,20 @@ try:
         "dataset-set": ({"dataset_id": "tk_val", "description": "tickets for the output gate"}, ("said",)),
         "dataset-pick": ({"dataset_id": "tk_val", "item": ["t00"]}, ("items",)),
         "heldout-allow-counts": ({"dataset_id": "tk_test_test", "add": "opened", "reason": "group by the opening date"}, ("allowed",)),
+        # This batch: a next version built from a waiting pick, a field set proposed from a croissant description,
+        # and the held-out side's register written and then searched.
+        "dataset-extend": ({"dataset": "tk_val", "dataset_id": "tk_val_v2", "pick": ["tk_test:t12"]}, ("dataset_id", "path", "n_items", "added", "lineage")),
+        "fieldset-propose": ({"source": "croissant", "query": json.dumps({"path": str(proj / "croissant.json"), "text": "text", "id": "id"}), "fieldset_id": "notes"}, ("fieldset", "n_fields", "text")),
+        "heldout-add": ({"dataset_id": "tk_test_test", "item": [], "what": "read while writing this gate"}, ("added", "exposed")),
+        "heldout-check": ({"dataset_id": "tk_test_test"}, ("items", "repos", "named")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)
     cases["prompt-diff"] = ({"a": ids[0], "b": ids[1]}, cases["prompt-diff"][1])
+    side = _runstore.read_json(proj, "datasets/tk_test_test.json")
+    sealed = sorted(str(it["item_id"]) for it in side["items"])
+    check("setup: the sealed side has items to expose", bool(sealed), side.get("dataset_id"))
+    cases["heldout-add"] = ({**cases["heldout-add"][0], "item": [sealed[0]]}, cases["heldout-add"][1])
 
     doc = openapi.document()
     declared = sorted(op.name for op in OPS.values() if op.output)

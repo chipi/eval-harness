@@ -78,9 +78,7 @@ try:
     check("nothing written without --write", not _runstore.exists(proj, "fields/notes.yaml"))
     qa = json.dumps({"path": "croissant.json", "text": "text", "id": "id", "answer": "label"})
     r = evh("fieldset", "propose", "notes", "--source", "croissant", "--query", qa, "--json")
-    got = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
-        "fieldset"
-    ) or {}
+    got = (json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}).get("fieldset") or {}
     check(
         "--json gives the proposal as a value (the Workbench's step 2); the answer column is left out as the text and id "
         "are (it is the reference, not a field)",
