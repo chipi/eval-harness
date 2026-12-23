@@ -1782,7 +1782,8 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/goals/${enc(goal)}/score-preview`, { ...(round ? { round } : {}), by: who_ }, box, "previewing the scoring");
-        if (done) { WB._sp = { ds, goal, round, values: ((done.result || {}).result || {}).values }; WB.render(true); }
+        // goal-score-preview is a typed job: its answer is the result itself
+        if (done) { WB._sp = { ds, goal, round, values: (done.result || {}).result }; WB.render(true); }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
