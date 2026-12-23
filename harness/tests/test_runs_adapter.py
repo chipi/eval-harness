@@ -287,6 +287,22 @@ with tempfile.TemporaryDirectory() as top:
     )
 from evaluation_harness import _common, self_check  # noqa: E402
 
+# An imported run's adapter id names no file, and its scorer id is free text: a paragraph of one (eval-data, 2026-12-21)
+# made every lookup by path raise ENAMETOOLONG, and `evh catalog` stopped on it.
+long_import = "imported:" + "a scorer described at length; " * 12
+looked: tuple[object, object]
+try:
+    from evaluation_harness import _adapter
+
+    looked = (_common.resolve_adapter_path(long_import), _adapter.adapter_module(long_import))
+except OSError as exc:
+    looked = (exc, exc)
+check(
+    "an imported run's adapter id, however long, names no file and raises nothing",
+    looked == (None, None),
+    looked,
+)
+
 
 @contextlib.contextmanager
 def aimed():

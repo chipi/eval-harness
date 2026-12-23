@@ -970,8 +970,9 @@ def resolve_adapter_path(spec: str | None) -> Path | None:
     layout), and, for the bundled adapter's id, in the package itself: a project that pins
     the package has no `scripts/adapter.py`, and every lookup that stopped at the project
     failed for it (rescore, silver-calibrate, the leaderboard's metric kinds, run-compare,
-    the classification report's label parser)."""
-    if not spec:
+    the classification report's label parser). An imported run's id (`imported:<scorer id>`) names no file: its
+    scorer id is free text, a paragraph long in one project, which a lookup by path refused with ENAMETOOLONG."""
+    if not spec or spec.startswith("imported:"):
         return None
     # A core id names the package's own copy wherever a project runs it; a stray `scripts/adapter.py` under the
     # project is not the code that ran.
