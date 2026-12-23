@@ -32,7 +32,6 @@ import time
 import urllib.error
 import urllib.request
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 proj = Path(tempfile.mkdtemp(prefix="evh-fresh-"))
@@ -172,9 +171,7 @@ try:
     cs.Handler.prefixes = cs.served(build_dir, cs.A.data_dir)
     cs.API_TOKEN[:] = [TOKEN]
     cs.start_fresh()
-    server = ThreadingHTTPServer(
-        ("127.0.0.1", 0), partial(cs.Handler, directory=str(cs.ROOT)), bind_and_activate=False
-    )
+    server = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(cs.ROOT)), bind_and_activate=False)
     server.server_bind()
     server.server_activate()
     port = server.server_address[1]

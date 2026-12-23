@@ -40,6 +40,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 from unittest import mock  # noqa: E402
 
+import _procs  # noqa: E402
 import _runstore  # noqa: E402
 from evaluation_harness import _format, ops  # noqa: E402
 from evaluation_harness.model import runs as _model_runs  # noqa: E402
@@ -331,9 +332,8 @@ try:
         time.sleep(0.1)
     spid = _jobs.read(qid).get("supervisor_pid")
     stopped_q = _jobs.stop(qid)
-    stat = Path(f"/proc/{spid}/stat")
     # Ended: no such process, or a zombie this test (its parent) has not reaped.
-    sup_gone = not stat.exists() or stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] == "Z"
+    sup_gone = not spid or _procs.ended(int(spid))
     try:
         fds = _jobs.take_locks([("aaa:first", True)], "the test")
         first_free = True
@@ -362,10 +362,7 @@ try:
     live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
     end = time.monotonic() + 30
-    while (
-        Path(f"/proc/{dead.pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
-        and time.monotonic() < end
-    ):
+    while _procs.state(dead.pid) != "Z" and time.monotonic() < end:
         time.sleep(0.05)
     states = (_jobs._ended(live.pid), _jobs._ended(dead.pid))
     live.kill()

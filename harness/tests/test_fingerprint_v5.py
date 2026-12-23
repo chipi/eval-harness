@@ -15,6 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
+os.environ.setdefault("EVAL_STORE", "files")
 from evaluation_harness import _fingerprint as fpmod  # noqa: E402
 from evaluation_harness import _models, compare_runs  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
@@ -455,9 +456,12 @@ check(
     "deployment differs" in both and "settings differ" in both and "two things were varied" in both,
     both,
 )
+# both platforms named: build() records the host's, which is either of them
+on_linux = json.loads(json.dumps(on_dgx))
+on_linux["runner"]["platform"] = "Linux/x86_64"
 same_runner_moved = json.loads(json.dumps(on_dgx))
 same_runner_moved["runner"]["platform"] = "Darwin/arm64"
-out = report(on_dgx, same_runner_moved)
+out = report(on_linux, same_runner_moved)
 check(
     "run-compare: a runner difference is a condition, not a mismatch",
     "Fingerprints MATCH" in out

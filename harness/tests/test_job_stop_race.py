@@ -26,12 +26,13 @@ sys.path.insert(0, str(HARNESS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _cli
 os.environ.setdefault("EVAL_STORE", "files")
 import _cli  # noqa: E402
+import _procs  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 SLOW_FSYNC_S = 0.4
-SITECUSTOMIZE = f"""import os, time
+SITECUSTOMIZE = f"""import os, sys, time
 _real = os.fsync
-if b"--inputs-file" in open("/proc/self/cmdline", "rb").read():
+if "--inputs-file" in getattr(sys, "orig_argv", ()):
     time.sleep(20)  # a job's command: it lives long enough to be seen alive after the stop
 
 
@@ -53,16 +54,9 @@ for k in ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EVAL_GOALS_DIR"):
 def command_of(job_id: str) -> int | None:
     """The pid of the job's command (a live `cli.py ... --inputs-file <the job's inputs>`), None when there is none."""
     mark = f"jobs/{job_id}/inputs.json"
-    for p in Path("/proc").iterdir():
-        if not p.name.isdigit():
-            continue
-        try:
-            cmd = (p / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-            state = (p / "stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
-        except (OSError, IndexError):
-            continue
+    for pid, state, cmd in _procs.commands():
         if mark in cmd and "--inputs-file" in cmd and state != "Z":
-            return int(p.name)
+            return pid
     return None
 
 
@@ -103,7 +97,7 @@ try:
     why: tuple = (stopped.get("state"), alive_after, held)
     if (
         not ok
-    ):  # what a failure under load needs to be read: the job's own files, and the command as /proc has it
+    ):  # what a failure under load needs to be read: the job's own files, and the command as ps has it
         d = _jobs.job_dir(jid)
         why += tuple(
             (f.name, f.read_text(encoding="utf-8", errors="replace")[-600:])
@@ -111,7 +105,7 @@ try:
             if f.is_file()
         )
         if alive_after:
-            seen = Path(f"/proc/{alive_after}/stat").read_text(encoding="utf-8")[:60]
+            seen = f"state {_procs.state(alive_after)}"
             end = time.monotonic() + 30  # dies late (a slow stop) or never (an orphan)?
             while command_of(jid) and time.monotonic() < end:
                 time.sleep(0.2)

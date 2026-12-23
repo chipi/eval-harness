@@ -29,7 +29,6 @@ import sys
 import tempfile
 import threading
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -551,7 +550,7 @@ try:
             cs.served(out, data, (tmp / "artifacts",)),
         )
         cs.Handler.prefixes = prefixes
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
+        srv = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
         port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 

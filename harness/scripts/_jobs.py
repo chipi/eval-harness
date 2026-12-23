@@ -280,13 +280,9 @@ def _starting(d: Path, st: dict[str, Any]) -> bool:
         return False
     try:
         pid = int((d / "supervisor.pid").read_text(encoding="utf-8").strip())
-        stat = Path(f"/proc/{pid}/stat")
-        if stat.exists():
-            return stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
-        os.kill(pid, 0)
     except (OSError, ValueError):
         return False
-    return True
+    return not _ended(pid)
 
 
 def _held(path: Path) -> bool:

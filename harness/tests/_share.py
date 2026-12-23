@@ -17,11 +17,9 @@ BIG = 8
 
 
 def cpus() -> int:
-    """The CPUs this process may run on."""
-    try:
-        return len(os.sched_getaffinity(0))
-    except AttributeError:
-        return os.cpu_count() or 4
+    """The CPUs this process may run on: its affinity where the system has one (Linux), else every core (macOS)."""
+    affinity = getattr(os, "sched_getaffinity", None)
+    return len(affinity(0)) if affinity else os.cpu_count() or 4
 
 
 def jobs(default: int | None = None) -> int:

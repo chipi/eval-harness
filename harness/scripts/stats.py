@@ -842,10 +842,7 @@ def workers_allowed() -> int:
             return max(1, int(env))
         except ValueError:
             pass
-    try:
-        n = len(os.sched_getaffinity(0))
-    except AttributeError:
-        n = os.cpu_count() or 1
+    n = cpus()
     v2 = _read("/sys/fs/cgroup/cpu.max").split()  # "50000 100000", or "max 100000"
     v1 = [
         _read("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").strip(),
@@ -855,6 +852,12 @@ def workers_allowed() -> int:
     if quota.isdigit() and period.isdigit() and int(period) > 0:
         n = min(n, int(quota) // int(period))
     return max(1, n)
+
+
+def cpus() -> int:
+    """The CPUs this process may run on: its affinity where the system has one (Linux), else every core (macOS)."""
+    affinity = getattr(os, "sched_getaffinity", None)
+    return len(affinity(0)) if affinity else os.cpu_count() or 1
 
 
 def _read(path: str) -> str:

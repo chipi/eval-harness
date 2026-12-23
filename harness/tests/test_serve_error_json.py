@@ -20,7 +20,6 @@ import threading
 import urllib.error
 import urllib.request
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"
@@ -48,7 +47,7 @@ def boom(self):
 
 get = cs.Handler._get
 setattr(cs.Handler, "_get", boom)  # noqa: B010 — the route made to fail; mypy refuses assigning a method
-server = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(proj)))
+server = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(proj)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 port = server.server_address[1]
 err = io.StringIO()
@@ -91,7 +90,7 @@ setattr(
     lambda **_: die("the project's data is at format 0, this release reads 7", "old-format"),
 )
 cs.API_TOKEN[:] = ["t0k"]
-server = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(proj)))
+server = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(proj)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 port = server.server_address[1]
 status, body = 0, {}
