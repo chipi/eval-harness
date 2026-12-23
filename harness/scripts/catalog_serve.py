@@ -1098,6 +1098,14 @@ def _data_url_prefix() -> str | None:
         return None
 
 
+class Server(ThreadingHTTPServer):
+    """The catalog's server: ThreadingHTTPServer with a listen backlog a burst of page reads fits in."""
+
+    # The stdlib's is 5. Past it Linux drops the SYN and the client retries; macOS resets the connection. The system
+    # caps it (somaxconn).
+    request_queue_size = 128
+
+
 class Handler(SimpleHTTPRequestHandler):
     """HTTP request handler for catalog serving and API endpoints."""
 
@@ -1956,9 +1964,7 @@ def main() -> int:
     # Bound, then the token written, then listening: a client that waits for the port to open and reads
     # .build/api-token then reads this server's token. Listening first left a moment in which it read the previous
     # server's (a 401; test_jobs met it under load). A port that cannot be bound leaves a running server's token as is.
-    server = ThreadingHTTPServer(
-        (args.bind, args.port), partial(Handler, directory=str(ROOT)), bind_and_activate=False
-    )
+    server = Server((args.bind, args.port), partial(Handler, directory=str(ROOT)), bind_and_activate=False)
     try:
         server.server_bind()
         # --port 0: the system chose one; every line below names it (they printed :0, which opens nothing)

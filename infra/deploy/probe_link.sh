@@ -15,4 +15,4 @@ case "$mode" in
 esac
 # sed -n 1p rather than head: head closing the pipe early is a SIGPIPE under pipefail.
 grep -ohE "$pattern" "$dir"/*.html 2>/dev/null |
-  sed -n '1{s/^inspect\.html?//; s/"$//; s/&amp;/\&/g; p}' || true
+  sed -n '1{s/^inspect\.html?//; s/"$//; s/&amp;/\&/g; p;}' || true

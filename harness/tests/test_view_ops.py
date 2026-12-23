@@ -26,7 +26,6 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
@@ -405,7 +404,7 @@ try:
     # -- through the API and the command line ------------------------------------------------------------------
     cs.set_adapter(scores_once(load_catalog_adapter(None)))
     cs.API_TOKEN[:] = ["viewops-token"]
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(proj)))
+    srv = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(proj)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     port = srv.server_address[1]
 

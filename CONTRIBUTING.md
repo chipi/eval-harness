@@ -90,8 +90,12 @@ to the catalog or the inspector gets its `evh` command in the same change. A sma
 
 ## Setup and formatting
 
+You need `git`, `make` and Python ≥ 3.11, and [uv](https://docs.astral.sh/uv/) for the worked examples.
 `make -C harness install` creates `harness/.venv`; `make quality-install` installs the quality tools once
 (`harness/requirements-dev.txt`); `make -C harness browser-install` installs Chromium for the browser tests.
+
+The suite runs on Linux and macOS; CI runs it on Linux only. Code that reads `/proc`, calls a Linux-only `os`
+function or relies on GNU `sed` needs a fallback that works on macOS, which CI does not check.
 `make format` applies ruff's formatting. The scorers whose source is hashed into every run
 (`examples/_shared/{classification,extraction,retrieval}.py`, `examples/*/adapter.py`) are
 excluded from the formatter: reformatting one would invalidate the committed runs.

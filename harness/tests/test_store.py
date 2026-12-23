@@ -170,6 +170,22 @@ try:
             (len(on_disk) == 6) if store == "files" else all(f.startswith(_store.DB) for f in on_disk),
             on_disk,
         )
+        if store == "sqlite":
+            # data/ is resolved; a path spelled through a symbolic link to the project (macOS's /var is /private/var)
+            # was not seen as under it, and its write went to disk beside the database
+            alias = proj.parent / f"{proj.name}-alias"
+            alias.symlink_to(proj, target_is_directory=True)
+            try:
+                _store.write_text(alias / "data" / "x" / "via-link.txt", "linked\n")
+                check(
+                    "sqlite: a path through a symbolic link to the project is the database's, not a file on disk",
+                    _store.read_text(a.parent / "via-link.txt") == "linked\n"
+                    and not (proj / "data" / "x").exists()
+                    and _store.is_dir(alias / "data"),
+                )
+            finally:
+                alias.unlink()
+            _store.unlink(a.parent / "via-link.txt")
         # A run deleted with its directory takes its outputs and rows; made again it starts empty.
         run = data / "runs" / "arm_v1_x"
         _store.mkdir(score_of(run), parents=True, exist_ok=True)
@@ -535,7 +551,8 @@ try:
         r.returncode != 0
         and "symbolic links" in r.stderr
         and "sources/big" in r.stderr
-        and linked in _store.stray_files(),
+        # stray_files() lists under data/ as resolved; `linked` itself is not resolved, which would follow it
+        and Path(os.path.realpath(linked.parent)) / linked.name in _store.stray_files(),
         (r.stderr[-300:], _store.stray_files()[:3]),
     )
     use("files")

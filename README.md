@@ -164,7 +164,7 @@ The refusals are the product.
 ## Try it in a checkout
 
 You need `git`, `make` and Python ≥ 3.11 (the worked examples need it; the `evaluation-harness`
-package alone runs on 3.10).
+package alone runs on 3.10), on Linux or macOS. CI runs on Linux only.
 
 ```bash
 git clone https://github.com/chipi/eval-harness && cd eval-harness/harness

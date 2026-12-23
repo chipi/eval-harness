@@ -201,6 +201,13 @@ def _data_abs() -> str:
     return str(_DATA_ABS[1])
 
 
+@functools.lru_cache(maxsize=4096)
+def _real_dir(d: str) -> str:
+    """A folder's path with its symbolic links resolved: asked for each path outside data/ by its spelling, so a
+    folder's few stat calls are made once."""
+    return os.path.realpath(d)
+
+
 def rel(path: Any) -> str | None:
     """A path's key in the database (its place under data/, `/`-separated) when the store is the database and the
     path is under data/; None for a path the filesystem keeps. Strings, not pathlib: a Path built for each of the
@@ -213,7 +220,13 @@ def rel(path: Any) -> str | None:
     prefix = base if base.endswith(os.sep) else base + os.sep
     # The store is asked only for a path under data/: a project that names none refuses there, and a path outside it
     # (a package file, a target folder) is read the same in either, in a directory that is no project too.
-    if not absolute.startswith(prefix) or not sqlite():
+    if not absolute.startswith(prefix):
+        # data/ is resolved (project_root); a path through a symbolic link to it (macOS's /var is /private/var) is
+        # resolved too, only when the quick test misses, and before the store is asked
+        absolute = os.path.join(_real_dir(os.path.dirname(absolute)), os.path.basename(absolute))
+        if not absolute.startswith(prefix):
+            return None
+    if not sqlite():
         return None
     key = absolute[len(prefix) :]
     if os.sep != "/":
@@ -344,7 +357,8 @@ def fingerprint(top: Any, newest: bool = False) -> tuple[int, int, int]:
 
 
 def _is_data_root(p: Path) -> bool:
-    return os.path.abspath(p) == os.path.abspath(_common.DATA)
+    a, d = os.path.abspath(p), os.path.abspath(_common.DATA)
+    return a == d or os.path.realpath(a) == os.path.realpath(d)  # through a symbolic link, as rel() takes one
 
 
 def exists(path: Any) -> bool:
@@ -892,19 +906,30 @@ def open_file(
 
 
 def held_elsewhere() -> bool:
-    """Whether another process has the project's database open. Closing the last connection removes its
-    `-wal` and `-shm` files; this process closes its own, opens and closes it once more (which also clears what a
-    crashed process left), and whatever remains is another process's."""
+    """Whether another process has the project's database open. This process closes its own and asks to leave WAL
+    mode, which SQLite allows only with no other connection open (a crashed process's locks went with it), then goes
+    back to WAL. The `-wal` and `-shm` files are no sign: macOS's SQLite keeps them after the last close."""
     path = db_path()
     if not path.is_file():
         return False
     close()
+    import fcntl  # noqa: PLC0415
     import sqlite3 as _sq  # noqa: PLC0415
 
-    c = _sq.connect(str(path), timeout=60)
-    c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    c.close()
-    return any(Path(f"{path}{s}").exists() for s in ("-wal", "-shm"))
+    # under connect()'s setup lock: a journal-mode change it races is refused at once
+    with open(path.with_name(f"{DB}-setup-lock"), "a", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        c = _sq.connect(str(path), timeout=0, isolation_level=None)
+        try:
+            if c.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                return True
+            c.execute("PRAGMA journal_mode=WAL")
+        except _sq.OperationalError:  # database is locked
+            return True
+        finally:
+            c.close()
+            fcntl.flock(fh, fcntl.LOCK_UN)
+    return False
 
 
 def held_after(wait_s: float) -> bool:

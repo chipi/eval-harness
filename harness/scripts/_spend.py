@@ -186,15 +186,13 @@ def ledger_path(goal: str, round_id: str) -> Path:
 
 
 def _alive(pid: Any) -> bool:
+    from evaluation_harness import _jobs  # noqa: PLC0415
+
     try:
         pid = int(pid)
-        stat = Path(f"/proc/{pid}/stat")
-        if stat.exists():
-            return stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
-        os.kill(pid, 0)
-    except (OSError, ValueError, TypeError, IndexError):
+    except (ValueError, TypeError):
         return False
-    return True
+    return not _jobs._ended(pid)
 
 
 def _run_spend(run_id: str) -> tuple[bool, float]:

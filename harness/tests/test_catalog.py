@@ -19,7 +19,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"  # the core modules (this file is in tests/)
@@ -686,7 +685,7 @@ try:
         cs.served(out, data, (tmp / "docs",)),
     )
     cs.Handler.prefixes = prefixes
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
+    srv = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
@@ -775,7 +774,7 @@ try:
     # named Host as well as this machine's, nothing withheld; another Host refused; the data page's writes never.
     cs.LIMITS["proxy_hosts"] = ("fleet.tailnet.example",)
     cs.Handler.prefixes = prefixes
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
+    srv = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
@@ -848,7 +847,7 @@ try:
     cs.Handler.prefixes = ()
     cs.cache_clear()
     cs._HITS.clear()
-    pub = ThreadingHTTPServer(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
+    pub = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(tmp)))
     port = pub.server_address[1]
     threading.Thread(target=pub.serve_forever, daemon=True).start()
     H = "catalog.example.org"

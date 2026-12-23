@@ -44,6 +44,8 @@ os.environ["EVAL_STORE"] = "files"
 
 HARNESS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HARNESS))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _procs
+from _procs import rss_mb  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 COMPOSE = HARNESS.parent / "infra" / "compose.yml"
@@ -56,13 +58,6 @@ def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-def rss_mb(pid: int) -> float:
-    for line in Path(f"/proc/{pid}/status").read_text(encoding="utf-8").splitlines():
-        if line.startswith("VmRSS:"):
-            return int(line.split()[1]) / 1024
-    return 0.0
 
 
 def deployed() -> tuple:

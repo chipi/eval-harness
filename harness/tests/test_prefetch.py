@@ -167,7 +167,7 @@ shutil.rmtree(tmp)
 
 # How many workers: a container's CPU quota counts, not the host's cores (the deployment runs at cpus 0.5).
 del os.environ["EVH_WORKERS"]
-cores = len(os.sched_getaffinity(0))
+cores = stats.cpus()
 real_read = stats._read
 files: dict = {}
 stats._read = lambda path: files.get(path, "")

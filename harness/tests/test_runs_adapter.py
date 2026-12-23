@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parents[1] / "scripts"  # the core modules (this
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # harness/: the evaluation_harness package
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in tests/
 sys.path.insert(0, str(HERE.parent))
+os.environ.setdefault("EVAL_STORE", "files")
 
 from evaluation_harness import _adapter  # noqa: E402
 

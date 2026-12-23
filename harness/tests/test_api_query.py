@@ -19,7 +19,6 @@ import threading
 import urllib.error
 import urllib.request
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
@@ -94,9 +93,7 @@ try:
     cs.set_adapter(load_catalog_adapter(None))
     cs.Handler.prefixes = cs.served(proj / ".build" / "catalog", cs.A.data_dir)
     cs.API_TOKEN[:] = [TOKEN]
-    server = ThreadingHTTPServer(
-        ("127.0.0.1", 0), partial(cs.Handler, directory=str(cs.ROOT)), bind_and_activate=False
-    )
+    server = cs.Server(("127.0.0.1", 0), partial(cs.Handler, directory=str(cs.ROOT)), bind_and_activate=False)
     server.server_bind()
     server.server_activate()
     port = server.server_address[1]
