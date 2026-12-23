@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from evaluation_harness.catalog_periods import PERIODS
+from evaluation_harness.model.entity import SAVED
 from evaluation_harness.ops.registry import Op
 
 _GOAL = {"type": "string", "description": "the goal's id"}
@@ -21,28 +22,310 @@ _PERIOD = {
     "description": "add each goal's numbers in a period counted from today: "
     + ", ".join(f"{k} ({label})" for k, label, _ in PERIODS),
 }
+_STR = {"type": "string"}
+_STR_OR_NULL = {"type": ["string", "null"]}
+_MEASURE = {
+    "type": ["object", "null"],
+    "description": "the goal's primary measure as its success criteria state it: its measure and direction",
+}
+_GOAL_LIST = {
+    "type": "object",
+    "required": ["goals"],
+    "properties": {
+        "goals": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "goal",
+                    "title",
+                    "status",
+                    "measure",
+                    "datasets",
+                    "systems_filed",
+                    "recommended",
+                    "studies",
+                ],
+                "properties": {
+                    "goal": _STR,
+                    "title": _STR_OR_NULL,
+                    "status": _STR_OR_NULL,
+                    "measure": _MEASURE,
+                    "datasets": {
+                        "type": "array",
+                        "items": _STR,
+                        "description": "the datasets it is decided on",
+                    },
+                    "systems_filed": {"type": "integer", "description": "how many systems were filed for it"},
+                    "recommended": {
+                        "type": "array",
+                        "description": "per dataset, the arm its decision recommends",
+                        "items": {
+                            "type": "object",
+                            "required": ["dataset", "arm", "label", "vs_baseline"],
+                            "properties": {
+                                "dataset": _STR,
+                                "arm": _STR,
+                                "label": _STR_OR_NULL,
+                                "vs_baseline": {"description": "its cost and speed against the baseline"},
+                            },
+                        },
+                    },
+                    "studies": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["trials", "confirms"],
+                            "properties": {
+                                "study": _STR_OR_NULL,
+                                "status": _STR_OR_NULL,
+                                "baseline": _STR_OR_NULL,
+                                "spent_usd": {"type": ["number", "null"]},
+                                "end": _STR_OR_NULL,
+                                "trials": {"type": "integer"},
+                                "confirms": {"type": "integer"},
+                            },
+                        },
+                    },
+                    "period": {
+                        "description": "with a period: its runs and spend in it, against the one before"
+                    },
+                },
+            },
+        },
+        "period": {
+            "type": "object",
+            "description": "with a period: its key, its line, and what happened in it, newest first",
+            "required": ["key", "line", "happened"],
+            "properties": {
+                "key": _STR,
+                "line": {},
+                "happened": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["when", "goal", "what"],
+                        "properties": {"when": _STR, "goal": _STR, "what": {}},
+                    },
+                },
+            },
+        },
+    },
+}
+_GOAL_SHOW = {
+    "type": "object",
+    "required": ["goal", "record"],
+    "properties": {"goal": _STR, "record": {"type": "object", "description": "the goal as stored"}},
+}
+_GOAL_STATUS = {
+    "type": "object",
+    "required": ["goal", "title", "measure", "datasets", "rounds", "running", "next"],
+    "properties": {
+        "goal": _STR,
+        "title": _STR_OR_NULL,
+        "measure": _MEASURE,
+        "datasets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "dataset",
+                    "role",
+                    "decides",
+                    "made",
+                    "materialized",
+                    "references",
+                    "runs",
+                    "arms",
+                    "baseline",
+                ],
+                "properties": {
+                    "dataset": _STR_OR_NULL,
+                    "role": _STR_OR_NULL,
+                    "decides": {"type": "boolean", "description": "whether the goal is decided on it"},
+                    "made": {"type": "boolean", "description": "its record exists"},
+                    "materialized": {"type": "boolean", "description": "its items are fetched here"},
+                    "references": {"type": "array", "items": _STR},
+                    "runs": {"type": "integer"},
+                    "arms": {"type": "integer"},
+                    "baseline": {
+                        "type": ["object", "null"],
+                        "description": "the promoted baseline: its version and the run it came from",
+                        "properties": {"version": {}, "run": _STR_OR_NULL},
+                    },
+                },
+            },
+        },
+        "rounds": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["round", "status", "dataset", "question", "arms", "retired"],
+                "properties": {
+                    "round": _STR_OR_NULL,
+                    "status": _STR_OR_NULL,
+                    "dataset": _STR_OR_NULL,
+                    "question": {"type": ["string", "null"], "description": "the round's hypothesis"},
+                    "arms": {"type": "integer", "description": "the arms in play"},
+                    "retired": {"type": "integer"},
+                },
+            },
+        },
+        "running": {
+            "type": "array",
+            "description": "the jobs running or queued on the goal or its datasets",
+            "items": {
+                "type": "object",
+                "required": ["job", "operation", "state"],
+                "properties": {"job": _STR_OR_NULL, "operation": _STR, "state": _STR_OR_NULL},
+            },
+        },
+        "next": {
+            "type": "object",
+            "description": "the first step not taken, and the command that takes it",
+            "required": ["what", "command"],
+            "properties": {"what": _STR, "command": _STR},
+        },
+    },
+}
+_GOAL_LEADERBOARD = {
+    "type": "object",
+    "required": [
+        "goal",
+        "item_word",
+        "title",
+        "statement",
+        "decision",
+        "guardrails",
+        "links",
+        "studies",
+        "rounds",
+        "answer",
+        "measure",
+        "direction",
+        "direction_on",
+        "strategy",
+        "strategy_about",
+        "tie_break",
+        "datasets",
+    ],
+    "properties": {
+        "goal": _STR,
+        "item_word": {"type": "string", "description": "what an item is called in this project"},
+        "title": _STR,
+        "statement": _STR,
+        "decision": _STR,
+        "guardrails": {"type": "array", "description": "the success criteria's guardrails"},
+        "links": {"type": "array", "items": {"type": "object"}},
+        "studies": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "the goal's studies, as the catalog reads them",
+        },
+        "rounds": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["round", "status", "arms", "retired", "conclusion"],
+                "properties": {
+                    "round": _STR,
+                    "status": _STR,
+                    "arms": {"type": "integer"},
+                    "retired": {"type": "integer"},
+                    "conclusion": _STR,
+                },
+            },
+        },
+        "answer": {
+            "type": "array",
+            "description": "per dataset, its promoted baseline",
+            "items": {
+                "type": "object",
+                "required": ["dataset", "baseline"],
+                "properties": {
+                    "dataset": _STR,
+                    "baseline": {"type": ["object", "null"]},
+                    "selection": {"type": "boolean", "description": "true on a selection-only dataset"},
+                },
+            },
+        },
+        "measure": _STR,
+        "direction": {"type": "string", "description": "higher or lower, as the datasets combine"},
+        "direction_on": {
+            "type": "object",
+            "additionalProperties": _STR,
+            "description": "per dataset, higher or lower",
+        },
+        "strategy": _STR,
+        "strategy_about": _STR,
+        "tie_break": {"type": "array"},
+        "datasets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "dataset",
+                    "role",
+                    "decides",
+                    "notes",
+                    "looks",
+                    "exposure",
+                    "baseline",
+                    "groups",
+                ],
+                "properties": {
+                    "dataset": _STR,
+                    "role": _STR_OR_NULL,
+                    "decides": {"type": "boolean"},
+                    "selection": {"type": "boolean"},
+                    "notes": {"description": "what the decision on this dataset notes"},
+                    "looks": {"description": "the test-set looks said on it"},
+                    "exposure": {"description": "the held-out exposure line"},
+                    "baseline": {"type": ["object", "null"]},
+                    "groups": {
+                        "type": "array",
+                        "description": "per reference scored against: every arm's row, the leader, the contenders, the "
+                        "recommended arm and the baseline gap",
+                        "items": {"type": "object"},
+                    },
+                },
+            },
+        },
+        "left_out_selection": {
+            "type": "array",
+            "items": _STR,
+            "description": "the selection-only datasets left out (include_selection shows them)",
+        },
+    },
+}
+#: A goal's save: what any save answers, with what the goal asks of its runs that they cannot give.
+_GOAL_SAVED = {
+    **SAVED,
+    "required": [*SAVED["required"], "warnings"],
+    "properties": {**SAVED["properties"], "warnings": {"type": "array", "items": _STR}},
+}
 
 OPS = (
     Op("goal-list", "read", "every goal: its title, status and measure, its datasets, how many systems were filed for it, the arm it recommends, and its studies; with a period, each goal's runs and spend in it and what happened to it",
        "GET", "/goals", "evaluation_harness.ops.goals:list_goals", "evaluation_harness.ops.goals:say_list",
-       inputs={"period": _PERIOD}),
+       inputs={"period": _PERIOD}, output=_GOAL_LIST),
     Op("goal-show", "read", "one goal, as stored", "GET", "/goals/{goal}",
-       "evaluation_harness.ops.goals:show", "evaluation_harness.ops.goals:say_record"),
+       "evaluation_harness.ops.goals:show", "evaluation_harness.ops.goals:say_record", output=_GOAL_SHOW),
     Op("goal-status", "read", "where a goal stands: its datasets, reference, runs, baseline, rounds, what runs now, and the next step",
-       "GET", "/goals/{goal}/status", "evaluation_harness.ops.goals:status", "evaluation_harness.ops.goals:say_status"),
+       "GET", "/goals/{goal}/status", "evaluation_harness.ops.goals:status", "evaluation_harness.ops.goals:say_status", output=_GOAL_STATUS),
     Op("goal-leaderboard", "read", "where each arm of a goal stands on each of its datasets, per reference scored against: its means on the goal's axes, flags and tests, the leader, the contenders, the recommended arm and the baseline; with arms or top, only the arms chosen (the baseline, the leader and the recommended arm stay)",
        "GET", "/goals/{goal}/leaderboard", "evaluation_harness.ops.goals:leaderboard", "evaluation_harness.ops.goals:say_leaderboard",
        inputs={
            "arms": {"type": "array", "items": {"type": "string"}, "description": "only arms whose arm or system id contains PATTERN (or fits it, as a glob when it has * ? or [); comma-separated within a value"},
            "top": {"type": "integer", "minimum": 1, "description": "only the first N arms in the goal's own order"},
            "include_selection": {"type": "boolean", "description": "also the goal's selection-only datasets (use: selection, or the validation side of a split), marked selection; by default they are left out and named"},
-       }),
+       }, output=_GOAL_LEADERBOARD),
     Op("goal-create", "edit", "make a goal, checked against its schema and the datasets and references it names", "POST",
        "/goals/{goal}", "evaluation_harness.ops.goals:new", "evaluation_harness.ops.goals:say_saved",
-       inputs={"set": _SET}, required=("set",)),
+       inputs={"set": _SET}, required=("set",), output=_GOAL_SAVED),
     Op("goal-set", "edit", "change a goal's fields, checked as a new one is; its comments kept", "PATCH", "/goals/{goal}",
        "evaluation_harness.ops.goals:change", "evaluation_harness.ops.goals:say_saved",
-       inputs={"set": _SET, "unset": _UNSET}),
+       inputs={"set": _SET, "unset": _UNSET}, output=_GOAL_SAVED),
 )  # fmt: skip
 
 

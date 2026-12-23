@@ -9,6 +9,29 @@ from typing import Any
 from evaluation_harness.ops.registry import Op
 
 _C = "evaluation_harness.ops.charts"
+_CHART = {
+    "type": "object",
+    "description": "what every kind shares; rows and the kind's extra keys differ by kind",
+    "required": ["kind", "title", "caption", "columns", "rows", "svg"],
+    "properties": {
+        "kind": {"type": "string", "description": "the chart's kind, as asked"},
+        "title": {"type": "string"},
+        "caption": {"type": "string", "description": "what the chart shows and how to read it"},
+        "columns": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the table's columns, in order",
+        },
+        "rows": {
+            "type": "array",
+            "description": "what the chart draws, one object per row, keyed by column (the keys differ by kind)",
+            "items": {"type": "object"},
+        },
+        "svg": {"type": "string", "description": "the drawing: an HTML figure holding the SVG"},
+        "selection_only": {"type": "boolean", "description": "present when the data is a selection only"},
+        "written": {"type": "string", "description": "the file the drawing was written to, when asked"},
+    },
+}
 
 OPS = (
     Op("view-chart", "read", "an evidence chart (RFC-034): gain-cost, intervals, study-progress, rank-stability, latency, agreement, items, trend or progression; what it draws as a table, its caption, and the drawing as SVG",
@@ -24,7 +47,7 @@ OPS = (
            "measure": {"type": "string", "description": "the measure a progression draws (default: the goal's primary; its marks are read for the primary only)"},
            "arms": {"type": "string", "description": "progression: only these systems, comma-separated (each round's baseline is always drawn)"},
            "svg": {"type": "string", "x-file": "no", "x-metavar": "FILE", "description": "write the drawing to FILE (the command line only)"},
-       }, tool_hidden=("svg",), public_hidden=("svg",)),
+       }, tool_hidden=("svg",), public_hidden=("svg",), output=_CHART),
 )  # fmt: skip
 
 

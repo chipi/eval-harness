@@ -74,6 +74,9 @@ NOT_EXERCISED = {
     # Its `to` names a source with a `publish()`, and the only one the harness ships is the Hub's, which needs the
     # network and a Hub login; `tests/test_publish.py` covers it offline against a fake Hub instead.
     "dataset-publish": "needs a source that can publish (the Hub's, online); tests/test_publish.py has the fake",
+    "capture-show": "needs a capture (an importer's records)",
+    "label-coverage": "needs a capture and a label map",
+    "scorer-verdicts": "needs a judge scorer that has judged (evh scorer judge calls its judges)",
 }
 
 
@@ -160,8 +163,30 @@ def build() -> dict[str, str]:
     evh("run", "create", "--system", "p1_v1", "--dataset", "tk_val")
     runs = sorted(_runstore.listdir(proj, "runs"))
     run_ids = {p: next(r for r in runs if r.startswith(p + "_")) for p in ("one_v1", "two_v1")}
+    _reads_fixture(run_ids["one_v1"])
     _seal_side()
     return run_ids
+
+
+def _reads_fixture(run_id: str) -> None:
+    """What the typed reads need beyond the runs: tk_val's profile (dataset-items), the judge prompt scorer-create names,
+    and a tag set on one of the run's items, named from the failure modes the cases make (fm1)."""
+    evh("dataset", "profile", "tk_val")
+    (proj / "judge.txt").write_text("Rate the summary from 1 to 5.\n", encoding="utf-8")
+    _runstore.write_text(
+        proj,
+        "tags/tk_val/x/tags.json",
+        json.dumps(
+            {
+                "kind": "tag-set",
+                "dataset_id": "tk_val",
+                "set": "x",
+                "failure_modes": "fm1",
+                "created_at": "2026-12-23T00:00:00Z",
+                "runs": {run_id: {"t00": {"modes": ["invented-fact"]}}},
+            }
+        ),
+    )
 
 
 #: The four notes a field set is proposed from: `fieldset-propose` reads a croissant description of them.
@@ -320,6 +345,70 @@ try:
         "fieldset-propose": ({"source": "croissant", "query": json.dumps({"path": str(proj / "croissant.json"), "text": "text", "id": "id"}), "fieldset_id": "notes"}, ("fieldset", "n_fields", "text")),
         "heldout-add": ({"dataset_id": "tk_test_test", "item": [], "what": "read while writing this gate"}, ("added", "exposed")),
         "heldout-check": ({"dataset_id": "tk_test_test"}, ("items", "repos", "named")),
+        # Batch 3a, the reads. They come after every job above: the creates and sets among them write records, which
+        # dirties the tree the unseal needs clean. A record is made before it is shown, set, listed and its history
+        # read, so a list is not checked empty.
+        "model-create": ({"model": "m1", "set": {"kind": "llm", "name": "a test model", "aliases": ["m1-echo"]}, "by": "person:test"}, ("id", "record")),
+        "model-show": ({"model": "m1"}, ("model", "record", "state")),
+        "model-set": ({"model": "m1", "set": {"name": "the test model"}, "by": "person:test"}, ("id", "changed")),
+        "deployment-create": ({"model": "m1", "deployment": "local", "set": {"where": "mac"}, "by": "person:test"}, ("id", "record")),
+        "deployment-show": ({"model": "m1", "deployment": "local"}, ("model", "deployment", "record", "state")),
+        "deployment-set": ({"model": "m1", "deployment": "local", "set": {"backend": "echo"}, "by": "person:test"}, ("id", "changed")),
+        "deployment-accept": ({"model": "m1", "deployment": "local", "flag": "no-digest", "why": "a test deployment", "by": "person:test"}, ("id", "changed")),
+        "model-list": ({}, ("models",)),
+        "failure-modes-create": ({"failure_modes": "fm1", "set": {"modes": [{"id": "invented-fact"}]}, "by": "person:test"}, ("id", "record")),
+        "failure-modes-show": ({"failure_modes": "fm1"}, ("failure_modes", "record", "tag_sets")),
+        "failure-modes-set": ({"failure_modes": "fm1", "set": {"description": "the gate's modes"}, "by": "person:test"}, ("id", "changed")),
+        "failure-modes-list": ({}, ("failure_modes",)),
+        "fieldset-create": ({"fieldset": "f2", "set": {"fields": [{"name": "team", "type": "text"}]}, "by": "person:test"}, ("id", "record")),
+        "fieldset-show": ({"fieldset": "t"}, ("fieldset", "record", "datasets")),
+        "fieldset-set": ({"fieldset": "f2", "set": {"description": "a second set"}, "by": "person:test"}, ("id", "changed")),
+        "fieldset-list": ({}, ("fieldsets",)),
+        "goal-create": ({"goal": "g2", "set": {"title": "t2", "statement": "s", "decision": "d", "success_criteria": {"primary": {"measure": "overlap_f1", "direction": "higher"}}, "datasets": [{"dataset_id": "tk_val", "role": "validation"}]}, "by": "person:test"}, ("id", "record")),
+        "goal-set": ({"goal": "g2", "set": {"title": "t2b"}, "by": "person:test"}, ("id", "changed")),
+        "goal-show": ({"goal": "g"}, ("goal", "record")),
+        "goal-status": ({"goal": "g"}, ("datasets", "rounds", "next")),
+        "goal-leaderboard": ({"goal": "g"}, ("studies", "rounds", "answer", "datasets")),
+        "goal-list": ({}, ("goals",)),
+        "scorer-create": ({"scorer": "j1", "set": {"kind": "judge", "dataset_id": "tk_val", "judges": [{"id": "e", "system": "one_v1"}], "prompt": {"file": "judge.txt"}, "protocol": {"outputs_per_call": 1, "position_check_fraction": 0.1, "noise_check_fraction": 0.1}}, "by": "person:test"}, ("id", "record")),
+        "scorer-show": ({"scorer": "j1"}, ("scorer", "record", "judges", "validation")),
+        "scorer-set": ({"scorer": "j1", "set": {"why": "a judge for the gate"}, "by": "person:test"}, ("id", "changed")),
+        "scorer-list": ({}, ("scorers",)),
+        "system-create": ({"system": "new_v1", "set": {"params": {"provider": "echo", "sentences": 1}}, "by": "person:test"}, ("id", "record")),
+        "system-set": ({"system": "new_v1", "set": {"params": {"provider": "echo", "sentences": 2}}, "by": "person:test"}, ("id", "changed")),
+        "system-show": ({"system": "one_v1"}, ("system", "record", "file")),
+        "system-list": ({}, ("systems",)),
+        "system-lineage": ({"dataset": "tk_val"}, ("dataset",)),
+        "system-deploy-sheet": ({"system": "one_v1"}, ("system_id", "run_id", "sent")),
+        "history": ({"kind": "system", "id": "new_v1"}, ("saves",)),
+        "dataset-list": ({}, ("datasets",)),
+        "dataset-show": ({"dataset": "tk_val"}, ("record", "parts", "label_sets", "references")),
+        "dataset-card": ({"dataset": "tk_val"}, ("card",)),
+        "dataset-items": ({"dataset": "tk_val"}, ("rows", "references")),
+        "dataset-licences": ({}, ("licences",)),
+        "dataset-picks": ({}, ("picks",)),
+        "label-list": ({"dataset": "tk_val"}, ("label_sets", "coverage")),
+        "label-show": ({"dataset": "tk_val", "set": "g"}, ("record", "references")),
+        "tag-list": ({"dataset": "tk_val"}, ("tag_sets",)),
+        "tag-show": ({"dataset": "tk_val", "set": "x"}, ("runs", "modes", "record")),
+        "reference-list": ({}, ("references",)),
+        "reference-show": ({"tier": "gold", "name": "tk_val"}, ("record", "scored_against")),
+        "capture-list": ({}, ()),  # this project has no capture: the answer's shape is checked, not its rows
+        "heldout-list": ({}, ("sides",)),
+        "heldout-looks": ({}, ("sets",)),
+        "baseline-list": ({}, ("baselines",)),  # run-promote above made one
+        "run-list": ({}, ("runs",)),
+        "data-list": ({}, ("overview",)),
+        "data-show": ({"path": f"runs/{runs['one_v1']}/run.json"}, ("file",)),
+        "search": ({"text": "one_v1"}, ("hits",)),
+        "arm-list": ({}, ("arms",)),
+        "arm-show": ({"label": "runs", "dataset": "tk_val", "system": "one_v1"}, ("arm", "runs", "headline")),
+        "comparison-show": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("arms", "metrics", "rows")),
+        "metric-list": ({}, ("metrics",)),
+        "metric-show": ({"metric": "overlap_f1"}, ("metric", "datasets")),
+        "view-activity": ({}, ("by_dataset", "by_arm")),
+        "view-overview": ({}, ("tiles", "goals")),
+        "view-chart": ({"kind": "rank-stability", "dataset": "tk_val"}, ("columns", "rows")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)

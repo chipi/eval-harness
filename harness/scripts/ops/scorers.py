@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.model.entity import SAVED
 from evaluation_harness.ops.datasets import _table
 from evaluation_harness.ops.registry import Op
 
@@ -17,16 +18,183 @@ _SET = {
 _UNSET = {"type": "array", "items": {"type": "string"}, "description": "fields to remove, by dotted key"}
 _S = "evaluation_harness.ops.scorers"
 _D = "evaluation_harness.ops.datasets"
+_STR = {"type": "string"}
+_STR_OR_NULL = {"type": ["string", "null"]}
+_INT = {"type": "integer"}
+#: A judge as the scorer names it; the fingerprint its verdicts are stored under is null when the scorer does not load.
+_JUDGE = {
+    "type": "object",
+    "required": ["judge", "model", "family", "system", "fingerprint"],
+    "properties": {
+        "judge": _STR_OR_NULL,
+        "model": _STR_OR_NULL,
+        "family": _STR_OR_NULL,
+        "system": {
+            "type": ["string", "null"],
+            "description": "the system it is called as, instead of params",
+        },
+        "fingerprint": _STR_OR_NULL,
+    },
+}
+_MADE = {
+    "judged_scores": {"type": "integer", "description": "the judged scores it made"},
+    "other_version": {"type": "integer", "description": "how many of them another version of it made"},
+}
+_SCORER_LIST = {
+    "type": "object",
+    "required": ["scorers"],
+    "properties": {
+        "scorers": {
+            "type": "array",
+            "description": "a scorer whose file does not read gives only its id, its file and the problem",
+            "items": {
+                "type": "object",
+                "required": ["scorer", "file", "problem"],
+                "properties": {
+                    "scorer": _STR,
+                    "file": _STR,
+                    "problem": {"type": ["string", "null"], "description": "why it does not load, or null"},
+                    "mode": _STR_OR_NULL,
+                    "dataset": _STR_OR_NULL,
+                    "scale": {"description": "its task's scale, when it states one"},
+                    "supersedes": _STR_OR_NULL,
+                    "judges": {"type": "array", "items": _JUDGE},
+                    "validated": {"type": "boolean"},
+                    **_MADE,
+                },
+            },
+        }
+    },
+}
+_SCORER_SHOW = {
+    "type": "object",
+    "required": [
+        "scorer",
+        "file",
+        "record",
+        "sha256",
+        "problem",
+        "judges",
+        "validation",
+        "judged_scores",
+        "other_version",
+        "judging_sets",
+        "runs",
+        "validation_runs",
+        "rated_datasets",
+        "checks",
+    ],
+    "properties": {
+        "scorer": _STR,
+        "file": _STR,
+        "record": {"type": "object", "description": "the scorer as stored"},
+        "sha256": {"type": ["string", "null"], "description": "the hash of its file now"},
+        "problem": {"type": ["string", "null"], "description": "why it does not load, or null"},
+        "judges": {"type": "array", "items": _JUDGE},
+        "validation": {
+            "type": "object",
+            "required": ["validated", "problems", "block"],
+            "properties": {
+                "validated": {"type": "boolean"},
+                "problems": {"type": "array", "items": _STR, "description": "why it does not pass the gate"},
+                "block": {"type": ["object", "null"], "description": "its validation block, as written"},
+            },
+        },
+        **_MADE,
+        "judging_sets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["set", "dataset", "arms", "items", "verdicts", "judged_scores", "summary"],
+                "properties": {
+                    "set": _STR,
+                    "dataset": _STR_OR_NULL,
+                    "arms": _INT,
+                    "items": _INT,
+                    "verdicts": {"type": "integer", "description": "the verdicts stored for it"},
+                    "judged_scores": _INT,
+                    "summary": {"type": ["object", "null"], "description": "its summary, when one is stored"},
+                },
+            },
+        },
+        "runs": {
+            "type": "array",
+            "description": "the runs it judged",
+            "items": {
+                "type": "object",
+                "required": ["run", "system", "set", "scorer_sha256", "current"],
+                "properties": {
+                    "run": _STR,
+                    "system": _STR_OR_NULL,
+                    "set": _STR,
+                    "scorer_sha256": _STR_OR_NULL,
+                    "current": {"type": "boolean", "description": "made by the scorer as it is now"},
+                },
+            },
+        },
+        "validation_runs": {
+            "type": "array",
+            "description": "its judges' runs on rated datasets (evh scorer validate)",
+        },
+        "rated_datasets": {"type": "array", "items": _STR},
+        "checks": {"description": "the people's checks of its judges"},
+    },
+}
+_SCORER_VERDICTS = {
+    "type": "object",
+    "required": ["scorer", "pass", "order", "total", "explained", "offset", "rows"],
+    "properties": {
+        "scorer": _STR,
+        "pass": {"type": "string", "description": "primary, position or noise"},
+        "order": {"type": "string", "description": "low or item"},
+        "total": {"type": "integer", "description": "the rows that match, over every page"},
+        "explained": {"type": "integer", "description": "how many of them carry a reason"},
+        "offset": _INT,
+        "rows": {
+            "type": "array",
+            "description": "one row per arm a verdict judged, this page of them",
+            "items": {
+                "type": "object",
+                "required": [
+                    "set",
+                    "item",
+                    "judge",
+                    "pass",
+                    "block",
+                    "arm",
+                    "position",
+                    "said",
+                    "why",
+                    "why_status",
+                ],
+                "properties": {
+                    "set": _STR,
+                    "item": {},
+                    "judge": {},
+                    "pass": _STR,
+                    "block": {},
+                    "arm": _STR,
+                    "position": {"type": "integer", "description": "its place in the block, from 1"},
+                    "said": {
+                        "description": "a score, best or not best, better, worse or tie; null when unparsed"
+                    },
+                    "why": {"description": "the judge's reason for it, when it gave one"},
+                    "why_status": {"enum": ["given", "missing", "withheld", "not asked"]},
+                },
+            },
+        },
+    },
+}
 
 OPS = (
     Op("scorer-list", "read", "every judge scorer: its mode, its judges, whether it is validated, the judged scores it made and how many of them with another version of it",
-       "GET", "/scorers", f"{_S}:list_scorers", f"{_S}:say_scorers"),
+       "GET", "/scorers", f"{_S}:list_scorers", f"{_S}:say_scorers", output=_SCORER_LIST),
     Op("scorer-show", "read", "one judge scorer: its record, judges, validation, the judging sets and runs it judged, its summaries, and the people's checks of its judges",
-       "GET", "/scorers/{scorer}", f"{_S}:show_scorer", f"{_S}:say_scorer"),
+       "GET", "/scorers/{scorer}", f"{_S}:show_scorer", f"{_S}:say_scorer", output=_SCORER_SHOW),
     Op("scorer-create", "edit", "make a judge scorer (data/scorers/<id>.yaml), checked against its schema; a new version of one that judged is a new id with `supersedes`",
-       "POST", "/scorers/{scorer}", f"{_S}:new_scorer", f"{_D}:say_saved", inputs={"set": _SET}, required=("set",)),
+       "POST", "/scorers/{scorer}", f"{_S}:new_scorer", f"{_D}:say_saved", inputs={"set": _SET}, required=("set",), output=SAVED),
     Op("scorer-set", "edit", "change a judge scorer's fields, checked; its comments kept; refused once it has made judged scores",
-       "PATCH", "/scorers/{scorer}", f"{_S}:set_scorer", f"{_D}:say_saved", inputs={"set": _SET, "unset": _UNSET}),
+       "PATCH", "/scorers/{scorer}", f"{_S}:set_scorer", f"{_D}:say_saved", inputs={"set": _SET, "unset": _UNSET}, output=SAVED),
     Op("scorer-verdicts", "read", "a judge scorer's verdicts with their reasons (RFC-034): what each judge said of each arm and why, the lowest scores first",
        "GET", "/scorers/{scorer}/verdicts", f"{_S}:judge_verdicts", f"{_S}:say_verdicts",
        inputs={
@@ -39,7 +207,7 @@ OPS = (
            "order": {"enum": ["low", "item"], "default": "low", "description": "low: the lowest graded scores first; item: the set's order"},
            "limit": {"type": "integer", "default": 20, "description": "rows on the page (default 20)"},
            "offset": {"type": "integer", "default": 0, "description": "the first row of the page"},
-       }, public_dropped="the judges' reasons describe the outputs they judged"),
+       }, public_dropped="the judges' reasons describe the outputs they judged", output=_SCORER_VERDICTS),
     Op("scorer-validate", "work", "validate a scorer's judges against people's ratings: each judge runs as a system over a rated dataset, and the validation block they make is printed (--fill writes it into the scorer)",
        "POST", "/scorers/{scorer}/validation", "evaluation_harness.judge_validate:body", "",
        locks=(("scorer:{scorer}", True), ("dataset:{dataset}", False)), spends=True, required=("scorer", "dataset",),

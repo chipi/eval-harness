@@ -253,21 +253,493 @@ _HISTORY = {
     "failure-modes": ("datasets", "FAILURE_MODES"),
 }
 
+_OBJ = {"type": "object"}
+_INT = {"type": "integer"}
+_NSTR = {"type": ["string", "null"]}
+_LICENCES = {
+    "type": "object",
+    "required": ["search", "licences"],
+    "properties": {
+        "search": {"type": "string", "description": "the text asked for; empty when none"},
+        "licences": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "allows", "url"],
+                "properties": {
+                    "id": {"type": "string", "description": "the SPDX id"},
+                    "allows": {"type": "string", "description": "what the licence allows, in a line"},
+                    "url": {"type": ["string", "null"], "description": "where its text is"},
+                },
+            },
+        },
+    },
+}
+_LOOKS = {
+    "type": "object",
+    "required": ["sets"],
+    "properties": {
+        "sets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["dataset_id", "test_set", "looks", "next", "next_level", "limit"],
+                "properties": {
+                    "dataset_id": _STR,
+                    "test_set": {"type": "boolean"},
+                    "looks": {
+                        "type": "array",
+                        "items": _OBJ,
+                        "description": "each look recorded, oldest first",
+                    },
+                    "next": {"type": "integer", "description": "the number the next look takes"},
+                    "next_level": {"type": "number", "description": "the next look's one-sided level"},
+                    "limit": {"type": "integer", "description": "the protective limit of looks"},
+                },
+            },
+        }
+    },
+}
+_PICKS = {
+    "type": "object",
+    "required": ["for", "picks"],
+    "properties": {
+        "for": {"type": "string", "description": "the target dataset asked for; empty when none"},
+        "picks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["action", "from", "item", "labels"],
+                "properties": {
+                    "action": {"type": "string", "description": "always pick here"},
+                    "from": {"type": "string", "description": "the dataset the item is picked from"},
+                    "item": _STR,
+                    "for": {"type": "array", "items": _STR, "description": "the datasets it is picked for"},
+                    "tags": {"type": "object", "additionalProperties": _STR},
+                    "note": _NSTR,
+                    "capture": _NSTR,
+                    "at": _STR,
+                    "by": _STR,
+                    "actor": {"type": "object", "description": "who picked it"},
+                    "sha256": {
+                        "type": ["string", "null"],
+                        "description": "the item's source hash; null when it has none",
+                    },
+                    "labels": {
+                        "type": "array",
+                        "description": "the labels the item already has",
+                        "items": {
+                            "type": "object",
+                            "required": ["set", "source", "label"],
+                            "properties": {
+                                "set": {"type": "string", "description": "<dataset>/<label set>"},
+                                "source": _STR,
+                                "label": _STR,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+_COUNT_MAP = {"type": "object", "additionalProperties": _INT}
+_EXPOSURE = {
+    "type": "object",
+    "required": ["sides"],
+    "properties": {
+        "sides": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["dataset_id", "items", "exposed", "reads", "by", "what"],
+                "properties": {
+                    "dataset_id": _STR,
+                    "items": {"type": "integer", "description": "the side's items"},
+                    "exposed": {"type": "integer", "description": "how many items were read"},
+                    "reads": {"type": "integer", "description": "how many reads in all"},
+                    "by": {**_COUNT_MAP, "description": "reads per reader"},
+                    "what": {**_COUNT_MAP, "description": "reads per purpose"},
+                    "rows": {
+                        "type": "array",
+                        "items": _OBJ,
+                        "description": "each read with its item id; only with ids, for a person",
+                    },
+                },
+            },
+        }
+    },
+}
+_BASELINE_VERSION: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "version": _INT,
+        "promoted_from": {"type": "string", "description": "the run promoted"},
+        "promoted_at": _STR,
+        "actor": {"type": "object", "description": "who promoted it"},
+        "reason": _STR,
+        "replaces": {"type": "integer", "description": "the version it replaced"},
+        "restores": {"description": "the version it restores, when it is a restore"},
+        "evidence": {"type": "object", "description": "what the promotion rested on"},
+    },
+}
+_BASELINES = {
+    "type": "object",
+    "required": ["schema", "baselines"],
+    "properties": {
+        "schema": {"type": "string", "description": "the export's schema id"},
+        "baselines": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "goal",
+                    "dataset",
+                    "current",
+                    "scores",
+                    "repeats",
+                    "reference_tier",
+                    "goal_reads",
+                    "reproduce",
+                    "intended_use",
+                    "history",
+                ],
+                "properties": {
+                    **_BASELINE_VERSION["properties"],
+                    "goal": {"type": ["string", "null"], "description": "null for a dataset's own baseline"},
+                    "dataset": _STR,
+                    "current": {"type": "integer", "description": "the current version's number"},
+                    "scores": {"type": "object", "description": "the scores it is read by"},
+                    "repeats": {"type": ["integer", "null"], "description": "the repeats the scores average"},
+                    "reference_tier": _NSTR,
+                    "goal_reads": {
+                        "type": ["string", "null"],
+                        "description": "the arm the goal reads as baseline",
+                    },
+                    "reproduce": {
+                        "type": ["object", "null"],
+                        "description": "the deploy sheet of the run; null when it cannot be read",
+                    },
+                    "intended_use": {
+                        "type": ["object", "null"],
+                        "description": "the goal's context and decision",
+                    },
+                    "history": {
+                        "type": "array",
+                        "description": "earlier versions (every one with all_versions)",
+                        "items": _BASELINE_VERSION,
+                    },
+                },
+            },
+        },
+    },
+}
+_DEPLOY_SHEET = {
+    "type": "object",
+    "required": [
+        "system_id",
+        "run_id",
+        "promoted",
+        "dataset_id",
+        "reference",
+        "model",
+        "sent",
+        "not_sent",
+        "record_settings_not_sent",
+        "declared",
+        "reported",
+        "adapter",
+        "harness",
+    ],
+    "properties": {
+        "system_id": _STR,
+        "run_id": {"type": ["string", "null"], "description": "the promoted run, else the latest"},
+        "promoted": {
+            "type": ["object", "null"],
+            "description": "the promotion: goal, version, dataset, date, reason",
+        },
+        "dataset_id": _NSTR,
+        "reference": {"type": "object", "description": "the reference's id and tier"},
+        "model": {
+            "type": "object",
+            "description": "what the arm sent, the record and deployment, server, build, provider",
+        },
+        "sent": {"type": "object", "description": "every setting the arm sent"},
+        "not_sent": {
+            "type": "array",
+            "items": _STR,
+            "description": "settings the arm labels but did not send",
+        },
+        "record_settings_not_sent": {
+            "type": "object",
+            "description": "the model record's settings the arm did not send",
+        },
+        "declared": {"type": "object", "description": "the settings and deployment the run declared"},
+        "reported": {
+            "type": "object",
+            "description": "per key, the few values the system reported per item",
+            "additionalProperties": {"type": "array", "items": _STR},
+        },
+        "adapter": {"type": "object", "description": "the adapter's id and sha256"},
+        "harness": {"type": "object", "description": "the harness version and commit it ran on"},
+        "capture_check": {
+            "type": "object",
+            "description": "with capture: whether the capture says production ran it",
+            "required": ["capture", "records", "keys", "ok"],
+            "properties": {
+                "capture": _STR,
+                "records": _INT,
+                "keys": {"type": "object", "description": "per key: expected, match, differ, missing"},
+                "ok": {"type": "boolean", "description": "every key matched, none differing or missing"},
+            },
+        },
+    },
+}
+_RUNS = {
+    "type": "object",
+    "required": ["label", "labels", "count", "runs"],
+    "properties": {
+        "label": {"type": "string", "description": "the arm label listed"},
+        "labels": {"type": "array", "items": _STR, "description": "the other labels present"},
+        "left_out": {"type": "array", "items": _STR, "description": "runs left out of an arm, each with why"},
+        "count": {"type": "integer"},
+        "runs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "run_id",
+                    "system_id",
+                    "dataset_id",
+                    "arm",
+                    "created_at",
+                    "build_ref",
+                    "dirty",
+                    "directory",
+                    "scores",
+                ],
+                "properties": {
+                    "run_id": _STR,
+                    "system_id": _NSTR,
+                    "dataset_id": _STR,
+                    "arm": _STR,
+                    "created_at": _NSTR,
+                    "build_ref": {"type": ["string", "null"], "description": "the harness build it ran on"},
+                    "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
+                    "directory": _STR,
+                    "scores": {"type": "object", "description": "its scores by metric"},
+                    "coverage": {
+                        "type": "object",
+                        "description": "per metric held on some items only: how many of how many",
+                    },
+                    "joined": {
+                        "type": "object",
+                        "description": "a repeat read with the run it repeats, on a different harness build",
+                    },
+                },
+            },
+        },
+    },
+}
+_FOLDER_COUNT = {
+    "type": "object",
+    "required": ["folder", "kind", "files"],
+    "properties": {"folder": _STR, "kind": _STR, "files": _INT},
+}
+_DATA_LIST = {
+    "type": "object",
+    "description": "one of overview, listing or search, by what was asked",
+    "properties": {
+        "overview": {
+            "type": "object",
+            "required": ["store", "database", "database_bytes", "settings", "data"],
+            "properties": {
+                "store": {"type": "string", "description": "files or sqlite"},
+                "database": _NSTR,
+                "database_bytes": {"type": ["integer", "null"]},
+                "settings": {"type": "array", "items": _FOLDER_COUNT},
+                "data": {"type": "array", "items": _FOLDER_COUNT},
+            },
+        },
+        "listing": {
+            "type": "object",
+            "required": ["path", "settings_folder", "kind", "also_new", "total", "offset", "entries"],
+            "properties": {
+                "path": _STR,
+                "settings_folder": _NSTR,
+                "kind": {"type": ["string", "null"], "description": "what a settings folder holds"},
+                "also_new": {"type": ["string", "null"], "description": "a file the folder can make"},
+                "total": {"type": "integer", "description": "the entries in the folder"},
+                "offset": _INT,
+                "entries": {
+                    "type": "array",
+                    "description": "one page: folders and runs first, then files",
+                    "items": {
+                        "type": "object",
+                        "required": ["name", "path", "type"],
+                        "properties": {
+                            "name": _STR,
+                            "path": _STR,
+                            "type": {"type": "string", "description": "folder, run or file"},
+                            "files": {"type": "integer", "description": "a folder's file count"},
+                            "dataset": {"type": ["string", "null"], "description": "a run's dataset"},
+                            "items": {"type": ["integer", "null"], "description": "a run's item count"},
+                            "made": _NSTR,
+                            "finished": {"type": "boolean", "description": "a run: whether it has scores"},
+                            "kind": {"type": "string", "description": "a file's kind"},
+                            "size": {"type": "integer", "description": "a file's bytes"},
+                            "modified": _NSTR,
+                        },
+                    },
+                },
+            },
+        },
+        "search": {
+            "type": "object",
+            "required": ["query", "total", "paths"],
+            "properties": {
+                "query": _STR,
+                "total": {"type": "integer", "description": "the files that match"},
+                "paths": {"type": "array", "items": _STR, "description": "the first of them"},
+            },
+        },
+        "find": {"type": "string", "description": "the text searched for; with search"},
+    },
+}
+_DATA_FILE = {
+    "type": "object",
+    "required": ["path", "kind", "size", "modified", "sha256", "text", "editable"],
+    "properties": {
+        "path": _STR,
+        "kind": {"type": "string", "description": "what the file is: setting, run-file, code ..."},
+        "size": {"type": "integer", "description": "bytes"},
+        "modified": _NSTR,
+        "sha256": _STR,
+        "text": {"type": ["string", "null"], "description": "null when the file is binary"},
+        "editable": {"type": "boolean", "description": "whether it is a setting"},
+        "written_by": {"type": "string", "description": "the command that writes it; not on a setting"},
+        "run": {"type": "string", "description": "the run folder, on a run's file"},
+        "setting_kind": {"type": "string", "description": "what the setting is, on a setting"},
+        "runs_made": {"type": "integer", "description": "the runs made with a system, on a system's file"},
+    },
+}
+_DATA_SHOW = {
+    "type": "object",
+    "required": ["file"],
+    "properties": {
+        "file": _DATA_FILE,
+        "values": {"type": "object", "description": "a setting's fields; with fields"},
+        "text_only": {"type": "boolean", "description": "whether text was asked for; without fields"},
+    },
+}
+_SAVE = {
+    "type": "object",
+    "required": ["at", "by", "was"],
+    "properties": {
+        "at": _STR,
+        "by": {"type": "string", "description": "who saved it"},
+        "was": {
+            "type": ["object", "null"],
+            "description": "the setting before the save; null when it was made then",
+        },
+    },
+}
+_SETTING_HISTORY = {
+    "type": "object",
+    "required": ["kind", "id", "saves"],
+    "properties": {
+        "kind": _STR,
+        "id": _STR,
+        "saves": {"type": "array", "items": _SAVE, "description": "newest first"},
+    },
+}
+_DATASET_CARD = {
+    "type": "object",
+    "required": ["dataset_id", "format", "card", "missing"],
+    "properties": {
+        "dataset_id": _STR,
+        "format": {"type": "string", "enum": ["text", "croissant", "hf-readme"]},
+        "card": {
+            "type": ["string", "object"],
+            "description": "text or a Hugging Face README as a string; Croissant as a JSON document",
+        },
+        "missing": {
+            "type": "array",
+            "items": _STR,
+            "description": "Croissant's required fields the record lacks",
+        },
+    },
+}
+_DATASET_ITEMS = {
+    "type": "object",
+    "required": ["dataset_id", "items_sha256", "made_at", "harness", "items", "references", "rows"],
+    "properties": {
+        "dataset_id": _STR,
+        "items_sha256": _STR,
+        "made_at": _STR,
+        "harness": {"type": "string", "description": "the harness version that wrote the profile"},
+        "source": {"type": ["object", "array", "string", "null"], "description": "where the items came from"},
+        "items": {"type": "object", "description": "the item count, kind (text or json) and word statistics"},
+        "references": {"type": "array", "items": _OBJ, "description": "each reference's id and shape"},
+        "rows": {
+            "type": "array",
+            "description": "one per item (only the one asked for, with its text when here, given item)",
+            "items": {
+                "type": "object",
+                "required": ["item_id", "words", "reference"],
+                "properties": {
+                    "item_id": _STR,
+                    "words": {"type": ["integer", "null"]},
+                    "reference": {"type": "object", "description": "per reference id, how it reads"},
+                    "source_url": _STR,
+                    "text": {"type": "string", "description": "the item's text, when it is here"},
+                },
+            },
+        },
+        "text_hidden": {"type": "boolean", "description": "a public answer for a hidden dataset: no text"},
+        "item": {"type": "string", "description": "the item asked for"},
+    },
+}
+_SEARCH = {
+    "type": "object",
+    "required": ["words", "hits"],
+    "properties": {
+        "words": {"type": "array", "items": _STR, "description": "the words searched, lowercased"},
+        "hits": {
+            "type": "array",
+            "description": "the best 40, as the page ranks them",
+            "items": {
+                "type": "object",
+                "required": ["k", "t", "d"],
+                "properties": {
+                    "k": {
+                        "type": "string",
+                        "description": "what it is: dataset, arm, reference, metric or goal",
+                    },
+                    "t": {"type": "string", "description": "its title"},
+                    "d": {"type": "string", "description": "its description"},
+                    "id": {"type": "string", "description": "its id, for an arm or a goal"},
+                },
+            },
+        },
+    },
+}
+
 OPS = (
     Op("dataset-licences", "read", "the licences a dataset can name (SPDX ids), a line each: pick one for `--licence`",
-       "GET", "/licences", f"{_R}:licences", f"{_R}:say_licences",
+       "GET", "/licences", f"{_R}:licences", f"{_R}:say_licences", output=_LICENCES,
        inputs={"search": {"type": "string", "description": "keep the licences whose id or line contains this (any case)"}}),
     Op("heldout-looks", "read", "the looks each test set allows: its looks so far, the next one's level and its limit",
-       "GET", "/looks", f"{_R}:looks", f"{_R}:say_looks",
+       "GET", "/looks", f"{_R}:looks", f"{_R}:say_looks", output=_LOOKS,
        inputs={"dataset": {"type": "string", "description": "one test set (default: every one)"}}),
     Op("dataset-picks", "read", "the picks waiting for the next version of governed datasets: per target, where each came from, its labels, tags and note",
-       "GET", "/picks", f"{_R}:picks", f"{_R}:say_picks",
+       "GET", "/picks", f"{_R}:picks", f"{_R}:say_picks", output=_PICKS,
        inputs={
            "for": {"type": "string", "description": "only the picks for this dataset"},
            "tag": {"type": "array", "items": _STR, "description": "KEY=VALUE: only picks with this tag"},
        }),
     Op("heldout-list", "read", "a held-out side's exposure register, in counts: who read how many of its items, and what for",
-       "GET", "/exposure", f"{_R}:exposure", f"{_R}:say_exposure",
+       "GET", "/exposure", f"{_R}:exposure", f"{_R}:say_exposure", output=_EXPOSURE,
        inputs={
            "dataset": {"type": "string", "description": "the held-out side (default: every one)"},
            "ids": {"type": "boolean", "description": "each read with its item id (a person only)"},
@@ -320,7 +792,7 @@ OPS = (
            "noise": {"type": "number", "description": "the arm's own spread; deltas at or below it are reported as noise (0 means the arm is deterministic)"},
        }, required=("baseline", "candidate")),
     Op("baseline-list", "read", "the baselines: each goal's on each dataset, and each dataset's own, with their evidence and history (RFC-027); the export a production system reads",
-       "GET", "/baselines", f"{_R}:baselines", f"{_R}:say_baselines", status="",
+       "GET", "/baselines", f"{_R}:baselines", f"{_R}:say_baselines", output=_BASELINES, status="",
        inputs={
            "goal": {"type": "string", "description": "only this goal's baselines"},
            "no_goal": {"type": "boolean", "description": "only the datasets' own baselines (runs with no goal)"},
@@ -328,43 +800,43 @@ OPS = (
            "all_versions": {"type": "boolean", "description": "every version in the history, the current included"},
        }),
     Op("system-deploy-sheet", "read", "what production must match to run what was measured (RFC-023): the model, its record and deployment, every setting the arm sent, what it reported per item; and whether a capture says production ran it",
-       "GET", "/systems/{system}/deploy-sheet", f"{_R}:deploy_sheet", f"{_R}:say_deploy_sheet", status=f"{_R}:deploy_sheet_status",
+       "GET", "/systems/{system}/deploy-sheet", f"{_R}:deploy_sheet", f"{_R}:say_deploy_sheet", output=_DEPLOY_SHEET, status=f"{_R}:deploy_sheet_status",
        inputs={"capture": {"type": "string", "description": "a capture whose records say what production ran (the adapter's production_ran)"}}),
     Op("run-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baseline list)",
-       "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list",
+       "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list", output=_RUNS,
        inputs={"label": {"type": "string", "description": 'the arm label to list (default: "", the plain runs; the labels present are named in the answer)'}}),
     Op("data-list", "read", "what the project keeps under data/, in either store: the overview, one folder, or the files a name matches (UXS-004)",
-       "GET", "/data", f"{_R}:data_ls", f"{_R}:say_data_ls",
+       "GET", "/data", f"{_R}:data_ls", f"{_R}:say_data_ls", output=_DATA_LIST,
        inputs={
            "path": {"type": "string", "description": "a folder under data/ (default: the overview)"},
            "find": {"type": "string", "description": "every file whose path holds TEXT"},
            "offset": {"type": "integer", "description": "the first entry of a long folder to list"},
        }, positional=("path",), public_dropped="the project's files are this machine's (the data page, UXS-004)"),
     Op("data-show", "read", "one file the project keeps under data/, in either store: its text, size, date and sha256, or a setting's fields (UXS-004)",
-       "GET", "/data/file", f"{_R}:data_show", f"{_R}:say_data_show",
+       "GET", "/data/file", f"{_R}:data_show", f"{_R}:say_data_show", output=_DATA_SHOW,
        inputs={
            "path": {"type": "string", "description": "the file, relative to data/"},
            "text": {"type": "boolean", "description": "its text only, nothing else"},
            "fields": {"type": "boolean", "description": "a setting's fields, one KEY: value a line"},
        }, required=("path",), positional=("path",), public_dropped="a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"),
     Op("history", "read", "a setting's saves, newest first: when, by whom, what it was (a goal, model, deployment, system, scorer, fieldset or failure-mode list)",
-       "GET", "/history", f"{_R}:setting_history", f"{_R}:say_setting_history",
+       "GET", "/history", f"{_R}:setting_history", f"{_R}:say_setting_history", output=_SETTING_HISTORY,
        inputs={
            "kind": {"type": "string", "enum": list(_HISTORY), "description": "what the setting is"},
            "id": {"type": "string", "description": "its id (a deployment's: MODEL/DEPLOYMENT)"},
        }, required=("kind", "id"), positional=("kind", "id")),
     Op("dataset-card", "read", "a dataset's card: what it is, where it came from and the datasheet's answers; or the same as Croissant 1.1 or a Hugging Face README",
-       "GET", "/datasets/{dataset}/card", f"{_R}:dataset_card", f"{_R}:say_dataset_card", printer=f"{_R}:print_dataset_card",
+       "GET", "/datasets/{dataset}/card", f"{_R}:dataset_card", f"{_R}:say_dataset_card", output=_DATASET_CARD, printer=f"{_R}:print_dataset_card",
        inputs={
            "format": {"type": "string", "enum": ["text", "croissant", "hf-readme"], "description": "how the card is written (default text)"},
            "creator": {"type": "string", "description": "with format croissant: who made the dataset (a record has no creator)"},
        }),
     Op("dataset-items", "read", "what is inside a dataset, without its text: its shape, then one row per item, or one item and its text when it is here (`evh dataset profile` writes the profile)",
-       "GET", "/datasets/{dataset}/items", f"{_R}:dataset_items", f"{_R}:say_dataset_items",
+       "GET", "/datasets/{dataset}/items", f"{_R}:dataset_items", f"{_R}:say_dataset_items", output=_DATASET_ITEMS,
        inputs={"item": {"type": "string", "description": "one item: its id, or the start of it; its text when it is here"}},
        public_hidden=("item",)),
     Op("search", "read", "the catalog's search: datasets, arms, reference sets, metrics and goals, with the command that shows each hit",
-       "GET", "/search", f"{_R}:search", f"{_R}:say_search", status=f"{_R}:search_status",
+       "GET", "/search", f"{_R}:search", f"{_R}:say_search", output=_SEARCH, status=f"{_R}:search_status",
        inputs={"text": {"type": "array", "items": _STR, "minItems": 1, "description": "the words to look for"}},
        required=("text",), positional=("text",)),
 )  # fmt: skip

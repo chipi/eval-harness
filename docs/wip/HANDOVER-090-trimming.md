@@ -7,31 +7,28 @@ next session does not pay to rediscover any of it.
 
 ## Where the branch stands
 
-HEAD is `6e89671924df0429bea63dea24269f7cc17df0b5` and the tree is clean. The remote branch ref and PR #58's head
-are that same commit.
+Updated 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
+`~/Projects/eval-harness` checkout). The commit that carries this update is batch 3a, below; the remote branch ref and
+PR #58's head are that commit once it is pushed.
 
-- `a3400342f` merged main's tip `a8a4b1ca6` into the branch (21 files); `6e8967192` is the complexity fix that merge
-  needed. PR #58 went from CONFLICTING to MERGEABLE, and all six CI workflows are green on it: quality, guards,
-  harness-package, pages, rerun, reproduce (whose nine jobs include the two no local aggregate run covers).
+- `99cf2c732` merged main's tip `dfec6f132` into the branch: the imported-adapter fix and the macOS fixes (the SQLite
+  store's open check, paths through a symbolic link, the catalog server's listen backlog, no `/proc`). It merged
+  without conflicts; `make quality` and the gate passed on it before batch 3a began.
 - `mergeStateStatus` is BLOCKED only because `reviewDecision` is REVIEW_REQUIRED and the PR has no reviews yet. That
-  is a human approval, not a gate: there is nothing left to fix in CI, and branch protection is not to be worked
-  around. Only `main` is protected (its required checks with `strict=true`); the PR branch itself is not.
-- Committing this file re-triggers all six workflows (about 25 minutes) and restarts the review clock. The in-branch
-  location was chosen with that known.
+  is a human approval, not a gate: branch protection is not to be worked around. Only `main` is protected.
+- Every push re-triggers all six workflows (about 25 minutes) and restarts the review clock: push a finished batch,
+  never a work-in-progress commit.
 
-Local-only tags marking the recent history: `pre-push-extract` at `6e8967192`, `pre-merge-d2b` at `d82966d3e`,
-`fetched-main` at `a8a4b1ca6`, `pre-push-d2b` at `44f09e6fe`.
+The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
+fix the `project_root` caching described at the end of this note.
 
-The mandate carried into the next session is to continue batch 3 of the operation conversions, not to hold the
-branch for review and not to fix the `project_root` caching described at the end of this note.
-
-## What is left: 106 operations declare no result schema
+## What is left: 42 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
 `harness/tests/test_op_outputs.py` under both stores. Batch 1 was `455f52f9e`, batch 2a `6ab993d78` (plus the
-browser assertion fix `44f09e6fe`), batch 2b `d82966d3e`. The precedent for a reads-only batch is `0dd7a5d44`,
-which added output schemas for eight round, prompt and study reads together with the gate itself.
+browser assertion fix `44f09e6fe`), batch 2b `d82966d3e`, and batch 3a (this update's commit) declared a schema for
+every untyped read.
 
 The ledger, measured from the registry rather than counted by hand:
 
@@ -42,51 +39,40 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 106 42 64
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 42 42 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
-field is `output` (`scripts/ops/registry.py:69`, `output: dict[str, Any] = field(default_factory=dict)`); it
-defaults to empty, so "declares no result schema" is exactly `not op.output`. Two earlier attempts to introspect
-this invented a `result_schema` attribute and then landed on operation-name strings, and both produced
-plausible-looking garbage. The cross-check that settles it is the gate's own trailer, which prints
-"106 of 148 operations declare no result schema yet" — any measurement that disagrees with that number is wrong.
+field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
+`not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
+schema yet". Beyond the 42 jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+`comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
+declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
+`_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
 
-Of the 106, **64 are reads** (`op.is_job()` false) and **42 are jobs**. Every one of the 64 reads already has
-`text=` set, meaning its core returns a dict and a renderer is already wired; none of the 42 jobs has one.
+### Batch 3a: the 64 reads, done
 
-### The 64 reads are the cheap remainder
+Each read's registration names a schema constant beside it (`output=`); the 15 creates and sets share
+`entity.SAVED`, the answer `Entity.save` gives (the goal's two add `warnings`). How it was done, so a later batch can
+reuse it:
 
-For a read, a conversion is a declaration, not a rewrite: add an `output=` schema to the registration and add a
-case to the gate. No behaviour change, no core rewrite, no renderer split. A large slice of the 106 can therefore be
-retired with near-zero risk, which is why reads should come first.
-
-Grouped by module, the untyped reads are: 18 in `scripts/ops/datasets.py`, 13 in `scripts/ops/records.py`
-(including `run-list`, `history`, `search`, `dataset-card`, `dataset-items`, `heldout-list`), 8 in
-`scripts/ops/models.py` (`model-list`, `model-show`, `model-create`, `model-set` and the four `deployment-*`),
-8 in `scripts/ops/views.py` (`arm-list`, `arm-show`, `comparison-show`, `label-coverage`, `metric-list`,
-`metric-show`, `view-activity`, `view-overview`), 6 in `scripts/ops/goals.py`, 5 in `scripts/ops/scorers.py` and
-5 in `scripts/ops/systems.py`.
-
-Answer keys measured by calling each read on this project, which is the raw material for writing the schemas:
-
-```text
-capture-list    -> captures, notes            dataset-list -> datasets, item_word, notes
-failure-modes-list -> failure_modes, notes    fieldset-list -> fieldsets, notes
-reference-list  -> references, notes          model-list   -> models, notes, records
-system-list     -> systems, notes             run-list     -> count, label, labels, notes, runs
-goal-list       -> goals, notes               scorer-list  -> notes, scorers
-metric-list     -> metrics, notes, period     arm-list     -> arms, filters, has_record, item_word,
-                                                           notes, period, systems
-```
-
-Thirteen of the reads take required arguments and **mutate** despite being classified as reads — `data-show`,
-`deployment-accept`, `deployment-create`, `failure-modes-create`, `fieldset-create`, `goal-create`, `history`,
-`label-coverage`, `model-create`, `scorer-create`, `search`, `system-create`, `system-lineage`. A gate case for one
-of those needs throwaway fixture inputs, not a real record. Others simply need real kwargs, which a call with none
-reports by raising a TypeError naming them: `capture-show` wants `capture`, `dataset-show` wants `dataset`,
-`fieldset-show` wants `fieldset`, `label-list` and `tag-list` want `dataset`, `label-show` and `tag-show` want
-`dataset` and `set`, `reference-show` wants `tier` and `name`.
+- The gate's own project was built in a probe script outside the worktree (the top of `test_op_outputs.py` up to its
+  `try:`), every untyped read called on it, and each answer saved: the samples every schema was checked against
+  before the gate ran. A call with no arguments that raises a TypeError names the arguments it needs.
+- Four modules were written by sonnet implementers (one module each, its schema checked against its samples by a
+  validator), two inline; a sonnet reviewer then read every schema against its core for what one sample cannot show,
+  and its four findings were fixed (a nullable `conditions`, string `left_out_selection`, a list `today`, a nullable
+  pick `sha256`).
+- Only `ops/openapi.py:204` reads `op.output`: a declared schema reaches the OpenAPI document and nothing that runs,
+  so no CLI text changed and no capture comparison was needed.
+- The gate's new cases run after every job case: the creates and sets dirty the tree the unseal needs clean. A record
+  is made before it is shown, set and listed, so a list is not checked empty. `_reads_fixture()` adds tk_val's
+  profile, a judge prompt and a tag set before the fixture's commit.
+- Three cannot be exercised here and are in `NOT_EXERCISED`: `capture-show`, `label-coverage` (both need a capture)
+  and `scorer-verdicts` (a judge that has judged). Their schemas are read from the code only. `capture-list` is
+  checked on an empty answer.
+- Large nested parts built elsewhere (a leaderboard group, a comparison's rows, a chart's rows) are declared as
+  objects without their inner keys, rather than guessed.
 
 ### The 42 jobs follow the batch-2b shape
 

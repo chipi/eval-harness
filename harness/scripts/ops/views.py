@@ -124,26 +124,672 @@ _COVERAGE = {
     "outcomes": outcomes.OUTCOMES,
 }
 
+_STR = {"type": "string"}
+_STR_NULL = {"type": ["string", "null"]}
+_INT = {"type": "integer"}
+_STRS = {"type": "array", "items": _STR}
+_OBJECT = {"type": "object"}
+#: A period's numbers for one row (catalog_periods.in_period); each `_prev` is null for all time, which has no period before.
+_NUMBERS: dict[str, Any] = {
+    "type": "object",
+    "required": [
+        "new",
+        "runs",
+        "arms",
+        "usd",
+        "usd_known",
+        "tokens",
+        "events",
+        "runs_prev",
+        "arms_prev",
+        "usd_prev",
+        "tokens_prev",
+        "events_prev",
+    ],
+    "properties": {
+        "new": {"type": "boolean", "description": "first made within the period"},
+        "runs": _INT,
+        "arms": {"type": "integer", "description": "distinct arms that ran"},
+        "usd": {"type": "number"},
+        "usd_known": {"type": "boolean", "description": "a cost was recorded in the period (0 included)"},
+        "tokens": _INT,
+        "events": _INT,
+        "runs_prev": {"type": ["integer", "null"], "description": "the same in the period before"},
+        "arms_prev": {"type": ["integer", "null"]},
+        "usd_prev": {"type": ["number", "null"]},
+        "tokens_prev": {"type": ["integer", "null"]},
+        "events_prev": {"type": ["integer", "null"]},
+    },
+}
+_PERIOD_SPAN = {
+    "type": "object",
+    "required": ["key", "label", "against", "since", "until", "prev"],
+    "properties": {
+        "key": _STR,
+        "label": _STR,
+        "against": {"type": "string", "description": "what trends compare with"},
+        "since": {"type": ["string", "null"], "description": "first day"},
+        "until": {"type": ["string", "null"], "description": "last day"},
+        "prev": {
+            "type": ["array", "null"],
+            "items": _STR,
+            "description": "first and last day of the period before; null for all time",
+        },
+    },
+}
+_BETTER = {"type": "string", "description": "lower, higher, neutral or mixed"}
+_BETTER_ON = {
+    "type": "object",
+    "description": "per dataset, which way is better there",
+    "additionalProperties": _STR,
+}
+_OVERVIEW = {
+    "type": "object",
+    "required": ["period", "tiles", "goals", "first", "item_word", "activity", "spend", "coverage", "events"],
+    "properties": {
+        "period": _PERIOD_SPAN,
+        "tiles": {
+            "type": "array",
+            "description": "the home page's tiles: what, href, kind (stock or flow), group, value; a stock has new, a flow prev, trend and spark",
+            "items": _OBJECT,
+        },
+        "goals": {
+            "type": "array",
+            "description": "each goal's answer on a dataset at a glance",
+            "items": {
+                "type": "object",
+                "required": ["goal", "verdict"],
+                "properties": {
+                    "goal": {"type": "string", "description": "the goal's id"},
+                    "verdict": {"type": "string", "description": "the decision in a line"},
+                    "dataset": _STR,
+                    "measure": _STR,
+                    "lower": {"type": "boolean"},
+                    "leader": _STR_NULL,
+                    "recommended": _STR_NULL,
+                },
+            },
+        },
+        "first": {
+            "type": ["string", "null"],
+            "description": "the first day anything is recorded with a date",
+        },
+        "item_word": {"type": "string", "description": "what the project calls an item"},
+        "activity": {
+            "type": ["object", "null"],
+            "description": "measured runs per day: dataset, then day, then count; null when nothing is dated",
+        },
+        "spend": {
+            "type": ["object", "null"],
+            "description": "per unit (usd, tokens), each name's spend per day; null when nothing is dated",
+        },
+        "coverage": {
+            "type": "array",
+            "description": "what each dataset has: items, scores, references, metrics and its goals",
+            "items": {
+                "type": "object",
+                "required": ["goals"],
+                "properties": {"dataset": _STR, "goals": {"type": "array", "items": _STR}},
+            },
+        },
+        "events": {
+            "type": ["array", "null"],
+            "description": "what was recorded since the period began; null without a start",
+            "items": {
+                "type": "object",
+                "required": ["at", "what", "kind"],
+                "properties": {"at": _STR, "what": _STR, "kind": _STR},
+            },
+        },
+        "left_out_selection": {
+            "type": "array",
+            "description": "the selection-only datasets the glance leaves out; absent when none",
+            "items": _STR,
+        },
+    },
+}
+_ARM_ROW = {
+    "type": "object",
+    "required": ["arm", "label", "dataset", "system", "roles", "how", "repeats"],
+    "properties": {
+        "arm": {"type": "string", "description": "the arm's id: <label>/<dataset>/<system>"},
+        "label": _STR,
+        "dataset": _STR,
+        "system": _STR,
+        "model": _STR,
+        "provider": _STR,
+        "family": _STR,
+        "tier": {"type": "string", "description": "the price tier"},
+        "local": {"type": "boolean", "description": "run locally, not hosted"},
+        "weights": {"type": "string", "description": "open, proprietary or empty when unknown"},
+        "record": {"type": "string", "description": "the model record the arm uses"},
+        "deployment": _STR,
+        "smoke": {"type": "string", "description": "the record's latest smoke: pass, check or none"},
+        "quality": {
+            "type": "string",
+            "description": "a contender, below the leader, or empty when no goal weighs it",
+        },
+        "scored": _STR,
+        "kind": _STR,
+        "reference": _STR,
+        "how": {"type": "string", "description": "measured, rescored, judged, re-parsed or run again"},
+        "roles": {"type": "array", "items": _STR, "description": "its roles under the goals"},
+        "goal": {"type": ["string", "null"], "description": "the goal that weighs it"},
+        "measure": {"type": ["string", "null"]},
+        "value": {"type": ["number", "null"], "description": "its mean on that measure"},
+        "lower": {"type": ["boolean", "null"]},
+        "repeats": {"type": "integer", "description": "how many runs"},
+        "cost": {"type": ["number", "null"], "description": "mean cost per item in USD"},
+        "cost_coverage": {
+            "type": ["object", "null"],
+            "description": "items_with_cost and items, when the cost is of only some items",
+        },
+        "latency": {"type": ["number", "null"], "description": "mean latency in ms"},
+        "first": {"type": "string", "description": "day of its first run"},
+        "last": {"type": "string", "description": "day of its last run"},
+        "source": {
+            "type": ["string", "null"],
+            "description": "for a derived arm, the measured arm it comes from",
+        },
+        "moved": {
+            "type": ["number", "null"],
+            "description": "how far the deciding measure moved from that arm",
+        },
+        "superseded_by": _STR,
+    },
+}
+_ARM_LIST = {
+    "type": "object",
+    "required": ["filters", "item_word", "has_record", "period", "arms", "systems"],
+    "properties": {
+        "filters": {
+            "type": "object",
+            "description": "the filters asked for: dataset, where, tier, weights, quality, systems, period",
+        },
+        "item_word": _STR,
+        "has_record": {"type": "boolean", "description": "some arm uses a model record"},
+        "period": {
+            "type": "object",
+            "required": ["rows", "line"],
+            "properties": {
+                "rows": {
+                    "type": "object",
+                    "description": "per arm, its numbers in the period; empty without one",
+                },
+                "line": {"type": "string", "description": "the line that says the period; empty without one"},
+            },
+        },
+        "arms": {"type": "array", "items": _ARM_ROW},
+        "systems": {
+            "type": ["array", "null"],
+            "description": "one row per system across the datasets it ran on; null without systems",
+            "items": {
+                "type": "object",
+                "required": ["system", "datasets", "arms", "ranks"],
+                "properties": {
+                    "system": _STR,
+                    "model": _STR,
+                    "provider": _STR,
+                    "family": _STR,
+                    "tier": _STR,
+                    "local": {"type": "boolean"},
+                    "datasets": _STRS,
+                    "arms": {"type": "integer", "description": "how many of its arms"},
+                    "usd": {"type": ["number", "null"], "description": "its spend"},
+                    "ranks": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["goal", "dataset", "rank", "of"],
+                            "properties": {"goal": _STR, "dataset": _STR, "rank": _INT, "of": _INT},
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+_ARM_SHOW = {
+    "type": "object",
+    "required": [
+        "arm",
+        "label",
+        "baseline",
+        "dataset",
+        "scored_against",
+        "goal",
+        "runs",
+        "headline",
+        "last",
+        "wrote",
+        "superseded_by",
+        "parent",
+        "item_word",
+        "cost_speed",
+        "metrics",
+        "run_list",
+        "config",
+        "conditions",
+        "siblings",
+        "rounds",
+    ],
+    "properties": {
+        "arm": {"type": "string", "description": "the arm's id: <label>/<dataset>/<system>"},
+        "label": _STR,
+        "baseline": {"type": "boolean", "description": "a goal's promoted baseline"},
+        "dataset": _STR,
+        "scored_against": {"type": "string", "description": "its judge or its reference"},
+        "goal": {"type": ["string", "null"]},
+        "runs": _INT,
+        "headline": {
+            "type": "object",
+            "required": ["metric", "mean"],
+            "properties": {"metric": _STR_NULL, "mean": {"type": ["number", "null"]}},
+        },
+        "last": {"type": "string", "description": "when it last ran"},
+        "wrote": {"type": "boolean", "description": "it wrote its own reference"},
+        "superseded_by": _STR_NULL,
+        "parent": {
+            "type": ["object", "null"],
+            "description": "the system it was made from: system, change, the paired difference and a text; null without one",
+        },
+        "item_word": _STR,
+        "cost_speed": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["axis", "text"],
+                "properties": {"axis": _STR, "text": _STR},
+            },
+        },
+        "metrics": {
+            "type": "array",
+            "description": "every metric it records, the headline first",
+            "items": {
+                "type": "object",
+                "required": ["metric", "mean", "shown", "n", "better", "added"],
+                "properties": {
+                    "metric": _STR,
+                    "mean": {"type": "number"},
+                    "shown": {"type": "string", "description": "the mean as the pages print it"},
+                    "n": {"type": "integer", "description": "how many items"},
+                    "better": _STR,
+                    "added": {"type": "boolean", "description": "added to the run after the fact"},
+                },
+            },
+        },
+        "run_list": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["run", "made", "items", "cost_usd", "cost_coverage", "how"],
+                "properties": {
+                    "run": _STR,
+                    "made": _STR,
+                    "items": {"type": ["integer", "null"]},
+                    "cost_usd": {"type": ["number", "null"]},
+                    "cost_coverage": {"description": "how many items the cost is over, when not all"},
+                    "how": {"type": "string", "description": "measured, or how it was derived"},
+                },
+            },
+        },
+        "config": {
+            "type": ["object", "null"],
+            "description": "system_id, adapter, deployment and params (credentials and prompts left out); null without params",
+        },
+        "conditions": {"type": "object", "description": "the conditions it ran under, by name"},
+        "siblings": {
+            "type": "array",
+            "description": "the same system scored other ways",
+            "items": {
+                "type": "object",
+                "required": ["arm", "scored_against", "metric", "mean", "row"],
+                "properties": {
+                    "arm": _STR,
+                    "scored_against": _STR,
+                    "metric": _STR_NULL,
+                    "mean": {"type": ["number", "null"]},
+                    "row": {"type": "string", "description": "silver, judged, wrote its reference, or empty"},
+                },
+            },
+        },
+        "rounds": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["round", "goal", "retired", "status"],
+                "properties": {"round": _STR, "goal": _STR, "retired": {"type": "boolean"}, "status": _STR},
+            },
+        },
+    },
+}
+_METRIC_LIST = {
+    "type": "object",
+    "required": ["period", "metrics"],
+    "properties": {
+        "period": {"type": "string", "description": "the line that says the period; empty without one"},
+        "metrics": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "metric",
+                    "better",
+                    "better_on",
+                    "description",
+                    "datasets",
+                    "decides",
+                    "weighs",
+                    "period",
+                ],
+                "properties": {
+                    "metric": _STR,
+                    "better": _BETTER,
+                    "better_on": _BETTER_ON,
+                    "description": _STR_NULL,
+                    "datasets": {
+                        "type": "object",
+                        "description": "per dataset, how many arms record it",
+                        "additionalProperties": _INT,
+                    },
+                    "decides": {"type": "array", "items": _STR, "description": "goals that decide on it"},
+                    "weighs": {"type": "array", "items": _STR, "description": "goals that weigh it"},
+                    "period": {
+                        "type": ["object", "null"],
+                        "description": "arms, arms_prev and new in the period; null without one",
+                    },
+                },
+            },
+        },
+    },
+}
+_METRIC_SHOW = {
+    "type": "object",
+    "required": [
+        "metric",
+        "better",
+        "better_on",
+        "description",
+        "details",
+        "kind",
+        "decides",
+        "weighs",
+        "item_word",
+        "datasets",
+    ],
+    "properties": {
+        "metric": _STR,
+        "better": _BETTER,
+        "better_on": _BETTER_ON,
+        "description": _STR_NULL,
+        "details": {"type": "string", "description": "how it is computed and read"},
+        "kind": _STR,
+        "decides": {"type": "array", "items": _STR, "description": "goals that decide on it"},
+        "weighs": {"type": "array", "items": _STR, "description": "goals that weigh it"},
+        "item_word": _STR,
+        "datasets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["dataset", "arms"],
+                "properties": {
+                    "dataset": _STR,
+                    "arms": {
+                        "type": "array",
+                        "description": "best first, the reference-scored rows ahead of the rest",
+                        "items": {
+                            "type": "object",
+                            "required": ["arm", "arm_id", "mean", "shown", "n", "scored_against", "row"],
+                            "properties": {
+                                "arm": {"type": "string", "description": "its label"},
+                                "arm_id": _STR,
+                                "mean": {"type": "number"},
+                                "shown": _STR,
+                                "n": _INT,
+                                "scored_against": _STR,
+                                "row": {
+                                    "type": "string",
+                                    "description": "silver, judged, wrote its reference, or empty",
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+_ACTIVITY = {
+    "type": "object",
+    "required": ["period", "by_dataset", "by_arm", "by_kind"],
+    "properties": {
+        "period": {
+            "type": "string",
+            "description": "the line that says the period and what it is compared with",
+        },
+        "by_dataset": {
+            "type": "array",
+            "items": {
+                **_NUMBERS,
+                "required": ["dataset", *_NUMBERS["required"]],
+                "properties": {**_NUMBERS["properties"], "dataset": _STR},
+            },
+        },
+        "by_arm": {
+            "type": "object",
+            "required": ["active", "rows"],
+            "properties": {
+                "active": {"type": "integer", "description": "every arm that ran, spent or used tokens"},
+                "rows": {
+                    "type": "array",
+                    "description": "the arms that moved most",
+                    "items": {
+                        **_NUMBERS,
+                        "required": ["arm", *_NUMBERS["required"]],
+                        "properties": {**_NUMBERS["properties"], "arm": _STR},
+                    },
+                },
+            },
+        },
+        "by_kind": {
+            "type": "array",
+            "items": {
+                **_NUMBERS,
+                "required": ["kind", "name", *_NUMBERS["required"]],
+                "properties": {**_NUMBERS["properties"], "kind": _STR, "name": _STR},
+            },
+        },
+    },
+}
+_COMPARISON = {
+    "type": "object",
+    "description": "a comparison that cannot be scored (state: not scorable) carries only state, can_rescore, arms, metrics, warnings and what is required here",
+    "required": ["state", "can_rescore", "arms", "metrics", "warnings", "item_word", "labels", "round", "by"],
+    "properties": {
+        "state": {
+            "type": "string",
+            "description": "compared, average only, no shared metric, or not scorable when no arm has a score per item",
+        },
+        "can_rescore": {"type": "boolean"},
+        "metric": {"type": "string", "description": "the metric compared"},
+        "higher_is_better": {"type": "boolean"},
+        "neutral": {"type": "boolean"},
+        "baseline": {"type": "string", "description": "the arm the others are tested against"},
+        "baseline_mean": {
+            "type": ["number", "null"],
+            "description": "the baseline's mean; absent when the answer carries the series",
+        },
+        "metrics": {
+            "type": "array",
+            "description": "every metric the arms record: name, added, arms, lower_is_better, neutral, baseline_has, format, archived",
+            "items": _OBJECT,
+        },
+        "arms": {
+            "type": "array",
+            "description": "each arm compared: id, label, dataset, task, primary, runs, goal, format, reference, judge and more",
+            "items": _OBJECT,
+        },
+        "series": {
+            "type": "object",
+            "description": "only with series: per arm, its score on each item",
+        },
+        "shape": {
+            "type": "object",
+            "description": "only with series: per other metric, per arm, its value on each item",
+        },
+        "items": {"type": "array", "description": "the items compared"},
+        "rows": {
+            "type": "array",
+            "description": "each arm tested against the baseline: arm, n, mean, baseline_mean, delta, wins, losses, ties, p, min_p, ci, threshold, verdict",
+            "items": _OBJECT,
+        },
+        "family_size": {"type": "integer", "description": "the number of comparisons Holm corrects across"},
+        "dataset": _STR,
+        "selection_only": {
+            "type": "boolean",
+            "description": "present and true when the dataset is a selection only",
+        },
+        "averages": {"type": "object", "description": "arms with only an average, no score per item"},
+        "repeats": {"type": "object", "description": "per arm, its repeated runs"},
+        "warnings": {"type": "array", "items": _STR},
+        "cluster": _STR_NULL,
+        "fields": {"type": "array", "description": "the fields a where or a by can name", "items": _OBJECT},
+        "where": {"type": "array", "description": "the where filters in force"},
+        "disagree": {"type": "boolean"},
+        "flips": {
+            "type": ["object", "null"],
+            "description": "with disagree, the items the arms decided differently on",
+        },
+        "breakdown": {
+            "type": ["object", "null"],
+            "description": "with by, the comparison per value of that field",
+        },
+        "conditions": {
+            "type": ["object", "null"],
+            "description": "fields (how many), differ, varies and warnings: the conditions the arms ran under; null "
+            "when the adapter cannot say",
+        },
+        "item_word": _STR,
+        "labels": {"type": "object", "description": "arm id to label", "additionalProperties": _STR},
+        "round": {
+            "type": ["object", "null"],
+            "description": "with round: id, leader and baseline_is_leader; null otherwise",
+        },
+        "by": {"type": "string", "description": "the field broken down by; empty without one"},
+        "analysis": {
+            "type": "object",
+            "description": "only with analysis: metric, spread and difference per arm, x, x_recorded and scatter",
+        },
+    },
+}
+_COVERAGE_ANSWER = {
+    "type": "object",
+    "required": [
+        "dataset_id",
+        "capture",
+        "relabel",
+        "captured_at",
+        "items",
+        "counts",
+        "rules",
+        "lacking",
+        "by_item",
+        "map",
+    ],
+    "properties": {
+        "dataset_id": _STR,
+        "capture": _STR,
+        "map": {"type": "string", "description": "the rules file as it was named"},
+        "captured_at": _STR_NULL,
+        "items": {"type": "integer", "description": "how many items the dataset has"},
+        "counts": {
+            "type": "object",
+            "description": "items per class (labelled, skipped, not_mature, unmatched, gone, no_record)",
+            "additionalProperties": _INT,
+        },
+        "rules": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["rule", "text", "now", "when_mature", "first_matures", "last_matures"],
+                "properties": {
+                    "rule": {"type": "integer", "description": "its number, from 1"},
+                    "text": _STR,
+                    "now": {"type": "integer", "description": "items it takes today"},
+                    "when_mature": {"type": "integer", "description": "items it takes once mature"},
+                    "first_matures": _STR_NULL,
+                    "last_matures": _STR_NULL,
+                },
+            },
+        },
+        "lacking": {
+            "type": "object",
+            "description": "per outcome field, how many unmatched items lack it",
+            "additionalProperties": _INT,
+        },
+        "relabel": {
+            "type": ["object", "null"],
+            "description": "with from_set: from_set, in_set, would_add, would_change and no_longer_given; null otherwise",
+        },
+        "by_item": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["item_id", "class"],
+                "properties": {
+                    "item_id": _STR,
+                    "class": {
+                        "type": "string",
+                        "description": "labelled, skipped, not_mature, unmatched, gone or no_record",
+                    },
+                    "rule": {
+                        "type": "integer",
+                        "description": "the rule that takes it (or will, when not mature)",
+                    },
+                    "label": {
+                        "type": "array",
+                        "items": _STR,
+                        "description": "the label it gets, when labelled",
+                    },
+                    "matures": {"type": "string", "description": "when it matures, when not mature"},
+                    "today": {
+                        "type": ["string", "array", "null"],
+                        "items": _STR,
+                        "description": "when not mature: the label it gets today (a list when more than one answer "
+                        "is right), skip, or null",
+                    },
+                    "lacks": {
+                        "type": "array",
+                        "items": _STR,
+                        "description": "when unmatched: the outcome fields it lacks",
+                    },
+                    "last_seen": {"description": "when gone: when the record was last seen"},
+                },
+            },
+        },
+    },
+}
+
 OPS = (
     Op("view-overview", "read", "the catalog's home page: the period's tiles with trends, each goal's decision at a glance, runs per day, spend, what each dataset has, what was recorded",
-       "GET", "/overview", f"{_V}:overview", f"{_V}:say_overview", inputs={"period": _PERIOD}),
+       "GET", "/overview", f"{_V}:overview", f"{_V}:say_overview", inputs={"period": _PERIOD}, output=_OVERVIEW),
     Op("arm-list", "read", "every arm: how it was measured, its model and provider, its roles under the goals, its cost and speed; with systems, one row per system across the datasets it ran on",
-       "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}),
+       "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}, output=_ARM_LIST),
     Op("arm-show", "read", "one arm in full: where it ran, what it was scored against, its headline, cost and speed, metrics, runs, config and conditions, the same system scored other ways, its rounds and notes",
-       "GET", "/arms/{label}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm"),
+       "GET", "/arms/{label}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm", output=_ARM_SHOW),
     Op("metric-list", "read", "what each metric measures: which way is better, where it is recorded, the goals that decide on it or weigh it",
-       "GET", "/metrics", f"{_V}:list_metrics", f"{_V}:say_metrics", inputs={"dataset": _DATASET, "period": _PERIOD}),
+       "GET", "/metrics", f"{_V}:list_metrics", f"{_V}:say_metrics", inputs={"dataset": _DATASET, "period": _PERIOD}, output=_METRIC_LIST),
     Op("metric-show", "read", "one metric in full: how it is computed, its kind, and the arms recording it on each dataset, best first",
-       "GET", "/metrics/{metric}", f"{_V}:show_metric", f"{_V}:say_metric", inputs={"dataset": _DATASET}),
+       "GET", "/metrics/{metric}", f"{_V}:show_metric", f"{_V}:say_metric", inputs={"dataset": _DATASET}, output=_METRIC_SHOW),
     Op("view-activity", "read", "runs, spend and tokens in a period by dataset, by arm and by kind, against the period before",
        "GET", "/activity", f"{_V}:activity", f"{_V}:say_activity",
-       inputs={"period": _PERIOD, "arms": {"type": "string", "description": "how many arms to list, what moved most first (default 20)"}}),
+       inputs={"period": _PERIOD, "arms": {"type": "string", "description": "how many arms to list, what moved most first (default 20)"}}, output=_ACTIVITY),
     Op("comparison-show", "read", "arms compared on one metric: each tested against the baseline with the paired test, Holm across them, the conditions that differ and, with by, a breakdown; the inspector's /api/compare",
        "GET", "/compare", f"{_V}:comparison", f"{_V}:say_comparison", printer=f"{_V}:print_comparison", inputs=_COMPARE,
-       one_of=("runs", "round")),
+       one_of=("runs", "round"), output=_COMPARISON),
     Op("label-coverage", "read", "how far an outcome rule set labels a dataset now: each item labelled, skipped, not yet mature (and when), unmatched or not in the capture; per rule, what it takes now and when mature",
        "GET", "/datasets/{dataset}/label-coverage", f"{_V}:label_coverage", f"{_V}:say_label_coverage", printer=f"{_V}:print_label_coverage",
-       inputs=_COVERAGE, required=("capture", "map"),
+       inputs=_COVERAGE, required=("capture", "map"), output=_COVERAGE_ANSWER,
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),
 )  # fmt: skip
 
