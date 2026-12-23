@@ -447,6 +447,47 @@ def prompt_text(sc: dict[str, Any], root: Path | None = None) -> str:
 OUTPUT_PARAMS = ("provider", "model", "temperature", "reasoning", "max_tokens")
 
 
+def _identity_problems(
+    j: dict[str, Any], r: dict[str, Any], m: dict[str, Any], sc: dict[str, Any], want: str
+) -> list[str]:
+    """Where a validation run measured another judge than the scorer now uses: its explain, mode, pairwise_scale,
+    output params, prompt file and prompt text."""
+    out: list[str] = []
+    rec = m.get("params") or {}
+    if explain_of(rec) != explain_of(sc):
+        out.append(
+            f"judge {j['id']!r}: run {r['run']} measured explain={explain_of(rec)}, the scorer uses "
+            f"explain={explain_of(sc)}: a judge asked for its reason is another judge, validated as such"
+        )
+    if mode_of(rec) != mode_of(sc):
+        out.append(
+            f"judge {j['id']!r}: run {r['run']} measured mode={mode_of(rec)!r}, "
+            f"the scorer uses {mode_of(sc)!r}"
+        )
+    if scale_of(rec) != scale_of(sc):
+        out.append(
+            f"judge {j['id']!r}: run {r['run']} measured pairwise_scale={scale_of(rec)!r}, the scorer uses "
+            f"{scale_of(sc)!r}: a judge asked how much better is another judge, validated as such"
+        )
+    for k in OUTPUT_PARAMS:
+        if rec.get(k) != j["params"].get(k):
+            out.append(
+                f"judge {j['id']!r}: run {r['run']} measured {k}={rec.get(k)!r}, "
+                f"the scorer uses {j['params'].get(k)!r}"
+            )
+    if rec.get("prompt_file") != Path(sc["prompt"]["file"]).name:
+        out.append(
+            f"judge {j['id']!r}: run {r['run']} used prompt file "
+            f"{rec.get('prompt_file')!r}, the scorer uses {Path(sc['prompt']['file']).name!r}"
+        )
+    ran = (((m.get("fingerprint") or {}).get("settings") or {}).get("declared") or {}).get("prompt_sha256")
+    if not ran:
+        out.append(f"judge {j['id']!r}: run {r['run']} records no prompt sha256")
+    elif want and ran != want:
+        out.append(f"judge {j['id']!r}: run {r['run']} used prompt {ran[:12]}, the scorer names {want[:12]}")
+    return out
+
+
 def validation_problems(
     sc: dict[str, Any], prompt_root: Path | None = None, runs_dir: Path | None = None
 ) -> list[str]:
@@ -503,42 +544,7 @@ def validation_problems(
             out.append(
                 f"judge {j['id']!r}: run {r['run']} has {metric}={got}, below the scorer's min_metric {floor}"
             )
-        rec = m.get("params") or {}
-        if explain_of(rec) != explain_of(sc):
-            out.append(
-                f"judge {j['id']!r}: run {r['run']} measured explain={explain_of(rec)}, the scorer uses "
-                f"explain={explain_of(sc)}: a judge asked for its reason is another judge, validated as such"
-            )
-        if mode_of(rec) != mode_of(sc):
-            out.append(
-                f"judge {j['id']!r}: run {r['run']} measured mode={mode_of(rec)!r}, "
-                f"the scorer uses {mode_of(sc)!r}"
-            )
-        if scale_of(rec) != scale_of(sc):
-            out.append(
-                f"judge {j['id']!r}: run {r['run']} measured pairwise_scale={scale_of(rec)!r}, the scorer uses "
-                f"{scale_of(sc)!r}: a judge asked how much better is another judge, validated as such"
-            )
-        for k in OUTPUT_PARAMS:
-            if rec.get(k) != j["params"].get(k):
-                out.append(
-                    f"judge {j['id']!r}: run {r['run']} measured {k}={rec.get(k)!r}, "
-                    f"the scorer uses {j['params'].get(k)!r}"
-                )
-        if rec.get("prompt_file") != Path(sc["prompt"]["file"]).name:
-            out.append(
-                f"judge {j['id']!r}: run {r['run']} used prompt file "
-                f"{rec.get('prompt_file')!r}, the scorer uses {Path(sc['prompt']['file']).name!r}"
-            )
-        ran = (((m.get("fingerprint") or {}).get("settings") or {}).get("declared") or {}).get(
-            "prompt_sha256"
-        )
-        if not ran:
-            out.append(f"judge {j['id']!r}: run {r['run']} records no prompt sha256")
-        elif want and ran != want:
-            out.append(
-                f"judge {j['id']!r}: run {r['run']} used prompt {ran[:12]}, the scorer names {want[:12]}"
-            )
+        out.extend(_identity_problems(j, r, m, sc, want))
     return out
 
 
@@ -920,6 +926,42 @@ def verdict_parsed(rec: dict[str, Any]) -> bool:
     return any(rec.get(k) is not None for k in VERDICT_KEY.values())
 
 
+def _pacing(j: dict[str, Any], last_start: dict[str, float]) -> int | None:
+    """Holds a judge with `min_interval_s` to its pace (ADR-0035), and returns its `max_attempts`."""
+    pace = j["params"].get("min_interval_s")
+    if pace and j["id"] in last_start:
+        wait = float(pace) - (_now() - last_start[j["id"]])
+        if wait > 0:
+            _pause(wait)
+    if pace:
+        last_start[j["id"]] = _now()
+    return j["params"].get("max_attempts")
+
+
+def _withheld_note(
+    why: str | None,
+    res: Any,
+    path: Path,
+    j: dict[str, Any],
+    item: dict[str, Any],
+    pass_name: str,
+    block: int,
+    log: Callable[[str], None],
+) -> None:
+    """A withheld reply's text kept readable but out of git, and the line saying where it is; nothing at all for
+    a reply that is committed as text."""
+    if not why or not res.output:
+        return
+    # Kept out of git (V12: a committed reply is bare JSON and never repeats the
+    # source), but readable here, so an unparsed reply's cause is not a guess.
+    local = _keep_withheld(path, res.output or "")
+    log(
+        f"    reply not committed as text ({why}), only its hash; "
+        f"readable, git-ignored, at {local}: "
+        f"{j['id']} {item['item_id'][:8]} {pass_name} b{block}"
+    )
+
+
 def run_judging(
     manifest: dict[str, Any],
     sc: dict[str, Any],
@@ -976,14 +1018,7 @@ def run_judging(
                     msg = message_for(manifest, base, articles, outputs, item, pass_name, block)
                 n = len(item["position" if pass_name == "position" else "primary"][block])  # noqa: S105 — a judging pass, not a password
                 took: list[float] = []
-                pace = j["params"].get("min_interval_s")
-                if pace and j["id"] in last_start:
-                    wait = float(pace) - (_now() - last_start[j["id"]])
-                    if wait > 0:
-                        _pause(wait)
-                if pace:
-                    last_start[j["id"]] = _now()
-                attempts = j["params"].get("max_attempts")
+                attempts = _pacing(j, last_start)
 
                 def timed(m: str, prm: dict[str, Any], _call=call, _took=took) -> Any:
                     t0 = time.perf_counter()
@@ -1065,15 +1100,7 @@ def run_judging(
                         f"{j['id']} returned no cost and no token counts: "
                         "the spend is unknown, so the cap cannot be enforced"
                     )
-                if why and res.output:
-                    # Kept out of git (V12: a committed reply is bare JSON and never repeats the
-                    # source), but readable here, so an unparsed reply's cause is not a guess.
-                    local = _keep_withheld(path, res.output or "")
-                    log(
-                        f"    reply not committed as text ({why}), only its hash; "
-                        f"readable, git-ignored, at {local}: "
-                        f"{j['id']} {item['item_id'][:8]} {pass_name} b{block}"
-                    )
+                _withheld_note(why, res, path, j, item, pass_name, block, log)
                 if all(v is None for v in answer.values()):
                     fr = meta.get("finish_reason")
                     cut_empty += 1 if (not res.output and fr == "length") else 0
