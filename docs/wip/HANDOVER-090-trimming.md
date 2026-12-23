@@ -1,0 +1,281 @@
+# Handover: typed operation results on `090-trimming`
+
+Session note, 2026-12-23. `docs/wip/` holds notes and the session handover (CONTRIBUTING.md, "Notes, not
+instructions"); the binding rules for a change on this branch live in CONTRIBUTING.md, AGENTS.md and the ADRs, and
+this file adds none. It records where the branch stands, what was measured this session, and what is left, so the
+next session does not pay to rediscover any of it.
+
+## Where the branch stands
+
+HEAD is `6e89671924df0429bea63dea24269f7cc17df0b5` and the tree is clean. The remote branch ref and PR #58's head
+are that same commit.
+
+- `a3400342f` merged main's tip `a8a4b1ca6` into the branch (21 files); `6e8967192` is the complexity fix that merge
+  needed. PR #58 went from CONFLICTING to MERGEABLE, and all six CI workflows are green on it: quality, guards,
+  harness-package, pages, rerun, reproduce (whose nine jobs include the two no local aggregate run covers).
+- `mergeStateStatus` is BLOCKED only because `reviewDecision` is REVIEW_REQUIRED and the PR has no reviews yet. That
+  is a human approval, not a gate: there is nothing left to fix in CI, and branch protection is not to be worked
+  around. Only `main` is protected (its required checks with `strict=true`); the PR branch itself is not.
+- Committing this file re-triggers all six workflows (about 25 minutes) and restarts the review clock. The in-branch
+  location was chosen with that known.
+
+Local-only tags marking the recent history: `pre-push-extract` at `6e8967192`, `pre-merge-d2b` at `d82966d3e`,
+`fetched-main` at `a8a4b1ca6`, `pre-push-d2b` at `44f09e6fe`.
+
+The mandate carried into the next session is to continue batch 3 of the operation conversions, not to hold the
+branch for review and not to fix the `project_root` caching described at the end of this note.
+
+## What is left: 106 operations declare no result schema
+
+ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
+`evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
+`harness/tests/test_op_outputs.py` under both stores. Batch 1 was `455f52f9e`, batch 2a `6ab993d78` (plus the
+browser assertion fix `44f09e6fe`), batch 2b `d82966d3e`. The precedent for a reads-only batch is `0dd7a5d44`,
+which added output schemas for eight round, prompt and study reads together with the gate itself.
+
+The ledger, measured from the registry rather than counted by hand:
+
+```python
+import sys
+sys.path.insert(0, "scripts")            # cwd = harness/
+from evaluation_harness.ops.registry import OPS
+
+untyped = [op for op in OPS.values() if not op.output]
+jobs = [op for op in untyped if op.is_job()]
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 106 42 64
+```
+
+The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
+field is `output` (`scripts/ops/registry.py:69`, `output: dict[str, Any] = field(default_factory=dict)`); it
+defaults to empty, so "declares no result schema" is exactly `not op.output`. Two earlier attempts to introspect
+this invented a `result_schema` attribute and then landed on operation-name strings, and both produced
+plausible-looking garbage. The cross-check that settles it is the gate's own trailer, which prints
+"106 of 148 operations declare no result schema yet" — any measurement that disagrees with that number is wrong.
+
+Of the 106, **64 are reads** (`op.is_job()` false) and **42 are jobs**. Every one of the 64 reads already has
+`text=` set, meaning its core returns a dict and a renderer is already wired; none of the 42 jobs has one.
+
+### The 64 reads are the cheap remainder
+
+For a read, a conversion is a declaration, not a rewrite: add an `output=` schema to the registration and add a
+case to the gate. No behaviour change, no core rewrite, no renderer split. A large slice of the 106 can therefore be
+retired with near-zero risk, which is why reads should come first.
+
+Grouped by module, the untyped reads are: 18 in `scripts/ops/datasets.py`, 13 in `scripts/ops/records.py`
+(including `run-list`, `history`, `search`, `dataset-card`, `dataset-items`, `heldout-list`), 8 in
+`scripts/ops/models.py` (`model-list`, `model-show`, `model-create`, `model-set` and the four `deployment-*`),
+8 in `scripts/ops/views.py` (`arm-list`, `arm-show`, `comparison-show`, `label-coverage`, `metric-list`,
+`metric-show`, `view-activity`, `view-overview`), 6 in `scripts/ops/goals.py`, 5 in `scripts/ops/scorers.py` and
+5 in `scripts/ops/systems.py`.
+
+Answer keys measured by calling each read on this project, which is the raw material for writing the schemas:
+
+```text
+capture-list    -> captures, notes            dataset-list -> datasets, item_word, notes
+failure-modes-list -> failure_modes, notes    fieldset-list -> fieldsets, notes
+reference-list  -> references, notes          model-list   -> models, notes, records
+system-list     -> systems, notes             run-list     -> count, label, labels, notes, runs
+goal-list       -> goals, notes               scorer-list  -> notes, scorers
+metric-list     -> metrics, notes, period     arm-list     -> arms, filters, has_record, item_word,
+                                                           notes, period, systems
+```
+
+Thirteen of the reads take required arguments and **mutate** despite being classified as reads — `data-show`,
+`deployment-accept`, `deployment-create`, `failure-modes-create`, `fieldset-create`, `goal-create`, `history`,
+`label-coverage`, `model-create`, `scorer-create`, `search`, `system-create`, `system-lineage`. A gate case for one
+of those needs throwaway fixture inputs, not a real record. Others simply need real kwargs, which a call with none
+reports by raising a TypeError naming them: `capture-show` wants `capture`, `dataset-show` wants `dataset`,
+`fieldset-show` wants `fieldset`, `label-list` and `tag-list` want `dataset`, `label-show` and `tag-show` want
+`dataset` and `set`, `reference-show` wants `tier` and `name`.
+
+### The 42 jobs follow the batch-2b shape
+
+A job conversion is the expensive kind: the module's core returns a typed dict and a `say_*` renderer turns that
+dict into the human text, with the schema declared as a module-level constant. `scripts/ops/dataset_jobs.py` is the
+worked example — `_PREVIEW` at line 13, `_SET` at 63, `_COUNTS` at 107, `_EXTEND` at 157, `_CHECK` at 288, each
+passed as `output=_SET` inside the `Op(...)` registration, and `heldout-check` additionally carries
+`status="evaluation_harness.exposure_check:check_status"` so its exit code comes from the result.
+
+A schema constant is a plain dict:
+
+```python
+_SET = {
+    "type": "object",
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "said": {"type": "array", "items": {"type": "string"}},
+    },
+}
+```
+
+with `required` where the contract guarantees a key (`_COUNTS` and `_CHECK` have it, `_SET` does not) and a
+nullable value written as `"type": ["string", "null"]`. Every description is plain prose: the OpenAPI description
+the API gives for a 200 is this schema. A shared legacy schema is referenced rather than copied, as
+`scripts/ops/inspect.py:35` does with `output=legacy.BLOCKS`.
+
+Batch 2b's diffstat is the size of one job batch — 11 files, +369/−77, of which `scripts/ops/dataset_jobs.py` alone
+was 182 lines and `tests/test_op_outputs.py` 62. Its capture evidence is the standard to meet: 31 CLI variants
+compared on git-committed fixture copies, 10 differences, all of them the five `--json` variants, with the 26
+human-facing variants byte-identical in return code, stdout and stderr — including the two leak checks still
+exiting 6, which is what proves a `status=` hook survived. Its commit message is the template: subject
+`Trim D batch 2b: <the operation names> as typed jobs`, a body opening "Five modules become typed core + renderer
+with an output schema each; the generic worker and job_run are unchanged", one bullet per module naming its result
+keys and its renderer, a bullet for any `harness/workbench/live.js` change, a paragraph for the gate and one for
+the captures, then the trailer naming every gate run and its result, then the Co-Authored-By line.
+
+"Mode B" appears in those commit messages and nowhere else: `grep -rn "Mode B" docs/` finds no hit in any ADR or
+RFC. It means a diff-reviewed conversion, owner 2026-12-21, where the refusal kinds and the `ERROR (kind):` format
+stay exact and the success wording is kept byte-for-byte wherever it was read from a normal run. A commit that uses
+the phrase should spell that out, as `d82966d3e` does, because there is no document to point at.
+
+## The gate that proves a conversion
+
+`harness/tests/test_op_outputs.py` calls every operation that declares a schema the way the API calls it and checks
+the answer against the schema the OpenAPI description gives. Its loop is the calling convention, and it differs
+between the two kinds:
+
+```python
+if op.is_job():
+    with _events.to(io.StringIO()):
+        answer = op.run_job(dict(kwargs))
+else:
+    answer = op.call(**kwargs)
+bad = problems(result_schema(doc, op), answer)
+```
+
+`Op.call` takes keyword arguments, not a dict — passing one raises a TypeError about positional arguments. Cases
+live in a `cases` mapping of name to `(kwargs, fields)`, where `fields` are the keys that must be non-empty on this
+project. `NOT_EXERCISED` at line 68 is the escape hatch: an operation that declares a schema but cannot be
+exercised here, with the reason. The obligation runs in **both** directions (lines 333–341): a declared schema with
+neither a case nor a reason fails, and a case or reason naming an operation that declares no schema also fails. At
+HEAD the gate passes 93 of 93 assertions and names six operations it cannot exercise: `dataset-publish`,
+`faithfulness-show`, `heldout-counts`, `label-mutants`, `period-compare`, `period-list`.
+
+Fixtures for a new case are written inside `_seal_side()` before its commit, and the small ones (`config.yaml`,
+`notes.csv`, `croissant.json`) sit at the project root, outside `data/`. A case must pass under both stores, so it
+runs through the store matrix rather than once.
+
+## Environment mechanics that cost real time to rediscover
+
+Run the suite with cwd = `harness/`, which is what the harness Makefile's test target does:
+
+```bash
+cd harness && .venv/bin/python tests/self_test.py
+```
+
+From the worktree root the same command fails seven checks, each reading `evals.json <slug>: has committed runs and
+its leader among them (0 arms)`, and skips nine tests instead of four. It looks exactly like data loss and is not:
+`harness/data/runs` holds 314 tracked run directories. The cause is that `project_root()` is `@functools.cache`d
+(`scripts/_common.py:33-51`) and resolves `EVAL_HOME` if set, else the nearest ancestor holding a `data/` folder.
+The group at `tests/self_test.py:3540` calls `real_scores(None)` **before** `import reproduce`, so the
+`os.environ.setdefault("EVAL_HOME", ...)` at `examples/reproduce.py:61` lands after the cache is frozen and is
+silently ignored. Ruling this out cost a full suite run of about 30 minutes. Never change `_common.py` on this
+branch to work around it; it is a separate change and a separate PR.
+
+The rest of the environment, each of which was paid for:
+
+- Use the worktree's venv — `harness/.venv/bin/{python,ruff,mypy,radon,codespell,shellcheck}` — and give tests a
+  writable `HOME` plus `EVAL_STORE=files` (or `sqlite`). `/work/eval-harness/.tmp-ctx/suite-home` is the one this
+  session used.
+- `/tmp` does not persist between tool calls in this harness; scratch and logs belong under
+  `/work/eval-harness/.tmp-ctx/`, which is outside every worktree and so can never pollute a branch diff. The same
+  is true of the container's own `AGENTS.md`, `TRIMMING-NOTES.md` and `REBASE-NOTES.md`: they are untracked, which
+  is also why their content has to be carried into a file like this one to survive a handover.
+- `make quality` does not run the test suite; it is lint, type, security, deadcode, docstrings, spelling, shell,
+  complexity, llms-check. A green quality run is not evidence a refactor is safe.
+- Run mypy bare from `harness/`. `mypy .` checks 825 files instead of the configured 581 and reports three
+  pre-existing errors in a test file that is not part of the gate.
+- `harness/evaluation_harness` is a symlink to `harness/scripts/`, so tests import `evaluation_harness` while the
+  complexity gate reports `harness/scripts/...`. They are one file.
+- Behaviour gates check that the tree is clean (`scripts/_fingerprint.py:180`); a dirty tree makes a hypothesis gate
+  report "the working tree is dirty" instead of running. Pure-metric gates such as quality are unaffected.
+- Push over HTTPS to the URL, not to `origin`, because SSH is unusable here and the git config is read-only:
+  `git -c credential.helper='!gh auth git-credential' push https://github.com/chipi/eval-harness.git 090-trimming`.
+  An anonymous `ls-remote` succeeds because the repo is public and proves nothing about auth; use `gh api` for
+  remote state.
+- `cmd | tail -3; echo EXIT=$?` reports tail's status. Use `${PIPESTATUS[0]}`, and never use `grep FAIL` as an
+  oracle on a suite log: test labels contain that word, and a green run matched it 269 times.
+
+## Gate quirks worth knowing before touching source or prose
+
+**The complexity gate is shrink-only.** `tools/complexity_baseline.json` records a per-function bar and never takes
+a new entry; `--update` iterates only keys already present, so it can lower or drop a bar but cannot raise one or
+add one. A function that main grew past a branch-recorded bar therefore fails as GREW and can only be fixed by
+extracting from it — which is exactly what `6e8967192` did, taking `judge_score.py`'s `run_judging` from C901 25 to
+24 and dropping the `validation_problems` entry. Run `--update` once, in the real worktree, after all source edits
+have landed, and rehearse it against a copy of the baseline first.
+
+**ruff is the ruler, not radon.** Measure a candidate seam the way the gate does:
+
+```bash
+harness/.venv/bin/ruff check <file> --select C901,PLR0915 \
+  --config lint.mccabe.max-complexity=1 --config lint.pylint.max-statements=1 --no-cache --output-format concise
+```
+
+radon's scale disagrees badly with it. Splitting a function adds one to total mccabe complexity, so a helper's own
+C901 is what the parent saves; helpers must stay under C901 15 and PLR0915 50. An `if` guard counts as a statement,
+so move the guard into the helper as an early return. `ruff.toml` sets line length 110 and does not select PLR0913,
+so a wide helper signature is lint-clean.
+
+**An extraction has a second-order obligation.** Some tests scan source and keep an allowlist keyed on
+`(file, function)`, and they reject an entry that no longer matches, so a pure extraction fails them until the entry
+moves with the code: `tests/test_one_source.py`'s `ALLOWED` at line 420, whose stale check at line 682 fails in both
+directions (`--list` prints the authoritative hit set), and `tests/test_goal_block_direction.py`'s `READS` at line
+184. Grep the tests for the old function name before extracting, and move any entry in the same commit.
+
+**Two gates no local aggregate run covers.** The catalog render check (`make -C harness catalog-render-check`, about
+five minutes, needs `HOME` and `EVAL_STORE=files`) asserts an invariant about how many times a model record is read,
+so a byte-identical refactor can still break it. The browser check needs Playwright, which the venv does not have,
+and is timing-sensitive by nature: a single red browser job is a re-run candidate, and the discriminator is the
+second attempt — a re-run that clears was a flake, one that fails identically is the bug. That is how batch 2b found
+`harness/workbench/live.js` still reaching for a `result.values` the typed envelope no longer wraps.
+
+**A new tracked file under `docs/` is itself gate input.** `tests/check_commands.py` rglobs the repo's `docs/` for
+markdown, and `docs/wip` is in neither its skip list nor its environment-check exemptions, so this file is scanned
+on every run of the commands gate (it is also inside `make quality`'s spelling target, whose `SPELLED` variable
+includes `'*.md'` with no docs exclusion). What the scanner does, from `commands_in` at line 130:
+
+- A fence is command-scanned only when its language is empty, bash, sh, shell or console. Every other language is
+  skipped entirely, which is why the snippets above are marked python and text.
+- Outside fences, **every backtick span is scanned**. A span shaped like a command id that names no command fails
+  when its first token is some command's first token and its last token is some command's last token — the check at
+  line 209. Real operation ids, file paths, underscores, dots and uppercase are all safe; the one token in this
+  branch's vocabulary that fails it is the catalog render check's make target name, which must be written
+  unbackticked or inside a full make line.
+- Any line whose first word is `evh` or `make` is fully validated: flags must exist, make targets must exist in the
+  Makefile being addressed, and a `VAR=` assignment after a target must be a variable that Makefile actually uses.
+- A `data/runs-` folder name fails, since every run lives at `data/runs/<run_id>/`, and every `EVAL_*` or `EVH_*`
+  name in the doc must be read somewhere in the code the gate indexes (`code_text`, line 292). A test-only variable
+  therefore cannot be named in a doc.
+- Sections marked planned are exempt (line 151), and a doc whose status line reads Proposed, Draft or
+  "Accepted …, planned" is skipped whole (line 529). Neither exemption is appropriate for a session note, and
+  neither was relied on here.
+
+The baseline before this file landed was 2320 make and evh commands across 127 docs with exit code 0. This file
+makes it 128 docs.
+
+`mkdocs.yml` sets `strict: true`, and this is the first doc in the repo that is not referenced from the nav — all
+107 existing markdown files under `docs/` are. That is safe, and the reason is worth keeping because it was
+established by reading mkdocs 1.6.1 rather than by experiment: a file missing from the nav is collected in
+`structure/nav.py` and logged at `config.validation.nav.omitted_files`, whose default level is **info**, while
+strict mode aborts on a warning counter. `mkdocs.yml` has no `validation:` block to raise it. No test asserts nav
+completeness. `tools/llms_txt.py` scans only `docs/adr`, `docs/rfc`, `docs/prd`, `docs/uxs` and `docs/tutorials`,
+plus three guides under `harness/docs/`, so a wip note needs no `llms.txt` regeneration and cannot break llms-check.
+The mkdocs binary is absent from the worktree's venv; the one in the main worktree's venv builds this tree fine:
+
+```bash
+/work/eval-harness/main/harness/.venv/bin/mkdocs build --strict
+```
+
+## Outstanding, deliberately not done here
+
+- **`project_root()` caching.** The `@functools.cache` plus cwd sensitivity described above is a real trap for
+  anyone running the suite from the wrong directory, and the fix belongs in its own change with its own PR. It is
+  out of scope on this branch. Nothing in `research/internal/KNOWN_ISSUES.md` covers the `(0 arms)` symptom yet.
+- **The `o11y-dev` skill.** AGENTS.md requires running it before opening a PR. It is not in this session's skill
+  catalog, and on this branch the user waived it (commit `9a9697f25`, "lets ignore skill for the koment"). A waiver
+  is not a run: it must never be recorded as done, and it does not carry to another branch or a later change.
+- **Delegation discipline**, if the next session fans work out. Two of seven parallel subagents previously died out
+  of context with zero work product because their prompt gave seam hints and left them to find the seams inside a
+  500-line function. The lead computes exact seams first — AST statement ranges plus ruff measurements — hands over
+  only the line ranges to read, and forbids exploring.
