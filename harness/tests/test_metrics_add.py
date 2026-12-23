@@ -204,7 +204,7 @@ try:
             evh("goal", "leaderboard", "walls", "--json").stdout == board,
             "",
         )
-        env_ = result(r)["values"]
+        env_ = result(r)  # run-add-metrics is a typed job: its answer is the result, no {values}
         check(
             "the command's answer names the run, the metric and its mean over the items",
             env_["run_id"] == RUN[M2] and env_["scores"] == {"collision": 0.3},

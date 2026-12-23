@@ -21,6 +21,7 @@ that time. --seal holds the test side out (_seal): nothing runs, is scored or la
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
 from evaluation_harness import _fields, _seal, _store
 from evaluation_harness._actor import stated
@@ -46,7 +47,7 @@ def body(
     seal: bool,
     count_by: str | None,
     force: bool,
-) -> int:
+) -> dict[str, Any]:
     """Split a dataset into <D>_validation and <D>_test."""
     if at is not None and split_by != "time":
         die("--at is a time boundary: with --split-by time", "bad-argument")
@@ -168,28 +169,53 @@ def body(
             source=parent.get("source") or {},
         )
         written.append((out_id, len(mine)))
-    for out_id, n in written:
-        print(
-            f"data/datasets/{out_id}.json  ({n} item(s))"
-            + (
-                "  SEALED: no run, score or label until evh heldout unseal"
-                if seal and out_id.endswith("_test")
-                else ""
-            )
-        )
     counts = dict(written)
-    n_val, n_test = counts[f"{dataset_id}_validation"], counts[f"{dataset_id}_test"]
-    print(f"  split: {n_val} validation and {n_test} test of {len(items)} item(s)", end="")
-    if split_by == "hash":
-        print(
-            f"; you asked for a {test:g} test share, a hash split is approximate: each item picks its side on "
+    promoted = [
+        entry
+        for out_id, _n in written
+        for entry in _promote_on_side(dataset_id, out_id, carry, sealed=seal and out_id.endswith("_test"))
+    ]
+    return {
+        "dataset_id": dataset_id,
+        "sides": [
+            {"dataset_id": out_id, "items": n, "sealed": bool(seal and out_id.endswith("_test"))}
+            for out_id, n in written
+        ],
+        "validation": counts[f"{dataset_id}_validation"],
+        "test": counts[f"{dataset_id}_test"],
+        "items": len(items),
+        "split_by": split_by,
+        "test_share": test,
+        "references": promoted,
+    }
+
+
+def say_split(r: dict[str, Any]) -> str:
+    """The two sides written, how the items split, and each reference carried onto a side (or why it was not)."""
+    from evaluation_harness.reference_promote import say_promote  # noqa: PLC0415
+
+    lines = [
+        f"data/datasets/{s['dataset_id']}.json  ({s['items']} item(s))"
+        + ("  SEALED: no run, score or label until evh heldout unseal" if s["sealed"] else "")
+        for s in r["sides"]
+    ]
+    split = f"  split: {r['validation']} validation and {r['test']} test of {r['items']} item(s)"
+    if r["split_by"] == "hash":
+        split += (
+            f"; you asked for a {r['test_share']:g} test share, a hash split is approximate: each item picks its side on "
             "its own and nothing counts them"
         )
-    else:
-        print()
-    for out_id, _n in written:
-        _promote_on_side(dataset_id, out_id, carry, sealed=seal and out_id.endswith("_test"))
-    return 0
+    lines.append(split)
+    for ref in r["references"]:
+        if ref["outcome"] == "sealed":
+            lines.append(
+                f"  {ref['reference']}: not promoted on the sealed side; once it is unsealed: {ref['command']}"
+            )
+        elif ref["outcome"] == "kept":
+            lines.append(f"  {ref['reference']}: kept as it is (a reference is never overwritten)")
+        else:
+            lines.append(say_promote(ref["promoted"]))
+    return "\n".join(lines)
 
 
 def parent_references(dataset_id: str) -> list[tuple[str, str, str, str]]:
@@ -207,27 +233,32 @@ def parent_references(dataset_id: str) -> list[tuple[str, str, str, str]]:
 
 def _promote_on_side(
     dataset_id: str, side_id: str, carry: list[tuple[str, str, str, str]], sealed: bool
-) -> None:
+) -> list[dict[str, Any]]:
     """Promote each of the parent's references on one side, from the same label set at the same tier; a sealed side
-    gets none (nothing is labelled on it until it is unsealed): the command that promotes it then is printed."""
-    from evaluation_harness.ops.registry import OPS  # noqa: PLC0415
+    gets none (nothing is labelled on it until it is unsealed): the command that promotes it then is kept."""
+    from evaluation_harness import reference_promote  # noqa: PLC0415
 
+    out: list[dict[str, Any]] = []
     for tier, name, set_ds, set_name in carry:
         side_name = name.replace(dataset_id, side_id) if dataset_id in name else f"{name}_{side_id}"
         cmd = f'evh reference promote {side_id} --labels {set_ds}/{set_name} --tier {tier} --reason "…"' + (
             f" --name {side_name}" if side_name != side_id else ""
         )
+        entry: dict[str, Any] = {"side": side_id, "reference": f"{tier}/{side_name}", "command": cmd}
         if sealed:
-            print(f"  {tier}/{side_name}: not promoted on the sealed side; once it is unsealed: {cmd}")
+            out.append({**entry, "outcome": "sealed"})
             continue
         if _store.exists(REFERENCES / tier / side_name / "manifest.json"):
-            print(f"  {tier}/{side_name}: kept as it is (a reference is never overwritten)")
+            out.append({**entry, "outcome": "kept"})
             continue
-        OPS["reference-promote"].body(
+        promoted = reference_promote.body(
             dataset_id=side_id,
             labels=f"{set_ds}/{set_name}",
             tier=tier,
             reason=f"{dataset_id}'s {tier} reference ({tier}/{name}, from {set_ds}/{set_name}), split: the same "
             f"labels on this side's items.",
+            items=[],
             name=None if side_name == side_id else side_name,
         )
+        out.append({**entry, "outcome": "promoted", "promoted": promoted})
+    return out

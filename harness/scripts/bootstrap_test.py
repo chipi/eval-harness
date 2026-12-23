@@ -65,6 +65,7 @@ from __future__ import annotations
 
 import random
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness._common import (
     die,
@@ -100,7 +101,7 @@ def body(
     exclude_dataset: str | None,
     items: Path | None,
     cluster: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Run bootstrap resampling test."""
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
@@ -172,34 +173,52 @@ def body(
             "not-enough",
         )
 
-    m = len(rows)
     rows.sort(key=lambda r: r["p"])
     verdicts = holm({r["opp"]: r["p"] for r in rows}, alpha=alpha)
     for r in rows:
         r["thresh"], r["sep"] = verdicts[r["opp"]]
 
-    print(f"  {a}  vs family '{against}'   metric={metric}  {rows[0]['n']} items")
-    print(f"  paired bootstrap, {draws} draws, seed {seed}")
-    if cluster:
-        print(
-            f"  resampling clusters by {cluster}: {rows[0]['units']} clusters, items of one cluster drawn together"
+    return {
+        "a": a,
+        "against": against,
+        "metric": metric,
+        "draws": draws,
+        "seed": seed,
+        "cluster": cluster,
+        "alpha": alpha,
+        "rows": rows,
+    }
+
+
+def say_bootstrap(r: dict[str, Any]) -> str:
+    """The test as the command prints it: what was tested and how, a line per opponent, and how many are ordered."""
+    rows, m = r["rows"], len(r["rows"])
+    lines = [
+        f"  {r['a']}  vs family '{r['against']}'   metric={r['metric']}  {rows[0]['n']} items",
+        f"  paired bootstrap, {r['draws']} draws, seed {r['seed']}",
+    ]
+    if r["cluster"]:
+        lines.append(
+            f"  resampling clusters by {r['cluster']}: {rows[0]['units']} clusters, items of one cluster drawn together"
         )
-    print(f"  family size m={m}, declared before the p-values were read")
-    print(f"  Holm step-down at alpha={alpha}\n")
-    w = max(len(r["opp"]) for r in rows) + 2
-    print(f"    {'opponent':{w}} {'delta':>9} {'95% CI':>20} {'p':>8} {'thresh':>8}   verdict")
-    for r in rows:
-        ci = f"[{r['lo']:+.4f}, {r['hi']:+.4f}]"
-        print(
-            f"    {r['opp']:{w}} {r['delta']:+9.4f} {ci:>20} {r['p']:8.4f} "
-            f"{r['thresh']:8.4f}   {'SIGNIFICANT' if r['sep'] else '--'}"
+    lines += [
+        f"  family size m={m}, declared before the p-values were read",
+        f"  Holm step-down at alpha={r['alpha']}\n",
+    ]
+    w = max(len(x["opp"]) for x in rows) + 2
+    lines.append(f"    {'opponent':{w}} {'delta':>9} {'95% CI':>20} {'p':>8} {'thresh':>8}   verdict")
+    for x in rows:
+        ci = f"[{x['lo']:+.4f}, {x['hi']:+.4f}]"
+        lines.append(
+            f"    {x['opp']:{w}} {x['delta']:+9.4f} {ci:>20} {x['p']:8.4f} "
+            f"{x['thresh']:8.4f}   {'SIGNIFICANT' if x['sep'] else '--'}"
         )
-    sep = sum(1 for r in rows if r["sep"])
-    ahead = sum(1 for r in rows if r["delta"] > 0)
-    spans = sum(1 for r in rows if r["lo"] <= 0 <= r["hi"])
-    print(
-        f"\n    significantly different from {sep} of {m}; ahead on the point estimate against {ahead} of {m}"
-    )
-    print(f"    {spans} of {m} intervals span zero — those arms are not ordered by this data,")
-    print("    whatever the point estimates say.")
-    return 0
+    sep = sum(1 for x in rows if x["sep"])
+    ahead = sum(1 for x in rows if x["delta"] > 0)
+    spans = sum(1 for x in rows if x["lo"] <= 0 <= x["hi"])
+    lines += [
+        f"\n    significantly different from {sep} of {m}; ahead on the point estimate against {ahead} of {m}",
+        f"    {spans} of {m} intervals span zero — those arms are not ordered by this data,",
+        "    whatever the point estimates say.",
+    ]
+    return "\n".join(lines)

@@ -34,7 +34,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _actor, _jsonout, _metrics_added, _runs, _store, _visibility
+from evaluation_harness import _actor, _metrics_added, _runs, _store, _visibility
 from evaluation_harness._common import die, now, sha256
 from evaluation_harness._record import non_number
 from evaluation_harness.import_run import read_scores
@@ -56,7 +56,7 @@ def _own_names(sd: Any, rec: dict[str, Any]) -> set[str]:
     return names
 
 
-def body(*, run: str, scores: Path, why: str) -> int:
+def body(*, run: str, scores: Path, why: str) -> dict[str, Any]:
     """Add the file's metrics to the run."""
     run_dir = _model_runs.run_dir(run)
     run_rec = _model_runs.run(run_dir)
@@ -145,18 +145,24 @@ def body(*, run: str, scores: Path, why: str) -> int:
         )
         for k in sorted(metrics)
     }
-    cover = f"{len(seen)}/{len(in_run)} items" + ("" if len(seen) == len(in_run) else " (subset)")
-    print(f"added to {run}: {', '.join(f'{k} (mean {v})' for k, v in means.items())}, {cover}")
-    print("  descriptive: they say what happened, and no goal, round or promotion reads one to decide")
-    print(f"  runs/{run}/{_metrics_added.FILE}")
-    _jsonout.values(
-        {
-            "run_id": run,
-            "metrics": sorted(metrics),
-            "items": len(seen),
-            "items_in_run": len(in_run),
-            "scores": means,
-            "file": f"runs/{run}/{_metrics_added.FILE}",
-        }
+    return {
+        "run_id": run,
+        "metrics": sorted(metrics),
+        "items": len(seen),
+        "items_in_run": len(in_run),
+        "scores": means,
+        "file": f"runs/{run}/{_metrics_added.FILE}",
+    }
+
+
+def say_added(result: dict[str, Any]) -> str:
+    """The metrics added with their means, how many of the run's items they cover, and where they are."""
+    cover = f"{result['items']}/{result['items_in_run']} items" + (
+        "" if result["items"] == result["items_in_run"] else " (subset)"
     )
-    return 0
+    means = ", ".join(f"{k} (mean {v})" for k, v in result["scores"].items())
+    return (
+        f"added to {result['run_id']}: {means}, {cover}\n"
+        "  descriptive: they say what happened, and no goal, round or promotion reads one to decide\n"
+        f"  {result['file']}"
+    )

@@ -8,6 +8,29 @@ from __future__ import annotations
 
 from evaluation_harness.ops.registry import Op
 
+#: A prompt version recorded: the version's record, whether these bytes were new, and the parent it was made from.
+_PROMPT_CREATE = {
+    "type": "object",
+    "required": ["version", "new", "parent"],
+    "properties": {
+        "version": {
+            "type": "object",
+            "description": "the version's record: its id, name, sha256, parent, note, actor",
+        },
+        "new": {"type": "boolean", "description": "false when these bytes were already a version"},
+        "parent": {"type": ["string", "null"]},
+    },
+}
+_PROMPT_EXPORT = {
+    "type": "object",
+    "required": ["id", "to", "bytes"],
+    "properties": {
+        "id": {"type": "string", "description": "the version written"},
+        "to": {"type": "string", "description": "where"},
+        "bytes": {"type": "integer"},
+    },
+}
+
 _C = "evaluation_harness._study_cmd"
 _P = "evaluation_harness._prompt_cmd"
 _PARTS = "evaluation_harness.ops.study_jobs:study_parts"
@@ -75,7 +98,7 @@ OPS = (
            "study": {"type": "string", "description": "the study id to give it"},
        }),
     Op("prompt-create", "work", "record a prompt version (RFC-028), from a file or a text, with its parent and a note",
-       "POST", "/prompts/versions", f"{_P}:version_body", "",
+       "POST", "/prompts/versions", f"{_P}:version_body", f"{_P}:say_version", output=_PROMPT_CREATE,
        locks=(), required=("name", "note"), exclusive=(("from_file", "text"),), one_of=("from_file", "text"),
        inputs={
            "name": {"type": "string", "description": "the prompt's name, as systems declare it"},
@@ -86,7 +109,7 @@ OPS = (
            "note": {"type": "string", "description": "what changed and why"},
        }),
     Op("prompt-export", "work", "write a prompt version out (RFC-028), for a person to commit",
-       "POST", "/prompts/versions/export", f"{_P}:export_body", "",
+       "POST", "/prompts/versions/export", f"{_P}:export_body", f"{_P}:say_export", output=_PROMPT_EXPORT,
        locks=(), required=("id", "to"), inputs={
            "id": {"type": "string", "description": "the version, <name>/<sha16>"},
            "to": {"type": "string", "format": "path", "x-file": "artifact", "description": "where to write it"},

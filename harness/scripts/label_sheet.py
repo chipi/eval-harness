@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _outputs, _store
 from evaluation_harness._common import die, item_path, load_dataset
@@ -98,7 +99,7 @@ def body(
     runs: str,
     propose: str | None,
     choices: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Write a sheet of items to label."""
     if _store.exists(out):
         die(f"{out} exists: a sheet is not overwritten (you may have filled it)", "would-overwrite")
@@ -116,12 +117,16 @@ def body(
         [r[at] if isinstance(r, (list, tuple)) else r["item_id"] for r in rows],
         "a label sheet",
     )
-    print(f"{out}: {len(rows)} item(s) of {n} to label")
-    print(
+    return {"dataset_id": dataset_id, "path": str(out), "rows": len(rows), "items": n}
+
+
+def say_sheet(result: dict[str, Any]) -> str:
+    """The sheet written, how many of the dataset's items it holds, and how to bring it back."""
+    return (
+        f"{result['path']}: {result['rows']} item(s) of {result['items']} to label\n"
         "  fill `label` (or `yes` for the proposal; answers just as right in `also right`, separated by |), "
-        f"then: evh label import {dataset_id} <name> --sheet {out} --by <you>"
+        f"then: evh label import {result['dataset_id']} <name> --sheet {result['path']} --by <you>"
     )
-    return 0
 
 
 def build(

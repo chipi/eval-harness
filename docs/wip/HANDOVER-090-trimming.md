@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 37 operations declare no result schema, all of them jobs
+## What is left: 24 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,13 +39,13 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 37 37 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 24 24 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet" (37 after batch D3). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3, 24 after D4 and D5). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
 declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
 `_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
@@ -89,11 +89,35 @@ variants on a copy of the gate's own project, 16 the same in rc, stdout and stde
 The capture kit (a fixture builder from the gate's `build()`, a capture of argv lists with setup files and setup
 commands, a diff) lives in the session's scratchpad, not in the repository.
 
+### Batches D4 and D5
+
+D4: `prompt-create`, `prompt-export`, `data-set` (its `status=` keeps exit 1 on a problem), `run-add-metrics`,
+`capture-create`, `label-sheet`, `sheet-export` (its three sheets, plain, tags and blind, one renderer). D5:
+`goal-score-preview` (rendered from the typed result it already gave the Workbench), `stats-bootstrap`,
+`capture-restore`, `label-from-run`, `reference-promote` and `dataset-split` together (the split carries the
+parent's references onto its sides by calling the promotion's core, and prints the promotion's text from its
+result). `faithfulness-measure` moved to D10: it drives `run.one_pass`.
+
+What these batches found, for the ones after them:
+
+- A helper a typed job calls must say its live lines with `_events.say`, never `print`: under `--json` the command
+  sends them to stderr, so stdout is the answer alone. `_runs.warn_on_ambiguous_runs` printed, and its warning landed
+  before the JSON on stdout (caught by the D5 captures; every `--json` capture of D3 to D5 now parses as JSON).
+- A Workbench screen can read a job's old envelope: `live.js` read `prompt-create`'s `result.values.version`, and the
+  setting form read `data-set`'s problems from the job's log; both read the typed result now
+  (`test_workbench_live_browser` 244/244). Grep `live.js` for each converted operation's route.
+- A test can read the old `--json` envelope (`test_metrics_add` read `result.values`).
+- `catalog_views.table_lines` returns a table as the command prints it, for a renderer; `_table` prints through it.
+- A long gate (`self_test`, about 30 minutes) is run on a worktree of the commit, never on the tree being edited.
+- Side finding, not fixed here (it is a behaviour change): `evh prompt create --parent <id that does not exist>`
+  exits 70 with a traceback instead of refusing.
+
 ### The order of the rest
 
-D4 to D7: the small and mid-sized jobs, five to seven a batch. D8: the six study jobs (`_study_cmd.py`). D9:
+D6 and D7: the mid-sized jobs left (`migrate`, `dataset-from-capture`, `label-from-capture`, `dataset-profile`,
+`data-move`, `reference-calibrate`, `model-onboard`, `sheet-import`, `run-import`). D8: the six study jobs (`_study_cmd.py`). D9:
 `scorer-validate` and `scorer-judge`. D10: `dataset-create`, then `run-create` with `run-sweep` (the estimate screen
-in `live.js` stops parsing text) and `arm-from-capture`. D11: `catalog-build`. Then the resume plan's E (the job
+in `live.js` stops parsing text) and `arm-from-capture`, `faithfulness-measure`. D11: `catalog-build`. Then the resume plan's E (the job
 commands as operations; `/estimate` and MCP off the CLI child), F (the seven blocks reads, with `stats-holdout`
 beside `dataset-leaderboard`), H (the deletions) and I (docs, the full suites, `o11y-dev`). An advisor review closes
 each step. The merge to main needs a person's approving review of PR #58.

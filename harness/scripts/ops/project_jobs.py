@@ -8,6 +8,30 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+#: A setting checked or saved: its path, which form (a whole file or fields), the problems found, and the file saved.
+_DATA_SET = {
+    "type": "object",
+    "required": ["path", "form", "check", "problems", "file"],
+    "properties": {
+        "path": {"type": "string", "description": "the setting, under data/"},
+        "form": {
+            "enum": ["file", "fields"],
+            "description": "a whole file (--file) or fields (--set, --unset)",
+        },
+        "check": {"type": "boolean", "description": "only checked, nothing saved"},
+        "problems": {
+            "type": "array",
+            "description": "what keeps it from being saved (the command exits 1 on any): a text each for a whole "
+            "file, {path, message} for fields",
+        },
+        "passes": {"type": ["string", "null"], "description": "a whole file checked: what it passed"},
+        "file": {
+            "type": ["object", "null"],
+            "description": "the file saved: its path, size and sha256; null when nothing was",
+        },
+    },
+}
+
 _PATH = {
     "type": "string",
     "x-file": "no",
@@ -32,7 +56,8 @@ _DELETED = {
 
 OPS = (
     Op("data-set", "work", "create or change a setting (system, goal, fieldset, ...), checked first",
-       "POST", "/data/file", "evaluation_harness.data_put:body", "",
+       "POST", "/data/file", "evaluation_harness.data_put:body", "evaluation_harness.data_put:say_put",
+       output=_DATA_SET, status="evaluation_harness.data_put:put_status",
        locks=(("settings", True),), required=("path",),
        one_of=("file", "set", "unset"), inputs={
            "path": _PATH,

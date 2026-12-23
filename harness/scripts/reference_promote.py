@@ -17,6 +17,7 @@ records the source beside the tier. A reference is never overwritten.
 from __future__ import annotations
 
 from collections import Counter
+from typing import Any
 
 from evaluation_harness import _store
 from evaluation_harness._actor import stated
@@ -100,7 +101,7 @@ def body(
     reason: str,
     items: list[str],
     name: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Promote a label set's labels to a reference set."""
     by = stated("evh reference promote")
     if len(reason.split()) < 3:
@@ -197,26 +198,43 @@ def body(
         if not hand_made:
             _store.rmtree(into, ignore_errors=True)
         raise
-    print(
-        f"{ref_dir}: {len(chosen)} of {len(ids)} item(s), {tier}, promoted from {set_ds}/{set_name} "
-        f"({source_line(source)})"
-    )
-    print("  commit it before the next run: an untracked reference marks every run scored against it dirty")
     several = Counter(label_line(mine[i]["text"]) for i in chosen if len(answers(mine[i]["text"])) > 1)
-    if several:
-        print(
-            f"  {sum(several.values())} label(s) accept more than one answer ("
-            + ", ".join(f"{k}: {v}" for k, v in sorted(several.items()))
+    return {
+        "kind": "promoted",
+        "reference": f"{tier}/{ref_name}",
+        "path": str(ref_dir),
+        "items": len(chosen),
+        "of": len(ids),
+        "tier": tier,
+        "labels": f"{set_ds}/{set_name}",
+        "source": source_line(source),
+        "several": dict(sorted(several.items())),
+        "kept_out": not_here,
+    }
+
+
+def say_promote(r: dict[str, Any]) -> str:
+    """The reference written (or its texts rebuilt), what it was promoted from, and what to commit."""
+    if r["kind"] == "rebuilt":
+        return f"{r['path']}: {r['rebuilt']} text(s) rebuilt from {r['labels']}, matching the manifest"
+    lines = [
+        f"{r['path']}: {r['items']} of {r['of']} item(s), {r['tier']}, promoted from {r['labels']} ({r['source']})",
+        "  commit it before the next run: an untracked reference marks every run scored against it dirty",
+    ]
+    if r["several"]:
+        lines.append(
+            f"  {sum(r['several'].values())} label(s) accept more than one answer ("
+            + ", ".join(f"{k}: {v}" for k, v in r["several"].items())
             + "): an output matching any of them scores as right, so each must be fully right, not a guess"
         )
-    if not_here:
-        print(
+    if r["kept_out"]:
+        lines.append(
             "  its texts are kept out of git, as its label set's are: commit the manifest and the .gitignore"
         )
-    return 0
+    return "\n".join(lines)
 
 
-def _rebuild(ref_dir, mine: dict, set_ds: str, set_name: str) -> int:
+def _rebuild(ref_dir, mine: dict, set_ds: str, set_name: str) -> dict[str, Any]:
     """A promoted reference whose texts are kept out of git and not here: write them from its label set and check
     them against the manifest's checksums."""
     import hashlib  # noqa: PLC0415
@@ -239,5 +257,10 @@ def _rebuild(ref_dir, mine: dict, set_ds: str, set_name: str) -> int:
         )
     for iid, text in texts.items():
         _store.write_text(ref_dir / f"{iid}.txt", text, encoding="utf-8")
-    print(f"{ref_dir}: {len(texts)} text(s) rebuilt from {set_ds}/{set_name}, matching the manifest")
-    return 0
+    return {
+        "kind": "rebuilt",
+        "reference": f"{ref_dir.parent.name}/{ref_dir.name}",
+        "path": str(ref_dir),
+        "rebuilt": len(texts),
+        "labels": f"{set_ds}/{set_name}",
+    }

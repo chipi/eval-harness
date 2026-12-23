@@ -61,16 +61,13 @@
    "C901": 48,
    "PLR0915": 174
   },
-  "harness/scripts/bootstrap_test.py::body": {
-   "PLR0915": 60
-  },
   "harness/scripts/capture.py::body": {
    "C901": 18,
-   "PLR0915": 56
+   "PLR0915": 54
   },
   "harness/scripts/capture_restore.py::body": {
-   "C901": 17,
-   "PLR0915": 58
+   "C901": 16,
+   "PLR0915": 54
   },
   "harness/scripts/catalog_adapter.py::_flat_conditions": {
    "C901": 22
@@ -172,8 +169,8 @@
    "PLR0915": 67
   },
   "harness/scripts/dataset_split.py::body": {
-   "C901": 26,
-   "PLR0915": 76
+   "C901": 23,
+   "PLR0915": 69
   },
   "harness/scripts/env_check.py::main": {
    "C901": 17,
@@ -229,9 +226,6 @@
    "C901": 40,
    "PLR0915": 128
   },
-  "harness/scripts/metrics_add.py::body": {
-   "PLR0915": 52
-  },
   "harness/scripts/model/compare.py::_warnings": {
    "C901": 17
   },
@@ -264,9 +258,6 @@
   "harness/scripts/promote_baseline.py::body": {
    "C901": 17,
    "PLR0915": 70
-  },
-  "harness/scripts/reference_promote.py::body": {
-   "PLR0915": 53
   },
   "harness/scripts/rescore.py::_rescore_row": {
    "C901": 16

@@ -59,7 +59,7 @@ def body(
     late: bool,
     sample_rate: float | None,
     seed: int | None,
-) -> int:
+) -> dict[str, Any]:
     """Read an importer's records and keep them as a capture."""
     out = CAPTURES / dataset_id_ok(capture)
     sample: dict[str, Any] | None = None
@@ -159,15 +159,29 @@ def body(
         ],
     }
     write_json(out / "capture.json", doc)
-    print(
-        f"{out}: {len(norm)} record(s) from {importer}"
-        + (f" ({doc['skipped_as_already_captured']} already in {since_capture})" if since_capture else "")
-        + (f"; {len(late_ids)} late (older than since)" if late_ids else "")
+    return {
+        "capture": capture,
+        "path": str(out),
+        "importer": importer,
+        "records": len(norm),
+        "since_capture": since_capture,
+        "skipped": doc["skipped_as_already_captured"],
+        "late": len(late_ids),
+        "sample": {**sample, "read": n_read, "kept": len(raw)} if sample else None,
+    }
+
+
+def say_capture(result: dict[str, Any]) -> str:
+    """The capture written: its records, what an earlier capture already had, the late ones and the sample."""
+    sample = result["sample"]
+    return (
+        f"{result['path']}: {result['records']} record(s) from {result['importer']}"
+        + (f" ({result['skipped']} already in {result['since_capture']})" if result["since_capture"] else "")
+        + (f"; {result['late']} late (older than since)" if result["late"] else "")
         + (
-            f"; a sample of {len(raw)} from {n_read} read (rate {sample['rate']}, seed {sample['seed']})"
+            f"; a sample of {sample['kept']} from {sample['read']} read (rate {sample['rate']}, seed {sample['seed']})"
             if sample
             else ""
         )
+        + "\n  commit it (and what you make from it) before any billed run: untracked data marks runs dirty"
     )
-    print("  commit it (and what you make from it) before any billed run: untracked data marks runs dirty")
-    return 0

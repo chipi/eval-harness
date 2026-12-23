@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _outputs, _runs, _store
 from evaluation_harness._common import die, load_dataset, read_json, tree_state
@@ -165,16 +166,16 @@ def _from_run(
     return rows, meta
 
 
-def _rebuild(dataset_id: str, name: str, rows: list) -> bool:
+def _rebuild(dataset_id: str, name: str, rows: list) -> dict[str, Any] | None:
     """A set kept out of git (--not-redistributed) whose texts are not here: write them from the run and check them
-    against the set's checksums. False when this is not that case."""
+    against the set's checksums. None when this is not that case."""
     d = set_dir(dataset_id, name)
     lj = d / "labels.json"
     if not _store.is_file(lj) or any(_store.glob(d, "*.txt")):
-        return False
+        return None
     doc = read_json(lj)
     if doc.get("redistributed") is not False:
-        return False
+        return None
     want = {iid: row.get("sha256") for iid, row in (doc.get("items") or {}).items()}
     texts = {iid: str(text).strip() + "\n" for iid, text, _ in rows if iid in want}
     bad = [iid for iid in want if hashlib.sha256(texts.get(iid, "").encode()).hexdigest() != want[iid]]
@@ -186,8 +187,7 @@ def _rebuild(dataset_id: str, name: str, rows: list) -> bool:
         )
     for iid, text in texts.items():
         _store.write_text(d / f"{iid}.txt", text, encoding="utf-8")
-    print(f"{d}: {len(texts)} label text(s) rebuilt from the run, matching the set (no calls)")
-    return True
+    return {"kind": "rebuilt", "path": str(d), "rebuilt": len(texts)}
 
 
 def body(
@@ -199,7 +199,7 @@ def body(
     allow_dirty: bool,
     allow_unknown_build: bool,
     not_redistributed: bool,
-) -> int:
+) -> dict[str, Any]:
     """Take a finished run's outputs as a model's label set."""
     dataset_id = _finished(run)[1].get("dataset_id")
     if not dataset_id:
@@ -212,8 +212,9 @@ def body(
         allow_dirty=allow_dirty,
         allow_cut_off=allow_cut_off,
     )
-    if _rebuild(dataset_id, set_, rows):
-        return 0
+    rebuilt = _rebuild(dataset_id, set_, rows)
+    if rebuilt:
+        return rebuilt
     source = {"kind": "model", **meta["from_run"], "model": meta.get("model")}
     rebuild = f"evh label from-run {set_} --run {run} --not-redistributed" if not_redistributed else None
     doc = write_set(
@@ -224,8 +225,24 @@ def body(
         guideline,
         rebuild=rebuild,
     )
-    print(f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s), source model · {run}")
-    if rebuild:
-        print(f"  its texts are kept out of git; commit labels.json. They are rebuilt with: {rebuild}")
-    print(f"  every set on it: evh label list {dataset_id}")
-    return 0
+    return {
+        "kind": "written",
+        "dataset_id": dataset_id,
+        "set": set_,
+        "n_items": doc["n_items"],
+        "run": run,
+        "rebuild": rebuild,
+    }
+
+
+def say_from_run(r: dict[str, Any]) -> str:
+    """The label set written from the run (or its texts rebuilt), and how to find every set on the dataset."""
+    if r["kind"] == "rebuilt":
+        return f"{r['path']}: {r['rebuilt']} label text(s) rebuilt from the run, matching the set (no calls)"
+    lines = [f"data/labels/{r['dataset_id']}/{r['set']}: {r['n_items']} label(s), source model · {r['run']}"]
+    if r["rebuild"]:
+        lines.append(
+            f"  its texts are kept out of git; commit labels.json. They are rebuilt with: {r['rebuild']}"
+        )
+    lines.append(f"  every set on it: evh label list {r['dataset_id']}")
+    return "\n".join(lines)

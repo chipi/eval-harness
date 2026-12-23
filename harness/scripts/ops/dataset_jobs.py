@@ -10,6 +10,58 @@ from __future__ import annotations
 from evaluation_harness.ops.registry import Op
 
 #: dataset-preview's answer: the source's own description and its first items as the source gives them.
+_SPLIT = {
+    "type": "object",
+    "required": [
+        "dataset_id",
+        "sides",
+        "validation",
+        "test",
+        "items",
+        "split_by",
+        "test_share",
+        "references",
+    ],
+    "properties": {
+        "dataset_id": {"type": "string", "description": "the dataset split"},
+        "sides": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["dataset_id", "items", "sealed"],
+                "properties": {
+                    "dataset_id": {"type": "string"},
+                    "items": {"type": "integer"},
+                    "sealed": {
+                        "type": "boolean",
+                        "description": "no run, score or label until it is unsealed",
+                    },
+                },
+            },
+        },
+        "validation": {"type": "integer"},
+        "test": {"type": "integer"},
+        "items": {"type": "integer", "description": "the parent's items"},
+        "split_by": {"type": "string"},
+        "test_share": {"type": "number"},
+        "references": {
+            "type": "array",
+            "description": "each of the parent's references, carried onto a side: promoted there, kept as it was, or "
+            "left for after the side is unsealed (with the command that promotes it then)",
+            "items": {
+                "type": "object",
+                "required": ["side", "reference", "command", "outcome"],
+                "properties": {
+                    "side": {"type": "string"},
+                    "reference": {"type": "string"},
+                    "command": {"type": "string"},
+                    "outcome": {"enum": ["promoted", "kept", "sealed"]},
+                    "promoted": {"description": "promoted: what reference-promote answered"},
+                },
+            },
+        },
+    },
+}
 _PREVIEW = {
     "type": "object",
     "required": ["source", "described", "items", "written"],
@@ -362,7 +414,8 @@ OPS = (
            "with_text": {"type": "boolean", "description": "add each item's text (only when git has committed every item's file)"},
        }),
     Op("dataset-split", "work", "split a dataset into <id>_validation and <id>_test, stable across versions",
-       "POST", "/datasets/{dataset}/split", "evaluation_harness.dataset_split:body", "",
+       "POST", "/datasets/{dataset}/split", "evaluation_harness.dataset_split:body",
+       "evaluation_harness.dataset_split:say_split", output=_SPLIT,
        locks=(), locks_fn="evaluation_harness.ops.locks:split_locks", parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset to split"},
            "test": {"type": "number", "description": "the test share, between 0 and 1 (or --at with --split-by time)"},

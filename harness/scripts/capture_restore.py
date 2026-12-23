@@ -25,6 +25,7 @@ import json
 import shlex
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _importers, _store
 from evaluation_harness._common import (
@@ -112,7 +113,7 @@ def body(
     capture: str,
     query: list[str],
     force: bool,
-) -> int:
+) -> dict[str, Any]:
     """Read a capture's records again and keep them only if every hash matches."""
     base = CAPTURES / dataset_id_ok(capture)
     if not _store.is_file(base / "capture.json"):
@@ -200,11 +201,23 @@ def body(
     for dest, data in writes:
         _store.mkdir(dest.parent, parents=True, exist_ok=True)
         _store.write_bytes(dest, data)
-    print(
-        f"{code_note}capture {capture}: {len(entries)} records restored to {records}, hashes ok"
-        + (" (scrubbed again with the recorded command)" if scrub else "")
-    )
-    print("\n".join(said) if said else "  no dataset is made from it")
-    if said:
-        print("next: evh dataset materialize <each>")
-    return 0
+    return {
+        "capture": capture,
+        "records": len(entries),
+        "path": str(records),
+        "scrubbed": bool(scrub),
+        "code_note": code_note,
+        "datasets": said,
+    }
+
+
+def say_restore(r: dict[str, Any]) -> str:
+    """The records restored, whether they were scrubbed again, and the datasets made from them."""
+    lines = [
+        f"{r['code_note']}capture {r['capture']}: {r['records']} records restored to {r['path']}, hashes ok"
+        + (" (scrubbed again with the recorded command)" if r["scrubbed"] else ""),
+        "\n".join(r["datasets"]) if r["datasets"] else "  no dataset is made from it",
+    ]
+    if r["datasets"]:
+        lines.append("next: evh dataset materialize <each>")
+    return "\n".join(lines)

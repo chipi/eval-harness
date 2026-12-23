@@ -78,6 +78,7 @@ NOT_EXERCISED = {
     "label-coverage": "needs a capture and a label map",
     "scorer-verdicts": "needs a judge scorer that has judged (evh scorer judge calls its judges)",
     "faithfulness-name": "needs a code record and the faithfulness record of a replay with a disagreement",
+    "stats-bootstrap": "needs a classification dataset (its gold a few labels): this project's is summaries",
 }
 
 
@@ -182,6 +183,10 @@ def _reads_fixture(run_id: str) -> None:
         ),
         encoding="utf-8",
     )
+    (proj / "scores.jsonl").write_text(
+        "".join(json.dumps({"item_id": f"t{i:02d}", "length": i + 1}) + "\n" for i in range(12)),
+        encoding="utf-8",
+    )  # run-add-metrics (batch D4)
     (proj / "sheet.csv").write_text(
         "item_id,label,note\nt00,first answer,\nt01,second answer,a note\n", encoding="utf-8"
     )
@@ -427,6 +432,23 @@ try:
         "label-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "owner_x"}, ("set", "n_items")),
         "reference-manifest": ({"reference_id": "gold/tk_val", "source": "s.py", "labelled_by": "the authors", "reason": "these are the yardstick labels"}, ("path", "n_items")),
         "baseline-rollback": ({"goal": "g", "dataset": "tk_val", "to": 1, "reason": "the gate restores the first version"}, ("version", "path")),
+        # Batch D4: a prompt version recorded and written out, a setting checked, descriptive metrics added to a run, a
+        # capture kept, a label sheet and a blind judging sheet written.
+        "prompt-create": ({"name": "summary/user", "text": "Summarise it in a word.", "note": "a third version"}, ("version", "new")),
+        "prompt-export": ({"id": "summary/user/" + hashlib.sha256(b"Summarise it in a word.").hexdigest()[:16], "to": str(proj / "out.txt")}, ("id", "bytes")),
+        "data-set": ({"path": "systems/one_v1.yaml", "set": {"params.sentences": 3}, "check": True}, ("path", "form")),
+        "run-add-metrics": ({"run": runs["one_v1"], "scores": str(proj / "scores.jsonl"), "why": "how long each item is"}, ("metrics", "scores")),
+        "capture-create": ({"capture": "c1", "importer": "jsonl", "query": json.dumps({"path": str(proj / "recs.jsonl")})}, ("path", "records")),
+        "label-sheet": ({"dataset_id": "tk_val", "out": str(proj / "ls.csv"), "items": "all"}, ("path", "rows")),
+        "sheet-export": ({"dataset_id": "tk_val", "runs": "runs/tk_val/one_v1,runs/tk_val/two_v1", "csv": str(proj / "sh.csv"), "fill": "scores"}, ("path", "rows", "key")),
+        # Batch D5: a score preview over the goal, the capture above restored, a run's outputs as a label set, the
+        # sheet's labels (label-import above) promoted to a silver reference after tk_val is split (the carrying of a reference onto a side is the
+        # split-carry capture: gold/tk_val here was rewritten by reference-manifest above, and promotes from no set).
+        "goal-score-preview": ({"goal": "g"}, ("datasets", "scorer")),
+        "capture-restore": ({"capture": "c1"}, ("records", "path")),
+        "label-from-run": ({"run": runs["one_v1"], "set": "model_x", "allow_dirty": True}, ("set", "n_items")),
+        "dataset-split": ({"dataset_id": "tk_val", "split_by": "hash", "test": 0.5}, ("sides",)),
+        "reference-promote": ({"dataset_id": "tk_val", "labels": "owner_x", "tier": "silver", "reason": "the owner's answers are the yardstick"}, ("reference", "items")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)

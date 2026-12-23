@@ -39,15 +39,21 @@ from evaluation_harness.stats import fmt_p
 KINDS = av.KINDS
 
 
+def table_lines(heads: list, rows: list) -> list[str]:
+    """A table as the command line prints it: the heads, a rule, a line a row, each column as wide as its widest cell."""
+    cells = [[str(c) for c in r] for r in rows]
+    w = [max([len(h)] + [len(r[i]) for r in cells]) for i, h in enumerate(heads)]
+    return [
+        "  " + "  ".join(h.ljust(w[i]) for i, h in enumerate(heads)).rstrip(),
+        "  " + "  ".join("-" * x for x in w),
+        *("  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip() for r in cells),
+    ]
+
+
 def _table(heads: list, rows: list) -> None:
     if _jsonout.table(heads, rows):  # under --json: kept as data, not printed
         return
-    cells = [[str(c) for c in r] for r in rows]
-    w = [max([len(h)] + [len(r[i]) for r in cells]) for i, h in enumerate(heads)]
-    print("  " + "  ".join(h.ljust(w[i]) for i, h in enumerate(heads)).rstrip())
-    print("  " + "  ".join("-" * x for x in w))
-    for r in cells:
-        print("  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip())
+    print("\n".join(table_lines(heads, rows)))
 
 
 def _condition_value(v, name: str = "") -> str:

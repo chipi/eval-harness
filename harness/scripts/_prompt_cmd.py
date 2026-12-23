@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _prompts, _store
+from evaluation_harness import _prompts, _store
 from evaluation_harness._common import die
 
 
@@ -58,7 +58,7 @@ def version_body(
     text: str | None,
     parent: str | None,
     note: str,
-) -> int:
+) -> dict[str, Any]:
     """evh prompt create: a version recorded from a file or text, with its parent and a note."""
     _prompts.check_name(name, "prompt-version")
     if from_file is not None:
@@ -69,19 +69,22 @@ def version_body(
         assert text is not None  # one_of: --from-file or --text
         data, ext, where = text.encode("utf-8"), "", "--text"
     doc, new = _prompts.record(name, data, source={"path": where}, note=note, parent=parent, extension=ext)
-    if not new:
-        print(f"{doc['id']} is already recorded ({doc.get('created_at')}): these bytes are that version")
-    else:
-        print(f"{doc['id']}  recorded" + (f", from {parent}" if parent else ""))
-    _jsonout.values({"version": doc, "new": new})
-    return 0
+    return {"version": doc, "new": new, "parent": parent}
+
+
+def say_version(result: dict[str, Any]) -> str:
+    """The version recorded, or that these bytes were already one."""
+    doc = result["version"]
+    if not result["new"]:
+        return f"{doc['id']} is already recorded ({doc.get('created_at')}): these bytes are that version"
+    return f"{doc['id']}  recorded" + (f", from {result['parent']}" if result["parent"] else "")
 
 
 def export_body(
     *,
     id_: str,
     to: Path,
-) -> int:
+) -> dict[str, Any]:
     """evh prompt export: a version's bytes written to a path, for a person to commit."""
     _doc, data = _version_or_die(id_)
     target = to.resolve()
@@ -100,6 +103,9 @@ def export_body(
         if r.returncode == 0 and r.stdout.strip():
             die(f"--to {to}: has uncommitted changes; commit or discard them first", "would-overwrite")
     _store.write_bytes(target, data)
-    print(f"{id_} -> {to} ({len(data)} bytes)")
-    _jsonout.values({"id": id_, "to": str(to), "bytes": len(data)})
-    return 0
+    return {"id": id_, "to": str(to), "bytes": len(data)}
+
+
+def say_export(result: dict[str, Any]) -> str:
+    """The version written, where, and how many bytes."""
+    return f"{result['id']} -> {result['to']} ({result['bytes']} bytes)"

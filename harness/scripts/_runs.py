@@ -29,7 +29,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Literal, overload
 
-from evaluation_harness import _common, _metrics_added, _outputs
+from evaluation_harness import _common, _events, _metrics_added, _outputs
 from evaluation_harness._common import is_descriptive, lower_is_better
 from evaluation_harness._number import counted, is_scored
 from evaluation_harness.axes import BUILTIN, axes_of
@@ -665,14 +665,15 @@ def warn_on_ambiguous_runs(read_as: str = "", dataset_id: str | None = None, lab
     measured N times and is not ambiguous; averaging those is the point.
     """
     bad, left_out = _ambiguous(read_as, dataset_id)
+    # said, not printed: a typed job's command sends what it says to stderr under --json, so stdout is the answer alone
     for cid, names in bad:
-        print(
+        _events.say(
             f"  WARNING: {len(names)} runs claim system_id {cid!r}"
             f"{' in ' + label if label else ''} — {', '.join(names)}."
         )
-        print(AMBIGUOUS_HOW)
+        _events.say(AMBIGUOUS_HOW)
     for line in left_out:
-        print(f"  WARNING: {line}.")
+        _events.say(f"  WARNING: {line}.")
     return len(bad)
 
 

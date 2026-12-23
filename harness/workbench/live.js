@@ -734,7 +734,7 @@
   };
   async function recordPrompt(name, text, parent, note, by, box) {
     const done = await runJob("/prompts/versions", { name, text, note, ...(parent ? { parent } : {}), by }, box, "recording the prompt");
-    return done ? (((done.result || {}).result || {}).values || {}).version : null;
+    return done ? ((done.result || {}).result || {}).version : null;  // prompt-create is a typed job: no {values}
   }
   // What an item left to open (RFC-038): a link only from a url that is one path on this origin (one leading slash), the path
   // escaped; a path that is not served, or not on this machine, is said as text.
@@ -2128,8 +2128,13 @@
           box.innerHTML = `<p class="note">${check ? "It passes the check" : "Saved"}.</p>${blocksView((done.result || {}).result)}`;
           if (!check) { sent("setting-file"); forget(`data-file:${path()}`); }
         } else {
-          const log = ((await fetch(`/api/v1/jobs/${enc(j.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "");
-          const said = log.split("\n").filter((x) => x.trim() && !x.startsWith("[")).slice(-12).join("\n");
+          // data-set is a typed job: a file with problems answers them (exit 1); a refusal answers nothing, and its
+          // ERROR line is in the log
+          const problems = (((done.result || {}).result || {}).problems) || [];
+          const said = problems.length
+            ? problems.map((p) => (typeof p === "string" ? p : `${(p.path || []).join(".") || "(top)"}: ${p.message}`)).join("\n")
+            : ((await fetch(`/api/v1/jobs/${enc(j.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "")
+                .split("\n").filter((x) => x.trim() && !x.startsWith("[")).slice(-12).join("\n");
           box.innerHTML = `<p class="note" role="alert"><b>${check ? "It does not pass" : "Not saved"}.</b></p><pre class="reply">${esc(said)}</pre>`;
         }
       } catch (e) { box.innerHTML = refusal(e); }

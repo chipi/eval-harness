@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _events, _jsonout, _rounds
+from evaluation_harness import _common, _events, _rounds
 from evaluation_harness import catalog_build as cb
 from evaluation_harness import rescore as rs
 from evaluation_harness._common import die, load_goals
@@ -76,8 +76,8 @@ def _set_of(arm: str) -> str:
     return " (repeats)" if "repeats" in arm.rsplit("/", 2)[0] else ""
 
 
-def body(*, goal: str, round_: str | None) -> int:
-    """Print what the scorer in this tree would change in a goal's decision, and give it as values; write nothing."""
+def body(*, goal: str, round_: str | None) -> dict[str, Any]:
+    """What the scorer in this tree would change in a goal's decision; nothing written."""
     goal_doc = load_goals().get(goal)
     if goal_doc is None:
         die(f"no goal {goal!r}", "not-found")
@@ -106,9 +106,7 @@ def body(*, goal: str, round_: str | None) -> int:
                         per_ds[ds] += 1
         after = decisions(HarnessAdapter(runs_root=root), goal_doc)
         scorer = next((rs.current_scorer({"adapter": k}, adapters) for k in adapters), "")
-    _print(goal, scorer, n, before, after, per_ds)
-    _jsonout.values(result(goal, scorer, n, before, after, per_ds))
-    return 0
+    return result(goal, scorer, n, before, after, per_ds)
 
 
 def result(
@@ -155,48 +153,46 @@ def _derived_on(dataset_id: str) -> int:
     )
 
 
-def _print(goal: str, scorer: str, n: int, before: dict, after: dict, per_ds: dict[str, int]) -> None:
-    from evaluation_harness.catalog_views import _fmt, _table  # noqa: PLC0415
+def say_preview(r: dict[str, Any]) -> str:
+    """The preview as the command prints it: per dataset each arm's mean now and after, how far it moved and its
+    limits, then the leader, the recommendation and the contenders, now and after."""
+    from evaluation_harness.catalog_views import _fmt, table_lines  # noqa: PLC0415
 
-    print(
-        f"score-preview: {goal}, {n} run(s) re-scored in a temporary directory by {scorer}; nothing written\n"
+    goal, n = r["goal"], r["rescored"]
+    lines = [
+        f"score-preview: {goal}, {n} run(s) re-scored in a temporary directory by {r['scorer']}; nothing written\n"
         if n
         else f"score-preview: {goal}, no measured run to re-score; nothing written\n"
-    )
-    for ds in sorted(set(before) | set(after)):
-        if per_ds.get(ds) == 0:
-            print(
-                f"{ds}: no measured runs to re-score here, so nothing was compared. The {_derived_on(ds)} run(s) "
+    ]
+    side = {None: "—", True: "in", False: "out"}
+    for ds, d in r["datasets"].items():
+        if d["rescored"] == 0:
+            lines.append(
+                f"{ds}: no measured runs to re-score here, so nothing was compared. The {d['derived']} run(s) "
                 "this goal reads are themselves re-scores, and a re-score is not re-scored again by a preview.\n"
             )
             continue
-        b, a = before.get(ds) or {"rows": {}}, after.get(ds) or {"rows": {}}
-        measure = a.get("measure") or b.get("measure") or ""
-        print(f"{ds}  ({measure}, now -> with this scorer)")
-        keys = sorted(set(b["rows"]) | set(a["rows"]))
+        lines.append(f"{ds}  ({d['measure']}, now -> with this scorer)")
         rows = []
-        for k in keys:
-            rb, ra = b["rows"].get(k) or {}, a["rows"].get(k) or {}
-            mb, ma = rb.get("mean"), ra.get("mean")
-            delta = "—" if mb is None or ma is None else f"{ma - mb:+.4f}"
-            inb, ina = (
-                ("out" if rb.get("out") else "in") if rb else "—",
-                ("out" if ra.get("out") else "in") if ra else "—",
+        for a in d["arms"]:
+            inb, ina = side[a["within_limits_now"]], side[a["within_limits_after"]]
+            moved = "—" if a["moved"] is None else f"{a['moved']:+.4f}"
+            rows.append(
+                [a["arm"], _fmt(a["now"]), _fmt(a["after"]), moved, f"{inb} -> {ina}" if inb != ina else ina]
             )
-            rows.append([k, _fmt(mb), _fmt(ma), delta, f"{inb} -> {ina}" if inb != ina else ina])
-        _table(["arm", "now", "after", "moved", "limits"], rows)
+        lines += table_lines(["arm", "now", "after", "moved", "limits"], rows)
         for what in ("leader", "recommended"):
-            x, y = b.get(what) or "—", a.get(what) or "—"
-            print(f"  {what:12} {x}" + ("" if x == y else f" -> {y}"))
-        tb, ta = len(b.get("contenders") or []), len(a.get("contenders") or [])
-        print(
+            x, y = d[what]["now"] or "—", d[what]["after"] or "—"
+            lines.append(f"  {what:12} {x}" + ("" if x == y else f" -> {y}"))
+        tb, ta = d["contenders"]["now"], d["contenders"]["after"]
+        lines.append(
             f"  {'contenders':12} {tb} arm(s) not significantly different from the leader"
             + ("" if tb == ta else f" -> {ta}")
         )
-        print()
-    if not n:
-        return
-    print(
-        'Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN '
-        '--scoring "..." (adopt it from the next round).'
-    )
+        lines.append("")
+    if n:
+        lines.append(
+            'Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN '
+            '--scoring "..." (adopt it from the next round).'
+        )
+    return "\n".join(lines)

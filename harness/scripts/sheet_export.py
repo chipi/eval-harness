@@ -36,7 +36,7 @@ def _sheet_csv(
     seed: int | None,
     rubric: Path | None,
     scale: str | None,
-) -> int:
+) -> dict[str, Any]:
     """--out FILE: the sheet written as CSV for a spreadsheet (UTF-8 with the mark Excel needs), with the columns to
     fill when --fill says so; for a blind fill the key beside it (sheet.key.json). Never over a file that exists."""
 
@@ -56,16 +56,16 @@ def _sheet_csv(
         head, body, key = _tags.tag_sheet(model, shown, mode_list)
         write_csv(head, body, csv)
         write_json(key_file, key)
-        print(
-            f"{csv}: {len(body) - 1} row(s), a failure_modes column beside each of {len(model['arms'])} arm(s)' "
-            f"outputs; the key is {key_file}"
-        )
-        print(
-            f"  fill each failure_modes cell with modes of {modes} ({', '.join(_tags.mode_ids(mode_list))}; mode|mode "
-            "for several), `ok` when the output is fine, blank when not read; then: "
-            f"evh sheet import {dataset_id} --sheet {csv} --by <who> --tags <name> --modes {modes}"
-        )
-        return 0
+        return {
+            "kind": "tags",
+            "dataset_id": dataset_id,
+            "path": str(csv),
+            "rows": len(body) - 1,
+            "arms": len(model["arms"]),
+            "key": str(key_file),
+            "modes": modes,
+            "mode_ids": list(_tags.mode_ids(mode_list)),
+        }
     if not blind:
         allowed = [c.strip() for c in (choices or "").split(",") if c.strip()] or None
         head, body = _sheet.csv_sheet(
@@ -77,13 +77,14 @@ def _sheet_csv(
             guard_reads=guards.sheet_reads(load_catalog_adapter(None), model),
         )
         write_csv(head, body, csv)
-        print(f"{csv}: {len(shown)} row(s), {len(head)} column(s)")
-        if fill == "label":
-            print(
-                "  fill `label` (answers just as right in `also right`, separated by |), then: "
-                f"evh sheet import {dataset_id} --sheet {csv} --by <you> --set <name>"
-            )
-        return 0
+        return {
+            "kind": "plain",
+            "dataset_id": dataset_id,
+            "path": str(csv),
+            "rows": len(shown),
+            "columns": len(head),
+            "fill": fill,
+        }
     bounds = (1, 5)
     if scale:
         m = re.fullmatch(r"(-?\d+)\.\.(-?\d+)", scale.strip())
@@ -106,14 +107,46 @@ def _sheet_csv(
         )
     write_csv(head, body, csv)
     write_json(key_file, key)
-    print(
-        f"{csv}: {len(body) - 1} row(s) to judge, {len(model['arms'])} blind column(s)"
-        + (f" ({left_out} row(s) left out: too few outputs)" if left_out else "")
-        + f"\n  the key (which letter was which run on each row) is {key_file}: keep it here, not with the sheet"
+    return {
+        "kind": "blind",
+        "dataset_id": dataset_id,
+        "path": str(csv),
+        "rows": len(body) - 1,
+        "arms": len(model["arms"]),
+        "left_out": left_out,
+        "key": str(key_file),
+        "fill": fill,
+    }
+
+
+def say_export(result: dict[str, Any]) -> str:
+    """The sheet written, and what to fill in it before it is imported."""
+    csv, ds = result["path"], result["dataset_id"]
+    if result["kind"] == "tags":
+        return (
+            f"{csv}: {result['rows']} row(s), a failure_modes column beside each of {result['arms']} arm(s)' "
+            f"outputs; the key is {result['key']}\n"
+            f"  fill each failure_modes cell with modes of {result['modes']} ({', '.join(result['mode_ids'])}; "
+            "mode|mode for several), `ok` when the output is fine, blank when not read; then: "
+            f"evh sheet import {ds} --sheet {csv} --by <who> --tags <name> --modes {result['modes']}"
+        )
+    if result["kind"] == "plain":
+        lines = [f"{csv}: {result['rows']} row(s), {result['columns']} column(s)"]
+        if result["fill"] == "label":
+            lines.append(
+                "  fill `label` (answers just as right in `also right`, separated by |), then: "
+                f"evh sheet import {ds} --sheet {csv} --by <you> --set <name>"
+            )
+        return "\n".join(lines)
+    what = (
+        "`pick` (the best letter, `A|B` for a tie)" if result["fill"] == "pick" else "`score: A`, `score: B`…"
     )
-    what = "`pick` (the best letter, `A|B` for a tie)" if fill == "pick" else "`score: A`, `score: B`…"
-    print(f"  fill {what}, then: evh sheet import {dataset_id} --sheet {csv} --by <who> --scorer <name>")
-    return 0
+    return (
+        f"{csv}: {result['rows']} row(s) to judge, {result['arms']} blind column(s)"
+        + (f" ({result['left_out']} row(s) left out: too few outputs)" if result["left_out"] else "")
+        + f"\n  the key (which letter was which run on each row) is {result['key']}: keep it here, not with the sheet"
+        + f"\n  fill {what}, then: evh sheet import {ds} --sheet {csv} --by <who> --scorer <name>"
+    )
 
 
 def body(
@@ -137,7 +170,7 @@ def body(
     seed: int | None,
     rubric: Path | None,
     scale: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Write the sheet as a CSV (and a blind fill's key beside it)."""
     A = load_catalog_adapter(None)
     cs.set_adapter(A)

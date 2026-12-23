@@ -8,6 +8,130 @@ from __future__ import annotations
 from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
+_CAPTURE_RESTORE = {
+    "type": "object",
+    "required": ["capture", "records", "path", "scrubbed", "code_note", "datasets"],
+    "properties": {
+        "capture": {"type": "string"},
+        "records": {"type": "integer", "description": "the records restored, every hash checked"},
+        "path": {"type": "string"},
+        "scrubbed": {"type": "boolean", "description": "scrubbed again with the recorded command"},
+        "code_note": {
+            "type": "string",
+            "description": "a note on the importer's code, when it changed; empty when not",
+        },
+        "datasets": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "a line per dataset made from it",
+        },
+    },
+}
+_LABEL_FROM_RUN = {
+    "type": "object",
+    "required": ["kind"],
+    "properties": {
+        "kind": {
+            "enum": ["written", "rebuilt"],
+            "description": "a label set written, or a kept-out set's texts rebuilt",
+        },
+        "dataset_id": {"type": "string"},
+        "set": {"type": "string"},
+        "n_items": {"type": "integer"},
+        "run": {"type": "string", "description": "the run the labels are from"},
+        "rebuild": {
+            "type": ["string", "null"],
+            "description": "the command that rebuilds its texts, when they are kept out",
+        },
+        "path": {"type": "string", "description": "rebuilt: the set's folder"},
+        "rebuilt": {"type": "integer", "description": "rebuilt: the texts written"},
+    },
+}
+#: A reference promoted (or a kept-out one's texts rebuilt): what it holds, what it was promoted from, and whose.
+PROMOTED = {
+    "type": "object",
+    "required": ["kind", "reference", "path", "labels"],
+    "properties": {
+        "kind": {"enum": ["promoted", "rebuilt"]},
+        "reference": {"type": "string", "description": "<tier>/<name>"},
+        "path": {"type": "string"},
+        "labels": {"type": "string", "description": "the label set promoted: <dataset>/<set>"},
+        "items": {"type": "integer"},
+        "of": {"type": "integer", "description": "the dataset's items"},
+        "tier": {"type": "string", "enum": ["gold", "silver"]},
+        "source": {"type": "string", "description": "whose labels they are, in words"},
+        "several": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+            "description": "labels that accept more than one answer, by their answers",
+        },
+        "kept_out": {"type": "boolean", "description": "its texts are kept out of git, as its label set's"},
+        "rebuilt": {"type": "integer", "description": "rebuilt: the texts written"},
+    },
+}
+_ADD_METRICS = {
+    "type": "object",
+    "required": ["run_id", "metrics", "items", "items_in_run", "scores", "file"],
+    "properties": {
+        "run_id": {"type": "string"},
+        "metrics": {"type": "array", "items": {"type": "string"}, "description": "the metrics added"},
+        "items": {"type": "integer", "description": "the run's items they cover"},
+        "items_in_run": {"type": "integer"},
+        "scores": {
+            "type": "object",
+            "additionalProperties": {"type": "number"},
+            "description": "each metric's mean",
+        },
+        "file": {"type": "string", "description": "where they are, under data/"},
+    },
+}
+_CAPTURE_CREATE = {
+    "type": "object",
+    "required": ["capture", "path", "importer", "records", "since_capture", "skipped", "late", "sample"],
+    "properties": {
+        "capture": {"type": "string"},
+        "path": {"type": "string", "description": "the capture's folder"},
+        "importer": {"type": "string"},
+        "records": {"type": "integer", "description": "the records kept"},
+        "since_capture": {"type": ["string", "null"], "description": "the capture this one continues"},
+        "skipped": {"type": "integer", "description": "records the capture it continues already had"},
+        "late": {"type": "integer", "description": "records older than since, kept with --late"},
+        "sample": {
+            "type": ["object", "null"],
+            "description": "the sample drawn: its rate and seed, how many were read and how many kept",
+        },
+    },
+}
+_LABEL_SHEET = {
+    "type": "object",
+    "required": ["dataset_id", "path", "rows", "items"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "path": {"type": "string", "description": "the sheet written"},
+        "rows": {"type": "integer", "description": "the items on it"},
+        "items": {"type": "integer", "description": "the dataset's items"},
+    },
+}
+_SHEET_EXPORT = {
+    "type": "object",
+    "required": ["kind", "dataset_id", "path", "rows"],
+    "properties": {
+        "kind": {
+            "enum": ["plain", "tags", "blind"],
+            "description": "a sheet to read or label, to tag, or to judge blind",
+        },
+        "dataset_id": {"type": "string"},
+        "path": {"type": "string", "description": "the sheet written"},
+        "rows": {"type": "integer"},
+        "columns": {"type": "integer", "description": "plain: its columns"},
+        "fill": {"type": ["string", "null"], "description": "the column to fill: label, pick or scores"},
+        "arms": {"type": "integer", "description": "tags and blind: the arms beside each item"},
+        "key": {"type": "string", "description": "tags and blind: the key file, kept apart from the sheet"},
+        "left_out": {"type": "integer", "description": "blind: rows left out for too few outputs"},
+        "modes": {"type": "string", "description": "tags: the failure-mode list"},
+        "mode_ids": {"type": "array", "items": {"type": "string"}},
+    },
+}
 _MANIFEST = {
     "type": "object",
     "required": ["reference_id", "path", "n_items", "tier", "dataset_id", "promoted_from"],
@@ -56,7 +180,8 @@ _LABEL_IMPORT = {
 
 OPS = (
     Op("label-sheet", "work", "a sheet of a dataset's items to label, with what production or an arm decided",
-       "POST", "/datasets/{dataset}/label-sheets", "evaluation_harness.label_sheet:body", "",
+       "POST", "/datasets/{dataset}/label-sheets", "evaluation_harness.label_sheet:body",
+       "evaluation_harness.label_sheet:say_sheet", output=_LABEL_SHEET,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "out",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose items the sheet lists"},
            "out": {"type": "string", "format": "path", "description": "the sheet to write (.csv)", "x-file": "artifact"},
@@ -90,7 +215,8 @@ OPS = (
            "guideline": {"type": "string", "format": "path", "description": "with --set, a file: the instructions the labeller followed (its path and sha256 are recorded)", "x-file": "upload"},
        }),
     Op("sheet-export", "work", "a dataset's sheet written as a CSV to fill in: what each run wrote and scored beside every item, the columns to fill (--fill label|pick|scores|tags)",
-       "POST", "/datasets/{dataset}/sheets", "evaluation_harness.sheet_export:body", "",
+       "POST", "/datasets/{dataset}/sheets", "evaluation_harness.sheet_export:body",
+       "evaluation_harness.sheet_export:say_export", output=_SHEET_EXPORT,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "runs", "csv"), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose items are the rows"},
            "runs": {"type": "string", "description": "runs: run ids or system ids (their latest run on the dataset), comma-separated; the first is production's"},
@@ -113,7 +239,8 @@ OPS = (
            "scale": {"type": "string", "description": "with --fill scores: the scores' range, LO..HI (default 1..5)"},
        }),
     Op("label-from-run", "work", "a finished run's outputs as a model's label set (calls nothing)",
-       "POST", "/runs/{run}/label-sets", "evaluation_harness.label_from_run:body", "",
+       "POST", "/runs/{run}/label-sets", "evaluation_harness.label_from_run:body",
+       "evaluation_harness.label_from_run:say_from_run", output=_LABEL_FROM_RUN,
        locks=(), locks_fn="evaluation_harness.ops.locks:run_dataset_locks", required=("run", "set",), inputs={
            "run": {"type": "string", "description": "the run whose outputs become the labels"},
            "set": {"type": "string", "description": "the label set's name (lowercase, _ . -)"},
@@ -138,7 +265,8 @@ OPS = (
            "action_field": {"type": "string", "description": "the record field holding production's action, for rules with under: action (RFC-031)"},
        }),
     Op("reference-promote", "decision", "promote a label set's labels to a reference set, at a tier, with a reason",
-       "POST", "/datasets/{dataset}/references", "evaluation_harness.reference_promote:body", "",
+       "POST", "/datasets/{dataset}/references", "evaluation_harness.reference_promote:body",
+       "evaluation_harness.reference_promote:say_promote", output=PROMOTED,
        locks=(("dataset:{dataset_id}", True),), why="reason", parts={"dataset": "dataset_id"}, required=("dataset_id", "labels", "tier", "reason",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset the reference set is for"},
            "labels": {"type": "string", "description": "SET (made on this dataset) or DATASET/SET"},
@@ -181,14 +309,16 @@ OPS = (
            "goal": {"type": "string", "description": "the goal this run answers (data/goals/<goal_id>.yaml); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create)"},
        }),
     Op("run-add-metrics", "work", "per-item numbers a finished run never had, added to it as descriptive metrics (its results, fingerprint and scores unchanged; who added them and why recorded)",
-       "POST", "/runs/{run}/metrics", "evaluation_harness.metrics_add:body", "",
+       "POST", "/runs/{run}/metrics", "evaluation_harness.metrics_add:body",
+       "evaluation_harness.metrics_add:say_added", output=_ADD_METRICS,
        locks=(), locks_fn="evaluation_harness.ops.locks:run_dataset_locks", required=("run", "scores", "why",), inputs={
            "run": {"type": "string", "description": "the finished run the metrics are added to"},
            "scores": {"type": "string", "format": "path", "description": "JSONL, as import-run reads it: item_id + a numeric column per metric (a key starting with _ is skipped); items of this run only", "x-file": "upload"},
            "why": {"type": "string", "description": "why these metrics are added and where they came from (recorded with who added them)"},
        }),
     Op("capture-create", "work", "keep a production system's records as a capture (data/captures/)",
-       "POST", "/captures/{capture}", "evaluation_harness.capture:body", "",
+       "POST", "/captures/{capture}", "evaluation_harness.capture:body",
+       "evaluation_harness.capture:say_capture", output=_CAPTURE_CREATE,
        locks=(("captures", True),), required=("importer", "query", "capture",), inputs={
            "importer": {"type": "string", "description": "a built-in name or a project importer's name (a code file, path.py:Class, is never taken by a job)", "pattern": "^[a-z0-9][a-z0-9_]*$"},
            "query": {"type": "string", "description": "the importer's query: JSON (a file, @file.json, is never taken by a job)", "pattern": "^(?!@)"},
@@ -200,7 +330,8 @@ OPS = (
            "seed": {"type": "integer", "description": "with --sample-rate: the seed, so the same sample is drawn again"},
        }),
     Op("capture-restore", "work", "read a capture's records again from its source, and the items of the datasets made from it, every hash checked",
-       "POST", "/captures/{capture}/restore", "evaluation_harness.capture_restore:body", "",
+       "POST", "/captures/{capture}/restore", "evaluation_harness.capture_restore:body",
+       "evaluation_harness.capture_restore:say_restore", output=_CAPTURE_RESTORE,
        locks=(("captures", True),), required=("capture",), inputs={
            "capture": {"type": "string", "description": "the capture's id"},
            "query": {"type": "array", "description": "replace one key of the recorded query (repeatable), e.g. path=exports/decisions.jsonl", "items": {"type": "string"}, "x-metavar": "KEY=VALUE"},

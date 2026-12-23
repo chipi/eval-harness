@@ -9,6 +9,57 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+#: What the scorer in this tree would move: per dataset each arm's mean now and after, and the decision now and after.
+_SCORE_PREVIEW = {
+    "type": "object",
+    "required": ["goal", "scorer", "rescored", "written", "datasets"],
+    "properties": {
+        "goal": {"type": "string"},
+        "scorer": {"type": "string", "description": "the scorer in this tree"},
+        "rescored": {"type": "integer", "description": "the runs re-scored in a temporary directory"},
+        "written": {"type": "boolean", "description": "always false: a preview writes nothing"},
+        "datasets": {
+            "type": "object",
+            "description": "per dataset: its measure, how many runs were re-scored, each arm now and after (its mean, "
+            "how far it moved, whether it is within the goal's limits), the leader, the recommendation and the "
+            "contenders now and after; derived, when nothing was re-scored, counts the re-scores the goal reads",
+            "additionalProperties": {"type": "object"},
+        },
+    },
+}
+#: A paired bootstrap of one arm against a family: a row per opponent, with its interval, p and Holm verdict.
+_BOOTSTRAP = {
+    "type": "object",
+    "required": ["a", "against", "metric", "draws", "seed", "cluster", "alpha", "rows"],
+    "properties": {
+        "a": {"type": "string", "description": "the arm tested"},
+        "against": {"type": "string", "description": "the family it is tested against"},
+        "metric": {"type": "string"},
+        "draws": {"type": "integer"},
+        "seed": {"type": "integer"},
+        "cluster": {"type": ["string", "null"], "description": "the field items are resampled together by"},
+        "alpha": {"type": "number"},
+        "rows": {
+            "type": "array",
+            "description": "one per opponent, lowest p first",
+            "items": {
+                "type": "object",
+                "required": ["opp", "n", "units", "delta", "lo", "hi", "p", "thresh", "sep"],
+                "properties": {
+                    "opp": {"type": "string"},
+                    "n": {"type": "integer", "description": "the items both arms have"},
+                    "units": {"type": "integer", "description": "what is resampled: items, or clusters"},
+                    "delta": {"type": "number"},
+                    "lo": {"type": "number", "description": "the 95% interval's low end"},
+                    "hi": {"type": "number"},
+                    "p": {"type": "number"},
+                    "thresh": {"type": "number", "description": "Holm's threshold for it"},
+                    "sep": {"type": "boolean", "description": "significantly different"},
+                },
+            },
+        },
+    },
+}
 #: A named exception: who named which disagreement, with what cause, and how many of the record's are left unnamed.
 _FAITH_NAME = {
     "type": "object",
@@ -291,7 +342,8 @@ OPS = (
            "cause": {"type": "string", "description": "what outside the system caused it, in words"},
        }),
     Op("goal-score-preview", "work", "what the scorer in this tree would move in a goal's decision; writes nothing",
-       "POST", "/goals/{goal}/score-preview", "evaluation_harness.score_preview:body", "",
+       "POST", "/goals/{goal}/score-preview", "evaluation_harness.score_preview:body",
+       "evaluation_harness.score_preview:say_preview", output=_SCORE_PREVIEW,
        locks=(), required=("goal",), inputs={
            "goal": {"type": "string", "description": "the goal whose decision is previewed"},
            "round": {"type": "string", "description": "only this round's arms (its own and those it carried)"},
@@ -307,7 +359,8 @@ OPS = (
            "group_by": {"type": "string", "default": "family", "description": "params key for the sibling-bias report; '' to skip"},
        }),
     Op("stats-bootstrap", "work", "bootstrap intervals for corpus-level metrics",
-       "POST", "/datasets/{dataset}/bootstrap-tests", "evaluation_harness.bootstrap_test:body", "",
+       "POST", "/datasets/{dataset}/bootstrap-tests", "evaluation_harness.bootstrap_test:body",
+       "evaluation_harness.bootstrap_test:say_bootstrap", output=_BOOTSTRAP,
        locks=(), parts={"dataset": "dataset_id"}, tool_hidden=("items",), required=("dataset_id", "a", "against",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
            "a": {"type": "string", "description": "system_id of the arm under test"},
