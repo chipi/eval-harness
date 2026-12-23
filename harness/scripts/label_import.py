@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _store
 from evaluation_harness._actor import stated
@@ -64,7 +65,7 @@ def labels_from_rows(
     return labels, notes
 
 
-def body(*, sheet: Path, dataset_id: str, set_: str, guideline: Path | None) -> int:
+def body(*, sheet: Path, dataset_id: str, set_: str, guideline: Path | None) -> dict[str, Any]:
     """Import a filled sheet as a person's label set."""
     by = stated("evh label import")
     if _store.is_dir(sheet):
@@ -85,13 +86,21 @@ def body(*, sheet: Path, dataset_id: str, set_: str, guideline: Path | None) -> 
         "sheet_sha256": hashlib.sha256(_store.read_bytes(sheet)).hexdigest(),
     }
     doc = write_set(dataset_id, set_, labels, source, guideline, notes)
-    print(
-        f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s) of {len(rows)} row(s), source person · {by}"
+    return {"dataset_id": dataset_id, "set": set_, "n_items": doc["n_items"], "rows": len(rows), "by": by}
+
+
+def say_import(result: dict[str, Any]) -> str:
+    """The label set written: how many labels, of how many rows or files, and whose."""
+    of = f"of {result['rows']} row(s)" if "rows" in result else f"from {result['files']} file(s)"
+    return (
+        f"data/labels/{result['dataset_id']}/{result['set']}: {result['n_items']} label(s) {of}, "
+        f"source person · {result['by']}"
     )
-    return 0
 
 
-def _folder(sheet: Path, dataset_id: str, set_: str, guideline: Path | None, by: str | None) -> int:
+def _folder(
+    sheet: Path, dataset_id: str, set_: str, guideline: Path | None, by: str | None
+) -> dict[str, Any]:
     """A folder of answers a person wrote, one <item_id>.txt per item, as a person's label set."""
     files = sorted(_store.glob(sheet, "*.txt"))
     if not files:
@@ -102,7 +111,4 @@ def _folder(sheet: Path, dataset_id: str, set_: str, guideline: Path | None, by:
         digest.update(p.name.encode() + b"\0" + _store.read_bytes(p))
     source = {"kind": "person", "by": by, "folder": sheet.name, "folder_sha256": digest.hexdigest()}
     doc = write_set(dataset_id, set_, labels, source, guideline)
-    print(
-        f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s) from {len(files)} file(s), source person · {by}"
-    )
-    return 0
+    return {"dataset_id": dataset_id, "set": set_, "n_items": doc["n_items"], "files": len(files), "by": by}

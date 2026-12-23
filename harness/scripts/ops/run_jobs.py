@@ -9,6 +9,20 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+#: A named exception: who named which disagreement, with what cause, and how many of the record's are left unnamed.
+_FAITH_NAME = {
+    "type": "object",
+    "required": ["item_id", "cause", "actor", "at", "record", "unnamed_left"],
+    "properties": {
+        "item_id": {"type": "string", "description": "the item whose disagreement is named"},
+        "cause": {"type": "string"},
+        "actor": {"type": "object", "description": "the person who named it"},
+        "at": {"type": "string"},
+        "record": {"type": "string", "description": "<model>/<n>: the faithfulness record it is named in"},
+        "unnamed_left": {"type": "integer", "description": "the record's disagreements still unnamed"},
+    },
+}
+
 #: arm-smoke's answer: what it checked, what it flags, and what it cost.
 _SMOKE = {
     "type": "object",
@@ -268,7 +282,8 @@ OPS = (
            "dry_run": {"type": "boolean", "description": "the plan (items, commits) without calling anything"},
        }),
     Op("faithfulness-name", "decision", "name a replay's disagreement whose cause is outside the system (a person's decision)",
-       "POST", "/models/{model}/faithfulness/name", "evaluation_harness.faithfulness_name:body", "",
+       "POST", "/models/{model}/faithfulness/name", "evaluation_harness.faithfulness_name:body",
+       "evaluation_harness.faithfulness_name:say_name", output=_FAITH_NAME,
        locks=(("model:{model}", True),), why="cause", required=("model", "item", "cause",), inputs={
            "model": {"type": "string", "description": "the code record (data/models/<id>.yaml, kind: code)"},
            "n": {"type": "integer", "description": "the faithfulness record's number (default: the newest)"},

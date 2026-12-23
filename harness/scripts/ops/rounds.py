@@ -427,6 +427,19 @@ _PROMOTE_EVIDENCE = {
     },
 }
 #: run-promote's answer: the baseline version written, its evidence, and the scores it reads by.
+_ROLLBACK = {
+    "type": "object",
+    "required": ["goal", "dataset", "version", "restores", "reference", "path", "line"],
+    "properties": {
+        "goal": {"type": ["string", "null"], "description": "null for the dataset's own baseline"},
+        "dataset": _STR,
+        "version": {"type": "integer", "description": "the version written"},
+        "restores": {"type": "integer", "description": "the version it restores"},
+        "reference": {"description": "the reference the restored version is held against"},
+        "path": {"type": "string", "description": "the version's file"},
+        "line": {"type": "string", "description": "whose baseline on which dataset, in words"},
+    },
+}
 _PROMOTE = {
     "type": "object",
     "required": [
@@ -530,7 +543,8 @@ OPS = (
            "reference": {"type": "string", "description": "the reference the promoted score is against, for a run scored against more than one (import-run --onto, a re-score); the baseline is that reference's and leaves another reference's as it is (default: the score the run made when it ran)"},
        }),
     Op("baseline-rollback", "decision", "roll a baseline back to an earlier version, as a new version with its own evidence",
-       "POST", "/baselines/rollback", "evaluation_harness.baseline_rollback:body", "",
+       "POST", "/baselines/rollback", "evaluation_harness.baseline_rollback:body",
+       "evaluation_harness.baseline_rollback:say_rollback", output=_ROLLBACK,
        locks=(), locks_fn="evaluation_harness.ops.locks:promote_locks", why="reason", required=("dataset", "to", "reason"), inputs={
            "goal": {"type": "string", "description": "the goal whose baseline it is"},
            "no_goal": {"type": "boolean", "description": "the dataset's own baseline (a run with no goal)"},

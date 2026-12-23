@@ -8,6 +8,52 @@ from __future__ import annotations
 from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
+_MANIFEST = {
+    "type": "object",
+    "required": ["reference_id", "path", "n_items", "tier", "dataset_id", "promoted_from"],
+    "properties": {
+        "reference_id": {"type": "string", "description": "<tier>/<name>"},
+        "path": {"type": "string", "description": "the manifest written"},
+        "n_items": {"type": "integer"},
+        "tier": {"type": "string", "enum": ["gold", "silver"]},
+        "dataset_id": {"type": "string", "description": "the dataset it is a reference set for"},
+        "promoted_from": {"type": "string", "description": "whose labels they are, in words"},
+    },
+}
+_IMPORTER_CHECK = {
+    "type": "object",
+    "required": ["importer", "records", "checks", "failed"],
+    "properties": {
+        "importer": {"type": "string"},
+        "records": {"type": "integer", "description": "how many records the first read gave"},
+        "checks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["ok", "check", "detail"],
+                "properties": {
+                    "ok": {"type": "boolean"},
+                    "check": {"type": "string", "description": "what was checked"},
+                    "detail": {"type": "string", "description": "what failed; empty when it passed"},
+                },
+            },
+        },
+        "failed": {"type": "integer", "description": "how many checks failed (the command exits 6 on any)"},
+    },
+}
+_LABEL_IMPORT = {
+    "type": "object",
+    "required": ["dataset_id", "set", "n_items", "by"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "set": {"type": "string", "description": "the label set written"},
+        "n_items": {"type": "integer", "description": "the labels in it"},
+        "rows": {"type": "integer", "description": "the sheet's rows (a sheet)"},
+        "files": {"type": "integer", "description": "the folder's answer files (a folder)"},
+        "by": {"type": ["string", "null"], "description": "who labelled"},
+    },
+}
+
 OPS = (
     Op("label-sheet", "work", "a sheet of a dataset's items to label, with what production or an arm decided",
        "POST", "/datasets/{dataset}/label-sheets", "evaluation_harness.label_sheet:body", "",
@@ -21,7 +67,8 @@ OPS = (
            "choices": {"type": "string", "description": "the allowed answers, comma-separated (e.g. file,dismiss,escalate): written into the label column's header; label-import refuses any other"},
        }),
     Op("label-import", "work", "a filled label sheet as a person's label set",
-       "POST", "/datasets/{dataset}/label-sets/{set}", "evaluation_harness.label_import:body", "",
+       "POST", "/datasets/{dataset}/label-sets/{set}", "evaluation_harness.label_import:body",
+       "evaluation_harness.label_import:say_import", output=_LABEL_IMPORT,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("sheet", "dataset_id", "set",), inputs={
            "sheet": {"type": "string", "format": "path", "description": "the filled sheet (.csv, as label-sheet writes it), or a folder of <item_id>.txt", "x-file": "upload"},
            "dataset_id": {"type": "string", "description": "the dataset the labels are on"},
@@ -101,7 +148,8 @@ OPS = (
            "name": {"type": "string", "description": "the reference set's name under its tier (default: the dataset's id)"},
        }),
     Op("reference-manifest", "decision", "the checksummed manifest of a reference set a fetch script built",
-       "POST", "/references/manifest", "evaluation_harness.reference_manifest:body", "",
+       "POST", "/references/manifest", "evaluation_harness.reference_manifest:body",
+       "evaluation_harness.reference_manifest:say_manifest", output=_MANIFEST,
        locks=(("dataset:{dataset_id}", True),), why="reason", required=("reference_id", "source", "labelled_by", "reason",), inputs={
            "reference_id": {"type": "string", "description": "<tier>/<dataset_id>, e.g. gold/ag_news_200"},
            "source": {"type": "string", "description": "how to rebuild its text, e.g. examples/classification-ag-news/fetch.py"},
@@ -186,7 +234,9 @@ OPS = (
            "labels": {"type": "string", "x-metavar": "SET", "description": "score against this label set of the dataset (RFC-023)"},
        }),
     Op("capture-check-importer", "work", "check an importer: its records are well-formed, ids unique, two reads the same",
-       "POST", "/importers/{importer}/check", "evaluation_harness.importer_check:body", "",
+       "POST", "/importers/{importer}/check", "evaluation_harness.importer_check:body",
+       "evaluation_harness.importer_check:say_check", output=_IMPORTER_CHECK,
+       status="evaluation_harness.importer_check:check_status",
        locks=(), required=("importer", "query",), inputs={
            "importer": {"type": "string", "description": "a built-in name or a project importer's name (a code file, path.py:Class, is never taken by a job)", "pattern": "^[a-z0-9][a-z0-9_]*$"},
            "query": {"type": "string", "description": "the query: JSON (a file, @file.json, is never taken by a job)", "pattern": "^(?!@)"},

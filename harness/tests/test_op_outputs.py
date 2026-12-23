@@ -77,6 +77,7 @@ NOT_EXERCISED = {
     "capture-show": "needs a capture (an importer's records)",
     "label-coverage": "needs a capture and a label map",
     "scorer-verdicts": "needs a judge scorer that has judged (evh scorer judge calls its judges)",
+    "faithfulness-name": "needs a code record and the faithfulness record of a replay with a disagreement",
 }
 
 
@@ -173,6 +174,17 @@ def _reads_fixture(run_id: str) -> None:
     and a tag set on one of the run's items, named from the failure modes the cases make (fm1)."""
     evh("dataset", "profile", "tk_val")
     (proj / "judge.txt").write_text("Rate the summary from 1 to 5.\n", encoding="utf-8")
+    # The records capture-check-importer reads, and the filled sheet label-import reads (batch D3).
+    (proj / "recs.jsonl").write_text(
+        "".join(
+            json.dumps({"id": f"r{i}", "created_at": f"2026-11-0{i}T00:00:00Z", "body": f"record {i}"}) + "\n"
+            for i in range(1, 4)
+        ),
+        encoding="utf-8",
+    )
+    (proj / "sheet.csv").write_text(
+        "item_id,label,note\nt00,first answer,\nt01,second answer,a note\n", encoding="utf-8"
+    )
     _runstore.write_text(
         proj,
         "tags/tk_val/x/tags.json",
@@ -409,6 +421,12 @@ try:
         "view-activity": ({}, ("by_dataset", "by_arm")),
         "view-overview": ({}, ("tiles", "goals")),
         "view-chart": ({"kind": "rank-stability", "dataset": "tk_val"}, ("columns", "rows")),
+        # Batch D3, converted jobs: an importer checked, a filled sheet imported, a manifest written over the gold
+        # promoted in build(), and the baseline rolled back to the version run-promote wrote above.
+        "capture-check-importer": ({"importer": "jsonl", "query": json.dumps({"path": str(proj / "recs.jsonl")})}, ("checks", "records")),
+        "label-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "owner_x"}, ("set", "n_items")),
+        "reference-manifest": ({"reference_id": "gold/tk_val", "source": "s.py", "labelled_by": "the authors", "reason": "these are the yardstick labels"}, ("path", "n_items")),
+        "baseline-rollback": ({"goal": "g", "dataset": "tk_val", "to": 1, "reason": "the gate restores the first version"}, ("version", "path")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)
@@ -429,8 +447,22 @@ try:
     stale = [n for n in (*cases, *NOT_EXERCISED) if n not in declared]
     check("every case here is an operation that declares a result schema", not stale, stale)
 
+    # What a case needs done just before it, that no earlier case does: a second baseline version to roll back from.
+    before = {
+        "baseline-rollback": lambda: OPS["run-promote"].run_job(
+            {
+                "run": runs["two_v1"],
+                "goal": "g",
+                "reason": "a second version to roll back from",
+                "allow_dirty": True,
+            }
+        ),
+    }
     for name, (kwargs, fields) in cases.items():
         op = OPS[name]
+        if name in before:
+            with _events.to(io.StringIO()):
+                before[name]()
         # A converted job's answer is its core run's dict with its notes, as the job's worker writes it to
         # `result.json`; its events go to the job's log, so here they go to a sink. A read answers through `call`.
         if op.is_job():

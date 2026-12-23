@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 42 operations declare no result schema, all of them jobs
+## What is left: 37 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,13 +39,13 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 42 42 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 37 37 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet". Beyond the 42 jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
 declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
 `_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
@@ -53,7 +53,7 @@ declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `
 ### Batch 3a: the 64 reads, done
 
 Each read's registration names a schema constant beside it (`output=`); the 15 creates and sets share
-`entity.SAVED`, the answer `Entity.save` gives (the goal's two add `warnings`). How it was done, so a later batch can
+`registry.SAVED`, the answer `Entity.save` gives (the goal's two add `warnings`). How it was done, so a later batch can
 reuse it:
 
 - The gate's own project was built in a probe script outside the worktree (the top of `test_op_outputs.py` up to its
@@ -73,6 +73,30 @@ reuse it:
   checked on an empty answer.
 - Large nested parts built elsewhere (a leaderboard group, a comparison's rows, a chart's rows) are declared as
   objects without their inner keys, rather than guessed.
+
+### Batch D3 and the fix after batch 3a
+
+Batch 3a put `SAVED` in `model/entity.py`, so importing an operations module loaded `_common` (which reads the
+project's `.env` at import): two checks of `tests/test_installed_commands.py` failed, and CI's stores job with them.
+`SAVED` moved to `ops/registry.py`, in its own commit. The local gates of 3a had not run that test; every batch now
+runs it before its push.
+
+Batch D3 converted five jobs the batch-2b way: `faithfulness-name`, `reference-manifest`, `baseline-rollback`,
+`capture-check-importer` (its `status=` keeps exit 6 on a failed check) and `label-import`. Two moved out of the
+batch for a callee not yet typed: `stats-holdout` prints through `leaderboard.significance` (dataset-leaderboard's
+core, step F), and `arm-from-capture` calls `cli.main` for a run create (batch D10, with run-create). Captures: 21 CLI
+variants on a copy of the gate's own project, 16 the same in rc, stdout and stderr, the 5 that differ all `--json`.
+The capture kit (a fixture builder from the gate's `build()`, a capture of argv lists with setup files and setup
+commands, a diff) lives in the session's scratchpad, not in the repository.
+
+### The order of the rest
+
+D4 to D7: the small and mid-sized jobs, five to seven a batch. D8: the six study jobs (`_study_cmd.py`). D9:
+`scorer-validate` and `scorer-judge`. D10: `dataset-create`, then `run-create` with `run-sweep` (the estimate screen
+in `live.js` stops parsing text) and `arm-from-capture`. D11: `catalog-build`. Then the resume plan's E (the job
+commands as operations; `/estimate` and MCP off the CLI child), F (the seven blocks reads, with `stats-holdout`
+beside `dataset-leaderboard`), H (the deletions) and I (docs, the full suites, `o11y-dev`). An advisor review closes
+each step. The merge to main needs a person's approving review of PR #58.
 
 ### The 42 jobs follow the batch-2b shape
 

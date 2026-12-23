@@ -11,6 +11,8 @@ even when the text is not: anyone who rebuilds the reference proves they rebuilt
 Labels a person, a model or a rule gives in the harness are promoted with `evh reference promote`.
 """
 
+from typing import Any
+
 from evaluation_harness import _common, _store
 from evaluation_harness._actor import stated
 from evaluation_harness._common import die, now
@@ -28,7 +30,7 @@ def body(
     labelled_by: str,
     kind: str,
     reason: str,
-) -> int:
+) -> dict[str, Any]:
     """Write the manifest of the named reference from the texts in its directory."""
     by = stated("evh reference manifest")
     if len(reason.split()) < 3:
@@ -56,7 +58,16 @@ def body(
         reason=reason,
         promoted_by=by,
     )
-    print(
-        f"{ref_dir / 'manifest.json'}  ({doc['n_items']} item(s), {tier}, promoted from {source_line(origin)})"
-    )
-    return 0
+    return {
+        "reference_id": reference_id,
+        "path": str(ref_dir / "manifest.json"),
+        "n_items": doc["n_items"],
+        "tier": tier,
+        "dataset_id": of_dataset,
+        "promoted_from": source_line(origin),
+    }
+
+
+def say_manifest(result: dict[str, Any]) -> str:
+    """The manifest written, its items, its tier and whose labels they are."""
+    return f"{result['path']}  ({result['n_items']} item(s), {result['tier']}, promoted from {result['promoted_from']})"

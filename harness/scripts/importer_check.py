@@ -18,6 +18,7 @@ import itertools
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _importers, _store
 from evaluation_harness._common import EXIT_PROBLEMS, die
@@ -45,20 +46,16 @@ def read_all(name: str, query: dict, limit: int | None) -> list:
         die(f"--importer {name}: reading failed: {type(exc).__name__}: {exc}", "failed")
 
 
-def body(*, importer: str, query: str, limit: int | None) -> int:
-    """Check an importer; exit 1 on any failure."""
+def body(*, importer: str, query: str, limit: int | None) -> dict[str, Any]:
+    """Check an importer: one row per check, and how many failed (the command exits 1 on any, `check_status`)."""
     query_doc = query_of(query)
     first = read_all(importer, query_doc, limit)
     second = read_all(importer, query_doc, limit)
-
-    failed = 0
+    checks: list[dict[str, Any]] = []
 
     def line(ok: bool, label: str, detail: str = "") -> None:
-        nonlocal failed
-        failed += not ok
-        print(f"  {'PASS' if ok else 'FAIL'} {label}" + (f": {detail}" if detail and not ok else ""))
+        checks.append({"ok": ok, "check": label, "detail": detail if detail and not ok else ""})
 
-    print(f"importer {importer}: {len(first)} record(s)")
     line(bool(first), "it yields records", "none")
     bad = [p for rec in first for p in _importers.problems(rec)]
     line(
@@ -97,5 +94,25 @@ def body(*, importer: str, query: str, limit: int | None) -> int:
                 "it keeps to since (read again from the middle record's time)",
                 f"{len(old)} older than {mid}: {', '.join(old[:5])}",
             )
-    print("PASS" if not failed else f"FAIL: {failed} check(s)")
-    return EXIT_PROBLEMS if failed else 0
+    return {
+        "importer": importer,
+        "records": len(first),
+        "checks": checks,
+        "failed": sum(1 for c in checks if not c["ok"]),
+    }
+
+
+def say_check(result: dict[str, Any]) -> str:
+    """One PASS or FAIL line per check, then the verdict."""
+    lines = [f"importer {result['importer']}: {result['records']} record(s)"]
+    for c in result["checks"]:
+        lines.append(
+            f"  {'PASS' if c['ok'] else 'FAIL'} {c['check']}" + (f": {c['detail']}" if c["detail"] else "")
+        )
+    lines.append("PASS" if not result["failed"] else f"FAIL: {result['failed']} check(s)")
+    return "\n".join(lines)
+
+
+def check_status(result: dict[str, Any]) -> int:
+    """The command's exit code: EXIT_PROBLEMS when a check failed."""
+    return EXIT_PROBLEMS if result["failed"] else 0

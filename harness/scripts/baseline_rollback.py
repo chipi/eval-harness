@@ -9,6 +9,8 @@ decision, so it needs a named actor.
 
 from __future__ import annotations
 
+from typing import Any
+
 from evaluation_harness import _baselines
 from evaluation_harness._common import die, load_goals, now
 
@@ -20,7 +22,7 @@ def body(
     dataset: str,
     to: int,
     reason: str,
-) -> int:
+) -> dict[str, Any]:
     """Roll a baseline back."""
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
@@ -81,7 +83,17 @@ def body(
         }
 
     doc = _baselines.write_next(goal_id, dataset, make)
-    print(
-        f"{_baselines.folder(goal_id, dataset) / (str(doc['version']) + '.json')}  version {doc['version']} of {line}: restores version {to}"
-    )
-    return 0
+    return {
+        "goal": goal_id,
+        "dataset": dataset,
+        "version": doc["version"],
+        "restores": to,
+        "reference": reference,
+        "path": str(_baselines.folder(goal_id, dataset) / f"{doc['version']}.json"),
+        "line": line,
+    }
+
+
+def say_rollback(result: dict[str, Any]) -> str:
+    """The version written, and the version it restores."""
+    return f"{result['path']}  version {result['version']} of {result['line']}: restores version {result['restores']}"
