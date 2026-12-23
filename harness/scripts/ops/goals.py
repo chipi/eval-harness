@@ -6,8 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from evaluation_harness.catalog_periods import PERIODS
-from evaluation_harness.model.entity import SAVED
-from evaluation_harness.ops.registry import Op
+from evaluation_harness.ops.registry import SAVED, Op
 
 _GOAL = {"type": "string", "description": "the goal's id"}
 _SET = {

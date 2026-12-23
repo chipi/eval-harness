@@ -15,6 +15,21 @@ KINDS = ("read", "edit", "decision", "work")
 #: The kinds that run as jobs (P3): their route is a POST that answers 202 with the job.
 JOB_KINDS = ("decision", "work")
 
+#: What a save answers (`model.entity.Entity.save`, so every create and set of a record): the result schema those
+#: operations declare. Here, not beside `Entity.save`: importing an operations module never loads `_common`.
+SAVED: dict[str, Any] = {
+    "type": "object",
+    "required": ["id", "changed", "record"],
+    "properties": {
+        "id": {"type": "string", "description": "the record's id"},
+        "changed": {
+            "type": "boolean",
+            "description": "false when the record was already so, and nothing was written",
+        },
+        "record": {"type": "object", "description": "the record as it is saved"},
+    },
+}
+
 
 def py_name(name: str) -> str:
     """An input's name as a body's parameter: `_` after a Python keyword or builtin (`from_`, `round_`)."""

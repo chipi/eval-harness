@@ -22,19 +22,6 @@ from evaluation_harness._common import jsonl_lines
 ID = _ids.LOWER
 #: How many saves of one record its history keeps.
 HISTORY = 50
-#: What a save answers (`Entity.save`, so every create and set of a record): the result schema those operations declare.
-SAVED: dict[str, Any] = {
-    "type": "object",
-    "required": ["id", "changed", "record"],
-    "properties": {
-        "id": {"type": "string", "description": "the record's id"},
-        "changed": {
-            "type": "boolean",
-            "description": "false when the record was already so, and nothing was written",
-        },
-        "record": {"type": "object", "description": "the record as it is saved"},
-    },
-}
 
 
 class Problem(Exception):
