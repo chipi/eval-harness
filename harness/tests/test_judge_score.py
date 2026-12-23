@@ -2931,6 +2931,127 @@ with tempfile.TemporaryDirectory() as tmp:
         ),
     )
 
+# ── pairwise graded5 and counterbalance (ADR-0035) ───────────────────────────────────────
+check(
+    "graded5: a reply names the better one and how much; a winner without its strength does not parse",
+    js.parse_reply("pairwise", '{"better": 2, "strength": "Slightly"}', 2, {}, "graded5")
+    == {"better": 2, "strength": "slightly"}
+    and js.parse_reply("pairwise", '{"better": "tie"}', 2, {}, "graded5") == {"better": "tie"}
+    and js.parse_reply("pairwise", '{"better": 1}', 2, {}, "graded5") == {"better": None}
+    and js.parse_reply("pairwise", '{"better": 1, "strength": "a lot"}', 2, {}, "graded5") == {"better": None}
+    and js.parse_reply("pairwise", '{"better": 1}', 2, {}) == {"better": 1},
+)
+check(
+    "graded5: a pair gives its first arm 1, .75, .5, .25, 0 and the second the rest",
+    [
+        js.pair_share(o, "x")
+        for o in (("x", "much"), ("x", "slightly"), js.TIE, ("y", "slightly"), ("y", "much"))
+    ]
+    == [1.0, 0.75, 0.5, 0.25, 0.0]
+    and js.pair_share("x", "x") == 1.0
+    and js.pair_share("x", "y") == 0.0,
+)
+mw_bin = mmanifest(mscorer("pairwise", pairwise_scale="binary"))
+mw_g = mmanifest(mscorer("pairwise", pairwise_scale="graded5"))
+mw_c = mmanifest(mscorer("pairwise", counterbalance=True))
+check(
+    "graded5 and counterbalance enter the set's hash; binary written out keeps a binary set's id",
+    mw_bin["judging_set_id"] == mw_["judging_set_id"]
+    and len({mw_["judging_set_id"], mw_g["judging_set_id"], mw_c["judging_set_id"]}) == 3
+    and mw_g["pairwise_scale"] == "graded5"
+    and mw_c["counterbalance"] is True
+    and "pairwise_scale" not in mw_bin
+    and "counterbalance" not in mw_,
+)
+check(
+    "judging-set schema: graded5 and counterbalanced sets validate, and so does an arm shown through judge_view",
+    all(jsonschema.Draft202012Validator(sets_schema).is_valid(m) for m in (mw_g, mw_c))
+    and jsonschema.Draft202012Validator(sets_schema).is_valid(
+        dict(mw_, arms=[dict(mw_["arms"][0], judge_view=True), *mw_["arms"][1:]])
+    ),
+)
+check(
+    "counterbalance: every item is judged in both orders, an item's two orders spent together",
+    mw_c["position_items"] == MITEMS
+    and [(t[0]["item_id"], t[1]) for t in js.tasks(mw_c)][:12]
+    == [(MITEMS[0], "primary")] * 6 + [(MITEMS[0], "position")] * 6,
+)
+check(
+    "graded5 and counterbalance are refused outside pairwise; an unknown scale and a validation on another scale too",
+    "mode pairwise" in " ".join(js.mode_problems(mscorer("pick", counterbalance=True)))
+    and "mode pairwise" in " ".join(js.mode_problems(mscorer("pick", pairwise_scale="graded5")))
+    and "pairwise_scale must be one of"
+    in " ".join(js.mode_problems(mscorer("pairwise", pairwise_scale="graded3")))
+    and "validation.pairwise_scale is 'binary'"
+    in " ".join(
+        js.mode_problems(mscorer("pairwise", pairwise_scale="graded5", validation={"mode": "pairwise"}))
+    ),
+)
+with tempfile.TemporaryDirectory() as tmp:
+    td = Path(tmp)
+    sc_g = mscorer("pairwise", pairwise_scale="graded5")
+    outs_g = m_outputs({3: 30})  # arm 3 more than twice as long as any other: the fake judge says much
+    st = mrun(td, sc_g, mw_g, outputs=outs_g)
+    stored = json.loads((td / "ja" / f"{MITEMS[0]}.primary.b0.json").read_text(encoding="utf-8"))
+    vschema = json.loads((SCHEMAS / "verdict.schema.json").read_text(encoding="utf-8"))
+    check(
+        "graded5: a verdict stores `better` and `strength`, and validates",
+        stored.get("strength") in ("much", "slightly")
+        and jsonschema.Draft202012Validator(vschema).is_valid(stored)
+        and not st["aborted"],
+        str(stored),
+    )
+    proj_g = mproj(sc_g, mw_g, td)
+    want_g = {MIDS[0]: 0.5 / 3, MIDS[1]: 1.0 / 3, MIDS[2]: 1.5 / 3, MIDS[3]: 1.0}
+    check(
+        "graded5: won is the mean of what an arm's pairs gave it (slightly .75/.25, much 1/0)",
+        all(abs(proj_g[i][c]["_mean"] - want_g[c]) < 1e-12 for i in MITEMS for c in MIDS),
+        str({c: proj_g[MITEMS[0]][c]["_mean"] for c in MIDS}),
+    )
+    sm_g = js.summarise(
+        mw_g, sc_g, MARMS, js.load_scores(mw_g, sc_g, td), proj_g, st, "unvalidated judge", False, td
+    )
+    check(
+        "graded5 summary: the controls keep a verdict only with its strength; the note says how it is read",
+        all(sm_g["controls"][j]["position"]["agreement"] == 1.0 for j in ("ja", "jb"))
+        and "Graded:" in json.dumps(sm_g),
+    )
+with tempfile.TemporaryDirectory() as tmp:
+    td = Path(tmp)
+    # Judges that always prefer the first-listed output: all position bias, no preference between the arms.
+    sc_c = mscorer("pairwise", prefer=("first", "first"), counterbalance=True)
+    sc_p = mscorer("pairwise", prefer=("first", "first"))
+    st = mrun(td, sc_c, mw_c)
+    check(
+        "counterbalance: calls = judges x (36 pairs in each order + 18 noise) = 2 x 90",
+        st["calls"] == 180 == 2 * len(js.tasks(mw_c)) and not st["aborted"],
+    )
+    scores_c = js.load_scores(mw_c, sc_c, td)
+    proj_c = js.project(sc_c, scores_c, MITEMS, True)
+    proj_p = js.project(sc_p, scores_c, MITEMS)
+    check(
+        "counterbalance: a judge that always prefers the first-listed output gives every arm 0.5; one order alone does not",
+        all(abs(proj_c[i][c]["_mean"] - 0.5) < 1e-12 for i in MITEMS for c in MIDS)
+        and any(abs(proj_p[i][c]["_mean"] - 0.5) > 0.1 for i in MITEMS for c in MIDS),
+    )
+    partial = {
+        j: dict(p, position={k: v for k, v in p["position"].items() if k != MITEMS[0]})
+        for j, p in scores_c.items()
+    }
+    check(
+        "counterbalance: an item counts only when every judge completed both orders",
+        MITEMS[0] not in js.project(sc_c, partial, MITEMS, True)
+        and len(js.project(sc_c, partial, MITEMS, True)) == 5,
+    )
+    sm_c = js.summarise(mw_c, sc_c, MARMS, scores_c, proj_c, st, "unvalidated judge", False, td)
+    check(
+        "counterbalance summary: Bradley-Terry reads both orders (6 items x 2 judges x 6 pairs x 2), position agreement 0",
+        sm_c["bradley_terry"]["comparisons"] == 144
+        and all(sm_c["controls"][j]["position"]["agreement"] == 0.0 for j in ("ja", "jb"))
+        and "Counterbalanced:" in json.dumps(sm_c),
+        str((sm_c["bradley_terry"]["comparisons"], sm_c["controls"]["ja"]["position"])),
+    )
+
 # ── Bradley-Terry ────────────────────────────────────────────────────────────────────
 r_ = js._bt_solve([[0.0, 3.0], [1.0, 0.0]], [1.0, 1.0])
 check(
@@ -3624,5 +3745,221 @@ for mode_, n_ in (("grade", 3), ("pick", 3), ("pairwise", 2)):
     check(
         f"the fake judge gives a reason that parses ({mode_})", judging.parse_why(out_, mode_, n_) is not None
     )
+
+
+# ── pacing: a judge's min_interval_s and max_attempts ───────────────────────
+def _paced_scorer():
+    sc = scorer(protocol={**scorer()["protocol"], "outputs_per_call": 1})
+    sc["judges"][0]["params"] = {**sc["judges"][0]["params"], "min_interval_s": 10, "max_attempts": 1}
+    return sc
+
+
+class _FakeTime:
+    """A clock that moves only when a call or a pause says so."""
+
+    def __init__(self):
+        self.t = 0.0
+        self.pauses = []
+
+    def now(self):
+        return self.t
+
+    def pause(self, s):
+        self.pauses.append(s)
+        self.t += s
+
+
+sc_pace = _paced_scorer()
+m_pace = manifest_for(sc_pace, arms=ARMS[:2])
+check(
+    "pacing: min_interval_s and max_attempts are no part of a judge's identity (a stored verdict stays valid)",
+    js.judge_fingerprint(sc_pace["judges"][0])
+    == js.judge_fingerprint(
+        {
+            **sc_pace["judges"][0],
+            "params": {
+                k: v
+                for k, v in sc_pace["judges"][0]["params"].items()
+                if k not in ("min_interval_s", "max_attempts")
+            },
+        }
+    ),
+)
+with tempfile.TemporaryDirectory() as tmp:
+    import jsonschema
+    import yaml
+    from evaluation_harness._codeid import content_sha256
+
+    clean = {k: v for k, v in real.items() if not k.startswith("_")}
+    check(
+        "pacing: a scorer without pacing hashes as before (no recorded scorer_sha256 moves)",
+        real["_sha256"] == content_sha256(clean),
+    )
+    paced = dict(
+        clean,
+        judges=[
+            dict(
+                clean["judges"][0],
+                params={**clean["judges"][0]["params"], "min_interval_s": 10, "max_attempts": 1},
+            ),
+            *clean["judges"][1:],
+        ],
+    )
+    pp = Path(tmp) / "paced.yaml"
+    pp.write_text(yaml.safe_dump(paced), encoding="utf-8")
+    check(
+        "pacing: a scorer paced for a rate-limited plan keeps its hash (its scores stay its own)",
+        js.load_scorer(pp)["_sha256"] == real["_sha256"],
+    )
+    bad = dict(
+        paced,
+        judges=[
+            dict(paced["judges"][0], params={**paced["judges"][0]["params"], "max_attempts": 0}),
+            *paced["judges"][1:],
+        ],
+    )
+    sv = jsonschema.Draft202012Validator(
+        json.loads((HERE.parent / "schemas" / "scorer.schema.json").read_text(encoding="utf-8"))
+    )
+    check(
+        "pacing: the scorer's schema declares min_interval_s and max_attempts, and refuses max_attempts 0",
+        not list(sv.iter_errors(paced)) and list(sv.iter_errors(bad)),
+        [e.message for e in sv.iter_errors(paced)],
+    )
+with tempfile.TemporaryDirectory() as tmp:
+    ft = _FakeTime()
+    starts: dict[str, list[float]] = {"ja": [], "jb": []}
+    sent: list[dict] = []
+    inner = fake_judge()
+
+    def timed_judge(message, params):
+        starts["ja" if params["model"] == "m_a" else "jb"].append(ft.t)
+        sent.append(params)
+        ft.t += 2.0  # a call takes 2 s
+        return inner(message, params)
+
+    saved_clock = (js._now, js._pause)
+    js._now, js._pause = ft.now, ft.pause
+    try:
+        st_p = js.run_judging(
+            m_pace, sc_pace, BASE, ARTICLES, OUTPUTS, Path(tmp), timed_judge, None, log=lambda *_: None
+        )
+    finally:
+        js._now, js._pause = saved_clock
+    gaps = [b - a for a, b in zip(starts["ja"], starts["ja"][1:])]
+    check(
+        "pacing: calls of a judge with min_interval_s 10 start at least 10 s apart; a judge without it is not held",
+        len(starts["ja"]) > 3
+        and all(g >= 10 - 1e-9 for g in gaps)
+        and ft.pauses
+        and all(0 < s <= 10 for s in ft.pauses),
+        (gaps[:4], ft.pauses[:4]),
+    )
+    check(
+        "pacing: the pacing keys are not sent to the provider, and the pass completes",
+        all("min_interval_s" not in p and "max_attempts" not in p for p in sent) and not st_p["aborted"],
+    )
+    check("pacing: the first call of a judge is not delayed", starts["ja"][0] == 0.0, starts["ja"][:2])
+
+with tempfile.TemporaryDirectory() as tmp:
+    attempts_seen: dict[str, object] = {}
+    calls_by: dict[str, int] = {"ja": 0, "jb": 0}
+    inner2 = fake_judge()
+    real_cwr = js.call_with_retries
+
+    def rec_cwr(fn, args=(), **kw):
+        attempts_seen[kw.get("label", "").split()[0]] = kw.get("attempts")
+        return real_cwr(fn, args, sleep=lambda s: None, **kw)
+
+    def failing(message, params):
+        j = "ja" if params["model"] == "m_a" else "jb"
+        calls_by[j] += 1
+        if j == "ja":
+            raise RuntimeError("Error code: 429 - Too Many Requests")
+        return inner2(message, params)
+
+    saved_cwr = (js.call_with_retries, js._now, js._pause)
+    ft2 = _FakeTime()
+    js.call_with_retries, js._now, js._pause = rec_cwr, ft2.now, ft2.pause
+    try:
+        st_f = js.run_judging(
+            m_pace, sc_pace, BASE, ARTICLES, OUTPUTS, Path(tmp), failing, None, log=lambda *_: None
+        )
+    finally:
+        js.call_with_retries, js._now, js._pause = saved_cwr
+    check(
+        "pacing: a 429 on a judge with max_attempts 1 is not retried: one call, the pass stops",
+        calls_by["ja"] == 1
+        and st_f["aborted"]
+        and "429" in st_f.get("call_failed", "")
+        and attempts_seen.get("ja") == 1,
+        (calls_by, st_f.get("call_failed"), attempts_seen),
+    )
+
+# ── judge_view: the judge is shown the output as its reader sees it (ADR-0034) ─────────────
+with tempfile.TemporaryDirectory() as tmp:
+    viewing = Path(tmp) / "viewing_adapter.py"
+    viewing.write_text(
+        "import json\n\ndef judge_view(output):\n"
+        "    d = json.loads(output)\n"
+        "    return d['title'] + '\\n' + '\\n'.join('- ' + b for b in d['bullets'])\n",
+        encoding="utf-8",
+    )
+    failing_view = Path(tmp) / "failing_adapter.py"
+    failing_view.write_text(
+        "def judge_view(output):\n    raise ValueError('cut mid-bullet')\n", encoding="utf-8"
+    )
+    stored_json = {i: json.dumps({"title": f"T {i}", "bullets": ["one", "two"]}) for i in ITEMS}
+    real_output = js._outputs.output
+    js._outputs.output = lambda d, i: stored_json[i]  # type: ignore[assignment]
+    try:
+        viewed_arm = {**ARMS[0], "dir": tmp, "adapter": str(viewing)}
+        viewed_out = js.read_outputs(viewed_arm, ITEMS)
+        plain = js.read_outputs({**ARMS[0], "dir": tmp}, ITEMS)
+        check(
+            "judge_view: an arm whose adapter has judge_view is read through it; one without is read as stored",
+            viewed_out["itemA"] == "T itemA\n- one\n- two" and plain == stored_json,
+            viewed_out["itemA"],
+        )
+        check(
+            "judge_view: a view that fails is refused, never replaced by the stored output",
+            raises_exit(
+                lambda: js.read_outputs({**ARMS[0], "dir": tmp, "adapter": str(failing_view)}, ITEMS)
+            ),
+        )
+    finally:
+        js._outputs.output = real_output
+    m_plain = manifest_for()
+    m_view = manifest_for(arms=[{**ARMS[0], "adapter": str(viewing)}, *ARMS[1:]])
+    check(
+        "judge_view: the set records the view on its arm, and a set judged as stored keeps its id",
+        m_view["arms"][0].get("judge_view") is True
+        and not any("judge_view" in a for a in m_plain["arms"])
+        and m_plain["judging_set_id"]
+        == manifest_for(arms=[dict(a, adapter=None) for a in ARMS])["judging_set_id"]
+        and m_view["judging_set_id"] != m_plain["judging_set_id"],
+    )
+    from evaluation_harness import _sheet
+
+    real_run = _sheet._model_runs.run
+    _sheet._model_runs.run = lambda r, data=None: {"adapter": str(viewing)} if r == "rv" else {}  # type: ignore[assignment]
+    try:
+        sheet_model = {
+            "dataset_id": "ds-not-here",
+            "arms": [{"token": t, "run": t, "path": t, "system_id": t} for t in ("rv", "rp")],
+        }
+        sheet_rows = [{"item": "itemA", "decisions": {"rv": stored_json["itemA"], "rp": "plain text"}}]
+        _h, sheet_body, sheet_key, _left = _sheet.blind(sheet_model, sheet_rows, "pick", rubric="r")
+        sheet_cells = set(sheet_body[1][2:4])
+        letter_of = {v["arm"]: k for k, v in sheet_key["rows"]["itemA"].items()}
+        check(
+            "judge_view: a blind sheet shows a person what a judge is shown, and its key hashes that text",
+            sheet_cells == {"T itemA\n- one\n- two", "plain text"}
+            and sheet_key["rows"]["itemA"][letter_of[0]]["text_sha256"]
+            == _sheet.text_sha256("T itemA\n- one\n- two"),
+            sheet_body[1],
+        )
+    finally:
+        _sheet._model_runs.run = real_run
 
 sys.exit(summary())

@@ -14,6 +14,8 @@
     "supersedes": {"type": "string", "minLength": 1, "description": "The scorer this one replaces: a changed rubric, prompt or judges is a new scorer (a frozen judging set is never rewritten), and this says which it follows (criteria drift, Shankar et al. 2024)."},
     "why": {"type": "string", "description": "With supersedes: a sentence, what changed and why (which outputs led to it), carried like a promotion's reason."},
     "mode": {"enum": ["grade", "pick", "pairwise"], "default": "grade", "description": "What a judge is asked: grade (each output scored on the scale), pick (name the best output of an item; outputs_per_call must cover every arm) or pairwise (which of two is better, every pair of arms; outputs_per_call is 2). Absent means grade."},
+    "pairwise_scale": {"enum": ["binary", "graded5"], "default": "binary", "description": "How a pairwise judge answers (ADR-0035): binary (which is better, or a tie) or graded5 (which, and by much or slightly, or a tie: 1, 0.75, 0.5, 0.25, 0 to the first arm). A judge asked how much is another judge, validated as such. Absent means binary."},
+    "counterbalance": {"type": "boolean", "default": false, "description": "Pairwise only (ADR-0035): every pair is judged in both orders and an item's won is the mean of the two, in place of the swapped order on position_check_fraction of the items as a control only. Doubles the calls."},
     "explain": {"type": "boolean", "default": false, "description": "Whether each judge gives its reason inside its verdict (RFC-034 §5): a short `why` per graded output, or one for a pick or a pair, stored with the verdict. A judge asked for its reason is another judge: it is validated with explain on. Absent means false; evh scorer-new writes true."},
     "judges": {
       "type": "array",
@@ -37,7 +39,9 @@
               "base_url": {"type": "string", "minLength": 1},
               "usd_per_mtok_in": {"type": "number", "minimum": 0},
               "usd_per_mtok_out": {"type": "number", "minimum": 0},
-              "family": {"type": "string", "minLength": 1, "description": "The judge model's vendor family (vendor_a, openai, ...): a scorer needs judges from two families at least (ADR-0001 §4), which judge_score checks when it loads the scorer."}
+              "family": {"type": "string", "minLength": 1, "description": "The judge model's vendor family (vendor_a, openai, ...): a scorer needs judges from two families at least (ADR-0001 §4), which judge_score checks when it loads the scorer."},
+              "min_interval_s": {"type": "number", "exclusiveMinimum": 0, "description": "Pacing for a rate-limited plan: at least this many seconds between the starts of the judge's calls. Not sent, and in no hash: neither the judge's fingerprint nor the scorer's."},
+              "max_attempts": {"type": "integer", "minimum": 1, "description": "Pacing: how many times a call that fails transiently (a 429, a 5xx) is tried; 1 stops the pass at the first. Absent: EVAL_MAX_RETRIES. Not sent, and in no hash."}
             }
           }
         }
@@ -85,6 +89,7 @@
       "properties": {
         "dataset_id": {"type": "string"},
         "mode": {"enum": ["grade", "pick", "pairwise"], "default": "grade", "description": "The mode the judges were validated in; it must equal the scorer's mode. Absent means grade."},
+        "pairwise_scale": {"enum": ["binary", "graded5"], "default": "binary", "description": "The pairwise scale the judges were validated on (ADR-0035); it must equal the scorer's. Absent means binary."},
         "what": {"type": "string"},
         "metric": {"type": "string"},
         "min_metric": {"type": "number"},

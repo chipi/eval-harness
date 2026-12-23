@@ -33,6 +33,8 @@ The decisions every change must respect:
 {{doc docs/adr/ADR-0030-per-item-results-as-tables.md | per-item results: tables in the SQLite store, JSONL in the files store}}
 {{doc docs/adr/ADR-0031-a-baseline-per-reference.md | a baseline per reference; import-run --onto scores an imported run again}}
 {{doc docs/adr/ADR-0033-surfaces-call-the-core.md | every surface calls the core, the CLI is the only printer; typed results, one schema each}}
+{{doc docs/adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md | an adapter's judge_view: judges and blind sheets see the output as its reader does}}
+{{doc docs/adr/ADR-0035-a-graded-pairwise-verdict-and-both-orders.md | pairwise_scale graded5 (much or slightly better) and counterbalance (both orders counted)}}
 {{doc docs/adr/ADR-0024-several-projects-on-one-machine.md | several projects on one machine: each its own stable port, each named where two could be confused}}
 {{doc docs/adr/ADR-0021-a-deployment-is-vetted.md | what is fingerprinted and vetted is a deployment, not a model}}
 {{doc docs/adr/ADR-0026-contenders-by-non-inferiority.md | how a goal decides: contenders shown no worse than the leader}}

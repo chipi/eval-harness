@@ -25,6 +25,7 @@
     "scores": {"type": ["array", "null"], "items": {"type": ["number", "null"]}, "description": "One per output, in block order; null when the reply did not parse."},
     "best": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 1, "description": "A pick scorer's verdict in place of scores: the 1-based numbers of the outputs named best, in block order; null when the reply did not parse."},
     "better": {"enum": [1, 2, "tie", null], "description": "A pairwise scorer's verdict in place of scores: which of the two outputs is better, or tie; null when the reply did not parse."},
+    "strength": {"enum": ["much", "slightly"], "description": "A graded5 pairwise verdict (ADR-0035): how much better `better` is. Present only beside better 1 or 2."},
     "tokens_in": {"type": ["integer", "null"]},
     "tokens_out": {"type": ["integer", "null"]},
     "cost_usd": {"type": ["number", "null"]},

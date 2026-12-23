@@ -25,7 +25,8 @@
           "system_id": {"type": "string"},
           "run": {"type": "string"},
           "family": {"type": ["string", "null"]},
-          "outputs_sha256": {"$ref": "#/$defs/sha256"}
+          "outputs_sha256": {"$ref": "#/$defs/sha256"},
+          "judge_view": {"const": true, "description": "The arm's outputs were shown through its adapter's judge_view (ADR-0034); outputs_sha256 hashes the viewed text. Absent when they were shown as stored."}
         }
       }
     },
@@ -43,6 +44,8 @@
     "prompt_sha256_at_16": {"$ref": "#/$defs/sha256"},
     "task": {"type": "object", "description": "The scorer's declared task, when it has one."},
     "explain": {"const": true, "description": "The judges give their reasons inside their verdicts (RFC-034 §5). Absent when they do not, so a set made before keeps its hash."},
+    "pairwise_scale": {"const": "graded5", "description": "A pairwise judge says how much better (ADR-0035): much or slightly, or a tie. Absent for binary, so a set made before keeps its hash."},
+    "counterbalance": {"const": true, "description": "Every pair is judged in both orders and an item's number is the mean of the two (ADR-0035): position_items is every item. Absent when the swapped order is a control only."},
     "mode": {"enum": ["pick", "pairwise"], "description": "The scorer's mode when it is not grade (grade sets carry no mode, so their hash is unchanged). A pick item has one block of every arm; a pairwise item has one block per pair of arms, and its position blocks are the pairs swapped."},
     "items": {
       "type": "array",

@@ -64,8 +64,23 @@ SCORER = Entity(
 )
 
 
+#: A judge's pacing params: how its calls are spaced and retried, not what it judges. In no hash, never sent.
+PACING_PARAMS = ("min_interval_s", "max_attempts")
+
+
 def content_hash(doc: Any) -> str:
-    """A scorer's hash: the content of its parsed YAML (a comment changes nothing), as every judged score records it."""
+    """A scorer's hash: the content of its parsed YAML (a comment changes nothing), as every judged score records it.
+    Its judges' pacing is left out: a scorer paced for a rate-limited plan is the scorer that made its scores."""
+    if isinstance(doc, dict) and isinstance(doc.get("judges"), list):
+        doc = {
+            **doc,
+            "judges": [
+                {**j, "params": {k: v for k, v in j["params"].items() if k not in PACING_PARAMS}}
+                if isinstance(j, dict) and isinstance(j.get("params"), dict)
+                else j
+                for j in doc["judges"]
+            ],
+        }
     return content_sha256(doc)
 
 

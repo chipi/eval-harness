@@ -89,6 +89,11 @@ def _explain(params: dict[str, Any]) -> bool:
     return params.get("explain") is True
 
 
+def _graded(params: dict[str, Any]) -> bool:
+    """Whether a pairwise judge says how much better (ADR-0035)."""
+    return params.get("pairwise_scale") == "graded5"
+
+
 def prompt_text(params: dict[str, Any]) -> str:
     """The scorer's prompt, read from `prompt_path` (the project's, or an absolute path), as `judge_score.prompt_text`
     strips it."""
@@ -131,7 +136,14 @@ def message_for(params: dict[str, Any], source: str, shown: list[str]) -> str:
     build = {"pick": judging.build_pick_message, "pairwise": judging.build_pairwise_message}.get(
         mode, judging.build_message
     )
-    msg = build(prompt_text(params), source, shown, task["source_label"], task["output_label"])
+    msg = build(
+        prompt_text(params),
+        source,
+        shown,
+        task["source_label"],
+        task["output_label"],
+        **({"graded": True} if mode == "pairwise" and _graded(params) else {}),
+    )
     if not _explain(params):
         return msg
     return judging.with_reason(msg, mode, len(shown), task["source_label"], task["output_label"])
@@ -296,7 +308,13 @@ def _judge(text: str, params: dict[str, Any]) -> Result:
         pairs = []
         for c, r in zip(calls, replies, strict=True):
             better = judging.parse_pairwise(r.output)
+            # Graded, a winner without its strength did not parse; agreement with people reads the winner alone.
+            strength = judging.parse_strength(r.output) if _graded(params) and better in (1, 2) else None
+            if _graded(params) and better in (1, 2) and strength is None:
+                better = None
             row: dict[str, Any] = {"a": c.shown[0], "b": c.shown[1], "better": better}
+            if strength:
+                row["strength"] = strength
             if better is None:
                 row.update(_unparsed(r))
             pairs.append(row)
@@ -639,6 +657,7 @@ def fingerprint(params: dict[str, Any]) -> dict[str, Any]:
         "prompt_sha256": sha256_text(prompt_text(params)),
         "mode": mode,
         "explain": _explain(params),
+        **({"pairwise_scale": "graded5"} if _graded(params) else {}),
         "outputs_per_call": params.get("outputs_per_call"),
         "order_seed": params.get("order_seed", 0),
         "order": params.get("order") or "blinded",

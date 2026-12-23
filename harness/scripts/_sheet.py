@@ -915,11 +915,16 @@ def blind(
     body: list[list[Any]] = [[f"{NOT_AN_ITEM}rubric", rubric, *[""] * (len(head) - 2)]]
     key_rows: dict[str, dict[str, Any]] = {}
     left_out = 0
+    from evaluation_harness._adapter import judge_view_of, judge_viewed  # noqa: PLC0415
+
+    # A person judges what a judge is shown (ADR-0034): each output through its adapter's judge_view.
+    views = [judge_view_of((_model_runs.run(a["run"]) or {}).get("adapter")) for a in model["arms"]]
     for r in rows:
         outs = [
-            (k, o)
+            (k, v)
             for k, a in enumerate(model["arms"])
             if (o := (r["decisions"].get(a["token"]) or "").strip())
+            and (v := judge_viewed(views[k], o, f"{a['run']} {r['item']}").strip())
         ]
         if len(outs) < (2 if fill == "pick" else 1):
             left_out += 1

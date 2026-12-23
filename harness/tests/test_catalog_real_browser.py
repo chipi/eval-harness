@@ -334,6 +334,8 @@ def check_gutters(browser, base: str, sub: list) -> None:
     lefts = {}
     for path in ("arms.html", *sub):
         page.goto(base + path)
+        # The first arm page can be a renamed arm's refresh: its new page's h1 is there before its styles are.
+        ready(page)
         page.wait_for_selector("h1", timeout=30000)
         lefts[path.split("/")[0].split(".")[0]] = page.evaluate(
             "() => Math.round(document.querySelector('main h1, h1').getBoundingClientRect().left)"

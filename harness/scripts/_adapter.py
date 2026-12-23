@@ -97,6 +97,28 @@ def title_of(adapter_spec: str | None) -> Any:
     return fn if callable(fn) else None
 
 
+def judge_view_of(adapter_spec: str | None) -> Any:
+    """`judge_view(output)` from the adapter a run recorded (ADR-0034): the output as its reader sees it (a summary's
+    title and bullets, not the JSON stored), shown in its place to a judge and to a person judging in a sheet. None
+    when the adapter has none, or cannot be imported here (the output is shown as stored)."""
+    fn = getattr(adapter_module(adapter_spec), "judge_view", None)
+    return fn if callable(fn) else None
+
+
+def judge_viewed(view: Any, output: str, where: str) -> str:
+    """`output` through `view` (judge_view_of), or as stored when there is none. A view that fails or gives no text is
+    refused: a judge shown the stored output in its place would judge another object than the rest of the set."""
+    if view is None:
+        return output
+    try:
+        got = view(output)
+    except Exception as exc:  # noqa: BLE001 - any failure of the adapter's code is the same refusal
+        die(f"{where}: the adapter's judge_view failed ({type(exc).__name__}: {exc})", "invalid-file")
+    if not isinstance(got, str):
+        die(f"{where}: the adapter's judge_view gave {type(got).__name__}, not text", "invalid-file")
+    return got
+
+
 def shown(decide: Any, output: str | None) -> str | None:
     """What a view shows for one output: its decision when the adapter says what that is, else the output itself."""
     if output is None or decide is None:

@@ -185,6 +185,11 @@ def scripted(message, params):
     pref = n if good else [-x for x in n]
     if "BADREPLY" in os.environ.get("JV_MODE", "") and not good:
         text = "I would rather not say."
+    elif '"strength": "much"' in message:
+        better = "tie" if pref[0] == pref[1] else (1 if pref[0] > pref[1] else 2)
+        text = json.dumps(
+            {"better": better} if better == "tie" else {"better": better, "strength": "slightly"}
+        )
     elif '{"better": 1}' in message:
         text = json.dumps({"better": "tie" if pref[0] == pref[1] else (1 if pref[0] > pref[1] else 2)})
     elif '{"best": [3]}' in message:
@@ -381,6 +386,34 @@ try:
     attempt(
         "adapter, pick and pairwise: the pick is named in the item's order; every pair of four outputs is sampled once",
         pick_and_pairs,
+    )
+
+    def graded_pairs():
+        a = adapter()
+        gp = jparams("pairwise", outputs_per_call=2, pairwise_scale="graded5")
+        item = item_json(0)
+        sel = [item["outputs"][2], item["outputs"][0]]
+        it = {"item_id": "x", "primary": [["a0", "a1"]]}
+        outs = {f"a{i}": {"x": s} for i, s in enumerate(sel)}
+        manifest = {"mode": "pairwise", "pairwise_scale": "graded5", "task": TASK}
+        base = js.prompt_text(js.load_scorer(sc_grade))
+        same_message = js.message_for(manifest, base, {"x": item["source"]}, outs, it, "primary", 0) == (
+            a.message_for(gp, item["source"], sel)
+        )
+        pairs = json.loads(a.call_system(item0, gp).output)["pairs"]
+        sw = a.score(a.call_system(item0, gp).output, ref0)
+        return (
+            same_message
+            and all(p["better"] == "tie" or p.get("strength") == "slightly" for p in pairs)
+            and sw["pair_agreement"] == 1.0
+            and a.fingerprint(gp).get("pairwise_scale") == "graded5"
+            and "pairwise_scale" not in a.fingerprint(jparams("pairwise", outputs_per_call=2))
+        )
+
+    attempt(
+        "adapter, graded5 (ADR-0035): the graded message is judge-score's, a pair keeps its strength, agreement "
+        "reads the winner, and the fingerprint says graded5 (a binary one says nothing new)",
+        graded_pairs,
     )
 
     def scores_against_ratings():

@@ -143,6 +143,8 @@ nav:
           - "ADR-0031: A baseline per reference; an imported run scored again against another reference (accepted)": adr/ADR-0031-a-baseline-per-reference.md
           - "ADR-0032: Operation results are typed; the blocks form goes (0.9, superseded by ADR-0033)": adr/ADR-0032-operation-results-are-typed.md
           - "ADR-0033: Every surface calls the core; the CLI is the only printer (accepted, 0.9)": adr/ADR-0033-surfaces-call-the-core.md
+          - "ADR-0034: A judge sees an output as its reader does (accepted)": adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md
+          - "ADR-0035: A graded pairwise verdict, and both orders counted (accepted)": adr/ADR-0035-a-graded-pairwise-verdict-and-both-orders.md
   - The evals:
       - Reproduce it: REPRODUCE.md
       - Protocol: PROTOCOL.md

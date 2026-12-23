@@ -14,7 +14,8 @@ examples/_shared/gateway.py, which an installed package does not have. They live
                `parse_pick` and `parse_pairwise` for the other two modes (below).
   modes        a scorer's `mode`: `grade` (the default: each output scored on the scale), `pick`
                (the judge names the best of every output of an item, `{"best": [3]}`) or
-               `pairwise` (the judge says which of two is better, `{"better": 1}`, 2 or "tie").
+               `pairwise` (the judge says which of two is better, `{"better": 1}`, 2 or "tie"; with
+               `pairwise_scale: graded5` also how much, `"strength": "much"` or "slightly", ADR-0035).
                `build_pick_message` and `build_pairwise_message` lay out their calls.
   statistics   `spearman`, `kendall_tau_b` (tie-corrected: a judge ties constantly).
   the call     `call_judge`: the provider the judge names (`provider:` in its params: openai,
@@ -176,6 +177,15 @@ PAIR_REMINDER = (
     'Begin your reply with the JSON object: {"better": 1}, {"better": 2} or {"better": "tie"}; '
     "write nothing after it."
 )
+#: How a pairwise verdict is given (ADR-0035): `binary` (which is better, or a tie) or `graded5` (which, and by how much).
+PAIRWISE_SCALES = ("binary", "graded5")
+PAIR_GRADED_REMINDER = (
+    'Begin your reply with the JSON object: {"better": 1, "strength": "much"} or {"better": 1, "strength": '
+    '"slightly"} (2 in place of 1 when the second is better), or {"better": "tie"} when neither is better; '
+    "write nothing after it."
+)
+#: What a graded5 verdict gives the first-numbered output; the second gets 1 minus it.
+GRADED_SHARE = {"much": 1.0, "slightly": 0.75}
 
 
 def explain_reminder(
@@ -240,12 +250,14 @@ def build_pairwise_message(
     outputs: Sequence[str],
     source_label: str = "ARTICLE",
     output_label: str = "SUMMARIES",
+    graded: bool = False,
 ) -> str:
-    """The pairwise call: two numbered outputs of one item, and the instruction to answer only the JSON."""
+    """The pairwise call: two numbered outputs of one item, and the instruction to answer only the JSON (with how much
+    better, `graded`)."""
     if len(outputs) != 2:
         raise ValueError(f"a pairwise call judges exactly 2 outputs, got {len(outputs)}")
     body = _layout(render_prompt(base, 2), source, outputs, source_label, output_label)
-    return f"{body}\n\n{PAIR_REMINDER}"
+    return f"{body}\n\n{PAIR_GRADED_REMINDER if graded else PAIR_REMINDER}"
 
 
 #: The grade reply's object (parse_block), from the first brace to the last, as it was validated.
@@ -292,6 +304,13 @@ def parse_pairwise(output: str | None) -> int | str | None:
     if isinstance(v, str) and v.strip().lower() == "tie":
         return "tie"
     return None
+
+
+def parse_strength(output: str | None) -> str | None:
+    """A graded5 verdict's `strength`, "much" or "slightly", or None."""
+    obj = _object(output)
+    v = obj.get("strength") if obj else None
+    return v.strip().lower() if isinstance(v, str) and v.strip().lower() in GRADED_SHARE else None
 
 
 def parse_columns(
@@ -489,6 +508,10 @@ def _fake_call(message: str, params: dict[str, Any]) -> JudgeResult:
             reply = {"best": [i + 1 for i, k in enumerate(keys) if k == top]}
         else:
             reply = {"better": "tie" if keys[0] == keys[1] else 1 + keys.index(top)}
+            if params.get("_scale") == "graded5" and keys[0] != keys[1]:
+                # Much better when one is at least twice the other's length (or its preference), else slightly.
+                lo, hi = sorted(abs(k) for k in keys)
+                reply["strength"] = "much" if hi >= 2 * lo else "slightly"
         if params.get("_explain"):
             reply["why"] = f"the fake judge prefers the {prefer} output"
         out = json.dumps(reply)
