@@ -10,6 +10,31 @@ from __future__ import annotations
 from evaluation_harness.ops.registry import Op
 
 #: dataset-preview's answer: the source's own description and its first items as the source gives them.
+_CREATE = {
+    "type": "object",
+    "required": ["mode", "dataset_id", "path"],
+    "properties": {
+        "mode": {
+            "enum": ["made", "fields", "lineage"],
+            "description": "a dataset made (from a folder, a manifest or a source), its fields updated, or its lineage recorded",
+        },
+        "dataset_id": {"type": "string"},
+        "path": {"type": "string", "description": "the dataset's record, relative to the project"},
+        "items": {"type": "integer"},
+        "provider": {"type": ["string", "null"], "description": "made from a source: its provider"},
+        "lineage": {
+            "type": ["object", "null"],
+            "description": "what it changed against the dataset it is made from",
+        },
+        "answers": {
+            "type": ["object", "null"],
+            "description": "made from a source with answers: the label set they were written as (set, n_items, column)",
+        },
+        "next": {"type": "string", "description": "made: the command that fetches its items"},
+        "before": {"type": ["string", "integer", "null"], "description": "lineage: its version before"},
+        "version": {"type": ["string", "integer", "null"], "description": "lineage: its version now"},
+    },
+}
 _PROFILE = {
     "type": "object",
     "required": ["path", "profile"],
@@ -377,7 +402,8 @@ OPS = (
            "rows": {"type": "integer", "default": 5, "minimum": 1, "maximum": 50, "description": "how many items to show"},
        }),
     Op("dataset-create", "work", "freeze a dataset: item list + per-item sha256",
-       "POST", "/datasets/{dataset}", "evaluation_harness.dataset_create:body", "",
+       "POST", "/datasets/{dataset}", "evaluation_harness.dataset_create:body",
+       "evaluation_harness.dataset_create:say_create", output=_CREATE,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, tool_hidden=("source_dir",), required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "lowercase_with_underscores"},
            "source_dir": {"type": "string", "format": "path", "description": "the folder the items are read from (default: the project's data/sources/<dataset id>)"},

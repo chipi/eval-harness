@@ -42,9 +42,9 @@ from typing import Any
 from evaluation_harness import (
     _card,
     _dataset_version,
+    _events,
     _fetch,
     _fields,
-    _jsonout,
     _licences,
     _source,
     _sources,
@@ -104,7 +104,7 @@ def _recorded_source_dir(source_dir: Path, dataset_id: str, rels: list[str]) -> 
         _store.mkdir((dest / r).parent, parents=True, exist_ok=True)
         _store.write_bytes(dest / r, _store.read_bytes(source_dir / r))
     where = dest.relative_to(ROOT).as_posix()
-    print(
+    _events.say(
         f"  copied {len(rels)} item file(s) from {source_dir.resolve()} to {where}/ (the dataset reads them there)"
     )
     return where
@@ -291,7 +291,7 @@ def _from_manifest(path: Path, fieldset, source_dir: Path, tags: list) -> list:
     if not items:
         die(f"{path}: no items", "invalid-file")
     if pinned:
-        print(f"  pinned {pinned} item(s) now: fetched, and their sha256 recorded")
+        _events.say(f"  pinned {pinned} item(s) now: fetched, and their sha256 recorded")
     return items
 
 
@@ -387,7 +387,9 @@ def _answer_column(query_text: str) -> str:
     return str(query.get("answer") or "") if isinstance(query, dict) else ""
 
 
-def _write_answers(dataset_id: str, name: str, answers: dict[str, str], block: dict, column: str) -> None:
+def _write_answers(
+    dataset_id: str, name: str, answers: dict[str, str], block: dict, column: str
+) -> dict[str, Any]:
     """The answers the data came with, as a label set of source `dataset` (owner, 2026-11-17: the Workbench's "it came
     with one"): which source, which column, at which revision; frozen as every label set is, and promoted to a
     reference by `reference-promote` with who and why."""
@@ -398,12 +400,7 @@ def _write_answers(dataset_id: str, name: str, answers: dict[str, str], block: d
         if block.get(k) not in (None, ""):
             source[k] = block[k]
     doc = _label_sets.write_set(dataset_id, name, answers, source)
-    print(
-        f"data/labels/{dataset_id}/{name}: the dataset's own answers ({doc['n_items']} item(s), column {column}), a label "
-        f"set; promote it: evh reference promote {dataset_id} --labels {name} --tier gold|silver "
-        '--reason "..."'
-    )
-    _jsonout.value("answers", {"set": name, "n_items": doc["n_items"], "column": column})
+    return {"set": name, "n_items": doc["n_items"], "column": column}
 
 
 def _lineage(parent_id: str, dataset_id: str, items: list) -> dict:
@@ -435,12 +432,6 @@ def _lineage_line(lin: dict) -> str:
         f"{n['changed']} changed"
         + ("  (the same items: a new id for the same selection)" if not any(n.values()) else "")
     )
-
-
-def _say_lineage(lin: dict | None) -> None:
-    if not lin:
-        return
-    print(_lineage_line(lin))
 
 
 def parent_version(dataset_id: str | None) -> str | None:
@@ -530,7 +521,7 @@ def _lineage_only(
     manifest: Path | None,
     source: str | None,
     force: bool,
-) -> int:
+) -> dict[str, Any]:
     """--from P --lineage-only: an existing dataset gains the record of the one it was made from (the fleet's
     feedback 16: a version made, and cited by runs, before anyone recorded its parent). Its items, created_at and
     every other key stay as they are; its version is recomputed from the lineage (V22)."""
@@ -577,13 +568,14 @@ def _lineage_only(
         licence=previous.get("licence"),
         source=previous.get("source") or {},
     )
-    now_v = read_json(out).get("version")
-    print(
-        f"{out.relative_to(DATASETS.parents[1])}  lineage recorded; the items, and so every run measured on them, "
-        f"are unchanged" + (f"; version {before} -> {now_v}" if before != now_v else f"; version {now_v}")
-    )
-    _say_lineage(lineage)
-    return 0
+    return {
+        "mode": "lineage",
+        "dataset_id": dataset_id,
+        "path": str(out.relative_to(DATASETS.parents[1])),
+        "before": before,
+        "version": read_json(out).get("version"),
+        "lineage": lineage,
+    }
 
 
 def body(
@@ -610,7 +602,7 @@ def body(
     answer_set: str | None,
     update_fields: bool,
     lineage_only: bool,
-) -> int:
+) -> dict[str, Any]:
     """Freeze a dataset from source items."""
     # The dataset's own folder (RUNBOOK §2, as `--help` says); a manifest's `source_path`s stay under data/sources.
     root = source_dir or (SOURCES if manifest else SOURCES / dataset_id_ok(dataset_id))
@@ -690,11 +682,12 @@ def body(
             licence=previous.get("licence"),
             source=previous.get("source") or {},
         )
-        print(
-            f"{out.relative_to(DATASETS.parents[1])}  fields updated on {len(items)} item(s); "
-            "the items, and so every run measured on them, are unchanged"
-        )
-        return 0
+        return {
+            "mode": "fields",
+            "dataset_id": dataset_id,
+            "path": str(out.relative_to(DATASETS.parents[1])),
+            "items": len(items),
+        }
 
     if _store.exists(out) and not force:
         die(
@@ -758,20 +751,16 @@ def body(
             licence=lic,
             source=said["source"],
         )
-        print(
-            f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s) from {said['source']['provider']})"
+        return _made(
+            dataset_id,
+            out,
+            items,
+            lineage,
+            provider=said["source"]["provider"],
+            answers=_write_answers(dataset_id, answers_name, answers, said["source"], column)
+            if answers
+            else None,
         )
-        if answers:
-            _write_answers(dataset_id, answers_name, answers, said["source"], column)
-        _say_lineage(lineage)
-        print(
-            "Next: "
-            + how(
-                f"evh dataset materialize {dataset_id}",
-                f"make dataset-materialize DATASET_ID={dataset_id}",
-            )
-        )
-        return 0
 
     if manifest:
         items = _from_manifest(manifest, fset, root, tag)
@@ -797,17 +786,7 @@ def body(
             marked or None,
             licence=canon,
         )
-        print(f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s))")
-        _jsonout.values({"dataset_id": dataset_id, "items": len(items), "path": str(out)})
-        _say_lineage(lineage)
-        print(
-            "Next: "
-            + how(
-                f"evh dataset materialize {dataset_id}",
-                f"make dataset-materialize DATASET_ID={dataset_id}",
-            )
-        )
-        return 0
+        return _made(dataset_id, out, items, lineage)
 
     if not _store.is_dir(root):
         die(f"no source dir at {root} — put your raw inputs there first", "not-found")
@@ -868,14 +847,63 @@ def body(
         marked or None,
         licence=canon,
     )
-    print(f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s))")
-    _jsonout.values({"dataset_id": dataset_id, "items": len(items), "path": str(out)})
-    _say_lineage(lineage)
-    print(
-        "Next: "
-        + how(
-            f"evh dataset materialize {dataset_id}",
-            f"make dataset-materialize DATASET_ID={dataset_id}",
+    return _made(dataset_id, out, items, lineage)
+
+
+def _made(
+    dataset_id: str,
+    out: Path,
+    items: list,
+    lineage: dict | None,
+    provider: str | None = None,
+    answers: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """A dataset made (from a folder, a manifest or a source): what the command says of it."""
+    return {
+        "mode": "made",
+        "dataset_id": dataset_id,
+        "path": str(out.relative_to(DATASETS.parents[1])),
+        "items": len(items),
+        "provider": provider,
+        "lineage": lineage,
+        "answers": answers,
+        "next": how(
+            f"evh dataset materialize {dataset_id}", f"make dataset-materialize DATASET_ID={dataset_id}"
+        ),
+    }
+
+
+def say_create(r: dict[str, Any]) -> str:
+    """The dataset written (its items, where they come from, what it changed against its parent, the answers it came
+    with), and what to do next; or its fields updated, or its lineage recorded."""
+    if r["mode"] == "fields":
+        return (
+            f"{r['path']}  fields updated on {r['items']} item(s); "
+            "the items, and so every run measured on them, are unchanged"
         )
-    )
-    return 0
+    lines = []
+    if r["mode"] == "lineage":
+        lines.append(
+            f"{r['path']}  lineage recorded; the items, and so every run measured on them, are unchanged"
+            + (
+                f"; version {r['before']} -> {r['version']}"
+                if r["before"] != r["version"]
+                else f"; version {r['version']}"
+            )
+        )
+    else:
+        lines.append(
+            f"{r['path']}  ({r['items']} item(s)" + (f" from {r['provider']})" if r["provider"] else ")")
+        )
+        if r["answers"]:
+            a = r["answers"]
+            lines.append(
+                f"data/labels/{r['dataset_id']}/{a['set']}: the dataset's own answers ({a['n_items']} item(s), column "
+                f"{a['column']}), a label set; promote it: evh reference promote {r['dataset_id']} --labels {a['set']} "
+                '--tier gold|silver --reason "..."'
+            )
+    if r["lineage"]:
+        lines.append(_lineage_line(r["lineage"]))
+    if r["mode"] == "made":
+        lines.append("Next: " + r["next"])
+    return "\n".join(lines)

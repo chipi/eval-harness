@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 11 operations declare no result schema, all of them jobs
+## What is left: 10 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,13 +39,13 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 11 11 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 10 10 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8, 15 after D8b, 11 after D9a). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8, 15 after D8b, 11 after D9a, 10 after dataset-create). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
 declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
 `_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
@@ -159,6 +159,14 @@ the typed answer, and its helper still takes `values` for run create. `tests/tes
 its own on macOS (a `/var` against `/private/var` path it compares; under the self-test's TMPDIR it passes 58/58):
 the symlink family of the macOS fixes, in a test, not the conversion.
 
+### dataset-create
+
+Its helpers' lines (item files copied, items pinned) are said through `_events` as they happen, before the dataset's
+line as they always printed; the dataset's own answers, written as a label set, print after it, so `_write_answers`
+returns what it wrote and the renderer says it. One result per mode (made, fields updated, lineage recorded).
+The self-test after D8b found `tools/facts_dump.py` reading migrate's `result.values.format` (fixed in its own
+commit); its leaderboard reads still take `values`, to change with dataset-leaderboard in step F.
+
 ### The order of the rest
 
 D9 moves after step F and D11: the study jobs (`_study_cmd.py`) depend on both. A trial is `_study.py`'s child
@@ -166,7 +174,7 @@ D9 moves after step F and D11: the study jobs (`_study_cmd.py`) depend on both. 
 the commit that types run-create must read `result.runs` there in the same change (and drop the suppress: a
 missing answer is a refusal, the resume plan's M10), or every study trial records no run. `study-confirm` tests
 through `pair_test` (stats-pair, step F). Left: `study-run` and `study-confirm`. D10 (was D9):
-`scorer-validate` and `scorer-judge`. D11 (was D10): `dataset-create`, then `run-create` with `run-sweep` (the estimate screen
+`scorer-validate` and `scorer-judge`. D11 (was D10): `run-create` with `run-sweep` (the estimate screen
 in `live.js` stops parsing text) and `arm-from-capture`, `faithfulness-measure`. D12: `catalog-build`. Then the resume plan's E (the job
 commands as operations; `/estimate` and MCP off the CLI child), F (the seven blocks reads, with `stats-holdout`
 beside `dataset-leaderboard`), H (the deletions) and I (docs, the full suites, `o11y-dev`). An advisor review closes
