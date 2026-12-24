@@ -546,8 +546,9 @@
     }
   }
   const jobRefusal = async (j) => {
-    // B2: a converted job that refused writes refusal.json, and the job's state carries its kind; the file holds
-    // the message, so read it instead of scraping the log. The log scrape stays for legacy jobs until H deletes it.
+    // A job that refused writes refusal.json, and the job's state carries its kind; the file holds the message, so read
+    // it instead of scraping the log. The log is read for a refusal before the body ran (an inputs file that does not
+    // read), which leaves no refusal.json, and for a crash: its last lines.
     if (j.refusal) {
       const rf = await fetch(`/api/v1/jobs/${enc(j.id)}/files/refusal.json`, { credentials: "same-origin" })
         .then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -649,7 +650,7 @@
         const done = await watchJob(j.id, out, "reading the source");
         if (done.state !== "succeeded") { out.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
         const pvres = (done.result || {}).result || {};
-        previews[goal] = pvres.values || pvres;
+        previews[goal] = pvres;
         const pv = previews[goal], said = pv.described || {};
         out.innerHTML = `<p class="note">${esc(JSON.stringify(said.source || {}))}${said.licence ? ` · licence ${esc(said.licence)}` : ""}</p>
           <div class="tablewrap"><table><thead><tr><th>item</th><th>text</th><th>answer</th></tr></thead><tbody>${(pv.items || []).map((it) => `<tr><td class="mono">${esc(it.item_id)}</td><td class="clip"><div>${esc(it.text || it.file || it.source_url || "")}</div></td><td class="clip"><div>${esc(it.answer ?? "—")}</div></td></tr>`).join("")}</tbody></table></div>`;
@@ -664,10 +665,8 @@
         const j = await send("POST", "/fieldset-proposals", { source: d.source, query: JSON.stringify(queryOf(d)), fieldset_id: (d.id || "proposed").trim() || "proposed", by });
         const done = await watchJob(j.id, out, "proposing fields");
         if (done.state !== "succeeded") { out.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
-        // fieldset-propose is a converted job, so its result *is* the answer -- not the printed command's
-        // `{blocks, values}` a legacy job wraps it in.
-        const ans = (done.result || {}).result || {};
-        d.fields = ((ans.values || ans).fieldset?.fields || []).map((f) => ({ ...f, keep: true }));
+        const ans = (done.result || {}).result || {};  // fieldset-propose's answer
+        d.fields = (ans.fieldset?.fields || []).map((f) => ({ ...f, keep: true }));
         keepDraft(goal, d);
         out.innerHTML = fieldRows(d.fields) || '<p class="muted">The source proposes no field.</p>';
       } catch (e) { out.innerHTML = refusal(e); }
@@ -1116,22 +1115,21 @@
       out.innerHTML = '<p class="muted">estimating…</p>';
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-sweep", inputs: sweepInputs() }) });
       const b = await r.json().catch(() => ({}));
-      const fromBlocks = ((b.result || {}).blocks || []).flatMap((x) => x.lines || []);
-      const all = [...fromBlocks, ...String(b.text || "").split("\n")];
+      const all = String(b.text || "").split("\n");
       // The figure a person decides on is the per-arm ESTIMATE and the cap, and the dry run is long (the .reply box scrolls at 252px and they
       // sit below its fold): each arm's ESTIMATE line and the cap are lifted out above it, the whole dry run kept under a fold. A sweep is
       // a typed job: its lines and each arm's (its child's) are the estimate's text, on stderr, in order.
       // The cap shown is the field's, the one Run them sends: the dry run's own "cap" line is the estimate's, which runs with none.
       let arm = "";
       const figures = [];
-      for (const l of [...new Set(fromBlocks), ...String(b.text || "").split("\n")]) {
+      for (const l of all) {
         const h = /^── \[\d+\/\d+\] (\S+)/.exec(l);
         if (h) arm = h[1];
         else if (/^\s*ESTIMATE\s/.test(l)) figures.push(`${arm ? arm + ": " : ""}${l.trim().replace(/\s{2,}\(.*$/, "")}`);
       }
       const typed = Number(v("rn-cap"));
       const capLine = typed > 0 ? `spend at most $${typed}: Run them stops there, or sooner if the round's budget runs out` : "no cap set: Run them needs one";
-      const whole = b.text || fromBlocks.join("\n") || "no cost to estimate";
+      const whole = b.text || "no cost to estimate";
       const summary = figures.length ? `<div class="mono" id="rn-figures">${[...figures, capLine].map((l) => `<p>${esc(l)}</p>`).join("")}</div><details><summary>the whole dry run</summary><pre class="reply">${esc(whole)}</pre></details>` : `<pre class="reply">${esc(whole)}</pre>`;
       // An arm never smoked has no measured cost to cap from: the check on three items is on "Choose the systems". A system that names no
       // model record has nowhere to keep a check (RFC-032: a smoke is kept on a model's deployment), so it is never "recorded": its note says so.
@@ -1406,20 +1404,16 @@
   // A typed job's dry run through POST /estimate: what it says (the estimate's text, its stderr) and, under a fold, the
   // answer's field that holds the projection
   const estimateView = (b, field, summary) => `<pre class="reply">${esc(String(b.text || "").trim())}</pre>`
-    + `<details><summary>${esc(summary)}</summary>${blocksView((b.result || {})[field])}</details>`;
+    + `<details><summary>${esc(summary)}</summary>${answerView((b.result || {})[field])}</details>`;
   // A typed job that says what it does as it goes (its log: its worker's stderr, as a terminal shows it) and answers its
   // fields: what it said, and its answer under a fold; a job that said nothing, its answer open
   const saidView = async (done) => {
     const log = ((await fetch(`/api/v1/jobs/${enc(done.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "").trim();
-    const answer = blocksView((done.result || {}).result);
+    const answer = answerView((done.result || {}).result);
     return log ? `<pre class="reply">${esc(log)}</pre><details><summary>Its answer</summary>${answer}</details>` : answer;
   };
-  const blocksView = (res) => {
-    if (!res) return "";
-    if (!res.blocks) return fieldsView(res);
-    return res.blocks.map((b) => b.lines ? `<pre class="reply">${esc(b.lines.join("\n"))}</pre>`
-      : `<div class="tablewrap"><table><thead><tr>${(b.columns || []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${(b.rows || []).map((row) => `<tr>${(row || []).map((c) => `<td>${c == null ? "—" : typeof c === "number" ? String(c) : esc(String(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
-  };
+  // An answer's fields, as a table (every operation answers its own typed result, ADR-0033)
+  const answerView = (res) => (res ? fieldsView(res) : "");
   // period-list's answer: each deployed period, how it was dated, its items and its version's faithfulness
   const periodsView = (r) => `<div class="tablewrap"><table><thead><tr><th class="num">period</th><th>from</th><th>to</th><th>commit</th><th>dated by</th><th class="num">items</th><th>faithful</th></tr></thead><tbody>${(r.periods || []).map((p) => `<tr><td class="num">${p.period}</td><td class="mono">${esc(p.from)}</td><td class="mono">${esc(p.to || "now")}</td><td class="mono">${esc((p.commit || "").slice(0, 12))}</td><td>${esc(p.dated_by || "")}${p.dated_by === "commit" ? " (approximate)" : ""}</td><td class="num">${p.items ?? ""}</td><td>${p.faithfulness && p.faithfulness.items != null ? `${p.faithfulness.agreed} of ${p.faithfulness.items}` : "—"}</td></tr>`).join("")}</tbody></table></div>`;
   // faithfulness-show's answer: the record's counts, each disagreement and who named it
@@ -1753,9 +1747,8 @@
       try {
         const done = await runJob("/runs/rescore", { dataset_id: ds, labels: set, by: who_ }, box, "scoring the arms against it");
         if (done) {
-          // rescore's answer: {values} while legacy, flat once converted (P4); read both so the conversion lands clean.
-          const rr = (done.result || {}).result || {};
-          const label = ((rr.values || rr).labels || [])[0];
+          const rr = (done.result || {}).result || {};  // rescore's answer
+          const label = (rr.labels || [])[0];
           WB._ref = { ds, set, label, against: v("mv-against") };
           forget(`leaderboard:${ds}`);
           WB.render(true);
@@ -1776,7 +1769,7 @@
           const done = await runJob("/runs/rescore", { dataset_id: ds, reference_id: `${tier}/${name}`, by: who_ }, box, "re-scoring the arms against it");
           if (done) {
             reread();
-            box.innerHTML = `<p class="note">Promoted <b>${esc(tier)}/${esc(name)}</b>; the arms re-scored against it.</p>${blocksView((done.result || {}).result)}`;
+            box.innerHTML = `<p class="note">Promoted <b>${esc(tier)}/${esc(name)}</b>; the arms re-scored against it.</p>${answerView((done.result || {}).result)}`;
             const k = document.createElement("p");
             k.innerHTML = '<button class="btn" type="button">Show the reference sets</button>';
             k.querySelector("button").addEventListener("click", () => WB.render(true));
@@ -1805,7 +1798,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob("/runs/rescore", { goal, round: v("rr-round"), why: v("rr-why"), by: who_ }, box, "re-scoring the round");
-        if (done) { sent("rescore-round"); reread(); forget(`round:${goal}`); forget(`evidence:${goal}`); box.innerHTML = `<p class="note">Re-scored; the reason is kept on the round.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("rescore-round"); reread(); forget(`round:${goal}`); forget(`evidence:${goal}`); box.innerHTML = `<p class="note">Re-scored; the reason is kept on the round.</p>${answerView((done.result || {}).result)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -2032,7 +2025,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob("/reports/cost", { dataset_id: v("cr-ds"), by: who_ }, box, "reading the costs");
-        if (done) box.innerHTML = blocksView((done.result || {}).result);
+        if (done) box.innerHTML = answerView((done.result || {}).result);
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -2090,7 +2083,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(typeof path === "function" ? path() : path, { ...body(), by: who_ }, box, what);
-        if (done) { box.innerHTML = blocksView((done.result || {}).result); if (after) after(box, done); }
+        if (done) { box.innerHTML = answerView((done.result || {}).result); if (after) after(box, done); }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -2126,7 +2119,7 @@
       // check is typed: each check with whether it passed and a failure's detail
       const checks = (b.result || {}).checks || [];
       const bad = checks.filter((c) => !c.ok).map((c) => `FAIL ${c.check}${c.detail ? ` — ${c.detail}` : ""}`);
-      box.innerHTML = r && r.ok ? `<p class="${bad.length ? "note" : "muted"}" ${bad.length ? 'role="alert"' : ""}>${bad.length ? `${bad.length} check(s) failed:` : "Every check passed."}</p>${bad.length ? `<ul>${bad.map((x) => `<li class="mono">${esc(x.trim())}</li>`).join("")}</ul>` : ""}<details><summary>Every check</summary>${blocksView(b.result)}</details>`
+      box.innerHTML = r && r.ok ? `<p class="${bad.length ? "note" : "muted"}" ${bad.length ? 'role="alert"' : ""}>${bad.length ? `${bad.length} check(s) failed:` : "Every check passed."}</p>${bad.length ? `<ul>${bad.map((x) => `<li class="mono">${esc(x.trim())}</li>`).join("")}</ul>` : ""}<details><summary>Every check</summary>${answerView(b.result)}</details>`
         : `<p class="note" role="alert">${esc(b.error || (r ? r.status : "no answer"))}</p>`;
       ev.target.disabled = false;
     });
@@ -2145,7 +2138,7 @@
         const j = await send("POST", "/data/file", body);
         const done = await watchJob(j.id, box, check ? "checking" : "saving");
         if (done.state === "succeeded") {
-          box.innerHTML = `<p class="note">${check ? "It passes the check" : "Saved"}.</p>${blocksView((done.result || {}).result)}`;
+          box.innerHTML = `<p class="note">${check ? "It passes the check" : "Saved"}.</p>${answerView((done.result || {}).result)}`;
           if (!check) { sent("setting-file"); forget(`data-file:${path()}`); }
         } else {
           // data-set is a typed job: a file with problems answers them (exit 1); a refusal answers nothing, and its
@@ -2237,7 +2230,7 @@
         <tr><th>inputs</th><td><pre class="reply">${esc(JSON.stringify(j.inputs || {}, null, 2))}</pre></td></tr>
       </tbody></table></div>
       <div class="actions">${running ? '<button class="btn" type="button" id="jb-stop">Stop it</button>' : ""}${j.run_id && !running && j.state !== "succeeded" ? '<button class="btn primary" type="button" id="jb-resume">Resume the run</button>' : ""}</div><div id="jb-out" data-out></div>
-      ${res ? `<h2>Its result</h2><div id="jb-result">${blocksView(res)}</div>` : ""}
+      ${res ? `<h2>Its result</h2><div id="jb-result">${answerView(res)}</div>` : ""}
       ${recallPart(j)}
       ${(j.files || []).length ? `<h2>Its files</h2><ul>${j.files.map((n) => `<li><a class="mono" href="/api/v1/jobs/${enc(id)}/files/${enc(n)}" download="${esc(n)}">${esc(n)}</a></li>`).join("")}</ul>` : ""}
       <h2>Its log</h2><pre class="reply" id="jb-log">reading…</pre>
@@ -2410,7 +2403,7 @@
       ${last ? part(6, "The confirmation", armsOn === undefined ? loading("its runs here") : noRun.length ? `<p class="muted">Nothing to test yet: ${noRun.map((x) => `<span class="mono">${esc(x)}</span>`).join(" and ")} ${noRun.length > 1 ? "have" : "has"} no run on ${esc(side)}. Run them above first: the paired test needs both on the same items.</p>` : pt === undefined ? loading("the paired test") : pt && pt.error ? failed(pt) : pv ? `${tbl(["", "items", "delta (A − B)", "p", "verdict"], [
           `<tr><td><b>the number that counts</b>${Object.values(pv.left_out_exposed || {})[0] ? ` <span class="muted">(${Object.values(pv.left_out_exposed)[0]} read item(s) left out)</span>` : ""}</td><td class="num">${pv.n}</td><td class="num">${pv.delta >= 0 ? "+" : ""}${fx(pv.delta)}</td><td class="num">${fx(pv.p)}</td><td><span class="verdict ${pv.verdict === "SIGNIFICANT" ? "v-lead" : "v-ns"}">${esc(String(pv.verdict || "").toLowerCase())}</span></td></tr>`,
           pv.with_exposed ? `<tr class="muted"><td>with the read items kept (not the one that counts)</td><td class="num">${pv.with_exposed.n}</td><td class="num">${pv.with_exposed.delta >= 0 ? "+" : ""}${fx(pv.with_exposed.delta)}</td><td class="num">—</td><td></td></tr>` : "",
-        ])}<details><summary>Its whole answer</summary>${blocksView(pt)}</details>` : "") : ""}
+        ])}<details><summary>Its whole answer</summary>${answerView(pt)}</details>` : "") : ""}
       ${splitForm}
       ${WB.cmd(`evh heldout list --dataset ${side}\nevh heldout add ${side} --item <id> --what "…" --read-by agent:<name>\nevh heldout check --dataset ${side} --out leaks.tsv\nevh heldout counts ${side}\nevh heldout unseal ${side} --system <candidate> --reason "…"\nevh stats pair ${side} --a <candidate> --b <against> --include-exposed`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
@@ -2424,7 +2417,7 @@
     const theSide = () => document.getElementById("ho-cur")?.dataset.side || "";
     const again = (box, done, keys) => {
       keys.forEach((k) => forget(k));
-      box.innerHTML = `<p class="note">Done.</p>${blocksView((done.result || {}).result)}`;
+      box.innerHTML = `<p class="note">Done.</p>${answerView((done.result || {}).result)}`;
       const k = document.createElement("p");
       k.innerHTML = '<button class="btn" type="button">Read it again</button>';
       k.querySelector("button").addEventListener("click", () => WB.render(true));
@@ -2666,7 +2659,7 @@
         try {
           const text = await f.text();
           const done = await runJob(`/goals/${enc(goal)}/study-imports`, { study: v("si-id"), file: { name: f.name, content_base64: b64(text) }, by: who_ }, box, "importing");
-          if (done) { sent("study-import"); box.innerHTML = blocksView((done.result || {}).result); reread(box); }
+          if (done) { sent("study-import"); box.innerHTML = answerView((done.result || {}).result); reread(box); }
         } catch (e) { box.innerHTML = refusal(e); }
         ev.target.disabled = false;
       });

@@ -77,10 +77,10 @@ def evh(*args: str) -> subprocess.CompletedProcess:
 
 
 def values(r: subprocess.CompletedProcess) -> dict:
-    """A --json answer: a blocks read's values, else the typed answer itself (the envelope is its last line)."""
+    """A --json answer's result (the envelope is its last line)."""
     try:
         res = json.loads(r.stdout.splitlines()[-1]).get("result") or {}
-        return (res.get("values") or {}) if "blocks" in res else res
+        return res
     except (IndexError, ValueError):
         return {}
 

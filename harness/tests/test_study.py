@@ -78,9 +78,7 @@ def result_of(r):
 def values(r):
     try:
         res = json.loads(r.stdout).get("result") or {}
-        return (
-            res.get("values") or res
-        )  # a typed job (study ask) answers its result itself; run create, values
+        return res
     except ValueError:
         return {}
 

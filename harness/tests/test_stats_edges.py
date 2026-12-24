@@ -170,10 +170,7 @@ def cmd_json(*args: str) -> tuple[dict | None, str, subprocess.CompletedProcess]
 
     try:
         doc = json.loads(r.stdout, parse_constant=refuse)
-        if "blocks" in doc["result"]:
-            text = "\n".join(ln for b in doc["result"]["blocks"] for ln in b.get("lines", []))
-        else:  # a typed read answers the data; its text is the command's without --json
-            text = evh(*args).stdout
+        text = evh(*args).stdout  # a read answers its data under --json; its text is the command's without it
     except (ValueError, KeyError, AttributeError) as exc:
         doc, text = None, f"{exc}; stdout: {r.stdout[:200]}"
     return doc, text + "\n" + r.stderr, r
@@ -308,7 +305,7 @@ def check_shape(name: str, out: Path) -> None:
         r.returncode != 0 or doc is not None,
         text[:300],
     )
-    if doc and (v := doc["result"].get("values")):
+    if doc and (v := doc["result"]):
         check(w("pair-test --json: p is null or a probability, delta is a number or null"),
               (v.get("p") is None or 0 <= v["p"] <= 1) and (v.get("delta") is None or v["delta"] == v["delta"]), json.dumps(v)[:300])  # fmt: skip
     # leaderboard

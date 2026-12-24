@@ -85,9 +85,9 @@ def _imports(proj: Path, env: dict[str, str]) -> None:
 
 
 def values_of(env_: dict) -> dict:
-    """A --json answer's named results: a blocks read's values, else a typed answer itself."""
+    """A --json answer's result (every operation answers its own, typed)."""
     res = env_.get("result") or {}
-    return (res.get("values") or {}) if "blocks" in res else res
+    return res
 
 
 def main() -> int:

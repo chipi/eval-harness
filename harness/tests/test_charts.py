@@ -90,11 +90,7 @@ def well_formed(svg: str) -> bool:
 
 
 def run_of(system: str) -> str:
-    rows = (
-        result(evh("run", "list", "--json")).get("values", {}).get("runs")
-        or result(evh("run", "list", "--json")).get("runs")
-        or []
-    )
+    rows = result(evh("run", "list", "--json")).get("runs") or []
     return next((r["run_id"] for r in rows if r.get("system_id") == system), "")
 
 
