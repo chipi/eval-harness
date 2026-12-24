@@ -1,7 +1,9 @@
 """An operation run as its own process, for what must not run its body in a server's (RFC-032 P3): the agent sampler's
 two MCP tools (`study-ask`, `study-tell`, work operations) and the API's estimate (an operation's `dry_run`, run now). Its
-inputs in a file under the project's .build/calls (read through the store, which serves the project's paths), `evh
-<its line> --json --inputs-file F` in the project, in its own process group with a timeout that kills the group."""
+inputs in a file under the project's .build/calls (read through the store, which serves the project's paths), run by
+the generic worker (`op_worker.py <op> F`, ADR-0033), or for an operation not yet typed `evh <its line> --json
+--inputs-file F`, in the project, in its own process group with a timeout that kills the group. Both answer one
+envelope on stdout, their lines and a refusal on stderr."""
 
 import contextlib
 import json
@@ -44,29 +46,35 @@ def run_operation(
     timeout: float = TIMEOUT_S,
     started: list[subprocess.Popen] | None = None,
 ) -> tuple[int, str, str]:
-    """`evh <its line> --json --inputs-file F` in the project, its inputs written to F under .build/calls and the file
-    removed after; stdin closed, in its own process group, with a timeout that kills the group. `started` receives the
+    """The operation in its own process in the project (the worker, else `evh <its line> --json --inputs-file F`), its
+    inputs written to F under .build/calls and the file removed after; stdin closed, in its own process group, with a timeout that kills the group. `started` receives the
     process, for a caller that may have to stop it (a cancelled call, kill_group)."""
     import uuid  # noqa: PLC0415
 
-    from evaluation_harness import _common  # noqa: PLC0415
+    from evaluation_harness import _common, ops  # noqa: PLC0415
 
     calls = Path(project) / ".build" / "calls"
     calls.mkdir(parents=True, exist_ok=True)
     path = calls / f"{uuid.uuid4().hex}.json"
     _common.write_text_atomic(path, json.dumps(inputs))
+    op = ops.get(operation)
+    if op is not None and op.converted():
+        cmd = [sys.executable, str(HERE / "op_worker.py"), operation, str(path)]
+    else:
+        cmd = [
+            sys.executable,
+            str(HERE / "cli.py"),
+            *grammar.argv_for(operation, ["--json", "--inputs-file", str(path)]),
+        ]
     try:
-        return _run(
-            project, grammar.argv_for(operation, ["--json", "--inputs-file", str(path)]), timeout, started
-        )
+        return _run(project, cmd, timeout, started)
     finally:
         path.unlink(missing_ok=True)
 
 
 def _run(
-    project: Path, argv: list[str], timeout: float, started: list[subprocess.Popen] | None
+    project: Path, cmd: list[str], timeout: float, started: list[subprocess.Popen] | None
 ) -> tuple[int, str, str]:
-    cmd = [sys.executable, str(HERE / "cli.py"), *argv]
     # The goals' tests are the slow part of a view (~50 s for this repository's runs); each call is a
     # fresh process, so they are kept on disk (stats.EVH_P_CACHE), in the project's ignored .cache/
     # unless the deployment names its own precomputed file.
