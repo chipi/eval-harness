@@ -47,6 +47,7 @@ r = subprocess.run(
     env=env,
     capture_output=True,
     text=True,
+    encoding="utf-8",
     timeout=120,
 )
 doc = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
