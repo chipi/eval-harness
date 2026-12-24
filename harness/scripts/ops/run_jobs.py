@@ -78,6 +78,25 @@ _RUN_CREATE = {
         },
     },
 }
+#: A sweep: its arms in order, those that did not finish, what it spent, whether it ranked them, and its exit.
+_RUN_SWEEP = {
+    "type": "object",
+    "required": ["exit", "arms", "not_finished", "spent_usd", "ranked"],
+    "properties": {
+        "exit": {"type": "integer", "description": "0, or 5 when an arm did not finish (the rest still ran)"},
+        "arms": {"type": "array", "items": {"type": "string"}, "description": "the systems swept, in order"},
+        "not_finished": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the arms that failed, stopped at the cap, or were not run (the cap spent)",
+        },
+        "spent_usd": {"type": "number", "description": "what the sweep's arms spent"},
+        "ranked": {
+            "type": "boolean",
+            "description": "the leaderboard was said (not for a dry run, nor a scratch sweep)",
+        },
+    },
+}
 #: A deployment onboarded: what the probe (or an arm's smoke) found, the flags it raised and the ones accepted.
 _ONBOARD = {
     "type": "object",
@@ -378,7 +397,8 @@ OPS = (
            "allow_unpriced": {"type": "boolean", "description": "run an arm of a round with a budget although its system declares no price (usd_per_mtok_in / usd_per_mtok_out; 0 is a price): the budget leaves it out and the round records that. Without it the run is refused"},
        }),
     Op("run-sweep", "work", "run several arms, then the leaderboard",
-       "POST", "/datasets/{dataset}/sweeps", "evaluation_harness.sweep:body", "",
+       "POST", "/datasets/{dataset}/sweeps", "evaluation_harness.sweep:body",
+       "evaluation_harness.sweep:say_sweep", output=_RUN_SWEEP, status="evaluation_harness.sweep:sweep_status",
        locks=(), locks_fn="evaluation_harness.ops.locks:sweep_locks", spends=True, required=("systems", "dataset",), inputs={
            "systems": {"type": "array", "items": {"type": "string"}, "x-nargs": "+", "description": "the systems to run: their ids (evh system list)", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the one dataset they all run on"},

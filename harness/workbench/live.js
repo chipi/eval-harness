@@ -1119,8 +1119,8 @@
       const fromBlocks = ((b.result || {}).blocks || []).flatMap((x) => x.lines || []);
       const all = [...fromBlocks, ...String(b.text || "").split("\n")];
       // The figure a person decides on is the per-arm ESTIMATE and the cap, and the dry run is long (the .reply box scrolls at 252px and they
-      // sit below its fold): each arm's ESTIMATE line and the cap are lifted out above it, the whole dry run kept under a fold. A sweep's
-      // own blocks hold only its header and trailer, each arm's text is its child's, on stderr: so the lines are read from both, in order.
+      // sit below its fold): each arm's ESTIMATE line and the cap are lifted out above it, the whole dry run kept under a fold. A sweep is
+      // a typed job: its lines and each arm's (its child's) are the estimate's text, on stderr, in order.
       // The cap shown is the field's, the one Run them sends: the dry run's own "cap" line is the estimate's, which runs with none.
       let arm = "";
       const figures = [];

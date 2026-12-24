@@ -19,7 +19,7 @@ import subprocess
 import sys
 from typing import Any
 
-from evaluation_harness import _jsonout, _progress, _spend
+from evaluation_harness import _events, _progress, _spend
 from evaluation_harness._common import CODE, EXIT_PARTLY, EXIT_STOPPED, ROOT, die
 
 
@@ -34,7 +34,7 @@ def body(
     scratch: bool,
     sort: str | None,
     allow_unpriced: bool,
-) -> int:
+) -> dict[str, Any]:
     """Run several systems on one dataset, then rank them."""
     from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
 
@@ -47,7 +47,7 @@ def body(
     dataset_id = dataset
 
     py = sys.executable
-    print(f"sweep: {len(configs)} arm(s) on {dataset_id}, repeat={repeat}\n")
+    _events.say(f"sweep: {len(configs)} arm(s) on {dataset_id}, repeat={repeat}\n")
 
     failed: list[str] = []
     # The notes a dry run of one arm says once for a model (no model record) are said once for the whole sweep: the
@@ -57,7 +57,7 @@ def body(
         seen = _spend.notes_file()
     for i, c in enumerate(configs, 1):
         _progress.step(i - 1, len(configs))
-        print(f"── [{i}/{len(configs)}] {c} " + "─" * max(0, 50 - len(c)))
+        _events.say(f"── [{i}/{len(configs)}] {c} " + "─" * max(0, 50 - len(c)))
         cmd = [
             py,
             str(CODE / "cli.py"),
@@ -83,7 +83,7 @@ def body(
         sys_params = SYSTEM.get(c).get("params")
         if not dry_run and _spend.exhausted(sys_params):
             # The sweep's cap is spent (RFC-026 step 5), or 0 for a system not known to be free: not run.
-            print(
+            _events.say(
                 f"   NOT RUN — the cap is spent (${_spend.spent():.4f} of ${_spend.cap():.4f})"
                 + (f": {_spend.ZERO_CAP_HINT}" if _spend.zero_blocked(_spend.cap(), sys_params) else "")
             )
@@ -95,41 +95,61 @@ def body(
             # Each arm gets what the arms before it left of the cap, from what each wrote it spent.
             r, paid = _spend.run_child(cmd, cwd=ROOT)
             if paid:
-                print(
+                _events.say(
                     f"   spent ${paid:.4f}"
                     + (f", ${_spend.left():.4f} left" if _spend.left() is not None else "")
                 )
         if r.returncode == EXIT_STOPPED:
             # Stopped at the cap (the sweep's, or the round's): its partial run is kept and resumable.
             failed.append(c)
-            print(f"   ARM STOPPED at the cost cap (exit {r.returncode}) — its partial run is kept")
+            _events.say(f"   ARM STOPPED at the cost cap (exit {r.returncode}) — its partial run is kept")
         elif r.returncode != 0:
             # Keep going: one provider's outage should not discard the arms
             # that already succeeded and were paid for.
             failed.append(c)
-            print(f"   ARM FAILED (exit {r.returncode}) — continuing with the rest")
-        print()
+            _events.say(f"   ARM FAILED (exit {r.returncode}) — continuing with the rest")
+        _events.say("")
 
     _progress.step(len(configs), len(configs))
     _spend.drop_notes_file(seen)
     if failed:
-        print(f"  {len(failed)} arm(s) failed: {', '.join(failed)}")
-        print("  The rest still ran; their results are on the leaderboard below.\n")
+        _events.say(f"  {len(failed)} arm(s) failed: {', '.join(failed)}")
+        _events.say("  The rest still ran; their results are on the leaderboard below.\n")
 
     if dry_run:
-        print("Dry run — nothing was called and nothing was spent.")
-        return 0
+        _events.say("Dry run — nothing was called and nothing was spent.")
+        return _swept(configs, failed, ranked=False, partly=False)
     if scratch:
         # The leaderboard reads data/runs: after a scratch sweep it would rank the real arms, not these.
-        print(
+        _events.say(
             "Scratch sweep — the runs are under .build/scratch/runs, which nothing that reads runs sees: no ranking."
         )
-        _jsonout.values({"arms": configs, "not_finished": failed, "spent_usd": round(_spend.spent(), 8)})
-        return EXIT_PARTLY if failed else 0
+        return _swept(configs, failed, ranked=False)
 
     # The ranking is the operation's own, printed as the command prints it, not a command line run in another process.
     from evaluation_harness import ops  # noqa: PLC0415
 
     ops.OPS["dataset-leaderboard"].print_text(dataset=dataset_id, **({"sort": sort} if sort else {}))
-    _jsonout.values({"arms": configs, "not_finished": failed, "spent_usd": round(_spend.spent(), 8)})
-    return EXIT_PARTLY if failed else 0
+    return _swept(configs, failed, ranked=True)
+
+
+def _swept(configs: list[str], failed: list[str], ranked: bool, partly: bool = True) -> dict[str, Any]:
+    """The sweep's answer: its arms, those not finished, what it spent, whether it ranked them, and its exit (partly
+    when an arm did not finish; a dry run's is 0, as it ran nothing to finish)."""
+    return {
+        "exit": EXIT_PARTLY if failed and partly else 0,
+        "arms": configs,
+        "not_finished": failed,
+        "spent_usd": round(_spend.spent(), 8),
+        "ranked": ranked,
+    }
+
+
+def say_sweep(r: dict[str, Any]) -> str:
+    """Nothing of its own: a sweep says each arm as it runs, and the leaderboard after."""
+    return ""
+
+
+def sweep_status(r: dict[str, Any]) -> int:
+    """The command's exit code: 0, or EXIT_PARTLY when an arm did not finish."""
+    return int(r["exit"])

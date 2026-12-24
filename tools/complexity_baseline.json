@@ -287,7 +287,7 @@
    "PLR0915": 72
   },
   "harness/scripts/sweep.py::body": {
-   "PLR0915": 55
+   "PLR0915": 53
   },
   "harness/scripts/validate_tree.py::v14_goals": {
    "C901": 57,
