@@ -59,7 +59,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Callable
 
-from evaluation_harness import _outputs, _progress, _providers, _runs, _spend, _store
+from evaluation_harness import _events, _outputs, _progress, _providers, _runs, _spend, _store
 from evaluation_harness._adapter import judge_view_of, judge_viewed
 from evaluation_harness._codeid import file_sha256
 from evaluation_harness._common import (
@@ -1855,9 +1855,9 @@ def print_win_summary(summ: dict[str, Any]) -> None:
     """The pick / pairwise summary on the terminal: each arm's win rate and Bradley-Terry strength
     with its interval, then how often the controls kept the verdict and the judges' winners agree."""
     bt = summ["bradley_terry"]
-    print(f"\n  {summ['mode']}: win rate and Bradley-Terry strength ({bt['interval']}), best first")
+    _events.say(f"\n  {summ['mode']}: win rate and Bradley-Terry strength ({bt['interval']}), best first")
     for cid, a in sorted(summ["per_arm"].items(), key=lambda kv: -(kv[1]["win_rate"] or 0.0)):
-        print(
+        _events.say(
             f"    {cid:40s} win {a['win_rate']:.3f}  strength {a['bt_strength']:7.3f} "
             f"[{a['bt_low']:.3f}, {a['bt_high']:.3f}]"
         )
@@ -1866,9 +1866,11 @@ def print_win_summary(summ: dict[str, Any]) -> None:
         return f"{c['agreement']:.3f} of {c['n_verdicts']}" if c["agreement"] is not None else "n/a"
 
     for j, c in summ["controls"].items():
-        print(f"  judge {j:8s} position kept {share(c['position'])}, noise kept {share(c['noise'])}")
+        _events.say(f"  judge {j:8s} position kept {share(c['position'])}, noise kept {share(c['noise'])}")
     for pair, a in summ["judge_agreement"].items():
-        print(f"  judges {pair}: same item winner on {a['winner_agreement']:.3f} of {a['n_items']} items")
+        _events.say(
+            f"  judges {pair}: same item winner on {a['winner_agreement']:.3f} of {a['n_items']} items"
+        )
 
 
 def real_call(message: str, params: dict[str, Any]) -> Any:
@@ -1886,7 +1888,7 @@ def body(
     retry_unparsed: bool,
     match: str | None,
     arms: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Re-measure a frozen eval with a validated LLM judge."""
     # Piped or redirected to a log, stdout is block-buffered and the progress lines came all at once at the end
     # (as in `evh run create`): a line is written when it is printed.
@@ -1910,12 +1912,12 @@ def body(
             "  Fix the `validation` block, or pass --unvalidated to run it labelled 'unvalidated judge'.",
             file=sys.stderr,
         )
-        return EXIT_UNVALIDATED
+        return _judged(EXIT_UNVALIDATED)
     label = validated_label(sc) if validated else "unvalidated judge"
     if not validated:
-        print(f"WARNING: UNVALIDATED JUDGE. Every number is labelled; {len(problems)} problem(s):")
+        _events.say(f"WARNING: UNVALIDATED JUDGE. Every number is labelled; {len(problems)} problem(s):")
         for p in problems:
-            print(f"  - {p}")
+            _events.say(f"  - {p}")
 
     ds_file = DATA / "datasets" / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(ds_file):
@@ -1941,7 +1943,7 @@ def body(
         die(f"found {len(arm_runs)} arm run(s) on {dataset_id} in data/runs", "not-enough")
     vers = config_versions(arm_runs)
     if len(vers) > 1:
-        print(
+        _events.say(
             f"WARNING: the arm set mixes system versions {', '.join(vers)}: v1 and v2 of one arm are "
             "judged as two arms. Narrow it with --match _v2 (or the scorer's arms_match) if that "
             "is not what you mean."
@@ -1967,14 +1969,14 @@ def body(
     sid = manifest["judging_set_id"]
     vdir = VERDICTS / sc["scorer_id"] / sid
     cap = effective_cap(sc)
-    print(f"judging set  {sid}")
+    _events.say(f"judging set  {sid}")
     mode = mode_of(manifest)
     per_item = {
         "grade": f"blocks per item {manifest['protocol']['block_sizes']}",
         "pick": "one pick of all the arms per item",
         "pairwise": f"{len(arm_runs) * (len(arm_runs) - 1) // 2} pair calls per item",
     }[mode]
-    print(
+    _events.say(
         f"  arms {len(arm_runs)}, items {len(item_ids)}, "
         + (f"mode {mode}, " if mode != DEFAULT_MODE else "")
         + f"{per_item}, position items {len(manifest['position_items'])}, "
@@ -1984,45 +1986,14 @@ def body(
     for j in sc["judges"]:
         _providers.warn_key_file_uncovered(j["params"], f"judge {j['id']}")
     for jid, where, found in judge_access(sc):
-        print(f"  judge {jid:8s} {where}")
+        _events.say(f"  judge {jid:8s} {where}")
         # --no-calls reads stored verdicts only: a key it never uses is not missing.
         for p in [] if no_calls else found:
-            print(f"    MISSING: {p}")
+            _events.say(f"    MISSING: {p}")
         blocked = blocked or bool(found)
 
     if dry_run:
-        # A note of what the real run will do, as run's dry run gives: the estimate is still wanted, so exit 0.
-        stale = stale_judge_records(manifest, sc, vdir)
-        if stale:
-            ids = ", ".join(sorted({j["id"] for _, j in stale}))
-            print(
-                f"WARNING: the real run will refuse: {len(stale)} stored verdict(s) are of a different judge "
-                f"definition than {ids} in the scorer now ({stale_judge_message(*stale[0])}). Editing a judge's "
-                "params, prices included, changes its identity: save the correction as a new scorer version "
-                "(a new scorer_id), judged again. The estimate below counts those verdicts as stored."
-            )
-        est = estimate(manifest, sc, base, articles, outputs, vdir)
-        print(
-            f"DRY RUN (nothing called; tokens are chars/{CHARS_PER_TOKEN} estimates, cost from "
-            f"the scorer's price table)"
-        )
-        tc = tt_in = tt_out = 0
-        tcost = 0.0
-        for jid, e in est.items():
-            print(
-                f"  judge {jid:8s} calls {e['calls']:5d} (stored {e['stored']})  "
-                f"tokens in {e['tokens_in']:>10,}  out {e['tokens_out']:>8,}  "
-                f"est ${e['est_cost_usd']:.4f}"
-            )
-            tc += e["calls"]
-            tt_in += e["tokens_in"]
-            tt_out += e["tokens_out"]
-            tcost += e["est_cost_usd"]
-        print(
-            f"  TOTAL        calls {tc:5d}  tokens in {tt_in:>10,}  out {tt_out:>8,}  "
-            f"est ${tcost:.4f}   cap {_spend.shown(cap)}"
-        )
-        return 0
+        return _dry_run(manifest, sc, base, articles, outputs, vdir, sid, cap)
 
     call = None if no_calls else real_call
     if call and blocked:
@@ -2040,10 +2011,10 @@ def body(
     scores = load_scores(manifest, sc, vdir)
     proj = project(sc, scores, item_ids, counterbalanced(manifest))
     if not proj:
-        print("no item has a complete verdict from every judge; nothing to project")
-        return EXIT_STOPPED if stats["aborted"] else EXIT_NOTHING
+        _events.say("no item has a complete verdict from every judge; nothing to project")
+        return _judged(EXIT_STOPPED if stats["aborted"] else EXIT_NOTHING, sid, stats=stats)
     if sc.get("supersedes"):
-        print(f"  {sc['scorer_id']} supersedes {sc['supersedes']}: {sc.get('why')}")
+        _events.say(f"  {sc['scorer_id']} supersedes {sc['supersedes']}: {sc.get('why')}")
     words = {c: {i: len(str(t).split()) for i, t in o.items()} for c, o in outputs.items()}
     summ = summarise(manifest, sc, arm_runs, scores, proj, stats, label, validated, vdir, lengths=words)
     written = write_scored_runs(manifest, sc, arm_runs, proj, label, validated)
@@ -2052,22 +2023,22 @@ def body(
     write_json(summary, summ)
     for j, lb in (summ.get("length_bias") or {}).items():
         if lb:
-            print(
+            _events.say(
                 f"  judge {j}: its score against the output's length in words, Spearman {lb['spearman_length']:+.2f} over {lb['n']}"
             )
-    print(
+    _events.say(
         f"\n{len(written)} score(s) under their runs, read as judged/{sc['scorer_id']}  "
         f"({len(proj)}/{len(item_ids)} items, {label}); summary {summary.relative_to(DATA)}"
     )
     if mode != DEFAULT_MODE:
         print_win_summary(summ)
-    print(
+    _events.say(
         f"  calls {stats['calls']}, spent this run ${stats['billed_this_run']:.4f}, "
         f"stored total ${stats['spent_usd']:.4f}  (the provider's bill where it reports one, else the price table)"
     )
     for line in price_drift(sc, vdir):
-        print(line)
-    print(
+        _events.say(line)
+    _events.say(
         "  "
         + how(
             f"evh dataset leaderboard {dataset_id} --label judged/{sc['scorer_id']}",
@@ -2075,7 +2046,99 @@ def body(
         )
     )
     if explain_of(sc):
-        print(f"  the judges' reasons, the lowest scores first: evh scorer verdicts {sc['scorer_id']}")
-    if stats["aborted"]:
-        return EXIT_STOPPED
-    return 0
+        _events.say(f"  the judges' reasons, the lowest scores first: evh scorer verdicts {sc['scorer_id']}")
+    return _judged(
+        EXIT_STOPPED if stats["aborted"] else 0,
+        sid,
+        stats=stats,
+        scored=len(written),
+        summary=str(summary.relative_to(DATA)),
+    )
+
+
+def _dry_run(
+    manifest: dict[str, Any],
+    sc: dict[str, Any],
+    base: str,
+    articles: dict[str, str],
+    outputs: dict[str, Any],
+    vdir: Path,
+    sid: str,
+    cap: float | None,
+) -> dict[str, Any]:
+    """The pass's estimate, nothing called: each judge's calls, tokens and cost, and whether the real run will refuse."""
+    # A note of what the real run will do, as run's dry run gives: the estimate is still wanted, so exit 0.
+    stale = stale_judge_records(manifest, sc, vdir)
+    will_refuse = None
+    if stale:
+        ids = ", ".join(sorted({j["id"] for _, j in stale}))
+        will_refuse = (
+            f"the real run will refuse: {len(stale)} stored verdict(s) are of a different judge "
+            f"definition than {ids} in the scorer now ({stale_judge_message(*stale[0])}). Editing a judge's "
+            "params, prices included, changes its identity: save the correction as a new scorer version "
+            "(a new scorer_id), judged again."
+        )
+        _events.say(f"WARNING: {will_refuse} The estimate below counts those verdicts as stored.")
+    est = estimate(manifest, sc, base, articles, outputs, vdir)
+    _events.say(
+        f"DRY RUN (nothing called; tokens are chars/{CHARS_PER_TOKEN} estimates, cost from "
+        f"the scorer's price table)"
+    )
+    tc = tt_in = tt_out = 0
+    tcost = 0.0
+    for jid, e in est.items():
+        _events.say(
+            f"  judge {jid:8s} calls {e['calls']:5d} (stored {e['stored']})  "
+            f"tokens in {e['tokens_in']:>10,}  out {e['tokens_out']:>8,}  "
+            f"est ${e['est_cost_usd']:.4f}"
+        )
+        tc += e["calls"]
+        tt_in += e["tokens_in"]
+        tt_out += e["tokens_out"]
+        tcost += e["est_cost_usd"]
+    _events.say(
+        f"  TOTAL        calls {tc:5d}  tokens in {tt_in:>10,}  out {tt_out:>8,}  "
+        f"est ${tcost:.4f}   cap {_spend.shown(cap)}"
+    )
+    return _judged(
+        0,
+        sid,
+        dry_run={
+            "judges": est,
+            "calls": tc,
+            "est_cost_usd": tcost,
+            "cap_usd": cap,
+            "will_refuse": will_refuse,
+        },
+    )
+
+
+def _judged(
+    exit_: int,
+    judging_set: str | None = None,
+    *,
+    dry_run: dict[str, Any] | None = None,
+    stats: dict[str, Any] | None = None,
+    scored: int = 0,
+    summary: str | None = None,
+) -> dict[str, Any]:
+    """scorer-judge's answer: the judging set, a dry run's estimate, what a pass scored and spent, and its exit."""
+    return {
+        "exit": exit_,
+        "judging_set": judging_set,
+        "dry_run": dry_run,
+        "scored": scored,
+        "summary": summary,
+        "calls": (stats or {}).get("calls", 0),
+        "spent_usd": (stats or {}).get("billed_this_run", 0.0),
+    }
+
+
+def say_judge(r: dict[str, Any]) -> str:
+    """Nothing of its own: a judging pass says its set, its judges, its estimate or its scores as it goes."""
+    return ""
+
+
+def judge_status(r: dict[str, Any]) -> int:
+    """The command's exit code: 0, EXIT_UNVALIDATED, EXIT_NOTHING, or EXIT_STOPPED when the cap stopped the pass."""
+    return int(r["exit"])

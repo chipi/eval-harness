@@ -84,6 +84,7 @@ NOT_EXERCISED = {
     "study-tell": "needs a running agent study and its open ask; tests/test_study.py runs one",
     "study-stop": "needs a study that has not ended; this project's s1 has (tests/test_study.py stops one)",
     "faithfulness-measure": "needs a replay system with code records and production's recorded run; tests/test_replay.py replays one",
+    "scorer-judge": "needs a judge scorer and its judges' providers; tests/test_judge_score.py judges with fakes",
 }
 
 

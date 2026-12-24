@@ -116,6 +116,30 @@ _FAITHFULNESS_MEASURE = {
         },
     },
 }
+#: A judging pass (or its dry run's estimate): the judging set, what it scored and spent, and the exit it ends on.
+_SCORER_JUDGE = {
+    "type": "object",
+    "required": ["exit", "judging_set", "dry_run", "scored", "summary", "calls", "spent_usd"],
+    "properties": {
+        "exit": {
+            "type": "integer",
+            "description": "0; 3 for a judge not validated (refused); 7 when no item has every verdict; 4 when the cap stopped it",
+        },
+        "judging_set": {
+            "type": ["string", "null"],
+            "description": "the frozen judging set's id (none when refused first)",
+        },
+        "dry_run": {
+            "type": ["object", "null"],
+            "description": "with --dry-run: each judge's calls, tokens and estimate, the total and the cap, and why the "
+            "real run will refuse (will_refuse: stored verdicts of another judge definition), else null",
+        },
+        "scored": {"type": "integer", "description": "the scores written under their runs (judged/<scorer>)"},
+        "summary": {"type": ["string", "null"], "description": "the pass's summary, under data/"},
+        "calls": {"type": "integer", "description": "the judge calls this pass made"},
+        "spent_usd": {"type": "number", "description": "what this pass spent"},
+    },
+}
 #: A deployment onboarded: what the probe (or an arm's smoke) found, the flags it raised and the ones accepted.
 _ONBOARD = {
     "type": "object",
@@ -430,7 +454,9 @@ OPS = (
            "allow_unpriced": {"type": "boolean", "description": "run an arm of a round with a budget although its system declares no price: the budget leaves it out and the round records that (each arm's run is refused without it)"},
        }),
     Op("scorer-judge", "work", "re-measure frozen outputs with a validated LLM judge (--dry-run first)",
-       "POST", "/scorers/{scorer}/judge", "evaluation_harness.judge_score:body", "",
+       "POST", "/scorers/{scorer}/judge", "evaluation_harness.judge_score:body",
+       "evaluation_harness.judge_score:say_judge", output=_SCORER_JUDGE,
+       status="evaluation_harness.judge_score:judge_status",
        locks=(("dataset:{dataset_id}", True),), spends=True, required=("dataset_id", "scorer",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose arms' frozen outputs are judged"},
            "scorer": {"type": "string", "description": "scorer id (data/scorers/<id>.yaml)"},

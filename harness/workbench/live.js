@@ -1403,6 +1403,10 @@
     }
     return parts.join("");
   };
+  // A typed job's dry run through POST /estimate: what it says (the estimate's text, its stderr) and, under a fold, the
+  // answer's field that holds the projection
+  const estimateView = (b, field, summary) => `<pre class="reply">${esc(String(b.text || "").trim())}</pre>`
+    + `<details><summary>${esc(summary)}</summary>${blocksView((b.result || {})[field])}</details>`;
   const blocksView = (res) => {
     if (!res) return "";
     if (!res.blocks) return fieldsView(res);
@@ -1569,9 +1573,7 @@
       box.innerHTML = '<p class="muted">planning…</p>';
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "faithfulness-measure", inputs: { system: v("rf-sys"), ...replayInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      // faithfulness-measure is a typed job: its dry run says its plan (the estimate's text) and answers it as `plan`
-      box.innerHTML = r.ok ? `<pre class="reply">${esc(String(b.text || "").trim())}</pre><details><summary>The plan</summary>${blocksView((b.result || {}).plan)}</details>`
-        : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      box.innerHTML = r.ok ? estimateView(b, "plan", "The plan") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rf-go")?.addEventListener("click", async (ev) => {
       const box = document.getElementById("rf-out"), who_ = by(), cap = Number(v("rf-cap"));
@@ -1970,7 +1972,7 @@
       ev.target.disabled = true;
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "scorer-judge", inputs: { scorer: cur(), ...judgeInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      box.innerHTML = r.ok ? estimateView(b, "dry_run", "The estimate") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
       ev.target.disabled = false;
     });
     holds("judge-run", () => `Judge with ${cur()}`);
@@ -2278,9 +2280,7 @@
       out.innerHTML = '<p class="muted">planning…</p>';
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-create", inputs: recall() }) });
       const b = await r.json().catch(() => ({}));
-      // run-create is a typed job: its dry run says its lines (the estimate's text), and answers the projection
-      out.innerHTML = r.ok ? `<pre class="reply">${esc(String(b.text || "").trim())}</pre><details><summary>The projection</summary>${blocksView((b.result || {}).dry_run)}</details>`
-        : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      out.innerHTML = r.ok ? estimateView(b, "dry_run", "The projection") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rc-go")?.addEventListener("click", async (ev) => {
       const out = document.getElementById("rc-out"), by = byOf("rc-by") || (who() ? `person:${who()}` : null), cap = Number(document.getElementById("rc-cap").value);

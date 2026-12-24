@@ -195,8 +195,8 @@
    "PLR0915": 51
   },
   "harness/scripts/judge_score.py::body": {
-   "C901": 32,
-   "PLR0915": 102
+   "C901": 29,
+   "PLR0915": 87
   },
   "harness/scripts/judge_score.py::run_judging": {
    "C901": 24,

@@ -742,7 +742,9 @@ try:
         "POST /scorers/{scorer}/judge (judge-score, a dry run): the job succeeds and answers its plan",
         st == 202
         and done.get("state") == "succeeded"
-        and bool(((done.get("result") or {}).get("result") or {}).get("blocks")),
+        and bool(
+            ((done.get("result") or {}).get("result") or {}).get("dry_run")
+        ),  # a typed job: its estimate
         (
             st,
             rec if st != 202 else done.get("state"),
