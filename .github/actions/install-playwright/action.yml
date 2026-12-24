@@ -86,6 +86,11 @@ runs:
             # the recommended fonts were out of it (the browser job of 76c36b369), and each run installed afresh from
             # the mirror, 0.3 to 7 minutes. The cached set is all a fresh install fetches, so apt has nothing to
             # download; were one file missing it now fetches that one, not all of them.
+            # The cached files go into apt's own archive folder first. Given only as paths, apt took each package from
+            # the mirror all the same ("Need to get 22.2 MB of archives", 12 of 12 fetched: the browser job of
+            # 100161cbb), which is also why --no-download failed. A file already in the archive folder under the name
+            # and hash apt expects is not fetched.
+            sudo cp "$DEB_DIR"/*.deb /var/cache/apt/archives/
             sudo apt-get install -y --no-install-recommends --allow-downgrades "$DEB_DIR"/*.deb || ok=false
           fi
           # A no-op when the cached browser is complete; downloads what is missing otherwise.
