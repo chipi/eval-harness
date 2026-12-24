@@ -6,9 +6,8 @@ type object is KEY=VALUE pairs (the value read as YAML, as `data-put --set` read
 A decision or a work operation (a job, P3) takes its route's parts as positionals too, the owner first, shown by name as
 a read's are (`evh round close goal round --conclusion ...`, RFC-043 section 2). Its options are the inputs' schema
 made argparse: `default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups.
-What the schema requires is required by argparse, except when the line has `--inputs-file FILE`, a hidden option that
-takes every input from a JSON file (the way a job's supervisor starts the command): then the file is checked for them
-instead."""
+What the schema requires is required by argparse. A job's worker reads its inputs from the job's inputs.json
+(`_inputs_file`), not from a command line."""
 
 from __future__ import annotations
 
@@ -63,9 +62,8 @@ def _typed(command: str) -> str:
     return command
 
 
-def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
-    """The command's parser, made from the operation. `strict` false: a job's required options are not required of the
-    line (they come from its --inputs-file)."""
+def parser(op: Op) -> argparse.ArgumentParser:
+    """The command's parser, made from the operation."""
     job = op.is_job()
     ap = argparse.ArgumentParser(prog=f"evh {_typed(op.name)}", description=op.about)
     if not job:
@@ -78,7 +76,7 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
     for name in pos:
         spec = op.inputs[name]
         many = spec.get("type") == "array"
-        needed = name in op.required and (strict or not job)
+        needed = name in op.required
         ap.add_argument(
             name,
             nargs=("+" if needed else "*") if many else (None if needed else "?"),
@@ -124,7 +122,7 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
                 dest=name,
                 nargs="+",
                 metavar=metavar,
-                required=job and name in op.required and strict,
+                required=job and name in op.required,
                 help=help_,
             )
         elif t == "array":
@@ -134,7 +132,7 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
                 action="append",
                 default=[],
                 metavar=metavar or "KEY",
-                required=job and name in op.required and strict,
+                required=job and name in op.required,
                 help=help_ + " (repeatable)",
             )
         elif t == "boolean":
@@ -145,7 +143,7 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
                 dest=name,
                 action=_Once,
                 type=kind,
-                required=name in op.required and strict,
+                required=name in op.required,
                 default=spec.get("default") if job else None,
                 choices=choices,
                 metavar=metavar,
@@ -155,8 +153,6 @@ def parser(op: Op, strict: bool = True) -> argparse.ArgumentParser:
         from evaluation_harness._actor import add_by  # noqa: PLC0415
 
         add_by(ap)
-    if job:
-        ap.add_argument("--inputs-file", dest="inputs_file", help=argparse.SUPPRESS)
     ap.add_argument(
         "--json",
         action="store_true",
@@ -183,22 +179,22 @@ def _pairs(items: list[str]) -> dict[str, Any]:
 
 
 def _inputs_file(op: Op, path: str) -> dict[str, Any]:
-    """The inputs a job's supervisor wrote for the command: its defaults filled, nothing it does not take."""
+    """The inputs a job (or a caller's child) was given in its file, its defaults filled, nothing it does not take."""
     from evaluation_harness import _common, _store  # noqa: PLC0415
 
     try:
         given = json.loads(_store.read_text(Path(path)))
     except (OSError, ValueError) as exc:
-        _common.die(f"--inputs-file {path}: {exc}", "bad-argument")
+        _common.die(f"inputs file {path}: {exc}", "bad-argument")
     if not isinstance(given, dict):
-        _common.die(f"--inputs-file {path}: a JSON object keyed by the input's name", "bad-argument")
+        _common.die(f"inputs file {path}: a JSON object keyed by the input's name", "bad-argument")
     unknown = sorted(set(given) - set(op.inputs))
     if unknown:
-        _common.die(f"--inputs-file: not inputs of {op.name}: {', '.join(unknown)}", "bad-argument")
+        _common.die(f"inputs file: not inputs of {op.name}: {', '.join(unknown)}", "bad-argument")
     inputs = op.with_defaults(given)
     missing = [k for k in op.required if k not in inputs]
     if missing:
-        _common.die(f"--inputs-file: {op.name} needs {', '.join(missing)}", "bad-argument")
+        _common.die(f"inputs file: {op.name} needs {', '.join(missing)}", "bad-argument")
     return inputs
 
 
@@ -210,20 +206,13 @@ def _joins(spec: dict[str, Any]) -> bool:
 def _job_inputs(
     op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line: list[str]
 ) -> dict[str, Any]:
-    """A job's inputs from its options, or from its --inputs-file; what the schema requires, checked here."""
+    """A job's inputs from its options; what the schema requires, checked here."""
     from evaluation_harness import _outcome_join  # noqa: PLC0415
 
     given: dict[str, Any] = {
         n: (_outcome_join.outcomes_from_argv(line) if _joins(s) else getattr(args, n))
         for n, s in op.inputs.items()
     }
-    if args.inputs_file:
-        also = [
-            _shown(op, n) for n, v in given.items() if v != ap.get_default(n) and not _joins(op.inputs[n])
-        ]
-        if also:
-            ap.error(f"--inputs-file takes every input from the file: not also {', '.join(also)}")
-        return _inputs_file(op, args.inputs_file)
     inputs: dict[str, Any] = {}
     for name, spec in op.inputs.items():
         v: Any = _pairs(given[name]) if spec.get("type") == "object" else given[name]
@@ -235,27 +224,22 @@ def _job_inputs(
 
 
 def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line: list[str]) -> int:
-    """A decision or a work operation as a command. A converted one answers a dict (`Op.run_job`): its events are
-    printed as they happen, on stdout, or on stderr under --json, and then its text, or its envelope. Another's body
-    prints (live on stderr under --json, so a job's log follows it) and answers the exit code; --json prints the
-    envelope after."""
-    from evaluation_harness import _common, _events, _jsonout  # noqa: PLC0415
+    """A decision or a work operation as a command: its core answers a dict (`Op.run_job`), its events printed as they
+    happen, on stdout, or on stderr under --json, and then its text, or its envelope."""
+    from evaluation_harness import _common, _events  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     inputs = _job_inputs(op, ap, args, line)
     try:
-        if op.converted():
-            with _events.aside() if args.json else _events.to(sys.stdout):
-                result = op.run_job(inputs)
-            if args.json:
-                print(job_envelope(op, result))
-            elif text := op.say(
-                result
-            ):  # an answer its events said whole has no text of its own (migrate --check)
-                print(text)
-            return op.exit_code(result)
-        with _jsonout.collect(op.name, args.json, live=sys.stderr):
-            return op.body(**inputs)
+        with _events.aside() if args.json else _events.to(sys.stdout):
+            result = op.run_job(inputs)
+        if args.json:
+            print(job_envelope(op, result))
+        elif text := op.say(
+            result
+        ):  # an answer its events said whole has no text of its own (migrate --check)
+            print(text)
+        return op.exit_code(result)
     except Problem as exc:
         _common.die(str(exc), exc.kind)
 
@@ -276,7 +260,7 @@ def main(op: Op, argv: list[str] | None = None) -> int:
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     line = _outcome_join.argv(argv)  # a window `--within -1m,+15m` is one value
-    ap = parser(op, strict=not any(a == "--inputs-file" or a.startswith("--inputs-file=") for a in line))
+    ap = parser(op)
     args = ap.parse_args(line)
     if op.is_job():
         return _run_job(op, ap, args, line)

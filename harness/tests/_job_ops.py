@@ -68,16 +68,24 @@ MIGRATE = Op(
 )  # fmt: skip
 
 
-def slow_body(**inputs) -> int:
-    """Prints a line, takes a while, prints another: a log that is live shows the first while the job still runs."""
-    print("first", flush=True)
+def slow_core(**inputs) -> dict:
+    """Says a line, takes a while, says another: a log that is live shows the first while the job still runs."""
+    from evaluation_harness import _events  # noqa: PLC0415
+
+    _events.say("first")
     time.sleep(1.5)
-    print("second")
-    return 0
+    _events.say("second")
+    return {"said": 2}
+
+
+def say_live(r: dict) -> str:
+    """Nothing of its own: its lines were said as it ran."""
+    return ""
 
 
 LIVE = Op(
-    "t-live", "work", "synthetic: prints, waits, prints", "POST", "/t/live", f"{_S}:slow_body", "", locks=(), inputs={},
+    "t-live", "work", "synthetic: says, waits, says", "POST", "/t/live", f"{_S}:slow_core", f"{_S}:say_live", locks=(),
+    inputs={},
 )  # fmt: skip
 
 ALL = (SPEND, PLAIN, DECIDE, MIGRATE, LIVE)

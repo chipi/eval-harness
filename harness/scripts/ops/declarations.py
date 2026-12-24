@@ -94,7 +94,7 @@ def problems(op: Op) -> list[str]:
     for n in (*op.tool_hidden, *op.one_of, *(m for g in op.exclusive for m in g)):
         if n not in op.inputs:
             say(f"{n!r}: named but not an input")
-    for n in ("by", "for", "json", "inputs_file", "max_cost_usd"):
+    for n in ("by", "for", "json", "max_cost_usd"):
         if n in op.inputs:
             say(f"input {n!r}: never an input (the call's own)")
     if op.resume and not (len(op.resume) == 2 and all(n in op.inputs for n in op.resume)):

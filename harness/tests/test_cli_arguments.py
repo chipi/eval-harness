@@ -24,9 +24,7 @@ def parsed(op_id: str, *argv: str):
     """The namespace the command's parser makes of the words, or the exit code it refused them with."""
     with contextlib.redirect_stderr(io.StringIO()):
         try:
-            return ops_cli.parser(registry.OPS[op_id], strict="--inputs-file" not in argv).parse_args(
-                list(argv)
-            )
+            return ops_cli.parser(registry.OPS[op_id]).parse_args(list(argv))
         except SystemExit as exc:
             return exc.code
 
@@ -86,11 +84,9 @@ for op_id, argv in (
         parsed(op_id, *argv) == 2,
     )
 
-a = parsed("dataset-materialize", "--inputs-file", "f.json")
 check(
-    "a job started from --inputs-file needs no positional on the line (its supervisor's way)",
-    getattr(a, "inputs_file", None) == "f.json",
-    a,
+    "no command takes --inputs-file: a job's inputs reach its worker in the job's inputs.json, not on a line",
+    parsed("dataset-materialize", "--inputs-file", "f.json") == 2,
 )
 
 GO = {"--top", "--rows", "--order", "--csv", "--svg", "--why", "--n"}
@@ -119,12 +115,12 @@ check(
 )
 with contextlib.redirect_stderr(io.StringIO()) as said:
     try:
-        ops_cli.main(registry.OPS["round-close"], ["--inputs-file", "/x.json", "g"])
+        ops_cli.main(registry.OPS["round-close"], ["g", "--conclusion", "c"])
     except SystemExit:
         pass
 check(
     "a refusal names a positional as the usage does",
-    "not also goal" in said.getvalue(),
+    "required: round" in said.getvalue(),
     said.getvalue()[-200:],
 )
 

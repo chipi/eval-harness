@@ -191,9 +191,6 @@
    "C901": 21,
    "PLR0915": 82
   },
-  "harness/scripts/jobs_supervisor.py::main": {
-   "PLR0915": 51
-  },
   "harness/scripts/judge_score.py::body": {
    "C901": 29,
    "PLR0915": 87

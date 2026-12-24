@@ -7,7 +7,7 @@ Every operation that runs as a job declares its locks, a route that is a POST, i
 input, unless it has none), parts that fill required inputs, and a word on every input that names a file: it is an upload,
 an artifact, or only the command line's; a text that offers `path.py:Class` or `@file` has a pattern. No two routes can
 match one request. Each rule is shown to fail on an operation planted with exactly that defect. The command line: the
-route's parts are named required options, a positional is refused, `--inputs-file` takes every input from a file, and what
+route's parts are named required options, a positional is refused, no line takes `--inputs-file` (the worker reads inputs.json), and what
 the schema says (defaults, choices, a short option, nargs, an exclusive group, a metavar) is what argparse does.
 """
 
@@ -25,7 +25,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _job_ops
 import _job_ops
-from evaluation_harness import _jsonout
 from evaluation_harness._check import check, summary
 from evaluation_harness.ops import OPS, cli, locks
 from evaluation_harness.ops.declarations import problems, route_overlaps
@@ -258,12 +257,12 @@ check(
 # ── the command line ───────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def parse(op, *argv, strict: bool = True):
+def parse(op, *argv):
     """(namespace, None) or (None, the exit code and what argparse said) of an op's parser on this line."""
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
         try:
-            return cli.parser(op, strict).parse_args(list(argv)), None
+            return cli.parser(op).parse_args(list(argv)), None
         except SystemExit as exc:
             return None, (exc.code, err.getvalue())
 
@@ -302,16 +301,11 @@ check(
     ns is None and err[0] == 2 and "--conclusion" in err[1],
     err,
 )
-ns, err = parse(close, "--inputs-file", "/x/inputs.json")
-ns2, _ = parse(close, "--inputs-file", "/x/inputs.json", strict=False)
+ns, err = parse(close, "g", "r1", "--conclusion", "c", "--inputs-file", "/x/inputs.json")
 check(
-    "--inputs-file: a job's parser takes it, hidden from the help; main parses a line that has it with the other options "
-    "not required, since the file gives them",
-    "--inputs-file" not in cli.parser(close).format_help()
-    and err is not None
-    and ns2 is not None
-    and ns2.inputs_file == "/x/inputs.json",
-    (err, ns2),
+    "a job's parser takes no --inputs-file: its inputs reach the worker in the job's inputs.json (ADR-0033)",
+    ns is None and err and "unrecognized arguments" in err[1],
+    err,
 )
 a_read = next(o for o in OPS.values() if o.kind == "read" and not o.required and not o.positional)
 ns, err = parse(a_read, *["x"] * len(a_read.path_params()), "--inputs-file", "f")
@@ -398,78 +392,19 @@ ns, err = parse(nargs_op, "--tag", "x")
 check("a required array is required", ns is None and "--systems" in err[1], err)
 
 # ── what the supervisor starts a job's command with ────────────────────────────────────────────────────────────────
-with tempfile.TemporaryDirectory() as tmp:
-    f = Path(tmp) / "inputs.json"
-    f.write_text(
-        json.dumps({"goal": "g", "round": "r1", "conclusion": "three whole words"}), encoding="utf-8"
-    )
-    ok = cli._inputs_file(close, str(f))
-    g = Path(tmp) / "s.json"
-    g.write_text(json.dumps({"system": "s"}), encoding="utf-8")
-    check(
-        "--inputs-file: the inputs of the file, the schema's defaults filled",
-        ok == {"goal": "g", "round": "r1", "conclusion": "three whole words"}
-        and cli._inputs_file(_job_ops.SPEND, str(g)) == {"system": "s", "repeat": 1},
-        ok,
-    )
-    refusals: dict[str, str | None] = {}
-    for what, doc in {
-        "an input the operation does not take": {
-            "goal": "g",
-            "round": "r",
-            "conclusion": "a b c",
-            "adapter": "x",
-        },
-        "a required input missing": {"goal": "g", "round": "r"},
-        "not a JSON object": ["g"],
-    }.items():
-        f.write_text(json.dumps(doc), encoding="utf-8")
-        try:
-            cli._inputs_file(close, str(f))
-            refusals[what] = None
-        except SystemExit as exc:
-            refusals[what] = str(exc)
-    f.write_text("{not json", encoding="utf-8")
-    try:
-        cli._inputs_file(close, str(f))
-        refusals["a file that is not JSON"] = None
-    except SystemExit as exc:
-        refusals["a file that is not JSON"] = str(exc)
-check(
-    "--inputs-file refuses an input the operation does not take, a missing required one, anything but an object, "
-    "and a file that is not JSON",
-    all(v and v.startswith("ERROR (bad-argument)") for v in refusals.values()) and len(refusals) == 4,
-    refusals,
-)
-
-with tempfile.TemporaryDirectory() as tmp:
-    f = Path(tmp) / "inputs.json"
-    f.write_text(
-        json.dumps({"goal": "g", "round": "r1", "conclusion": "three whole words"}), encoding="utf-8"
-    )
-    err = io.StringIO()
-    with contextlib.redirect_stderr(err):
-        try:
-            cli.main(close, ["--inputs-file", str(f), "g"])
-            code = None
-        except SystemExit as exc:
-            code = exc.code
-check(
-    "a line with --inputs-file and an input of its own is refused: the inputs come from one place",
-    code == 2 and "takes every input from the file: not also goal" in err.getvalue(),
-    (code, err.getvalue()),
-)
 
 
-def run_live(collect=None) -> tuple[bool, dict, int]:
-    """Run the synthetic job command as the supervisor starts it (--json): (whether its first line was in the log while it
-    still ran, its envelope, its exit code). `collect` replaces `_jsonout.collect` for the run (a defect planted)."""
-    real_collect, real_err = _jsonout.collect, sys.stderr
+def run_live(aside=None) -> tuple[bool, dict, int]:
+    """Run the synthetic job command under --json: (whether its first line was in the log while it still ran, its
+    envelope, its exit code). `aside` replaces `_events.aside` for the run (a defect planted)."""
+    from evaluation_harness import _events  # noqa: PLC0415
+
+    real_aside, real_err = _events.aside, sys.stderr
     with tempfile.TemporaryDirectory() as tmp:
         log = Path(tmp) / "log"
         sys.stderr = open(log, "w", buffering=1, encoding="utf-8")  # noqa: SIM115 -- closed below
-        if collect is not None:
-            _jsonout.collect = collect(real_collect)
+        if aside is not None:
+            _events.aside = aside
         out, code = io.StringIO(), []
 
         def go() -> None:
@@ -487,7 +422,7 @@ def run_live(collect=None) -> tuple[bool, dict, int]:
             time.sleep(0.05)
         t.join()
         sys.stderr.close()
-        sys.stderr, _jsonout.collect = real_err, real_collect
+        sys.stderr, _events.aside = real_err, real_aside
     return early, json.loads(out.getvalue()), code[0]
 
 
@@ -498,14 +433,25 @@ check(
     early
     and code == 0
     and envelope["command"] == "t-live"
-    and [ln for b in envelope["result"]["blocks"] for ln in b["lines"]] == ["first", "second"],
+    and envelope["result"] == {"said": 2, "notes": []},
     (early, envelope, code),
 )
-early_bad, envelope_bad, _ = run_live(
-    lambda real: lambda name, enabled=True, live=None: real(name, enabled, None)
-)
+
+
+@contextlib.contextmanager
+def _held_to_the_end():
+    """The defect: the job's lines held in a buffer and written to its log only once it ends."""
+    from evaluation_harness import _events  # noqa: PLC0415
+
+    held = io.StringIO()
+    with _events.to(held):
+        yield
+    sys.stderr.write(held.getvalue())
+
+
+early_bad, envelope_bad, _ = run_live(_held_to_the_end)
 check(
-    "that check fails on a body collected without `live` (the log would be empty until the job ends)",
+    "that check fails on lines held until the job ends (the log would be empty until then)",
     not early_bad and envelope_bad["command"] == "t-live",
     early_bad,
 )

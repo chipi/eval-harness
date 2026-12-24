@@ -2,7 +2,7 @@
 project's .build/jobs/.
 
     .build/jobs/<id>/job.json         the operation and its inputs, who asked, its locks, when, the harness version
-    .build/jobs/<id>/inputs.json      an operation's inputs, which its command reads (`--inputs-file`)
+    .build/jobs/<id>/inputs.json      an operation's inputs, which its worker reads
     .build/jobs/<id>/state.json       queued | running | succeeded | failed | cancelled, rewritten whole
     .build/jobs/<id>/log              what the command printed (its stderr, and its stdout when it prints no envelope)
     .build/jobs/<id>/stdout           what the command printed on stdout, read for its envelope when it ends
@@ -220,7 +220,7 @@ def create(
 ) -> str:
     """Write the record of a job of an operation (queued) and return its id; `start` runs it. A job names an operation
     and its typed inputs, never a command line: the inputs are kept in the record and in inputs.json, which the command
-    reads (`cli.py <its line> --json --inputs-file`). `run_id` only for an operation that can be resumed."""
+    reads (`job_run`). `run_id` only for an operation that can be resumed."""
     from evaluation_harness._version import __version__  # noqa: PLC0415
 
     job_id = job_id or new_id()
