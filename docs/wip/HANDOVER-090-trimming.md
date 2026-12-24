@@ -272,7 +272,14 @@ The owner asked for the schemas tightened and both flaky checks fixed in this PR
   per call, a read's lines never on a server's stdout, the declarations check a job's renderer and schema).
 - Heavy suites at d6a35a013: `make -C harness check` passes. `make stores-check` fails one test,
   test_deploy_sheet under SQLite ("the sheet writes nothing": a read touches a file's mtime), on main dfec6f132
-  as on the branch, and only on macOS (CI's stores jobs pass): the macOS family of dfec6f132, not fixed here.
+  as on the branch, and only on macOS (CI's stores jobs pass). Fixed after the owner asked (2026-12-24): the one
+  file that changed was `data/project.sqlite-shm`, the readers' shared index, which macOS's SQLite keeps after the
+  last close (`_store.py`); the sheet's snapshot leaves it out (a changed `-wal` still fails the check).
+- dataset-publish now has a successful run, through the command (test_publish, the files store): a project source
+  that publishes into a folder; the answer checked against its schema, the record's `published` entry, no new
+  version, a second publish to the repo refused. Not in the sqlite store: a project's own source is named there by
+  path (RFC-025), and `--to`'s pattern (from 0.8.0) takes a name only, so a project's own source cannot publish
+  from a SQLite project at all. Not changed here.
 - o11y-dev, run for the first time on this branch (the owner's go to set it up on the MBP: the evals-dev DSN and the
   dev read token copied from the mini, mode 600; ~/.config/evals/observability-dev.env; `make obs-vendor`):
   `make serve-dev` and `make mcp-dev` driven over the changed reads (check, the leaderboard, the sheet, the compared

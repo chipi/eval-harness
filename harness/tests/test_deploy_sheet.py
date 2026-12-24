@@ -56,7 +56,13 @@ def refused(r, text):
 
 
 def snapshot():
-    return {str(p.relative_to(proj)): p.stat().st_mtime_ns for p in proj.rglob("*") if p.is_file()}
+    # SQLite's -shm is the readers' shared index, written by every read; macOS keeps it after the last close
+    # (_store.py), Linux removes it, so only on macOS would a read show as a write.
+    return {
+        str(p.relative_to(proj)): p.stat().st_mtime_ns
+        for p in proj.rglob("*")
+        if p.is_file() and not p.name.endswith(".sqlite-shm")
+    }
 
 
 try:
