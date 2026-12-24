@@ -51,8 +51,9 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _jsonout, _outputs, _store
+from evaluation_harness import _outputs, _store
 from evaluation_harness._common import (
     DATA,
     DATASETS,
@@ -292,7 +293,7 @@ def body(
     onto: str | None,
     made_at: str | None,
     goal: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Import external scores as a harness run."""
     plain_id_ok(system_id, "--system")
     if run_id:
@@ -408,10 +409,6 @@ def body(
             rid, scorer, reference_id, {**onto_rec, **metrics_doc}, label_as=label_as
         )
         _outputs.write_rows(score_dir, rows)
-        print(
-            f"scored {rid} again, against {reference_id}: {cover}, {len(metrics)} metric(s), "
-            f"{primary_metric}={means[primary_metric]}, read as {label_as!r}"
-        )
     else:
         _model_runs.write_run(
             rid,
@@ -424,13 +421,36 @@ def body(
         )
         score_dir = _model_runs.write_score(rid, scorer, reference_id, metrics_doc, first=True)
         _outputs.write_rows(score_dir, rows)
-        print(f"imported {rid}: {cover}, {len(metrics)} metric(s), {primary_metric}={means[primary_metric]}")
-    print(f"  {run_dir}")
-    if hypothesis:
-        from evaluation_harness._hypothesis import said  # noqa: PLC0415
-
-        print(f"  hypothesis  named in advance: {said(hypothesis['hypothesis_in_advance'])}")
     if reference_id and not reference_found(reference_id):
+        # stderr, as before: a note outside the answer (ops/notes would print it on stdout, as `NOTE:`)
         print(f"note: {missing_reference_note(reference_id, {rid})}", file=sys.stderr)
-    _jsonout.values({"run_id": rid, "dir": str(run_dir), "items": len(seen), "scores": means})
-    return 0
+    from evaluation_harness._hypothesis import said  # noqa: PLC0415
+
+    return {
+        "run_id": rid,
+        "dir": str(run_dir),
+        "items": len(seen),
+        "scores": means,
+        "again": onto_rec is not None,
+        "reference_id": reference_id,
+        "label_as": label_as if onto_rec is not None else None,
+        "cover": cover,
+        "metrics": len(metrics),
+        "primary_metric": primary_metric,
+        "hypothesis": said(hypothesis["hypothesis_in_advance"]) if hypothesis else None,
+    }
+
+
+def say_import(r: dict[str, Any]) -> str:
+    """The run imported (or scored again against another reference), what it covers and its primary score."""
+    primary = f"{r['primary_metric']}={r['scores'][r['primary_metric']]}"
+    lines = [
+        f"scored {r['run_id']} again, against {r['reference_id']}: {r['cover']}, {r['metrics']} metric(s), "
+        f"{primary}, read as {r['label_as']!r}"
+        if r["again"]
+        else f"imported {r['run_id']}: {r['cover']}, {r['metrics']} metric(s), {primary}",
+        f"  {r['dir']}",
+    ]
+    if r["hypothesis"]:
+        lines.append(f"  hypothesis  named in advance: {r['hypothesis']}")
+    return "\n".join(lines)

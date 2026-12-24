@@ -8,6 +8,64 @@ from __future__ import annotations
 from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
+_SHEET_IMPORT = {
+    "type": "object",
+    "required": ["dataset_id", "kind", "by", "labels", "judged", "tags"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "kind": {"type": "string", "description": "who filled it: a person, a model, a rule"},
+        "by": {"type": ["string", "null"]},
+        "labels": {
+            "type": ["object", "null"],
+            "description": "the label set written: its name, its labels and the sheet's rows",
+        },
+        "judged": {
+            "type": ["object", "null"],
+            "description": "the judged scores written under their runs: the scorer, the scores, the judgements, the "
+            "metric and the arms",
+        },
+        "tags": {
+            "type": ["object", "null"],
+            "description": "the tag set written: its name, the outputs tagged, the runs and the failure-mode list",
+        },
+    },
+}
+_RUN_IMPORT = {
+    "type": "object",
+    "required": [
+        "run_id",
+        "dir",
+        "items",
+        "scores",
+        "again",
+        "reference_id",
+        "label_as",
+        "cover",
+        "metrics",
+        "primary_metric",
+        "hypothesis",
+    ],
+    "properties": {
+        "run_id": {"type": "string"},
+        "dir": {"type": "string", "description": "the run's folder"},
+        "items": {"type": "integer", "description": "the items it has scores on"},
+        "scores": {
+            "type": "object",
+            "additionalProperties": {"type": "number"},
+            "description": "each metric's mean",
+        },
+        "again": {"type": "boolean", "description": "a run scored again against another reference (--onto)"},
+        "reference_id": {"type": ["string", "null"]},
+        "label_as": {"type": ["string", "null"], "description": "again: what its scores are read as"},
+        "cover": {"type": "string", "description": "the items it covers, in words"},
+        "metrics": {"type": "integer"},
+        "primary_metric": {"type": "string"},
+        "hypothesis": {
+            "type": ["string", "null"],
+            "description": "the hypothesis named in advance, in words",
+        },
+    },
+}
 _DATASET_FROM_CAPTURE = {
     "type": "object",
     "required": ["dataset_id", "path", "n_items", "kept", "records", "lineage", "next"],
@@ -254,7 +312,8 @@ OPS = (
            "guideline": {"type": "string", "format": "path", "description": "a file: the instructions the labeller followed (its path and sha256 are recorded)", "x-file": "upload"},
        }),
     Op("sheet-import", "work", "a sheet filled elsewhere, read back: labels as a label set, picks or scores as judged runs",
-       "POST", "/datasets/{dataset}/sheets/import", "evaluation_harness.sheet_import:body", "",
+       "POST", "/datasets/{dataset}/sheets/import", "evaluation_harness.sheet_import:body",
+       "evaluation_harness.sheet_import:say_import", output=_SHEET_IMPORT,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("sheet", "dataset_id",), inputs={
            "sheet": {"type": "string", "format": "path", "description": "the filled sheet (.csv)", "x-file": "upload"},
            "dataset_id": {"type": "string", "description": "the dataset the sheet is of"},
@@ -342,7 +401,8 @@ OPS = (
            "reason": {"type": "string", "description": "why these labels are the yardstick (a sentence)"},
        }),
     Op("run-import", "work", "per-item scores from another tool, as a run the tests can read",
-       "POST", "/datasets/{dataset}/runs/import", "evaluation_harness.import_run:body", "",
+       "POST", "/datasets/{dataset}/runs/import", "evaluation_harness.import_run:body",
+       "evaluation_harness.import_run:say_import", output=_RUN_IMPORT,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id", "system_id", "scores", "primary_metric", "build_ref", "source", "scorer_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset the scores are on"},
            "system_id": {"type": "string", "description": "the arm's name, as tests will refer to it"},

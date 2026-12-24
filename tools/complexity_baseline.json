@@ -185,7 +185,7 @@
    "PLR0915": 69
   },
   "harness/scripts/import_run.py::body": {
-   "PLR0915": 60
+   "PLR0915": 54
   },
   "harness/scripts/init_project.py::main": {
    "C901": 21,
@@ -281,7 +281,7 @@
    "C901": 18
   },
   "harness/scripts/sheet_import.py::body": {
-   "C901": 17
+   "C901": 16
   },
   "harness/scripts/silver_calibrate.py::body": {
    "C901": 26,

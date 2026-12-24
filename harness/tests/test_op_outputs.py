@@ -467,6 +467,10 @@ try:
         "dataset-from-capture": ({"capture": "c1", "dataset_id": "cap_ds"}, ("path", "n_items")),
         "label-from-capture": ({"dataset_id": "cap_ds", "capture": "c1", "map": str(proj / "map.yaml"), "set": "rules_x"}, ("set", "labelled")),
         "data-move": ({"to": os.environ["EVAL_STORE"], "dry_run": True}, ("to",)),
+        # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
+        # imported run of an outside system.
+        "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),
+        "run-import": ({"dataset_id": "tk_val", "system_id": "ext_v1", "scores": str(proj / "scores.jsonl"), "primary_metric": "length", "build_ref": "abc123", "source": "an outside tool", "scorer_id": "outside scorer v1"}, ("run_id", "scores")),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)

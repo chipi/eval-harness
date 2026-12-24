@@ -103,7 +103,7 @@ def body(
     key: Path | None,
     export_job: str | None,
     guideline: Path | None,
-) -> int:
+) -> dict[str, Any]:
     """Read a filled sheet back as a label set, or as judged runs."""
     by = stated("evh sheet import")
     if key and export_job:
@@ -184,18 +184,65 @@ def body(
             rows, has_pick, sheet=sheet, dataset_id=dataset_id, key_file=key, export_job=export_job
         )
 
-    if has_label:
-        assert set_ is not None
-        source = {"kind": kind, "by": by, "sheet": sheet.name, "sheet_sha256": sha}
-        doc = write_set(dataset_id, set_, labels, source, guideline, notes)
-        print(
-            f"data/labels/{dataset_id}/{set_}: {doc['n_items']} label(s) of {len(rows)} row(s), "
-            f"source {kind} · {by}"
-        )
     if judged is not None:
         assert scorer is not None  # a sheet with judgements names its scorer (checked above)
-        _write(judged, sha, scorer=scorer, dataset_id=dataset_id, kind=kind, by=by)
-    return 0
+    return {
+        "dataset_id": dataset_id,
+        "kind": kind,
+        "by": by,
+        "labels": _write_labels(dataset_id, set_, labels, notes, rows, sheet, sha, kind, by, guideline)
+        if has_label
+        else None,
+        "judged": _write(judged, sha, scorer=scorer, dataset_id=dataset_id, kind=kind, by=by)
+        if judged is not None and scorer is not None
+        else None,
+        "tags": None,
+    }
+
+
+def _write_labels(
+    dataset_id: str,
+    set_: str | None,
+    labels: dict[str, str],
+    notes: dict[str, str],
+    rows: list[dict[str, str]],
+    sheet: Path,
+    sha: str,
+    kind: str,
+    by: str | None,
+    guideline: Path | None,
+) -> dict[str, Any]:
+    """The sheet's labels written as a label set: its name, how many labels, of how many rows."""
+    assert set_ is not None  # a sheet with labels names its set (checked in body)
+    source = {"kind": kind, "by": by, "sheet": sheet.name, "sheet_sha256": sha}
+    doc = write_set(dataset_id, set_, labels, source, guideline, notes)
+    return {"set": set_, "n_items": doc["n_items"], "rows": len(rows)}
+
+
+def say_import(r: dict[str, Any]) -> str:
+    """What the sheet became: a label set, judged scores under their runs, or a tag set."""
+    ds, kind, by = r["dataset_id"], r["kind"], r["by"]
+    lines = []
+    if r["tags"]:
+        t = r["tags"]
+        lines.append(
+            f"data/tags/{ds}/{t['set']}: {t['n_tagged']} output(s) read in {t['runs']} run(s), "
+            f"modes of {t['modes']} · {kind} {by}"
+        )
+        lines.append(f"  the counts: evh tag list {ds}")
+    if r["labels"]:
+        lb = r["labels"]
+        lines.append(
+            f"data/labels/{ds}/{lb['set']}: {lb['n_items']} label(s) of {lb['rows']} row(s), source {kind} · {by}"
+        )
+    if r["judged"]:
+        j = r["judged"]
+        lines.append(
+            f"judged/{j['scorer']}: {j['scores']} score(s), {j['judgements']} judgement(s), {j['metric']}, "
+            f"unvalidated · {kind} {by}"
+        )
+        lines.append(f"  look at it: evh sheet show {ds} --runs {','.join(j['arms'])}")
+    return "\n".join(lines)
 
 
 def _import_tags(
@@ -211,7 +258,7 @@ def _import_tags(
     key_file: Path | None,
     export_job: str | None,
     by: str | None,
-) -> int:
+) -> dict[str, Any]:
     """A filled tag sheet read back as a tag set, after its key and the failure-mode list are checked."""
     if not (tags and modes):
         die(
@@ -232,12 +279,14 @@ def _import_tags(
         die("nothing filled in the failure_modes columns", "not-enough")
     source = {"kind": kind, "by": by, "sheet": sheet.name, "sheet_sha256": sheet_sha}
     doc = _tags.write_tags(dataset_id, tags, modes, tagged, source)
-    print(
-        f"data/tags/{dataset_id}/{tags}: {doc['n_tagged']} output(s) read in {len(tagged)} run(s), "
-        f"modes of {modes} · {kind} {by}"
-    )
-    print(f"  the counts: evh tag list {dataset_id}")
-    return 0
+    return {
+        "dataset_id": dataset_id,
+        "kind": kind,
+        "by": by,
+        "labels": None,
+        "judged": None,
+        "tags": {"set": tags, "n_tagged": doc["n_tagged"], "runs": len(tagged), "modes": modes},
+    }
 
 
 def _judgements(
@@ -331,7 +380,7 @@ def _judgements(
 
 def _write(
     judged: dict[str, Any], sheet_sha: str, *, scorer: str, dataset_id: str, kind: str, by: str | None
-) -> None:
+) -> dict[str, Any]:
     """One score per arm under its run (key <scorer>@none, read as judged/<scorer>), shaped as judge-score's."""
     key, metric, values = judged["key"], judged["metric"], judged["values"]
     kinds_known = classify_metrics()
@@ -409,6 +458,10 @@ def _write(
         sd = _model_runs.write_score(rid, scorer, None, new, label_as=f"judged/{scorer}")
         _outputs.write_rows(sd, recs)  # no outputs of its own: they are its run's (RFC-024)
         written += 1
-    n = sum(len(v) for v in values.values())
-    print(f"judged/{scorer}: {written} score(s), {n} judgement(s), {metric}, unvalidated · {kind} {by}")
-    print(f"  look at it: evh sheet show {dataset_id} --runs {','.join(a['arm'] for a in key['arms'])}")
+    return {
+        "scorer": scorer,
+        "scores": written,
+        "judgements": sum(len(v) for v in values.values()),
+        "metric": metric,
+        "arms": [a["arm"] for a in key["arms"]],
+    }
