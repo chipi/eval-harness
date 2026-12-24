@@ -735,7 +735,7 @@ def cli_collect(evh: str, project: str | None, jobs: int) -> Collected:
     c = collect(cli.read, jobs)
     try:
         v = cli.read("migrate")
-        c.meta["data_format"] = (v.get("values") or {}).get("format")
+        c.meta["data_format"] = v.get("format")  # migrate is a typed job: the format is its answer's
     except Unavailable as exc:
         c.meta["data_format"] = {"unavailable": str(exc)}
     try:
