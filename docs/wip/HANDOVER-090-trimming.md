@@ -196,6 +196,26 @@ empty one 7, a sweep with an arm not finished 5, an unvalidated judge 3). What t
 - `test_judge_message_frozen` needs `data/materialized/cnn_dailymail_200` (CI's `rerun` fetches it); locally it fails
   on the base as on the branch.
 
+### Step D review (advisor, 2026-12-24)
+
+No blocker: `_events.aside` is used only by the command's `--json` path and the worker (no server calls it), nested
+`Op.run_job` keeps refusals and exits, every `status=` reads `exit`. Fixed after it: arm-from-capture's answer carries
+its run's `notes` and left-out fields. Added to the plan below:
+
+- Step E also moves three CLI children onto the worker or the core (ADR-0033: no surface runs the CLI as a child):
+  `sweep.py` (`cli.py run create` per arm, through `_spend.run_child`) and `_study.py`'s trial (`cli.py run create
+  --json`) become `python -m evaluation_harness.op_worker run-create <inputs file>`, keeping the spend a child
+  reports; `_release_store.py` (`cli.py data move`) calls data-move's core. `_settings_form.py` and `self_check.py`
+  run `cli.py check`, a blocks read: step F.
+- Step F's readers of the blocks reads' `values`: `scripts/_study.py` and `scripts/promote_baseline.py` (stats-pair),
+  `examples/harbor/test_harbor.py` (comparison-items), `live.js` (sheet-show rows, leaderboard groups, the pair test,
+  check blocks), `skills/evh-compare-and-read/SKILL.md`, `harness/docs/RUNBOOK.md`, `tools/facts_dump.py`.
+- Step H, before any deletion: `grep -rn 'cli.py' harness/scripts` finds no child but `op_command.py`'s; `values` and
+  `blocks` are read nowhere in `live.js`, the tests or the docs. The dead fallbacks for jobs already typed go then
+  (`live.js`: `pvres.values || pvres`, `ans.values || ans`, `rr.values || rr`; `tests/test_charts.py` run-list).
+- Notes, not changed: `Op.say` with empty text and a note prints a leading blank line; a `print` before a said line in
+  one body can be overtaken on a pipe (say flushes, print buffers); none does today.
+
 ### The order of the rest
 
 Done in D10-D11 (above): every job but `study-confirm` and `stats-holdout`, which go with step F (pair_test,

@@ -86,6 +86,7 @@ def body(
     _events.say(f"{out}: the recorded system {as_}, from the capture {capture}")
     # Its run is run-create's own core in this process, its lines said with this job's, not a command line
     from evaluation_harness import ops  # noqa: PLC0415
+    from evaluation_harness.ops import notes  # noqa: PLC0415
 
     ran = ops.OPS["run-create"].run_job(
         {
@@ -95,7 +96,16 @@ def body(
             **({"labels": labels} if labels else {}),
         }
     )
-    return {"exit": ran["exit"], "system": as_, "path": str(out), "runs": ran["runs"]}
+    # its run's notes and what its scores left out are this answer's too (the inner call answered them, not this one)
+    kept = {k: ran[k] for k in notes.LEFT_OUT if k in ran}
+    return {
+        "exit": ran["exit"],
+        "system": as_,
+        "path": str(out),
+        "runs": ran["runs"],
+        "notes": ran["notes"],
+        **kept,
+    }
 
 
 def say_arm(r: dict[str, Any]) -> str:
