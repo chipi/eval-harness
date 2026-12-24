@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _actor, _jsonout, _spend, _store
+from evaluation_harness import _actor, _events, _spend, _store
 from evaluation_harness import judge_score as js
 from evaluation_harness import judge_validation as jva
 from evaluation_harness._common import (
@@ -315,11 +315,11 @@ def _run(sid: str, dataset_id: str, n_items: int, resume: bool) -> tuple[str | N
     inputs: dict[str, Any] = {"system": sid, "dataset": dataset_id}
     if resume and (prior := _latest_run(sid, dataset_id)):
         if (was := _prompt_sha_of(prior)) and was != (now_sha := _prompt_sha_now(sid)):
-            print(
+            _events.say(
                 f"  {sid}: {prior} was made with another prompt (sha256 {was[:12]}, now {(now_sha or 'none')[:12]}): run again"
             )
         elif _finished(_scores_of(prior), n_items):
-            print(f"  {sid}: {prior} is finished, used as it is")
+            _events.say(f"  {sid}: {prior} is finished, used as it is")
             return prior, 0
         else:
             inputs["resume"] = prior
@@ -331,7 +331,7 @@ def _run(sid: str, dataset_id: str, n_items: int, resume: bool) -> tuple[str | N
     try:
         code = int(OPS["run-create"].run_job({**inputs, "run_id": rid})["exit"])
     except Problem as exc:
-        print(f"ERROR ({exc.kind}): {exc}")
+        _events.say(f"ERROR ({exc.kind}): {exc}")
         return None, 1
     return rid, code
 
@@ -396,7 +396,7 @@ def body(
     reason: str | None,
     what: str | None,
     differs: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Validate the scorer's judges against the people's ratings of a dataset."""
     sc = js.load_scorer(SCORERS / f"{dataset_id_ok(scorer)}.yaml")
     sid_scorer, mode = sc["scorer_id"], js.mode_of(sc)
@@ -496,38 +496,37 @@ def body(
     texts = list(items.values())
     est = {jid: jva.estimate(texts, p) for jid, p in units.items()}
     paid = [j for j in chosen if j["params"].get("provider") != js.FAKE]
-    print(
+    _events.say(
         f"validating {sid_scorer} on {dataset_id}: {len(items)} items, {mode} ({metric}), judges {', '.join(j['id'] for j in chosen)}"
     )
     blocked = False
     for jid, where, found in js.judge_access(sc):
         if jid not in units:
             continue
-        print(f"  judge {jid:8s} {where}")
+        _events.say(f"  judge {jid:8s} {where}")
         for p in [] if dry_run else found:
-            print(f"    MISSING: {p}")
+            _events.say(f"    MISSING: {p}")
         blocked = blocked or bool(found)
     if dry_run:
-        print(
+        _events.say(
             f"DRY RUN (nothing called, nothing written; tokens are chars/{jva.CHARS_PER_TOKEN} estimates, cost from the scorer's price table)"
         )
         tc, tcost = 0, 0.0
         for jid, e in est.items():
             cost = e["est_cost_usd"]
-            print(
+            _events.say(
                 f"  judge {jid:8s} calls {e['calls']:5d}  tokens in {e['tokens_in']:>10,}  out {e['tokens_out']:>8,}  "
                 f"est {'$' + format(cost, '.4f') if cost is not None else 'unpriced'}"
             )
             tc += e["calls"]
             tcost += cost or 0.0
-        print("  floor        " + (f"run {floor_run}" if floor_run else "random: 0 calls, $0"))
-        print(f"  TOTAL        calls {tc:5d}  est ${tcost:.4f}   cap {_spend.shown(cap)}")
-        _jsonout.value(
-            "dry_run",
-            {"scorer": sid_scorer, "dataset": dataset_id, "calls": tc, "estimate_usd": round(tcost, 6), "cap_usd": cap,
-             "judges": dict(est)},
+        _events.say("  floor        " + (f"run {floor_run}" if floor_run else "random: 0 calls, $0"))
+        _events.say(f"  TOTAL        calls {tc:5d}  est ${tcost:.4f}   cap {_spend.shown(cap)}")
+        return _validated(
+            0,
+            dry_run={"scorer": sid_scorer, "dataset": dataset_id, "calls": tc, "estimate_usd": round(tcost, 6), "cap_usd": cap,
+                     "judges": dict(est)},
         )  # fmt: skip
-        return 0
     if blocked:
         die(
             "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
@@ -549,10 +548,10 @@ def body(
 
     for j in chosen:
         if ensure_system(system_id(sid_scorer, j["id"]), units[j["id"]]):
-            print(f"  wrote system {system_id(sid_scorer, j['id'])}")
+            _events.say(f"  wrote system {system_id(sid_scorer, j['id'])}")
     floor_sid = system_id(sid_scorer, FLOOR)
     if not floor_run and ensure_system(floor_sid, floor_system_params(sc)):
-        print(f"  wrote system {floor_sid}")
+        _events.say(f"  wrote system {floor_sid}")
 
     got: dict[str, tuple[str, float]] = {}
     n_each: dict[str, int | None] = {}
@@ -564,28 +563,32 @@ def body(
     else:
         rid, code = _run(floor_sid, dataset_id, len(items), resume)
         if rid is None or code not in (0,):
-            return code or 1
+            return _validated(code or 1)
         floor_value, _ = _metric_of(rid, metric)
         floor_name = rid
     for j in chosen:
         sid = system_id(sid_scorer, j["id"])
         if _spend.exhausted(j["params"]):
-            print(f"  {j['id']}: NOT RUN, the cap is spent (${_spend.spent():.4f} of ${_spend.cap():.4f})")
-            return EXIT_STOPPED
+            _events.say(
+                f"  {j['id']}: NOT RUN, the cap is spent (${_spend.spent():.4f} of ${_spend.cap():.4f})"
+            )
+            return _validated(EXIT_STOPPED)
         rid, code = _run(sid, dataset_id, len(items), resume)
         if rid is None or code != 0:
-            print(f"  {j['id']}: stopped (exit {code}); what was done is kept, and --resume continues it")
-            return code or 1
+            _events.say(
+                f"  {j['id']}: stopped (exit {code}); what was done is kept, and --resume continues it"
+            )
+            return _validated(code or 1)
         value, n = _metric_of(rid, metric)
         if value is None:
-            print(f"  {j['id']}: run {rid} scored no {metric}")
-            return 1
+            _events.say(f"  {j['id']}: run {rid} scored no {metric}")
+            return _validated(1)
         got[j["id"]], n_each[j["id"]] = (rid, value), n
 
-    print(
+    _events.say(
         f"\nvalidation of {sid_scorer} on {dataset_id}, {metric} (people's ratings; floor: {floor_run or 'a random verdict'})"
     )
-    print(
+    _events.say(
         f"  floor    {floor_name}  {metric} {floor_value:.4f}"
         if floor_value is not None
         else f"  floor    {floor_name}: no {metric}"
@@ -602,7 +605,7 @@ def body(
             if floor_value is None
             else ("  above the floor" if value >= floor_value else "  BELOW THE FLOOR")
         )
-        print(
+        _events.say(
             f"  {j['id']:8s} {metric} {value:.4f}  n {n_each[j['id']]}  {_extras(rid, human)}  run {rid}{beat}"
         )
     dims = js.task_for(sc)["dimensions"]
@@ -615,7 +618,7 @@ def body(
     )
     for d in dims:
         if d not in carried:
-            print(
+            _events.say(
                 f"  {d}: not validated on {dataset_id} (its ratings carry {', '.join(carried)}); nothing is averaged in"
             )
     block = _block(
@@ -630,24 +633,54 @@ def body(
         carried,
     )
     shown = {"validation": block, "prompt": {"sha256_at_16": sha256_text(base)}}
-    print("\nthe `validation` block these runs make (and the prompt's sha256):")
-    print("  " + yaml.safe_dump(shown, sort_keys=False).replace("\n", "\n  ").rstrip())
-    _jsonout.value("validation", {**block, "prompt_sha256": sha256_text(base)})
+    _events.say("\nthe `validation` block these runs make (and the prompt's sha256):")
+    _events.say("  " + yaml.safe_dump(shown, sort_keys=False).replace("\n", "\n  ").rstrip())
+    validation = {**block, "prompt_sha256": sha256_text(base)}
     if not fill:
-        print(
+        _events.say(
             '  write it into the scorer: re-run with --fill --reason "..." --by person:NAME (it reuses the runs with --resume)'
         )
-        return 0
+        return _validated(0, validation=validation)
     from evaluation_harness.model.scorers import SCORER  # noqa: PLC0415
 
     by = _actor.stated("judge-validate --fill") or ""
     SCORER.patch(sid_scorer, [("validation", block), ("prompt.sha256_at_16", sha256_text(base))], [], by)
-    print(f"\nwrote the block into data/scorers/{sid_scorer}.yaml, by {by}")
+    _events.say(f"\nwrote the block into data/scorers/{sid_scorer}.yaml, by {by}")
     problems = js.validation_problems(js.load_scorer(SCORERS / f"{sid_scorer}.yaml"))
     if not problems:
-        print("  validation_problems: none, the scorer is validated")
-        return 0
-    print(f"  validation_problems: {len(problems)}, the scorer is not validated:")
+        _events.say("  validation_problems: none, the scorer is validated")
+        return _validated(0, validation=validation, filled=True)
+    _events.say(f"  validation_problems: {len(problems)}, the scorer is not validated:")
     for p in problems:
-        print(f"    - {p}")
-    return EXIT_UNVALIDATED
+        _events.say(f"    - {p}")
+    return _validated(EXIT_UNVALIDATED, validation=validation, filled=True, problems=problems)
+
+
+def _validated(
+    exit_: int,
+    *,
+    dry_run: dict[str, Any] | None = None,
+    validation: dict[str, Any] | None = None,
+    filled: bool = False,
+    problems: list[str] | None = None,
+) -> dict[str, Any]:
+    """scorer-validate's answer: a dry run's estimate, or the validation block the runs made, whether it was written
+    into the scorer and what still keeps the scorer from being validated, with the exit."""
+    return {
+        "exit": exit_,
+        "dry_run": dry_run,
+        "validation": validation,
+        "filled": filled,
+        "problems": problems or [],
+    }
+
+
+def say_validate(r: dict[str, Any]) -> str:
+    """Nothing of its own: a validation says its runs, the block they make and its fill as it goes."""
+    return ""
+
+
+def validate_status(r: dict[str, Any]) -> int:
+    """The command's exit code: 0, EXIT_UNVALIDATED when the filled scorer is still not validated, EXIT_STOPPED at the
+    cap, else a run's."""
+    return int(r["exit"])

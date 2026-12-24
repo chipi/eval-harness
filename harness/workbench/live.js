@@ -1407,6 +1407,12 @@
   // answer's field that holds the projection
   const estimateView = (b, field, summary) => `<pre class="reply">${esc(String(b.text || "").trim())}</pre>`
     + `<details><summary>${esc(summary)}</summary>${blocksView((b.result || {})[field])}</details>`;
+  // A typed job that says what it does as it goes (its log: its worker's stderr, as a terminal shows it) and answers its
+  // fields: what it said, and its answer under a fold
+  const saidView = async (done) => {
+    const log = ((await fetch(`/api/v1/jobs/${enc(done.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "").trim();
+    return `<pre class="reply">${esc(log)}</pre><details><summary>Its answer</summary>${blocksView((done.result || {}).result)}</details>`;
+  };
   const blocksView = (res) => {
     if (!res) return "";
     if (!res.blocks) return fieldsView(res);
@@ -1582,7 +1588,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/systems/${enc(v("rf-sys"))}/faithfulness`, { ...replayInputs(), by: who_, max_cost_usd: cap }, box, "replaying");
-        if (done) { sent("replay"); box.innerHTML = `<p class="note">Replayed.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("replay"); box.innerHTML = `<p class="note">Replayed.</p>${await saidView(done)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1983,7 +1989,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/scorers/${enc(cur())}/judge`, { ...judgeInputs(), by: who_, max_cost_usd: cap }, box, "judging");
-        if (done) { sent("judge-run"); forget(`scorer:${cur()}`); forget("scorers"); forget(`verdicts:${cur()}:`); forget("chart:"); box.innerHTML = `<p class="note">Judged.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("judge-run"); forget(`scorer:${cur()}`); forget("scorers"); forget(`verdicts:${cur()}:`); forget("chart:"); box.innerHTML = `<p class="note">Judged.</p>${await saidView(done)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1998,7 +2004,7 @@
       ev.target.disabled = true;
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "scorer-validate", inputs: { scorer: cur(), ...validateInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      box.innerHTML = r.ok ? estimateView(b, "dry_run", "The estimate") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
       ev.target.disabled = false;
     });
     holds("judge-validate", () => `Validate ${cur()}`);
@@ -2009,7 +2015,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/scorers/${enc(cur())}/validation`, { ...validateInputs(), ...extra, by: who_, max_cost_usd: cap }, box, what);
-        if (done) { sent("judge-validate"); forget(`scorer:${cur()}`); forget("scorers"); box.innerHTML = `<p class="note">Done.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("judge-validate"); forget(`scorer:${cur()}`); forget("scorers"); box.innerHTML = `<p class="note">Done.</p>${await saidView(done)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     };

@@ -203,16 +203,18 @@ def scripted(message, params):
 
 
 def run_cmd(**inputs):
-    """scorer-validate's body in this process: (exit code, what it printed, the message of a refusal)."""
+    """scorer-validate's core in this process, a typed job: (its exit code, what it said, the ERROR line of a refusal)."""
+    from evaluation_harness import _events  # noqa: PLC0415
     from evaluation_harness import ops as o  # noqa: PLC0415
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     buf = io.StringIO()
     code, why = 0, ""
-    with contextlib.redirect_stdout(buf):
+    with _events.to(buf), contextlib.redirect_stdout(buf):
         try:
-            code = o.OPS["scorer-validate"].body(**inputs)
-        except SystemExit as exc:
-            code, why = 1, str(exc.code)
+            code = o.OPS["scorer-validate"].run_job(inputs)["exit"]
+        except Problem as exc:
+            code, why = 1, f"ERROR ({exc.kind}): {exc}"
     return code, buf.getvalue(), why
 
 

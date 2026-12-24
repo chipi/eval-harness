@@ -204,7 +204,7 @@
   },
   "harness/scripts/judge_validate.py::body": {
    "C901": 39,
-   "PLR0915": 131
+   "PLR0915": 130
   },
   "harness/scripts/label_from_capture.py::body": {
    "C901": 19,
@@ -311,8 +311,8 @@
    "PLR0915": 53
   },
   "harness/tests/_wbreview.py::run": {
-   "C901": 21,
-   "PLR0915": 195
+   "C901": 19,
+   "PLR0915": 188
   },
   "harness/tests/check_commands.py::check_line": {
    "C901": 20

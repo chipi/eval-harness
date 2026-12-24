@@ -185,6 +185,32 @@ _SCORER_VERDICTS = {
     },
 }
 
+#: A validation against people's ratings: a dry run's estimate, or the block the runs made, its fill, and the exit.
+_SCORER_VALIDATE = {
+    "type": "object",
+    "required": ["exit", "dry_run", "validation", "filled", "problems"],
+    "properties": {
+        "exit": {
+            "type": "integer",
+            "description": "0; 3 when the filled scorer is still not validated; 4 at the cap; else a run's",
+        },
+        "dry_run": {
+            "type": ["object", "null"],
+            "description": "with --dry-run: each judge's calls and estimate, the cap",
+        },
+        "validation": {
+            "type": ["object", "null"],
+            "description": "the validation block the runs make, with the prompt's sha256 (none when a run stopped)",
+        },
+        "filled": {"type": "boolean", "description": "the block was written into the scorer (--fill)"},
+        "problems": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "after --fill, what still keeps the scorer from being validated",
+        },
+    },
+}
+
 OPS = (
     Op("scorer-list", "read", "every judge scorer: its mode, its judges, whether it is validated, the judged scores it made and how many of them with another version of it",
        "GET", "/scorers", f"{_S}:list_scorers", f"{_S}:say_scorers", output=_SCORER_LIST),
@@ -208,7 +234,9 @@ OPS = (
            "offset": {"type": "integer", "default": 0, "description": "the first row of the page"},
        }, public_dropped="the judges' reasons describe the outputs they judged", output=_SCORER_VERDICTS),
     Op("scorer-validate", "work", "validate a scorer's judges against people's ratings: each judge runs as a system over a rated dataset, and the validation block they make is printed (--fill writes it into the scorer)",
-       "POST", "/scorers/{scorer}/validation", "evaluation_harness.judge_validate:body", "",
+       "POST", "/scorers/{scorer}/validation", "evaluation_harness.judge_validate:body",
+       "evaluation_harness.judge_validate:say_validate", output=_SCORER_VALIDATE,
+       status="evaluation_harness.judge_validate:validate_status",
        locks=(("scorer:{scorer}", True), ("dataset:{dataset}", False)), spends=True, required=("scorer", "dataset",),
        exclusive=(("floor", "floor_run"),), inputs={
            "scorer": {"type": "string", "description": "the judge scorer whose judges are validated: its id (evh scorer list)"},

@@ -65,6 +65,26 @@ EMPTY_CHART = {"command": "view-chart", "version": "x", "result": None, "kind": 
 FIG = "<figure class='chart evidence'><svg role='img' aria-label='stub'><rect x='0' y='0' width='10' height='10'/></svg></figure>"
 
 
+def _finished_job(page: Any, api: Any) -> dict | None:
+    """A finished job whose result is the very text of its log (a job not yet typed: what it printed is both), else
+    one with a log and a result (a typed job: its lines are its log, its answer the fields)."""
+    said = None
+    norm = lambda t: "\n".join(x.strip() for x in t.split("\n") if x.strip())  # noqa: E731
+    for j in api(page, "/jobs?state=succeeded&limit=40").get("jobs") or []:
+        full = api(page, f"/jobs/{j['id']}")
+        lines = [
+            x
+            for b in (((full.get("result") or {}).get("result") or {}).get("blocks") or [])
+            for x in b.get("lines", [])
+        ]
+        log = api(page, f"/jobs/{j['id']}/log?from=0").get("log") or ""
+        if lines and norm("\n".join(lines)) == norm(log):
+            return j
+        if said is None and log.strip() and full.get("result"):
+            said = j
+    return said
+
+
 def run(
     page: Any, phone: Any, port: int, check: Callable[..., bool], evh: Callable[..., Any], proj: Any
 ) -> None:
@@ -92,21 +112,9 @@ def run(
     page.set_viewport_size({"width": 1280, "height": 900})
 
     # ── jobs (#5, #6) ──────────────────────────────────────────────────────────────────────────────────────────
-    twin = None  # a finished job whose result is the very text of its log (what a command prints is both)
-    for j in api(page, "/jobs?state=succeeded&limit=40").get("jobs") or []:
-        full = api(page, f"/jobs/{j['id']}")
-        lines = [
-            x
-            for b in (((full.get("result") or {}).get("result") or {}).get("blocks") or [])
-            for x in b.get("lines", [])
-        ]
-        log = api(page, f"/jobs/{j['id']}/log?from=0").get("log") or ""
-        norm = lambda t: "\n".join(x.strip() for x in t.split("\n") if x.strip())  # noqa: E731
-        if lines and norm("\n".join(lines)) == norm(log):
-            twin = j
-            break
+    twin = _finished_job(page, api)
     check(
-        "review #6 (setup): the project has a finished job whose result and log are the same text",
+        "review #6 (setup): the project has a finished job with a result and a log",
         twin is not None,
         None,
     )
