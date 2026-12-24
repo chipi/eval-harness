@@ -155,6 +155,14 @@ on the MacBook (the guard refuses the default engine). A change there needs the 
 With the owner's go, `--no-download` is removed in this branch; whether the cached install then works is read from
 this branch's CI (the browser and budget jobs' Playwright step and its warning).
 
+### The Playwright cache, third try (`ci-playwright-cache`, 2026-12-24)
+
+#63 merged (`0b2dc93c1`). Without `--no-download` the cached install no longer fails, but the log of 100161cbb's
+browser job shows the cache was never used: apt, given the 12 files as paths, fetched all 12 from the mirror ("Need
+to get 22.2 MB"). That was the cause all along (`--no-download` only forbade what apt was going to do). This branch
+copies the cached files into /var/cache/apt/archives before the install. Whether apt then fetches nothing is read
+from this branch's CI: the install's "Need to get" line in the browser and budget jobs.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
