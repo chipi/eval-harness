@@ -260,6 +260,18 @@ Left:
   surfaced by this work, not caused by it; the owner to decide whether it is fixed in this PR.
 - PR #58 needs a person's approving review to merge.
 
+### The main-against-branch capture (test plan step 5, 2026-12-24)
+
+431 cases (every operation's line with the gate's inputs: text, --json, a refusal; and the ten other commands),
+main dfec6f132 against the branch b92f4486b, each on a fixture of its own format (main reads format 7). 198 identical,
+76 differ only in the commands a hint names (RFC-043's grammar), 80 only in --json (the typed answer, no `blocks`),
+42 also in stderr under --json, 9 timing or tie-break noise, 0 ordering-only. Every text difference traces to a
+commit before 6b6c7d240 (the duplicate-runs note, V28's wording, `history`, a stored run's `system_id`, the activity's
+`$0`, format 8: earlier branch work, deliberate), but for two of this work's: the sweep's arm header before its lines
+(known), and the 42 jobs whose --json stderr lost the job's text, which is also a job's log: fixed (802d67297, the
+text after the lines). Not exercised there: the nine operations that need the Hub, a paid judge, a model server, a
+replay or a running agent study. The files are in the session scratchpad's modeb/.
+
 ### The final test plan (advisor, 2026-12-24)
 
 Run on a worktree of the final commit, cheapest first; each layer says what it proves.
