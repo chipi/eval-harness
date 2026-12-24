@@ -32,22 +32,8 @@ from evaluation_harness.dataset_create import _fieldset, _lineage, _lineage_line
 from evaluation_harness.model import datasets as _datasets
 
 
-def body(
-    *,
-    dataset: str,
-    dataset_id: str,
-    picks: bool,
-    pick: list[Any],
-    description: str | None,
-) -> dict[str, Any]:
-    """Make the next version of a dataset from it and chosen picks."""
-    v1 = load_dataset(dataset)
-    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
-    if _store.exists(out):
-        die(f"{out} exists: a version is a new dataset; name it another way", "would-overwrite")
-    src = SOURCES / dataset_id
-    if _store.exists(src) and any(_store.iterdir(src)):
-        die(f"{src} exists and is not empty", "would-overwrite")
+def _chosen_picks(dataset: str, picks: bool, pick: list[Any]) -> list[dict[str, Any]]:
+    """The waiting picks to add: every one for `dataset` with `picks`, else the one each `pick` names."""
     pool = waiting()
     if picks:
         chosen = [p for p in pool if dataset in (p.get("for") or [])]
@@ -71,8 +57,11 @@ def body(
                     "bad-argument",
                 )
             chosen.append(hits[0])
-    v1_items = {it["item_id"]: it for it in v1.get("items") or []}
-    _store.mkdir(src, parents=True, exist_ok=True)
+    return chosen
+
+
+def _copy_v1(v1: dict[str, Any], dataset: str, src: Any) -> list[dict]:
+    """Copy V1's source files into `src`; its items."""
     v1_src = _datasets.source_dir(v1)
     items: list[dict] = []
     for it in v1.get("items") or []:
@@ -84,6 +73,18 @@ def body(
             )
         _store.copy_file(p, src / it["source_path"])
         items.append(dict(it))
+    return items
+
+
+def _add_picked(
+    v1: dict[str, Any],
+    dataset: str,
+    chosen: list[dict[str, Any]],
+    v1_items: dict[str, Any],
+    src: Any,
+    items: list[dict],
+) -> tuple[list[dict[str, Any]], bool]:
+    """Copy each chosen pick into `src` and `items`: (where each added item came from, whether the text is hidden)."""
     added, hidden = [], v1.get("text") == "hidden"
     for p in chosen:
         ds = load_dataset(p["from"])
@@ -110,6 +111,30 @@ def body(
         added.append(
             {"item_id": p["item"], "from": p["from"], "capture": p.get("capture"), "note": p.get("note")}
         )
+    return added, hidden
+
+
+def body(
+    *,
+    dataset: str,
+    dataset_id: str,
+    picks: bool,
+    pick: list[Any],
+    description: str | None,
+) -> dict[str, Any]:
+    """Make the next version of a dataset from it and chosen picks."""
+    v1 = load_dataset(dataset)
+    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
+    if _store.exists(out):
+        die(f"{out} exists: a version is a new dataset; name it another way", "would-overwrite")
+    src = SOURCES / dataset_id
+    if _store.exists(src) and any(_store.iterdir(src)):
+        die(f"{src} exists and is not empty", "would-overwrite")
+    chosen = _chosen_picks(dataset, picks, pick)
+    v1_items = {it["item_id"]: it for it in v1.get("items") or []}
+    _store.mkdir(src, parents=True, exist_ok=True)
+    items = _copy_v1(v1, dataset, src)
+    added, hidden = _add_picked(v1, dataset, chosen, v1_items, src, items)
     if not added:
         die("no item to add: every chosen pick is already in V1", "not-enough")
     lineage = _lineage(dataset, dataset_id, items)

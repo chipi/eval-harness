@@ -91,6 +91,34 @@ def _key_file(key: Path | None, export_job: str | None, dataset_id: str, sheet: 
     return key_path(project_root() / str(kept))
 
 
+def _refuse_unusable(
+    sheet: Path,
+    has_label: bool,
+    has_pick: bool,
+    has_scores: bool,
+    set_: str | None,
+    scorer: str | None,
+) -> None:
+    """Refuse a sheet with nothing filled, judged two ways, or whose answers have no name to be written under."""
+    if not (has_label or has_pick or has_scores):
+        die(
+            f"{sheet}: nothing filled: no `label`, `pick` or `score:` cell has an answer",
+            "not-enough",
+        )
+    if has_pick and has_scores:
+        die(
+            f"{sheet}: both `pick` and `score:` are filled: a sheet is judged one way",
+            "invalid-file",
+        )
+    if has_label and not set_:
+        die("the sheet has labels: name the label set with --set", "bad-argument")
+    if (has_pick or has_scores) and not scorer:
+        die(
+            "the sheet has judgements: name the judging scorer with --scorer (its scores are read as judged/<scorer>)",
+            "bad-argument",
+        )
+
+
 def body(
     *,
     sheet: Path,
@@ -147,23 +175,7 @@ def body(
             f"{sheet}: --tags and --modes read `failure_modes:` columns, and the sheet has none",
             "bad-argument",
         )
-    if not (has_label or has_pick or has_scores):
-        die(
-            f"{sheet}: nothing filled: no `label`, `pick` or `score:` cell has an answer",
-            "not-enough",
-        )
-    if has_pick and has_scores:
-        die(
-            f"{sheet}: both `pick` and `score:` are filled: a sheet is judged one way",
-            "invalid-file",
-        )
-    if has_label and not set_:
-        die("the sheet has labels: name the label set with --set", "bad-argument")
-    if (has_pick or has_scores) and not scorer:
-        die(
-            "the sheet has judgements: name the judging scorer with --scorer (its scores are read as judged/<scorer>)",
-            "bad-argument",
-        )
+    _refuse_unusable(sheet, has_label, has_pick, has_scores, set_, scorer)
 
     labels: dict[str, str] = {}
     notes: dict[str, str] = {}
@@ -289,6 +301,51 @@ def _import_tags(
     }
 
 
+def _picked(r: dict[str, str], on_row: dict, item: str, values: dict, bad: list[str]) -> None:
+    """A row's `pick` cell added to `values`, or to `bad` when it names no letter on the row."""
+    cell = (r.get("pick") or "").strip()
+    if not cell:
+        return
+    named = [x.strip().upper() for x in re.split(r"[|,]", cell) if x.strip()]
+    off = [x for x in named if x not in on_row]
+    if off or not named:
+        bad.append(f"{item}: pick {cell!r}" + (f" (no {', '.join(off)} on the row)" if off else ""))
+        return
+    for letter, info in on_row.items():
+        values.setdefault(info["arm"], {})[item] = 1 / len(set(named)) if letter in named else 0.0
+
+
+def _scored(
+    r: dict[str, str],
+    on_row: dict,
+    item: str,
+    letters: list[str],
+    scale: tuple[float | None, float | None],
+    values: dict,
+    bad: list[str],
+) -> None:
+    """A row's `score: X` cells added to `values`, or to `bad` when one is no score on the scale."""
+    lo, hi = scale
+    for letter in letters:
+        cell = (r.get(f"score: {letter}") or "").strip()
+        if not cell:
+            continue
+        try:
+            v: float | None = float(cell.replace(",", ".") if "," in cell and "." not in cell else cell)
+        except ValueError:
+            v = None
+        # a NaN or an infinity parses, and is no score either (RFC-041 F7)
+        if v is None or not is_number(v):
+            bad.append(f"{item}: score {letter} {cell!r} is not a number")
+            continue
+        if letter not in on_row:
+            bad.append(f"{item}: a score for {letter}, which is not on the row")
+        elif not lo <= v <= hi:  # type: ignore[operator]
+            bad.append(f"{item}: score {letter} {cell!r} is outside the scale {lo}..{hi}")
+        else:
+            values.setdefault(on_row[letter]["arm"], {})[item] = v
+
+
 def _judgements(
     rows: list[dict[str, str]],
     pick: bool,
@@ -331,37 +388,9 @@ def _judgements(
     for r in rows:
         item, on_row = r["item_id"], key["rows"][r["item_id"]]
         if pick:
-            cell = (r.get("pick") or "").strip()
-            if not cell:
-                continue
-            named = [x.strip().upper() for x in re.split(r"[|,]", cell) if x.strip()]
-            off = [x for x in named if x not in on_row]
-            if off or not named:
-                bad.append(f"{item}: pick {cell!r}" + (f" (no {', '.join(off)} on the row)" if off else ""))
-                continue
-            for letter, info in on_row.items():
-                values.setdefault(info["arm"], {})[item] = 1 / len(set(named)) if letter in named else 0.0
+            _picked(r, on_row, item, values, bad)
         else:
-            for letter in letters:
-                cell = (r.get(f"score: {letter}") or "").strip()
-                if not cell:
-                    continue
-                try:
-                    v: float | None = float(
-                        cell.replace(",", ".") if "," in cell and "." not in cell else cell
-                    )
-                except ValueError:
-                    v = None
-                # a NaN or an infinity parses, and is no score either (RFC-041 F7)
-                if v is None or not is_number(v):
-                    bad.append(f"{item}: score {letter} {cell!r} is not a number")
-                    continue
-                if letter not in on_row:
-                    bad.append(f"{item}: a score for {letter}, which is not on the row")
-                elif not lo <= v <= hi:  # type: ignore[operator]
-                    bad.append(f"{item}: score {letter} {cell!r} is outside the scale {lo}..{hi}")
-                else:
-                    values.setdefault(on_row[letter]["arm"], {})[item] = v
+            _scored(r, on_row, item, letters, (lo, hi), values, bad)
     if bad:
         die(
             f"{len(bad)} answer(s) refused, nothing written: "

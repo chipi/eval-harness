@@ -515,7 +515,9 @@ ALLOWED_ASKS = {
         "evidence",
     ),  # the round's leader and tests, by the primary measure on the round's dataset
     ("charts.py", "gain_cost"),  # a round's gain against cost, by the primary measure on the round's dataset
+    ("charts.py", "_round_gains"),  # the same, in gain_cost's helper that reads each round's gain
     ("catalog_build.py", "render_goal"),  # the goal page's axis titles: the quality limit's sign
+    ("catalog_build.py", "_goal_facts"),  # the same, in render_goal's helper
 }
 
 

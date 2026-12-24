@@ -64,6 +64,105 @@ check(
     f"neither: {sorted(set(COMMANDS) - TOOLS - set(NOT_TOOLS))}; unknown: {sorted((TOOLS | set(NOT_TOOLS)) - set(COMMANDS))}",
 )
 
+
+async def _refusal_checks(s, ids):
+    """What the server refuses over MCP: unknown arguments, paths as ids, values past the schema."""
+    res = await s.call_tool("stats-rank-stability", {"dataset": "tickets_v1"})
+    check(
+        "rank-stability: two arms cannot be ranked: an error with the message, nothing as an answer",
+        res.is_error and "need at least 3 to rank" in res.content[0].text,
+        res.content[0].text[:300],
+    )
+    res = await s.call_tool("run-compare", {"baseline": "../outside", "candidate": ids["tickets_lead2_v1"]})
+    check(
+        "run-compare: a run id that is a path is refused, nothing outside the runs folder is read",
+        res.is_error and "TOPSECRET" not in res.content[0].text and "not a path" in res.content[0].text,
+        res.content[0].text[:300],
+    )
+    res = await s.call_tool("dataset-list", {"bogus": 1})
+    check(
+        "an unknown argument is refused before anything runs",
+        res.is_error and "unknown argument" in res.content[0].text,
+        res.content[0].text,
+    )
+    listed = {t.name: t for t in (await s.list_tools()).tools}
+    res = await s.call_tool("comparison-show", {})
+    check(
+        "comparison-show's schema says it needs runs or round, and a call with neither is refused in those words "
+        "before anything runs",
+        listed["comparison-show"].input_schema.get("anyOf")
+        == [{"required": ["runs"]}, {"required": ["round"]}]
+        and res.is_error
+        and "one of runs, round is needed" in res.content[0].text,
+        (listed["comparison-show"].input_schema.get("anyOf"), res.content[0].text[:200]),
+    )
+    res = await s.call_tool("goal-leaderboard", {"goal": "no_such_goal"})
+    check(
+        "an operation's refusal is an error, with its kind and message",
+        res.is_error and "no_such_goal" in res.content[0].text and "ERROR (not-found)" in res.content[0].text,
+        res.content[0].text[:300],
+    )
+    res = await s.call_tool("check", {})
+    check(
+        "validate: answers, the verdict as data (its checks passed or named)",
+        not res.is_error and "passed" in res.structured_content["result"] and "V1" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+    res = await s.call_tool("run-promote", {})
+    check(
+        "a command that is not a tool is refused",
+        res.is_error and "no tool" in res.content[0].text,
+        res.content[0].text,
+    )
+    # Values are data, never a way past the schema (an independent review's two holes).
+    (proj / "outside.json").write_text('{"secret": "TOPSECRET"}', encoding="utf-8")
+    for bad in ["../outside", str(proj / "outside"), "..", "a/b"]:
+        res = await s.call_tool("dataset-items", {"dataset": bad})
+        check(
+            f"dataset-items: a path as the id is refused ({bad[:20]!r}), nothing outside data/ is read",
+            res.is_error
+            and "TOPSECRET" not in res.content[0].text
+            and "not a dataset id" in res.content[0].text,
+            res.content[0].text[:200],
+        )
+    res = await s.call_tool("comparison-show", {"runs": "--item"})
+    check(
+        "a value that starts with '-' is a value: it names no arm, and is not read as an option",
+        res.is_error and "no arm with that id" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+    res = await s.call_tool("dataset-show", {"dataset": ["tickets_v1", "x"]})
+    check(
+        "a list for an input that takes one value is refused",
+        res.is_error and "is not of type 'string'" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+    res = await s.call_tool("dataset-leaderboard", {"dataset": "tickets_v1", "asc": "false"})
+    check(
+        "a flag given as the string 'false' is refused, not read as on",
+        res.is_error and "is not of type 'boolean'" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+    res = await s.call_tool("dataset-show", {"dataset": "a\u0000b"})
+    check(
+        "a NUL byte in a value is refused before anything runs",
+        res.is_error and "NUL" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+    res = await s.call_tool("dataset-show", {"dataset": "x" * 600})
+    check(
+        "an over-long value is refused before anything runs",
+        res.is_error and "characters" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+    res = await s.call_tool("search", {"text": ["tickets_v1"]})
+    check(
+        "search: its words, the answer found",
+        not res.is_error and "tickets_v1" in res.content[0].text,
+        res.content[0].text[:200],
+    )
+
+
 try:
     data = proj / "data"
     (data / "systems").mkdir(parents=True)
@@ -388,108 +487,7 @@ try:
                     res.is_error and want in res.content[0].text,
                     res.content[0].text[:300],
                 )
-            res = await s.call_tool("stats-rank-stability", {"dataset": "tickets_v1"})
-            check(
-                "rank-stability: two arms cannot be ranked: an error with the message, nothing as an answer",
-                res.is_error and "need at least 3 to rank" in res.content[0].text,
-                res.content[0].text[:300],
-            )
-            res = await s.call_tool(
-                "run-compare", {"baseline": "../outside", "candidate": ids["tickets_lead2_v1"]}
-            )
-            check(
-                "run-compare: a run id that is a path is refused, nothing outside the runs folder is read",
-                res.is_error
-                and "TOPSECRET" not in res.content[0].text
-                and "not a path" in res.content[0].text,
-                res.content[0].text[:300],
-            )
-            res = await s.call_tool("dataset-list", {"bogus": 1})
-            check(
-                "an unknown argument is refused before anything runs",
-                res.is_error and "unknown argument" in res.content[0].text,
-                res.content[0].text,
-            )
-            listed = {t.name: t for t in (await s.list_tools()).tools}
-            res = await s.call_tool("comparison-show", {})
-            check(
-                "comparison-show's schema says it needs runs or round, and a call with neither is refused in those words "
-                "before anything runs",
-                listed["comparison-show"].input_schema.get("anyOf")
-                == [{"required": ["runs"]}, {"required": ["round"]}]
-                and res.is_error
-                and "one of runs, round is needed" in res.content[0].text,
-                (listed["comparison-show"].input_schema.get("anyOf"), res.content[0].text[:200]),
-            )
-            res = await s.call_tool("goal-leaderboard", {"goal": "no_such_goal"})
-            check(
-                "an operation's refusal is an error, with its kind and message",
-                res.is_error
-                and "no_such_goal" in res.content[0].text
-                and "ERROR (not-found)" in res.content[0].text,
-                res.content[0].text[:300],
-            )
-            res = await s.call_tool("check", {})
-            check(
-                "validate: answers, the verdict as data (its checks passed or named)",
-                not res.is_error
-                and "passed" in res.structured_content["result"]
-                and "V1" in res.content[0].text,
-                res.content[0].text[:200],
-            )
-            res = await s.call_tool("run-promote", {})
-            check(
-                "a command that is not a tool is refused",
-                res.is_error and "no tool" in res.content[0].text,
-                res.content[0].text,
-            )
-            # Values are data, never a way past the schema (an independent review's two holes).
-            (proj / "outside.json").write_text('{"secret": "TOPSECRET"}', encoding="utf-8")
-            for bad in ["../outside", str(proj / "outside"), "..", "a/b"]:
-                res = await s.call_tool("dataset-items", {"dataset": bad})
-                check(
-                    f"dataset-items: a path as the id is refused ({bad[:20]!r}), nothing outside data/ is read",
-                    res.is_error
-                    and "TOPSECRET" not in res.content[0].text
-                    and "not a dataset id" in res.content[0].text,
-                    res.content[0].text[:200],
-                )
-            res = await s.call_tool("comparison-show", {"runs": "--item"})
-            check(
-                "a value that starts with '-' is a value: it names no arm, and is not read as an option",
-                res.is_error and "no arm with that id" in res.content[0].text,
-                res.content[0].text[:200],
-            )
-            res = await s.call_tool("dataset-show", {"dataset": ["tickets_v1", "x"]})
-            check(
-                "a list for an input that takes one value is refused",
-                res.is_error and "is not of type 'string'" in res.content[0].text,
-                res.content[0].text[:200],
-            )
-            res = await s.call_tool("dataset-leaderboard", {"dataset": "tickets_v1", "asc": "false"})
-            check(
-                "a flag given as the string 'false' is refused, not read as on",
-                res.is_error and "is not of type 'boolean'" in res.content[0].text,
-                res.content[0].text[:200],
-            )
-            res = await s.call_tool("dataset-show", {"dataset": "a\u0000b"})
-            check(
-                "a NUL byte in a value is refused before anything runs",
-                res.is_error and "NUL" in res.content[0].text,
-                res.content[0].text[:200],
-            )
-            res = await s.call_tool("dataset-show", {"dataset": "x" * 600})
-            check(
-                "an over-long value is refused before anything runs",
-                res.is_error and "characters" in res.content[0].text,
-                res.content[0].text[:200],
-            )
-            res = await s.call_tool("search", {"text": ["tickets_v1"]})
-            check(
-                "search: its words, the answer found",
-                not res.is_error and "tickets_v1" in res.content[0].text,
-                res.content[0].text[:200],
-            )
+            await _refusal_checks(s, ids)
 
     anyio.run(session)
 

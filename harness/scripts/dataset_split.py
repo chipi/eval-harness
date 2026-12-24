@@ -20,6 +20,7 @@ that time. --seal holds the test side out (_seal): nothing runs, is scored or la
 
 from __future__ import annotations
 
+import datetime as _dt
 import hashlib
 from typing import Any
 
@@ -36,19 +37,16 @@ def side(seed: int, key: str, share: float) -> str:
     return "test" if h < share else "validation"
 
 
-def body(
+def _checked_args(
     *,
-    dataset_id: str,
     test: float | None,
     split_by: str,
     key: str | None,
-    seed: int,
     at: str | None,
     seal: bool,
     count_by: str | None,
-    force: bool,
-) -> dict[str, Any]:
-    """Split a dataset into <D>_validation and <D>_test."""
+) -> tuple[_dt.datetime | None, list[str]]:
+    """The --at boundary (None without it) and the --count-by fields, once the arguments agree."""
     if at is not None and split_by != "time":
         die("--at is a time boundary: with --split-by time", "bad-argument")
     if (test is None) == (at is None):
@@ -63,8 +61,19 @@ def body(
         die("--count-by names what a sealed side's counts may show: with --seal", "bad-argument")
     if split_by == "time" and not key:
         die("--split-by time needs --key: the item field holding each item's date or time", "bad-argument")
-    parent = load_dataset(dataset_id_ok(dataset_id))
-    items = parent["items"]
+    return boundary, count_fields
+
+
+def _assignment(
+    items: list[dict],
+    *,
+    split_by: str,
+    boundary: _dt.datetime | None,
+    key: str | None,
+    seed: int,
+    test: float | None,
+) -> dict[str, str]:
+    """Which side each item goes to, by item id."""
 
     def key_of(it: dict) -> str:
         if not key:
@@ -87,45 +96,42 @@ def body(
         n_held = round(len(order) * float(test or 0))
         newest = {it["item_id"] for it in order[len(order) - n_held :]}
         assign = {it["item_id"]: "test" if it["item_id"] in newest else "validation" for it in items}
+    return assign
 
-    missing = [f for f in count_fields if not any(f in (it.get("fields") or {}) for it in items)]
-    if missing:
-        die(f"--count-by: no item has the field(s) {', '.join(missing)}", "not-found")
-    fieldset = _fields.load_fieldset(parent["fieldset"]) if parent.get("fieldset") else None
-    share = (
-        test if test is not None else round(sum(1 for v in assign.values() if v == "test") / len(items), 6)
-    )
-    rule = {"from": dataset_id, "test": share, "split_by": split_by, "key": key}
-    if at is not None:
-        rule["at"] = at
-    if split_by == "hash":
-        rule["seed"] = seed
-    # Each side gets the parent's references, promoted from the same label sets at the same tiers (owner, 2026-11-19:
-    # otherwise each side's gold files are copied by hand). A promotion records who made it, so a parent
-    # with references is split only by someone named, before anything is written.
-    carry = parent_references(dataset_id)
-    if carry and not stated():
-        die(
-            f"{dataset_id} has {len(carry)} reference(s) ({', '.join(f'{t}/{n}' for t, n, _d, _s in carry)}), "
-            "promoted on each side as the split writes it, a decision that records who made it: pass --by person:NAME "
-            "(or set EVH_ACTOR)",
-            "bad-argument",
-        )
-    if force:
-        # `--force` is for a split nothing cites yet: a run is measured on a side's bytes and names it by id.
-        from evaluation_harness._runs import runs_on  # noqa: PLC0415
 
-        for part in ("validation", "test"):
-            side_id = f"{dataset_id}_{part}"
-            cited = len(runs_on(side_id, label=None)) if _store.exists(DATASETS / f"{side_id}.json") else 0
-            if cited:
-                die(
-                    f"{side_id} is cited by {cited} run(s): a dataset is frozen, --force is for one nothing cites. "
-                    "Make a new version of the parent instead.",
-                    "would-overwrite",
-                )
+def _refuse_cited(dataset_id: str) -> None:
+    """Refuse --force on a side that a run cites."""
+    # `--force` is for a split nothing cites yet: a run is measured on a side's bytes and names it by id.
+    from evaluation_harness._runs import runs_on  # noqa: PLC0415
+
+    for part in ("validation", "test"):
+        side_id = f"{dataset_id}_{part}"
+        cited = len(runs_on(side_id, label=None)) if _store.exists(DATASETS / f"{side_id}.json") else 0
+        if cited:
+            die(
+                f"{side_id} is cited by {cited} run(s): a dataset is frozen, --force is for one nothing cites. "
+                "Make a new version of the parent instead.",
+                "would-overwrite",
+            )
+
+
+def _write_sides(
+    dataset_id: str,
+    parent: dict[str, Any],
+    assign: dict[str, str],
+    *,
+    rule: dict[str, Any],
+    fieldset: Any,
+    split_by: str,
+    key: str | None,
+    seal: bool,
+    count_fields: list[str],
+    force: bool,
+) -> list[tuple[str, int]]:
+    """Write the validation and the test side: each one's id and item count."""
     from evaluation_harness.model.datasets import selection_only  # noqa: PLC0415
 
+    items = parent["items"]
     # Items already chosen on stay for choosing: neither side of a selection dataset becomes evidence (RFC-042 A).
     chosen_on = {"use": "selection"} if selection_only(dataset_id) else {}
     written = []
@@ -169,6 +175,67 @@ def body(
             source=parent.get("source") or {},
         )
         written.append((out_id, len(mine)))
+    return written
+
+
+def body(
+    *,
+    dataset_id: str,
+    test: float | None,
+    split_by: str,
+    key: str | None,
+    seed: int,
+    at: str | None,
+    seal: bool,
+    count_by: str | None,
+    force: bool,
+) -> dict[str, Any]:
+    """Split a dataset into <D>_validation and <D>_test."""
+    boundary, count_fields = _checked_args(
+        test=test, split_by=split_by, key=key, at=at, seal=seal, count_by=count_by
+    )
+    parent = load_dataset(dataset_id_ok(dataset_id))
+    items = parent["items"]
+
+    assign = _assignment(items, split_by=split_by, boundary=boundary, key=key, seed=seed, test=test)
+
+    missing = [f for f in count_fields if not any(f in (it.get("fields") or {}) for it in items)]
+    if missing:
+        die(f"--count-by: no item has the field(s) {', '.join(missing)}", "not-found")
+    fieldset = _fields.load_fieldset(parent["fieldset"]) if parent.get("fieldset") else None
+    share = (
+        test if test is not None else round(sum(1 for v in assign.values() if v == "test") / len(items), 6)
+    )
+    rule = {"from": dataset_id, "test": share, "split_by": split_by, "key": key}
+    if at is not None:
+        rule["at"] = at
+    if split_by == "hash":
+        rule["seed"] = seed
+    # Each side gets the parent's references, promoted from the same label sets at the same tiers (owner, 2026-11-19:
+    # otherwise each side's gold files are copied by hand). A promotion records who made it, so a parent
+    # with references is split only by someone named, before anything is written.
+    carry = parent_references(dataset_id)
+    if carry and not stated():
+        die(
+            f"{dataset_id} has {len(carry)} reference(s) ({', '.join(f'{t}/{n}' for t, n, _d, _s in carry)}), "
+            "promoted on each side as the split writes it, a decision that records who made it: pass --by person:NAME "
+            "(or set EVH_ACTOR)",
+            "bad-argument",
+        )
+    if force:
+        _refuse_cited(dataset_id)
+    written = _write_sides(
+        dataset_id,
+        parent,
+        assign,
+        rule=rule,
+        fieldset=fieldset,
+        split_by=split_by,
+        key=key,
+        seal=seal,
+        count_fields=count_fields,
+        force=force,
+    )
     counts = dict(written)
     promoted = [
         entry

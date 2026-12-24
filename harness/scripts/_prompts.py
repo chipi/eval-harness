@@ -13,9 +13,11 @@ ever written.
 from __future__ import annotations
 
 import fnmatch
+import functools
 import json
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -193,47 +195,51 @@ def root_digest(root: Path, include: list[str]) -> str:
     return _common.sha256_text(json.dumps(body))
 
 
-def resolve(
-    cfg: dict[str, Any], config_path: Any, run_label: str, dry: bool = False
-) -> dict[str, Any] | None:
-    """The system's declared prompts at this run: every file hashed and its version found or recorded, and (for a
-    root) a per-run copy made. None when the system declares none. Returns {"settings": what the fingerprint's
-    settings take, "params": what the adapter is given, "copy": the per-run copy to remove after, or None}. A `dry` call
-    (a dry run's fingerprint) records no version: it hashes the files and says nothing."""
-    prompts = cfg.get("prompts") or {}
-    root_spec = cfg.get("prompt_root")
-    if not prompts and not root_spec:
-        return None
-    if not isinstance(prompts, dict):
-        _common.die(f"{config_path}: prompts: a mapping of name to {{file: path}}", "invalid-file")
-    given: dict[str, dict[str, Any]] = {}
-    shas: dict[str, str] = {}
+def _take_file(
+    name: str,
+    path: Path,
+    shown: str,
+    *,
+    config_path: Any,
+    run_label: str,
+    dry: bool,
+    shas: dict[str, str],
+    given: dict[str, dict[str, Any]],
+) -> None:
+    """One declared file hashed, its version found or recorded, and put into `shas` and `given`."""
+    check_name(name, str(config_path))
+    if not path.is_file():
+        _common.die(f"{config_path}: prompt {name}: no file at {shown}", "not-found")
+    data = path.read_bytes()
+    if dry:
+        doc = {"id": version_id(name, _common.sha256_bytes(data)), "sha256": _common.sha256_bytes(data)}
+    else:
+        doc, new = record(
+            name,
+            data,
+            source={"path": shown, "commit": _git_commit(path)},
+            note=f"recorded by a run of {run_label}",
+            extension=path.suffix,
+        )
+        if new:
+            print(f"  prompt {name}: new version {doc['id']}")
+    shas[name] = doc["sha256"]
+    given[name] = {
+        "text": data.decode("utf-8", errors="replace"),
+        "path": str(path),
+        "version": doc["id"],
+        "sha256": doc["sha256"],
+    }
 
-    def take(name: str, path: Path, shown: str) -> None:
-        check_name(name, str(config_path))
-        if not path.is_file():
-            _common.die(f"{config_path}: prompt {name}: no file at {shown}", "not-found")
-        data = path.read_bytes()
-        if dry:
-            doc = {"id": version_id(name, _common.sha256_bytes(data)), "sha256": _common.sha256_bytes(data)}
-        else:
-            doc, new = record(
-                name,
-                data,
-                source={"path": shown, "commit": _git_commit(path)},
-                note=f"recorded by a run of {run_label}",
-                extension=path.suffix,
-            )
-            if new:
-                print(f"  prompt {name}: new version {doc['id']}")
-        shas[name] = doc["sha256"]
-        given[name] = {
-            "text": data.decode("utf-8", errors="replace"),
-            "path": str(path),
-            "version": doc["id"],
-            "sha256": doc["sha256"],
-        }
 
+def _take_declared(
+    prompts: dict[str, Any],
+    config_path: Any,
+    take: Callable[[str, Path, str], None],
+    shas: dict[str, str],
+    given: dict[str, dict[str, Any]],
+) -> None:
+    """Each entry of `prompts:`, a recorded version or a file, put into `shas` and `given`."""
     for name, spec in prompts.items():
         if isinstance(spec, dict) and spec.get("version"):
             # A recorded version by its id (a study's trial, RFC-029): its bytes from data/prompts/.
@@ -253,57 +259,103 @@ def resolve(
                 f"{config_path}: prompts.{name}: {{file: <path>}} or {{version: <id>}}", "invalid-file"
             )
         take(name, _project_path(spec["file"]), str(spec["file"]))
+
+
+def _root_copy(
+    root_spec: Any,
+    config_path: Any,
+    run_label: str,
+    *,
+    take: Callable[[str, Path, str], None],
+    shas: dict[str, str],
+    given: dict[str, dict[str, Any]],
+    settings: dict[str, Any],
+    params: dict[str, Any],
+) -> Path:
+    """The per-run copy of a prompt root, its varied files taken, its digest and path put into `settings` and
+    `params`."""
+    if not isinstance(root_spec, dict) or not root_spec.get("name") or not root_spec.get("path"):
+        _common.die(f"{config_path}: prompt_root: {{name, path, vary, include}}", "invalid-file")
+    root = _project_path(root_spec["path"])
+    if not root.is_dir():
+        _common.die(f"{config_path}: prompt_root.path {root_spec['path']}: no such directory", "not-found")
+    include = list(root_spec.get("include") or [])
+    # A study's trial names versions for some varied files (RFC-029): those bytes go into this run's copy.
+    versions = root_spec.get("versions") or {}
+    swapped: dict[str, bytes] = {}
+    for rel in root_spec.get("vary") or []:
+        if not (root / rel).is_file():
+            _common.die(
+                f"{config_path}: prompt_root.vary {rel}: not in {root_spec['path']} (the copy never adds a file)",
+                "not-found",
+            )
+        name = f"{root_spec['name']}/{rel}"
+        if rel in versions:
+            try:
+                data = text_of(str(versions[rel]))
+            except (FileNotFoundError, ValueError):
+                _common.die(
+                    f"{config_path}: prompt_root.versions.{rel}: no recorded version {versions[rel]}",
+                    "not-found",
+                )
+            swapped[rel] = data
+            shas[name] = _common.sha256_bytes(data)
+            given[name] = {"text": data.decode("utf-8", errors="replace"), "path": None,
+                           "version": str(versions[rel]), "sha256": shas[name]}  # fmt: skip
+            continue
+        take(name, root / rel, f"{root_spec['path']}/{rel}")
+    unknown = sorted(set(versions) - set(root_spec.get("vary") or []))
+    if unknown:
+        _common.die(
+            f"{config_path}: prompt_root.versions names files not in vary: {', '.join(unknown)}",
+            "invalid-file",
+        )
+    import secrets  # noqa: PLC0415
+
+    copy = _common.ROOT / ".build" / "prompt-roots" / f"{run_label}-{secrets.token_hex(3)}"
+    shutil.copytree(root, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+    for rel, data in swapped.items():
+        (copy / rel).write_bytes(data)
+    settings["prompt_root_sha256"] = root_digest(copy, include)
+    params["prompt_root"] = str(copy)
+    settings["prompts"] = shas
+    return copy
+
+
+def resolve(
+    cfg: dict[str, Any], config_path: Any, run_label: str, dry: bool = False
+) -> dict[str, Any] | None:
+    """The system's declared prompts at this run: every file hashed and its version found or recorded, and (for a
+    root) a per-run copy made. None when the system declares none. Returns {"settings": what the fingerprint's
+    settings take, "params": what the adapter is given, "copy": the per-run copy to remove after, or None}. A `dry` call
+    (a dry run's fingerprint) records no version: it hashes the files and says nothing."""
+    prompts = cfg.get("prompts") or {}
+    root_spec = cfg.get("prompt_root")
+    if not prompts and not root_spec:
+        return None
+    if not isinstance(prompts, dict):
+        _common.die(f"{config_path}: prompts: a mapping of name to {{file: path}}", "invalid-file")
+    given: dict[str, dict[str, Any]] = {}
+    shas: dict[str, str] = {}
+
+    take = functools.partial(
+        _take_file, config_path=config_path, run_label=run_label, dry=dry, shas=shas, given=given
+    )
+    _take_declared(prompts, config_path, take, shas, given)
     settings: dict[str, Any] = {"prompts": shas} if shas else {}
     params: dict[str, Any] = {"prompts": given} if given else {}
     copy = None
     if root_spec:
-        if not isinstance(root_spec, dict) or not root_spec.get("name") or not root_spec.get("path"):
-            _common.die(f"{config_path}: prompt_root: {{name, path, vary, include}}", "invalid-file")
-        root = _project_path(root_spec["path"])
-        if not root.is_dir():
-            _common.die(
-                f"{config_path}: prompt_root.path {root_spec['path']}: no such directory", "not-found"
-            )
-        include = list(root_spec.get("include") or [])
-        # A study's trial names versions for some varied files (RFC-029): those bytes go into this run's copy.
-        versions = root_spec.get("versions") or {}
-        swapped: dict[str, bytes] = {}
-        for rel in root_spec.get("vary") or []:
-            if not (root / rel).is_file():
-                _common.die(
-                    f"{config_path}: prompt_root.vary {rel}: not in {root_spec['path']} (the copy never adds a file)",
-                    "not-found",
-                )
-            name = f"{root_spec['name']}/{rel}"
-            if rel in versions:
-                try:
-                    data = text_of(str(versions[rel]))
-                except (FileNotFoundError, ValueError):
-                    _common.die(
-                        f"{config_path}: prompt_root.versions.{rel}: no recorded version {versions[rel]}",
-                        "not-found",
-                    )
-                swapped[rel] = data
-                shas[name] = _common.sha256_bytes(data)
-                given[name] = {"text": data.decode("utf-8", errors="replace"), "path": None,
-                               "version": str(versions[rel]), "sha256": shas[name]}  # fmt: skip
-                continue
-            take(name, root / rel, f"{root_spec['path']}/{rel}")
-        unknown = sorted(set(versions) - set(root_spec.get("vary") or []))
-        if unknown:
-            _common.die(
-                f"{config_path}: prompt_root.versions names files not in vary: {', '.join(unknown)}",
-                "invalid-file",
-            )
-        import secrets  # noqa: PLC0415
-
-        copy = _common.ROOT / ".build" / "prompt-roots" / f"{run_label}-{secrets.token_hex(3)}"
-        shutil.copytree(root, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
-        for rel, data in swapped.items():
-            (copy / rel).write_bytes(data)
-        settings["prompt_root_sha256"] = root_digest(copy, include)
-        params["prompt_root"] = str(copy)
-        settings["prompts"] = shas
+        copy = _root_copy(
+            root_spec,
+            config_path,
+            run_label,
+            take=take,
+            shas=shas,
+            given=given,
+            settings=settings,
+            params=params,
+        )
     return {"settings": settings, "params": params, "copy": copy}
 
 

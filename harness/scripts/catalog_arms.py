@@ -61,33 +61,8 @@ def _cost_coverage(means: dict) -> dict | None:
     return {"items_with_cost": cost[1], "items": items}
 
 
-def arm_rows(A, by_ds: dict, only: str | None = None) -> list[dict]:
-    """One row per arm, by dataset, then system, the system's own measurement first:
-    {"arm", "label", "dataset", "system", "model", "provider", "family", "tier", "local",
-    "weights", "record", "smoke", "quality", "scored", "reference", "how", "roles", "goal", "measure", "value", "lower",
-    "repeats", "cost", "latency", "first", "last"}. `reference` is the reference set's id ("" when none). `weights` is "open", "proprietary" or "" (unknown: the
-    adapter's model_facts does not list the model). `record` is the model record the arm uses ("" when
-    none), `deployment` the deployment of it its system named ("" when none) and `smoke` that record's latest smoke of the arm's system: pass, check or none ("" without a
-    record). `quality` is "a contender" when a goal's
-    decision makes the arm a contender beside its quality leader (the leader too), "below the leader" when it
-    weighs the arm and does not, "" when no decision weighs it. A role "over a limit" is an arm a
-    goal leaves out for a limit it breaks; "not eligible" one it leaves out for another reason.
-    `how` says what the arm is beside the system's other arms: measured, rescored against a
-    reference, judged by a scorer, re-parsed, or run again.
-    `source` and `moved`: for an arm derived from the system's measured arm on the same dataset
-    (rescored, re-parsed, run again), that arm and how far the deciding measure moved from it; None
-    when there is none, or the two are not on the same measure (a judge scores its own). `only`: the rows of this
-    dataset and no other, and the goals' decisions (their paired tests) on it alone: a decision reads one dataset's
-    arms, so each row is what it is among all of them."""
-    from evaluation_harness import catalog_build as cb  # noqa: PLC0415
-    from evaluation_harness import catalog_models as cm  # noqa: PLC0415
-
-    if only is not None:
-        by_ds = {only: by_ds[only]} if only in by_ds else {}
-    cfg = getattr(A, "arm_config", None)
-    fn = getattr(A, "model_facts", None)
-    facts = (fn() if callable(fn) else None) or {}
-    records = cm.arm_records(A)
+def _goal_marks(A, by_ds: dict) -> tuple[dict, dict, dict]:
+    """What the goals' decisions say of each arm: {arm: roles}, {arm: quality} and {arm: (goal, measure, lower)}."""
     roles: dict = {}
     quality: dict = {}
     measure_of: dict = {}
@@ -134,6 +109,53 @@ def arm_rows(A, by_ds: dict, only: str | None = None) -> list[dict]:
                 if arm not in dec["eligible"] and arm not in (r.get("retired") or {}):
                     over = any(" limit " in why for why in (dec.get("out") or {}).get(arm) or [])
                     roles.setdefault(arm, []).append("over a limit" if over else "not eligible")
+    return roles, quality, measure_of
+
+
+def _how(a: dict) -> str:
+    """What the arm is beside the system's other arms: measured, rescored, judged, re-parsed or run again."""
+    derived = next((r.get("derived") for r in a["run_list"] if r.get("derived")), "")
+    if a["judge"]:
+        how = f"judged by {a['judge']}"
+    elif derived == "rescore":
+        how = f"rescored against {a['reference'] or 'no reference'}"
+    elif derived:
+        how = {"reparse": "re-parsed"}.get(derived, derived)
+    elif not a.get("read_as"):
+        how = "measured"
+    else:
+        how = f"run again ({a['read_as']})"
+    return how
+
+
+def arm_rows(A, by_ds: dict, only: str | None = None) -> list[dict]:
+    """One row per arm, by dataset, then system, the system's own measurement first:
+    {"arm", "label", "dataset", "system", "model", "provider", "family", "tier", "local",
+    "weights", "record", "smoke", "quality", "scored", "reference", "how", "roles", "goal", "measure", "value", "lower",
+    "repeats", "cost", "latency", "first", "last"}. `reference` is the reference set's id ("" when none). `weights` is "open", "proprietary" or "" (unknown: the
+    adapter's model_facts does not list the model). `record` is the model record the arm uses ("" when
+    none), `deployment` the deployment of it its system named ("" when none) and `smoke` that record's latest smoke of the arm's system: pass, check or none ("" without a
+    record). `quality` is "a contender" when a goal's
+    decision makes the arm a contender beside its quality leader (the leader too), "below the leader" when it
+    weighs the arm and does not, "" when no decision weighs it. A role "over a limit" is an arm a
+    goal leaves out for a limit it breaks; "not eligible" one it leaves out for another reason.
+    `how` says what the arm is beside the system's other arms: measured, rescored against a
+    reference, judged by a scorer, re-parsed, or run again.
+    `source` and `moved`: for an arm derived from the system's measured arm on the same dataset
+    (rescored, re-parsed, run again), that arm and how far the deciding measure moved from it; None
+    when there is none, or the two are not on the same measure (a judge scores its own). `only`: the rows of this
+    dataset and no other, and the goals' decisions (their paired tests) on it alone: a decision reads one dataset's
+    arms, so each row is what it is among all of them."""
+    from evaluation_harness import catalog_build as cb  # noqa: PLC0415
+    from evaluation_harness import catalog_models as cm  # noqa: PLC0415
+
+    if only is not None:
+        by_ds = {only: by_ds[only]} if only in by_ds else {}
+    cfg = getattr(A, "arm_config", None)
+    fn = getattr(A, "model_facts", None)
+    facts = (fn() if callable(fn) else None) or {}
+    records = cm.arm_records(A)
+    roles, quality, measure_of = _goal_marks(A, by_ds)
     out = []
     for ds, v in sorted(by_ds.items()):
         tiers = {x["id"]: x["tier"] for x in v["refs"]}
@@ -144,17 +166,7 @@ def arm_rows(A, by_ds: dict, only: str | None = None) -> list[dict]:
             c = cfg(a["arm"]) if callable(cfg) else {}
             p = (c or {}).get("params") or {}
             cid = (c or {}).get("system_id") or a["arm"].rsplit("/", 1)[-1]
-            derived = next((r.get("derived") for r in a["run_list"] if r.get("derived")), "")
-            if a["judge"]:
-                how = f"judged by {a['judge']}"
-            elif derived == "rescore":
-                how = f"rescored against {a['reference'] or 'no reference'}"
-            elif derived:
-                how = {"reparse": "re-parsed"}.get(derived, derived)
-            elif not a.get("read_as"):
-                how = "measured"
-            else:
-                how = f"run again ({a['read_as']})"
+            how = _how(a)
             g, m, lower = measure_of.get(a["arm"], (None, a["metric"], a["lower"]))
             value = (a["means"].get(m) or (None,))[0] if m else None
             dated = [r.get("created_at") or "" for r in a["run_list"] if r.get("created_at")]
@@ -326,104 +338,84 @@ def _reading_order(r: dict) -> tuple:
     return (r["dataset"], rank, v is None, (v if r["lower"] else -v) if v is not None else 0, r["arm"])
 
 
-def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) -> None:
-    """Write arms.html."""
+def _arm_table_row(r: dict, period_rows: dict) -> dict:
+    """One arm's row of the table of every arm: what it is grouped and filtered by, and its cells."""
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
     from evaluation_harness import catalog_models as cm  # noqa: PLC0415
-    from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
 
-    w = cb.window(A, by_ds)
-    rows = rows if rows is not None else arm_rows(A, by_ds)
-    left = gv.selection_left_out(A, by_ds, {r["dataset"] for r in rows})
-    rows = [r for r in rows if r["dataset"] not in left]
-    period_rows, trs = period_arms(A, by_ds, rows), []
-    # The page opens grouped by dataset, three rows a group (owner, 2026-11-12): within a dataset the arms a goal
-    # decided on come first (recommended, leader, baseline, contender), then the best on the deciding measure.
-    for r in sorted(rows, key=_reading_order):
-        latency = "—" if not r["latency"] else f"{fmt_ms(r['latency'])} ms"
-        badges = "".join(
-            f'<span class="role{_role_tint(x)}">{e(x)}</span>' for x in dict.fromkeys(r["roles"])
-        )
-        attrs = {
-            "dataset": r["dataset"],
-            "set": set_key(r),
-            "system": r["system"],
-            "model": r["model"] or "—",
-            "provider": r["provider"] or "—",
-            "scored": r["scored"],
-            "where": "local" if r["local"] else "hosted",
-            "tier": r["tier"] or "—",
-            "weights": r["weights"] or "unknown",
-            "quality": r["quality"] or "not decided",
-        }
-        against = r["against"] if r["against"] != "—" else "no reference"
-        how = (
-            "judged by " + cb.scorer_link(r["how"].removeprefix("judged by "), code=False)
-            if r["how"].startswith("judged by ")
-            else f"rescored against {against}"
-            if r["how"].startswith("rescored against")
-            else f"{e(r['how'])} · against {against}"
-        )
-        trs.append(
-            {
-                "key": r["arm"],
-                "cls": r["kind"],
-                "made": r["first"],
-                "data": attrs,
-                "cells": [
-                    f'<input type="checkbox" class="pick" aria-label="pick {e(r["label"])}" data-arm="{e(r["arm"])}" data-ds="{e(r["dataset"])}">',
-                    cb.arm_link(r["arm"], r["label"]) + (f"<br>{badges}" if badges else ""),
-                    how
-                    + (
-                        '<br><span class="selfref">wrote its own reference</span>'
-                        if r["kind"] == "t-author"
-                        else ""
-                    )
-                    + (
-                        f'<br><small class="muted">{cb.fmt(r["value"] - r["moved"])} → {cb.fmt(r["value"])} '
-                        f"({r['moved']:+.3f}) vs measured</small>"
-                        if r["moved"] is not None
-                        else ""
-                    )
-                    + (
-                        '<br><small class="muted">the goals read its re-score</small>'
-                        if r["superseded_by"]
-                        else ""
-                    ),
-                    cb.dataset_link(r["dataset"]),
-                    # The model once, linked to its record when it has one (the id, then the record's link, named it
-                    # twice); the smoke chip only when an arm smoke ran: "not smoked" was on 568 of 646 rows.
-                    (
-                        cm.model_link(r["record"], r["model"] or r["record"])
-                        if r["record"]
-                        else f"<code>{e(r['model'])}</code>"
-                        if r["model"]
-                        else "—"
-                    )
-                    + (f' <small class="muted">@ {e(r["deployment"])}</small>' if r["deployment"] else "")
-                    + (
-                        f" {cm.SMOKE_BADGE[r['smoke']]}"
-                        if r["record"] and r["smoke"] in ("pass", "check")
-                        else ""
-                    )
-                    + f'<br><small class="muted">{e(r["provider"] or "—")}{" · local" if r["local"] else ""}</small>',
-                    (
-                        cb.metric_link(r["measure"])
-                        + f' <span data-v="{r["value"]}" data-g="{e(set_key(r))}" data-better="{"lower" if r["lower"] else "higher"}">'
-                        + f'{cb.fmt(r["value"])}</span> <span class="dir" title="{"lower" if r["lower"] else "higher"} is better">'
-                        + f"{'↓' if r['lower'] else '↑'}</span>"
-                    )
-                    if r["measure"] and r["value"] is not None
-                    else "—",
-                    f'<span data-v="{r["repeats"]}">{r["repeats"]}</span>',
-                    f'<span class="ax" data-v="{r["cost"] if r["cost"] is not None else ""}">{e(with_coverage(cb.fmt_amount(r["cost"], "usd"), r.get("cost_coverage"))) if r["cost"] is not None else "—"}</span>',
-                    f'<span class="ax" data-v="{r["latency"] if r["latency"] is not None else ""}">{latency}</span>',
-                    f'<span data-flow="runs" data-line>{len(period_rows[r["arm"]]["runs"])}</span>',
-                    '<span data-flow="usd">—</span>',
-                ],
-            }
-        )
-    cfgs = system_rows(A, by_ds, rows, w["spend"])
+    latency = "—" if not r["latency"] else f"{fmt_ms(r['latency'])} ms"
+    badges = "".join(f'<span class="role{_role_tint(x)}">{e(x)}</span>' for x in dict.fromkeys(r["roles"]))
+    attrs = {
+        "dataset": r["dataset"],
+        "set": set_key(r),
+        "system": r["system"],
+        "model": r["model"] or "—",
+        "provider": r["provider"] or "—",
+        "scored": r["scored"],
+        "where": "local" if r["local"] else "hosted",
+        "tier": r["tier"] or "—",
+        "weights": r["weights"] or "unknown",
+        "quality": r["quality"] or "not decided",
+    }
+    against = r["against"] if r["against"] != "—" else "no reference"
+    how = (
+        "judged by " + cb.scorer_link(r["how"].removeprefix("judged by "), code=False)
+        if r["how"].startswith("judged by ")
+        else f"rescored against {against}"
+        if r["how"].startswith("rescored against")
+        else f"{e(r['how'])} · against {against}"
+    )
+    return {
+        "key": r["arm"],
+        "cls": r["kind"],
+        "made": r["first"],
+        "data": attrs,
+        "cells": [
+            f'<input type="checkbox" class="pick" aria-label="pick {e(r["label"])}" data-arm="{e(r["arm"])}" data-ds="{e(r["dataset"])}">',
+            cb.arm_link(r["arm"], r["label"]) + (f"<br>{badges}" if badges else ""),
+            how
+            + ('<br><span class="selfref">wrote its own reference</span>' if r["kind"] == "t-author" else "")
+            + (
+                f'<br><small class="muted">{cb.fmt(r["value"] - r["moved"])} → {cb.fmt(r["value"])} '
+                f"({r['moved']:+.3f}) vs measured</small>"
+                if r["moved"] is not None
+                else ""
+            )
+            + ('<br><small class="muted">the goals read its re-score</small>' if r["superseded_by"] else ""),
+            cb.dataset_link(r["dataset"]),
+            # The model once, linked to its record when it has one (the id, then the record's link, named it
+            # twice); the smoke chip only when an arm smoke ran: "not smoked" was on 568 of 646 rows.
+            (
+                cm.model_link(r["record"], r["model"] or r["record"])
+                if r["record"]
+                else f"<code>{e(r['model'])}</code>"
+                if r["model"]
+                else "—"
+            )
+            + (f' <small class="muted">@ {e(r["deployment"])}</small>' if r["deployment"] else "")
+            + (f" {cm.SMOKE_BADGE[r['smoke']]}" if r["record"] and r["smoke"] in ("pass", "check") else "")
+            + f'<br><small class="muted">{e(r["provider"] or "—")}{" · local" if r["local"] else ""}</small>',
+            (
+                cb.metric_link(r["measure"])
+                + f' <span data-v="{r["value"]}" data-g="{e(set_key(r))}" data-better="{"lower" if r["lower"] else "higher"}">'
+                + f'{cb.fmt(r["value"])}</span> <span class="dir" title="{"lower" if r["lower"] else "higher"} is better">'
+                + f"{'↓' if r['lower'] else '↑'}</span>"
+            )
+            if r["measure"] and r["value"] is not None
+            else "—",
+            f'<span data-v="{r["repeats"]}">{r["repeats"]}</span>',
+            f'<span class="ax" data-v="{r["cost"] if r["cost"] is not None else ""}">{e(with_coverage(cb.fmt_amount(r["cost"], "usd"), r.get("cost_coverage"))) if r["cost"] is not None else "—"}</span>',
+            f'<span class="ax" data-v="{r["latency"] if r["latency"] is not None else ""}">{latency}</span>',
+            f'<span data-flow="runs" data-line>{len(period_rows[r["arm"]]["runs"])}</span>',
+            '<span data-flow="usd">—</span>',
+        ],
+    }
+
+
+def _system_table_rows(cfgs: list[dict], period_rows: dict) -> list[dict]:
+    """The rows of the systems table: each system's model, datasets, arms, spend and ranks."""
+    from evaluation_harness import catalog_build as cb  # noqa: PLC0415
+
     crs = []
     for c in cfgs:
         key = f"c:{c['system']}"
@@ -454,6 +446,11 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
                 ],
             }
         )
+    return crs
+
+
+def _change_feed(A, by_ds: dict, rows: list[dict]) -> list:
+    """[day, arm or (dataset, id, arms), what] for every change to an arm, the latest first."""
     # What changed for arms in the period: first runs, re-measurements, baselines, retirements.
     # A dataset's arms re-measured the same way on one day (a rescore of every arm) are one change,
     # not one row each: they would bury everything else in the list.
@@ -482,10 +479,13 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
                 day = (rnd.get("closed_at") or rnd.get("opened_at") or "")[:10]
                 feed.append([day, arm, f"retired in {rnd['round_id']}: {x['retired'].get('reason', '')}"])
     feed.sort(key=lambda x: x[0], reverse=True)
-    labels = {r["arm"]: r["label"] for r in rows}
-    cb.write_period_rows(out, "arms", period_rows)
+    return feed
 
-    # Each goal's arms on its trade-off charts, one goal at a time (the select picks).
+
+def _tradeoff_picks(A, by_ds: dict, labels: dict) -> tuple[list, list]:
+    """Each goal's trade-off charts, all but the first hidden, and the select's options that pick one."""
+    from evaluation_harness import catalog_build as cb  # noqa: PLC0415
+
     charts: list = []
     options: list = []
     for gr in gv.glance(A, by_ds):
@@ -503,7 +503,11 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
                 else ""
             )
             charts.append(f'<div data-tradeoff="{k}"{"" if not charts else " hidden"}>{ref}{svg}</div>')
+    return charts, options
 
+
+def _facet_chips(rows: list[dict]) -> str:
+    """The chips that narrow the table of every arm, one group per kind the rows have."""
     facet_chips = (
         '</span><span class="kindgroup"><span class="kind">runs</span>'
         + "".join(
@@ -533,6 +537,33 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
             f'<button type="button" class="chip" data-facet="weights" data-value="{v}" aria-pressed="false">{n}</button>'
             for v, n in (("open", "open weights"), ("proprietary", "proprietary"))
         )
+    return facet_chips
+
+
+def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) -> None:
+    """Write arms.html."""
+    from evaluation_harness import catalog_build as cb  # noqa: PLC0415
+    from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
+
+    w = cb.window(A, by_ds)
+    rows = rows if rows is not None else arm_rows(A, by_ds)
+    left = gv.selection_left_out(A, by_ds, {r["dataset"] for r in rows})
+    rows = [r for r in rows if r["dataset"] not in left]
+    period_rows, trs = period_arms(A, by_ds, rows), []
+    # The page opens grouped by dataset, three rows a group (owner, 2026-11-12): within a dataset the arms a goal
+    # decided on come first (recommended, leader, baseline, contender), then the best on the deciding measure.
+    for r in sorted(rows, key=_reading_order):
+        trs.append(_arm_table_row(r, period_rows))
+    cfgs = system_rows(A, by_ds, rows, w["spend"])
+    crs = _system_table_rows(cfgs, period_rows)
+    feed = _change_feed(A, by_ds, rows)
+    labels = {r["arm"]: r["label"] for r in rows}
+    cb.write_period_rows(out, "arms", period_rows)
+
+    # Each goal's arms on its trade-off charts, one goal at a time (the select picks).
+    charts, options = _tradeoff_picks(A, by_ds, labels)
+
+    facet_chips = _facet_chips(rows)
     n_cfg = len(cfgs)
     body = cb.hero(
         "arms",

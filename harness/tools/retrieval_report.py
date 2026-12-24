@@ -81,6 +81,32 @@ def oracle_ndcg(candidates: list, rel: dict) -> float:
     return dcg(gains[:NDCG_AT]) / idcg if idcg else 0.0
 
 
+def _print_movement(args: argparse.Namespace, R: dict, gold: dict) -> None:
+    """Print how far the chosen arm's reranker moved the relevant documents; die if it has no run."""
+    if args.arm not in R:
+        die(f"{args.arm!r} not among {sorted(R)}", "not-found")
+    _m, rows = R[args.arm]
+    moved: Counter = Counter()
+    for item, rel in gold.items():
+        r = rows.get(item)
+        if not r:
+            continue
+        meta = r.get("_meta") or {}
+        before = list(meta.get("first_stage") or [])
+        after = list(meta.get("ranking") or [])
+        for d in rel:
+            if d in before and d in after:
+                moved[before.index(d) - after.index(d)] += 1
+    print(f"\n  RANK MOVEMENT OF RELEVANT DOCUMENTS — {args.arm}")
+    print("    positive = the reranker moved it UP. 0 = untouched.")
+    up = sum(c for k, c in moved.items() if k > 0)
+    down = sum(c for k, c in moved.items() if k < 0)
+    same = moved.get(0, 0)
+    print(f"    moved up {up}   unchanged {same}   moved DOWN {down}")
+    for k, c in sorted(moved.items(), key=lambda kv: -kv[1])[: args.top]:
+        print(f"      {k:+d} positions  x{c}")
+
+
 def main() -> int:
     """Report ranking ceilings and oracle performance for retrieval arms."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -142,28 +168,7 @@ def main() -> int:
     print("  per query that the LLM named and the first stage never returned.")
 
     if args.arm:
-        if args.arm not in R:
-            die(f"{args.arm!r} not among {sorted(R)}", "not-found")
-        m, rows = R[args.arm]
-        moved: Counter = Counter()
-        for item, rel in gold.items():
-            r = rows.get(item)
-            if not r:
-                continue
-            meta = r.get("_meta") or {}
-            before = list(meta.get("first_stage") or [])
-            after = list(meta.get("ranking") or [])
-            for d in rel:
-                if d in before and d in after:
-                    moved[before.index(d) - after.index(d)] += 1
-        print(f"\n  RANK MOVEMENT OF RELEVANT DOCUMENTS — {args.arm}")
-        print("    positive = the reranker moved it UP. 0 = untouched.")
-        up = sum(c for k, c in moved.items() if k > 0)
-        down = sum(c for k, c in moved.items() if k < 0)
-        same = moved.get(0, 0)
-        print(f"    moved up {up}   unchanged {same}   moved DOWN {down}")
-        for k, c in sorted(moved.items(), key=lambda kv: -kv[1])[: args.top]:
-            print(f"      {k:+d} positions  x{c}")
+        _print_movement(args, R, gold)
     return 0
 
 

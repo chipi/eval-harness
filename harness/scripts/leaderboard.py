@@ -158,33 +158,8 @@ NEMENYI_Q05 = {
 }
 
 
-def significance(
-    matrix: dict[str, dict[str, float]],
-    metric: str,
-    seed: int = 20260925,
-    asc: bool = False,
-    raw_values: list[float] | None = None,
-) -> dict:
-    """Print the global test, the critical difference, and per-arm rank intervals; return them as numbers.
-
-    `raw_values` are the per-item values as they came off disk, before any averaging
-    (`_runs.per_item(raw=...)` collects them). Stored precision has to be measured on those:
-    `fmean` returns full float precision whatever it was given, so checking the means
-    reports 17 decimals for scores that were stored with 6."""
-    arms = sorted(matrix)
-    items = sorted(set.intersection(*(set(matrix[a]) for a in arms))) if arms else []
-    k, N = len(arms), len(items)
-    if k < 2 or N < 3:
-        _events.say(
-            f"\n  Not enough paired data for a significance test "
-            f"({k} arm(s), {N} shared item(s)). Ordering above is a mean, nothing more."
-        )
-        return {"enough_data": False, "metric": metric, "arms": k, "items": N}
-    V = {a: [matrix[a][i] for i in items] for a in arms}
-
-    # Within-item ranks: 1 = best on THAT item. Ranking inside the item is what removes
-    # the item effect -- on a real dataset most of the variance is "some items are hard
-    # for everyone", and an unpaired comparison leaves all of it in the noise.
+def _within_item_ranks(V: dict, arms: list[str], N: int, asc: bool) -> dict[str, list[float]]:
+    """{arm: its rank on each item}, tied arms sharing the midrank."""
     ranks: dict[str, list[float]] = {a: [] for a in arms}
     for j in range(N):
         # `asc` means lower is better for this metric (cost, latency). Without it the
@@ -207,17 +182,13 @@ def significance(
             for x in grp:
                 ranks[col[x][1]].append(shared)
             i = grp[-1] + 1
-    avg_rank = {a: statistics.fmean(ranks[a]) for a in arms}
+    return ranks
 
-    raw = raw_values or []
-    decimals = _stored_decimals(raw)
-    if decimals and decimals < _MIN_TIE_DECIMALS and not _small_fractions(raw):
-        _events.say(
-            f"\n  NOTE: these scores are rounded to ~{decimals} decimals, so arms that\n"
-            f"        genuinely tie on an item can differ by rounding alone and be\n"
-            f"        ordered anyway — which inflates the p-value. If the adapter's score()\n"
-            f"        rounds, stop it rounding; then `{how('evh run rescore', 'make run-rescore')}` regenerates them."
-        )
+
+def _friedman(
+    ranks: dict[str, list[float]], arms: list[str], N: int, seed: int
+) -> tuple[float, random.Random]:
+    """(the global permutation test's p, the generator as it stands after the shuffles)."""
 
     # Friedman, as a permutation test: shuffle which arm got which rank WITHIN each item
     # -- exactly the world where arms do not matter -- and see how often chance beats the
@@ -252,18 +223,19 @@ def significance(
     p = float.fromhex(got["p"])
     rng = random.Random()
     rng.setstate((got["state"][0], tuple(got["state"][1]), got["state"][2]))
+    return p, rng
 
-    # ABOVE THE TABLE, SAY SO. This used to default to the k=25 value for any larger
-    # k, which is too SMALL -- so the critical difference was too small and more pairs
-    # were called distinguishable than the test supports. Four of this repo's five
-    # evals have 26-28 arms, so four of five published "pairs distinguishable"
-    # counts were mildly anti-conservative. Guessing a critical value is worse than
-    # declining to print one.
-    q = NEMENYI_Q05.get(k)
-    cd = q * math.sqrt(k * (k + 1) / (6.0 * N)) if q else None
-    span = max(avg_rank.values()) - min(avg_rank.values())
-    pairs = [(a, b) for a in arms for b in arms if avg_rank[b] - avg_rank[a] > cd] if cd is not None else []
 
+def _say_verdict(
+    metric: str,
+    k: int,
+    N: int,
+    p: float,
+    cd: float | None,
+    span: float,
+    pairs: list[tuple[str, str]],
+) -> None:
+    """The global test, the critical difference, and what they allow to be said."""
     _events.say(f"\n  IS THE ORDERING REAL?   metric={metric}  k={k} arms  N={N} items")
     _events.say(
         f"    global test (permutation on within-item ranks): p = {p:.4f}"
@@ -292,20 +264,16 @@ def significance(
             "    are accounted for. 'Which arm is better than which' has no answer here."
         )
 
-    # Resample ITEMS, re-rank the whole table each time, and report PROBABILITIES rather
-    # than an interval.
-    #
-    # Not a 95% rank interval per arm. Those are MARGINAL: each is correct
-    # on its own, but jointly they cover only ~57% of resamples, and two non-overlapping
-    # intervals read as "this pair differs significantly" when that is exactly the claim they
-    # cannot make -- the critical-difference line above is the only thing that can. A
-    # simultaneous band would be honest but useless here: its half-width is 14-17 rank
-    # positions out of 24.
-    #
-    # P(top 5) and P(bottom 5) answer the question people actually bring to a leaderboard
-    # -- "is this one of the good ones" -- and cannot be misread as a pairwise verdict.
-    R = 2000
-    top_n = max(1, min(5, k // 4))
+
+def _rank_tally(
+    V: dict,
+    arms: list[str],
+    N: int,
+    rng: random.Random,
+    asc: bool,
+    R: int,
+) -> dict[str, list[float]]:
+    """{arm: the rank it took in each of R resamples of the items}."""
     tally: dict[str, list[float]] = {a: [] for a in arms}
     for _ in range(R):
         idx = [rng.randrange(N) for _ in range(N)]
@@ -327,21 +295,14 @@ def significance(
             for x in range(i, j2 + 1):
                 tally[order[x]].append(shared)
             i = j2 + 1
+    return tally
+
+
+def _say_ranks(by_rank: list[tuple], arms: list[str], top_n: int) -> None:
+    """The table of average ranks and rank probabilities, and how to read it."""
     width = max(len(a) for a in arms) + 2
     # With few arms the top is one place, and "top 1" would be P(1st) printed twice.
     top_col = top_n > 1
-    by_rank = []
-    for a in sorted(arms, key=lambda x: avg_rank[x]):
-        t = tally[a]
-        by_rank.append(
-            (
-                a,
-                avg_rank[a],
-                sum(1 for x in t if x == 1) / R,
-                sum(1 for x in t if x <= top_n) / R,
-                sum(1 for x in t if x > k - top_n) / R,
-            )
-        )
     _events.say(
         f"\n    {'arm':{width}} {'avg rank':>9} {'P(1st)':>8}"
         + (f" {f'P(top {top_n})':>10}" if top_col else "")
@@ -362,6 +323,91 @@ def significance(
         "    P(1st) means UNIQUELY first: tied arms share a midrank, so a draw counts\n"
         "    for nobody and the column can sum to less than 1."
     )
+
+
+def significance(
+    matrix: dict[str, dict[str, float]],
+    metric: str,
+    seed: int = 20260925,
+    asc: bool = False,
+    raw_values: list[float] | None = None,
+) -> dict:
+    """Print the global test, the critical difference, and per-arm rank intervals; return them as numbers.
+
+    `raw_values` are the per-item values as they came off disk, before any averaging
+    (`_runs.per_item(raw=...)` collects them). Stored precision has to be measured on those:
+    `fmean` returns full float precision whatever it was given, so checking the means
+    reports 17 decimals for scores that were stored with 6."""
+    arms = sorted(matrix)
+    items = sorted(set.intersection(*(set(matrix[a]) for a in arms))) if arms else []
+    k, N = len(arms), len(items)
+    if k < 2 or N < 3:
+        _events.say(
+            f"\n  Not enough paired data for a significance test "
+            f"({k} arm(s), {N} shared item(s)). Ordering above is a mean, nothing more."
+        )
+        return {"enough_data": False, "metric": metric, "arms": k, "items": N}
+    V = {a: [matrix[a][i] for i in items] for a in arms}
+
+    # Within-item ranks: 1 = best on THAT item. Ranking inside the item is what removes
+    # the item effect -- on a real dataset most of the variance is "some items are hard
+    # for everyone", and an unpaired comparison leaves all of it in the noise.
+    ranks = _within_item_ranks(V, arms, N, asc)
+    avg_rank = {a: statistics.fmean(ranks[a]) for a in arms}
+
+    raw = raw_values or []
+    decimals = _stored_decimals(raw)
+    if decimals and decimals < _MIN_TIE_DECIMALS and not _small_fractions(raw):
+        _events.say(
+            f"\n  NOTE: these scores are rounded to ~{decimals} decimals, so arms that\n"
+            f"        genuinely tie on an item can differ by rounding alone and be\n"
+            f"        ordered anyway — which inflates the p-value. If the adapter's score()\n"
+            f"        rounds, stop it rounding; then `{how('evh run rescore', 'make run-rescore')}` regenerates them."
+        )
+
+    p, rng = _friedman(ranks, arms, N, seed)
+
+    # ABOVE THE TABLE, SAY SO. This used to default to the k=25 value for any larger
+    # k, which is too SMALL -- so the critical difference was too small and more pairs
+    # were called distinguishable than the test supports. Four of this repo's five
+    # evals have 26-28 arms, so four of five published "pairs distinguishable"
+    # counts were mildly anti-conservative. Guessing a critical value is worse than
+    # declining to print one.
+    q = NEMENYI_Q05.get(k)
+    cd = q * math.sqrt(k * (k + 1) / (6.0 * N)) if q else None
+    span = max(avg_rank.values()) - min(avg_rank.values())
+    pairs = [(a, b) for a in arms for b in arms if avg_rank[b] - avg_rank[a] > cd] if cd is not None else []
+
+    _say_verdict(metric, k, N, p, cd, span, pairs)
+
+    # Resample ITEMS, re-rank the whole table each time, and report PROBABILITIES rather
+    # than an interval.
+    #
+    # Not a 95% rank interval per arm. Those are MARGINAL: each is correct
+    # on its own, but jointly they cover only ~57% of resamples, and two non-overlapping
+    # intervals read as "this pair differs significantly" when that is exactly the claim they
+    # cannot make -- the critical-difference line above is the only thing that can. A
+    # simultaneous band would be honest but useless here: its half-width is 14-17 rank
+    # positions out of 24.
+    #
+    # P(top 5) and P(bottom 5) answer the question people actually bring to a leaderboard
+    # -- "is this one of the good ones" -- and cannot be misread as a pairwise verdict.
+    R = 2000
+    top_n = max(1, min(5, k // 4))
+    tally = _rank_tally(V, arms, N, rng, asc, R)
+    by_rank = []
+    for a in sorted(arms, key=lambda x: avg_rank[x]):
+        t = tally[a]
+        by_rank.append(
+            (
+                a,
+                avg_rank[a],
+                sum(1 for x in t if x == 1) / R,
+                sum(1 for x in t if x <= top_n) / R,
+                sum(1 for x in t if x > k - top_n) / R,
+            )
+        )
+    _say_ranks(by_rank, arms, top_n)
     return {
         "enough_data": True,
         "metric": metric,
@@ -815,41 +861,18 @@ def _warn_ambiguous(arm_runs: dict[str, list[tuple[Path, dict]]]) -> None:
             _events.say(AMBIGUOUS_HOW)
 
 
-def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
-    """The leaderboard over the arms of one group (the goal view's, scored against one reference); what it printed, as
-    numbers."""
-    view = {_name(r, args.label): r for r in group["rows"]}
-    arm_runs = {n: _runs_of(A, r, args.dataset_id) for n, r in sorted(view.items())}
-    by_config: dict[str, list[dict]] = {n: [m for _d, m in rs] for n, rs in arm_runs.items() if rs}
-    found = [x for n, rs in arm_runs.items() if n in by_config for x in rs]
-    dec = group.get("dec")
-    goal_id = goal["goal_id"] if goal else ""
-
-    _warn_ambiguous({n: rs for n, rs in arm_runs.items() if rs})
-    if not by_config:
-        die(
-            f"no runs on dataset {args.dataset_id!r}"
-            + (f" matching {args.match!r}" if args.match else "")
-            + ".\n  "
-            + how("evh run list", "make run-list")
-            + "   to see what exists",
-            "not-found",
-        )
-
-    all_keys = sorted(
-        {
-            k
-            for runs in by_config.values()
-            for r in runs
-            for k in r["scores"]
-            if not k.startswith(BOOKKEEPING_PREFIXES)
-        }
-    )
-    declared = _metric_kinds(by_config)
-
-    kinds = classify_metrics(declared)
-    quality = [k for k in all_keys if kinds.get(k, "quality") == "quality" and not k.startswith("total_")]
-    descriptive = [k for k in all_keys if kinds.get(k) == "descriptive"]
+def _sort_key(
+    args: argparse.Namespace,
+    A,
+    group: dict,
+    goal: dict | None,
+    found: list,
+    all_keys: list[str],
+    kinds: dict,
+    quality: list[str],
+    descriptive: list[str],
+) -> tuple[str, str]:
+    """(the metric the table is ranked by, which way is better)."""
     # The metric that decides on the dataset (its goal's measure, else the runs' primary metric: the one every command
     # reads) wins over alphabetical order. Explicit --sort still overrides both.
     decided = deciding_metric(
@@ -864,7 +887,6 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         or (quality[0] if quality else (descriptive[0] if descriptive else all_keys[0]))
     )
     which = ranks_direction(found, sort_key, args.asc, args.desc)
-    asc = which == "lower"
     if not (args.asc or args.desc):
         note_assumed(sort_key, runs=found)
     # SAY SO when the headline metric was picked alphabetically. Runs written before
@@ -877,11 +899,11 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             f"        sort order, not by meaning. Pass --sort explicitly, or re-run with\n"
             f"        an adapter that sets PRIMARY_METRIC."
         )
-    # SAY SO when the table mixes system versions. v1 and v2 of one arm are different
-    # measurements -- often different scorers -- and listing them side by side reads as
-    # 48 models. The fix is to scope the view, never to delete the older runs. Only an arm
-    # present at two versions is a mix; different arms at different versions are not.
-    # A round that holds two versions of an arm exists to compare them: no warning there.
+    return sort_key, which
+
+
+def _say_mixed(args: argparse.Namespace, view: dict) -> dict:
+    """Say when the table has more than one version of an arm; those arms with their versions."""
     mixed = {} if args.round else mixed_versions({r["arm"].rsplit("/", 1)[-1] for r in view.values()})
     if mixed:
         _events.say(
@@ -889,10 +911,11 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             + ", ".join(f"{b} ({' and '.join(v)})" for b, v in mixed.items())
             + ".\n        Those are different measurements, not repeats. Scope with --match <version>."
         )
-    ranking_on_descriptive = kinds.get(sort_key) == "descriptive"
-    if sort_key not in all_keys:
-        die(f"no metric {sort_key!r} on these runs. Available: {', '.join(all_keys)}", "not-found")
+    return mixed
 
+
+def _rows(by_config: dict, view: dict, all_keys: list[str], sort_key: str, asc: bool) -> list[dict]:
+    """One row per arm, sorted by `sort_key`: its runs, tier, and each metric's value and spread."""
     rows: list[dict] = []
     for system_id, runs in by_config.items():
         # EVERY run's tier, not runs[0]'s. Taking the first one meant a system whose
@@ -918,9 +941,20 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         rows.append(row)
 
     rows.sort(key=lambda r: r.get(sort_key, float("inf") if asc else float("-inf")), reverse=not asc)
+    return rows
 
-    show = quality + descriptive + [k for k in all_keys if kinds.get(k) in ("cost", "speed")]
-    show = [k for k in show if k in all_keys]
+
+def _say_arm_table(
+    args: argparse.Namespace,
+    view: dict,
+    rows: list[dict],
+    own: dict,
+    kinds: dict,
+    sort_key: str,
+    which: str,
+    show: list[str],
+) -> None:
+    """Print the table of arms, as wide as the terminal allows."""
     # The text table fits the terminal; the JSON table carries every column in `show`.
     text_cols = _fit_columns(show, rows, kinds, sort_key, args.wide)
     split = False
@@ -928,7 +962,6 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         tighter = _fit_columns(show, rows, kinds, sort_key, args.wide, split=True)
         if len(tighter) > len(text_cols):
             text_cols, split = tighter, True
-    own = {n: view[n]["reference"] for n in by_config if view[n]["wrote"]}
     w = max(len(r["system_id"]) + (2 if r["system_id"] in own else 0) for r in rows) + 2
     better = better_word(which) if which == "neutral" else f"{which} is better"
     _events.say(f"dataset: {args.dataset_id}   ranked by: {sort_key} ({better})\n")
@@ -973,28 +1006,36 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             )
             + "\n  All of them: --wide, or --json."
         )
-    if dec:
-        nm = {r["arm"]: n for n, r in view.items()}
-        lead, rec = dec["leader"], dec["recommended"]
-        say = lambda a: nm.get(a) or a.rsplit("/", 1)[-1]  # noqa: E731
-        _events.say(
-            "\n"
-            + _wrap(
-                f"goal {goal_id}: leader {say(lead) if lead else 'none'}"
-                + (
-                    f", recommended {say(rec)}"
-                    if rec
-                    else ", shown, not recommended"
-                    if dec.get("shown_only")
-                    else ""
-                ),
-                2,
-            )
+
+
+def _say_decision(dec: dict, view: dict, goal_id: str) -> None:
+    """The goal's leader, what it recommends, and why."""
+    nm = {r["arm"]: n for n, r in view.items()}
+    lead, rec = dec["leader"], dec["recommended"]
+    say = lambda a: nm.get(a) or a.rsplit("/", 1)[-1]  # noqa: E731
+    _events.say(
+        "\n"
+        + _wrap(
+            f"goal {goal_id}: leader {say(lead) if lead else 'none'}"
+            + (
+                f", recommended {say(rec)}"
+                if rec
+                else ", shown, not recommended"
+                if dec.get("shown_only")
+                else ""
+            ),
+            2,
         )
-        # Why, as the goal page says it: a recommendation printed under "NO detectable arm effect" read as a
-        # contradiction until the reasons said no contender was shown within the margin.
-        for w in dec.get("why") or []:
-            _events.say(_wrap(w, 4))
+    )
+    # Why, as the goal page says it: a recommendation printed under "NO detectable arm effect" read as a
+    # contradiction until the reasons said no contender was shown within the margin.
+    for w in dec.get("why") or []:
+        _events.say(_wrap(w, 4))
+
+
+def _say_coverage(by_config: dict, own: dict) -> dict:
+    """Say which arms have references or costs for only some items, and which wrote the reference; the first of
+    those, {arm: (items with a reference, items)}."""
     # A run scored against references for only some of its items: its quality mean is over those.
     partial = {
         cid: (r["reference_coverage"]["items_with_reference"], r["reference_coverage"]["items"])
@@ -1020,26 +1061,11 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             f"\n  * {system_id} wrote the reference {ref}: it is graded against its own outputs,\n"
             "    so its row measures agreement with itself, not quality. Compare the others to it."
         )
+    return partial
 
-    if ranking_on_descriptive:
-        _events.say(
-            f"\n  RANKED ON A DESCRIPTIVE METRIC ({sort_key}) — it measures what the output\n"
-            "  WAS, not whether it was good, so this ordering rewards verbosity. Author\n"
-            f"  references (labels you promote: evh reference promote) so runs carry a quality score, or pass\n"
-            "  --sort <metric> explicitly."
-        )
 
-    # The arm that wrote the reference is graded against its own outputs: it is listed, but it
-    # is not a contender, so the ordering test and the frontier are over the others.
-    contenders = {n: rs for n, rs in arm_runs.items() if n in by_config and n not in own}
-    if own:
-        _events.say(
-            f"\n  The ordering test and the frontier leave out {', '.join(sorted(own))} (it wrote the reference)."
-        )
-    raw: list[float] = []
-    matrix = {n: items for n, rs in contenders.items() if (items := per_item(rs, sort_key, raw=raw))}
-    ordering = significance(matrix, sort_key, asc=asc, raw_values=raw) if matrix else None
-    frontier = _frontier([r for r in rows if r["system_id"] not in own], sort_key, kinds, asc=asc)
+def _say_judged(A, by_config: dict, found: list) -> list[str]:
+    """Say which scores are an LLM judge's and how far they are validated; those judges."""
     judged = sorted(
         {
             f"{derived_with(r, 'judge').get('scorer_id')}, {derived_with(r, 'judge').get('label')}"
@@ -1060,6 +1086,11 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
                 "(--dry-run costs it first; RUNBOOK §12)"
             )
         _judging_summary(found, getattr(A, "data_dir", None))
+    return judged
+
+
+def _say_caveats(rows: list[dict], kinds: dict, show: list[str]) -> None:
+    """Say when the references are silver, and when no cost was recorded."""
     if any("silver" in r["tiers"] for r in rows):
         _events.say(
             "\n  Scored against SILVER references (consistent, not correct). Good for ranking\n"
@@ -1070,6 +1101,86 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             "\n  No cost recorded. Add usd_per_mtok_in / usd_per_mtok_out to the systems\n"
             "  so the ranking can weigh quality against price."
         )
+
+
+def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
+    """The leaderboard over the arms of one group (the goal view's, scored against one reference); what it printed, as
+    numbers."""
+    view = {_name(r, args.label): r for r in group["rows"]}
+    arm_runs = {n: _runs_of(A, r, args.dataset_id) for n, r in sorted(view.items())}
+    by_config: dict[str, list[dict]] = {n: [m for _d, m in rs] for n, rs in arm_runs.items() if rs}
+    found = [x for n, rs in arm_runs.items() if n in by_config for x in rs]
+    dec = group.get("dec")
+    goal_id = goal["goal_id"] if goal else ""
+
+    _warn_ambiguous({n: rs for n, rs in arm_runs.items() if rs})
+    if not by_config:
+        die(
+            f"no runs on dataset {args.dataset_id!r}"
+            + (f" matching {args.match!r}" if args.match else "")
+            + ".\n  "
+            + how("evh run list", "make run-list")
+            + "   to see what exists",
+            "not-found",
+        )
+
+    all_keys = sorted(
+        {
+            k
+            for runs in by_config.values()
+            for r in runs
+            for k in r["scores"]
+            if not k.startswith(BOOKKEEPING_PREFIXES)
+        }
+    )
+    declared = _metric_kinds(by_config)
+
+    kinds = classify_metrics(declared)
+    quality = [k for k in all_keys if kinds.get(k, "quality") == "quality" and not k.startswith("total_")]
+    descriptive = [k for k in all_keys if kinds.get(k) == "descriptive"]
+    sort_key, which = _sort_key(args, A, group, goal, found, all_keys, kinds, quality, descriptive)
+    asc = which == "lower"
+    # SAY SO when the table mixes system versions. v1 and v2 of one arm are different
+    # measurements -- often different scorers -- and listing them side by side reads as
+    # 48 models. The fix is to scope the view, never to delete the older runs. Only an arm
+    # present at two versions is a mix; different arms at different versions are not.
+    # A round that holds two versions of an arm exists to compare them: no warning there.
+    mixed = _say_mixed(args, view)
+    ranking_on_descriptive = kinds.get(sort_key) == "descriptive"
+    if sort_key not in all_keys:
+        die(f"no metric {sort_key!r} on these runs. Available: {', '.join(all_keys)}", "not-found")
+
+    rows = _rows(by_config, view, all_keys, sort_key, asc)
+
+    show = quality + descriptive + [k for k in all_keys if kinds.get(k) in ("cost", "speed")]
+    show = [k for k in show if k in all_keys]
+    own = {n: view[n]["reference"] for n in by_config if view[n]["wrote"]}
+    _say_arm_table(args, view, rows, own, kinds, sort_key, which, show)
+    if dec:
+        _say_decision(dec, view, goal_id)
+    partial = _say_coverage(by_config, own)
+
+    if ranking_on_descriptive:
+        _events.say(
+            f"\n  RANKED ON A DESCRIPTIVE METRIC ({sort_key}) — it measures what the output\n"
+            "  WAS, not whether it was good, so this ordering rewards verbosity. Author\n"
+            f"  references (labels you promote: evh reference promote) so runs carry a quality score, or pass\n"
+            "  --sort <metric> explicitly."
+        )
+
+    # The arm that wrote the reference is graded against its own outputs: it is listed, but it
+    # is not a contender, so the ordering test and the frontier are over the others.
+    contenders = {n: rs for n, rs in arm_runs.items() if n in by_config and n not in own}
+    if own:
+        _events.say(
+            f"\n  The ordering test and the frontier leave out {', '.join(sorted(own))} (it wrote the reference)."
+        )
+    raw: list[float] = []
+    matrix = {n: items for n, rs in contenders.items() if (items := per_item(rs, sort_key, raw=raw))}
+    ordering = significance(matrix, sort_key, asc=asc, raw_values=raw) if matrix else None
+    frontier = _frontier([r for r in rows if r["system_id"] not in own], sort_key, kinds, asc=asc)
+    judged = _say_judged(A, by_config, found)
+    _say_caveats(rows, kinds, show)
     return {
         "sort_by": sort_key,
         "direction": which,

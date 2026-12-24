@@ -229,12 +229,50 @@ def _local_refusal(url: str, sha: str) -> str | None:
     return None
 
 
+def _manifest_url(n: int, iid: str, url: str, rel: str, sha: str, item: dict, bad: list) -> int | None:
+    """Put a manifest row's `source_url` on its item: how many were fetched and pinned now (0 or 1), None when the
+    row is refused (its reason added to `bad`)."""
+    pinned = 0
+    # A pinned hash is taken as given: materialize fetches and checks it. Without one,
+    # the bytes are fetched now and their hash becomes the item's identity.
+    got = sha
+    if not _fetch.is_web(url):
+        why = _local_refusal(url, sha)
+        if why:
+            bad.append(f"row {n} ({iid}): {why}")
+            return None
+    elif not got:
+        try:
+            _, got = _fetch.fetch(url, None)
+        except _fetch.FetchError as exc:
+            bad.append(f"row {n} ({iid}): {exc}")
+            return None
+        pinned = 1
+    elif len(got) != 64 or any(c not in "0123456789abcdef" for c in got):
+        bad.append(f"row {n} ({iid}): source_sha256 {got!r} is not a sha256")
+        return None
+    item.update(source_path=rel or f"{iid}{_fetch.suffix_of(url)}", source_url=url, source_sha256=got)
+    return pinned
+
+
+def _manifest_columns(n: int, iid: str, row: dict, fieldset, item: dict, bad: list) -> None:
+    """A manifest row's other columns, typed as the item's fields; what is wrong with them added to `bad`."""
+    known = ("item_id", "source_url", "source_path", "source_sha256")
+    extra = {k: v for k, v in row.items() if k not in known}
+    if extra and not fieldset:
+        bad.append(f"row {n} ({iid}): columns {', '.join(sorted(extra))} need --fieldset to declare them")
+    elif fieldset:
+        vals, errs = _fields.values_from(fieldset, extra)
+        bad += [f"row {n} ({iid}): {e}" for e in errs]
+        if vals:
+            item["fields"] = vals
+
+
 def _from_manifest(path: Path, fieldset, source_dir: Path, tags: list) -> list:
     """Items from a manifest: each row an item_id and its source_url (pinned by source_sha256,
     or fetched and pinned now), or a source_path under --source-dir. Other columns are fields."""
     if not _store.is_file(path):
         die(f"no manifest at {path}", "not-found")
-    known = ("item_id", "source_url", "source_path", "source_sha256")
     items, bad, pinned = [], [], 0
     for n, row in enumerate(_fields.read_rows(path), 1):
         iid = str(row.get("item_id") or "").strip()
@@ -245,25 +283,10 @@ def _from_manifest(path: Path, fieldset, source_dir: Path, tags: list) -> list:
             continue
         item: dict = {"item_id": iid}
         if url:
-            # A pinned hash is taken as given: materialize fetches and checks it. Without one,
-            # the bytes are fetched now and their hash becomes the item's identity.
-            got = sha
-            if not _fetch.is_web(url):
-                why = _local_refusal(url, sha)
-                if why:
-                    bad.append(f"row {n} ({iid}): {why}")
-                    continue
-            elif not got:
-                try:
-                    _, got = _fetch.fetch(url, None)
-                except _fetch.FetchError as exc:
-                    bad.append(f"row {n} ({iid}): {exc}")
-                    continue
-                pinned += 1
-            elif len(got) != 64 or any(c not in "0123456789abcdef" for c in got):
-                bad.append(f"row {n} ({iid}): source_sha256 {got!r} is not a sha256")
+            fetched = _manifest_url(n, iid, url, rel, sha, item, bad)
+            if fetched is None:
                 continue
-            item.update(source_path=rel or f"{iid}{_fetch.suffix_of(url)}", source_url=url, source_sha256=got)
+            pinned += fetched
         elif rel:
             p = source_dir / rel
             if not _store.is_file(p):
@@ -275,14 +298,7 @@ def _from_manifest(path: Path, fieldset, source_dir: Path, tags: list) -> list:
             continue
         if tags:
             item["tags"] = list(tags)
-        extra = {k: v for k, v in row.items() if k not in known}
-        if extra and not fieldset:
-            bad.append(f"row {n} ({iid}): columns {', '.join(sorted(extra))} need --fieldset to declare them")
-        elif fieldset:
-            vals, errs = _fields.values_from(fieldset, extra)
-            bad += [f"row {n} ({iid}): {e}" for e in errs]
-            if vals:
-                item["fields"] = vals
+        _manifest_columns(n, iid, row, fieldset, item, bad)
         items.append(item)
     if len({it["item_id"] for it in items}) != len(items):
         bad.append("an item_id appears more than once")
@@ -295,9 +311,8 @@ def _from_manifest(path: Path, fieldset, source_dir: Path, tags: list) -> list:
     return items
 
 
-def _from_source(name: str, query_text: str, dataset_id: str, fieldset, force: bool) -> tuple[list, dict]:
-    """(items, what the source said) from a dataset source (E5): its items written into data/sources/<id>/, a
-    `source_url` one pinned as a manifest's is, its row and fields kept."""
+def _source_query(query_text: str) -> dict:
+    """--query as the object a source takes."""
     import json  # noqa: PLC0415
 
     try:
@@ -306,6 +321,63 @@ def _from_source(name: str, query_text: str, dataset_id: str, fieldset, force: b
         die(f"--query is not JSON: {e}", "bad-argument")
     if not isinstance(query, dict):
         die("--query is a JSON object", "bad-argument")
+    return query
+
+
+def _source_content(it: dict, iid: str, item: dict, out: Path, bad: list) -> bool:
+    """Put a source item's text, file or `source_url` on `item`, writing its bytes into `out`; False when the item is
+    refused (its reason added to `bad`)."""
+    if it.get("text") is not None:
+        dest = out / f"{iid}.txt"
+        _store.mkdir(dest.parent, parents=True, exist_ok=True)
+        _store.write_text(dest, str(it["text"]), encoding="utf-8")
+        item.update(source_path=f"{iid}.txt", source_sha256=sha256(dest))
+    elif it.get("file"):
+        f = Path(it["file"])
+        dest = out / f"{iid}{f.suffix}"
+        _store.mkdir(dest.parent, parents=True, exist_ok=True)
+        _store.copy_file(f, dest)
+        item.update(source_path=dest.relative_to(out).as_posix(), source_sha256=sha256(dest))
+    elif it.get("source_url"):
+        url, pin = str(it["source_url"]), str(it.get("source_sha256") or "")
+        if not _fetch.is_web(url):
+            why = _local_refusal(url, pin)
+            if why:
+                bad.append(f"item {iid}: {why}")
+                return False
+        elif not pin:
+            try:
+                _, pin = _fetch.fetch(url, None)
+            except _fetch.FetchError as exc:
+                bad.append(f"item {iid}: {exc}")
+                return False
+        item.update(source_path=f"{iid}{_fetch.suffix_of(url)}", source_url=url, source_sha256=pin)
+    else:
+        bad.append(f"item {iid}: no text, file or source_url")
+        return False
+    return True
+
+
+def _source_extras(it: dict, iid: str, item: dict, fieldset, answers: dict[str, str], bad: list) -> None:
+    """Put a source item's row and fields on `item`, and its answer into `answers`."""
+    if it.get("row") is not None:
+        item["source_row"] = it["row"]
+    if str(it.get("answer") or "").strip():
+        answers[iid] = str(it["answer"])
+    if it.get("fields"):
+        if not fieldset:
+            bad.append(f"item {iid}: fields need --fieldset to declare them")
+        else:
+            vals, errs = _fields.values_from(fieldset, it["fields"])
+            bad += [f"item {iid}: {e}" for e in errs]
+            if vals:
+                item["fields"] = vals
+
+
+def _from_source(name: str, query_text: str, dataset_id: str, fieldset, force: bool) -> tuple[list, dict]:
+    """(items, what the source said) from a dataset source (E5): its items written into data/sources/<id>/, a
+    `source_url` one pinned as a manifest's is, its row and fields kept."""
+    query = _source_query(query_text)
     cls, _path = _sources.resolve(name)
     src = cls({})
     try:
@@ -327,46 +399,9 @@ def _from_source(name: str, query_text: str, dataset_id: str, fieldset, force: b
             continue
         ids.add(iid)
         item: dict = {"item_id": iid}
-        if it.get("text") is not None:
-            dest = out / f"{iid}.txt"
-            _store.mkdir(dest.parent, parents=True, exist_ok=True)
-            _store.write_text(dest, str(it["text"]), encoding="utf-8")
-            item.update(source_path=f"{iid}.txt", source_sha256=sha256(dest))
-        elif it.get("file"):
-            f = Path(it["file"])
-            dest = out / f"{iid}{f.suffix}"
-            _store.mkdir(dest.parent, parents=True, exist_ok=True)
-            _store.copy_file(f, dest)
-            item.update(source_path=dest.relative_to(out).as_posix(), source_sha256=sha256(dest))
-        elif it.get("source_url"):
-            url, pin = str(it["source_url"]), str(it.get("source_sha256") or "")
-            if not _fetch.is_web(url):
-                why = _local_refusal(url, pin)
-                if why:
-                    bad.append(f"item {iid}: {why}")
-                    continue
-            elif not pin:
-                try:
-                    _, pin = _fetch.fetch(url, None)
-                except _fetch.FetchError as exc:
-                    bad.append(f"item {iid}: {exc}")
-                    continue
-            item.update(source_path=f"{iid}{_fetch.suffix_of(url)}", source_url=url, source_sha256=pin)
-        else:
-            bad.append(f"item {iid}: no text, file or source_url")
+        if not _source_content(it, iid, item, out, bad):
             continue
-        if it.get("row") is not None:
-            item["source_row"] = it["row"]
-        if str(it.get("answer") or "").strip():
-            answers[iid] = str(it["answer"])
-        if it.get("fields"):
-            if not fieldset:
-                bad.append(f"item {iid}: fields need --fieldset to declare them")
-            else:
-                vals, errs = _fields.values_from(fieldset, it["fields"])
-                bad += [f"item {iid}: {e}" for e in errs]
-                if vals:
-                    item["fields"] = vals
+        _source_extras(it, iid, item, fieldset, answers, bad)
         items.append(item)
     if bad:
         die(f"--source {name}: {len(bad)} problem(s)\n  " + "\n  ".join(bad[:15]), "invalid-file")
@@ -578,6 +613,280 @@ def _lineage_only(
     }
 
 
+def _marked(use: str | None, from_: str | None, update_fields: bool, lineage_only: bool) -> dict:
+    """What the new record is marked with: `use: selection` for a dataset for choosing, else nothing."""
+    if use and (update_fields or lineage_only):
+        die(
+            "--use marks a dataset as it is made; to change one that exists: evh dataset set --use",
+            "bad-argument",
+        )
+    # A version made from a selection-only dataset (--from) is one too, unless it is said to be evidence.
+    choosing = use == "selection" or (use is None and from_ and _datasets.selection_only(from_))
+    marked = {"use": "selection"} if choosing else {}
+    return marked
+
+
+def _previous(out: Path) -> dict:
+    """The record already at `out`, {} when there is none that reads."""
+    previous = {}
+    if _store.exists(out):
+        try:
+            previous = read_json(out)
+        except Exception:  # noqa: BLE001 — an unreadable previous file is simply replaced
+            previous = {}
+    return previous
+
+
+def _check_field_flags(
+    fset,
+    fields: Path | None,
+    fields_from_item: bool,
+    manifest: Path | None,
+    source: str | None,
+    lineage_only: bool,
+) -> None:
+    """Refuse --fields and --fields-from-item where they cannot be used."""
+    if fields and not fset:
+        die(
+            "field values need a field set: pass --fieldset <id> (data/fields/<id>.yaml declares them)",
+            "bad-argument",
+        )
+    if fields_from_item:
+        if fields:
+            die("--fields-from-item and --fields: two places the values come from; pass one", "bad-argument")
+        if not fset:
+            die(
+                "--fields-from-item needs --fieldset <id> (data/fields/<id>.yaml declares the fields to read)",
+                "bad-argument",
+            )
+        if manifest or source or lineage_only:
+            die(
+                "--fields-from-item reads the JSON files of --source-dir (with --update-fields, of the dataset's "
+                "own items): not with --manifest, --source or --lineage-only",
+                "bad-argument",
+            )
+
+
+def _update_fields(
+    out: Path,
+    dataset_id: str,
+    previous: dict,
+    fset,
+    fields: Path | None,
+    fields_from_item: bool,
+) -> dict[str, Any]:
+    """--update-fields: new values on an existing dataset whose items are unchanged."""
+    if not previous:
+        die(f"--update-fields: no dataset at {out} to update", "not-found")
+    if not (fields or fields_from_item):
+        die("--update-fields needs --fields FILE or --fields-from-item", "bad-argument")
+    # Merged: a value in the file replaces that value; every other value is kept.
+    items = [dict(it) for it in previous["items"]]
+    if fields:
+        _attach(items, fset, fields)
+    else:
+        _attach_from_items(items, fset, _frozen_reader({**previous, "dataset_id": dataset_id}))
+    _write(
+        out,
+        dataset_id,
+        items,
+        previous,
+        fset,
+        previous.get("description", ""),
+        previous.get("source_dir", ""),
+        previous.get("derived_from"),
+        # Every other key of the record (card, tags, text, split, made_from …) is not the fields: kept.
+        extra={k: v for k, v in previous.items() if k not in _OWN},
+        licence=previous.get("licence"),
+        source=previous.get("source") or {},
+    )
+    return {
+        "mode": "fields",
+        "dataset_id": dataset_id,
+        "path": str(out.relative_to(DATASETS.parents[1])),
+        "items": len(items),
+    }
+
+
+def _refuse_frozen(out: Path, dataset_id: str, force: bool) -> None:
+    """Refuse to write over a dataset without --force, or one a run cites."""
+    if _store.exists(out) and not force:
+        die(
+            f"{out} already exists.\n"
+            "  A dataset is FROZEN — runs cite it by id and were measured on these bytes.\n"
+            "  Make a new version (e.g. _v2) instead, or pass --force if nothing cites it yet.\n"
+            "  To correct its fields only, pass --update-fields --fields FILE.",
+            "would-overwrite",
+        )
+
+    if force and _store.exists(out):
+        # "if nothing cites it yet": a run is measured on a dataset's bytes and names it by id.
+        from evaluation_harness._runs import runs_on  # noqa: PLC0415
+
+        if cited := len(runs_on(dataset_id, label=None)):
+            die(
+                f"{dataset_id} is cited by {cited} run(s): a dataset is frozen, --force is for one nothing cites. "
+                "Make a new version (e.g. _v2) instead.",
+                "would-overwrite",
+            )
+
+
+def _refuse_answers_taken(dataset_id: str, answers_name: str) -> None:
+    """Refuse when the label set the source's answers would be written as exists."""
+    from evaluation_harness import _label_sets  # noqa: PLC0415
+
+    there = _label_sets.set_dir(dataset_id, answers_name)
+    if _store.exists(there) and any(_store.iterdir(there)):
+        die(
+            f"{there} exists: the dataset's answers would be written as label set {answers_name}, and a "
+            "label set is never edited (a correction is a new set): name another with --answer-set",
+            "would-overwrite",
+        )
+
+
+def _create_from_source(
+    out: Path,
+    dataset_id: str,
+    previous: dict,
+    fset,
+    *,
+    source: str,
+    query: str,
+    answer_set: str | None,
+    manifest: Path | None,
+    fields: Path | None,
+    force: bool,
+    canon: str | None,
+    from_: str | None,
+    description: str,
+    marked: dict,
+) -> dict[str, Any]:
+    """A dataset made from a dataset source (--source)."""
+    if manifest:
+        die("--source and --manifest: one way to name the items", "bad-argument")
+    column = _answer_column(query)
+    answers_name = answer_set or "answers"
+    if column:
+        _refuse_answers_taken(dataset_id, answers_name)
+    items, said = _from_source(source, query, dataset_id, fset, force)
+    if fields:
+        _attach(items, fset, fields)
+    answers = said.pop("answers", {})
+    if column and not answers:
+        die(
+            f"--source {source}: the query names the answer column {column!r} and no item has an answer "
+            "in it",
+            "not-enough",
+        )
+    lic = canon or (_licences.canonical(said["licence"]) if said.get("licence") else None)
+    if said.get("licence") and not lic:
+        die(f"--source {source}: {_licences.problem(said['licence'])}", "invalid-file")
+    lineage = _lineage(from_, dataset_id, items) if from_ else None
+    _write(
+        out,
+        dataset_id,
+        items,
+        previous,
+        fset,
+        description or said.get("description") or f"{len(items)} item(s) from source {source}",
+        _relative_source_dir(SOURCES / dataset_id),
+        lineage,
+        ({"card": said["card"]} if said.get("card") else {}) | marked or None,
+        licence=lic,
+        source=said["source"],
+    )
+    return _made(
+        dataset_id,
+        out,
+        items,
+        lineage,
+        provider=said["source"]["provider"],
+        answers=_write_answers(dataset_id, answers_name, answers, said["source"], column)
+        if answers
+        else None,
+    )
+
+
+def _create_from_manifest(
+    out: Path,
+    dataset_id: str,
+    previous: dict,
+    fset,
+    *,
+    manifest: Path,
+    root: Path,
+    tag: list[str],
+    fields: Path | None,
+    description: str,
+    from_: str | None,
+    marked: dict,
+    canon: str | None,
+) -> dict[str, Any]:
+    """A dataset made from a manifest (--manifest)."""
+    items = _from_manifest(manifest, fset, root, tag)
+    if fields:
+        _attach(items, fset, fields)
+    desc = description or f"{len(items)} item(s) from {manifest.name}"
+    lineage = _lineage(from_, dataset_id, items) if from_ else None
+    _write(
+        out,
+        dataset_id,
+        items,
+        previous,
+        fset,
+        desc,
+        _recorded_source_dir(
+            root,
+            dataset_id,
+            [it["source_path"] for it in items if not it.get("source_url")],
+        )
+        if _store.is_dir(root)
+        else "",
+        lineage,
+        marked or None,
+        licence=canon,
+    )
+    return _made(dataset_id, out, items, lineage)
+
+
+def _folder_files(
+    root: Path,
+    glob: str,
+    exclude: list[str],
+    recursive: bool,
+    include_docs: bool,
+    limit: int | None,
+) -> list[Path]:
+    """The files of a source folder that become items."""
+
+    # Skip the directory's own documentation and dotfiles. Every data dir here
+    # ships a README explaining what belongs in it, and the first cold drop-in
+    # of this skeleton froze `sources/README.md` as a data item — "1 item, all
+    # hashes verified" — which is exactly the kind of quiet wrong answer this
+    # tooling exists to prevent.
+    def is_item(p: Path) -> bool:
+        if not _store.is_file(p) or p.name.startswith("."):
+            return False
+        return include_docs or p.name.lower() not in {"readme.md", "readme.txt", "readme"}
+
+    # through the store: a source folder under data/ is in the database in SQLite mode, where pathlib's glob found
+    # nothing ("no items matched", the store matrix, 2026-11-08)
+    walk = _store.rglob if recursive else _store.glob
+    # an exclude is matched by the same walk, so it reads a path under --source-dir exactly as --glob does
+    excluded = {p for pattern in exclude for p in walk(root, pattern)}
+    files = sorted(p for p in walk(root, glob) if is_item(p) and p not in excluded)
+    if limit:
+        files = files[:limit]
+    if not files:
+        die(
+            f"no items matched {glob!r} under {root}\n"
+            "  Put your inputs in that directory first. READMEs are skipped by\n"
+            "  design — pass --include-docs if documentation really is your data.",
+            "not-found",
+        )
+    return files
+
+
 def body(
     *,
     dataset_id: str,
@@ -610,42 +919,12 @@ def body(
     if why:
         die(why, "bad-argument")
     canon = _licences.canonical(licence) if licence else None
-    if use and (update_fields or lineage_only):
-        die(
-            "--use marks a dataset as it is made; to change one that exists: evh dataset set --use",
-            "bad-argument",
-        )
-    # A version made from a selection-only dataset (--from) is one too, unless it is said to be evidence.
-    choosing = use == "selection" or (use is None and from_ and _datasets.selection_only(from_))
-    marked = {"use": "selection"} if choosing else {}
+    marked = _marked(use, from_, update_fields, lineage_only)
 
     out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
-    previous = {}
-    if _store.exists(out):
-        try:
-            previous = read_json(out)
-        except Exception:  # noqa: BLE001 — an unreadable previous file is simply replaced
-            previous = {}
+    previous = _previous(out)
     fset = _fieldset(fieldset or (previous.get("fieldset") if update_fields or lineage_only else None))
-    if fields and not fset:
-        die(
-            "field values need a field set: pass --fieldset <id> (data/fields/<id>.yaml declares them)",
-            "bad-argument",
-        )
-    if fields_from_item:
-        if fields:
-            die("--fields-from-item and --fields: two places the values come from; pass one", "bad-argument")
-        if not fset:
-            die(
-                "--fields-from-item needs --fieldset <id> (data/fields/<id>.yaml declares the fields to read)",
-                "bad-argument",
-            )
-        if manifest or source or lineage_only:
-            die(
-                "--fields-from-item reads the JSON files of --source-dir (with --update-fields, of the dataset's "
-                "own items): not with --manifest, --source or --lineage-only",
-                "bad-argument",
-            )
+    _check_field_flags(fset, fields, fields_from_item, manifest, source, lineage_only)
     if exclude and (manifest or source or update_fields or lineage_only):
         die(
             "--exclude filters the files of --source-dir: not with --manifest, --source, --update-fields or --lineage-only",
@@ -658,164 +937,48 @@ def body(
         )
 
     if update_fields:
-        if not previous:
-            die(f"--update-fields: no dataset at {out} to update", "not-found")
-        if not (fields or fields_from_item):
-            die("--update-fields needs --fields FILE or --fields-from-item", "bad-argument")
-        # Merged: a value in the file replaces that value; every other value is kept.
-        items = [dict(it) for it in previous["items"]]
-        if fields:
-            _attach(items, fset, fields)
-        else:
-            _attach_from_items(items, fset, _frozen_reader({**previous, "dataset_id": dataset_id}))
-        _write(
-            out,
-            dataset_id,
-            items,
-            previous,
-            fset,
-            previous.get("description", ""),
-            previous.get("source_dir", ""),
-            previous.get("derived_from"),
-            # Every other key of the record (card, tags, text, split, made_from …) is not the fields: kept.
-            extra={k: v for k, v in previous.items() if k not in _OWN},
-            licence=previous.get("licence"),
-            source=previous.get("source") or {},
-        )
-        return {
-            "mode": "fields",
-            "dataset_id": dataset_id,
-            "path": str(out.relative_to(DATASETS.parents[1])),
-            "items": len(items),
-        }
+        return _update_fields(out, dataset_id, previous, fset, fields, fields_from_item)
 
-    if _store.exists(out) and not force:
-        die(
-            f"{out} already exists.\n"
-            "  A dataset is FROZEN — runs cite it by id and were measured on these bytes.\n"
-            "  Make a new version (e.g. _v2) instead, or pass --force if nothing cites it yet.\n"
-            "  To correct its fields only, pass --update-fields --fields FILE.",
-            "would-overwrite",
-        )
-
-    if force and _store.exists(out):
-        # "if nothing cites it yet": a run is measured on a dataset's bytes and names it by id.
-        from evaluation_harness._runs import runs_on  # noqa: PLC0415
-
-        if cited := len(runs_on(dataset_id, label=None)):
-            die(
-                f"{dataset_id} is cited by {cited} run(s): a dataset is frozen, --force is for one nothing cites. "
-                "Make a new version (e.g. _v2) instead.",
-                "would-overwrite",
-            )
+    _refuse_frozen(out, dataset_id, force)
 
     if source:
-        if manifest:
-            die("--source and --manifest: one way to name the items", "bad-argument")
-        column = _answer_column(query)
-        answers_name = answer_set or "answers"
-        if column:
-            from evaluation_harness import _label_sets  # noqa: PLC0415
-
-            there = _label_sets.set_dir(dataset_id, answers_name)
-            if _store.exists(there) and any(_store.iterdir(there)):
-                die(
-                    f"{there} exists: the dataset's answers would be written as label set {answers_name}, and a "
-                    "label set is never edited (a correction is a new set): name another with --answer-set",
-                    "would-overwrite",
-                )
-        items, said = _from_source(source, query, dataset_id, fset, force)
-        if fields:
-            _attach(items, fset, fields)
-        answers = said.pop("answers", {})
-        if column and not answers:
-            die(
-                f"--source {source}: the query names the answer column {column!r} and no item has an answer "
-                "in it",
-                "not-enough",
-            )
-        lic = canon or (_licences.canonical(said["licence"]) if said.get("licence") else None)
-        if said.get("licence") and not lic:
-            die(f"--source {source}: {_licences.problem(said['licence'])}", "invalid-file")
-        lineage = _lineage(from_, dataset_id, items) if from_ else None
-        _write(
+        return _create_from_source(
             out,
             dataset_id,
-            items,
             previous,
             fset,
-            description or said.get("description") or f"{len(items)} item(s) from source {source}",
-            _relative_source_dir(SOURCES / dataset_id),
-            lineage,
-            ({"card": said["card"]} if said.get("card") else {}) | marked or None,
-            licence=lic,
-            source=said["source"],
-        )
-        return _made(
-            dataset_id,
-            out,
-            items,
-            lineage,
-            provider=said["source"]["provider"],
-            answers=_write_answers(dataset_id, answers_name, answers, said["source"], column)
-            if answers
-            else None,
+            source=source,
+            query=query,
+            answer_set=answer_set,
+            manifest=manifest,
+            fields=fields,
+            force=force,
+            canon=canon,
+            from_=from_,
+            description=description,
+            marked=marked,
         )
 
     if manifest:
-        items = _from_manifest(manifest, fset, root, tag)
-        if fields:
-            _attach(items, fset, fields)
-        desc = description or f"{len(items)} item(s) from {manifest.name}"
-        lineage = _lineage(from_, dataset_id, items) if from_ else None
-        _write(
+        return _create_from_manifest(
             out,
             dataset_id,
-            items,
             previous,
             fset,
-            desc,
-            _recorded_source_dir(
-                root,
-                dataset_id,
-                [it["source_path"] for it in items if not it.get("source_url")],
-            )
-            if _store.is_dir(root)
-            else "",
-            lineage,
-            marked or None,
-            licence=canon,
+            manifest=manifest,
+            root=root,
+            tag=tag,
+            fields=fields,
+            description=description,
+            from_=from_,
+            marked=marked,
+            canon=canon,
         )
-        return _made(dataset_id, out, items, lineage)
 
     if not _store.is_dir(root):
         die(f"no source dir at {root} — put your raw inputs there first", "not-found")
 
-    # Skip the directory's own documentation and dotfiles. Every data dir here
-    # ships a README explaining what belongs in it, and the first cold drop-in
-    # of this skeleton froze `sources/README.md` as a data item — "1 item, all
-    # hashes verified" — which is exactly the kind of quiet wrong answer this
-    # tooling exists to prevent.
-    def is_item(p: Path) -> bool:
-        if not _store.is_file(p) or p.name.startswith("."):
-            return False
-        return include_docs or p.name.lower() not in {"readme.md", "readme.txt", "readme"}
-
-    # through the store: a source folder under data/ is in the database in SQLite mode, where pathlib's glob found
-    # nothing ("no items matched", the store matrix, 2026-11-08)
-    walk = _store.rglob if recursive else _store.glob
-    # an exclude is matched by the same walk, so it reads a path under --source-dir exactly as --glob does
-    excluded = {p for pattern in exclude for p in walk(root, pattern)}
-    files = sorted(p for p in walk(root, glob) if is_item(p) and p not in excluded)
-    if limit:
-        files = files[:limit]
-    if not files:
-        die(
-            f"no items matched {glob!r} under {root}\n"
-            "  Put your inputs in that directory first. READMEs are skipped by\n"
-            "  design — pass --include-docs if documentation really is your data.",
-            "not-found",
-        )
+    files = _folder_files(root, glob, exclude, recursive, include_docs, limit)
 
     items = [
         {

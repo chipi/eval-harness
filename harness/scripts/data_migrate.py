@@ -130,6 +130,76 @@ def _refusals(data: Path, files: list[Path]) -> None:
         )
 
 
+def _move_file(data: Path, p: Path, b: bytes) -> None:
+    """Put one file's bytes into the database, read them back, and remove the file."""
+    there = _store.read_bytes(p) if _store.is_file(p) else None
+    if there is not None and there != b:
+        die(
+            f"{p.relative_to(data)}: already in the database with different bytes; nothing of it changed",
+            "would-overwrite",
+        )
+    if there is None:
+        _store.write_bytes(p, b, p.stat().st_mtime_ns)  # the file's own time, not the migration's
+    if _common.sha256_bytes(_store.read_bytes(p)) != _common.sha256_bytes(b):
+        die(f"{p.relative_to(data)}: read back from the database differs; it stays a file", "mismatch")
+    p.unlink()
+
+
+def _move_run(data: Path, d: Path, disk: Any, st: Any, dry_run: bool, n: dict[str, int]) -> None:
+    """Put one folder's per-item files into the database, read them back, and remove them; counted into `n`."""
+    outs = disk.lines(d)
+    n["runs"] += d.parent.name != "scores"
+    n["outputs"] += len(outs)
+    texts = [(o["item_id"], o["text"], o["sha256"]) for o in outs]
+    bad = [i for i, t, s in texts if _common.sha256_text(t) != s]
+    if bad:
+        die(
+            f"{d.relative_to(data)}: output(s) whose text does not match its sha256: {', '.join(bad[:5])}",
+            "mismatch",
+        )
+    try:
+        scored = disk.rows(d)
+    except ValueError as exc:
+        die(f"{exc}; a score's rows are JSON objects, one per line", "invalid-file")
+    partial = disk.rows_text(d, partial=True)
+    n["rows"] += len(scored or ()) + len((partial or "").splitlines())
+    if dry_run:
+        return
+    if texts and not st.has(d):
+        st.write_all(d, {i: t for i, t, _ in texts}, [i for i, _, _ in texts])
+    if [(o["item_id"], o["text"], o["sha256"]) for o in st.lines(d)] != texts:
+        die(
+            f"{d.relative_to(data)}: its outputs read back from the database differ; they stay files",
+            "mismatch",
+        )
+    if scored is not None:
+        if st.rows(d) is None:
+            st.put_rows(d, scored)
+        if st.rows_text(d) != disk.rows_text(d):
+            die(
+                f"{d.relative_to(data)}: its rows read back from the database differ; they stay files",
+                "mismatch",
+            )
+    if partial is not None:
+        if st.rows_text(d, partial=True) is None:
+            st.put_partial(d, partial)
+        if st.rows_text(d, partial=True) != partial:
+            die(
+                f"{d.relative_to(data)}: its checkpoint read back from the database differs; it stays a file",
+                "mismatch",
+            )
+    for name in PER_ITEM:
+        (d / name).unlink(missing_ok=True)
+
+
+def _remove_empty_dirs(data: Path) -> None:
+    """Remove the folders under data/ a move emptied; data/ itself stays."""
+    for root, _dirs, _files in os.walk(data, topdown=False):
+        q = Path(root)
+        if q != data and not any(q.iterdir()):
+            q.rmdir()
+
+
 def to_sqlite(dry_run: bool) -> dict[str, int]:
     """Every file under data/ into the database; counts of what moved."""
     data = _common.DATA
@@ -152,66 +222,11 @@ def to_sqlite(dry_run: bool) -> dict[str, int]:
         n["bytes"] += len(b)
         if dry_run:
             continue
-        there = _store.read_bytes(p) if _store.is_file(p) else None
-        if there is not None and there != b:
-            die(
-                f"{p.relative_to(data)}: already in the database with different bytes; nothing of it changed",
-                "would-overwrite",
-            )
-        if there is None:
-            _store.write_bytes(p, b, p.stat().st_mtime_ns)  # the file's own time, not the migration's
-        if _common.sha256_bytes(_store.read_bytes(p)) != _common.sha256_bytes(b):
-            die(f"{p.relative_to(data)}: read back from the database differs; it stays a file", "mismatch")
-        p.unlink()
+        _move_file(data, p, b)
     for d in runs:
-        outs = disk.lines(d)
-        n["runs"] += d.parent.name != "scores"
-        n["outputs"] += len(outs)
-        texts = [(o["item_id"], o["text"], o["sha256"]) for o in outs]
-        bad = [i for i, t, s in texts if _common.sha256_text(t) != s]
-        if bad:
-            die(
-                f"{d.relative_to(data)}: output(s) whose text does not match its sha256: {', '.join(bad[:5])}",
-                "mismatch",
-            )
-        try:
-            scored = disk.rows(d)
-        except ValueError as exc:
-            die(f"{exc}; a score's rows are JSON objects, one per line", "invalid-file")
-        partial = disk.rows_text(d, partial=True)
-        n["rows"] += len(scored or ()) + len((partial or "").splitlines())
-        if dry_run:
-            continue
-        if texts and not st.has(d):
-            st.write_all(d, {i: t for i, t, _ in texts}, [i for i, _, _ in texts])
-        if [(o["item_id"], o["text"], o["sha256"]) for o in st.lines(d)] != texts:
-            die(
-                f"{d.relative_to(data)}: its outputs read back from the database differ; they stay files",
-                "mismatch",
-            )
-        if scored is not None:
-            if st.rows(d) is None:
-                st.put_rows(d, scored)
-            if st.rows_text(d) != disk.rows_text(d):
-                die(
-                    f"{d.relative_to(data)}: its rows read back from the database differ; they stay files",
-                    "mismatch",
-                )
-        if partial is not None:
-            if st.rows_text(d, partial=True) is None:
-                st.put_partial(d, partial)
-            if st.rows_text(d, partial=True) != partial:
-                die(
-                    f"{d.relative_to(data)}: its checkpoint read back from the database differs; it stays a file",
-                    "mismatch",
-                )
-        for name in PER_ITEM:
-            (d / name).unlink(missing_ok=True)
+        _move_run(data, d, disk, st, dry_run, n)
     if not dry_run:  # the emptied folders go too, deepest first (os.walk bottom-up), data/ itself stays
-        for root, _dirs, _files in os.walk(data, topdown=False):
-            q = Path(root)
-            if q != data and not any(q.iterdir()):
-                q.rmdir()
+        _remove_empty_dirs(data)
     return n
 
 
@@ -219,6 +234,58 @@ def _held_elsewhere() -> bool:
     """Whether another process has the database open. As a job (RFC-026), a server on this project lets go of it once
     it sees the migration hold the project (within a second): asked again for up to 30 s before refusing."""
     return _store.held_after(30 if os.environ.get("EVH_JOB") else 0)
+
+
+def _file_back(data: Path, key: str, b: bytes, mtime_ns: int) -> None:
+    """Write one file of the database back under data/, with its time, and read it back."""
+    f = data / key
+    if f.is_file() and f.read_bytes() != b:
+        die(f"{key}: already a file with different bytes; nothing of it changed", "would-overwrite")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f".{f.name}.migrating")
+    tmp.write_bytes(b)
+    os.utime(tmp, ns=(mtime_ns, mtime_ns))  # the file's time as the database kept it
+    os.replace(tmp, f)
+    if f.read_bytes() != b:
+        die(f"{key}: written back, the file differs", "mismatch")
+
+
+def _per_item_keys(conn: sqlite3.Connection, have: set[str]) -> tuple[set[str], set[str], set[str]]:
+    """(the keys with score sets, those with a checkpoint, every key with per-item data) in the database."""
+    sets = {r[0] for r in conn.execute("SELECT key FROM score_sets")} if "score_sets" in have else set()
+    marked = (
+        {r[0] for r in conn.execute("SELECT DISTINCT run FROM rows_partial")}
+        if "rows_partial" in have
+        else set()
+    )
+    runs: set[str] = sets | marked
+    if "outputs" in have:
+        runs |= {r[0] for r in conn.execute("SELECT DISTINCT run FROM outputs")}
+    return sets, marked, runs
+
+
+def _write_run_back(key: str, d: Path, disk: Any, outs: list, partial: str | None, scored: Any) -> None:
+    """Write one folder's outputs, checkpoint and rows as files, and read each back."""
+    d.mkdir(parents=True, exist_ok=True)
+    if outs:
+        disk.write_all(d, {i: t for i, t, _ in outs}, [i for i, _, _ in outs])
+        if [(o["item_id"], o["text"], o["sha256"]) for o in disk.lines(d)] != [tuple(o) for o in outs]:
+            die(f"{key}: its outputs written back differ", "mismatch")
+    if partial is not None:
+        disk.put_partial(d, partial)
+        if disk.rows_text(d, partial=True) != partial:
+            die(f"{key}: its checkpoint written back differs", "mismatch")
+    if scored is not None:
+        disk.put_rows(d, scored)
+        if disk.rows_text(d) != "".join(_outputs.row_line(r) for r in scored):
+            die(f"{key}: its rows written back differ", "mismatch")
+
+
+def _remove_database(path: Path) -> None:
+    """Close the store and remove the database and its side files."""
+    _store.close()
+    for f in (path, Path(f"{path}-wal"), Path(f"{path}-shm"), Path(f"{path}-setup-lock")):
+        f.unlink(missing_ok=True)
 
 
 def to_files(dry_run: bool) -> dict[str, int]:
@@ -249,28 +316,11 @@ def to_files(dry_run: bool) -> dict[str, int]:
         n["bytes"] += len(b)
         if dry_run:
             continue
-        f = data / key
-        if f.is_file() and f.read_bytes() != b:
-            die(f"{key}: already a file with different bytes; nothing of it changed", "would-overwrite")
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name(f".{f.name}.migrating")
-        tmp.write_bytes(b)
-        os.utime(tmp, ns=(mtime_ns, mtime_ns))  # the file's time as the database kept it
-        os.replace(tmp, f)
-        if f.read_bytes() != b:
-            die(f"{key}: written back, the file differs", "mismatch")
+        _file_back(data, key, b, mtime_ns)
     # The project's store is files while this runs (config first), so the database is read here as a database: the rows
     # as `_outputs.read_set` assembles them, the checkpoint's lines as they are.
     names: dict[int, str] = {}
-    sets = {r[0] for r in conn.execute("SELECT key FROM score_sets")} if "score_sets" in have else set()
-    marked = (
-        {r[0] for r in conn.execute("SELECT DISTINCT run FROM rows_partial")}
-        if "rows_partial" in have
-        else set()
-    )
-    runs: set[str] = sets | marked
-    if "outputs" in have:
-        runs |= {r[0] for r in conn.execute("SELECT DISTINCT run FROM outputs")}
+    sets, marked, runs = _per_item_keys(conn, have)
     for key in sorted(runs):
         d = data / key
         n["runs"] += Path(key).parent.name != "scores"
@@ -294,24 +344,10 @@ def to_files(dry_run: bool) -> dict[str, int]:
         n["rows"] += len(scored or ()) + len((partial or "").splitlines())
         if dry_run:
             continue
-        d.mkdir(parents=True, exist_ok=True)
-        if outs:
-            disk.write_all(d, {i: t for i, t, _ in outs}, [i for i, _, _ in outs])
-            if [(o["item_id"], o["text"], o["sha256"]) for o in disk.lines(d)] != [tuple(o) for o in outs]:
-                die(f"{key}: its outputs written back differ", "mismatch")
-        if partial is not None:
-            disk.put_partial(d, partial)
-            if disk.rows_text(d, partial=True) != partial:
-                die(f"{key}: its checkpoint written back differs", "mismatch")
-        if scored is not None:
-            disk.put_rows(d, scored)
-            if disk.rows_text(d) != "".join(_outputs.row_line(r) for r in scored):
-                die(f"{key}: its rows written back differ", "mismatch")
+        _write_run_back(key, d, disk, outs, partial, scored)
     conn.close()
     if not dry_run:
-        _store.close()
-        for f in (path, Path(f"{path}-wal"), Path(f"{path}-shm"), Path(f"{path}-setup-lock")):
-            f.unlink(missing_ok=True)
+        _remove_database(path)
     return n
 
 

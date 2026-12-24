@@ -73,6 +73,31 @@ def pages() -> list:
     return [urlparse(u).path.lstrip("/") or "index.html" for u in locs] + ["404.html"]
 
 
+def _check_theme(page, base: str) -> None:
+    """The theme toggle, and that the choice survives a reload."""
+    # The theme toggle, and that the choice survives a reload.
+    page.goto(base + "index.html")
+    before = page.evaluate("document.documentElement.dataset.theme || ''")
+    page.click("#theme")
+    after = page.evaluate("document.documentElement.dataset.theme")
+    page.reload()
+    kept = page.evaluate("document.documentElement.dataset.theme")
+    check(
+        "theme: the toggle switches the theme",
+        after in ("light", "dark") and after != before,
+        f"{before!r} -> {after!r}",
+    )
+    check("theme: the choice survives a reload", kept == after, f"{after!r} then {kept!r}")
+    page.click("#theme")
+    back = page.evaluate("[document.documentElement.dataset.theme || '', localStorage.getItem('theme')]")
+    page.reload()
+    check(
+        "theme: pressed again, the page follows the system again, after a reload too",
+        back == ["", None] and page.evaluate("document.documentElement.dataset.theme || ''") == "",
+        back,
+    )
+
+
 def drive(base: str) -> None:
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
 
@@ -124,27 +149,7 @@ def drive(base: str) -> None:
                 bad.append(link)
         check(f"links: all {len(links)} same-site links and anchors resolve", not bad, ", ".join(bad[:5]))
 
-        # The theme toggle, and that the choice survives a reload.
-        page.goto(base + "index.html")
-        before = page.evaluate("document.documentElement.dataset.theme || ''")
-        page.click("#theme")
-        after = page.evaluate("document.documentElement.dataset.theme")
-        page.reload()
-        kept = page.evaluate("document.documentElement.dataset.theme")
-        check(
-            "theme: the toggle switches the theme",
-            after in ("light", "dark") and after != before,
-            f"{before!r} -> {after!r}",
-        )
-        check("theme: the choice survives a reload", kept == after, f"{after!r} then {kept!r}")
-        page.click("#theme")
-        back = page.evaluate("[document.documentElement.dataset.theme || '', localStorage.getItem('theme')]")
-        page.reload()
-        check(
-            "theme: pressed again, the page follows the system again, after a reload too",
-            back == ["", None] and page.evaluate("document.documentElement.dataset.theme || ''") == "",
-            back,
-        )
+        _check_theme(page, base)
 
         # The lifecycle explorer on use.html: live, a panel shown, another on click.
         page.goto(base + "use.html")

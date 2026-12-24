@@ -227,6 +227,40 @@ def _smoke_via_arm(system: str, dataset: str) -> dict[str, Any]:
     )
 
 
+def _probe_by_arm(
+    model_id: str, rec: dict[str, Any], deployment: str | None, system: str | None, dataset: str | None
+) -> tuple[dict[str, Any], list[str], dict[str, Any], str, dict[str, Any]]:
+    """(report, flags, what the probe says beside them, where, the deployment) of a model that only its arm's
+    smoke can reach."""
+    if not system or not dataset:
+        die(
+            f"{model_id} is {rec.get('kind')}: onboard it through a system that runs it "
+            "(--system <id> --dataset <id>)",
+            "bad-argument",
+        )
+    refuse_demo_adapter(system, dataset)
+
+    result = _smoke_via_arm(system, dataset)
+    from evaluation_harness.arm_smoke import say_smoke  # noqa: PLC0415
+
+    text = say_smoke(result)
+    probe = {"smoke_text": text}
+    flags = result["flags"]
+    report = {"via_arm": system, "smoke": (text + "\n")[-4000:]}
+    where = "via " + system
+    deployments = rec.setdefault("deployments", [])
+    dep = _models.deployment_of(rec, deployment) if deployment else None
+    if deployment and dep is None:
+        dep = {"id": deployment, "where": "local"}
+        deployments.append(dep)
+    elif dep is None and len(deployments) == 1:
+        dep = deployments[0]
+    elif dep is None:
+        dep = {"id": "local", "where": "local"}
+        deployments.append(dep)
+    return report, flags, probe, where, dep
+
+
 def body(
     *,
     model_id: str,
@@ -286,32 +320,7 @@ def body(
         }
         where = dep["where"]
     else:
-        if not system or not dataset:
-            die(
-                f"{model_id} is {rec.get('kind')}: onboard it through a system that runs it "
-                "(--system <id> --dataset <id>)",
-                "bad-argument",
-            )
-        refuse_demo_adapter(system, dataset)
-
-        result = _smoke_via_arm(system, dataset)
-        from evaluation_harness.arm_smoke import say_smoke  # noqa: PLC0415
-
-        text = say_smoke(result)
-        probe = {"smoke_text": text}
-        flags = result["flags"]
-        report = {"via_arm": system, "smoke": (text + "\n")[-4000:]}
-        where = "via " + system
-        deployments = rec.setdefault("deployments", [])
-        dep = _models.deployment_of(rec, deployment) if deployment else None
-        if deployment and dep is None:
-            dep = {"id": deployment, "where": "local"}
-            deployments.append(dep)
-        elif dep is None and len(deployments) == 1:
-            dep = deployments[0]
-        elif dep is None:
-            dep = {"id": "local", "where": "local"}
-            deployments.append(dep)
+        report, flags, probe, where, dep = _probe_by_arm(model_id, rec, deployment, system, dataset)
     flags, accepted = _models.split_accepted(rec, flags, dep["id"])
     status = "pass" if not flags else "check"
     onboarding = {

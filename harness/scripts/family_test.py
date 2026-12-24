@@ -360,6 +360,89 @@ def _opponent_rows(
     return rows
 
 
+def _say_family(args, lower: bool, m: int, ns: list[int], n_items: int | None) -> None:
+    """The table's heading: the arm, the family, the items and the step-down."""
+    stratum = (
+        f"{n_items} items" if n_items is not None else f"{ns[0]}-{ns[-1]} items (each opponent's n below)"
+    )
+    if args.items:
+        stratum += f" (from {args.items.name})"
+    elif args.exclude_dataset:
+        stratum += f" (excluding {args.exclude_dataset})"
+    _events.say(
+        f"  {args.a}  vs family '{getattr(args, 'family_label', None) or args.against}'   metric={args.metric}  {stratum}"
+    )
+    _events.say(f"  family size m={m}, declared before the p-values were read")
+    if args.cluster:
+        _events.say(
+            f"  clustered by {args.cluster}: items that share a value count as one (n is items, p is per cluster)"
+        )
+    _events.say(f"  Holm step-down at alpha={args.alpha}" + ("  (lower is better)" if lower else ""))
+
+
+def _say_p_kind(args, rows: list[dict], n_items: int | None) -> set[str]:
+    """Say how the p-values were computed; the methods the family used."""
+    # SAY WHICH p. Up to EXACT_UP_TO items it is exact, and every command prints the same number.
+    # Above that it is a seeded estimate drawn from one random stream for the whole family, so
+    # pair-test or the inspector, which draw one per pair, can differ in the third decimal.
+    # Per row: opponents can share different numbers of items, so one family can hold both.
+    est = [r["units"] > EXACT_UP_TO for r in rows]
+    kinds = {p_method(r["units"]) for r in rows}
+    if "normal limit" in kinds:
+        parts = {
+            "exact": f"exact up to {EXACT_UP_TO} units",
+            "sampled": f"a seeded estimate below {LARGE_SAMPLE:,} ({args.permutations} permutations, one random "
+            "stream for the family) -- marked ~",
+            "normal limit": f"the permutation distribution's normal limit from {LARGE_SAMPLE:,} units (ADR-0028)"
+            + (" -- marked *" if len(kinds) > 1 else ""),
+        }
+        _events.say(
+            "  p: " + "; ".join(parts[k] for k in ("exact", "sampled", "normal limit") if k in kinds) + "\n"
+        )
+    elif any(est) and not all(est):
+        _events.say(
+            f"  p: exact up to {EXACT_UP_TO} shared items, a seeded estimate above ({args.permutations} "
+            "permutations, one random stream for the family) -- marked ~\n"
+        )
+    elif not any(est):
+        _events.say(
+            f"  p: exact, over all 2^{n_items} sign patterns\n"
+            if n_items is not None
+            else "  p: exact, over all sign patterns of each opponent's shared items\n"
+        )
+    else:
+        _events.say(
+            f"  p: a seeded estimate ({args.permutations} permutations, one random stream for the family);\n"
+            "     pair-test and the inspector estimate one pair at a time and can differ in the third decimal\n"
+        )
+    return kinds
+
+
+def _say_opponents(rows: list[dict], m: int, kinds: set[str]) -> None:
+    """Give each row its Holm-adjusted p and print the table."""
+    # The adjusted p of Holm's step-down: p x (m - i) for the i-th smallest, never below an earlier one.
+    # It is at or under alpha exactly when the step-down rejects that opponent.
+    running = 0.0
+    for i, r in enumerate(rows):
+        running = max(running, min(1.0, r["p"] * (m - i)))
+        r["p_holm"] = running
+    width = max(len(r["opp"]) for r in rows) + 2
+    # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
+    # positive delta read as A losing most items, when 23 of the 32 were ties.
+    _events.say(
+        f"    {'opponent':{width}} {'delta':>9} {'A wins-losses (ties)':>22} {'p':>8} {'thresh':>8}   verdict"
+    )
+    for r in rows:
+        how = p_method(r["units"])
+        mark = {"sampled": "~", "normal limit": "*"}.get(how, "") if len(kinds) > 1 else ""
+        pv = mark + fmt_p(r["p"])
+        _events.say(
+            f"    {r['opp']:{width}} {r['delta']:+9.4f} "
+            f"{str(r['wins']) + '–' + str(r['losses']) + ' (' + str(r['n'] - r['wins'] - r['losses']) + ' ties)':>22} "
+            f"{pv:>8} {r['thresh']:8.4f}   {'SIGNIFICANT' if r['sep'] else '--'}"
+        )
+
+
 def _run(args) -> dict[str, Any]:
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
@@ -417,76 +500,9 @@ def _run(args) -> dict[str, Any]:
     # Opponents can share different numbers of items with A; then no one n is the family's.
     ns = sorted({r["n"] for r in rows})
     n_items = ns[0] if len(ns) == 1 else None
-    stratum = (
-        f"{n_items} items" if n_items is not None else f"{ns[0]}-{ns[-1]} items (each opponent's n below)"
-    )
-    if args.items:
-        stratum += f" (from {args.items.name})"
-    elif args.exclude_dataset:
-        stratum += f" (excluding {args.exclude_dataset})"
-    _events.say(
-        f"  {args.a}  vs family '{getattr(args, 'family_label', None) or args.against}'   metric={args.metric}  {stratum}"
-    )
-    _events.say(f"  family size m={m}, declared before the p-values were read")
-    if args.cluster:
-        _events.say(
-            f"  clustered by {args.cluster}: items that share a value count as one (n is items, p is per cluster)"
-        )
-    _events.say(f"  Holm step-down at alpha={args.alpha}" + ("  (lower is better)" if lower else ""))
-    # SAY WHICH p. Up to EXACT_UP_TO items it is exact, and every command prints the same number.
-    # Above that it is a seeded estimate drawn from one random stream for the whole family, so
-    # pair-test or the inspector, which draw one per pair, can differ in the third decimal.
-    # Per row: opponents can share different numbers of items, so one family can hold both.
-    est = [r["units"] > EXACT_UP_TO for r in rows]
-    kinds = {p_method(r["units"]) for r in rows}
-    if "normal limit" in kinds:
-        parts = {
-            "exact": f"exact up to {EXACT_UP_TO} units",
-            "sampled": f"a seeded estimate below {LARGE_SAMPLE:,} ({args.permutations} permutations, one random "
-            "stream for the family) -- marked ~",
-            "normal limit": f"the permutation distribution's normal limit from {LARGE_SAMPLE:,} units (ADR-0028)"
-            + (" -- marked *" if len(kinds) > 1 else ""),
-        }
-        _events.say(
-            "  p: " + "; ".join(parts[k] for k in ("exact", "sampled", "normal limit") if k in kinds) + "\n"
-        )
-    elif any(est) and not all(est):
-        _events.say(
-            f"  p: exact up to {EXACT_UP_TO} shared items, a seeded estimate above ({args.permutations} "
-            "permutations, one random stream for the family) -- marked ~\n"
-        )
-    elif not any(est):
-        _events.say(
-            f"  p: exact, over all 2^{n_items} sign patterns\n"
-            if n_items is not None
-            else "  p: exact, over all sign patterns of each opponent's shared items\n"
-        )
-    else:
-        _events.say(
-            f"  p: a seeded estimate ({args.permutations} permutations, one random stream for the family);\n"
-            "     pair-test and the inspector estimate one pair at a time and can differ in the third decimal\n"
-        )
-    # The adjusted p of Holm's step-down: p x (m - i) for the i-th smallest, never below an earlier one.
-    # It is at or under alpha exactly when the step-down rejects that opponent.
-    running = 0.0
-    for i, r in enumerate(rows):
-        running = max(running, min(1.0, r["p"] * (m - i)))
-        r["p_holm"] = running
-    width = max(len(r["opp"]) for r in rows) + 2
-    # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
-    # positive delta read as A losing most items, when 23 of the 32 were ties.
-    _events.say(
-        f"    {'opponent':{width}} {'delta':>9} {'A wins-losses (ties)':>22} {'p':>8} {'thresh':>8}   verdict"
-    )
-    for r in rows:
-        how = p_method(r["units"])
-        mark = {"sampled": "~", "normal limit": "*"}.get(how, "") if len(kinds) > 1 else ""
-        pv = mark + fmt_p(r["p"])
-        _events.say(
-            f"    {r['opp']:{width}} {r['delta']:+9.4f} "
-            f"{str(r['wins']) + '–' + str(r['losses']) + ' (' + str(r['n'] - r['wins'] - r['losses']) + ' ties)':>22} "
-            f"{pv:>8} {r['thresh']:8.4f}   {'SIGNIFICANT' if r['sep'] else '--'}"
-        )
+    _say_family(args, lower, m, ns, n_items)
+    kinds = _say_p_kind(args, rows, n_items)
+    _say_opponents(rows, m, kinds)
     sep = sum(1 for r in rows if r["sep"])
     ahead = sum(1 for r in rows if (r["delta"] < 0 if lower else r["delta"] > 0))
     out = {

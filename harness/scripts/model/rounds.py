@@ -477,26 +477,8 @@ def _spend_note(rnd: dict, data: Path | None, out: dict[str, Any]) -> None:
             )
 
 
-def _evidence(
-    goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool, reads: Any = None
-) -> dict:
-    ds = rnd["dataset_id"]
-    stored = arm_ids(rnd)
-    rescored = [a for a in stored if a.startswith("rescored-")]
-    moved = sorted({a.split("/")[0].removeprefix("rescored-") for a in rescored})
-    known = set(A.arms())
-    arms = [a for a in stored if a in known]
-    out: dict[str, Any] = {
-        "metric": metric,
-        "arms": arms,
-        "rows": [],
-        "against": [],
-        "suggest": [],
-        "notes": (
-            [f"{len(rescored)} arm(s) read from their re-score by {', '.join(moved)}"] if moved else []
-        ),
-        **({"selection_only": True} if model_datasets.selection_only(ds, data) else {}),
-    }
+def _harness_note(rnd: dict, data: Path | None, out: dict[str, Any]) -> None:
+    """Names, in the round's notes, the runs that ran on other harness code than the round opened on."""
     # ONE INSTRUMENT PER ROUND (the fleet's feedback 17): harness code taken mid-round measures some arms with
     # other code than the rest. Named, never refused: the change may not touch what was measured.
     split = _rounds.off_harness(rnd, data=data)
@@ -510,6 +492,10 @@ def _evidence(
             )
             + f"; to compare like with like, {_rounds.how_to_run_on(rnd)}"
         )
+
+
+def _one_reference(A: Any, arms: list[str], out: dict[str, Any]) -> tuple[list[str], str]:
+    """(the arms scored against the round's one reference, that reference); an arm on another is named in the notes."""
     # ONE REFERENCE PER ROUND: a silver mean beside a gold mean is not a comparison. The round is
     # read against the reference most of its arms are scored against (gold before silver on a
     # tie); an arm on another one is named and left out, never silently.
@@ -530,7 +516,11 @@ def _evidence(
         out["arms"] = arms
         out["reference"] = ref
     round_ref = out.get("reference") or next(iter(set(ref_of.values())), "")
-    _spend_note(rnd, data, out)
+    return arms, round_ref
+
+
+def _baseline_arm(A: Any, rnd: dict, ds: str, known: set[str], round_ref: str) -> str | None:
+    """The arm of the baseline run the round started from, read as the round reads its arms, else None."""
     # The arm the round started from: the goal's promoted baseline, never suggested for retirement.
     base_run = rnd.get("baseline")
     # The baseline run's arms: one per score of it (its first, a re-score, a score imported --onto). The round reads
@@ -556,7 +546,21 @@ def _evidence(
         mine = arm_id(rnd, held) if held is not None else None
         if mine and (mine not in known or (A.describe(mine).get("reference") or "") == round_ref):
             barm = mine
-    out["baseline_arm"] = barm
+    return barm
+
+
+def _apply_limits(
+    A: Any,
+    rnd: dict,
+    g: dict,
+    ds: str,
+    arms: list[str],
+    barm: str | None,
+    known: set[str],
+    reads: Any,
+    out: dict[str, Any],
+) -> None:
+    """Puts what the goal's limits decide on the arms (panels, the arms out, the guards read) into `out`."""
     # The goal's limits on every axis, decided as the goal page decides (axes.decide), but reading `limit: baseline`
     # against the round's own baseline (RFC-042 B1, B2): what a promotion out of this round is held to.
     guards = _limits(A, g, ds, arms, barm, known, reads)
@@ -570,77 +574,118 @@ def _evidence(
     if reads is not None and (read := reads.record()):
         out["guards"] = read
         out["notes"] += [_guard_note(rnd, x) for x in read]
-    leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
-    out["leader"] = leader
-    # What each arm is read against first is the goal's (`compare_to`), never the round's: the leader, or the baseline
-    # the round started from (robotics-evals, 2026-12-01).
-    first = "baseline" if axes.compare_to_of(g) == "baseline" and barm else "leader"
-    out["compared_to"] = first
-    if not leader:
-        out["notes"].append(
-            _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
-            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run create --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
-        )
-        return out
-    level: list[str] = []  # the arms the leader is not separated from, after Holm
-    if len(arms) > 1:
-        from evaluation_harness import stats  # noqa: PLC0415
 
-        def against(zero: str) -> dict:
-            """Every arm against `zero`, paired, Holm across them."""
-            read = [*arms, *([zero] if zero not in arms else [])]
-            if len(read) <= model_compare.LIMITS["max_arms"]:
-                return model_compare.compare(
-                    {"runs": [",".join(read)], "baseline": [zero], "metric": [metric]}
-                )
-            # More arms than the inspector compares in one request: the same paired test, Holm across them,
-            # read from the scores directly. The request's refusal used to leave the rows empty, without a word.
-            series = {a: (A.scores(a).get(metric) or {}).get("values") or {} for a in read}
-            return stats.compare(
-                series, zero, higher_is_better=not lower, clusters=model_compare.goal_clusters_on(ds)[0]
-            )
 
-        zero = barm if first == "baseline" and barm else leader
-        d = against(zero)
-        if d.get("error"):
-            out["notes"].append(f"no comparison: {d['error']}")
-        out["rows"] = d.get("rows") or []
-        out["notes"] += [
-            w
-            for w in [*(d.get("warnings") or []), *((d.get("conditions") or {}).get("warnings") or [])]
-            if w not in out["notes"]
-        ]
-        # Scored against its own silver, the arm that wrote it is the yardstick, not a contender:
-        # losing to the leader there is the finding, not a reason to drop it. Against gold it is an
-        # arm like any other. The baseline the round started from is the goal's, not the round's to
-        # retire: promoting the leader on close replaces it. A control (the goal's `controls`) is meant to be worse.
-        authors = {a for rid, a in _silver_authors(A, ds) if rid == round_ref}
-        for r in out["rows"]:
-            cid = r["arm"].rsplit("/", 1)[-1]
-            if (
-                r["verdict"] == "significant: worse"
-                and r["arm"] not in authors
-                and r["arm"] != barm
-                and not axes.is_control(g, r["arm"])
-            ):
-                reason = f"significantly worse than {zero.rsplit('/', 1)[-1]} on {metric} after Holm (p {fmt_p(r['p'])})"
-                out["suggest"].append(
-                    (
-                        f"retire {cid}",
-                        f'evh round retire {goal} {rnd["round_id"]} --arm {cid} --reason "{reason}"',
-                    )
-                )
-        near = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
-        if near:
+def _every_against(A: Any, ds: str, arms: list[str], zero: str, metric: str, lower: bool) -> dict:
+    """Every arm against `zero`, paired, Holm across them."""
+    from evaluation_harness import stats  # noqa: PLC0415
+
+    read = [*arms, *([zero] if zero not in arms else [])]
+    if len(read) <= model_compare.LIMITS["max_arms"]:
+        return model_compare.compare({"runs": [",".join(read)], "baseline": [zero], "metric": [metric]})
+    # More arms than the inspector compares in one request: the same paired test, Holm across them,
+    # read from the scores directly. The request's refusal used to leave the rows empty, without a word.
+    series = {a: (A.scores(a).get(metric) or {}).get("values") or {} for a in read}
+    return stats.compare(
+        series, zero, higher_is_better=not lower, clusters=model_compare.goal_clusters_on(ds)[0]
+    )
+
+
+def _rows_suggest(
+    goal: str,
+    rnd: dict,
+    A: Any,
+    g: dict,
+    ds: str,
+    metric: str,
+    round_ref: str,
+    barm: str | None,
+    zero: str,
+    first: str,
+    out: dict[str, Any],
+) -> None:
+    """What the paired rows suggest: the arms to retire, and more items where arms are not told apart."""
+    # Scored against its own silver, the arm that wrote it is the yardstick, not a contender:
+    # losing to the leader there is the finding, not a reason to drop it. Against gold it is an
+    # arm like any other. The baseline the round started from is the goal's, not the round's to
+    # retire: promoting the leader on close replaces it. A control (the goal's `controls`) is meant to be worse.
+    authors = {a for rid, a in _silver_authors(A, ds) if rid == round_ref}
+    for r in out["rows"]:
+        cid = r["arm"].rsplit("/", 1)[-1]
+        if (
+            r["verdict"] == "significant: worse"
+            and r["arm"] not in authors
+            and r["arm"] != barm
+            and not axes.is_control(g, r["arm"])
+        ):
+            reason = f"significantly worse than {zero.rsplit('/', 1)[-1]} on {metric} after Holm (p {fmt_p(r['p'])})"
             out["suggest"].append(
                 (
-                    f"{len(near)} arm(s) not significantly different from the {first} ({', '.join(near)}): more items may tell them apart",
-                    f"evh stats rank-stability {ds}",
+                    f"retire {cid}",
+                    f'evh round retire {goal} {rnd["round_id"]} --arm {cid} --reason "{reason}"',
                 )
             )
-        # Whether the leader is separated from the rest decides a promotion, whatever the rows are read against.
-        lead_rows = out["rows"] if zero == leader else (against(leader).get("rows") or [])
-        level = [r["arm"].rsplit("/", 1)[-1] for r in lead_rows if r["verdict"] == "not significant"]
+    near = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
+    if near:
+        out["suggest"].append(
+            (
+                f"{len(near)} arm(s) not significantly different from the {first} ({', '.join(near)}): more items may tell them apart",
+                f"evh stats rank-stability {ds}",
+            )
+        )
+
+
+def _against_the_field(
+    goal: str,
+    rnd: dict,
+    A: Any,
+    g: dict,
+    ds: str,
+    arms: list[str],
+    metric: str,
+    lower: bool,
+    barm: str | None,
+    leader: str,
+    first: str,
+    round_ref: str,
+    out: dict[str, Any],
+) -> list[str]:
+    """Puts the paired rows and what they suggest into `out`; gives the arms the leader is not separated from."""
+    zero = barm if first == "baseline" and barm else leader
+    d = _every_against(A, ds, arms, zero, metric, lower)
+    if d.get("error"):
+        out["notes"].append(f"no comparison: {d['error']}")
+    out["rows"] = d.get("rows") or []
+    out["notes"] += [
+        w
+        for w in [*(d.get("warnings") or []), *((d.get("conditions") or {}).get("warnings") or [])]
+        if w not in out["notes"]
+    ]
+    _rows_suggest(goal, rnd, A, g, ds, metric, round_ref, barm, zero, first, out)
+    # Whether the leader is separated from the rest decides a promotion, whatever the rows are read against.
+    lead_rows = (
+        out["rows"]
+        if zero == leader
+        else (_every_against(A, ds, arms, leader, metric, lower).get("rows") or [])
+    )
+    level = [r["arm"].rsplit("/", 1)[-1] for r in lead_rows if r["verdict"] == "not significant"]
+    return level
+
+
+def _against_previous(
+    goal: str,
+    rnd: dict,
+    A: Any,
+    data: Path | None,
+    g: dict,
+    ds: str,
+    metric: str,
+    lower: bool,
+    known: set[str],
+    leader: str,
+    out: dict[str, Any],
+) -> dict | None:
+    """The round this one follows, or None; the leader is read against that round's best into `out`."""
     prev = _rounds.find(goal, rnd["from"], data) if rnd.get("from") else None
     if prev:
         pbest = _best(A, [a for a in arm_ids(prev) if a in known], metric, lower, {**g, "goal_id": goal})
@@ -660,17 +705,11 @@ def _evidence(
                             "",
                         )
                     )
-    if barm and barm != leader:
-        row = _against_family(A, "the baseline it started from", barm, leader, arms, metric)
-        if row:
-            out["against"].append(row)
-    # The frontier arm whose outputs became a silver reference: how close the leader comes to it,
-    # scored on the same references as the round, and at what cost per item.
-    for ref_id, author in _silver_authors(A, ds):
-        if author != leader:
-            row = _against(A, f"the arm that wrote {ref_id}", author, leader, metric)
-            if row:
-                out["against"].append(row)
+    return prev
+
+
+def _cost_note(A: Any, leader: str, out: dict[str, Any]) -> None:
+    """The cost per item of the leader and of the arms it is read against."""
     costs = {a: _cost_per_item(A, a) for a in [leader, *(r["other"] for r in out["against"])]}
     priced = {a: c for a, c in costs.items() if c is not None}
     if priced:
@@ -681,6 +720,19 @@ def _evidence(
             "cost per item, the leader's and of the arms it is read against above: "
             + ", ".join(f"{a.rsplit('/', 1)[-1]} ${c:.6f}" for a, c in priced.items())
         )
+
+
+def _close_suggestion(
+    goal: str,
+    rnd: dict,
+    A: Any,
+    g: dict,
+    leader: str,
+    prev: dict | None,
+    level: list[str],
+    out: dict[str, Any],
+) -> None:
+    """Suggests closing the round, with a promotion only of a leader the evidence puts ahead."""
     lead_run = (
         sorted(model_runs.run_of(d).name for d in _dirs(A, leader))[0] if _dirs(A, leader) else "<run_id>"
     )
@@ -714,4 +766,63 @@ def _evidence(
             + (f" --promote {lead_run}" if promote else ""),
         )
     )
+
+
+def _evidence(
+    goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool, reads: Any = None
+) -> dict:
+    ds = rnd["dataset_id"]
+    stored = arm_ids(rnd)
+    rescored = [a for a in stored if a.startswith("rescored-")]
+    moved = sorted({a.split("/")[0].removeprefix("rescored-") for a in rescored})
+    known = set(A.arms())
+    arms = [a for a in stored if a in known]
+    out: dict[str, Any] = {
+        "metric": metric,
+        "arms": arms,
+        "rows": [],
+        "against": [],
+        "suggest": [],
+        "notes": (
+            [f"{len(rescored)} arm(s) read from their re-score by {', '.join(moved)}"] if moved else []
+        ),
+        **({"selection_only": True} if model_datasets.selection_only(ds, data) else {}),
+    }
+    _harness_note(rnd, data, out)
+    arms, round_ref = _one_reference(A, arms, out)
+    _spend_note(rnd, data, out)
+    barm = _baseline_arm(A, rnd, ds, known, round_ref)
+    out["baseline_arm"] = barm
+    _apply_limits(A, rnd, g, ds, arms, barm, known, reads, out)
+    leader = _best(A, arms, metric, lower, {**g, "goal_id": goal})
+    out["leader"] = leader
+    # What each arm is read against first is the goal's (`compare_to`), never the round's: the leader, or the baseline
+    # the round started from (robotics-evals, 2026-12-01).
+    first = "baseline" if axes.compare_to_of(g) == "baseline" and barm else "leader"
+    out["compared_to"] = first
+    if not leader:
+        out["notes"].append(
+            _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
+            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run create --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
+        )
+        return out
+    level: list[str] = []  # the arms the leader is not separated from, after Holm
+    if len(arms) > 1:
+        level = _against_the_field(
+            goal, rnd, A, g, ds, arms, metric, lower, barm, leader, first, round_ref, out
+        )
+    prev = _against_previous(goal, rnd, A, data, g, ds, metric, lower, known, leader, out)
+    if barm and barm != leader:
+        row = _against_family(A, "the baseline it started from", barm, leader, arms, metric)
+        if row:
+            out["against"].append(row)
+    # The frontier arm whose outputs became a silver reference: how close the leader comes to it,
+    # scored on the same references as the round, and at what cost per item.
+    for ref_id, author in _silver_authors(A, ds):
+        if author != leader:
+            row = _against(A, f"the arm that wrote {ref_id}", author, leader, metric)
+            if row:
+                out["against"].append(row)
+    _cost_note(A, leader, out)
+    _close_suggestion(goal, rnd, A, g, leader, prev, level, out)
     return out

@@ -102,6 +102,37 @@ def declared(fieldset: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {f["name"]: f for f in fieldset.get("fields") or [] if isinstance(f, dict) and "name" in f}
 
 
+def _number(s: Any) -> int | float:
+    """A `number` field's value: an int when it is whole, else a float."""
+    if isinstance(s, bool):
+        raise ValueError("a boolean is not a number")
+    v = float(s)
+    return int(v) if v.is_integer() else v
+
+
+def _boolean(s: Any, raw: Any) -> bool:
+    """A `boolean` field's value, from a bool or one of the words for it."""
+    if isinstance(s, bool):
+        return s
+    if str(s).lower() in _TRUE:
+        return True
+    if str(s).lower() in _FALSE:
+        return False
+    raise ValueError(f"{raw!r} is not true/false (or yes/no, 1/0)")
+
+
+def _duration(s: Any, raw: Any) -> int | float:
+    """A `duration` field's value in seconds, from a number or a clock reading."""
+    if isinstance(s, (int, float)) and not isinstance(s, bool):
+        v = float(s)
+    else:
+        m = _CLOCK.match(str(s))
+        v = (int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + float(m.group(3))) if m else float(s)
+    if v < 0:
+        raise ValueError(f"{raw!r} is a negative duration")
+    return int(v) if float(v).is_integer() else v
+
+
 def parse(field: dict[str, Any], raw: Any) -> Any:
     """`raw` (a CSV cell or a JSON value) as the field's type. Raises ValueError, naming why."""
     t = field.get("type")
@@ -109,22 +140,13 @@ def parse(field: dict[str, Any], raw: Any) -> Any:
     if t == "text":
         return str(s)
     if t == "number":
-        if isinstance(s, bool):
-            raise ValueError("a boolean is not a number")
-        v = float(s)
-        return int(v) if v.is_integer() else v
+        return _number(s)
     if t == "integer":
         if isinstance(s, bool) or (isinstance(s, float) and not s.is_integer()):
             raise ValueError(f"{raw!r} is not a whole number")
         return int(s) if not isinstance(s, str) else int(s, 10)
     if t == "boolean":
-        if isinstance(s, bool):
-            return s
-        if str(s).lower() in _TRUE:
-            return True
-        if str(s).lower() in _FALSE:
-            return False
-        raise ValueError(f"{raw!r} is not true/false (or yes/no, 1/0)")
+        return _boolean(s, raw)
     if t == "date":
         if not (isinstance(s, str) and _DATE.match(s)):
             raise ValueError(f"{raw!r} is not a date (YYYY-MM-DD)")
@@ -136,14 +158,7 @@ def parse(field: dict[str, Any], raw: Any) -> Any:
             )
         return s
     if t == "duration":
-        if isinstance(s, (int, float)) and not isinstance(s, bool):
-            v = float(s)
-        else:
-            m = _CLOCK.match(str(s))
-            v = (int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + float(m.group(3))) if m else float(s)
-        if v < 0:
-            raise ValueError(f"{raw!r} is a negative duration")
-        return int(v) if float(v).is_integer() else v
+        return _duration(s, raw)
     if t == "url":
         if not (isinstance(s, str) and re.match(r"^https?://\S+$", s)):
             raise ValueError(f"{raw!r} is not an http(s) URL")

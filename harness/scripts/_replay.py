@@ -91,14 +91,8 @@ def _sort_key(order: list[str], item: dict[str, Any]) -> tuple:
     return (*out, item["item_id"])
 
 
-def prepare(
-    cfg: dict[str, Any], config_path: Path, ds: dict[str, Any], adapter_path: Path | None
-) -> Plan | None:
-    """The plan for a replay system, or None for any other. Dies on a malformed spec, an unknown field, an item no
-    deployment covers, or a commit the checkout does not have."""
-    spec = cfg.get("replay")
-    if spec is None:
-        return None
+def _checked_spec(cfg: dict[str, Any], config_path: Path, spec: Any) -> tuple[list[str], Any, Any, Any]:
+    """(order, time_field, version_field, commit) of a replay spec; dies on a malformed one."""
     if not isinstance(spec, dict) or set(spec) - set(KEYS):
         _common.die(f"{config_path}: replay takes {', '.join(KEYS)}", "invalid-file")
     if not cfg.get("model_record"):
@@ -122,17 +116,26 @@ def prepare(
             f"{config_path}: replay needs time_field (the record's deployments pick the commit) or version_field",
             "invalid-file",
         )
-    rec = _coderec.load(str(cfg["model_record"]))
-    items = list(ds.get("items") or [])
+    return order, tf, vf, cand
+
+
+def _refuse_unknown_fields(
+    config_path: Path, ds: dict[str, Any], items: list[dict[str, Any]], names: list[Any]
+) -> None:
+    """Die on a field the replay names that no item carries."""
     known: set[str] = set()
     for it in items:
         known.update((it.get("fields") or {}).keys())
-    for name in [*order, *(x for x in (tf, vf) if x)]:
+    for name in names:
         if name not in known:
             _common.die(
                 f"{config_path}: replay names the field {name!r}, which no item of {ds['dataset_id']} carries",
                 "invalid-file",
             )
+
+
+def _support_modules(spec: dict[str, Any], config_path: Path, adapter_path: Path | None) -> dict[str, Path]:
+    """{name: file} of `replay.support`, beside the adapter; dies on one that is not there."""
     support: dict[str, Path] = {}
     base = adapter_path.parent if adapter_path else _common.ROOT
     for name in spec.get("support") or []:
@@ -140,8 +143,13 @@ def prepare(
         if not _store.is_file(p):
             _common.die(f"{config_path}: replay.support {name!r}: no file {p}", "not-found")
         support[str(name)] = p
-    ordered = sorted(items, key=lambda it: _sort_key(order, it))
-    candidate = _coderec.full_commit(rec, str(cand)) if cand else None
+    return support
+
+
+def _commit_per_item(
+    rec: dict[str, Any], ordered: list[dict[str, Any]], candidate: str | None, tf: Any, vf: Any
+) -> dict[str, str]:
+    """{item_id: the commit it runs at}; dies when no deployed version covers an item."""
     resolved: dict[str, str] = {}
 
     def full(c: str) -> str:
@@ -171,26 +179,50 @@ def prepare(
             + ", ".join(uncovered[:6]),
             "not-found",
         )
+    return commit_of
+
+
+def _hide_setting(config_path: Path, hide: Any, ordered: list[dict[str, Any]], tf: Any) -> dict[str, Any]:
+    """`replay.hide` as the plan's setting, since the first replayed item's time; dies on a malformed one."""
+    kinds = hide.get("kinds") if isinstance(hide, dict) else None
+    if not (
+        isinstance(hide, dict)
+        and set(hide) <= {"kinds", "window"}
+        and isinstance(kinds, list)
+        and kinds
+        and all(isinstance(k, str) and k.strip() for k in kinds)
+        and hide.get("window", "replayed") == "replayed"
+    ):
+        _common.die(
+            f"{config_path}: replay.hide is {{kinds: [the kinds of production's own writes to hide]}}, hidden "
+            "when made inside the replayed window (window: replayed, the one window)",
+            "invalid-file",
+        )
+    first = ordered[0] if ordered else {}
+    since = (first.get("fields") or {}).get(tf) if tf else None
+    return {"kinds": sorted(kinds), "window": "replayed", "since": since}
+
+
+def prepare(
+    cfg: dict[str, Any], config_path: Path, ds: dict[str, Any], adapter_path: Path | None
+) -> Plan | None:
+    """The plan for a replay system, or None for any other. Dies on a malformed spec, an unknown field, an item no
+    deployment covers, or a commit the checkout does not have."""
+    spec = cfg.get("replay")
+    if spec is None:
+        return None
+    order, tf, vf, cand = _checked_spec(cfg, config_path, spec)
+    rec = _coderec.load(str(cfg["model_record"]))
+    items = list(ds.get("items") or [])
+    _refuse_unknown_fields(config_path, ds, items, [*order, *(x for x in (tf, vf) if x)])
+    support = _support_modules(spec, config_path, adapter_path)
+    ordered = sorted(items, key=lambda it: _sort_key(order, it))
+    candidate = _coderec.full_commit(rec, str(cand)) if cand else None
+    commit_of = _commit_per_item(rec, ordered, candidate, tf, vf)
     settings = {"order": order, "time_field": tf, "version_field": vf, "support": sorted(support)}
     hide = spec.get("hide")
     if hide is not None:
-        kinds = hide.get("kinds") if isinstance(hide, dict) else None
-        if not (
-            isinstance(hide, dict)
-            and set(hide) <= {"kinds", "window"}
-            and isinstance(kinds, list)
-            and kinds
-            and all(isinstance(k, str) and k.strip() for k in kinds)
-            and hide.get("window", "replayed") == "replayed"
-        ):
-            _common.die(
-                f"{config_path}: replay.hide is {{kinds: [the kinds of production's own writes to hide]}}, hidden "
-                "when made inside the replayed window (window: replayed, the one window)",
-                "invalid-file",
-            )
-        first = ordered[0] if ordered else {}
-        since = (first.get("fields") or {}).get(tf) if tf else None
-        settings["hide"] = {"kinds": sorted(kinds), "window": "replayed", "since": since}
+        settings["hide"] = _hide_setting(config_path, hide, ordered, tf)
     return Plan(rec, ordered, commit_of, candidate, settings, support)
 
 

@@ -20,6 +20,7 @@ Three things are refused, because each produces a baseline nobody can act on:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from evaluation_harness import _baselines, _common, _events, _store
@@ -271,28 +272,8 @@ def _checked_reason(reason: str) -> None:
         )
 
 
-def body(
-    *,
-    run: str,
-    reason: str,
-    goal: str | None,
-    no_goal: bool,
-    round_: str | None,
-    allow_dirty: bool,
-    confirm_extra_look: bool,
-    override_no_evidence: bool,
-    allow_unknown_build: bool,
-    unfaithful: bool,
-    override_guard: bool,
-    reference: str | None,
-) -> dict[str, Any]:
-    """Promote a run to baseline status: the written version and its evidence as a typed result. A refusal is `die`."""
-    if not reason.strip():
-        die('a reason is required: --reason "..."', "bad-argument")
-    from evaluation_harness._actor import require_named  # noqa: PLC0415
-
-    who = require_named("run-promote")
-
+def _checked_run(run: str, reference: str | None) -> dict:
+    """The run's score against the reference; refuse a run that has none."""
     m = run_record(run, reference)
     if m is None and reference is not None and run_record(run) is not None:
         scored = sorted(
@@ -305,28 +286,11 @@ def body(
         )
     if m is None:
         die(f"no scored run {run!r} (looked for {RUNS / run})", "not-found")
-    # The reference the promoted score is against: a line holds one baseline per reference (ADR-0031).
-    promoted = _baselines.score_of(run, reference)
-    promoted_ref = str((model_runs.meta(promoted) if promoted else {}).get("reference") or "")
-    if model_datasets.selection_only(m["dataset_id"]):
-        die(
-            f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
-            "setting and is never a baseline.\n"
-            f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset set "
-            f"{m['dataset_id']} --use evidence (not for the validation side of a split).",
-            "not-allowed",
-        )
-    from evaluation_harness import _faith  # noqa: PLC0415
+    return m
 
-    faith = _faith.allow_scoring(m, "promoting", unfaithful)
 
-    build = _checked_build(m, run, allow_unknown_build, allow_dirty)
-    _checked_reason(reason)
-
-    # AN ARM RUN WITH --repeat: the catalog, the inspector and every test read the mean of its
-    # repeats, while a baseline is promoted from one run. Record which runs the arm has and their
-    # mean beside the run's own scores (V6 keeps comparing `scores` with the run), and say so.
-    repeats = _repeats(m)
+def _goal_of(m: dict, goal: str | None, no_goal: bool) -> tuple[str | None, dict | None]:
+    """The goal the baseline is for and its record, (None, None) without one; warn when its measure is not scored."""
     if goal and no_goal:
         die("--goal and --no-goal: one or the other", "bad-argument")
     goal_id = None if no_goal else (goal or m.get("goal"))
@@ -349,7 +313,11 @@ def body(
                 f"({', '.join(k for k in m['scores'] if not k.startswith(BOOKKEEPING_PREFIXES))}): this baseline "
                 "answers nothing on it"
             )
-    look_ctx: dict = {}
+    return goal_id, goal_doc
+
+
+def _round_arm(m: dict, goal_id: str | None, round_: str | None) -> dict:
+    """What the baseline records of the round: it, and the arm that holds the run; {} outside one."""
     in_round: dict = {}
     if round_ and goal_id:
         from evaluation_harness import _rounds  # noqa: PLC0415
@@ -358,7 +326,20 @@ def body(
         rnd = _rounds.find(goal_id, round_)
         held = next((a for a in model_rounds.arms(rnd or {}) if m["run_id"] in (a.get("runs") or [])), None)
         in_round = {"round": round_, **({"arm": held["system"]} if held else {})}
+    return in_round
 
+
+def _checked_limits(
+    m: dict,
+    goal_id: str | None,
+    goal_doc: dict | None,
+    *,
+    round_: str | None,
+    in_round: dict,
+    reference: str | None,
+    override_guard: bool,
+) -> list[str]:
+    """The limits the arm is out on, refused unless --override-guard."""
     # The goal's axis limits, as the goal's decision reads them (RFC-042 B1): an arm out on one is not promoted unless
     # the person says so, and the baseline then records what was overridden beside the promotion's own reason. A run that
     # is none of the round's arms has no round evidence: it is read as the goal page reads it, never let through unread.
@@ -381,6 +362,101 @@ def body(
         _events.say(
             f"  --override-guard: {m['system_id']} is out on the goal's limits ({'; '.join(out_on)}); recorded"
         )
+    return out_on
+
+
+def _write_version(
+    goal_id: str | None,
+    goal_doc: dict | None,
+    m: dict,
+    *,
+    promoted_ref: str,
+    make: Callable[[dict | None, int], dict],
+    look_ctx: dict,
+    confirm_extra_look: bool,
+    override_no_evidence: bool,
+) -> dict:
+    """Write the next baseline version, as a numbered look when it is one at a test set."""
+    # A promotion on a test set compared with its current version is a look (RFC-029): numbered under the set's
+    # lock while the version is written, tested one-sided at the look's level; one question is one look.
+    from evaluation_harness import _looks  # noqa: PLC0415
+
+    cur = _baselines.current_for(goal_id, m["dataset_id"], promoted_ref)
+    b_cfg = _config_of(cur["promoted_from"]) if cur else None
+    if cur and b_cfg and b_cfg != m["system_id"] and _looks.is_test_set(m["dataset_id"]):
+        prim = ((goal_doc or {}).get("success_criteria") or {}).get("primary") or {}
+        measure = prim.get("measure") or m.get("primary_metric")
+        k = _looks.key(m["dataset_id"], m["system_id"], b_cfg, measure, "superiority")
+        with _looks.taking(m["dataset_id"], k, consent=confirm_extra_look) as look:
+            look_ctx["look"] = {**look, "override": override_no_evidence}
+            _events.say(
+                f"  look {look['number']} at test set {m['dataset_id']}, one-sided at {look['level']:.4%}"
+                + (" (the same question as before: its look reused)" if look["reused"] else "")
+            )
+            doc = _baselines.write_next(goal_id, m["dataset_id"], make)
+    else:
+        doc = _baselines.write_next(goal_id, m["dataset_id"], make)
+    return doc
+
+
+def body(
+    *,
+    run: str,
+    reason: str,
+    goal: str | None,
+    no_goal: bool,
+    round_: str | None,
+    allow_dirty: bool,
+    confirm_extra_look: bool,
+    override_no_evidence: bool,
+    allow_unknown_build: bool,
+    unfaithful: bool,
+    override_guard: bool,
+    reference: str | None,
+) -> dict[str, Any]:
+    """Promote a run to baseline status: the written version and its evidence as a typed result. A refusal is `die`."""
+    if not reason.strip():
+        die('a reason is required: --reason "..."', "bad-argument")
+    from evaluation_harness._actor import require_named  # noqa: PLC0415
+
+    who = require_named("run-promote")
+
+    m = _checked_run(run, reference)
+    # The reference the promoted score is against: a line holds one baseline per reference (ADR-0031).
+    promoted = _baselines.score_of(run, reference)
+    promoted_ref = str((model_runs.meta(promoted) if promoted else {}).get("reference") or "")
+    if model_datasets.selection_only(m["dataset_id"]):
+        die(
+            f"REFUSED — {m['dataset_id']} is for selection only: a run on it chooses a checkpoint, a prompt or a "
+            "setting and is never a baseline.\n"
+            f"  Promote a run on the evidence dataset it was chosen for, or take the mark off: evh dataset set "
+            f"{m['dataset_id']} --use evidence (not for the validation side of a split).",
+            "not-allowed",
+        )
+    from evaluation_harness import _faith  # noqa: PLC0415
+
+    faith = _faith.allow_scoring(m, "promoting", unfaithful)
+
+    build = _checked_build(m, run, allow_unknown_build, allow_dirty)
+    _checked_reason(reason)
+
+    # AN ARM RUN WITH --repeat: the catalog, the inspector and every test read the mean of its
+    # repeats, while a baseline is promoted from one run. Record which runs the arm has and their
+    # mean beside the run's own scores (V6 keeps comparing `scores` with the run), and say so.
+    repeats = _repeats(m)
+    goal_id, goal_doc = _goal_of(m, goal, no_goal)
+    look_ctx: dict = {}
+    in_round = _round_arm(m, goal_id, round_)
+
+    out_on = _checked_limits(
+        m,
+        goal_id,
+        goal_doc,
+        round_=round_,
+        in_round=in_round,
+        reference=reference,
+        override_guard=override_guard,
+    )
 
     def make(_line: dict | None, n: int) -> dict:
         # Against the current baseline on the same reference: another reference's is another line of evidence.
@@ -409,25 +485,16 @@ def body(
         }
         return doc
 
-    # A promotion on a test set compared with its current version is a look (RFC-029): numbered under the set's
-    # lock while the version is written, tested one-sided at the look's level; one question is one look.
-    from evaluation_harness import _looks  # noqa: PLC0415
-
-    cur = _baselines.current_for(goal_id, m["dataset_id"], promoted_ref)
-    b_cfg = _config_of(cur["promoted_from"]) if cur else None
-    if cur and b_cfg and b_cfg != m["system_id"] and _looks.is_test_set(m["dataset_id"]):
-        prim = ((goal_doc or {}).get("success_criteria") or {}).get("primary") or {}
-        measure = prim.get("measure") or m.get("primary_metric")
-        k = _looks.key(m["dataset_id"], m["system_id"], b_cfg, measure, "superiority")
-        with _looks.taking(m["dataset_id"], k, consent=confirm_extra_look) as look:
-            look_ctx["look"] = {**look, "override": override_no_evidence}
-            _events.say(
-                f"  look {look['number']} at test set {m['dataset_id']}, one-sided at {look['level']:.4%}"
-                + (" (the same question as before: its look reused)" if look["reused"] else "")
-            )
-            doc = _baselines.write_next(goal_id, m["dataset_id"], make)
-    else:
-        doc = _baselines.write_next(goal_id, m["dataset_id"], make)
+    doc = _write_version(
+        goal_id,
+        goal_doc,
+        m,
+        promoted_ref=promoted_ref,
+        make=make,
+        look_ctx=look_ctx,
+        confirm_extra_look=confirm_extra_look,
+        override_no_evidence=override_no_evidence,
+    )
     line = f"{goal_id or 'the dataset'}'s baseline on {m['dataset_id']}" + (
         f", against {promoted_ref}" if promoted_ref else ""
     )

@@ -108,6 +108,24 @@ def dataset_files(capture_id: str, recs: dict) -> tuple[list[tuple[Path, bytes]]
     return writes, bad, said
 
 
+def _run_scrubber(scrub: str, tmp: Path, entries: list[dict]) -> None:
+    """Run the recorded scrubber over the records read, and refuse ones that then differ."""
+    argv = [a.replace("{records}", str(tmp)) for a in shlex.split(scrub)]
+    # the scrubber is the project's own command, in any encoding: replaced, never a crash here
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        die(
+            f"the recorded scrubber exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[-300:]}",
+            "failed",
+        )
+    bad = mismatched(tmp, entries)
+    if bad:
+        die(
+            f"{named(bad, 'differ from what the capture recorded after its scrubber ran')}; nothing written",
+            "mismatch",
+        )
+
+
 def body(
     *,
     capture: str,
@@ -169,20 +187,7 @@ def body(
             )
         scrub = (doc.get("scrubbed") or {}).get("command")
         if scrub:
-            argv = [a.replace("{records}", str(tmp)) for a in shlex.split(scrub)]
-            # the scrubber is the project's own command, in any encoding: replaced, never a crash here
-            proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            if proc.returncode != 0:
-                die(
-                    f"the recorded scrubber exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[-300:]}",
-                    "failed",
-                )
-            bad = mismatched(tmp, entries)
-            if bad:
-                die(
-                    f"{named(bad, 'differ from what the capture recorded after its scrubber ran')}; nothing written",
-                    "mismatch",
-                )
+            _run_scrubber(scrub, tmp, entries)
         # The datasets were cut from the records as kept (scrubbed, when they were): checked from those,
         # every one before anything is written.
         final = {e["id"]: read_json(tmp / f"{e['id']}.json") for e in entries}

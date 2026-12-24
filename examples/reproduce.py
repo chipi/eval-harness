@@ -481,24 +481,8 @@ def _family(exp: dict, runs: list, cids: dict, arm: str | None = None) -> tuple[
     return level, sep
 
 
-def compare(exp: dict) -> int:
-    arms = committed(exp)
-    reruns = _latest_repro(exp)
-    if not reruns:
-        raise SystemExit(
-            f"no reruns yet under {model_runs.root(scratch=True).relative_to(ROOT)}: make reproduce EXP={exp['slug']}"
-        )
-    lines = [
-        f"# Replication card · {exp['bench']}",
-        "",
-        (
-            f"Dataset `{exp['dataset']}`, metric `{exp['metric']}`. Committed record: "
-            "`harness/data/runs/`. Reruns: throwaway runs, `harness/.build/scratch/runs/`."
-        ),
-        "",
-        "| arm | kind | committed | rerun | Δ | identical items | paired p | upstream | status |",
-        "|---|---|---:|---:|---:|---:|---:|---|---|",
-    ]
+def _arm_rows(exp: dict, arms: dict, reruns: dict, lines: list) -> dict:
+    """Append the card's table row of each rerun arm to `lines`; each arm's status."""
     statuses = {}
     for a in sorted(reruns):
         if a not in arms:
@@ -533,6 +517,28 @@ def compare(exp: dict) -> int:
             f"{st.fmean(ra) - st.fmean(ca):+.4f} | {same}/{len(common)} | {p:.3f} | "
             f"{upstream} | {status} |"
         )
+    return statuses
+
+
+def compare(exp: dict) -> int:
+    arms = committed(exp)
+    reruns = _latest_repro(exp)
+    if not reruns:
+        raise SystemExit(
+            f"no reruns yet under {model_runs.root(scratch=True).relative_to(ROOT)}: make reproduce EXP={exp['slug']}"
+        )
+    lines = [
+        f"# Replication card · {exp['bench']}",
+        "",
+        (
+            f"Dataset `{exp['dataset']}`, metric `{exp['metric']}`. Committed record: "
+            "`harness/data/runs/`. Reruns: throwaway runs, `harness/.build/scratch/runs/`."
+        ),
+        "",
+        "| arm | kind | committed | rerun | Δ | identical items | paired p | upstream | status |",
+        "|---|---|---:|---:|---:|---:|---:|---|---|",
+    ]
+    statuses = _arm_rows(exp, arms, reruns, lines)
 
     # VERDICTS. Substitute every rerun for its committed run and re-test the leader against
     # the same family: the committed findings are statements about significant differences, so that is

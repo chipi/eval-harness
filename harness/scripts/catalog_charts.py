@@ -18,7 +18,9 @@ from __future__ import annotations
 import html
 import math
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
+from functools import partial
 
 SLOTS = 8
 W, LEFT, RIGHT, TOP, BOTTOM = 1000, 84, 16, 12, 28
@@ -214,6 +216,53 @@ def _dots(pts: list[tuple[float, str]], x_of, fmt) -> list[tuple[float, str]]:
     return out
 
 
+def _mark_labels(
+    ms: list[tuple[float, str]], x_of: Callable[[float], float], left: float, width: int
+) -> list[tuple[float, str, str]]:
+    """Where each mark's name is written, (x, anchor, text): centred on its tick, unless the next mark is nearer
+    than a label is wide, then the pair leans apart (the earlier ends at its tick, the later starts at its), or, with
+    no room to lean left (a name of the row is there), they are one label, "p50 · p95"; a label that would run into
+    the row's name at the left or out of the drawing at the right starts or ends at its tick."""
+    out: list[tuple[float, str, str] | None] = [(x_of(v), "middle", m) for v, m in ms]
+    order = sorted(range(len(ms)), key=lambda i: ms[i][0])
+    for a, b in zip(order, order[1:]):
+        (xa, _, ma), (xb, _, mb) = out[a] or (0, "", ""), out[b] or (0, "", "")
+        if out[a] is None or out[b] is None or xb - xa >= 28:
+            continue
+        if xa - 4 - LABEL_W * len(ma) >= left:
+            out[a], out[b] = (xa - 4, "end", ma), (xb + 4, "start", mb)
+        else:
+            out[a], out[b] = (xa, "start", f"{ma} · {mb}"), None
+    for k, o in enumerate(out):
+        if o and o[1] == "middle":
+            half = LABEL_W * len(o[2]) / 2
+            if o[0] - half < left:
+                out[k] = (o[0], "start", o[2])
+            elif o[0] + half > width - RIGHT:
+                out[k] = (o[0], "end", o[2])
+    out = [o for o in out if o]
+
+    def extent(o: tuple[float, str, str]) -> tuple[float, float]:
+        w_ = LABEL_W * len(o[2])
+        return (
+            (o[0], o[0] + w_)
+            if o[1] == "start"
+            else (o[0] - w_, o[0])
+            if o[1] == "end"
+            else (o[0] - w_ / 2, o[0] + w_ / 2)
+        )
+
+    done = [o for o in out if o]
+    done.sort(key=lambda o: extent(o)[0])
+    k = 0
+    while k + 1 < len(done):  # a leaning or clamped label can still touch its neighbour: one label then
+        if extent(done[k])[1] + 2 > extent(done[k + 1])[0]:
+            done[k : k + 2] = [(max(extent(done[k])[0], left), "start", f"{done[k][2]} · {done[k + 1][2]}")]
+        else:
+            k += 1
+    return done
+
+
 def strip(
     groups: dict[str, list[tuple[float, str]]],
     label: str,
@@ -242,52 +291,6 @@ def strip(
     def x_of(v: float) -> float:
         return left + (width - left - RIGHT) * (0.5 if flat else (v - lo) / (hi - lo))
 
-    def mark_labels(ms: list[tuple[float, str]]) -> list[tuple[float, str, str]]:
-        """Where each mark's name is written, (x, anchor, text): centred on its tick, unless the next mark is nearer
-        than a label is wide, then the pair leans apart (the earlier ends at its tick, the later starts at its), or, with
-        no room to lean left (a name of the row is there), they are one label, "p50 · p95"; a label that would run into
-        the row's name at the left or out of the drawing at the right starts or ends at its tick."""
-        out: list[tuple[float, str, str] | None] = [(x_of(v), "middle", m) for v, m in ms]
-        order = sorted(range(len(ms)), key=lambda i: ms[i][0])
-        for a, b in zip(order, order[1:]):
-            (xa, _, ma), (xb, _, mb) = out[a] or (0, "", ""), out[b] or (0, "", "")
-            if out[a] is None or out[b] is None or xb - xa >= 28:
-                continue
-            if xa - 4 - LABEL_W * len(ma) >= left:
-                out[a], out[b] = (xa - 4, "end", ma), (xb + 4, "start", mb)
-            else:
-                out[a], out[b] = (xa, "start", f"{ma} · {mb}"), None
-        for k, o in enumerate(out):
-            if o and o[1] == "middle":
-                half = LABEL_W * len(o[2]) / 2
-                if o[0] - half < left:
-                    out[k] = (o[0], "start", o[2])
-                elif o[0] + half > width - RIGHT:
-                    out[k] = (o[0], "end", o[2])
-        out = [o for o in out if o]
-
-        def extent(o: tuple[float, str, str]) -> tuple[float, float]:
-            w_ = LABEL_W * len(o[2])
-            return (
-                (o[0], o[0] + w_)
-                if o[1] == "start"
-                else (o[0] - w_, o[0])
-                if o[1] == "end"
-                else (o[0] - w_ / 2, o[0] + w_ / 2)
-            )
-
-        done = [o for o in out if o]
-        done.sort(key=lambda o: extent(o)[0])
-        k = 0
-        while k + 1 < len(done):  # a leaning or clamped label can still touch its neighbour: one label then
-            if extent(done[k])[1] + 2 > extent(done[k + 1])[0]:
-                done[k : k + 2] = [
-                    (max(extent(done[k])[0], left), "start", f"{done[k][2]} · {done[k + 1][2]}")
-                ]
-            else:
-                k += 1
-        return done
-
     rows = []
     for r, (name, pts) in enumerate(groups.items()):
         y = top + row * r + row / 2
@@ -306,7 +309,7 @@ def strip(
             )
             + "".join(
                 f'<text x="{lx:.1f}" y="{y - 13:.1f}" text-anchor="{an}" class="tick">{_e(txt)}</text>'
-                for lx, an, txt in mark_labels(ms)
+                for lx, an, txt in _mark_labels(ms, x_of, left, width)
             )
         )
     if flat:
@@ -343,6 +346,97 @@ def frontier(points: list[tuple[float, float]], lower_x: bool = True, higher_y: 
         if not dominated:
             out.add(i)
     return out
+
+
+def _limit_and_frontier(
+    points, front: set[int], x_of, y_of, x_limit, y_limit, fmt_x, fmt_y, left, width, h, bottom
+) -> tuple[list[str], list]:
+    """A scatter's first marks, the limits' dashed lines and the frontier's line, and the frontier's segments."""
+    marks = []
+    if x_limit is not None:
+        marks.append(
+            f'<line x1="{x_of(x_limit):.1f}" x2="{x_of(x_limit):.1f}" y1="{TOP}" y2="{h - bottom}" stroke="var(--local)" '
+            f'stroke-dasharray="4 4"><title>limit {_e(fmt_x(x_limit))}</title></line>'
+        )
+    if y_limit is not None:
+        marks.append(
+            f'<line x1="{left}" x2="{width - RIGHT}" y1="{y_of(y_limit):.1f}" y2="{y_of(y_limit):.1f}" '
+            f'stroke="var(--local)" stroke-dasharray="4 4"><title>limit {_e(fmt_y(y_limit))}</title></line>'
+        )
+    line = sorted((points[i] for i in front), key=lambda p: p[0])
+    joined = [(x_of(p[0]), y_of(p[1])) for p in line]
+    if len(joined) > 1:
+        marks.append(
+            '<polyline fill="none" stroke="var(--ink-2)" stroke-width="1.5" points="'
+            + " ".join(f"{x:.1f},{y:.1f}" for x, y in joined)
+            + '"/>'
+        )
+    segments = list(zip(joined, joined[1:]))
+    return marks, segments
+
+
+def _name_spot(x, y, lab: str, x_of, y_of, dots, placed, segments, width, left, h, bottom) -> str | None:
+    """A frontier dot's name placed where it covers nothing (its span added to `placed`); None when nowhere is clear."""
+    # Named beside the dot on the side the name fits inside the plot (never cut off, never over
+    # the y axis: a name too long for either side is shortened, the dot's tooltip keeps it
+    # whole), moved up or down a line when it would cover a name already placed, a dot or a stretch of the line.
+    room_r, room_l = width - RIGHT - (x_of(x) + 7), x_of(x) - 7 - left
+    need = LABEL_W * len(lab)
+    prefer_left = need > room_r and (need <= room_l or room_l > room_r)
+    # a side where the whole name fits first (the nearer to the dot's preferred side); a place clear of the line
+    # first, one the line crosses (the halo keeps it readable) only when none is; a name is never drawn over a
+    # dot. With no clear place beside the dot: the name goes where there is one, a leader line to its dot; then
+    # a shortened name beside it; where there is none, the caption names it (the tooltip and the points table too)
+    for whole_only in (True, False):
+        if not whole_only:
+            spot = _leader_spot(
+                (x_of(x), y_of(y)),
+                need,
+                dots,
+                placed,
+                segments,
+                (left + 4, width - RIGHT - 4, TOP + 14, h - bottom - 4),
+            )
+            if spot is not None:
+                x0, ty, sx, sy, ex, ey = spot
+                placed.append((x0, x0 + need, ty))
+                return (
+                    f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" class="leader" '
+                    f'stroke="var(--muted)" stroke-width="1"/>'
+                    f'<text x="{x0:.1f}" y="{ty:.1f}" class="tick name">{_e(lab)}</text>'
+                )
+        for strict in (True, False):
+            for left_side in sorted(
+                (True, False), key=lambda ls: (need > (room_l if ls else room_r), ls != prefer_left)
+            ):
+                room = room_l if left_side else room_r
+                if whole_only and need > room:
+                    continue
+                keep = max(1, int(room / LABEL_W) - 1)
+                if need > room and keep < min(5, len(lab) - 1):
+                    continue  # "b…" names nothing: the caption does
+                text = lab if need <= room else lab[:keep] + "…"
+                tx = x_of(x) + (-7 if left_side else 7)
+                x0, x1 = (tx - LABEL_W * len(text), tx) if left_side else (tx, tx + LABEL_W * len(text))
+                at = label_y(
+                    y_of(y) - 6,
+                    x0,
+                    x1,
+                    placed,
+                    TOP + 2,
+                    h - bottom - 4,
+                    lambda yy, x0=x0, x1=x1, strict=strict: (
+                        not _dot_under(dots, x0, x1, yy) and not (strict and _crossed(segments, x0, x1, yy))
+                    ),
+                    NEAR,
+                )
+                if at is not None:
+                    placed.append((x0, x1, at))
+                    return (
+                        f'<text x="{tx:.1f}" y="{at:.1f}" class="tick name"'
+                        f"{END if left_side else ''}>{_e(text)}</text>"
+                    )
+    return None
 
 
 def scatter(
@@ -386,26 +480,9 @@ def scatter(
         return TOP + (h - TOP - bottom) * (1 - (v - y_lo + pad_y) / (y_hi - y_lo + 2 * pad_y))
 
     front = frontier([(p[0], p[1]) for p in points], lower_x, higher_y)
-    marks = []
-    if x_limit is not None:
-        marks.append(
-            f'<line x1="{x_of(x_limit):.1f}" x2="{x_of(x_limit):.1f}" y1="{TOP}" y2="{h - bottom}" stroke="var(--local)" '
-            f'stroke-dasharray="4 4"><title>limit {_e(fmt_x(x_limit))}</title></line>'
-        )
-    if y_limit is not None:
-        marks.append(
-            f'<line x1="{left}" x2="{width - RIGHT}" y1="{y_of(y_limit):.1f}" y2="{y_of(y_limit):.1f}" '
-            f'stroke="var(--local)" stroke-dasharray="4 4"><title>limit {_e(fmt_y(y_limit))}</title></line>'
-        )
-    line = sorted((points[i] for i in front), key=lambda p: p[0])
-    joined = [(x_of(p[0]), y_of(p[1])) for p in line]
-    if len(joined) > 1:
-        marks.append(
-            '<polyline fill="none" stroke="var(--ink-2)" stroke-width="1.5" points="'
-            + " ".join(f"{x:.1f},{y:.1f}" for x, y in joined)
-            + '"/>'
-        )
-    segments = list(zip(joined, joined[1:]))
+    marks, segments = _limit_and_frontier(
+        points, front, x_of, y_of, x_limit, y_limit, fmt_x, fmt_y, left, width, h, bottom
+    )
     placed: list[tuple[float, float, float]] = []
     flat_note = f"{fmt_y(ys[0])} · the same for every dot"
     if flat_y:
@@ -421,79 +498,11 @@ def scatter(
             f'fill="{"var(--ink)" if on else "var(--muted)"}"><title>{_e(tip)}</title></circle>'
         )
         if on:
-            # Named beside the dot on the side the name fits inside the plot (never cut off, never over
-            # the y axis: a name too long for either side is shortened, the dot's tooltip keeps it
-            # whole), moved up or down a line when it would cover a name already placed, a dot or a stretch of the line.
-            room_r, room_l = width - RIGHT - (x_of(x) + 7), x_of(x) - 7 - left
-            need = LABEL_W * len(lab)
-            prefer_left = need > room_r and (need <= room_l or room_l > room_r)
-            # a side where the whole name fits first (the nearer to the dot's preferred side); a place clear of the line
-            # first, one the line crosses (the halo keeps it readable) only when none is; a name is never drawn over a
-            # dot. With no clear place beside the dot: the name goes where there is one, a leader line to its dot; then
-            # a shortened name beside it; where there is none, the caption names it (the tooltip and the points table too)
-            done = False
-            for whole_only in (True, False):
-                if not whole_only:
-                    spot = _leader_spot(
-                        (x_of(x), y_of(y)),
-                        need,
-                        dots,
-                        placed,
-                        segments,
-                        (left + 4, width - RIGHT - 4, TOP + 14, h - bottom - 4),
-                    )
-                    if spot is not None:
-                        x0, ty, sx, sy, ex, ey = spot
-                        placed.append((x0, x0 + need, ty))
-                        names.append(
-                            f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" class="leader" '
-                            f'stroke="var(--muted)" stroke-width="1"/>'
-                            f'<text x="{x0:.1f}" y="{ty:.1f}" class="tick name">{_e(lab)}</text>'
-                        )
-                        done = True
-                        break
-                for strict in (True, False):
-                    for left_side in sorted(
-                        (True, False), key=lambda ls: (need > (room_l if ls else room_r), ls != prefer_left)
-                    ):
-                        room = room_l if left_side else room_r
-                        if whole_only and need > room:
-                            continue
-                        keep = max(1, int(room / LABEL_W) - 1)
-                        if need > room and keep < min(5, len(lab) - 1):
-                            continue  # "b…" names nothing: the caption does
-                        text = lab if need <= room else lab[:keep] + "…"
-                        tx = x_of(x) + (-7 if left_side else 7)
-                        x0, x1 = (
-                            (tx - LABEL_W * len(text), tx) if left_side else (tx, tx + LABEL_W * len(text))
-                        )
-                        at = label_y(
-                            y_of(y) - 6,
-                            x0,
-                            x1,
-                            placed,
-                            TOP + 2,
-                            h - bottom - 4,
-                            lambda yy, x0=x0, x1=x1, strict=strict: (
-                                not _dot_under(dots, x0, x1, yy)
-                                and not (strict and _crossed(segments, x0, x1, yy))
-                            ),
-                            NEAR,
-                        )
-                        if at is not None:
-                            placed.append((x0, x1, at))
-                            names.append(
-                                f'<text x="{tx:.1f}" y="{at:.1f}" class="tick name"'
-                                f"{END if left_side else ''}>{_e(text)}</text>"
-                            )
-                            done = True
-                            break
-                    if done:
-                        break
-                if done:
-                    break
-            if not done:
+            name = _name_spot(x, y, lab, x_of, y_of, dots, placed, segments, width, left, h, bottom)
+            if name is None:
                 unnamed.append(f"{lab} ({fmt_x(x)}, {fmt_y(y)})")
+            else:
+                names.append(name)
     marks.extend(names)
     corner = ("left" if lower_x else "right") + (" top" if higher_y else " bottom")
     if flat_x:
@@ -1110,6 +1119,122 @@ def heatmap(
     return _evidence("".join(body), w, h, label, caption)
 
 
+def _join_series(
+    name: str, pts: list[dict], dash: str, stroke: str, *, body, panel, y_of, rounds, index, x_of, shift
+) -> None:
+    """A series' line from each round to the next, where both are on one dataset."""
+    by = {index[q["round"]]: q for q in pts if q["y"] is not None}
+    for i in sorted(by):
+        j = i + 1
+        if j in by and rounds[i]["dataset"] == rounds[j]["dataset"]:
+            body.append(
+                f'<line class="join" data-join="{_e(name)}:{_e(rounds[i]["id"])}-{_e(rounds[j]["id"])}" '
+                f'data-panel="{_e(panel)}" x1="{x_of(i) + shift.get(name, 0):.1f}" x2="{x_of(j) + shift.get(name, 0):.1f}" y1="{y_of(by[i]["y"]):.1f}" '
+                f'y2="{y_of(by[j]["y"]):.1f}" stroke="{stroke}" stroke-width="2"{dash}/>'
+            )
+
+
+def _point_marks(body: list[str], p: dict, q: dict, c: str, cx: float, cy: float, y_of, clip) -> None:
+    """One arm's point in a round: its interval, its dot, its mark against the baseline and its cross when out."""
+    if q.get("lo") is not None and q.get("hi") is not None:
+        body.append(
+            f'<line class="ci" x1="{cx:.1f}" x2="{cx:.1f}" y1="{y_of(clip(q["lo"])):.1f}" y2="{y_of(clip(q["hi"])):.1f}" '
+            f'stroke="{c}" stroke-width="1.5"/>'
+        )
+    fill = "var(--surface)" if q.get("retired") else c
+    body.append(
+        f'<circle data-point="1" data-panel="{_e(p["panel"])}" data-round="{_e(q["round"])}" '
+        f'data-arm="{_e(q["arm"])}" data-v="{q["y"]!r}"'
+        + (f' data-mark="{_e(q["mark"])}"' if q.get("mark") else "")
+        + (' data-retired="1"' if q.get("retired") else "")
+        + (' data-out="1"' if q.get("out") else "")
+        + f' cx="{cx:.1f}" cy="{cy:.1f}" r="4" fill="{fill}" stroke="{c}" stroke-width="2">'
+        f"<title>{_e(q.get('tip') or q['arm'])}</title></circle>"
+    )
+    if str(q.get("mark") or "").startswith("significant"):
+        up = "better" in q["mark"]
+        body.append(
+            f'<text x="{cx:.1f}" y="{cy - 9 if up else cy + 17:.1f}" text-anchor="middle" class="tick t-ink">'
+            f"{'▲' if up else '▼'}<title>{_e(q['mark'])} than the round's baseline</title></text>"
+        )
+    if q.get("out"):
+        ox, oy = cx + 9, cy - 9
+        body.append(
+            f'<path d="M{ox - 4:.1f} {oy - 4:.1f} L{ox + 4:.1f} {oy + 4:.1f} M{ox - 4:.1f} {oy + 4:.1f} '
+            f'L{ox + 4:.1f} {oy - 4:.1f}" stroke="var(--s8)" stroke-width="2" fill="none">'
+            f"<title>{_e(q['out'])}</title></path>"
+        )
+
+
+def _panel(p: dict, y: int, h: int, *, rounds, index, order, shift, x_of, left, right, w) -> list[str] | None:
+    """One measure's panel drawn from `y` down, `h` high; None when it has no value to draw."""
+    n = len(rounds)
+    body: list[str] = []
+    vals = [pt["y"] for s in p["series"].values() for pt in s if pt["y"] is not None]
+    vals += [v for s in p["series"].values() for q in s for v in (q.get("lo"), q.get("hi")) if v is not None]
+    vals += [q["y"] for key in ("baseline", "limit") for q in p.get(key) or [] if q["y"] is not None]
+    if not vals:
+        return None
+    bounds = p.get("bounds")
+    lo_v, hi_v = _domain(vals, 0.12)
+    if bounds:
+        lo_v, hi_v = max(lo_v, bounds[0]), min(hi_v, bounds[1])
+
+    def clip(v: float, bounds=bounds) -> float:
+        return v if not bounds else min(max(v, bounds[0]), bounds[1])
+
+    p_top, p_bot = y + 14, y + h
+
+    def y_of(v: float, lo_v=lo_v, hi_v=hi_v, p_top=p_top, p_bot=p_bot) -> float:
+        return p_bot - (p_bot - p_top) * (v - lo_v) / (hi_v - lo_v)
+
+    body.append(f'<text x="{left}" y="{y + 8}" class="tick t-ink">{_e(p["title"])}</text>')
+    body.append(
+        f'<line x1="{left}" x2="{w - right}" y1="{p_bot}" y2="{p_bot}" stroke="var(--muted)"/>'
+        f'<line x1="{left}" x2="{left}" y1="{p_top}" y2="{p_bot}" stroke="var(--muted)"/>'
+        f'<text x="{left - 6}" y="{y_of(hi_v) + 4:.1f}" text-anchor="end" class="tick">{_e(_num(hi_v))}</text>'
+        f'<text x="{left - 6}" y="{y_of(lo_v) + 4:.1f}" text-anchor="end" class="tick">{_e(_num(lo_v))}</text>'
+    )
+    for i in range(1, n):
+        if rounds[i]["dataset"] != rounds[i - 1]["dataset"]:
+            gx = (x_of(i) + x_of(i - 1)) / 2
+            body.append(
+                f'<line class="gap" data-gap="{_e(rounds[i - 1]["id"])}|{_e(rounds[i]["id"])}" x1="{gx:.1f}" x2="{gx:.1f}" '
+                f'y1="{p_top}" y2="{p_bot}" stroke="var(--axis)" stroke-dasharray="2 4"/>'
+            )
+
+    join = partial(
+        _join_series,
+        body=body,
+        panel=p["panel"],
+        y_of=y_of,
+        rounds=rounds,
+        index=index,
+        x_of=x_of,
+        shift=shift,
+    )
+    if p.get("baseline"):
+        join("baseline", p["baseline"], ' stroke-dasharray="7 4"', "var(--ink-2)")
+        for q in p["baseline"]:
+            if q["y"] is not None:
+                body.append(
+                    f'<rect x="{x_of(index[q["round"]]) - 4:.1f}" y="{y_of(q["y"]) - 4:.1f}" width="8" height="8" '
+                    f'fill="var(--surface)" stroke="var(--ink-2)"><title>{_e(q.get("tip") or "the baseline")}'
+                    "</title></rect>"
+                )
+    if p.get("limit"):
+        join("limit", p["limit"], ' stroke-dasharray="1 4"', "var(--s8)")
+    for name, pts in p["series"].items():
+        c = colour(order.index(name))
+        join(name, pts, "", c)
+        for q in pts:
+            if q["y"] is None:
+                continue
+            cx, cy = x_of(index[q["round"]]) + shift[name], y_of(q["y"])
+            _point_marks(body, p, q, c, cx, cy, y_of, clip)
+    return body
+
+
 def progression(rounds: list[dict], panels: list[dict], label: str, caption: str = "", note: str = "") -> str:
     """A goal's rounds as columns, in order, and one panel per measure drawn over them (RFC-042 C): a point per arm with
     its interval (a line) and its mark (▲ significantly better, ▼ significantly worse than the round's baseline), the
@@ -1174,98 +1299,22 @@ def progression(rounds: list[dict], panels: list[dict], label: str, caption: str
         y += 18
     for p in panels:
         h = 170 if p.get("kind") == "primary" else 110
-        vals = [pt["y"] for s in p["series"].values() for pt in s if pt["y"] is not None]
-        vals += [
-            v for s in p["series"].values() for q in s for v in (q.get("lo"), q.get("hi")) if v is not None
-        ]
-        vals += [q["y"] for key in ("baseline", "limit") for q in p.get(key) or [] if q["y"] is not None]
-        if not vals:
-            continue
-        bounds = p.get("bounds")
-        lo_v, hi_v = _domain(vals, 0.12)
-        if bounds:
-            lo_v, hi_v = max(lo_v, bounds[0]), min(hi_v, bounds[1])
-
-        def clip(v: float, bounds=bounds) -> float:
-            return v if not bounds else min(max(v, bounds[0]), bounds[1])
-
-        p_top, p_bot = y + 14, y + h
-
-        def y_of(v: float, lo_v=lo_v, hi_v=hi_v, p_top=p_top, p_bot=p_bot) -> float:
-            return p_bot - (p_bot - p_top) * (v - lo_v) / (hi_v - lo_v)
-
-        body.append(f'<text x="{left}" y="{y + 8}" class="tick t-ink">{_e(p["title"])}</text>')
-        body.append(
-            f'<line x1="{left}" x2="{w - right}" y1="{p_bot}" y2="{p_bot}" stroke="var(--muted)"/>'
-            f'<line x1="{left}" x2="{left}" y1="{p_top}" y2="{p_bot}" stroke="var(--muted)"/>'
-            f'<text x="{left - 6}" y="{y_of(hi_v) + 4:.1f}" text-anchor="end" class="tick">{_e(_num(hi_v))}</text>'
-            f'<text x="{left - 6}" y="{y_of(lo_v) + 4:.1f}" text-anchor="end" class="tick">{_e(_num(lo_v))}</text>'
+        drawn = _panel(
+            p,
+            y,
+            h,
+            rounds=rounds,
+            index=index,
+            order=order,
+            shift=shift,
+            x_of=x_of,
+            left=left,
+            right=right,
+            w=w,
         )
-        for i in range(1, n):
-            if rounds[i]["dataset"] != rounds[i - 1]["dataset"]:
-                gx = (x_of(i) + x_of(i - 1)) / 2
-                body.append(
-                    f'<line class="gap" data-gap="{_e(rounds[i - 1]["id"])}|{_e(rounds[i]["id"])}" x1="{gx:.1f}" x2="{gx:.1f}" '
-                    f'y1="{p_top}" y2="{p_bot}" stroke="var(--axis)" stroke-dasharray="2 4"/>'
-                )
-
-        def join(name: str, pts: list[dict], dash: str, stroke: str, panel=p["panel"], y_of=y_of) -> None:
-            by = {index[q["round"]]: q for q in pts if q["y"] is not None}
-            for i in sorted(by):
-                j = i + 1
-                if j in by and rounds[i]["dataset"] == rounds[j]["dataset"]:
-                    body.append(
-                        f'<line class="join" data-join="{_e(name)}:{_e(rounds[i]["id"])}-{_e(rounds[j]["id"])}" '
-                        f'data-panel="{_e(panel)}" x1="{x_of(i) + shift.get(name, 0):.1f}" x2="{x_of(j) + shift.get(name, 0):.1f}" y1="{y_of(by[i]["y"]):.1f}" '
-                        f'y2="{y_of(by[j]["y"]):.1f}" stroke="{stroke}" stroke-width="2"{dash}/>'
-                    )
-
-        if p.get("baseline"):
-            join("baseline", p["baseline"], ' stroke-dasharray="7 4"', "var(--ink-2)")
-            for q in p["baseline"]:
-                if q["y"] is not None:
-                    body.append(
-                        f'<rect x="{x_of(index[q["round"]]) - 4:.1f}" y="{y_of(q["y"]) - 4:.1f}" width="8" height="8" '
-                        f'fill="var(--surface)" stroke="var(--ink-2)"><title>{_e(q.get("tip") or "the baseline")}'
-                        "</title></rect>"
-                    )
-        if p.get("limit"):
-            join("limit", p["limit"], ' stroke-dasharray="1 4"', "var(--s8)")
-        for name, pts in p["series"].items():
-            c = colour(order.index(name))
-            join(name, pts, "", c)
-            for q in pts:
-                if q["y"] is None:
-                    continue
-                cx, cy = x_of(index[q["round"]]) + shift[name], y_of(q["y"])
-                if q.get("lo") is not None and q.get("hi") is not None:
-                    body.append(
-                        f'<line class="ci" x1="{cx:.1f}" x2="{cx:.1f}" y1="{y_of(clip(q["lo"])):.1f}" y2="{y_of(clip(q["hi"])):.1f}" '
-                        f'stroke="{c}" stroke-width="1.5"/>'
-                    )
-                fill = "var(--surface)" if q.get("retired") else c
-                body.append(
-                    f'<circle data-point="1" data-panel="{_e(p["panel"])}" data-round="{_e(q["round"])}" '
-                    f'data-arm="{_e(q["arm"])}" data-v="{q["y"]!r}"'
-                    + (f' data-mark="{_e(q["mark"])}"' if q.get("mark") else "")
-                    + (' data-retired="1"' if q.get("retired") else "")
-                    + (' data-out="1"' if q.get("out") else "")
-                    + f' cx="{cx:.1f}" cy="{cy:.1f}" r="4" fill="{fill}" stroke="{c}" stroke-width="2">'
-                    f"<title>{_e(q.get('tip') or q['arm'])}</title></circle>"
-                )
-                if str(q.get("mark") or "").startswith("significant"):
-                    up = "better" in q["mark"]
-                    body.append(
-                        f'<text x="{cx:.1f}" y="{cy - 9 if up else cy + 17:.1f}" text-anchor="middle" class="tick t-ink">'
-                        f"{'▲' if up else '▼'}<title>{_e(q['mark'])} than the round's baseline</title></text>"
-                    )
-                if q.get("out"):
-                    ox, oy = cx + 9, cy - 9
-                    body.append(
-                        f'<path d="M{ox - 4:.1f} {oy - 4:.1f} L{ox + 4:.1f} {oy + 4:.1f} M{ox - 4:.1f} {oy + 4:.1f} '
-                        f'L{ox + 4:.1f} {oy - 4:.1f}" stroke="var(--s8)" stroke-width="2" fill="none">'
-                        f"<title>{_e(q['out'])}</title></path>"
-                    )
+        if drawn is None:
+            continue
+        body.extend(drawn)
         y += h + 22
     for i, r in enumerate(rounds):
         body.append(

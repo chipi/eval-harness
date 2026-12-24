@@ -95,42 +95,48 @@ def _wait_logs(n: int) -> list:
     return [x for b in _Logs.got for x in b["lines"]]
 
 
+def _env_unit_case() -> dict:
+    """What hooks_env's own functions answer: modes, refusals, settings, worktree and release."""
+    out: dict = {}
+    env = _load(HERE / "hooks_env.py", "evals_hooks_env")
+    modes = {}
+    for v in (None, "dev", "PROD", "staging"):
+        os.environ.pop("EVALS_ENV", None)
+        if v is not None:
+            os.environ["EVALS_ENV"] = v
+        modes[str(v)] = env.mode()
+    out["modes"] = modes
+    out["refused"] = {
+        f"{m}:{d.rsplit('/', 1)[1]}": env.dsn_refused(d, m)
+        for m in ("dev", "prod")
+        for d in (DEV_DSN, PROD_DSN, MCP_PROD_DSN, "http://k@127.0.0.1:9/1")
+    }
+    with tempfile.TemporaryDirectory() as td:
+        (Path(td) / "dsn.env").write_text(f"SENTRY_DSN={DEV_DSN}\n", encoding="utf-8")
+        (Path(td) / "dev.env").write_text(
+            f"SENTRY_DSN_FILE={td}/dsn.env\nEVALS_LOGS_URL=http://x/insert/jsonline\n", encoding="utf-8"
+        )
+        os.environ["EVALS_OBS_ENV"] = f"{td}/dev.env"
+        out["settings"] = env.settings("dev", ("EVALS_LOGS_URL",))
+        os.environ["EVALS_LOGS_URL"] = "http://override/insert/jsonline"
+        out["override"] = env.settings("dev", ("EVALS_LOGS_URL",))["EVALS_LOGS_URL"]
+    os.environ["EVALS_WORKTREE"] = "feature/x"
+    out["worktree_set"] = env.worktree()
+    del os.environ["EVALS_WORKTREE"]
+    out["worktree_git"] = env.worktree()
+    with tempfile.TemporaryDirectory() as td:
+        (Path(td) / "RELEASE").write_text("0123456789abcdef\n", encoding="utf-8")
+        out["release_file"] = env.release(Path(td) / "RELEASE", "prod")
+    out["release_dev"] = env.release(Path("/nonexistent"), "dev")
+    out["release_prod"] = env.release(Path("/nonexistent"), "prod")
+    return out
+
+
 def case(name: str) -> dict:
     """One case, in this process; what it saw, as JSON for the parent to check."""
     out: dict = {}
     if name == "env-unit":
-        env = _load(HERE / "hooks_env.py", "evals_hooks_env")
-        modes = {}
-        for v in (None, "dev", "PROD", "staging"):
-            os.environ.pop("EVALS_ENV", None)
-            if v is not None:
-                os.environ["EVALS_ENV"] = v
-            modes[str(v)] = env.mode()
-        out["modes"] = modes
-        out["refused"] = {
-            f"{m}:{d.rsplit('/', 1)[1]}": env.dsn_refused(d, m)
-            for m in ("dev", "prod")
-            for d in (DEV_DSN, PROD_DSN, MCP_PROD_DSN, "http://k@127.0.0.1:9/1")
-        }
-        with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "dsn.env").write_text(f"SENTRY_DSN={DEV_DSN}\n", encoding="utf-8")
-            (Path(td) / "dev.env").write_text(
-                f"SENTRY_DSN_FILE={td}/dsn.env\nEVALS_LOGS_URL=http://x/insert/jsonline\n", encoding="utf-8"
-            )
-            os.environ["EVALS_OBS_ENV"] = f"{td}/dev.env"
-            out["settings"] = env.settings("dev", ("EVALS_LOGS_URL",))
-            os.environ["EVALS_LOGS_URL"] = "http://override/insert/jsonline"
-            out["override"] = env.settings("dev", ("EVALS_LOGS_URL",))["EVALS_LOGS_URL"]
-        os.environ["EVALS_WORKTREE"] = "feature/x"
-        out["worktree_set"] = env.worktree()
-        del os.environ["EVALS_WORKTREE"]
-        out["worktree_git"] = env.worktree()
-        with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "RELEASE").write_text("0123456789abcdef\n", encoding="utf-8")
-            out["release_file"] = env.release(Path(td) / "RELEASE", "prod")
-        out["release_dev"] = env.release(Path("/nonexistent"), "dev")
-        out["release_prod"] = env.release(Path("/nonexistent"), "prod")
-        return out
+        return _env_unit_case()
     if name == "exit-flush":
         env = _load(HERE / "hooks_env.py", "evals_hooks_env")
         push = env.LogPush(

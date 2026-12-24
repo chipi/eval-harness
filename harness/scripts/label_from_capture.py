@@ -99,6 +99,108 @@ def _reproduced(
     return out
 
 
+def _label_item(
+    it: dict[str, Any],
+    by_id: dict[str, Any],
+    join: Any,
+    rules: list[dict[str, Any]],
+    as_of: Any,
+    action_field: str | None,
+    *,
+    labels: dict[str, str],
+    info: dict[str, dict[str, Any]],
+    gone: dict[str, Any],
+    counts: Counter[str],
+) -> None:
+    """One item against the rules: its label and dates into `labels` and `info`, or why it has none into `counts`
+    (and `gone`)."""
+    iid = it["item_id"]
+    rec = by_id.get(iid)
+    if rec is None:
+        counts["no_record"] += 1
+        return
+    out = dict(rec.get("outcome")) if isinstance(rec.get("outcome"), dict) else {}
+    if join is not None:
+        joined, is_gone = join.outcome(rec)
+        if is_gone:
+            counts["gone"] += 1
+            gone[iid] = dig(rec.get("fields") or {}, "last_seen") or rec.get("created_at")
+            return
+        out |= joined
+    t = parse_time(rec.get("created_at"))
+    age = (as_of - t).total_seconds() / 86400 if as_of and t else None
+    rule = next((r for r in rules if matches(r, out, age)), None)
+    if rule is None and any(
+        "min_age_days" in r and matches({k: v for k, v in r.items() if k != "min_age_days"}, out, age)
+        for r in rules
+    ):
+        counts["not_mature"] += 1  # a rule fits it but for its age: label-coverage-show names the date
+    elif rule is None:
+        counts["unmatched"] += 1
+    elif rule.get("skip"):
+        counts["skipped"] += 1
+    else:
+        counts["matched"] += 1
+        labels[iid] = (
+            label_text([str(a) for a in rule["label"]])
+            if isinstance(rule["label"], list)
+            else str(rule["label"])
+        )
+        row: dict[str, Any] = dict(dates(rule, out, t, as_of))
+        if rule.get("under") == "action":
+            assert action_field is not None  # refused above when a rule reads the action
+            act = dig(rec.get("fields") or {}, action_field) or dig(rec, action_field)
+            if act is None:
+                die(
+                    f"{iid}: its record has no {action_field} (production's action), and its label holds "
+                    "only under that action",
+                    "not-found",
+                )
+            row["under_action"] = str(act)
+        info[iid] = row
+
+
+def _relabel(
+    dataset_id: str,
+    from_set: str,
+    keep_vanished: bool,
+    labels: dict[str, str],
+    info: dict[str, dict[str, Any]],
+    gone: dict[str, Any],
+) -> dict[str, Any]:
+    """Carry an earlier set into `labels` and `info`: its labels kept, changed ones marked; the counts."""
+    prev, before = _previous(dataset_id, from_set)
+    vanished = sorted(set(before) - set(labels) - set(gone))
+    if vanished and not keep_vanished:
+        die(
+            f"{len(vanished)} label(s) of {from_set} are given by no rule today ({', '.join(vanished[:5])}"
+            + (" ..." if len(vanished) > 5 else "")
+            + "): a label never vanishes silently. --keep-vanished keeps them (said), or name why in a new set",
+            "not-allowed",
+        )
+    changed = 0
+    for iid, text in before.items():
+        prow = dict((prev.get("items") or {}).get(iid) or {})
+        if iid not in labels:  # vanished (kept) or gone: the earlier label stays
+            labels[iid] = text
+            info[iid] = {k: prow[k] for k in ("happened_at", "knowable_at", "under_action") if prow.get(k)}
+            info[iid]["kept_from"] = from_set
+        elif sorted(answers(labels[iid])) != sorted(answers(text)):
+            changed += 1
+            info[iid]["changed_after_maturing"] = {"from": text, "at": now()}
+        else:
+            info[iid] = {
+                k: prow[k] for k in ("happened_at", "knowable_at", "under_action") if prow.get(k)
+            } or info[iid]
+    return {
+        "from_set": from_set,
+        "kept": len(set(before) & set(labels)) - changed,
+        "added": len(set(labels) - set(before)),
+        "changed_after_maturing": changed,
+        "vanished_kept": len(vanished),
+    }
+
+
 def body(
     *,
     dataset_id: str,
@@ -135,84 +237,12 @@ def body(
     gone: dict[str, Any] = {}
     counts: Counter[str] = Counter()
     for it in ds["items"]:
-        iid = it["item_id"]
-        rec = by_id.get(iid)
-        if rec is None:
-            counts["no_record"] += 1
-            continue
-        out = dict(rec.get("outcome")) if isinstance(rec.get("outcome"), dict) else {}
-        if join is not None:
-            joined, is_gone = join.outcome(rec)
-            if is_gone:
-                counts["gone"] += 1
-                gone[iid] = dig(rec.get("fields") or {}, "last_seen") or rec.get("created_at")
-                continue
-            out |= joined
-        t = parse_time(rec.get("created_at"))
-        age = (as_of - t).total_seconds() / 86400 if as_of and t else None
-        rule = next((r for r in rules if matches(r, out, age)), None)
-        if rule is None and any(
-            "min_age_days" in r and matches({k: v for k, v in r.items() if k != "min_age_days"}, out, age)
-            for r in rules
-        ):
-            counts["not_mature"] += 1  # a rule fits it but for its age: label-coverage-show names the date
-        elif rule is None:
-            counts["unmatched"] += 1
-        elif rule.get("skip"):
-            counts["skipped"] += 1
-        else:
-            counts["matched"] += 1
-            labels[iid] = (
-                label_text([str(a) for a in rule["label"]])
-                if isinstance(rule["label"], list)
-                else str(rule["label"])
-            )
-            row: dict[str, Any] = dict(dates(rule, out, t, as_of))
-            if rule.get("under") == "action":
-                assert action_field is not None  # refused above when a rule reads the action
-                act = dig(rec.get("fields") or {}, action_field) or dig(rec, action_field)
-                if act is None:
-                    die(
-                        f"{iid}: its record has no {action_field} (production's action), and its label holds "
-                        "only under that action",
-                        "not-found",
-                    )
-                row["under_action"] = str(act)
-            info[iid] = row
+        _label_item(
+            it, by_id, join, rules, as_of, action_field, labels=labels, info=info, gone=gone, counts=counts
+        )
     relabel: dict[str, Any] = {}
     if from_set:
-        prev, before = _previous(dataset_id, from_set)
-        vanished = sorted(set(before) - set(labels) - set(gone))
-        if vanished and not keep_vanished:
-            die(
-                f"{len(vanished)} label(s) of {from_set} are given by no rule today ({', '.join(vanished[:5])}"
-                + (" ..." if len(vanished) > 5 else "")
-                + "): a label never vanishes silently. --keep-vanished keeps them (said), or name why in a new set",
-                "not-allowed",
-            )
-        changed = 0
-        for iid, text in before.items():
-            prow = dict((prev.get("items") or {}).get(iid) or {})
-            if iid not in labels:  # vanished (kept) or gone: the earlier label stays
-                labels[iid] = text
-                info[iid] = {
-                    k: prow[k] for k in ("happened_at", "knowable_at", "under_action") if prow.get(k)
-                }
-                info[iid]["kept_from"] = from_set
-            elif sorted(answers(labels[iid])) != sorted(answers(text)):
-                changed += 1
-                info[iid]["changed_after_maturing"] = {"from": text, "at": now()}
-            else:
-                info[iid] = {
-                    k: prow[k] for k in ("happened_at", "knowable_at", "under_action") if prow.get(k)
-                } or info[iid]
-        relabel = {
-            "from_set": from_set,
-            "kept": len(set(before) & set(labels)) - changed,
-            "added": len(set(labels) - set(before)),
-            "changed_after_maturing": changed,
-            "vanished_kept": len(vanished),
-        }
+        relabel = _relabel(dataset_id, from_set, keep_vanished, labels, info, gone)
     reproduced: dict[str, Any] = {}
     if reproduced_by or production:
         if not (reproduced_by and production):

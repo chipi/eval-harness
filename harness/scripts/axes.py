@@ -437,6 +437,402 @@ def _baseline_limits(
     return why_first
 
 
+def _eligible(arms: dict[str, dict], rows: dict[str, dict], out: dict[str, list[str]]) -> list[str]:
+    """The arms that can be recommended; an arm measured on fewer items is recorded in `out` first."""
+    # An arm measured on fewer items than the group's most-measured arm is out: its mean is over
+    # other items, so it could lead on a part of the set (a 0.95 on 4 items over a 0.8 on 20).
+    most = max((rows[x]["quality"]["n"] for x in arms), default=0)
+    for arm in arms:
+        n = rows[arm]["quality"]["n"]
+        if 0 < n < most:
+            out.setdefault(arm, []).append(f"n {n} of {most} items")
+    eligible = [
+        x
+        for x in arms
+        if x not in out and not arms[x].get("flags") and rows[x]["quality"]["value"] is not None
+    ]
+    return eligible
+
+
+def _opening_why(
+    why: list[str],
+    arms: dict[str, dict],
+    out: dict[str, list[str]],
+    clusters: dict | None,
+    cluster_by: str | None,
+) -> None:
+    """The first lines of `why`: what the paired tests count as one, and each arm that is out."""
+    if clusters is not None and cluster_by:
+        why.insert(
+            0,
+            f"Tested by {cluster_by}: items that share a {cluster_by} count as one in every paired test "
+            f"({len(set(clusters.values()))} values).",
+        )
+    for arm, reasons in out.items():
+        why.append(f"{arms[arm]['label']} is out: {'; '.join(reasons)}.")
+
+
+def _compared_to(goal: dict, arms: dict[str, dict], baseline: str | None, why: list[str]) -> str:
+    """What each arm is read against first, "baseline" or "leader", saying in `why` when the goal's baseline is missing."""
+    # What each arm is read against first (`compare_to`): the leader, or a baseline the group has (robotics-evals,
+    # 2026-12-01: its questions are changes against something fixed). Without a baseline here it is the leader, said.
+    compared_to = "baseline" if compare_to_of(goal) == "baseline" and baseline in arms else "leader"
+    if compare_to_of(goal) == "baseline" and compared_to == "leader":
+        why.append(
+            "The goal compares to the baseline, but this group has none: each arm is read against the leader."
+        )
+    return compared_to
+
+
+def _drop_untestable(
+    eligible: list[str],
+    rows: dict[str, dict],
+    out: dict[str, list[str]],
+    why: list[str],
+    arms: dict[str, dict],
+    shared_of: dict,
+    clusters: dict | None,
+    cluster_by: str | None,
+) -> None:
+    """Takes out of `eligible` the arms the test against the leader could not read, saying why."""
+    for x in [
+        x for x in eligible if (rows[x]["quality"].get("vs_leader") or {}).get("verdict") == "untestable"
+    ]:
+        # Untestable is two things: too few shared items, or (tested by a cluster) too few clusters among them; say which.
+        shared_n, groups = shared_of.get(x, (0, None))
+        if clusters is not None and groups is not None and shared_n >= 2:
+            reason = (
+                f"shares {shared_n} items with the leader, in {groups} {cluster_by} cluster{'s' if groups != 1 else ''}: "
+                "the clustered test needs at least 2"
+            )
+        else:
+            reason = "shares fewer than 2 items with the leader"
+        out.setdefault(x, []).append(reason)
+        why.append(f"{arms[x]['label']} is out: {reason}.")
+        eligible.remove(x)
+
+
+def _against_baseline(
+    quality: dict,
+    arms: dict[str, dict],
+    rows: dict[str, dict],
+    scored: dict[tuple[str, str], dict],
+    baseline: str,
+    clusters: dict | None,
+    compared_to: str,
+    why: list[str],
+) -> None:
+    """Every arm's quality against the baseline, written into the rows as `vs_baseline`."""
+    # Every arm against the baseline on quality, paired per item, Holm across them: the goal's first reading, or
+    # what the test of contenders against the baseline is drawn from (a chart shows the difference and interval
+    # the decision used). The leader's test above stays, second; who contends and what is recommended are
+    # decided as before: this reading decides nothing.
+    among = [x for x in arms if rows[x]["quality"]["value"] is not None]
+    series = {
+        x: (scored[(quality["name"], x)].get(quality["measure"]) or {}).get("values") or {} for x in among
+    }
+    if series.get(baseline):
+        cmp = stats.compare(
+            series,
+            baseline,
+            higher_is_better=quality["direction"] == "higher",
+            family=max(len(among) - 1, 1),
+            clusters=clusters,
+        )
+        for r in cmp.get("rows") or []:
+            rows[r["arm"]]["quality"]["vs_baseline"] = {
+                "delta": r.get("delta"),
+                "p": r.get("p"),
+                "verdict": r.get("verdict"),
+                "ci": r.get("ci"),
+            }
+    if compared_to == "baseline":
+        why.insert(
+            0,
+            f"Each arm is read against the baseline {arms[baseline]['label']} first (the goal's compare_to), "
+            "paired, Holm across the arms; against the leader second.",
+        )
+
+
+def _margin(
+    quality: dict, strategy: str, top: float, eligible: list[str], rows: dict[str, dict]
+) -> tuple[float, str, float]:
+    """The margin a contender is held to, the words that say where it is from, and the strategy's share."""
+    values = [rows[x]["quality"]["value"] for x in eligible]
+    share = STRATEGY_MARGINS.get(strategy, DEFAULT_MARGIN)
+    if quality.get("margin") is not None:
+        margin, margin_from = float(quality["margin"]), " (the goal's margin)"
+    elif top != 0:
+        margin = abs(top) * share
+        margin_from = f" ({share:.0%} of the leader, {strategy}'s default: set axes.quality.margin to choose)"
+    else:
+        # A perfect 0 on a lower-is-better measure: a share of 0 admits nothing, so the share is of the
+        # spread between the best and the worst eligible arm.
+        margin = (max(values) - min(values)) * share
+        margin_from = f" ({share:.0%} of the group's range, the leader being 0)"
+        if len(eligible) == 2:
+            # With one other arm the range is the gap itself, so a share of it never admits it: say how.
+            margin_from += "; with one other arm that admits nothing, so set axes.quality.margin"
+    return margin, margin_from, share
+
+
+def _reference(
+    quality: dict,
+    arms: dict[str, dict],
+    rows: dict[str, dict],
+    leader: str,
+    baseline: str | None,
+    tests_baseline: bool,
+    strategy: str,
+    share: float,
+    margin: float,
+    margin_from: str,
+    why: list[str],
+) -> tuple[str, float, str]:
+    """The arm contenders are tested against, and the margin and its words, the baseline's where that arm is it."""
+    # What contenders are tested against (A6, owner 2026-11-05: opt-in): the leader, or the promoted baseline.
+    reference = leader
+    if quality.get("reference") == "baseline":
+        if tests_baseline and baseline:
+            reference = baseline
+            ref_top = rows[baseline]["quality"]["value"]
+            if quality.get("margin") is None and ref_top:
+                margin = abs(ref_top) * share
+                margin_from = (
+                    f" ({share:.0%} of the baseline, {strategy}'s default: set axes.quality.margin to choose)"
+                )
+            why.append(
+                f"Contenders are tested against the promoted baseline {arms[baseline]['label']} "
+                "(axes.quality.reference: baseline): no worse than what runs now."
+            )
+        else:
+            why.append(
+                "axes.quality.reference is baseline, but this group has no eligible promoted baseline other than the "
+                "leader: contenders are tested against the leader."
+            )
+    return reference, margin, margin_from
+
+
+def _noninferior_tests(
+    quality: dict,
+    arms: dict[str, dict],
+    rows: dict[str, dict],
+    eligible: list[str],
+    leader: str,
+    reference: str,
+    lead_vals: dict,
+    margin: float,
+    clusters: dict | None,
+) -> tuple[dict[str, dict], dict[str, float]]:
+    """Each candidate's non-inferiority test, with Holm across them, and the p values of that family."""
+    others = [x for x in eligible if x not in (leader, reference)]
+
+    def test(x: str) -> dict:
+        vals = (arms[x]["scores"].get(quality["measure"]) or {}).get("values") or {}
+        # Which arm the margin is measured from, kept with the test: a chart drawing the margin from the leader
+        # when the goal tests against the baseline drew a line no contender is held to (review, 2026-11-19).
+        return stats.noninferior(vals, lead_vals, margin, quality["direction"] == "higher", clusters) | {
+            "against": "baseline" if reference != leader else "leader"
+        }
+
+    # Their bootstrap-t's drawn at once in child processes first, the same p's (stats.prefetch); only when one of
+    # them resamples (with clusters, units can be fewer than items: any test above EXACT_UP_TO items counts).
+    def shared(x: str) -> int:
+        return len(
+            set((arms[x]["scores"].get(quality["measure"]) or {}).get("values") or {}) & set(lead_vals)
+        )
+
+    if any(
+        (k := shared(x)) > stats.EXACT_UP_TO and (clusters is not None or k < stats.LARGE_SAMPLE)
+        for x in others
+    ):
+        stats.prefetch(lambda: [test(x) for x in others])
+    tests = {}
+    for x in others:
+        tests[x] = test(x)
+        rows[x]["quality"]["noninferior"] = tests[x]
+    # One family at one level: a p tested at half the level (the bootstrap-t) counts twice.
+    ni_p = {
+        x: min(1.0, t["p"] * stats.NONINF_LEVEL / t["level"]) for x, t in tests.items() if t["p"] is not None
+    }
+    held = stats.holm(ni_p, alpha=stats.NONINF_LEVEL) if ni_p else {}
+    for x, t in tests.items():
+        if x in held:
+            t["holm_threshold"] = held[x][0] * t["level"] / stats.NONINF_LEVEL
+            t["holm"] = bool(held[x][1])
+    return tests, ni_p
+
+
+def _detectable(
+    quality: dict,
+    arms: dict[str, dict],
+    tests: dict[str, dict],
+    lead_vals: dict,
+    margin: float,
+    clusters: dict | None,
+    why: list[str],
+) -> float | None:
+    """The smallest margin this group could show a contender within, said in `why`; None where no spread gives one."""
+    detectable = None
+    # Can this group show a contender at all (A3)? The margin a truly equal arm would be shown within, 80% of the
+    # time, with this many items (or clusters) and this many candidates, from the candidates' own paired spread.
+    ses = [
+        se
+        for x in tests
+        if (
+            se := stats.paired_se(
+                (arms[x]["scores"].get(quality["measure"]) or {}).get("values") or {}, lead_vals, clusters
+            )
+        )
+    ]
+    if ses and tests:
+        detectable = stats.detectable_margin(statistics.median(ses), len(tests))
+        unit = "clusters" if clusters is not None else "items"
+        n_units = max((t.get("units") or 0) for t in tests.values())
+        why.append(
+            f"Detectable: with {len(tests)} candidate(s) on {n_units} {unit}, a contender can be shown (80% of the "
+            f"time, if it is truly as good) only within a margin of about {_num(detectable)} or more; this goal's "
+            f"is {_num(margin)}"
+            + (": raise the margin, compare fewer arms, or add items." if detectable > margin else ".")
+        )
+    return detectable
+
+
+def _noninferiority(
+    quality: dict,
+    arms: dict[str, dict],
+    rows: dict[str, dict],
+    eligible: list[str],
+    leader: str,
+    reference: str,
+    margin: float,
+    margin_from: str,
+    clusters: dict | None,
+    why: list[str],
+) -> tuple[list[str], float | None, str]:
+    """The contenders shown no worse than the reference, the detectable margin and the rule's words."""
+    # A contender is SHOWN no worse than the leader by more than the margin: a one-sided non-inferiority test
+    # (stats.noninferior), Holm across the candidates (owner, 2026-11-05): the tie-break then picks the cheapest
+    # arm that passed, so the recommendation is wrong when ANY candidate passes wrongly. Each arm on its own let a
+    # too-weak arm be recommended 17% of the time with 8 candidates, 40% with 20 (research/internal/PLAN_0.8.0.md,
+    # A2). A bootstrap-t's p is tested at half the level, so it is doubled into the family's one level. "Not
+    # significantly different" is not a contender either: it also
+    # happens when there are too few items to see a difference (Lakens 2017), so the smaller the dataset the
+    # more arms tied, and frugal then picked the cheapest. Identical per-item scores are contenders anyway.
+    lead_vals = (arms[reference]["scores"].get(quality["measure"]) or {}).get("values") or {}
+    tests, ni_p = _noninferior_tests(
+        quality, arms, rows, eligible, leader, reference, lead_vals, margin, clusters
+    )
+    close = [
+        x
+        for x, t in tests.items()
+        if t.get("holm")
+        or (t["p"] is None and t["verdict"] == "non-inferior")
+        or (rows[x]["quality"].get("vs_leader") or {}).get("verdict") == "identical"
+    ]
+    few = [x for x, t in tests.items() if t["verdict"] == "too few"]
+    detectable = _detectable(quality, arms, tests, lead_vals, margin, clusters, why)
+    against = "the leader" if reference == leader else f"the baseline {arms[reference]['label']}"
+    rule = (
+        f"shown no worse than {against} by more than {_num(margin)}{margin_from}: non-inferiority, one-sided "
+        f"{stats.NONINF_LEVEL:g}, Holm across {len(ni_p)}"
+    )
+    if few:
+        why.append(
+            f"Too few {'clusters' if clusters is not None else 'items'} to call a tie for {len(few)} arm(s): a "
+            f"continuous measure needs {max(tests[x].get('floor', stats.NONINF_MIN_UNITS) for x in few)} "
+            f"({'effective ' if clusters is not None else ''}units) before a non-inferiority test can be trusted."
+        )
+    return close, detectable, rule
+
+
+def _contenders(
+    arms: dict[str, dict],
+    rows: dict[str, dict],
+    leader: str,
+    reference: str,
+    close: list[str],
+    why: list[str],
+) -> list[str]:
+    """The leader and the arms that contend with it, the reference among them unless shown worse."""
+    # A goal that tests contenders against the baseline asks the deployment question: is anything no worse than what
+    # runs now, and cheaper. Where the leader is shown significantly better than the baseline the answer is a change,
+    # so the baseline is no contender to keep: the leader and the arms shown no worse than the baseline remain.
+    if (
+        reference != leader
+        and (rows[reference]["quality"].get("vs_leader") or {}).get("verdict") == "significant: worse"
+    ):
+        why.append(
+            f"The baseline {arms[reference]['label']} is shown significantly worse than the leader "
+            f"{arms[leader]['label']}: it is not recommended to keep."
+        )
+        contenders = [leader, *[x for x in close if x != reference]]
+    else:
+        contenders = [
+            leader,
+            *([reference] if reference != leader else []),
+            *[x for x in close if x != reference],
+        ]
+    return contenders
+
+
+def _tie_break(
+    goal: dict,
+    axes: list[dict],
+    arms: dict[str, dict],
+    rows: dict[str, dict],
+    contenders: list[str],
+    no_calls: frozenset[str] | set[str],
+    one_machine: bool,
+    why: list[str],
+) -> list[str]:
+    """The contenders left after the goal's tie-break axes, in order."""
+    pick = list(contenders)
+    for name in tie_break_of(goal):
+        if len(pick) == 1:
+            break
+        tb = next((a for a in axes if a["name"] == name), None)
+        if tb is None or tb.get("added"):
+            continue
+        if name == "speed" and not one_machine:
+            why.append("Speed was not used to break the tie: the arms ran on different machines.")
+            continue
+        # A recorded arm calls nothing: its zero cost and near-zero latency are not measurements of a system, so it is
+        # left out of the comparison (it cannot win on it) and drops out of the pick when the axis decides.
+        silent = [x for x in pick if x in no_calls] if name in BUILTIN else []
+        compared = [x for x in pick if x not in silent]
+        if silent:
+            names = ", ".join(arms[x]["label"] for x in silent)
+            why.append(
+                f"{names} makes no calls (a recorded arm): its {name} is not a measurement of a system, so it "
+                + ("is left out of this tie-break." if compared else "cannot break the tie.")
+            )
+        if not compared:
+            continue
+        missing = [x for x in compared if rows[x][name]["value"] is None]
+        if missing:
+            # A number nobody has is not a win for the arm that has one: an unpriced hosted call
+            # must not lose on cost to a priced one.
+            why.append(
+                f"{name} is not recorded for {', '.join(arms[x]['label'] for x in missing)}: "
+                "it cannot break the tie."
+            )
+            continue
+        best = (min if tb["direction"] == "lower" else max)(rows[x][name]["value"] for x in compared)
+        keep = [x for x in compared if rows[x][name]["value"] == best]
+        if len(keep) < len(compared):
+            why.append(
+                f"By {name} ({tb['measure']}{' ' + tb['stat'] if tb['stat'] != 'mean' else ''}): "
+                + ", ".join(
+                    f"{arms[x]['label']} {value_text(tb, rows[x][name]['value'])}"
+                    for x in sorted(compared, key=lambda x: rows[x][name]["value"])
+                )
+                + "."
+            )
+        pick = keep
+    return pick
+
+
 def decide(
     goal: dict,
     arms: dict[str, dict],
@@ -506,34 +902,10 @@ def decide(
     why_first = _baseline_limits(
         axes, arms, baseline, baseline_kind, read, scored, clusters, rows, out, guards
     )
-    # An arm measured on fewer items than the group's most-measured arm is out: its mean is over
-    # other items, so it could lead on a part of the set (a 0.95 on 4 items over a 0.8 on 20).
-    most = max((rows[x]["quality"]["n"] for x in arms), default=0)
-    for arm in arms:
-        n = rows[arm]["quality"]["n"]
-        if 0 < n < most:
-            out.setdefault(arm, []).append(f"n {n} of {most} items")
-    eligible = [
-        x
-        for x in arms
-        if x not in out and not arms[x].get("flags") and rows[x]["quality"]["value"] is not None
-    ]
+    eligible = _eligible(arms, rows, out)
     why: list[str] = added_first + why_first
-    if clusters is not None and cluster_by:
-        why.insert(
-            0,
-            f"Tested by {cluster_by}: items that share a {cluster_by} count as one in every paired test "
-            f"({len(set(clusters.values()))} values).",
-        )
-    for arm, reasons in out.items():
-        why.append(f"{arms[arm]['label']} is out: {'; '.join(reasons)}.")
-    # What each arm is read against first (`compare_to`): the leader, or a baseline the group has (robotics-evals,
-    # 2026-12-01: its questions are changes against something fixed). Without a baseline here it is the leader, said.
-    compared_to = "baseline" if compare_to_of(goal) == "baseline" and baseline in arms else "leader"
-    if compare_to_of(goal) == "baseline" and compared_to == "leader":
-        why.append(
-            "The goal compares to the baseline, but this group has none: each arm is read against the leader."
-        )
+    _opening_why(why, arms, out, clusters, cluster_by)
+    compared_to = _compared_to(goal, arms, baseline, why)
     if not eligible:
         why.append(_none_eligible(arms, rows, out))
         return {
@@ -574,182 +946,26 @@ def decide(
         rows,
         shared_of,
     )
-    for x in [
-        x for x in eligible if (rows[x]["quality"].get("vs_leader") or {}).get("verdict") == "untestable"
-    ]:
-        # Untestable is two things: too few shared items, or (tested by a cluster) too few clusters among them; say which.
-        shared_n, groups = shared_of.get(x, (0, None))
-        if clusters is not None and groups is not None and shared_n >= 2:
-            reason = (
-                f"shares {shared_n} items with the leader, in {groups} {cluster_by} cluster{'s' if groups != 1 else ''}: "
-                "the clustered test needs at least 2"
-            )
-        else:
-            reason = "shares fewer than 2 items with the leader"
-        out.setdefault(x, []).append(reason)
-        why.append(f"{arms[x]['label']} is out: {reason}.")
-        eligible.remove(x)
+    _drop_untestable(eligible, rows, out, why, arms, shared_of, clusters, cluster_by)
     # Whether contenders are tested against the promoted baseline (`axes.quality.reference: baseline`): it needs one
     # that is eligible and is not the leader, else they are tested against the leader, said below.
     tests_baseline = bool(
         quality.get("reference") == "baseline" and baseline and baseline in eligible and baseline != leader
     )
     if (compared_to == "baseline" or tests_baseline) and baseline is not None:
-        # Every arm against the baseline on quality, paired per item, Holm across them: the goal's first reading, or
-        # what the test of contenders against the baseline is drawn from (a chart shows the difference and interval
-        # the decision used). The leader's test above stays, second; who contends and what is recommended are
-        # decided as before: this reading decides nothing.
-        among = [x for x in arms if rows[x]["quality"]["value"] is not None]
-        series = {
-            x: (scored[(quality["name"], x)].get(quality["measure"]) or {}).get("values") or {} for x in among
-        }
-        if series.get(baseline):
-            cmp = stats.compare(
-                series,
-                baseline,
-                higher_is_better=quality["direction"] == "higher",
-                family=max(len(among) - 1, 1),
-                clusters=clusters,
-            )
-            for r in cmp.get("rows") or []:
-                rows[r["arm"]]["quality"]["vs_baseline"] = {
-                    "delta": r.get("delta"),
-                    "p": r.get("p"),
-                    "verdict": r.get("verdict"),
-                    "ci": r.get("ci"),
-                }
-        if compared_to == "baseline":
-            why.insert(
-                0,
-                f"Each arm is read against the baseline {arms[baseline]['label']} first (the goal's compare_to), "
-                "paired, Holm across the arms; against the leader second.",
-            )
+        _against_baseline(quality, arms, rows, scored, baseline, clusters, compared_to, why)
     # WHO IS A CONTENDER is the strategy's call (STRATEGIES); the tie-break then picks.
     strategy = strategy_of(goal)
     top = rows[leader]["quality"]["value"]
-    values = [rows[x]["quality"]["value"] for x in eligible]
-    share = STRATEGY_MARGINS.get(strategy, DEFAULT_MARGIN)
-    if quality.get("margin") is not None:
-        margin, margin_from = float(quality["margin"]), " (the goal's margin)"
-    elif top != 0:
-        margin = abs(top) * share
-        margin_from = f" ({share:.0%} of the leader, {strategy}'s default: set axes.quality.margin to choose)"
-    else:
-        # A perfect 0 on a lower-is-better measure: a share of 0 admits nothing, so the share is of the
-        # spread between the best and the worst eligible arm.
-        margin = (max(values) - min(values)) * share
-        margin_from = f" ({share:.0%} of the group's range, the leader being 0)"
-        if len(eligible) == 2:
-            # With one other arm the range is the gap itself, so a share of it never admits it: say how.
-            margin_from += "; with one other arm that admits nothing, so set axes.quality.margin"
+    margin, margin_from, share = _margin(quality, strategy, top, eligible, rows)
     detectable = None
-    # What contenders are tested against (A6, owner 2026-11-05: opt-in): the leader, or the promoted baseline.
-    reference = leader
-    if quality.get("reference") == "baseline":
-        if tests_baseline and baseline:
-            reference = baseline
-            ref_top = rows[baseline]["quality"]["value"]
-            if quality.get("margin") is None and ref_top:
-                margin = abs(ref_top) * share
-                margin_from = (
-                    f" ({share:.0%} of the baseline, {strategy}'s default: set axes.quality.margin to choose)"
-                )
-            why.append(
-                f"Contenders are tested against the promoted baseline {arms[baseline]['label']} "
-                "(axes.quality.reference: baseline): no worse than what runs now."
-            )
-        else:
-            why.append(
-                "axes.quality.reference is baseline, but this group has no eligible promoted baseline other than the "
-                "leader: contenders are tested against the leader."
-            )
+    reference, margin, margin_from = _reference(
+        quality, arms, rows, leader, baseline, tests_baseline, strategy, share, margin, margin_from, why
+    )
     if strategy != "quality_first":
-        # A contender is SHOWN no worse than the leader by more than the margin: a one-sided non-inferiority test
-        # (stats.noninferior), Holm across the candidates (owner, 2026-11-05): the tie-break then picks the cheapest
-        # arm that passed, so the recommendation is wrong when ANY candidate passes wrongly. Each arm on its own let a
-        # too-weak arm be recommended 17% of the time with 8 candidates, 40% with 20 (research/internal/PLAN_0.8.0.md,
-        # A2). A bootstrap-t's p is tested at half the level, so it is doubled into the family's one level. "Not
-        # significantly different" is not a contender either: it also
-        # happens when there are too few items to see a difference (Lakens 2017), so the smaller the dataset the
-        # more arms tied, and frugal then picked the cheapest. Identical per-item scores are contenders anyway.
-        lead_vals = (arms[reference]["scores"].get(quality["measure"]) or {}).get("values") or {}
-        others = [x for x in eligible if x not in (leader, reference)]
-
-        def test(x: str) -> dict:
-            vals = (arms[x]["scores"].get(quality["measure"]) or {}).get("values") or {}
-            # Which arm the margin is measured from, kept with the test: a chart drawing the margin from the leader
-            # when the goal tests against the baseline drew a line no contender is held to (review, 2026-11-19).
-            return stats.noninferior(vals, lead_vals, margin, quality["direction"] == "higher", clusters) | {
-                "against": "baseline" if reference != leader else "leader"
-            }
-
-        # Their bootstrap-t's drawn at once in child processes first, the same p's (stats.prefetch); only when one of
-        # them resamples (with clusters, units can be fewer than items: any test above EXACT_UP_TO items counts).
-        def shared(x: str) -> int:
-            return len(
-                set((arms[x]["scores"].get(quality["measure"]) or {}).get("values") or {}) & set(lead_vals)
-            )
-
-        if any(
-            (k := shared(x)) > stats.EXACT_UP_TO and (clusters is not None or k < stats.LARGE_SAMPLE)
-            for x in others
-        ):
-            stats.prefetch(lambda: [test(x) for x in others])
-        tests = {}
-        for x in others:
-            tests[x] = test(x)
-            rows[x]["quality"]["noninferior"] = tests[x]
-        # One family at one level: a p tested at half the level (the bootstrap-t) counts twice.
-        ni_p = {
-            x: min(1.0, t["p"] * stats.NONINF_LEVEL / t["level"])
-            for x, t in tests.items()
-            if t["p"] is not None
-        }
-        held = stats.holm(ni_p, alpha=stats.NONINF_LEVEL) if ni_p else {}
-        for x, t in tests.items():
-            if x in held:
-                t["holm_threshold"] = held[x][0] * t["level"] / stats.NONINF_LEVEL
-                t["holm"] = bool(held[x][1])
-        close = [
-            x
-            for x, t in tests.items()
-            if t.get("holm")
-            or (t["p"] is None and t["verdict"] == "non-inferior")
-            or (rows[x]["quality"].get("vs_leader") or {}).get("verdict") == "identical"
-        ]
-        few = [x for x, t in tests.items() if t["verdict"] == "too few"]
-        # Can this group show a contender at all (A3)? The margin a truly equal arm would be shown within, 80% of the
-        # time, with this many items (or clusters) and this many candidates, from the candidates' own paired spread.
-        ses = [
-            se
-            for x in tests
-            if (
-                se := stats.paired_se(
-                    (arms[x]["scores"].get(quality["measure"]) or {}).get("values") or {}, lead_vals, clusters
-                )
-            )
-        ]
-        if ses and tests:
-            detectable = stats.detectable_margin(statistics.median(ses), len(tests))
-            unit = "clusters" if clusters is not None else "items"
-            n_units = max((t.get("units") or 0) for t in tests.values())
-            why.append(
-                f"Detectable: with {len(tests)} candidate(s) on {n_units} {unit}, a contender can be shown (80% of the "
-                f"time, if it is truly as good) only within a margin of about {_num(detectable)} or more; this goal's "
-                f"is {_num(margin)}"
-                + (": raise the margin, compare fewer arms, or add items." if detectable > margin else ".")
-            )
-        against = "the leader" if reference == leader else f"the baseline {arms[reference]['label']}"
-        rule = (
-            f"shown no worse than {against} by more than {_num(margin)}{margin_from}: non-inferiority, one-sided "
-            f"{stats.NONINF_LEVEL:g}, Holm across {len(ni_p)}"
+        close, detectable, rule = _noninferiority(
+            quality, arms, rows, eligible, leader, reference, margin, margin_from, clusters, why
         )
-        if few:
-            why.append(
-                f"Too few {'clusters' if clusters is not None else 'items'} to call a tie for {len(few)} arm(s): a "
-                f"continuous measure needs {max(tests[x].get('floor', stats.NONINF_MIN_UNITS) for x in few)} "
-                f"({'effective ' if clusters is not None else ''}units) before a non-inferiority test can be trusted."
-            )
     else:
         close = [
             x
@@ -761,73 +977,14 @@ def decide(
             )
         ]
         rule = "the same quality"
-    # A goal that tests contenders against the baseline asks the deployment question: is anything no worse than what
-    # runs now, and cheaper. Where the leader is shown significantly better than the baseline the answer is a change,
-    # so the baseline is no contender to keep: the leader and the arms shown no worse than the baseline remain.
-    if (
-        reference != leader
-        and (rows[reference]["quality"].get("vs_leader") or {}).get("verdict") == "significant: worse"
-    ):
-        why.append(
-            f"The baseline {arms[reference]['label']} is shown significantly worse than the leader "
-            f"{arms[leader]['label']}: it is not recommended to keep."
-        )
-        contenders = [leader, *[x for x in close if x != reference]]
-    else:
-        contenders = [
-            leader,
-            *([reference] if reference != leader else []),
-            *[x for x in close if x != reference],
-        ]
+    contenders = _contenders(arms, rows, leader, reference, close, why)
     why.append(
         f"Strategy {strategy}. Quality leader: {arms[leader]['label']} ({quality['measure']} {_num(top)}). "
         f"Contenders beside it ({rule}): "
         + (", ".join(arms[x]["label"] for x in close) if close else "none")
         + "."
     )
-    pick = list(contenders)
-    for name in tie_break_of(goal):
-        if len(pick) == 1:
-            break
-        tb = next((a for a in axes if a["name"] == name), None)
-        if tb is None or tb.get("added"):
-            continue
-        if name == "speed" and not one_machine:
-            why.append("Speed was not used to break the tie: the arms ran on different machines.")
-            continue
-        # A recorded arm calls nothing: its zero cost and near-zero latency are not measurements of a system, so it is
-        # left out of the comparison (it cannot win on it) and drops out of the pick when the axis decides.
-        silent = [x for x in pick if x in no_calls] if name in BUILTIN else []
-        compared = [x for x in pick if x not in silent]
-        if silent:
-            names = ", ".join(arms[x]["label"] for x in silent)
-            why.append(
-                f"{names} makes no calls (a recorded arm): its {name} is not a measurement of a system, so it "
-                + ("is left out of this tie-break." if compared else "cannot break the tie.")
-            )
-        if not compared:
-            continue
-        missing = [x for x in compared if rows[x][name]["value"] is None]
-        if missing:
-            # A number nobody has is not a win for the arm that has one: an unpriced hosted call
-            # must not lose on cost to a priced one.
-            why.append(
-                f"{name} is not recorded for {', '.join(arms[x]['label'] for x in missing)}: "
-                "it cannot break the tie."
-            )
-            continue
-        best = (min if tb["direction"] == "lower" else max)(rows[x][name]["value"] for x in compared)
-        keep = [x for x in compared if rows[x][name]["value"] == best]
-        if len(keep) < len(compared):
-            why.append(
-                f"By {name} ({tb['measure']}{' ' + tb['stat'] if tb['stat'] != 'mean' else ''}): "
-                + ", ".join(
-                    f"{arms[x]['label']} {value_text(tb, rows[x][name]['value'])}"
-                    for x in sorted(compared, key=lambda x: rows[x][name]["value"])
-                )
-                + "."
-            )
-        pick = keep
+    pick = _tie_break(goal, axes, arms, rows, contenders, no_calls, one_machine, why)
     recommended = pick[0] if len(pick) == 1 and not quality.get("added") else None
     if recommended:
         why.append(f"Recommended: {arms[recommended]['label']}.")

@@ -83,6 +83,110 @@ def qrels_for(refs: Path, item_id: str):
     }
 
 
+def _reranked(rows: list, refs: Path) -> tuple[list, int]:
+    """(the rows with each ranking rebuilt from its stored reply, how many rankings moved)."""
+    has_llm = (rows[0].get("_meta") or {}).get("first_stage") is not None
+
+    new_rows, moved = [], 0
+    for r in rows:
+        if not has_llm:
+            new_rows.append(r)
+            continue
+        meta = r.get("_meta") or {}
+        head, full = meta.get("first_stage"), meta.get("ranking")
+        q = qrels_for(refs, r["item_id"])
+        if head is None or full is None or q is None:
+            new_rows.append(r)
+            continue
+        tail = full[len(head) :]
+        order = parse_ranking(meta.get("llm_raw") or "")
+        if order:
+            seen, reordered = set(), []
+            for doc in order:
+                if doc in head and doc not in seen:
+                    seen.add(doc)
+                    reordered.append(doc)
+            reordered += [doc for doc in head if doc not in seen]
+        else:
+            reordered = list(head)
+        ranking = reordered + tail
+        if ranking != full:
+            moved += 1
+        scored = score_ranking(ranking, q, None, parsed=True)
+        nr = dict(r)
+        nr.update(scored)
+        nr["parsed"] = 1.0
+        nr["llm_parsed"] = 1.0 if order is not None else 0.0
+        nr["llm_named_unknown"] = float(sum(1 for x in (order or []) if x not in head))
+        nr["_meta"] = {**meta, "ranking": ranking, "llm_returned": order}
+        new_rows.append(nr)
+
+    return new_rows, moved
+
+
+def _mean_scores(new_rows: list) -> dict:
+    """The run's scores from its rows: the mean of each metric, and the cost and token totals."""
+    import statistics  # noqa: PLC0415
+
+    keys = sorted(
+        {
+            k
+            for r in new_rows
+            for k in r
+            if k != "item_id" and not k.startswith("_") and isinstance(r[k], (int, float))
+        }
+    )
+    scores = {k: round(statistics.fmean([float(r[k]) for r in new_rows if k in r]), 10) for k in keys}
+    for k in ("cost_usd", "tokens_in", "tokens_out"):
+        vals = [float(r[k]) for r in new_rows if k in r]
+        if vals:
+            scores[f"total_{k}"] = round(sum(vals), 8)
+
+    return scores
+
+
+def _derived(m: dict, run_id: str, scores: dict, n_items: int) -> dict:
+    """The derived record of the reparsed scores, its fingerprint hash marked as not valid."""
+    new = derived_record(
+        m,
+        kind="reparse",
+        source_dir=run_id,
+        with_={
+            "parser": "examples/_shared/retrieval.parse_ranking",
+            "scorer_sha256": scorer_sha256(),
+            # What the score is keyed by (model.runs.scorer_of): the whole scoring rule, parser included.
+            "sha256": scorer_sha256(),
+        },
+        scores=scores,
+        n_items=n_items,
+    )
+    fp = json.loads(json.dumps(new.get("fingerprint") or {}))
+    if fp:
+        seal(fp, whole=False)
+        fp["hash_invalid_because"] = (
+            "rankings were rebuilt from stored LLM replies with a parser this "
+            "fingerprint does not describe; see derived.with"
+        )
+        new["fingerprint"] = fp
+    return new
+
+
+def _write_score(run_id: str, new: dict, new_rows: list, label: str) -> bool:
+    """Write the score under its run; False when the run already holds it with the same rows."""
+    reference = ((new.get("fingerprint") or {}).get("data") or {}).get("reference_id")
+    key = model_runs.key(model_runs.scorer_of(new), reference)
+    held = model_runs.run_dir(run_id) / "scores" / key
+    text = _outputs.rows_as_written(held, new_rows)
+    if model_runs.record(held) is not None:
+        if _outputs.rows_text(held) != text:
+            sys.exit(f"{run_id} is already scored by {key} with other rows: a score is not written over")
+        print(f"  {run_id}  already scored by {key}")
+        return False
+    sd = model_runs.write_score(run_id, model_runs.scorer_of(new), reference, new, label_as=label)
+    _outputs.write_rows(sd, new_rows)
+    return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
@@ -110,90 +214,11 @@ def main() -> int:
         rows = list(item_rows(d))
         if not rows:
             continue
-        has_llm = (rows[0].get("_meta") or {}).get("first_stage") is not None
-
-        new_rows, moved = [], 0
-        for r in rows:
-            if not has_llm:
-                new_rows.append(r)
-                continue
-            meta = r.get("_meta") or {}
-            head, full = meta.get("first_stage"), meta.get("ranking")
-            q = qrels_for(args.refs, r["item_id"])
-            if head is None or full is None or q is None:
-                new_rows.append(r)
-                continue
-            tail = full[len(head) :]
-            order = parse_ranking(meta.get("llm_raw") or "")
-            if order:
-                seen, reordered = set(), []
-                for doc in order:
-                    if doc in head and doc not in seen:
-                        seen.add(doc)
-                        reordered.append(doc)
-                reordered += [doc for doc in head if doc not in seen]
-            else:
-                reordered = list(head)
-            ranking = reordered + tail
-            if ranking != full:
-                moved += 1
-            scored = score_ranking(ranking, q, None, parsed=True)
-            nr = dict(r)
-            nr.update(scored)
-            nr["parsed"] = 1.0
-            nr["llm_parsed"] = 1.0 if order is not None else 0.0
-            nr["llm_named_unknown"] = float(sum(1 for x in (order or []) if x not in head))
-            nr["_meta"] = {**meta, "ranking": ranking, "llm_returned": order}
-            new_rows.append(nr)
-
-        import statistics  # noqa: PLC0415
-
-        keys = sorted(
-            {
-                k
-                for r in new_rows
-                for k in r
-                if k != "item_id" and not k.startswith("_") and isinstance(r[k], (int, float))
-            }
-        )
-        scores = {k: round(statistics.fmean([float(r[k]) for r in new_rows if k in r]), 10) for k in keys}
-        for k in ("cost_usd", "tokens_in", "tokens_out"):
-            vals = [float(r[k]) for r in new_rows if k in r]
-            if vals:
-                scores[f"total_{k}"] = round(sum(vals), 8)
-
-        new = derived_record(
-            m,
-            kind="reparse",
-            source_dir=run_id,
-            with_={
-                "parser": "examples/_shared/retrieval.parse_ranking",
-                "scorer_sha256": scorer_sha256(),
-                # What the score is keyed by (model.runs.scorer_of): the whole scoring rule, parser included.
-                "sha256": scorer_sha256(),
-            },
-            scores=scores,
-            n_items=len(new_rows),
-        )
-        fp = json.loads(json.dumps(new.get("fingerprint") or {}))
-        if fp:
-            seal(fp, whole=False)
-            fp["hash_invalid_because"] = (
-                "rankings were rebuilt from stored LLM replies with a parser this "
-                "fingerprint does not describe; see derived.with"
-            )
-            new["fingerprint"] = fp
-        reference = ((new.get("fingerprint") or {}).get("data") or {}).get("reference_id")
-        key = model_runs.key(model_runs.scorer_of(new), reference)
-        held = model_runs.run_dir(run_id) / "scores" / key
-        text = _outputs.rows_as_written(held, new_rows)
-        if model_runs.record(held) is not None:
-            if _outputs.rows_text(held) != text:
-                sys.exit(f"{run_id} is already scored by {key} with other rows: a score is not written over")
-            print(f"  {run_id}  already scored by {key}")
+        new_rows, moved = _reranked(rows, args.refs)
+        scores = _mean_scores(new_rows)
+        new = _derived(m, run_id, scores, len(new_rows))
+        if not _write_score(run_id, new, new_rows, args.label):
             continue
-        sd = model_runs.write_score(run_id, model_runs.scorer_of(new), reference, new, label_as=args.label)
-        _outputs.write_rows(sd, new_rows)
         if moved:
             changed_arms += 1
         print(

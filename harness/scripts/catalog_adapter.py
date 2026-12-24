@@ -337,23 +337,8 @@ def direction_on(A, metric: str, dataset: str | None = None) -> str:
     return str(A.direction(metric, dataset))
 
 
-def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
-    """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions), and a build the run
-    declared (`run`, its record) as `build.ref`: the project's git HEAD is not a condition, it moves with every commit. What
-    served the run's calls (`run["served"]`) is shown beside the declared upstream, as `served.models` and `served.providers`."""
-    out: dict[str, str] = {}
-    if run and (ref := model_runs.declared_build(run)):
-        out["build.ref"] = ref
-    runner = fp.get("runner") or {}
-    for k, v in runner.items():
-        if v is not None and k != "libraries":
-            out[f"machine.{k}"] = str(v)
-    dep = fp.get("deployment") or {}
-    for k, v in (runner.get("libraries") or dep.get("libraries") or {}).items():
-        out[f"library.{k}"] = str(v)
-    for k, v in (dep.get("where") or {}).items():
-        if v:
-            out[f"deployment.{k}"] = str(v)
+def _add_deployment(out: dict[str, str], dep: dict, run: dict | None) -> None:
+    """Into `out`, what the fingerprint's deployment says (server, model, weights, upstream) and what served the run."""
     server = dep.get("server") or {}
     if server.get("name"):
         out["deployment.server"] = " ".join(x for x in (server["name"], server.get("version")) if x)
@@ -372,6 +357,10 @@ def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
     for part in ("models", "providers"):
         if names := ((run or {}).get("served") or {}).get(part):
             out[f"served.{part}"] = ", ".join(sorted(names))
+
+
+def _add_instrument(out: dict[str, str], fp: dict) -> None:
+    """Into `out`, the harness, scorer, data, reference and fingerprint version the run was measured with."""
     inst = fp.get("instrument") or {}
     harness = inst.get("harness") or {}
     for k in ("version", "code_sha256"):
@@ -388,6 +377,27 @@ def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
         out["reference.sha256"] = str(data["references_sha256"])
     if fp.get("version") is not None:
         out["fingerprint.version"] = str(fp["version"])
+
+
+def _flat_conditions(fp: dict, run: dict | None = None) -> dict[str, str]:
+    """A run fingerprint's conditions as {group.field: value} (see HarnessAdapter.conditions), and a build the run
+    declared (`run`, its record) as `build.ref`: the project's git HEAD is not a condition, it moves with every commit. What
+    served the run's calls (`run["served"]`) is shown beside the declared upstream, as `served.models` and `served.providers`."""
+    out: dict[str, str] = {}
+    if run and (ref := model_runs.declared_build(run)):
+        out["build.ref"] = ref
+    runner = fp.get("runner") or {}
+    for k, v in runner.items():
+        if v is not None and k != "libraries":
+            out[f"machine.{k}"] = str(v)
+    dep = fp.get("deployment") or {}
+    for k, v in (runner.get("libraries") or dep.get("libraries") or {}).items():
+        out[f"library.{k}"] = str(v)
+    for k, v in (dep.get("where") or {}).items():
+        if v:
+            out[f"deployment.{k}"] = str(v)
+    _add_deployment(out, dep, run)
+    _add_instrument(out, fp)
     return out
 
 

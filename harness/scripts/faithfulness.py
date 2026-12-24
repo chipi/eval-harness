@@ -71,8 +71,75 @@ def _production(run_id: str, ds: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def _coverage_of(tracer: Any) -> dict[str, Any]:
+    """Per commit, the functions of the system's code the replay entered and those it never did."""
+
+    def version(f: str) -> tuple[str | None, str]:
+        v = _codeload.version_of(Path(f))
+        return (v.name, str(Path(f).resolve().relative_to(v))) if v is not None else (None, f)
+
+    return _coverage.report(tracer.entered, version)
+
+
+def _say_record(
+    plan: Any, n: Any, counts: dict[str, Any], disagreements: list[dict[str, Any]], coverage: dict[str, Any]
+) -> None:
+    """Say the written record: its counts, its first disagreements and its coverage."""
+    agree = counts["agree"]
+    _events.say(
+        f"\nrecord {plan.model_id}/{n}: {agree} of {counts['items']} agree with production"
+        f" ({counts['differ']} differ, {counts['replay_errors']} replay error(s), "
+        f"{counts['production_missing']} without a production output)"
+    )
+    for d in disagreements[:SHOWN]:
+        _events.say(
+            f"  {d['kind']:18} {d['item_id']}  at {str(d.get('commit') or '')[:12]}"
+            f"\n      production: {str(d.get('production'))[:120]!r}\n      replay:     "
+            + (d.get("error") or repr(str(d.get("replay"))[:120]))
+        )
+    if len(disagreements) > SHOWN:
+        _events.say(f"  … {len(disagreements) - SHOWN} more in the record")
+    _events.say("coverage (functions of the system's code the replay entered):")
+    for c, v in coverage.items():
+        _events.say(
+            f"  {c[:12]}  {v['entered']} of {v['defined']} in {v['files']} file(s); never entered: {v['never_count']}"
+        )
+        for name in v["never"][:8]:
+            _events.say(f"      {name}")
+    if disagreements:
+        _events.say(
+            "A replay is scored against a reference only once every disagreement is fixed or named (evh "
+            f"faithfulness-name --model {plan.model_id} --item ITEM --cause ...)."
+        )
+
+
+def _say_plan(plan: Any, ds: dict[str, Any], commits: dict[str, int]) -> None:
+    """Say what will be replayed: the items, and each commit with its count."""
+    _events.say(
+        f"faithfulness of {plan.model_id} on {ds['dataset_id']}: {len(plan.items)} items at {len(commits)} commit(s)"
+    )
+    for c, k in commits.items():
+        have = (_coderec.copies_dir(plan.model_id) / c / ".evh-commit").is_file()
+        _events.say(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
+
+
+def _call_config(cfg: dict[str, Any], config: Any, warmup: Any) -> dict[str, Any]:
+    """The system as it is called, with the prompts it declares; its adapter warmed up."""
+    from evaluation_harness import _prompts  # noqa: PLC0415
+
+    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
+    if resolved is not None:
+        import atexit  # noqa: PLC0415
+
+        atexit.register(_prompts.remove_copy, resolved)
+    call_cfg = {**cfg, "params": {**dict(cfg.get("params") or {}), **(resolved or {}).get("params", {})}}
+    if warmup is not None:
+        warmup(dict(call_cfg["params"]))
+    return call_cfg
+
+
 def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) -> dict[str, Any]:
-    from evaluation_harness import _models, _prompts, _seal  # noqa: PLC0415
+    from evaluation_harness import _models, _seal  # noqa: PLC0415
     from evaluation_harness import run as _run  # noqa: PLC0415
     from evaluation_harness._actor import actor  # noqa: PLC0415
     from evaluation_harness._adapter import load_adapter, same_at  # noqa: PLC0415
@@ -98,12 +165,7 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         )
     production_out = _production(production, ds)
     commits = plan.commits()
-    _events.say(
-        f"faithfulness of {plan.model_id} on {ds['dataset_id']}: {len(plan.items)} items at {len(commits)} commit(s)"
-    )
-    for c, k in commits.items():
-        have = (_coderec.copies_dir(plan.model_id) / c / ".evh-commit").is_file()
-        _events.say(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
+    _say_plan(plan, ds, commits)
     if dry_run:
         _events.say("DRY RUN: nothing was called")
         return {
@@ -118,14 +180,7 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         }
     _seal.refuse_if_sealed(cfg["dataset_id"], "a faithfulness replay", cfg["system_id"])
     _replay.environment()
-    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
-    if resolved is not None:
-        import atexit  # noqa: PLC0415
-
-        atexit.register(_prompts.remove_copy, resolved)
-    call_cfg = {**cfg, "params": {**dict(cfg.get("params") or {}), **(resolved or {}).get("params", {})}}
-    if warmup is not None:
-        warmup(dict(call_cfg["params"]))
+    call_cfg = _call_config(cfg, config, warmup)
     live = ROOT / ".build" / "faithfulness" / plan.model_id / f"{now().replace(':', '')}-{os.getpid()}"
     try:
         with _coverage.Tracer(_coderec.copies_dir(plan.model_id)) as tracer:
@@ -159,11 +214,7 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         plan.commit_of,
     )
 
-    def version(f: str) -> tuple[str | None, str]:
-        v = _codeload.version_of(Path(f))
-        return (v.name, str(Path(f).resolve().relative_to(v))) if v is not None else (None, f)
-
-    coverage = _coverage.report(tracer.entered, version)
+    coverage = _coverage_of(tracer)
     from evaluation_harness._replay import adapter_identity  # noqa: PLC0415
 
     rec = {
@@ -182,32 +233,7 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         "actor": actor(),
     }
     n = model_faithfulness.write(rec)
-    agree = counts["agree"]
-    _events.say(
-        f"\nrecord {plan.model_id}/{n}: {agree} of {counts['items']} agree with production"
-        f" ({counts['differ']} differ, {counts['replay_errors']} replay error(s), "
-        f"{counts['production_missing']} without a production output)"
-    )
-    for d in disagreements[:SHOWN]:
-        _events.say(
-            f"  {d['kind']:18} {d['item_id']}  at {str(d.get('commit') or '')[:12]}"
-            f"\n      production: {str(d.get('production'))[:120]!r}\n      replay:     "
-            + (d.get("error") or repr(str(d.get("replay"))[:120]))
-        )
-    if len(disagreements) > SHOWN:
-        _events.say(f"  … {len(disagreements) - SHOWN} more in the record")
-    _events.say("coverage (functions of the system's code the replay entered):")
-    for c, v in coverage.items():
-        _events.say(
-            f"  {c[:12]}  {v['entered']} of {v['defined']} in {v['files']} file(s); never entered: {v['never_count']}"
-        )
-        for name in v["never"][:8]:
-            _events.say(f"      {name}")
-    if disagreements:
-        _events.say(
-            "A replay is scored against a reference only once every disagreement is fixed or named (evh "
-            f"faithfulness-name --model {plan.model_id} --item ITEM --cause ...)."
-        )
+    _say_record(plan, n, counts, disagreements, coverage)
     return {"exit": 0, "plan": None, "faithfulness": {**rec, "n": n}}
 
 

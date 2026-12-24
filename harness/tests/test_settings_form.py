@@ -110,6 +110,58 @@ def _guarded_write_checks() -> None:
           all(k == "failed" and now == was for k, now, was in outcomes), outcomes)  # fmt: skip
 
 
+def _patch_checks() -> None:
+    """Patched and added-only or removed-only edits: the file changes by exactly that."""
+    ours = "a: 1   # one\nlist: [x,\n  y]\nb: two\n"
+    base = "a: 1   # one\nlist: [x, y]\nb: two\n"
+    check("patch: no edit gives the file back as it is", F.patch(ours, base, base) == ours)
+    check("patch: an edit away from a reflowed list keeps the list as it was",
+          F.patch(ours, base, base.replace("b: two", "b: three")) == ours.replace("b: two", "b: three"))  # fmt: skip
+    check("patch: an edit inside the reflowed list takes it as ruamel writes it",
+          F.patch(ours, base, base.replace("[x, y]", "[x, z]")) == "a: 1   # one\nlist: [x, z]\nb: two\n")  # fmt: skip
+
+    # Edits that only add or only remove: a key, a list item, a group. Each changes the file by exactly that.
+    src = (
+        "# a system\nsystem_id: a_v1   # its id\nmodel_record: d\nparams:\n  provider: echo\n  sentences: 1\n"
+    )
+    for what, change, want in (
+        ("a key added alone", lambda d: d.update(expect_identical_to="g"), src + "expect_identical_to: g\n"),
+        ("a key added inside a group", lambda d: d["params"].update(noise=0.5), src + "  noise: 0.5\n"),
+        ("a key removed alone", lambda d: d.pop("model_record"), src.replace("model_record: d\n", "")),
+        (
+            "a group added",
+            lambda d: d.update(hypothesis={"against": "b"}),
+            src + "hypothesis:\n  against: b\n",
+        ),
+    ):
+        values = yaml.safe_load(src)
+        change(values)
+        got = F.text_for("systems/a.yaml", values, src)
+        check(f"text_for: {what} changes the file by exactly that, comments kept", got == want, got)
+    goal = "goal_id: g\ndatasets:\n  - dataset_id: a   # the first\n"
+    values = yaml.safe_load(goal)
+    values["datasets"].append({"dataset_id": "b"})
+    got = F.text_for("goals/g.yaml", values, goal)
+    check("text_for: a list item added alone", got == goal + "  - dataset_id: b\n", got)
+
+
+def _set_values_checks() -> None:
+    """set_values: a nested path, the next list item, an unset, and an item past a list's end."""
+    v = {"params": {"a": 1}, "datasets": [{"dataset_id": "x"}]}
+    out = F.set_values(
+        v, [("params.b", True), ("datasets.1.dataset_id", "y"), ("context.usage", "u")], ["params.a"]
+    )
+    check("set_values: nested, the next list item, a missing group; unset",
+          out == {"params": {"b": True}, "datasets": [{"dataset_id": "x"}, {"dataset_id": "y"}], "context": {"usage": "u"}}
+          and v == {"params": {"a": 1}, "datasets": [{"dataset_id": "x"}]}, out)  # fmt: skip
+    try:
+        F.set_values(v, [("datasets.5.role", "test")], [])
+        refused = False
+    except _data_page.Refused:
+        refused = True
+    check("set_values: an item past the end of a list is refused", refused)
+
+
 def main() -> int:
     paths = settings()
     check("the repository has settings to open", len(paths) > 20, len(paths))
@@ -151,54 +203,11 @@ def main() -> int:
     check("every edit keeps every comment line", not lost, lost[:5])
     check("an edit moves at most a handful of lines (a YAML file)", not wide, wide[:5])
 
-    ours = "a: 1   # one\nlist: [x,\n  y]\nb: two\n"
-    base = "a: 1   # one\nlist: [x, y]\nb: two\n"
-    check("patch: no edit gives the file back as it is", F.patch(ours, base, base) == ours)
-    check("patch: an edit away from a reflowed list keeps the list as it was",
-          F.patch(ours, base, base.replace("b: two", "b: three")) == ours.replace("b: two", "b: three"))  # fmt: skip
-    check("patch: an edit inside the reflowed list takes it as ruamel writes it",
-          F.patch(ours, base, base.replace("[x, y]", "[x, z]")) == "a: 1   # one\nlist: [x, z]\nb: two\n")  # fmt: skip
-
-    # Edits that only add or only remove: a key, a list item, a group. Each changes the file by exactly that.
-    src = (
-        "# a system\nsystem_id: a_v1   # its id\nmodel_record: d\nparams:\n  provider: echo\n  sentences: 1\n"
-    )
-    for what, change, want in (
-        ("a key added alone", lambda d: d.update(expect_identical_to="g"), src + "expect_identical_to: g\n"),
-        ("a key added inside a group", lambda d: d["params"].update(noise=0.5), src + "  noise: 0.5\n"),
-        ("a key removed alone", lambda d: d.pop("model_record"), src.replace("model_record: d\n", "")),
-        (
-            "a group added",
-            lambda d: d.update(hypothesis={"against": "b"}),
-            src + "hypothesis:\n  against: b\n",
-        ),
-    ):
-        values = yaml.safe_load(src)
-        change(values)
-        got = F.text_for("systems/a.yaml", values, src)
-        check(f"text_for: {what} changes the file by exactly that, comments kept", got == want, got)
-    goal = "goal_id: g\ndatasets:\n  - dataset_id: a   # the first\n"
-    values = yaml.safe_load(goal)
-    values["datasets"].append({"dataset_id": "b"})
-    got = F.text_for("goals/g.yaml", values, goal)
-    check("text_for: a list item added alone", got == goal + "  - dataset_id: b\n", got)
+    _patch_checks()
 
     _guarded_write_checks()
 
-    v = {"params": {"a": 1}, "datasets": [{"dataset_id": "x"}]}
-    out = F.set_values(
-        v, [("params.b", True), ("datasets.1.dataset_id", "y"), ("context.usage", "u")], ["params.a"]
-    )
-    check("set_values: nested, the next list item, a missing group; unset",
-          out == {"params": {"b": True}, "datasets": [{"dataset_id": "x"}, {"dataset_id": "y"}], "context": {"usage": "u"}}
-          and v == {"params": {"a": 1}, "datasets": [{"dataset_id": "x"}]}, out)  # fmt: skip
-    try:
-        F.set_values(v, [("datasets.5.role", "test")], [])
-        refused = False
-    except _data_page.Refused:
-        refused = True
-    check("set_values: an item past the end of a list is refused", refused)
-
+    _set_values_checks()
     # A check's label carries counts (V5's guards, V10's scores): a save that removes a failure or adds a guard changes
     # the label, and the lines that were failing before are not the save's (eval, 2026-12-15: two V5 groups, each fix
     # refused because the other group's line counted as new, so neither could be saved first).

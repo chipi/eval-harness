@@ -1040,6 +1040,20 @@ def compared(*args: Any, **kwargs: Any) -> dict[str, Any]:
             compare.set_adapter(before)
 
 
+def _compare_given(given: dict[str, Any], where: list[str] | None) -> dict[str, Any]:
+    """The inspector's comparison of the parameters given; refuses with what it refuses."""
+    from evaluation_harness.model import compare  # noqa: PLC0415
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    params = {k: [v] for k, v in given.items() if v not in (None, "")}
+    if where:
+        params["where"] = list(where)
+    got = compare.compare(params)
+    if got.get("error"):
+        raise Problem(str(got["error"]), "bad-argument")
+    return got
+
+
 def _compared(
     runs: str | None = None,
     round: str | None = None,
@@ -1119,12 +1133,7 @@ def _compared(
         "threshold": threshold,
         "cluster": cluster,
     }
-    params = {k: [v] for k, v in given.items() if v not in (None, "")}
-    if where:
-        params["where"] = list(where)
-    got = compare.compare(params)
-    if got.get("error"):
-        raise Problem(str(got["error"]), "bad-argument")
+    got = _compare_given(given, where)
     names = {a["id"]: a["label"] for a in got.get("arms") or []} | {a: A.describe(a)["label"] for a in arms}
     leader_is_baseline = False
     if round_leader and not baseline and got["baseline"] == round_leader:

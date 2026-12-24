@@ -26,6 +26,32 @@ KIT = HERE.parent / "tutorial"
 STORE = "sqlite" if _runstore.sqlite() else "files"
 
 
+def _rescore_baseline(proj: Path) -> None:
+    """The promoted run re-scored: a second score set beside its first, with its rows."""
+    # the promoted run re-scored: the goal reads the re-score (RFC-022), on every reader
+    base = "s2_v1_20261110T110000Z"
+    src = _runstore.listdir(proj, f"runs/{base}/scores")[0]
+    dst = "rs3d3a6afd@" + src.split("@", 1)[1]
+    for rel in _runstore.files_under(proj, f"runs/{base}/scores/{src}"):
+        name = rel.split(f"scores/{src}/", 1)[1]
+        text = _runstore.read_text(proj, rel)
+        if name == "score.json":
+            meta = {**json.loads(text), "scorer": "rs3d3a6afd", "label": "rescored 3d3a6afd"}
+            meta.pop("first", None)  # the run's first score is the one it made when it ran
+            text = json.dumps(meta, indent=2) + "\n"
+        elif name == "metrics.json":
+            m = json.loads(text)
+            m["derived"] = {
+                "kind": "rescore",
+                "from": base,
+                "from_dir": f"runs/{base}",
+                "at": "2026-11-28T09:00:00Z",
+            }
+            text = json.dumps(m, indent=2) + "\n"
+        _runstore.write_text(proj, f"runs/{base}/scores/{dst}/{name}", text)
+    _runstore.copy_rows(proj, f"runs/{base}/scores/{src}", f"runs/{base}/scores/{dst}")
+
+
 def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     """The tutorial's kit with four datasets: `tk_v1` (gold, a repeat set, two arms, a goal and its baseline),
     `tk_late_v1` (an arm run before the dataset had a reference and again after: two references) and `tk_hidden_v1`
@@ -119,28 +145,7 @@ def tutorial(proj: Path, env: dict[str, str]) -> dict[str, Any]:
         "run", "promote", "s2_v1_20261110T110000Z", "--goal", "tickets_summary",
         "--reason", "It leads the goal on the kit's tickets.", "--by", "ana",
     )  # fmt: skip
-    # the promoted run re-scored: the goal reads the re-score (RFC-022), on every reader
-    base = "s2_v1_20261110T110000Z"
-    src = _runstore.listdir(proj, f"runs/{base}/scores")[0]
-    dst = "rs3d3a6afd@" + src.split("@", 1)[1]
-    for rel in _runstore.files_under(proj, f"runs/{base}/scores/{src}"):
-        name = rel.split(f"scores/{src}/", 1)[1]
-        text = _runstore.read_text(proj, rel)
-        if name == "score.json":
-            meta = {**json.loads(text), "scorer": "rs3d3a6afd", "label": "rescored 3d3a6afd"}
-            meta.pop("first", None)  # the run's first score is the one it made when it ran
-            text = json.dumps(meta, indent=2) + "\n"
-        elif name == "metrics.json":
-            m = json.loads(text)
-            m["derived"] = {
-                "kind": "rescore",
-                "from": base,
-                "from_dir": f"runs/{base}",
-                "at": "2026-11-28T09:00:00Z",
-            }
-            text = json.dumps(m, indent=2) + "\n"
-        _runstore.write_text(proj, f"runs/{base}/scores/{dst}/{name}", text)
-    _runstore.copy_rows(proj, f"runs/{base}/scores/{src}", f"runs/{base}/scores/{dst}")
+    _rescore_baseline(proj)
     # limits, set once the baseline is promoted (a promotion is refused for an arm a limit rules out): a floor on the
     # score that s1's 0.201 breaks and the baseline's 0.243 keeps; the baseline as a limit, by the mean (s1 is below it)
     # and by the paired test (p 0.09: not separated)

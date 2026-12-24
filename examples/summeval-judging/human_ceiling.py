@@ -69,11 +69,8 @@ def _norm(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
-def main() -> int:
-    ad = _adapter()
-    # The same file the adapter pins: fetched once and checked against its sha256 (this script
-    # used to download it unverified and only record the hash afterwards).
-    raw = _store.read_bytes(ad._cached(CACHE, URL, ad.ORIGINAL_SHA256))
+def _original_rows(raw: bytes) -> dict:
+    """Article key -> (normalised summary, expert annotations) of each row of the original file."""
     original: dict = {}
     for line in raw.decode("utf-8").splitlines():
         if line.strip():
@@ -81,6 +78,12 @@ def main() -> int:
             original.setdefault(_article_key(row["id"]), []).append(
                 (_norm(row["decoded"]), row["expert_annotations"])
             )
+    return original
+
+
+def _matched_items(ad, original: dict) -> tuple[dict, int, int, int]:
+    """Each article's gold and per-expert scores in our summary order; then the counts of duplicate groups,
+    of those with more than one fitting assignment and of those the experts scored differently."""
 
     # Each of our 16 summaries matched to its row in the original by its TEXT, not by
     # position: the two releases need not list an article's summaries in the same order.
@@ -127,6 +130,11 @@ def main() -> int:
             for i, a in zip(ours, fits[0]):
                 experts[i] = a
         items[gp.stem] = {"gold": gold_ref, "experts": experts}
+    return items, duplicate_groups, ambiguous_groups, scored_differently
+
+
+def _check_reproduces(ad, items: dict, original: dict) -> None:
+    """Stop unless the articles are the original's and the experts' mean is the gold."""
     if len(items) != len(original):
         raise SystemExit(f"{len(items)} articles here, {len(original)} in the original release")
     for stem, it in items.items():
@@ -135,15 +143,9 @@ def main() -> int:
             if any(abs(a - b) > 1e-6 for a, b in zip(means, it["gold"][d])):
                 raise SystemExit(f"{stem}/{d}: the experts' mean does not reproduce the gold")
 
-    def rest_of(it, k):
-        """The reference without expert k: the mean of the other two, in our order."""
-        return json.dumps(
-            {
-                d: [statistics.fmean(s[j][d] for j in range(3) if j != k) for s in it["experts"]]
-                for d in ad.DIMS
-            }
-        )
 
+def _expert_taus(ad, items: dict, rest_of) -> tuple[dict, dict, list]:
+    """(tau by dimension, tau by article, tau per expert position), each expert against the other two."""
     per_expert = [[] for _ in range(3)]
     per_dim = {d: [] for d in ad.DIMS}
     expert_by_item = {}
@@ -156,7 +158,11 @@ def main() -> int:
             for d in ad.DIMS:
                 per_dim[d].append(sc[f"tau_{d}"])
     experts = [statistics.fmean(v) for v in per_expert]
+    return per_dim, expert_by_item, experts
 
+
+def _arm_taus(ad, items: dict, rest_of) -> tuple[dict, dict]:
+    """(each arm's taus, its two-expert tau by article), from its committed outputs."""
     judge_by_item: dict = {}
     # Every arm on the same footing: its committed outputs scored against each
     # leave-one-out reference, averaged over the three. Re-scoring against the full gold
@@ -181,9 +187,11 @@ def main() -> int:
             "tau_vs_two_experts": round(statistics.fmean(loo), 4),
         }
         judge_by_item[arm] = loo_by_item
+    return arms, judge_by_item
 
-    ceiling = statistics.fmean(experts)
 
+def _position_prior(ad, items: dict, rest_of, ceiling: float) -> dict:
+    """The no-model reference row: each position scored by its mean expert score on the other articles."""
     # A no-model reference row. Each of the 16 positions is the same system on every
     # article, so score each summary by the mean expert score its position got on the OTHER
     # 99 articles, against the same leave-one-out two-expert references as the arms.
@@ -206,7 +214,11 @@ def main() -> int:
         "tau_vs_two_experts": round(statistics.fmean(prior_by_item), 4),
         "share_of_one_expert": round(statistics.fmean(prior_by_item) / ceiling, 4),
     }
+    return position_prior
 
+
+def _share_intervals(items: dict, arms: dict, expert_by_item: dict, judge_by_item: dict) -> tuple:
+    """Add the bootstrap intervals to the two best judges in `arms`; (articles, expert tau by article, rng)."""
     # How sure is "93%"? A paired bootstrap over articles (seeded), for the two best judges:
     # the ratio judge / expert and the gap expert - judge, resampling the same articles on
     # both sides. The best judge is chosen on these same articles, so its interval is the
@@ -245,6 +257,11 @@ def main() -> int:
         gaps.sort()
         arms[arm]["share_ci95"] = [round(ratios[250], 3), round(ratios[9749], 3)]
         arms[arm]["gap_ci95"] = [round(gaps[250], 4), round(gaps[9749], 4)]
+    return stems, expert_item, rng
+
+
+def _held_out_selection(arms: dict, stems: list, expert_item: dict, judge_by_item: dict, rng) -> dict:
+    """The best judge's share of one expert, picked on one half of the articles and scored on the other."""
     # And how much of "93%" is picking the best of 24 on these same articles? Split the
     # articles in half at random, pick the best judge on one half, and score it on the other:
     # the held-out share is what choosing on the same items cannot inflate.
@@ -277,30 +294,20 @@ def main() -> int:
         "share_in_sample": round(statistics.fmean(picked_in), 4),
         "share_held_out": round(statistics.fmean(picked_out), 4),
     }
-    result = {
-        "selection_corrected_best_judge": selection,
-        "what": "Kendall tau-b per article between one SummEval expert and the mean of the other "
-        "two (leave-one-out), averaged over the four dimensions and then over the 100 "
-        "articles; and every arm scored against the same two-expert references",
-        "source": URL,
-        "source_sha256": hashlib.sha256(raw).hexdigest(),
-        "n_articles": len(items),
-        "gold_reproduced": True,
-        "arms_rescored_exactly": True,
-        "duplicate_summary_groups": duplicate_groups,
-        "duplicate_groups_with_more_than_one_fitting_assignment": ambiguous_groups,
-        "duplicate_groups_scored_differently": scored_differently,
-        "duplicate_articles": sum(1 for it in original.values() if len({t for t, _ in it}) < len(it)),
-        "tau_per_position": [round(x, 4) for x in experts],
-        "note": "tau_per_position is per position in each row's expert_annotations list; it is "
-        "per annotator only if the file keeps one annotator order, which its "
-        "documentation does not state. tau_mean does not depend on it.",
-        "tau_mean": round(ceiling, 4),
-        "tau_by_dimension": {d: round(statistics.fmean(v), 4) for d, v in per_dim.items()},
-        "position_prior": position_prior,
-        "arms": dict(sorted(arms.items(), key=lambda kv: -kv[1]["tau_vs_two_experts"])),
-    }
-    _store.write_text(OUT, json.dumps(result, indent=2) + "\n")
+    return selection
+
+
+def _print_result(
+    result: dict,
+    items: dict,
+    duplicate_groups: int,
+    ambiguous_groups: int,
+    scored_differently: int,
+    experts: list,
+    ceiling: float,
+    position_prior: dict,
+) -> None:
+    """Print the ceiling and every arm against it."""
     print(f"gold reproduced, and every arm re-scored exactly, on all {len(items)} articles")
     print(
         f"identical-text groups: {duplicate_groups} in {result['duplicate_articles']} articles, "
@@ -329,6 +336,71 @@ def main() -> int:
             f"  {arm:12s} {r['tau_vs_two_experts']:.4f}  ({r['tau']:.4f})"
             f"  {r['tau_vs_two_experts'] / ceiling:.0%} of one expert{extra}"
         )
+
+
+def main() -> int:
+    ad = _adapter()
+    # The same file the adapter pins: fetched once and checked against its sha256 (this script
+    # used to download it unverified and only record the hash afterwards).
+    raw = _store.read_bytes(ad._cached(CACHE, URL, ad.ORIGINAL_SHA256))
+    original = _original_rows(raw)
+
+    items, duplicate_groups, ambiguous_groups, scored_differently = _matched_items(ad, original)
+    _check_reproduces(ad, items, original)
+
+    def rest_of(it, k):
+        """The reference without expert k: the mean of the other two, in our order."""
+        return json.dumps(
+            {
+                d: [statistics.fmean(s[j][d] for j in range(3) if j != k) for s in it["experts"]]
+                for d in ad.DIMS
+            }
+        )
+
+    per_dim, expert_by_item, experts = _expert_taus(ad, items, rest_of)
+
+    arms, judge_by_item = _arm_taus(ad, items, rest_of)
+
+    ceiling = statistics.fmean(experts)
+
+    position_prior = _position_prior(ad, items, rest_of, ceiling)
+
+    stems, expert_item, rng = _share_intervals(items, arms, expert_by_item, judge_by_item)
+    selection = _held_out_selection(arms, stems, expert_item, judge_by_item, rng)
+    result = {
+        "selection_corrected_best_judge": selection,
+        "what": "Kendall tau-b per article between one SummEval expert and the mean of the other "
+        "two (leave-one-out), averaged over the four dimensions and then over the 100 "
+        "articles; and every arm scored against the same two-expert references",
+        "source": URL,
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "n_articles": len(items),
+        "gold_reproduced": True,
+        "arms_rescored_exactly": True,
+        "duplicate_summary_groups": duplicate_groups,
+        "duplicate_groups_with_more_than_one_fitting_assignment": ambiguous_groups,
+        "duplicate_groups_scored_differently": scored_differently,
+        "duplicate_articles": sum(1 for it in original.values() if len({t for t, _ in it}) < len(it)),
+        "tau_per_position": [round(x, 4) for x in experts],
+        "note": "tau_per_position is per position in each row's expert_annotations list; it is "
+        "per annotator only if the file keeps one annotator order, which its "
+        "documentation does not state. tau_mean does not depend on it.",
+        "tau_mean": round(ceiling, 4),
+        "tau_by_dimension": {d: round(statistics.fmean(v), 4) for d, v in per_dim.items()},
+        "position_prior": position_prior,
+        "arms": dict(sorted(arms.items(), key=lambda kv: -kv[1]["tau_vs_two_experts"])),
+    }
+    _store.write_text(OUT, json.dumps(result, indent=2) + "\n")
+    _print_result(
+        result,
+        items,
+        duplicate_groups,
+        ambiguous_groups,
+        scored_differently,
+        experts,
+        ceiling,
+        position_prior,
+    )
     print(f"wrote {OUT.relative_to(ROOT)}")
     return 0
 

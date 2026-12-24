@@ -1308,6 +1308,30 @@ def deploy_sheet_status(r: dict[str, Any]) -> int:
     return EXIT_PROBLEMS if r.get("capture_check") and not r["capture_check"]["ok"] else 0
 
 
+def _say_capture(c: dict[str, Any], out: list[str]) -> None:
+    """deploy-sheet's lines on a capture checked against the promoted model and prompt."""
+    out.append(f"\ncapture {c['capture']}: {c['records']} record(s)")
+    for k, row in c["keys"].items():
+        if row["missing"] == c["records"] and not row["match"] and not row["differ"]:
+            out.append(f"  {k:<12} production recorded none, so it cannot be checked")
+            continue
+        line = f"  {k:<12} {row['match']} match"
+        if row["differ"]:
+            line += "; differ: " + ", ".join(
+                f"{v} ({n})" for v, n in sorted(row["differ"].items(), key=lambda kv: -kv[1])[:5]
+            )
+        if row["missing"]:
+            line += f"; not recorded: {row['missing']}"
+        out.append(line + f"   (expected: {', '.join(row['expected']) or 'nothing the run reported'})")
+    if not c["keys"]:
+        out.append("  the adapter's production_ran said nothing for any record")
+    out.append(
+        "\nevery captured decision was made by the promoted model and prompt"
+        if c["ok"]
+        else "\nNOT every captured decision was made by the promoted model and prompt (above: what differs)"
+    )
+
+
 def say_deploy_sheet(s: dict[str, Any]) -> str:
     """deploy-sheet's answer as text."""
     out: list[str] = []
@@ -1351,26 +1375,7 @@ def say_deploy_sheet(s: dict[str, Any]) -> str:
     out.append(f"harness         {s['harness']['version']} {s['harness']['commit'] or ''}".rstrip())
     c = s.get("capture_check")
     if c is not None:
-        out.append(f"\ncapture {c['capture']}: {c['records']} record(s)")
-        for k, row in c["keys"].items():
-            if row["missing"] == c["records"] and not row["match"] and not row["differ"]:
-                out.append(f"  {k:<12} production recorded none, so it cannot be checked")
-                continue
-            line = f"  {k:<12} {row['match']} match"
-            if row["differ"]:
-                line += "; differ: " + ", ".join(
-                    f"{v} ({n})" for v, n in sorted(row["differ"].items(), key=lambda kv: -kv[1])[:5]
-                )
-            if row["missing"]:
-                line += f"; not recorded: {row['missing']}"
-            out.append(line + f"   (expected: {', '.join(row['expected']) or 'nothing the run reported'})")
-        if not c["keys"]:
-            out.append("  the adapter's production_ran said nothing for any record")
-        out.append(
-            "\nevery captured decision was made by the promoted model and prompt"
-            if c["ok"]
-            else "\nNOT every captured decision was made by the promoted model and prompt (above: what differs)"
-        )
+        _say_capture(c, out)
     return "\n".join(out)
 
 

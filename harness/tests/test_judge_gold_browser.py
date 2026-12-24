@@ -60,6 +60,68 @@ def api(base: str, path: str) -> dict:
         return json.loads(r.read())
 
 
+def _check_sheet(page, base: str, ds: str, arm: str, items: list, want: set) -> None:
+    """The sheet marks, counts and filters the items the judge disagrees on."""
+    page.goto(
+        f"{base}/.build/catalog/inspect.html?dataset={ds}&sheet=1&runs={urllib.parse.quote(arm)}&show=all"
+    )
+    page.wait_for_selector("#sheettable tbody tr", timeout=20000)
+    page.get_by_text("show all", exact=False).first.click() if page.locator("text=show all").count() else None
+    rows = page.locator("#sheettable tbody tr")
+    marked = set(
+        page.locator("#sheettable tbody tr:has(.sig-judge)").evaluate_all("els => els.map(e => e.dataset.ep)")
+    )
+    check(
+        "sheet: a row the judge disagrees on carries the marker `judge ≠ gold`, and only those",
+        marked == want and rows.count() <= len(items),
+        (sorted(marked), sorted(want), rows.count()),
+    )
+    counts = page.locator("#scounts").inner_text()
+    check(
+        "sheet: the counts say how many the judge disagrees on",
+        f"{len(want)} judge ≠ gold" in counts,
+        counts,
+    )
+    box = page.locator('input.sonly[value="judge"]')
+    label = box.locator("xpath=..").inner_text()
+    check(
+        "sheet: a filter says in words what it keeps: only where the judge disagrees with the gold",
+        "the judge disagrees with the gold" in label,
+        label,
+    )
+    box.check()
+    page.wait_for_function("new URLSearchParams(location.search).getAll('only').includes('judge')")
+    page.wait_for_selector("#sheettable tbody tr", timeout=20000)
+    if page.locator("text=show all").count():
+        page.get_by_text("show all", exact=False).first.click()
+    shown = set(page.locator("#sheettable tbody tr").evaluate_all("els => els.map(e => e.dataset.ep)"))
+    check(
+        "sheet: the filter shows exactly the items the judge disagrees on (the address says only=judge)",
+        shown == want and "only=judge" in page.url,
+        (sorted(shown), sorted(want), page.url),
+    )
+
+
+def _check_item_view(page, base: str, ds: str, arm: str, items: list, want: set) -> None:
+    """An item's view says whether the judge agrees with the gold."""
+    # the item view: one that disagrees, one that agrees
+    agree_item = next(i for i in items if i not in want)
+    disagree_item = sorted(want)[0]
+    for it, word in ((disagree_item, "disagrees"), (agree_item, "agrees")):
+        page.goto(
+            f"{base}/.build/catalog/inspect.html?dataset={ds}&sheet=1&runs={urllib.parse.quote(arm)}&item={it}"
+        )
+        page.wait_for_selector("#drill, .outtext", timeout=20000)
+        page.wait_for_function("document.body.innerText.includes('judge vs gold')", timeout=20000)
+        text = page.locator("body").inner_text()
+        line = next((ln for ln in text.splitlines() if "judge vs gold" in ln), "")
+        check(
+            f"item view: {it} says the judge {word} with the gold, with the figure's number and its chance",
+            f"judge vs gold {word}" in line and "chance" in line and "top1" in line,
+            line,
+        )
+
+
 def main() -> int:
     try:
         from playwright.sync_api import sync_playwright  # noqa: PLC0415
@@ -103,66 +165,8 @@ def main() -> int:
             errors: list = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-            page.goto(
-                f"{base}/.build/catalog/inspect.html?dataset={ds}&sheet=1&runs={urllib.parse.quote(arm)}&show=all"
-            )
-            page.wait_for_selector("#sheettable tbody tr", timeout=20000)
-            page.get_by_text("show all", exact=False).first.click() if page.locator(
-                "text=show all"
-            ).count() else None
-            rows = page.locator("#sheettable tbody tr")
-            marked = set(
-                page.locator("#sheettable tbody tr:has(.sig-judge)").evaluate_all(
-                    "els => els.map(e => e.dataset.ep)"
-                )
-            )
-            check(
-                "sheet: a row the judge disagrees on carries the marker `judge ≠ gold`, and only those",
-                marked == want and rows.count() <= len(items),
-                (sorted(marked), sorted(want), rows.count()),
-            )
-            counts = page.locator("#scounts").inner_text()
-            check(
-                "sheet: the counts say how many the judge disagrees on",
-                f"{len(want)} judge ≠ gold" in counts,
-                counts,
-            )
-            box = page.locator('input.sonly[value="judge"]')
-            label = box.locator("xpath=..").inner_text()
-            check(
-                "sheet: a filter says in words what it keeps: only where the judge disagrees with the gold",
-                "the judge disagrees with the gold" in label,
-                label,
-            )
-            box.check()
-            page.wait_for_function("new URLSearchParams(location.search).getAll('only').includes('judge')")
-            page.wait_for_selector("#sheettable tbody tr", timeout=20000)
-            if page.locator("text=show all").count():
-                page.get_by_text("show all", exact=False).first.click()
-            shown = set(
-                page.locator("#sheettable tbody tr").evaluate_all("els => els.map(e => e.dataset.ep)")
-            )
-            check(
-                "sheet: the filter shows exactly the items the judge disagrees on (the address says only=judge)",
-                shown == want and "only=judge" in page.url,
-                (sorted(shown), sorted(want), page.url),
-            )
-            # the item view: one that disagrees, one that agrees
-            agree_item = next(i for i in items if i not in want)
-            disagree_item = sorted(want)[0]
-            for it, word in ((disagree_item, "disagrees"), (agree_item, "agrees")):
-                page.goto(
-                    f"{base}/.build/catalog/inspect.html?dataset={ds}&sheet=1&runs={urllib.parse.quote(arm)}&item={it}"
-                )
-                page.wait_for_selector("#drill, .outtext", timeout=20000)
-                page.wait_for_function("document.body.innerText.includes('judge vs gold')", timeout=20000)
-                text = page.locator("body").inner_text()
-                line = next((ln for ln in text.splitlines() if "judge vs gold" in ln), "")
-                check(
-                    f"item view: {it} says the judge {word} with the gold, with the figure's number and its chance",
-                    f"judge vs gold {word}" in line and "chance" in line and "top1" in line,
-                    line,
-                )
+            _check_sheet(page, base, ds, arm, items, want)
+            _check_item_view(page, base, ds, arm, items, want)
             check("no page error", not errors, errors[:3])
             browser.close()
     finally:

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import statistics
 import time
+from dataclasses import dataclass, field
 from typing import Any
 
 from evaluation_harness import _common, _models, _providers, _store
@@ -85,6 +86,54 @@ def route_of(deployment: dict[str, Any] | None) -> list[str]:
     return [str(x) for x in routing] if isinstance(routing, list) else []
 
 
+def _llm_flags(calls: list[dict[str, Any]], params: dict[str, Any], limit: float | None) -> list[str]:
+    """The LLM layer's flags over the arm's calls: reasoning, slow, long, cut-off and unanswered."""
+    out = []
+    reasoned = [
+        c for c in calls if (c.get("reasoning_tokens") or 0) > 0 or (c.get("reasoning_chars") or 0) > 0
+    ]
+    if reasoned and "reasoning_effort" not in params and "reasoning" not in params:
+        out.append(
+            f"reasoning: {len(reasoned)} of {len(calls)} call(s) reasoned and the arm sets no reasoning_effort"
+        )
+    if limit:
+        slow = [c for c in calls if (c.get("s") or 0) > limit / 2]
+        if slow:
+            out.append(
+                f"slow call: {len(slow)} call(s) over half the {limit:.0f} s limit (max {max(c['s'] for c in slow):.1f} s)"
+            )
+    sizes = sorted(c["tokens_out"] for c in calls if c.get("tokens_out"))
+    reply_cap = params.get("max_tokens")
+    if reply_cap:
+        # With a reply cap, a reply is long when it passes half the cap: an adapter that makes short probe calls
+        # beside its answer (the triage fleet) made every answer 3x the median.
+        long = [n for n in sizes if n > int(reply_cap) / 2]
+        if long:
+            out.append(
+                f"long reply: {len(long)} call(s) over half the {reply_cap}-token reply_cap (max {max(long)})"
+            )
+    elif len(sizes) >= LONG_MIN_CALLS:
+        median = (
+            sizes[len(sizes) // 2]
+            if len(sizes) % 2
+            else (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2
+        )
+        bar = max(LONG_FACTOR * median, LONG_FLOOR)
+        long = [n for n in sizes if n > bar]
+        if long:
+            out.append(
+                f"long reply: {len(long)} call(s) over {LONG_FACTOR}x the arm's median of {median:g} tokens "
+                f"(max {max(long)})"
+            )
+    cut = [c for c in calls if c.get("finish_reason") == "length"]
+    if cut:
+        out.append(f"cut off: {len(cut)} reply(ies) hit max_tokens")
+    dead = [c for c in calls if c.get("error") or c.get("answered") is False]
+    if dead:
+        out.append(f"no answer: {len(dead)} call(s) failed or came back empty")
+    return out
+
+
 def flags_for(items: list[dict[str, Any]], calls: list[dict[str, Any]], params: dict[str, Any]) -> list[str]:
     """The smoke's verdict: one line per thing to revisit, general checks first, then the LLM layer."""
     out = []
@@ -113,48 +162,7 @@ def flags_for(items: list[dict[str, Any]], calls: list[dict[str, Any]], params: 
             f"route: call(s) served by {', '.join(strays)}, the deployment pins {', '.join(route)} (provider_routing)"
         )
     if calls:
-        reasoned = [
-            c for c in calls if (c.get("reasoning_tokens") or 0) > 0 or (c.get("reasoning_chars") or 0) > 0
-        ]
-        if reasoned and "reasoning_effort" not in params and "reasoning" not in params:
-            out.append(
-                f"reasoning: {len(reasoned)} of {len(calls)} call(s) reasoned and the arm sets no reasoning_effort"
-            )
-        if limit:
-            slow = [c for c in calls if (c.get("s") or 0) > limit / 2]
-            if slow:
-                out.append(
-                    f"slow call: {len(slow)} call(s) over half the {limit:.0f} s limit (max {max(c['s'] for c in slow):.1f} s)"
-                )
-        sizes = sorted(c["tokens_out"] for c in calls if c.get("tokens_out"))
-        reply_cap = params.get("max_tokens")
-        if reply_cap:
-            # With a reply cap, a reply is long when it passes half the cap: an adapter that makes short probe calls
-            # beside its answer (the triage fleet) made every answer 3x the median.
-            long = [n for n in sizes if n > int(reply_cap) / 2]
-            if long:
-                out.append(
-                    f"long reply: {len(long)} call(s) over half the {reply_cap}-token reply_cap (max {max(long)})"
-                )
-        elif len(sizes) >= LONG_MIN_CALLS:
-            median = (
-                sizes[len(sizes) // 2]
-                if len(sizes) % 2
-                else (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2
-            )
-            bar = max(LONG_FACTOR * median, LONG_FLOOR)
-            long = [n for n in sizes if n > bar]
-            if long:
-                out.append(
-                    f"long reply: {len(long)} call(s) over {LONG_FACTOR}x the arm's median of {median:g} tokens "
-                    f"(max {max(long)})"
-                )
-        cut = [c for c in calls if c.get("finish_reason") == "length"]
-        if cut:
-            out.append(f"cut off: {len(cut)} reply(ies) hit max_tokens")
-        dead = [c for c in calls if c.get("error") or c.get("answered") is False]
-        if dead:
-            out.append(f"no answer: {len(dead)} call(s) failed or came back empty")
+        out.extend(_llm_flags(calls, params, limit))
     return out
 
 
@@ -240,6 +248,307 @@ def _accepted_rows(
     ]
 
 
+def _load_arm(
+    system: str, dataset: str, goal: str | None, round_: str | None
+) -> tuple[dict[str, Any], Any, Any, Any, str, Any, dict[str, Any], Any]:
+    """(cfg, config, call_system, score, adapter id, adapter path, dataset, materialized dir) of the arm to smoke;
+    refuses a sealed or unmaterialized dataset."""
+    from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
+
+    _refuse_unnamed_goal_and_round(goal, round_)
+    cfg, config = arm_of(system, dataset, goal, round_)
+    try:
+        cfg = _models.resolve(cfg, DATA)
+    except ValueError as exc:
+        die(f"{config}: {exc}", "invalid-file")
+    _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
+    call_system, score, _aid, adapter_path, *_ = load_adapter(cfg.get("adapter"), config)
+    ds = load_dataset(cfg["dataset_id"])
+    from evaluation_harness.run import _refuse_unmaterialized  # noqa: PLC0415
+
+    mat = _refuse_unmaterialized(ds["dataset_id"])
+    from evaluation_harness import _seal  # noqa: PLC0415
+
+    _seal.refuse_if_sealed(cfg["dataset_id"], "a smoke test", cfg.get("system_id"))
+    return cfg, config, call_system, score, _aid, adapter_path, ds, mat
+
+
+def _reserve_round_share(cfg: dict[str, Any], adapter_id: str, allow_unpriced: bool) -> None:
+    """Reserve the smoke's share of its round's budget, when its round is open; refuses an unpriced arm."""
+    from evaluation_harness import _rounds, _spend  # noqa: PLC0415
+
+    # A smoke of a round's arm spends on the round (RFC-026 step 5): its budget's share reserved before the first call.
+    rnd = _rounds.find(cfg["goal"], cfg["round"]) if cfg.get("round") and cfg.get("goal") else None
+    if rnd is not None and rnd.get("status") != "closed":
+        _spend.refuse_unpriced(
+            rnd,
+            cfg["system_id"],
+            dict(cfg.get("params") or {}),
+            allow_unpriced,
+            bundled=adapter_id == _common.BUNDLED_ADAPTER_ID,
+        )
+        _spend.reserve(rnd, "arm-smoke")
+
+
+def _smoke_params(
+    cfg: dict[str, Any], config: Any, adapter_path: Any
+) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
+    """(the params the system is called with, its model record or None, the params `flags_for` reads)."""
+    # The prompts the system declares (RFC-028), given to the adapter as a run gives them: a smoke of a system that
+    # points at a prompt version sends that text.
+    from evaluation_harness import _prompts  # noqa: PLC0415
+    from evaluation_harness._adapter import prompt_problem  # noqa: PLC0415
+
+    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
+    if resolved is not None:
+        import atexit  # noqa: PLC0415
+
+        atexit.register(_prompts.remove_copy, resolved)
+    params = {**dict(cfg.get("params") or {}), **(resolved or {}).get("params", {})}
+
+    if problem := prompt_problem(adapter_path, params):
+        die(f"{cfg['system_id']}: {problem}; nothing was called", "invalid-file")
+    rec = _models.find(DATA, cfg["model_record"]) if cfg.get("model_record") else None
+    named = _models.deployment_of(rec, cfg["deployment"]) if rec and cfg.get("deployment") else None
+    deployments = [named] if named else (rec or {}).get("deployments") or []
+    params_for_flags = {
+        **params,
+        "_build_pinned": (not rec)
+        or any(d.get("digest") or d.get("revision") or d.get("file_hash") for d in deployments),
+        "_route": route_of(named),
+    }
+    return params, rec, params_for_flags
+
+
+def _header(
+    cfg: dict[str, Any],
+    ds: dict[str, Any],
+    items: int,
+    once: bool,
+    params: dict[str, Any],
+    rec: dict[str, Any] | None,
+) -> tuple[list[str], dict[str, Any]]:
+    """(the report's first lines, the settings they show)."""
+    lines: list[str] = [f"arm-smoke: {cfg['system_id']} on {ds['dataset_id']}, {items} item(s)"]
+    if once:
+        lines.append(
+            "  call once (the adapter declares CALL_ONCE): each item is called once, and every call is a real one"
+        )
+    shown: dict[str, Any] = {
+        k: params[k]
+        for k in (
+            "model",
+            "reasoning_effort",
+            "max_tokens",
+            "call_timeout_s",
+            "temperature",
+            "device",
+            "precision",
+        )
+        if k in params
+    }
+    lines.append(
+        f"  settings: {shown or '(none set)'}" + (f"  · model record {cfg['model_record']}" if rec else "")
+    )
+    return lines, shown
+
+
+@dataclass
+class _Tally:
+    """What the smoke's calls cost so far."""
+
+    spent: float = 0.0
+    billed: float = 0.0
+    n_calls: int = 0
+    unpriced: int = 0
+    sources: set[str] = field(default_factory=set)
+    by_table: bool = False  # a call was priced by the system's table (the bundled providers mark it)
+
+    def pay(self, res: Any) -> None:
+        """Count one call's cost: what it reports, and how much of that the provider billed."""
+        from evaluation_harness import _spend  # noqa: PLC0415
+        from evaluation_harness._providers import priced_by_table  # noqa: PLC0415
+        from evaluation_harness.run import cost_source  # noqa: PLC0415
+
+        self.n_calls += 1
+        cost = getattr(res, "cost_usd", None)
+        if cost is None:
+            self.unpriced += 1
+            return
+        self.spent += cost
+        _spend.add(cost)
+        bill = bill_of(res)
+        self.billed += min(bill, cost) if bill is not None else 0.0
+        if src := cost_source(getattr(res, "meta", None)):
+            self.sources.add(src)
+        self.by_table = self.by_table or priced_by_table(getattr(res, "meta", None))
+
+
+def _score_reply(
+    row: dict[str, Any], res: Any, item: dict[str, Any], text: str, score: Any, ref_dir: Any
+) -> None:
+    """Score one reply against its reference: `row` gains `scored`, and `score_error` when the scorer failed."""
+    ref = None
+    if ref_dir is not None and _store.is_file(ref_dir / f"{item['item_id']}.txt"):
+        ref = _store.read_text(ref_dir / f"{item['item_id']}.txt", encoding="utf-8", errors="replace")
+    try:
+        scored = score(res.output, ref, text) if score_wants_source(score) else score(res.output, ref)
+        if (
+            bad := non_number(scored)
+        ) is not None:  # RFC-041 F7: the smoke says so, as evh run create fails the item
+            row.update(scored=False, score_error=bad)
+        else:
+            row["scored"] = bool(scored)
+    except Exception as exc:  # noqa: BLE001
+        row.update(scored=False, score_error=f"{type(exc).__name__}: {exc}")
+
+
+def _check_determinism(
+    row: dict[str, Any],
+    res: Any,
+    text: str,
+    params: dict[str, Any],
+    once: bool,
+    call_system: Any,
+    tally: _Tally,
+    lines: list[str],
+) -> None:
+    """Call item 1 a second time, unless the arm calls once: `row` gains `deterministic` (None when not checked)."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    if once:
+        row["deterministic"] = None
+        lines.append("  call once: item 1 not called twice, determinism not checked")
+        return
+    try:
+        if _spend.exhausted(params):
+            raise _common.CostCapExceeded("the cap is reached: item 1 is not called twice")
+        again = call_system(text, params)
+        tally.pay(again)
+        row["deterministic"] = again.output == res.output
+    except Exception:  # noqa: BLE001
+        row["deterministic"] = None
+
+
+def _smoke_item(
+    n: int,
+    item: dict[str, Any],
+    *,
+    mat: Any,
+    params: dict[str, Any],
+    once: bool,
+    call_system: Any,
+    score: Any,
+    ref_dir: Any,
+    tally: _Tally,
+    calls: list[dict[str, Any]],
+    lines: list[str],
+) -> dict[str, Any] | None:
+    """One item smoked: its row (its calls added to `calls`), or None when the cost cap leaves it uncalled."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    text = _store.read_text(
+        mat / (item.get("source_path") or item["item_id"]), encoding="utf-8", errors="replace"
+    )
+    row: dict[str, Any] = {"item": item["item_id"]}
+    if _spend.exhausted(params):  # the cap (EVAL_MAX_COST_USD, or the round's share): no further call
+        return None
+    t0 = time.perf_counter()
+    try:
+        res = call_system(text, params)
+        wall = time.perf_counter() - t0
+    except _common.CostCapExceeded:  # the provider layer's own count reached the cap
+        return None
+    except Exception as exc:  # noqa: BLE001  (a smoke reports a failure, it does not stop on it)
+        row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {exc}")
+        if found := artifact_of(getattr(exc, "meta", None)):  # what the failed call left to open
+            row["artifact"] = found
+        return row
+    row["s"] = round((getattr(res, "latency_ms", None) or wall * 1000) / 1000, 2)
+    tally.pay(res)
+    row["reply"] = res.output or ""
+    row["output_chars"] = len(res.output or "")
+    row["cost_usd"] = getattr(res, "cost_usd", None)
+    if found := artifact_of(getattr(res, "meta", None)):
+        row["artifact"] = found
+    _score_reply(row, res, item, text, score, ref_dir)
+    item_calls = calls_of(res, wall)
+    calls += item_calls
+    row["calls"] = item_calls
+    facts = {k: v for k, v in (getattr(res, "meta", None) or {}).items() if k in ML_FACTS}
+    row["facts"] = facts
+    if n == 0:
+        _check_determinism(row, res, text, params, once, call_system, tally, lines)
+    return row
+
+
+def _spend_lines(
+    lines: list[str], smoked: list[dict[str, Any]], n_items: int, tally: _Tally, once: bool
+) -> dict[str, Any]:
+    """Add the projection, spend and determinism lines; the projection."""
+    proj = projection(smoked, n_items)
+    if proj:
+        lines.append(
+            f"  full run: {proj['items']} items, about {proj['minutes']} min (slowest item x all: "
+            f"{proj['worst_minutes']} min), "
+            + (f"about ${proj['usd']}" if proj["usd"] is not None else "cost unknown (no price recorded)")
+        )
+    lines.append(
+        f"  {spend_line(tally.spent, tally.billed, tally.n_calls, tally.unpriced, tally.by_table, frozenset(tally.sources))}"
+    )
+    if once:
+        lines.append(f"  call once: {tally.n_calls} real call(s), each an item's one call")
+    if smoked and smoked[0].get("deterministic") is True:
+        lines.append(
+            "  determinism: item 1 twice gave the same output: repeats on this machine will be identical"
+        )
+    return proj
+
+
+def _cap_lines(lines: list[str], flags: list[str], capped: str, params: dict[str, Any], seen: int) -> None:
+    """Say the cost cap stopped the smoke, in the report's lines and as a flag."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    if _spend.zero_blocked(_spend.cap(), params):
+        lines.append(f"  {_spend.ZERO_CAP_HINT[0].upper()}{_spend.ZERO_CAP_HINT[1:]}")
+    lines.append(
+        f"  COST CAP: stopped before item {capped} (${_spend.spent():.4f} spent of ${_spend.cap() or 0:.4f})"
+    )
+    flags.append(f"cost: stopped at the cap before item {capped}; the smoke saw {seen} item(s)")
+
+
+def _record_check(
+    rec: dict[str, Any],
+    cfg: dict[str, Any],
+    record: dict[str, Any],
+    accepted: list[str],
+    lines: list[str],
+) -> None:
+    """Keep the smoke as a check on the deployment the arm runs on; say where, or why it is not recorded."""
+    if accepted:
+        record["accepted"] = accepted
+    # A smoke is a check of the deployment the arm runs on (RFC-032): the one its system names, or the model's
+    # only one; with neither it is not recorded rather than put on a deployment it may not have run on.
+    deps = rec.get("deployments") or []
+    dep_id = cfg.get("deployment") or (deps[0]["id"] if len(deps) == 1 else None)
+    if dep_id:
+        _models.add_check(
+            DATA,
+            cfg["model_record"],
+            dep_id,
+            {"kind": "smoke", "system": cfg["system_id"], "dataset": cfg["dataset_id"], **record},
+        )
+        path = _models.deployments_dir(DATA, cfg["model_record"]) / f"{dep_id}.yaml"
+        lines.append(
+            f"  written into {path.relative_to(DATA.parent) if DATA.parent in path.parents else path}"
+        )
+    else:
+        lines.append(
+            f"  not recorded: {cfg['model_record']} has {len(deps)} deployment(s) and the system names none "
+            "(deployment: <id> in the system records it on that deployment)"
+        )
+
+
 def smoke(
     *,
     system: str,
@@ -258,204 +567,54 @@ def smoke(
     Refuses an unnamed goal/round, a sealed dataset, an unmaterialized one, and a round's arm whose system names no
     price without `allow_unpriced`. `say_smoke` prints it; `smoke_status` exits 6 when it flags something.
     """
-    from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
-
-    _refuse_unnamed_goal_and_round(goal, round_)
-    cfg, config = arm_of(system, dataset, goal, round_)
-    try:
-        cfg = _models.resolve(cfg, DATA)
-    except ValueError as exc:
-        die(f"{config}: {exc}", "invalid-file")
-    _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
-    call_system, score, _aid, adapter_path, *_ = load_adapter(cfg.get("adapter"), config)
-    ds = load_dataset(cfg["dataset_id"])
-    from evaluation_harness.run import _refuse_unmaterialized  # noqa: PLC0415
-
-    mat = _refuse_unmaterialized(ds["dataset_id"])
-    from evaluation_harness import _seal  # noqa: PLC0415
-
-    _seal.refuse_if_sealed(cfg["dataset_id"], "a smoke test", cfg.get("system_id"))
-    from evaluation_harness import _rounds, _spend  # noqa: PLC0415
-
-    # A smoke of a round's arm spends on the round (RFC-026 step 5): its budget's share reserved before the first call.
-    rnd = _rounds.find(cfg["goal"], cfg["round"]) if cfg.get("round") and cfg.get("goal") else None
-    if rnd is not None and rnd.get("status") != "closed":
-        _spend.refuse_unpriced(
-            rnd,
-            cfg["system_id"],
-            dict(cfg.get("params") or {}),
-            allow_unpriced,
-            bundled=_aid == _common.BUNDLED_ADAPTER_ID,
-        )
-        _spend.reserve(rnd, "arm-smoke")
-    # The prompts the system declares (RFC-028), given to the adapter as a run gives them: a smoke of a system that
-    # points at a prompt version sends that text.
-    from evaluation_harness import _prompts  # noqa: PLC0415
-    from evaluation_harness._adapter import prompt_problem  # noqa: PLC0415
-
-    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
-    if resolved is not None:
-        import atexit  # noqa: PLC0415
-
-        atexit.register(_prompts.remove_copy, resolved)
-    params = {**dict(cfg.get("params") or {}), **(resolved or {}).get("params", {})}
-    from evaluation_harness._providers import priced_by_table  # noqa: PLC0415
-    from evaluation_harness.run import cost_source  # noqa: PLC0415
-
-    if problem := prompt_problem(adapter_path, params):
-        die(f"{cfg['system_id']}: {problem}; nothing was called", "invalid-file")
-    rec = _models.find(DATA, cfg["model_record"]) if cfg.get("model_record") else None
-    named = _models.deployment_of(rec, cfg["deployment"]) if rec and cfg.get("deployment") else None
-    deployments = [named] if named else (rec or {}).get("deployments") or []
-    params_for_flags = {
-        **params,
-        "_build_pinned": (not rec)
-        or any(d.get("digest") or d.get("revision") or d.get("file_hash") for d in deployments),
-        "_route": route_of(named),
-    }
+    cfg, config, call_system, score, _aid, adapter_path, ds, mat = _load_arm(system, dataset, goal, round_)
+    _reserve_round_share(cfg, _aid, allow_unpriced)
+    params, rec, params_for_flags = _smoke_params(cfg, config, adapter_path)
 
     from evaluation_harness.run import _reference_for  # noqa: PLC0415
 
     ref_dir, _tier = _reference_for(ds["dataset_id"])
     once = call_once(adapter_path, params)
-    lines: list[str] = [f"arm-smoke: {cfg['system_id']} on {ds['dataset_id']}, {items} item(s)"]
-    if once:
-        lines.append(
-            "  call once (the adapter declares CALL_ONCE): each item is called once, and every call is a real one"
-        )
-    shown = {
-        k: params[k]
-        for k in (
-            "model",
-            "reasoning_effort",
-            "max_tokens",
-            "call_timeout_s",
-            "temperature",
-            "device",
-            "precision",
-        )
-        if k in params
-    }
-    lines.append(
-        f"  settings: {shown or '(none set)'}" + (f"  · model record {cfg['model_record']}" if rec else "")
-    )
+    lines, shown = _header(cfg, ds, items, once, params, rec)
     smoked: list[dict[str, Any]] = []
     calls: list[dict[str, Any]] = []
-    first_output = None
-    spent = billed = 0.0
-    n_calls = unpriced = 0
-    sources: set[str] = set()
-    by_table = [False]  # a call was priced by the system's table (the bundled providers mark it)
-
-    def pay(res: Any) -> None:
-        """Count one call's cost: what it reports, and how much of that the provider billed."""
-        nonlocal spent, billed, n_calls, unpriced
-        n_calls += 1
-        cost = getattr(res, "cost_usd", None)
-        if cost is None:
-            unpriced += 1
-            return
-        spent += cost
-        _spend.add(cost)
-        bill = bill_of(res)
-        billed += min(bill, cost) if bill is not None else 0.0
-        if src := cost_source(getattr(res, "meta", None)):
-            sources.add(src)
-        by_table[0] = by_table[0] or priced_by_table(getattr(res, "meta", None))
-
+    tally = _Tally()
     capped = None
     for n, item in enumerate(ds["items"][:items]):
-        text = _store.read_text(
-            mat / (item.get("source_path") or item["item_id"]), encoding="utf-8", errors="replace"
+        row = _smoke_item(
+            n,
+            item,
+            mat=mat,
+            params=params,
+            once=once,
+            call_system=call_system,
+            score=score,
+            ref_dir=ref_dir,
+            tally=tally,
+            calls=calls,
+            lines=lines,
         )
-        row: dict[str, Any] = {"item": item["item_id"]}
-        if _spend.exhausted(params):  # the cap (EVAL_MAX_COST_USD, or the round's share): no further call
+        if row is None:
             capped = item["item_id"]
             break
-        t0 = time.perf_counter()
-        try:
-            res = call_system(text, params)
-            wall = time.perf_counter() - t0
-        except _common.CostCapExceeded:  # the provider layer's own count reached the cap
-            capped = item["item_id"]
-            break
-        except Exception as exc:  # noqa: BLE001  (a smoke reports a failure, it does not stop on it)
-            row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {exc}")
-            if found := artifact_of(getattr(exc, "meta", None)):  # what the failed call left to open
-                row["artifact"] = found
-            row["notice"] = lines[:]
-            lines.clear()
-            smoked.append(row)
-            continue
-        row["s"] = round((getattr(res, "latency_ms", None) or wall * 1000) / 1000, 2)
-        pay(res)
-        row["reply"] = res.output or ""
-        row["output_chars"] = len(res.output or "")
-        row["cost_usd"] = getattr(res, "cost_usd", None)
-        if found := artifact_of(getattr(res, "meta", None)):
-            row["artifact"] = found
-        ref = None
-        if ref_dir is not None and _store.is_file(ref_dir / f"{item['item_id']}.txt"):
-            ref = _store.read_text(ref_dir / f"{item['item_id']}.txt", encoding="utf-8", errors="replace")
-        try:
-            scored = score(res.output, ref, text) if score_wants_source(score) else score(res.output, ref)
-            if (
-                bad := non_number(scored)
-            ) is not None:  # RFC-041 F7: the smoke says so, as evh run create fails the item
-                row.update(scored=False, score_error=bad)
-            else:
-                row["scored"] = bool(scored)
-        except Exception as exc:  # noqa: BLE001
-            row.update(scored=False, score_error=f"{type(exc).__name__}: {exc}")
-        item_calls = calls_of(res, wall)
-        calls += item_calls
-        row["calls"] = item_calls
-        facts = {k: v for k, v in (getattr(res, "meta", None) or {}).items() if k in ML_FACTS}
-        row["facts"] = facts
-        if n == 0 and once:
-            row["deterministic"] = None
-            lines.append("  call once: item 1 not called twice, determinism not checked")
-        elif n == 0:
-            first_output = res.output
-            try:
-                if _spend.exhausted(params):
-                    raise _common.CostCapExceeded("the cap is reached: item 1 is not called twice")
-                again = call_system(text, params)
-                pay(again)
-                row["deterministic"] = again.output == res.output
-            except Exception:  # noqa: BLE001
-                row["deterministic"] = None
         row["notice"] = lines[:]
         lines.clear()
         smoked.append(row)
-    del first_output
-    proj = projection(smoked, len(ds["items"]))
-    if proj:
-        lines.append(
-            f"  full run: {proj['items']} items, about {proj['minutes']} min (slowest item x all: "
-            f"{proj['worst_minutes']} min), "
-            + (f"about ${proj['usd']}" if proj["usd"] is not None else "cost unknown (no price recorded)")
-        )
-    lines.append(f"  {spend_line(spent, billed, n_calls, unpriced, by_table[0], frozenset(sources))}")
-    if once:
-        lines.append(f"  call once: {n_calls} real call(s), each an item's one call")
-    if smoked and smoked[0].get("deterministic") is True:
-        lines.append(
-            "  determinism: item 1 twice gave the same output: repeats on this machine will be identical"
-        )
+    proj = _spend_lines(lines, smoked, len(ds["items"]), tally, once)
     flags, accepted = _models.split_accepted(
         rec, flags_for(smoked, calls, params_for_flags), cfg.get("deployment")
     )
     if capped:
-        if _spend.zero_blocked(_spend.cap(), params):
-            lines.append(f"  {_spend.ZERO_CAP_HINT[0].upper()}{_spend.ZERO_CAP_HINT[1:]}")
-        lines.append(
-            f"  COST CAP: stopped before item {capped} (${_spend.spent():.4f} spent of ${_spend.cap() or 0:.4f})"
-        )
-        flags.append(f"cost: stopped at the cap before item {capped}; the smoke saw {len(smoked)} item(s)")
+        _cap_lines(lines, flags, capped, params, len(smoked))
     status = "pass" if not flags else "check"
+    spent, billed = tally.spent, tally.billed
     basis = "none" if spent <= 0 else "bill" if billed >= spent else "price" if billed <= 0 else "mixed"
-    cost = {"spent_usd": round(spent, 8), "cost_basis": basis, "calls": n_calls, "calls_unpriced": unpriced}
+    cost = {
+        "spent_usd": round(spent, 8),
+        "cost_basis": basis,
+        "calls": tally.n_calls,
+        "calls_unpriced": tally.unpriced,
+    }
     lines.append("SMOKE PASS" if not flags else "SMOKE CHECK")
     lines.extend(f"  - {f}" for f in flags)
     acc = _accepted_rows(accepted, rec, cfg)
@@ -476,28 +635,7 @@ def smoke(
                 **cost,
             },
         }
-        if accepted:
-            record["accepted"] = accepted
-        # A smoke is a check of the deployment the arm runs on (RFC-032): the one its system names, or the model's
-        # only one; with neither it is not recorded rather than put on a deployment it may not have run on.
-        deps = rec.get("deployments") or []
-        dep_id = cfg.get("deployment") or (deps[0]["id"] if len(deps) == 1 else None)
-        if dep_id:
-            _models.add_check(
-                DATA,
-                cfg["model_record"],
-                dep_id,
-                {"kind": "smoke", "system": cfg["system_id"], "dataset": cfg["dataset_id"], **record},
-            )
-            path = _models.deployments_dir(DATA, cfg["model_record"]) / f"{dep_id}.yaml"
-            lines.append(
-                f"  written into {path.relative_to(DATA.parent) if DATA.parent in path.parents else path}"
-            )
-        else:
-            lines.append(
-                f"  not recorded: {cfg['model_record']} has {len(deps)} deployment(s) and the system names none "
-                "(deployment: <id> in the system records it on that deployment)"
-            )
+        _record_check(rec, cfg, record, accepted, lines)
     return {
         "status": status,
         "flags": flags,

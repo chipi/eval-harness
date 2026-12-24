@@ -274,6 +274,41 @@ def _scorer_sha256(scorer_file: list[str]) -> str | None:
     return scorer_sha256
 
 
+def _write_scores(
+    rid: str,
+    scorer: str,
+    reference_id: str | None,
+    *,
+    metrics_doc: dict[str, Any],
+    rows: list[dict],
+    onto_rec: dict | None,
+    fingerprint: dict[str, Any],
+) -> str | None:
+    """Write a new run with its first score, or one more score of the --onto run: then the name it is read as."""
+    if onto_rec is not None:
+        # Read under the reference's id: a run's scores against two references are two arms, each with its own baseline
+        # (rescore's label names every silver reference `silver`, and one shadowed the other: eval, 2026-12-16).
+        label_as = reference_id or ""
+        score_dir = _model_runs.write_score(
+            rid, scorer, reference_id, {**onto_rec, **metrics_doc}, label_as=label_as
+        )
+        _outputs.write_rows(score_dir, rows)
+        return label_as
+    else:
+        _model_runs.write_run(
+            rid,
+            {
+                **_model_runs.run_part(metrics_doc),
+                "started_at": now(),
+                "purpose": "run",
+                "machine": _model_runs.machine_of(fingerprint),
+            },
+        )
+        score_dir = _model_runs.write_score(rid, scorer, reference_id, metrics_doc, first=True)
+        _outputs.write_rows(score_dir, rows)
+    return None
+
+
 def body(
     *,
     dataset_id: str,
@@ -401,26 +436,15 @@ def body(
     # a key.
     scorer = _model_runs.scorer_of(metrics_doc) or imported_scorer_key(scorer_id)
     cover = f"{len(seen)}/{len(known)} items" + (" (subset)" if missing else "")
-    if onto_rec is not None:
-        # Read under the reference's id: a run's scores against two references are two arms, each with its own baseline
-        # (rescore's label names every silver reference `silver`, and one shadowed the other: eval, 2026-12-16).
-        label_as = reference_id or ""
-        score_dir = _model_runs.write_score(
-            rid, scorer, reference_id, {**onto_rec, **metrics_doc}, label_as=label_as
-        )
-        _outputs.write_rows(score_dir, rows)
-    else:
-        _model_runs.write_run(
-            rid,
-            {
-                **_model_runs.run_part(metrics_doc),
-                "started_at": now(),
-                "purpose": "run",
-                "machine": _model_runs.machine_of(fingerprint),
-            },
-        )
-        score_dir = _model_runs.write_score(rid, scorer, reference_id, metrics_doc, first=True)
-        _outputs.write_rows(score_dir, rows)
+    label_as = _write_scores(
+        rid,
+        scorer,
+        reference_id,
+        metrics_doc=metrics_doc,
+        rows=rows,
+        onto_rec=onto_rec,
+        fingerprint=fingerprint,
+    )
     if reference_id and not reference_found(reference_id):
         # stderr, as before: a note outside the answer (ops/notes would print it on stdout, as `NOTE:`)
         print(f"note: {missing_reference_note(reference_id, {rid})}", file=sys.stderr)

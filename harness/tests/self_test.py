@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"  # the core modules (this file is in tests/)
@@ -1961,90 +1962,10 @@ def test_resume_scores_and_persists() -> None:
         shutil.rmtree(fixture, ignore_errors=True)
 
 
-def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
-    import shutil  # noqa: PLC0415
-
-    env: dict = {}
-    scratch = ("--scratch",)
-    src = "selftest_resume_src"
-    r = run(
-        "scripts/cli.py",
-        "run",
-        "create",
-        src,
-        "--system",
-        "arm_b_v1",
-        "--dataset",
-        "smoke_v1",
-        *scratch,
-        env=env,
-    )
-    if r.returncode != 0:
-        print("  --   resume: skipped (demo arm did not run)")
-        return
-    outs = sorted(_outputs.outputs(runs / src))
-    check("resume: outputs are on disk after a pass", len(outs) > 0, str(len(outs)))
-
-    # Outputs are written AS THEY ARE PRODUCED (one synced line per item, RFC-024), not gathered at the end: proved
-    # on a pass that really stopped, in test_run_reports.py (the stopped run keeps its outputs and rows).
-
-    # Simulate a crash: drop all but one output, as if the pass died at item 2.
-    kept = _outputs.outputs(runs / src)
-    _outputs.write_all(runs / src, {outs[0]: kept[outs[0]]}, outs[:1])
-    res = "selftest_resume_res"
-    r2 = run(
-        "scripts/cli.py", "run", "create", res, "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
-        "--resume", src, env=env,
-    )  # fmt: skip
-    check("resume: the resumed pass exits 0", r2.returncode == 0, (r2.stderr or "")[-160:])
-    newest = runs / res
-    rows = [
-        ln
-        for ln in (_outputs.rows_text(model_runs.first_score(newest) or newest) or "").splitlines()
-        if ln.strip()
-    ]
-    check(
-        "resume: every item is SCORED, not skipped",
-        len(rows) == len(outs),
-        f"{len(rows)} rows for {len(outs)} items",
-    )
-    check(
-        "resume: replayed items are flagged", any('"resumed": 1' in ln or '"resumed":1' in ln for ln in rows)
-    )
-
-    # A REPLAYED ITEM MUST KEEP WHAT WAS MEASURED FOR IT. Every field used to be None:
-    # a resumed run reported $0.03 for $0.05 of spend, and `_meta` -- llm_raw,
-    # first_stage, ranking for retrieval -- disappeared for exactly the items that were
-    # hardest to obtain, so a resumed retrieval or NER run could not be reported at all.
+def _resume_after_a_crash(runs: Path, env: dict, scratch: tuple, src: str) -> None:
+    """A run with outputs, rows checkpoint and run.json but no score, resumed."""
     import json as _json  # noqa: PLC0415
-
-    src_rows = {}
-    for src_row in _runstore.run_rows(runs / src):
-        src_rows[src_row["item_id"]] = src_row
-    replayed = [_json.loads(ln) for ln in rows if _json.loads(ln).get("resumed") == 1.0]
-    check(
-        "resume: at least one item was actually replayed",
-        bool(replayed),
-        f"{len(replayed)} replayed of {len(rows)}",
-    )
-    if replayed:
-        r = replayed[0]
-        o = src_rows.get(r["item_id"], {})
-        # Only assert on fields the original row actually had; the demo arm is free and
-        # local, so cost and tokens may legitimately be absent from BOTH.
-        carried = [k for k in ("cost_usd", "latency_ms", "tokens_in", "tokens_out") if o.get(k) is not None]
-        check(
-            "resume: a replayed item keeps the measurements from its original pass",
-            all(r.get(k) == o.get(k) for k in carried) if carried else True,
-            f"carried={carried} orig={[o.get(k) for k in carried]} now={[r.get(k) for k in carried]}",
-        )
-        if o.get("_meta"):
-            check(
-                "resume: and keeps its _meta",
-                isinstance(r.get("_meta"), dict)
-                and all(r["_meta"].get(k) == v for k, v in o["_meta"].items()),
-                f"orig keys {sorted(o['_meta'])} now {sorted(r.get('_meta') or {})}",
-            )
+    import shutil  # noqa: PLC0415
 
     # THE ACTUAL CRASH SHAPE: outputs.jsonl, the row checkpoint and run.json, no score -- because the score (its
     # metrics and rows) is written only after the pass returns.
@@ -2087,6 +2008,12 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
         f"{ {k: replayed3[0].get(k) for k in ('latency_ms', 'cost_usd')} if replayed3 else None }",
     )
     shutil.rmtree(crash, ignore_errors=True)
+
+
+def _resume_carries_extras(runs: Path, fixture: Path, env: dict, scratch: tuple) -> None:
+    """An adapter's own metrics: a replayed row keeps its pass's, and none the scorer no longer emits."""
+    import json as _json  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
 
     # AND THE ADAPTER'S OWN CALL-TIME NUMBERS MUST BE CARRIED TOO. `Result.extra` --
     # `input_truncated`, `truncated`, `reasoning_tokens` -- was dropped on replay, and
@@ -2201,6 +2128,11 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
     finally:
         fx_system.unlink(missing_ok=True)
 
+
+def _resume_refuses_other_arms(runs: Path, env: dict, scratch: tuple, src: str) -> None:
+    """Another arm's outputs, or ones nobody can identify, are refused."""
+    import shutil  # noqa: PLC0415
+
     # RESUMING FROM ANOTHER ARM MUST BE REFUSED. `--resume` took a run id and read its
     # outputs; nothing compared the arms, so one mistyped id replayed a different
     # model's answers and recorded them under this one, with a valid fingerprint.
@@ -2240,6 +2172,94 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
         r4.returncode != 0 and "cannot be identified" in m4,
         m4[-200:],
     )
+
+
+def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
+    env: dict = {}
+    scratch = ("--scratch",)
+    src = "selftest_resume_src"
+    r = run(
+        "scripts/cli.py",
+        "run",
+        "create",
+        src,
+        "--system",
+        "arm_b_v1",
+        "--dataset",
+        "smoke_v1",
+        *scratch,
+        env=env,
+    )
+    if r.returncode != 0:
+        print("  --   resume: skipped (demo arm did not run)")
+        return
+    outs = sorted(_outputs.outputs(runs / src))
+    check("resume: outputs are on disk after a pass", len(outs) > 0, str(len(outs)))
+
+    # Outputs are written AS THEY ARE PRODUCED (one synced line per item, RFC-024), not gathered at the end: proved
+    # on a pass that really stopped, in test_run_reports.py (the stopped run keeps its outputs and rows).
+
+    # Simulate a crash: drop all but one output, as if the pass died at item 2.
+    kept = _outputs.outputs(runs / src)
+    _outputs.write_all(runs / src, {outs[0]: kept[outs[0]]}, outs[:1])
+    res = "selftest_resume_res"
+    r2 = run(
+        "scripts/cli.py", "run", "create", res, "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
+        "--resume", src, env=env,
+    )  # fmt: skip
+    check("resume: the resumed pass exits 0", r2.returncode == 0, (r2.stderr or "")[-160:])
+    newest = runs / res
+    rows = [
+        ln
+        for ln in (_outputs.rows_text(model_runs.first_score(newest) or newest) or "").splitlines()
+        if ln.strip()
+    ]
+    check(
+        "resume: every item is SCORED, not skipped",
+        len(rows) == len(outs),
+        f"{len(rows)} rows for {len(outs)} items",
+    )
+    check(
+        "resume: replayed items are flagged", any('"resumed": 1' in ln or '"resumed":1' in ln for ln in rows)
+    )
+
+    # A REPLAYED ITEM MUST KEEP WHAT WAS MEASURED FOR IT. Every field used to be None:
+    # a resumed run reported $0.03 for $0.05 of spend, and `_meta` -- llm_raw,
+    # first_stage, ranking for retrieval -- disappeared for exactly the items that were
+    # hardest to obtain, so a resumed retrieval or NER run could not be reported at all.
+    import json as _json  # noqa: PLC0415
+
+    src_rows = {}
+    for src_row in _runstore.run_rows(runs / src):
+        src_rows[src_row["item_id"]] = src_row
+    replayed = [_json.loads(ln) for ln in rows if _json.loads(ln).get("resumed") == 1.0]
+    check(
+        "resume: at least one item was actually replayed",
+        bool(replayed),
+        f"{len(replayed)} replayed of {len(rows)}",
+    )
+    if replayed:
+        r = replayed[0]
+        o = src_rows.get(r["item_id"], {})
+        # Only assert on fields the original row actually had; the demo arm is free and
+        # local, so cost and tokens may legitimately be absent from BOTH.
+        carried = [k for k in ("cost_usd", "latency_ms", "tokens_in", "tokens_out") if o.get(k) is not None]
+        check(
+            "resume: a replayed item keeps the measurements from its original pass",
+            all(r.get(k) == o.get(k) for k in carried) if carried else True,
+            f"carried={carried} orig={[o.get(k) for k in carried]} now={[r.get(k) for k in carried]}",
+        )
+        if o.get("_meta"):
+            check(
+                "resume: and keeps its _meta",
+                isinstance(r.get("_meta"), dict)
+                and all(r["_meta"].get(k) == v for k, v in o["_meta"].items()),
+                f"orig keys {sorted(o['_meta'])} now {sorted(r.get('_meta') or {})}",
+            )
+
+    _resume_after_a_crash(runs, env, scratch, src)
+    _resume_carries_extras(runs, fixture, env, scratch)
+    _resume_refuses_other_arms(runs, env, scratch, src)
 
 
 def test_writes_leave_no_partial_file() -> None:
@@ -2680,6 +2700,29 @@ def test_adapter_declaration_beats_a_stale_run() -> None:
         )
 
 
+def _stale_parses(mean_item_f1: Callable) -> tuple[int, list[str]]:
+    """The arms checked, and those whose stored f1 is not what their own _meta parses to."""
+    checked, stale = 0, []
+    for sd, m in real_scores():
+        if not model_runs.run_of(sd).name.startswith("fn_"):
+            continue
+        if m.get("dataset_id") != "few_nerd_280":
+            continue
+        if not _outputs.has_rows(sd):
+            continue
+        rows = _runstore.rows(sd)
+        if not rows or "predicted" not in (rows[0].get("_meta") or {}):
+            continue
+        got = mean_item_f1({r["item_id"]: (r.get("_meta") or {}).get("predicted") for r in rows})
+        if got is None:
+            continue
+        checked += 1
+        want = m["scores"]["f1"]
+        if abs(got - want) > 0.0002:
+            stale.append(f"{m['system_id']}: stored {want:.4f}, its own _meta parses to {got:.4f}")
+    return checked, stale
+
+
 def test_a_rescored_run_carries_the_current_parse() -> None:
     """A rescored run's `_meta.predicted` must be what the CURRENT parser produces.
 
@@ -2733,24 +2776,7 @@ def test_a_rescored_run_carries_the_current_parse() -> None:
                 tot += 2 * prec * rec / (prec + rec)
         return tot / n if n else None
 
-    checked, stale = 0, []
-    for sd, m in real_scores():
-        if not model_runs.run_of(sd).name.startswith("fn_"):
-            continue
-        if m.get("dataset_id") != "few_nerd_280":
-            continue
-        if not _outputs.has_rows(sd):
-            continue
-        rows = _runstore.rows(sd)
-        if not rows or "predicted" not in (rows[0].get("_meta") or {}):
-            continue
-        got = mean_item_f1({r["item_id"]: (r.get("_meta") or {}).get("predicted") for r in rows})
-        if got is None:
-            continue
-        checked += 1
-        want = m["scores"]["f1"]
-        if abs(got - want) > 0.0002:
-            stale.append(f"{m['system_id']}: stored {want:.4f}, its own _meta parses to {got:.4f}")
+    checked, stale = _stale_parses(mean_item_f1)
     if not checked:
         print("  --   rescored parse: no run records _meta.predicted — skipped")
         return
@@ -3826,6 +3852,73 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
         )
 
 
+def _import_refusal_checks(imp: Callable, scores: Callable, data: Path, ids: list[str]) -> None:
+    """What import-run refuses, and what --allow-subset records."""
+    bad = imp("arm_bad", scores("bad", 0, [{"item_id": ids[0], "wer": "n/a"}]))
+    check(
+        "import-run: refuses a non-numeric score",
+        bad.returncode != 0 and "not a number" in bad.stderr + bad.stdout,
+    )
+    part = imp("arm_part", scores("part", 0, [{"item_id": ids[0], "wer": 0.1}]))
+    check(
+        "import-run: refuses a partial score set without --allow-subset",
+        part.returncode != 0 and "--allow-subset" in part.stderr + part.stdout,
+    )
+    alien = imp("arm_alien", scores("alien", 0, [{"item_id": "not_an_item", "wer": 0.1}]))
+    check("import-run: refuses an item the dataset does not have", alien.returncode != 0)
+    sub = imp("arm_sub", scores("sub", 0, [{"item_id": ids[0], "wer": 0.1}]), "--allow-subset")
+    sub_run = next((data / "runs").glob("arm_sub_*"), None)
+    sub_first = model_runs.first_score(sub_run) if sub_run else None
+    m = (model_runs.record(sub_first) or {}) if sub_first else None
+    check(
+        "import-run: --allow-subset records the coverage on the run",
+        sub.returncode == 0 and m is not None and m["imported"]["items_scored"] == 1,
+    )
+    check(
+        "import-run: the imported bytes are hashed on the record",
+        m is not None and len(m["imported"].get("scores_sha256") or "") == 64,
+    )
+
+
+def _scorer_hash_checks(imp: Callable, scores: Callable, data: Path, proj: Path) -> None:
+    """import-run with three scorer files: the fingerprint moves with the code, not with its docs."""
+    import shutil  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    hashes = {}
+    scorer_files = {}
+    for arm, body in (
+        ("arm_s1", "def score(o, r):\n    return o == r\n"),
+        (
+            "arm_s1doc",
+            'def score(o, r):\n    """Exact match."""\n    # documentation only\n    return o == r\n',
+        ),
+        ("arm_s2", "def score(o, r):\n    return o.strip() == r\n"),
+    ):
+        sf = Path(tempfile.gettempdir()) / f"{proj.name}-{arm}-scorer.py"
+        sf.write_text(body, encoding="utf-8")
+        scorer_files[arm] = sf
+    for arm, sf in scorer_files.items():
+        # The same arm and scores each time; only the scoring code differs.
+        imp("arm_s", scores("s", 0.2), "--scorer-file", str(sf), arm)
+        srun = data / "runs" / arm
+        srun_first = model_runs.first_score(srun) if srun.is_dir() else None
+        fp_s = (model_runs.record(srun_first) or {}).get("fingerprint") or {} if srun_first else {}
+        hashes[arm] = (fp_s.get("hash"), (fp_s.get("instrument") or {}).get("adapter", {}).get("sha256"))
+        shutil.rmtree(srun, ignore_errors=True)
+        sf.unlink(missing_ok=True)  # beside the project, not in it: its rmtree does not take it
+    check(
+        "import-run: the scoring code's hash is the adapter's, inside the fingerprint hash",
+        bool(hashes["arm_s1"][1]) and hashes["arm_s1"][0] != hashes["arm_s2"][0],
+        str(hashes),
+    )
+    check(
+        "import-run: a docstring or a comment in the scorer file is not another scorer",
+        hashes["arm_s1"] == hashes["arm_s1doc"],
+        str(hashes),
+    )
+
+
 def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
     """The harness as a dependency: data in ANOTHER project, scores from ANOTHER tool.
 
@@ -3965,62 +4058,8 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
         str((fp_ref.get("instrument") or {}).get("harness")),
     )
     shutil.rmtree(next((data / "runs").glob("arm_ref_*"), proj / "none"), ignore_errors=True)
-    bad = imp("arm_bad", scores("bad", 0, [{"item_id": ids[0], "wer": "n/a"}]))
-    check(
-        "import-run: refuses a non-numeric score",
-        bad.returncode != 0 and "not a number" in bad.stderr + bad.stdout,
-    )
-    part = imp("arm_part", scores("part", 0, [{"item_id": ids[0], "wer": 0.1}]))
-    check(
-        "import-run: refuses a partial score set without --allow-subset",
-        part.returncode != 0 and "--allow-subset" in part.stderr + part.stdout,
-    )
-    alien = imp("arm_alien", scores("alien", 0, [{"item_id": "not_an_item", "wer": 0.1}]))
-    check("import-run: refuses an item the dataset does not have", alien.returncode != 0)
-    sub = imp("arm_sub", scores("sub", 0, [{"item_id": ids[0], "wer": 0.1}]), "--allow-subset")
-    sub_run = next((data / "runs").glob("arm_sub_*"), None)
-    sub_first = model_runs.first_score(sub_run) if sub_run else None
-    m = (model_runs.record(sub_first) or {}) if sub_first else None
-    check(
-        "import-run: --allow-subset records the coverage on the run",
-        sub.returncode == 0 and m is not None and m["imported"]["items_scored"] == 1,
-    )
-    check(
-        "import-run: the imported bytes are hashed on the record",
-        m is not None and len(m["imported"].get("scores_sha256") or "") == 64,
-    )
-    hashes = {}
-    scorer_files = {}
-    for arm, body in (
-        ("arm_s1", "def score(o, r):\n    return o == r\n"),
-        (
-            "arm_s1doc",
-            'def score(o, r):\n    """Exact match."""\n    # documentation only\n    return o == r\n',
-        ),
-        ("arm_s2", "def score(o, r):\n    return o.strip() == r\n"),
-    ):
-        sf = Path(tempfile.gettempdir()) / f"{proj.name}-{arm}-scorer.py"
-        sf.write_text(body, encoding="utf-8")
-        scorer_files[arm] = sf
-    for arm, sf in scorer_files.items():
-        # The same arm and scores each time; only the scoring code differs.
-        imp("arm_s", scores("s", 0.2), "--scorer-file", str(sf), arm)
-        srun = data / "runs" / arm
-        srun_first = model_runs.first_score(srun) if srun.is_dir() else None
-        fp_s = (model_runs.record(srun_first) or {}).get("fingerprint") or {} if srun_first else {}
-        hashes[arm] = (fp_s.get("hash"), (fp_s.get("instrument") or {}).get("adapter", {}).get("sha256"))
-        shutil.rmtree(srun, ignore_errors=True)
-        sf.unlink(missing_ok=True)  # beside the project, not in it: its rmtree does not take it
-    check(
-        "import-run: the scoring code's hash is the adapter's, inside the fingerprint hash",
-        bool(hashes["arm_s1"][1]) and hashes["arm_s1"][0] != hashes["arm_s2"][0],
-        str(hashes),
-    )
-    check(
-        "import-run: a docstring or a comment in the scorer file is not another scorer",
-        hashes["arm_s1"] == hashes["arm_s1doc"],
-        str(hashes),
-    )
+    _import_refusal_checks(imp, scores, data, ids)
+    _scorer_hash_checks(imp, scores, data, proj)
 
     pt = run(
         "scripts/cli.py",
@@ -4132,6 +4171,56 @@ def test_hints_name_the_command_the_user_has() -> None:
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _moved_reference_checks(evh: Callable, echo_scores: Callable, gold: Path, out: str) -> None:
+    """The runs moved onto gold: nothing called changed, changed files refused, silver-calibrate."""
+    moved = [rec["fingerprint"]["data"] for rec in echo_scores("gold/rs_v1")]
+    # Moving runs onto another reference set is not the reference files changing: the
+    # old and the new set are different files, so their hashes always differ. The flag
+    # was set, and "CHANGED" printed, on every deliberate move (0.3.0 and before).
+    check(
+        "rescore onto a new reference: where it was measured is kept, nothing is called changed",
+        moved
+        and all(
+            f.get("reference_id") == "gold/rs_v1"
+            and f.get("reference_id_at_measurement") == "silver/rs_v1"
+            and not f.get("references_changed_since_measurement")
+            for f in moved
+        )
+        and "CHANGED" not in out,
+        [
+            (f.get("reference_id_at_measurement"), f.get("references_changed_since_measurement"))
+            for f in moved
+        ],
+    )
+    # ...while the same set's files changing under a run is still called out: the score it was scored by is
+    # not written over with other rows, and the refusal says why.
+    kept = echo_scores("gold/rs_v1")
+    (gold / "t1.txt").write_text("Ticket t1: login fails twice.\n", encoding="utf-8")
+    again = evh("run", "rescore", "--dataset", "rs_v1", "--reference", "gold/rs_v1")
+    check(
+        "rescore against the same reference after its files changed: refused, the stored score kept",
+        again.returncode != 0
+        and "ERROR (would-overwrite)" in again.stderr
+        and "its references or outputs changed under the same scorer" in again.stderr
+        and echo_scores("gold/rs_v1") == kept,
+        (again.stdout + again.stderr)[-300:],
+    )
+    sc = evh("reference", "calibrate", "rs_v1")
+    check(
+        "installed silver-calibrate: it finds the bundled adapter inside the package",
+        sc.returncode == 0
+        and "adapter not found" not in sc.stdout + sc.stderr
+        and "rho vs trusted" in sc.stdout,
+        (sc.stdout + sc.stderr)[-300:],
+    )
+    # One set of runs on both sides agrees with itself at 1.000: that is no ceiling.
+    check(
+        "silver-calibrate: the same runs on both sides measure no ceiling, and it says so",
+        "CEILING — not measured" in sc.stdout and "ceiling not measured" in sc.stdout,
+        sc.stdout[-400:],
+    )
 
 
 def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
@@ -4294,54 +4383,186 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             bool(echo_scores("gold/rs_v1")),
             out[-300:],
         )
-        moved = [rec["fingerprint"]["data"] for rec in echo_scores("gold/rs_v1")]
-        # Moving runs onto another reference set is not the reference files changing: the
-        # old and the new set are different files, so their hashes always differ. The flag
-        # was set, and "CHANGED" printed, on every deliberate move (0.3.0 and before).
-        check(
-            "rescore onto a new reference: where it was measured is kept, nothing is called changed",
-            moved
-            and all(
-                f.get("reference_id") == "gold/rs_v1"
-                and f.get("reference_id_at_measurement") == "silver/rs_v1"
-                and not f.get("references_changed_since_measurement")
-                for f in moved
-            )
-            and "CHANGED" not in out,
-            [
-                (f.get("reference_id_at_measurement"), f.get("references_changed_since_measurement"))
-                for f in moved
-            ],
-        )
-        # ...while the same set's files changing under a run is still called out: the score it was scored by is
-        # not written over with other rows, and the refusal says why.
-        kept = echo_scores("gold/rs_v1")
-        (gold / "t1.txt").write_text("Ticket t1: login fails twice.\n", encoding="utf-8")
-        again = evh("run", "rescore", "--dataset", "rs_v1", "--reference", "gold/rs_v1")
-        check(
-            "rescore against the same reference after its files changed: refused, the stored score kept",
-            again.returncode != 0
-            and "ERROR (would-overwrite)" in again.stderr
-            and "its references or outputs changed under the same scorer" in again.stderr
-            and echo_scores("gold/rs_v1") == kept,
-            (again.stdout + again.stderr)[-300:],
-        )
-        sc = evh("reference", "calibrate", "rs_v1")
-        check(
-            "installed silver-calibrate: it finds the bundled adapter inside the package",
-            sc.returncode == 0
-            and "adapter not found" not in sc.stdout + sc.stderr
-            and "rho vs trusted" in sc.stdout,
-            (sc.stdout + sc.stderr)[-300:],
-        )
-        # One set of runs on both sides agrees with itself at 1.000: that is no ceiling.
-        check(
-            "silver-calibrate: the same runs on both sides measure no ceiling, and it says so",
-            "CEILING — not measured" in sc.stdout and "ceiling not measured" in sc.stdout,
-            sc.stdout[-400:],
-        )
+        _moved_reference_checks(evh, echo_scores, gold, out)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _judge_run_checks(
+    evh: Callable, data: Path, judged_scores: Callable, listing: Callable, before: list[str]
+) -> dict:
+    """A fake judge refused, dry-run and run in the installed project; returns the first judged score's record."""
+    refused = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1")
+    check(
+        "installed judge-score: a fake-judge scorer is refused without --unvalidated",
+        refused.returncode == 3 and "REFUSED" in refused.stderr and not judged_scores("judge-fake-v1"),
+        refused.stderr[-300:],
+    )
+    dry = evh(
+        "scorer",
+        "judge",
+        "judge-fake-v1",
+        "--dataset",
+        "jds_v1",
+        "--unvalidated",
+        "--dry-run",
+    )
+    check(
+        "installed judge-score: --dry-run counts the calls and writes nothing",
+        dry.returncode == 0
+        and "DRY RUN" in dry.stdout
+        and not judged_scores("judge-fake-v1")
+        and not (data / "judge-verdicts").exists(),
+        (dry.stderr + dry.stdout)[-300:],
+    )
+    ran = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1", "--unvalidated")
+    runs = judged_scores("judge-fake-v1")
+    m = (model_runs.record(runs[0]) or {}) if runs else {}
+    check(
+        "installed judge-score: scored runs land in the project's data dir, labelled unvalidated",
+        ran.returncode == 0
+        and len(runs) == 2
+        and m["derived"]["with"]["label"] == "unvalidated judge"
+        and m.get("primary_metric") == "judge_score_unvalidated"
+        and m["derived"]["with"]["validated"] is False,
+        (ran.stderr + ran.stdout)[-400:],
+    )
+    check(
+        "installed judge-score: the judging set and the verdicts are in the project too",
+        len(list((data / "judging-sets").glob("*.json"))) == 1
+        and len(list((data / "judge-verdicts").glob("judge-fake-v1/*/fa/*.json"))) > 0,
+    )
+    check("installed judge-score: nothing was written beside the package code", listing() == before)
+    check(
+        "installed judge-score: nothing was written into this checkout's data",
+        not list((ROOT / "data" / "runs").glob("arm_a_20260101T000000Z"))
+        and not list((ROOT / "data" / "judging-sets").glob("jds_v1-*")),
+    )
+    return m
+
+
+def _judge_board_checks(evh: Callable, ipy: str, proj: Path, env: dict, m: dict) -> None:
+    """The leaderboard over the judged scores, and a rerun that makes no new calls."""
+    board = subprocess.run(
+        [
+            ipy,
+            "-m",
+            "evaluation_harness",
+            "dataset",
+            "leaderboard",
+            "jds_v1",
+            "--label",
+            "judged/judge-fake-v1",
+        ],
+        cwd=proj,
+        capture_output=True,
+        text=True,
+        env={**os.environ, **env},
+        encoding="utf-8",
+    )
+    check(
+        "installed judge-score: leaderboard reads the scored runs",
+        board.returncode == 0
+        and "arm_a" in board.stdout
+        and "arm_b" in board.stdout
+        and "judge_score_unvalidated" in board.stdout,
+        (board.stderr + board.stdout)[-400:],
+    )
+    check(
+        "installed judge-score: a judged run carries no reference tier; the source's is kept",
+        "reference_tier" not in m and m["derived"]["with"].get("source_reference_tier") == "silver",
+    )
+    check(
+        "installed judge-score: leaderboard says a judge scored them, not silver references",
+        "Scored by an LLM judge, not against references: judge-fake-v1, unvalidated judge" in board.stdout
+        and "SILVER" not in board.stdout,
+        board.stdout[-400:],
+    )
+    check(
+        "installed judge-score: the leaderboard names the unvalidated scorer's validation command, and the "
+        "direction NOTE is said once",
+        "To validate judge-fake-v1: evh scorer validate judge-fake-v1 --dataset <" in board.stdout
+        and board.stdout.count("no goal or adapter says which way is better") <= 1,
+        board.stdout[-600:],
+    )
+    again = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1", "--unvalidated")
+    check(
+        "installed judge-score: a rerun resumes from the stored verdicts (no new calls)",
+        again.returncode == 0 and "calls 0," in again.stdout,
+        again.stdout[-300:],
+    )
+
+
+def _judge_task_checks(
+    evh: Callable, proj: Path, data: Path, ids: list[str], fake: dict, judged_scores: Callable
+) -> None:
+    """A scorer that declares its own task, run end to end."""
+    import json as _json  # noqa: PLC0415
+
+    # A scorer that declares its own task: labels, dimensions, a 0-3 scale, `{n}` prompt.
+    (proj / "prompts" / "answers.txt").write_text(
+        "Rate each of the {n} numbered answers to the question, 0 to 3, on correctness "
+        "and completeness. Reply as JSON: one list of {n} integers per dimension.\n",
+        encoding="utf-8",
+    )
+    (data / "scorers" / "judge-task-v1.yaml").write_text(
+        _json.dumps(
+            {
+                "scorer_id": "judge-task-v1",
+                "kind": "judge",
+                "dataset_id": "jds_v1",
+                "task": {
+                    "source_label": "QUESTION",
+                    "output_label": "ANSWERS",
+                    "dimensions": ["correctness", "completeness"],
+                    "scale": [0, 3],
+                },
+                "judges": [
+                    {"id": "fa", "params": {**fake, "model": "fake-a", "family": "gemma"}},
+                    {"id": "fb", "params": {**fake, "model": "fake-b", "family": "qwen"}},
+                ],
+                "prompt": {"file": "prompts/answers.txt"},
+                "protocol": {
+                    "outputs_per_call": 16,
+                    "blinding": True,
+                    "order_seed": 0,
+                    "position_check_fraction": 0.34,
+                    "noise_check_fraction": 0.34,
+                },
+                "cost_cap_usd": 1.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    task_ran = evh("scorer", "judge", "judge-task-v1", "--dataset", "jds_v1", "--unvalidated")
+    tvals = [
+        r["judge_score_unvalidated"]
+        for d in judged_scores("judge-task-v1")
+        if _outputs.has_rows(d)
+        for r in _runstore.rows(d)
+    ]
+    tsets = [
+        _json.loads(f.read_text(encoding="utf-8")) for f in (data / "judging-sets").glob("jds_v1-*.json")
+    ]
+    tverd = [
+        _json.loads(f.read_text(encoding="utf-8"))
+        for f in (data / "judge-verdicts").glob("judge-task-v1/*/fa/*.json")
+    ]
+    check(
+        "installed judge-score: a declared task runs end to end, scores on its own scale",
+        task_ran.returncode == 0 and len(tvals) == 2 * len(ids) and all(0 <= v <= 3 for v in tvals),
+        (task_ran.stderr + task_ran.stdout)[-400:],
+    )
+    check(
+        "installed judge-score: the declared task is in the judging set and shapes the replies",
+        any((s.get("task") or {}).get("dimensions") == ["correctness", "completeness"] for s in tsets)
+        and tverd
+        and all(set(_json.loads(v["output"])) == {"correctness", "completeness"} for v in tverd),
+    )
+    check(
+        "installed judge-score: a declared task is a different judging set from the default",
+        len(tsets) == 2,
+    )
 
 
 def test_judge_score_runs_from_an_installed_package() -> None:
@@ -4485,165 +4706,10 @@ def test_judge_score_runs_from_an_installed_package() -> None:
                 if sd.name.startswith(f"{scorer}@")
             )
 
-        refused = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1")
-        check(
-            "installed judge-score: a fake-judge scorer is refused without --unvalidated",
-            refused.returncode == 3 and "REFUSED" in refused.stderr and not judged_scores("judge-fake-v1"),
-            refused.stderr[-300:],
-        )
-        dry = evh(
-            "scorer",
-            "judge",
-            "judge-fake-v1",
-            "--dataset",
-            "jds_v1",
-            "--unvalidated",
-            "--dry-run",
-        )
-        check(
-            "installed judge-score: --dry-run counts the calls and writes nothing",
-            dry.returncode == 0
-            and "DRY RUN" in dry.stdout
-            and not judged_scores("judge-fake-v1")
-            and not (data / "judge-verdicts").exists(),
-            (dry.stderr + dry.stdout)[-300:],
-        )
-        ran = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1", "--unvalidated")
-        runs = judged_scores("judge-fake-v1")
-        m = (model_runs.record(runs[0]) or {}) if runs else {}
-        check(
-            "installed judge-score: scored runs land in the project's data dir, labelled unvalidated",
-            ran.returncode == 0
-            and len(runs) == 2
-            and m["derived"]["with"]["label"] == "unvalidated judge"
-            and m.get("primary_metric") == "judge_score_unvalidated"
-            and m["derived"]["with"]["validated"] is False,
-            (ran.stderr + ran.stdout)[-400:],
-        )
-        check(
-            "installed judge-score: the judging set and the verdicts are in the project too",
-            len(list((data / "judging-sets").glob("*.json"))) == 1
-            and len(list((data / "judge-verdicts").glob("judge-fake-v1/*/fa/*.json"))) > 0,
-        )
-        check("installed judge-score: nothing was written beside the package code", listing() == before)
-        check(
-            "installed judge-score: nothing was written into this checkout's data",
-            not list((ROOT / "data" / "runs").glob("arm_a_20260101T000000Z"))
-            and not list((ROOT / "data" / "judging-sets").glob("jds_v1-*")),
-        )
-        board = subprocess.run(
-            [
-                ipy,
-                "-m",
-                "evaluation_harness",
-                "dataset",
-                "leaderboard",
-                "jds_v1",
-                "--label",
-                "judged/judge-fake-v1",
-            ],
-            cwd=proj,
-            capture_output=True,
-            text=True,
-            env={**os.environ, **env},
-            encoding="utf-8",
-        )
-        check(
-            "installed judge-score: leaderboard reads the scored runs",
-            board.returncode == 0
-            and "arm_a" in board.stdout
-            and "arm_b" in board.stdout
-            and "judge_score_unvalidated" in board.stdout,
-            (board.stderr + board.stdout)[-400:],
-        )
-        check(
-            "installed judge-score: a judged run carries no reference tier; the source's is kept",
-            "reference_tier" not in m and m["derived"]["with"].get("source_reference_tier") == "silver",
-        )
-        check(
-            "installed judge-score: leaderboard says a judge scored them, not silver references",
-            "Scored by an LLM judge, not against references: judge-fake-v1, unvalidated judge" in board.stdout
-            and "SILVER" not in board.stdout,
-            board.stdout[-400:],
-        )
-        check(
-            "installed judge-score: the leaderboard names the unvalidated scorer's validation command, and the "
-            "direction NOTE is said once",
-            "To validate judge-fake-v1: evh scorer validate judge-fake-v1 --dataset <" in board.stdout
-            and board.stdout.count("no goal or adapter says which way is better") <= 1,
-            board.stdout[-600:],
-        )
-        again = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1", "--unvalidated")
-        check(
-            "installed judge-score: a rerun resumes from the stored verdicts (no new calls)",
-            again.returncode == 0 and "calls 0," in again.stdout,
-            again.stdout[-300:],
-        )
+        m = _judge_run_checks(evh, data, judged_scores, listing, before)
+        _judge_board_checks(evh, ipy, proj, env, m)
 
-        # A scorer that declares its own task: labels, dimensions, a 0-3 scale, `{n}` prompt.
-        (proj / "prompts" / "answers.txt").write_text(
-            "Rate each of the {n} numbered answers to the question, 0 to 3, on correctness "
-            "and completeness. Reply as JSON: one list of {n} integers per dimension.\n",
-            encoding="utf-8",
-        )
-        (data / "scorers" / "judge-task-v1.yaml").write_text(
-            _json.dumps(
-                {
-                    "scorer_id": "judge-task-v1",
-                    "kind": "judge",
-                    "dataset_id": "jds_v1",
-                    "task": {
-                        "source_label": "QUESTION",
-                        "output_label": "ANSWERS",
-                        "dimensions": ["correctness", "completeness"],
-                        "scale": [0, 3],
-                    },
-                    "judges": [
-                        {"id": "fa", "params": {**fake, "model": "fake-a", "family": "gemma"}},
-                        {"id": "fb", "params": {**fake, "model": "fake-b", "family": "qwen"}},
-                    ],
-                    "prompt": {"file": "prompts/answers.txt"},
-                    "protocol": {
-                        "outputs_per_call": 16,
-                        "blinding": True,
-                        "order_seed": 0,
-                        "position_check_fraction": 0.34,
-                        "noise_check_fraction": 0.34,
-                    },
-                    "cost_cap_usd": 1.0,
-                }
-            ),
-            encoding="utf-8",
-        )
-        task_ran = evh("scorer", "judge", "judge-task-v1", "--dataset", "jds_v1", "--unvalidated")
-        tvals = [
-            r["judge_score_unvalidated"]
-            for d in judged_scores("judge-task-v1")
-            if _outputs.has_rows(d)
-            for r in _runstore.rows(d)
-        ]
-        tsets = [
-            _json.loads(f.read_text(encoding="utf-8")) for f in (data / "judging-sets").glob("jds_v1-*.json")
-        ]
-        tverd = [
-            _json.loads(f.read_text(encoding="utf-8"))
-            for f in (data / "judge-verdicts").glob("judge-task-v1/*/fa/*.json")
-        ]
-        check(
-            "installed judge-score: a declared task runs end to end, scores on its own scale",
-            task_ran.returncode == 0 and len(tvals) == 2 * len(ids) and all(0 <= v <= 3 for v in tvals),
-            (task_ran.stderr + task_ran.stdout)[-400:],
-        )
-        check(
-            "installed judge-score: the declared task is in the judging set and shapes the replies",
-            any((s.get("task") or {}).get("dimensions") == ["correctness", "completeness"] for s in tsets)
-            and tverd
-            and all(set(_json.loads(v["output"])) == {"correctness", "completeness"} for v in tverd),
-        )
-        check(
-            "installed judge-score: a declared task is a different judging set from the default",
-            len(tsets) == 2,
-        )
+        _judge_task_checks(evh, proj, data, ids, fake, judged_scores)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

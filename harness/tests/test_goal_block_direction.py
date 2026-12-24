@@ -200,10 +200,13 @@ READS = {
     ("axes.py", "decide"),  # the same
     ("axes.py", "_vs_leader"),  # the same, in the helper that reads one axis against the leader
     ("axes.py", "_baseline_limits"),  # the same, in the helper that applies a limit that is the baseline
+    ("axes.py", "_against_baseline"),  # the same, in the helper that reads each arm against the baseline
+    ("axes.py", "_tie_break"),  # the same, in the helper that breaks the tie
     ("axes.py", "test"),  # the same
     ("axes.py", "shared"),  # the same
     ("axes.py", "axis_title"),  # the same
     ("catalog_build.py", "tradeoff_charts"),  # an axis of a decision: already decided
+    ("catalog_build.py", "_goal_facts"),  # the same, for the goal page's axis titles (from render_goal)
     ("charts.py", "intervals"),  # a group of the leaderboard: already decided
     ("charts.py", "items"),  # a group of the leaderboard: already decided
     ("charts.py", "ms_lower"),  # a study's own `direction`, added to the rule's answer

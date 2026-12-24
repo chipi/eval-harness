@@ -351,6 +351,150 @@ def record_problem(rec: dict, so: list[str], sha: str, fp: str) -> str | None:
     return None
 
 
+def _stored_state(sc: dict, base: str, data: dict, vroot: Path) -> tuple[list, list, dict]:
+    """(records not stored, records refused, (summary order, prompt sha) by (judge, article))."""
+    missing, problems = [], []
+    exp: dict[tuple[str, str], tuple[list[str], str]] = {}
+    for j in sc["judges"]:
+        fp = js.judge_fingerprint(j)
+        for aid, v in data.items():
+            so, sha = exp[(j["id"], aid)] = expected(base, aid, v)
+            f = record_path(vroot / j["id"], aid)
+            if not _store.is_file(f):
+                missing.append(f"{j['id']}/{f.name} (article {aid})")
+                continue
+            rec = json.loads(_store.read_text(f))
+            p = record_problem(rec, so, sha, fp)
+            if p:
+                problems.append(f"{j['id']}/{f.name}: {p}")
+    return missing, problems, exp
+
+
+def _call_judge(
+    j: dict, data: dict, base: str, exp: dict, vdir: Path, cap: float | None, spent: float, aborted: bool
+) -> tuple[float, bool]:
+    """Call the judge for every article with no record, storing each; (spent so far, whether stopped)."""
+    jid, fp = j["id"], js.judge_fingerprint(j)
+    for aid, v in data.items():
+        f = record_path(vdir, aid)
+        if _store.is_file(f):
+            continue
+        if aborted:
+            continue
+        if cap is not None and spent >= cap:
+            print(f"COST CAP: spent ${spent:.4f} of ${cap:.4f}; stopping")
+            aborted = True
+            continue
+        sysorder, sha = exp[(jid, aid)]
+        msg = js.build_message(base, v["article"], [v[s]["text"] for s in sysorder])
+        t0 = time.monotonic()
+        try:
+            res = call_with_retries(js.real_call, (msg, dict(j["params"])), label=f"{jid} {aid}")
+        except SystemExit:
+            raise
+        except Exception as exc:  # noqa: BLE001 — stop cleanly, as judge_score does
+            print(
+                f"  JUDGE CALL FAILED after retries or refused: {jid}: {type(exc).__name__}: "
+                f"{str(exc)[:300]}\n  Stopping; every stored record is kept. Run the same "
+                "command again to resume."
+            )
+            aborted = True
+            continue
+        cost, known = js.call_cost(res, j["params"])
+        why = withheld_reason(res.output, shingles([v["article"], *(v[s]["text"] for s in sysorder)]))
+        rec = {
+            "article_id": aid,
+            "order": sysorder,
+            "output": None if why else res.output,
+            "output_sha256": hashlib.sha256((res.output or "").encode()).hexdigest(),
+            "output_withheld": bool(why),
+            **({"withheld_reason": why} if why else {}),
+            "cost_usd": cost if cost is not None else 0.0,
+            "cost_known": known,
+            "latency_ms": round((time.monotonic() - t0) * 1000, 1),
+            "scores": js.parse_block(res.output, 3),
+            "judge_fp": fp,
+            "prompt_sha": sha,
+        }
+        write_text_atomic(f, json.dumps(rec))
+        spent += rec["cost_usd"]
+        if cost is None:
+            print(f"{jid}: no cost and no token counts; spend unknown, stopping")
+            aborted = True
+    return spent, aborted
+
+
+def _record_judge(report: dict, data: dict, jid: str, vdir: Path, billed: float) -> dict:
+    """Put the judge's figures from its stored records into the report; its statistics."""
+    recs = read_records(vdir, data)
+    st = judge_stats(data, recs)
+    st["human_gpt3_over_brio"] = sum(human_prefs(v["annotators"])[1] for v in data.values())
+    st["human_brio_over_gpt3"] = sum(human_prefs(v["annotators"])[2] for v in data.values())
+    st["billed_usd"] = round(billed, 4)
+    st["records_sha256"] = js.records_sha256(vdir)
+    st["records_backfilled"] = sum(1 for r in recs.values() if r.get("provenance_backfilled"))
+    st["records_cost_unknown"] = sum(1 for r in recs.values() if r.get("cost_known") is False)
+    report["judges"][jid] = {
+        k: st[k]
+        for k in (
+            "best_pick_agreement",
+            "judge_gpt3_over_brio",
+            "judge_brio_over_gpt3",
+            "human_gpt3_over_brio",
+            "human_brio_over_gpt3",
+            "unparsed",
+            "billed_usd",
+        )
+    }
+    report["judges"][jid].update({k: v for k, v in st.items() if k not in report["judges"][jid]})
+    return st
+
+
+def _print_judge(jid: str, st: dict, billed: float) -> None:
+    """Print the judge's best-pick and GPT-3 vs BRIO lines."""
+    bp, pw, lo = (
+        st["best_pick_partial_credit"],
+        st["pairwise_gpt3_vs_brio_per_article"],
+        st["best_pick_vs_loo_reference"],
+    )
+    print(
+        f"{jid}: best pick, partial credit {bp['k']}/{bp['n']} = {bp['rate']} {bp['ci95']} "
+        f"(chance {bp['chance']}; unique-and-right {bp['exact_unique']}, tied-with-best "
+        f"{bp['tied_with_human_best']}, miss {bp['miss']}); vs leave-one-out refs {lo['rate']} {lo['ci95']}"
+    )
+    print(
+        f"{jid}: GPT-3 vs BRIO per article, {pw['articles_both_decided']} articles both decided "
+        f"(judge tied {pw['judge_tied']}, humans tied {pw['human_tied']}): agreement "
+        f"{pw['agreement']['k']:.0f}/{pw['agreement']['n']} = {pw['agreement']['rate']} {pw['agreement']['ci95']}; "
+        f"judge prefers GPT-3 {pw['judge_prefers_gpt3']['rate']} {pw['judge_prefers_gpt3']['ci95']}, "
+        f"humans {pw['human_prefers_gpt3']['rate']} {pw['human_prefers_gpt3']['ci95']}; "
+        f"unparsed {st['unparsed']}; billed ${billed:.4f}; backfilled records {st['records_backfilled']}"
+    )
+
+
+def _add_human_baseline(report: dict, data: dict) -> None:
+    """Add and print the human baseline, and the note on records stamped after the fact."""
+    hb = human_baseline(data)
+    report["human_baseline"] = hb
+    lo = hb["leave_one_annotator_out"]
+    print(
+        f"humans, leave-one-annotator-out partial credit {lo['k']}/{lo['n']} = {lo['rate']} {lo['ci95']} "
+        f"(others agreeing only: {hb['leave_one_annotator_out_agreeing_others_only']['rate']} on "
+        f"{hb['leave_one_annotator_out_agreeing_others_only']['n']}); old strict figure "
+        f"{hb['one_annotator_matches_other_two_best']}"
+    )
+    n_back = sum(r["records_backfilled"] for r in report["judges"].values())
+    if n_back:
+        report["provenance_note"] = (
+            f"{n_back} stored records predate judge_fp/prompt_sha. They were stamped once, "
+            "deterministically, from the scorer as it was at that moment (--backfill-provenance), after "
+            "checking each record's summary order against the seeded order; they are marked "
+            "provenance_backfilled. The stamp attests the scorer at backfill time, not what "
+            "was sent at the time."
+        )
+        print(report["provenance_note"])
+
+
 def main() -> int:
     """Validate a judge on Goyal 2022 summaries; call or recompute from stored verdicts."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -368,20 +512,7 @@ def main() -> int:
     vroot = DATA / "judge-validation" / args.scorer / "goyal2022-cnn"
     cap = js.effective_cap(sc)
 
-    missing, problems = [], []
-    exp: dict[tuple[str, str], tuple[list[str], str]] = {}
-    for j in sc["judges"]:
-        fp = js.judge_fingerprint(j)
-        for aid, v in data.items():
-            so, sha = exp[(j["id"], aid)] = expected(base, aid, v)
-            f = record_path(vroot / j["id"], aid)
-            if not _store.is_file(f):
-                missing.append(f"{j['id']}/{f.name} (article {aid})")
-                continue
-            rec = json.loads(_store.read_text(f))
-            p = record_problem(rec, so, sha, fp)
-            if p:
-                problems.append(f"{j['id']}/{f.name}: {p}")
+    missing, problems, exp = _stored_state(sc, base, data, vroot)
     if problems:
         die(
             "stored records refused:\n  "
@@ -423,119 +554,19 @@ def main() -> int:
     }
     aborted = False
     for j in sc["judges"]:
-        jid, fp = j["id"], js.judge_fingerprint(j)
+        jid = j["id"]
         vdir = vroot / jid
         _store.mkdir(vdir, parents=True, exist_ok=True)
         billed = 0.0
-        for aid, v in data.items():
-            f = record_path(vdir, aid)
-            if _store.is_file(f):
-                continue
-            if aborted:
-                continue
-            if cap is not None and spent >= cap:
-                print(f"COST CAP: spent ${spent:.4f} of ${cap:.4f}; stopping")
-                aborted = True
-                continue
-            sysorder, sha = exp[(jid, aid)]
-            msg = js.build_message(base, v["article"], [v[s]["text"] for s in sysorder])
-            t0 = time.monotonic()
-            try:
-                res = call_with_retries(js.real_call, (msg, dict(j["params"])), label=f"{jid} {aid}")
-            except SystemExit:
-                raise
-            except Exception as exc:  # noqa: BLE001 — stop cleanly, as judge_score does
-                print(
-                    f"  JUDGE CALL FAILED after retries or refused: {jid}: {type(exc).__name__}: "
-                    f"{str(exc)[:300]}\n  Stopping; every stored record is kept. Run the same "
-                    "command again to resume."
-                )
-                aborted = True
-                continue
-            cost, known = js.call_cost(res, j["params"])
-            why = withheld_reason(res.output, shingles([v["article"], *(v[s]["text"] for s in sysorder)]))
-            rec = {
-                "article_id": aid,
-                "order": sysorder,
-                "output": None if why else res.output,
-                "output_sha256": hashlib.sha256((res.output or "").encode()).hexdigest(),
-                "output_withheld": bool(why),
-                **({"withheld_reason": why} if why else {}),
-                "cost_usd": cost if cost is not None else 0.0,
-                "cost_known": known,
-                "latency_ms": round((time.monotonic() - t0) * 1000, 1),
-                "scores": js.parse_block(res.output, 3),
-                "judge_fp": fp,
-                "prompt_sha": sha,
-            }
-            write_text_atomic(f, json.dumps(rec))
-            spent += rec["cost_usd"]
-            if cost is None:
-                print(f"{jid}: no cost and no token counts; spend unknown, stopping")
-                aborted = True
+        spent, aborted = _call_judge(j, data, base, exp, vdir, cap, spent, aborted)
         billed = sum(
             float(json.loads(_store.read_text(f)).get("cost_usd") or 0.0) for f in _store.glob(vdir, "*.json")
         )
         if aborted:
             die(f"stopped before every record of {jid} was stored; nothing reported", "not-enough")
-        recs = read_records(vdir, data)
-        st = judge_stats(data, recs)
-        st["human_gpt3_over_brio"] = sum(human_prefs(v["annotators"])[1] for v in data.values())
-        st["human_brio_over_gpt3"] = sum(human_prefs(v["annotators"])[2] for v in data.values())
-        st["billed_usd"] = round(billed, 4)
-        st["records_sha256"] = js.records_sha256(vdir)
-        st["records_backfilled"] = sum(1 for r in recs.values() if r.get("provenance_backfilled"))
-        st["records_cost_unknown"] = sum(1 for r in recs.values() if r.get("cost_known") is False)
-        report["judges"][jid] = {
-            k: st[k]
-            for k in (
-                "best_pick_agreement",
-                "judge_gpt3_over_brio",
-                "judge_brio_over_gpt3",
-                "human_gpt3_over_brio",
-                "human_brio_over_gpt3",
-                "unparsed",
-                "billed_usd",
-            )
-        }
-        report["judges"][jid].update({k: v for k, v in st.items() if k not in report["judges"][jid]})
-        bp, pw, lo = (
-            st["best_pick_partial_credit"],
-            st["pairwise_gpt3_vs_brio_per_article"],
-            st["best_pick_vs_loo_reference"],
-        )
-        print(
-            f"{jid}: best pick, partial credit {bp['k']}/{bp['n']} = {bp['rate']} {bp['ci95']} "
-            f"(chance {bp['chance']}; unique-and-right {bp['exact_unique']}, tied-with-best "
-            f"{bp['tied_with_human_best']}, miss {bp['miss']}); vs leave-one-out refs {lo['rate']} {lo['ci95']}"
-        )
-        print(
-            f"{jid}: GPT-3 vs BRIO per article, {pw['articles_both_decided']} articles both decided "
-            f"(judge tied {pw['judge_tied']}, humans tied {pw['human_tied']}): agreement "
-            f"{pw['agreement']['k']:.0f}/{pw['agreement']['n']} = {pw['agreement']['rate']} {pw['agreement']['ci95']}; "
-            f"judge prefers GPT-3 {pw['judge_prefers_gpt3']['rate']} {pw['judge_prefers_gpt3']['ci95']}, "
-            f"humans {pw['human_prefers_gpt3']['rate']} {pw['human_prefers_gpt3']['ci95']}; "
-            f"unparsed {st['unparsed']}; billed ${billed:.4f}; backfilled records {st['records_backfilled']}"
-        )
-    hb = human_baseline(data)
-    report["human_baseline"] = hb
-    lo = hb["leave_one_annotator_out"]
-    print(
-        f"humans, leave-one-annotator-out partial credit {lo['k']}/{lo['n']} = {lo['rate']} {lo['ci95']} "
-        f"(others agreeing only: {hb['leave_one_annotator_out_agreeing_others_only']['rate']} on "
-        f"{hb['leave_one_annotator_out_agreeing_others_only']['n']}); old strict figure "
-        f"{hb['one_annotator_matches_other_two_best']}"
-    )
-    n_back = sum(r["records_backfilled"] for r in report["judges"].values())
-    if n_back:
-        report["provenance_note"] = (
-            f"{n_back} stored records predate judge_fp/prompt_sha. They were stamped once, "
-            "deterministically, from the scorer as it was at that moment (--backfill-provenance), after "
-            "checking each record's summary order against the seeded order; they are marked "
-            "provenance_backfilled. The stamp attests the scorer at backfill time, not what "
-            "was sent at the time."
-        )
-        print(report["provenance_note"])
+        st = _record_judge(report, data, jid, vdir, billed)
+        _print_judge(jid, st, billed)
+    _add_human_baseline(report, data)
     write_text_atomic(vroot / "report.json", json.dumps(report, indent=1) + "\n")
     return 0
 

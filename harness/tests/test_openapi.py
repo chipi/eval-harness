@@ -82,8 +82,8 @@ def refs_in(node: object):
             yield from refs_in(v)
 
 
-def problems(doc: dict) -> list[str]:
-    """What is wrong with the document, by OpenAPI 3.1's structure and JSON Schema 2020-12."""
+def _head_problems(doc: dict) -> list[str]:
+    """What is wrong at the top of the document: the version, info and paths."""
     out: list[str] = []
     if not str(doc.get("openapi", "")).startswith("3.1."):
         out.append(f"openapi: {doc.get('openapi')!r} is not 3.1.x")
@@ -94,6 +94,62 @@ def problems(doc: dict) -> list[str]:
     for key in ("title", "version"):
         if not isinstance(info.get(key), str) or not info[key]:
             out.append(f"info.{key}: missing")
+    return out
+
+
+def _parameter_problems(where: str, params: list, in_path: list[str]) -> list[str]:
+    """What is wrong with one operation's parameters, and with how they match the path's parts."""
+    out: list[str] = []
+    seen = [(p["name"], p["in"]) for p in params]
+    if len(seen) != len(set(seen)):
+        out.append(f"{where}: a parameter declared twice")
+    for p in params:
+        if p.get("in") not in ("path", "query", "header", "cookie"):
+            out.append(f"{where}: parameter {p.get('name')!r} is in {p.get('in')!r}")
+        if "schema" not in p and "content" not in p:
+            out.append(f"{where}: parameter {p.get('name')!r} has no schema")
+        if p.get("in") == "path" and p.get("required") is not True:
+            out.append(f"{where}: path parameter {p['name']!r} is not required")
+    declared = {p["name"] for p in params if p.get("in") == "path"}
+    for name in in_path:
+        if name not in declared:
+            out.append(f"{where}: path part {{{name}}} is not declared")
+    for name in declared - set(in_path):
+        out.append(f"{where}: path parameter {name!r} is not in the path")
+    return out
+
+
+def _operation_problems(path: str, method: str, op: Any, schemes: dict, ids: list[str]) -> list[str]:
+    """What is wrong with one method of a path; its operationId is added to `ids`."""
+    out: list[str] = []
+    in_path = re.findall(r"\{([^}]+)\}", path)
+    where = f"{method.upper()} {path}"
+    if method not in METHODS:
+        out.append(f"{where}: not an HTTP method")
+        return out
+    if not op.get("responses"):
+        out.append(f"{where}: no responses")
+    for code, r in op.get("responses", {}).items():
+        if not re.fullmatch(r"[1-5][0-9X]{2}|default", code):
+            out.append(f"{where}: response {code!r} is not a status")
+        if "$ref" not in r and "description" not in r:
+            out.append(f"{where}: response {code} has no description")
+    if "operationId" in op:
+        ids.append(op["operationId"])
+    params = op.get("parameters", [])
+    out += _parameter_problems(where, params, in_path)
+    for name in op.get("security", []) and [n for req in op["security"] for n in req]:
+        if name not in schemes:
+            out.append(f"{where}: security {name} is not a scheme")
+    if method in ("get", "head") and "requestBody" in op:
+        out.append(f"{where}: a body on a method that has none")
+    return out
+
+
+def problems(doc: dict) -> list[str]:
+    """What is wrong with the document, by OpenAPI 3.1's structure and JSON Schema 2020-12."""
+    out: list[str] = []
+    out += _head_problems(doc)
     schemes = (doc.get("components") or {}).get("securitySchemes", {})
     for req in doc.get("security", []):
         for name in req:
@@ -103,43 +159,8 @@ def problems(doc: dict) -> list[str]:
     for path, item in (doc.get("paths") or {}).items():
         if not path.startswith("/"):
             out.append(f"{path}: a path starts with /")
-        in_path = re.findall(r"\{([^}]+)\}", path)
         for method, op in item.items():
-            where = f"{method.upper()} {path}"
-            if method not in METHODS:
-                out.append(f"{where}: not an HTTP method")
-                continue
-            if not op.get("responses"):
-                out.append(f"{where}: no responses")
-            for code, r in op.get("responses", {}).items():
-                if not re.fullmatch(r"[1-5][0-9X]{2}|default", code):
-                    out.append(f"{where}: response {code!r} is not a status")
-                if "$ref" not in r and "description" not in r:
-                    out.append(f"{where}: response {code} has no description")
-            if "operationId" in op:
-                ids.append(op["operationId"])
-            params = op.get("parameters", [])
-            seen = [(p["name"], p["in"]) for p in params]
-            if len(seen) != len(set(seen)):
-                out.append(f"{where}: a parameter declared twice")
-            for p in params:
-                if p.get("in") not in ("path", "query", "header", "cookie"):
-                    out.append(f"{where}: parameter {p.get('name')!r} is in {p.get('in')!r}")
-                if "schema" not in p and "content" not in p:
-                    out.append(f"{where}: parameter {p.get('name')!r} has no schema")
-                if p.get("in") == "path" and p.get("required") is not True:
-                    out.append(f"{where}: path parameter {p['name']!r} is not required")
-            declared = {p["name"] for p in params if p.get("in") == "path"}
-            for name in in_path:
-                if name not in declared:
-                    out.append(f"{where}: path part {{{name}}} is not declared")
-            for name in declared - set(in_path):
-                out.append(f"{where}: path parameter {name!r} is not in the path")
-            for name in op.get("security", []) and [n for req in op["security"] for n in req]:
-                if name not in schemes:
-                    out.append(f"{where}: security {name} is not a scheme")
-            if method in ("get", "head") and "requestBody" in op:
-                out.append(f"{where}: a body on a method that has none")
+            out += _operation_problems(path, method, op, schemes, ids)
     for dup in {i for i in ids if ids.count(i) > 1}:
         out.append(f"operationId {dup!r} is used twice")
     for ref in refs_in(doc):

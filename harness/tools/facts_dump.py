@@ -566,17 +566,28 @@ class Collected:
         self.why.setdefault(reader, []).append(why)
 
 
-def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] | None = None) -> Collected:
-    """Every reader's facts, through `read(op, public=False, **params) -> result` (raises Unavailable). The CLI runner is
-    the dump's; the test hands in the API's and the MCP server's. `only`: just these readers (the arm and run lists that
-    find what to ask are always read)."""
-    c = Collected()
-    pool = ThreadPoolExecutor(max_workers=jobs) if jobs > 1 else None
+class _Asking:
+    """What `collect` asks with: the reader function, the facts so far, the pool and the readers wanted."""
 
-    def want(*names: str) -> bool:
+    def __init__(
+        self,
+        read: Callable[..., dict[str, Any]],
+        c: Collected,
+        pool: ThreadPoolExecutor | None,
+        only: set[str] | None,
+    ) -> None:
+        self.read, self.c, self.pool, self.only = read, c, pool, only
+
+    def want(self, *names: str) -> bool:
+        """Whether any of these readers is asked for."""
+        only = self.only
         return only is None or bool(only.intersection(names))
 
-    def ask(reader: str, op: str, extract: Callable[[dict[str, Any]], list[Fact]], **params: Any) -> bool:
+    def ask(
+        self, reader: str, op: str, extract: Callable[[dict[str, Any]], list[Fact]], **params: Any
+    ) -> bool:
+        """One call for `reader`, its facts recorded or why there are none; whether it answered."""
+        read, c = self.read, self.c
         try:
             c.add(reader, extract(read(op, **params)))
             return True
@@ -592,11 +603,15 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         return False
 
     def many(
+        self,
         reader: str,
         op: str,
         extract: Callable[[dict[str, Any], dict[str, Any]], list[Fact]],
         calls: list[dict[str, Any]],
     ) -> None:
+        """One call per item of `calls` for `reader`, through the pool when there is one."""
+        read, c, pool, want = self.read, self.c, self.pool, self.want
+
         def one(p: dict[str, Any]) -> tuple[dict[str, Any], list[Fact] | str]:
             try:
                 return p, extract(read(op, **p), p)
@@ -613,6 +628,10 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
             else:
                 c.add(reader, got)
 
+
+def _ask_run_lists(c: Collected, read: Callable[..., dict[str, Any]], asking: _Asking) -> None:
+    """The runs-list facts, one call per label, and the arm-list's."""
+    ask = asking.ask
     # the runs, per label
     labels = [""]
     try:
@@ -628,6 +647,77 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
 
         ask("runs-list", "run-list", of_label, label=lab)
     ask("arm-list", "arm-list", from_arm_list)
+
+
+def _ask_goals(c: Collected, read: Callable[..., dict[str, Any]], asking: _Asking) -> None:
+    """The facts asked per goal: baselines, goal leaderboards, round evidence and progression."""
+    want, ask, many = asking.want, asking.ask, asking.many
+    if want("baselines"):
+        ask("baselines", "baseline-list", from_baselines)
+    goals: list[str] = []
+    try:
+        goals = (
+            [g["goal"] for g in read("goal-list").get("goals") or []]
+            if want("goal-leaderboard", "baselines", "round-evidence", "chart-progression")
+            else []
+        )
+    except Unavailable as exc:
+        c.fail("goal-leaderboard", str(exc))
+    many(
+        "goal-leaderboard",
+        "goal-leaderboard",
+        lambda r, _p: from_goal_leaderboard(r),
+        [{"goal": g} for g in goals],
+    )
+    round_on: dict[tuple[str, str], str] = {}
+    for g in goals if want("round-evidence", "chart-progression") else []:
+        try:
+            round_on.update(
+                {(g, x["round_id"]): x["dataset_id"] for x in read("round-list", goal=g).get("rounds") or []}
+            )
+        except (Unavailable, KeyError, TypeError, AttributeError) as exc:
+            c.fail("round-evidence", f"round-list {g}: {exc}")
+    many(
+        "round-evidence",
+        "round-evidence",
+        lambda r, p: from_round_evidence(r, round_on[(p["goal"], p["round"])]),
+        [{"goal": g, "round": rnd} for g, rnd in round_on],
+    )
+    many(
+        "chart-progression",
+        "view-chart",
+        lambda r, p: from_progression(r, p["goal"]),
+        [{"kind": "progression", "goal": g} for g in sorted({g for g, _rnd in round_on})],
+    )
+
+
+def _name_baseline_arms(c: Collected) -> None:
+    """Give a baselines reader that named only the run the arm that run is in."""
+    # a baseline run's arm, where the reader named the run only
+    # (one run can be read in several arms, as its own and as re-scored or silver: the plain one is the baseline's)
+    in_arm: dict[str, str] = {}
+    for r in c.facts.values():
+        for (k, key), v in r.items():
+            for run in v if k == "runs" else ():
+                if run not in in_arm or (key[0].startswith("runs/") and not in_arm[run].startswith("runs/")):
+                    in_arm[run] = key[0]
+    for reader, d in c.facts.items():
+        for (k, key), run in list(d.items()):
+            if k == "baseline_run" and ("baseline_arm", key) not in d and reader == "baselines":
+                d[("baseline_arm", key)] = in_arm.get(run, "(in no arm)")
+
+
+def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] | None = None) -> Collected:
+    """Every reader's facts, through `read(op, public=False, **params) -> result` (raises Unavailable). The CLI runner is
+    the dump's; the test hands in the API's and the MCP server's. `only`: just these readers (the arm and run lists that
+    find what to ask are always read)."""
+    c = Collected()
+    pool = ThreadPoolExecutor(max_workers=jobs) if jobs > 1 else None
+
+    asking = _Asking(read, c, pool, only)
+    want, ask, many = asking.want, asking.ask, asking.many
+
+    _ask_run_lists(c, read, asking)
 
     arms = sorted(
         {a for k, v in c.facts.get("arm-list", {}).items() if k[0] == "arms" for a in v}
@@ -667,43 +757,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         [{"dataset": d} for d in datasets],
     )
 
-    if want("baselines"):
-        ask("baselines", "baseline-list", from_baselines)
-    goals: list[str] = []
-    try:
-        goals = (
-            [g["goal"] for g in read("goal-list").get("goals") or []]
-            if want("goal-leaderboard", "baselines", "round-evidence", "chart-progression")
-            else []
-        )
-    except Unavailable as exc:
-        c.fail("goal-leaderboard", str(exc))
-    many(
-        "goal-leaderboard",
-        "goal-leaderboard",
-        lambda r, _p: from_goal_leaderboard(r),
-        [{"goal": g} for g in goals],
-    )
-    round_on: dict[tuple[str, str], str] = {}
-    for g in goals if want("round-evidence", "chart-progression") else []:
-        try:
-            round_on.update(
-                {(g, x["round_id"]): x["dataset_id"] for x in read("round-list", goal=g).get("rounds") or []}
-            )
-        except (Unavailable, KeyError, TypeError, AttributeError) as exc:
-            c.fail("round-evidence", f"round-list {g}: {exc}")
-    many(
-        "round-evidence",
-        "round-evidence",
-        lambda r, p: from_round_evidence(r, round_on[(p["goal"], p["round"])]),
-        [{"goal": g, "round": rnd} for g, rnd in round_on],
-    )
-    many(
-        "chart-progression",
-        "view-chart",
-        lambda r, p: from_progression(r, p["goal"]),
-        [{"kind": "progression", "goal": g} for g in sorted({g for g, _rnd in round_on})],
-    )
+    _ask_goals(c, read, asking)
     if want("system-list", "system-show"):
         ask("system-list", "system-list", from_system_list)
     many(
@@ -724,18 +778,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         [{"dataset": d, "public": True} for d in datasets],
     )
 
-    # a baseline run's arm, where the reader named the run only
-    # (one run can be read in several arms, as its own and as re-scored or silver: the plain one is the baseline's)
-    in_arm: dict[str, str] = {}
-    for r in c.facts.values():
-        for (k, key), v in r.items():
-            for run in v if k == "runs" else ():
-                if run not in in_arm or (key[0].startswith("runs/") and not in_arm[run].startswith("runs/")):
-                    in_arm[run] = key[0]
-    for reader, d in c.facts.items():
-        for (k, key), run in list(d.items()):
-            if k == "baseline_run" and ("baseline_arm", key) not in d and reader == "baselines":
-                d[("baseline_arm", key)] = in_arm.get(run, "(in no arm)")
+    _name_baseline_arms(c)
     return c
 
 
