@@ -1810,10 +1810,10 @@ three items. Its URL is under a directory the local inspector serves read-only (
 and the adapter's `served_dirs`), with `nosniff` and `sandbox`, and a symlink out of it is a 404. A path outside the
 project, a stored one a hand edited, is `refused`, never linked. A public server shows no artifact, a release of a hidden dataset drops the path from its rows (and is refused when it lies under `data/runs/`), and any other release copies the row without the directory (`artifacts/` is not under `data/`; the copy carries `release.json`, and there a missing artifact reads "not in this deployment").
 
-**For an agent with a shell**, every command the API serves takes `--json` (RFC-026): one object, `{"command", "version", "result": {...}}`. Most reads return the operation's own structured result (`result.datasets` for `dataset-list`, `result.runs` and `result.count` for `run-list`, `result.arms`, `result.baseline`, `result.rows`, `result.conditions` and `result.notes` for `comparison-show`, and so on). Only `check`, `stats-family`, `sheet-show`, `comparison-crosstab` and `evh comparison items` answer
+**For an agent with a shell**, every command the API serves takes `--json` (RFC-026): one object, `{"command", "version", "result": {...}}`. Most reads return the operation's own structured result (`result.datasets` for `dataset-list`, `result.runs` and `result.count` for `run-list`, `result.arms`, `result.baseline`, `result.rows`, `result.conditions` and `result.notes` for `comparison-show`, and so on). Only `check`, `sheet-show`, `comparison-crosstab` and `evh comparison items` answer
 `{"command", "version", "result": {"blocks": [...], "values": {...}}}`: `blocks` is what the
 command prints (each table with `columns` and `rows`, raw numbers as NaN=null), and `values` its key results by name.
-`dataset-leaderboard` answers `result.groups`, one per reference, each with its arms' ranks and metrics, the `ordering` test (with each arm's `rank_probabilities`) and the `frontier`; `stats-pair` answers its test itself (`result.delta`, `result.p`, `result.method`, `result.verdict`, the items and runs it read); `stats-family`'s table has `p_holm`, the Holm-adjusted p.
+`dataset-leaderboard` answers `result.groups`, one per reference, each with its arms' ranks and metrics, the `ordering` test (with each arm's `rank_probabilities`) and the `frontier`; `stats-pair` answers its test itself (`result.delta`, `result.p`, `result.method`, `result.verdict`, the items and runs it read); `stats-family` answers `result.opponents`, each with `p_holm`, the Holm-adjusted p.
 Writes answer their own result too, their progress on stderr (`result.runs` for `evh run create`, `result.arms` and
 `result.not_finished` for `evh run sweep`); `stats holdout` answers the leaderboard's ordering test on the held-out items.
 A refusal prints its message on stderr, nothing on stdout, and exits non-zero. `evh run create` prints `  run <run_id>` for each run it wrote; with `--json` its progress goes to stderr and `result.runs` lists each run's
@@ -1999,7 +1999,7 @@ dataset-items D [--item ID] [--json]` prints the profile.
 
 **`--json` on the reads** (`comparison-show`, `goal-list`, `goal-show`, `goal-leaderboard`, `dataset-list`, `dataset-show`, `arm-list`, `reference-list`, `metric-list`, `metric-show`, `view-overview`, `view-activity`, `run-list`, `round-list`, `round-show`, `round-evidence`, `baselines`, `looks`, `capture-list`, `label-list`, `model-list`, `model-show`, `prompt-list`, `study-list`, `failure-modes-list`, `tag-list`, `system-list`, `scorer-list`, `fieldset-list`): one object,
 `{"command", "version", "result": {...}}`, the result the operation's own structured answer (`result.datasets` for
-`dataset-list`, `result.runs` for `run-list`, and so on). `check`, `stats-family`, `sheet-show`,
+`dataset-list`, `result.runs` for `run-list`, and so on). `check`, `sheet-show`,
 `comparison-crosstab` and `evh comparison items` give `result.blocks` and `result.values`, until each is typed.
 
 **The catalog's footer** names each page's command (`evh goal leaderboard G`); `evh catalog build --mcp URL`

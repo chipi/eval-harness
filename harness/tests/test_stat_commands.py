@@ -720,14 +720,6 @@ def parsed(result: subprocess.CompletedProcess) -> dict:
     return json.loads(result.stdout)
 
 
-def printed_lines(env_: dict) -> list[str]:
-    return [ln for b in env_["result"]["blocks"] for ln in b.get("lines", [])]
-
-
-def table_rows(env_: dict, first_column: str) -> list[dict]:
-    return next(b["rows"] for b in env_["result"]["blocks"] if b.get("columns", [""])[0] == first_column)
-
-
 def test_json_pair_test() -> int:
     """pair-test --json: the text's numbers by name; the text itself is unchanged."""
     tmp, _meta, env = json_tree()
@@ -808,8 +800,8 @@ def test_json_family_test() -> int:
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
-    v = e["result"]["values"]
-    rows = table_rows(e, "opponent")
+    v = e["result"]  # stats-family answers its test itself (typed)
+    rows = v["opponents"]
     check("family-test --json: one envelope, exit 0", js.returncode == 0 and e["command"] == "stats-family")
     check(
         "family-test --json: the family, alpha, metric, n and the counts the text ends with",

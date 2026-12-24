@@ -80,10 +80,10 @@ def main() -> int:
     # each run's folder is named by its run id
     dirs = {x: x.replace("_v1", "_n200_v1") for x in (a, b, c)}
     r = evh("stats", "family", "ag_news_200", "--a", a, "--against", f"{b},{c}", "--json")
-    v = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     check("family-test: --against B,C is the family {B, C}", v.get("family_size") == 2, r.stderr[-300:] or v)
     r = evh("stats", "family", "ag_news_200", "--a", a, "--against", "ag_anthropic_", "--json")
-    v1 = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    v1 = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     check("family-test: one value is still a substring", v1.get("family_size") == 2, r.stderr[-300:] or v1)
 
     # L5: opponents sharing different numbers of items: no single n is the family's.
@@ -105,7 +105,7 @@ def main() -> int:
             "--json",
             EVAL_DATA_DIR=str(tmp),
         )
-        v = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+        v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
         t = evh(
             "stats",
             "family",

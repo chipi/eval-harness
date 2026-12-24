@@ -45,7 +45,7 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 
 from evaluation_harness import (  # noqa: E402
-    _jsonout,
+    _events,
     _outputs,
     _store,
 )
@@ -197,7 +197,7 @@ def _args(dataset: str, given: dict[str, Any]) -> argparse.Namespace:
     return args
 
 
-def body(dataset: str, **given: Any) -> int:
+def body(dataset: str, **given: Any) -> dict[str, Any]:
     """Test one arm against a declared family of opponents, Holm-corrected over the whole family."""
     return _run(_args(dataset, given))
 
@@ -244,12 +244,15 @@ def text(dataset: str, **given: Any) -> int:
             sys.stderr.write(c["stderr"])
             return c["rc"]
     out, err = io.StringIO(), io.StringIO()
-    with (
-        contextlib.redirect_stdout(out),
-        contextlib.redirect_stderr(err),
-        _jsonout.collect("stats-family", False),
-    ):
-        rc = _run(args)
+    from evaluation_harness.ops.notes import scores_left_out  # noqa: PLC0415
+
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), _events.to(out):
+        _run(args)
+        for line in scores_left_out()[
+            0
+        ]:  # what its scores left out, said once after, as the command always said it
+            print(f"  note: {line}")
+    rc = 0
     sys.stdout.write(out.getvalue())
     sys.stderr.write(err.getvalue())
     if use_cache:
@@ -304,7 +307,7 @@ def _round_defaults(args, runs: list) -> Any:
                 "not-enough",
             )
         args.against = ",".join(rest)
-    print(
+    _events.say(
         f"  round {args.round}: {args.a}{' (its leader)' if chose else ''} against "
         + ("the family named" if declared else f"every other arm in play ({len(args.against.split(','))})")
     )
@@ -357,12 +360,12 @@ def _opponent_rows(
     return rows
 
 
-def _run(args) -> int:
+def _run(args) -> dict[str, Any]:
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
     sel = model_datasets.selection_only(args.dataset_id)
     if sel:
-        print(model_datasets.SELECTION_NOTE)
+        _events.say(model_datasets.SELECTION_NOTE)
     warn_on_ambiguous_runs(args.label, args.dataset_id)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
     runs = runs_on(args.dataset_id, label=args.label)
@@ -421,15 +424,15 @@ def _run(args) -> int:
         stratum += f" (from {args.items.name})"
     elif args.exclude_dataset:
         stratum += f" (excluding {args.exclude_dataset})"
-    print(
+    _events.say(
         f"  {args.a}  vs family '{getattr(args, 'family_label', None) or args.against}'   metric={args.metric}  {stratum}"
     )
-    print(f"  family size m={m}, declared before the p-values were read")
+    _events.say(f"  family size m={m}, declared before the p-values were read")
     if args.cluster:
-        print(
+        _events.say(
             f"  clustered by {args.cluster}: items that share a value count as one (n is items, p is per cluster)"
         )
-    print(f"  Holm step-down at alpha={args.alpha}" + ("  (lower is better)" if lower else ""))
+    _events.say(f"  Holm step-down at alpha={args.alpha}" + ("  (lower is better)" if lower else ""))
     # SAY WHICH p. Up to EXACT_UP_TO items it is exact, and every command prints the same number.
     # Above that it is a seeded estimate drawn from one random stream for the whole family, so
     # pair-test or the inspector, which draw one per pair, can differ in the third decimal.
@@ -444,22 +447,22 @@ def _run(args) -> int:
             "normal limit": f"the permutation distribution's normal limit from {LARGE_SAMPLE:,} units (ADR-0028)"
             + (" -- marked *" if len(kinds) > 1 else ""),
         }
-        print(
+        _events.say(
             "  p: " + "; ".join(parts[k] for k in ("exact", "sampled", "normal limit") if k in kinds) + "\n"
         )
     elif any(est) and not all(est):
-        print(
+        _events.say(
             f"  p: exact up to {EXACT_UP_TO} shared items, a seeded estimate above ({args.permutations} "
             "permutations, one random stream for the family) -- marked ~\n"
         )
     elif not any(est):
-        print(
+        _events.say(
             f"  p: exact, over all 2^{n_items} sign patterns\n"
             if n_items is not None
             else "  p: exact, over all sign patterns of each opponent's shared items\n"
         )
     else:
-        print(
+        _events.say(
             f"  p: a seeded estimate ({args.permutations} permutations, one random stream for the family);\n"
             "     pair-test and the inspector estimate one pair at a time and can differ in the third decimal\n"
         )
@@ -470,79 +473,62 @@ def _run(args) -> int:
         running = max(running, min(1.0, r["p"] * (m - i)))
         r["p_holm"] = running
     width = max(len(r["opp"]) for r in rows) + 2
-    if not _jsonout.table(
-        [
-            "opponent",
-            "n",
-            "delta",
-            "wins",
-            "losses",
-            "ties",
-            "p",
-            "p_exact",
-            "p_holm",
-            "threshold",
-            "significant",
-            "p_method",
-        ],
-        [
-            [
-                r["opp"],
-                r["n"],
-                r["delta"],
-                r["wins"],
-                r["losses"],
-                r["n"] - r["wins"] - r["losses"],
-                r["p"],
-                r["units"] <= EXACT_UP_TO,
-                r["p_holm"],
-                r["thresh"],
-                bool(r["sep"]),
-                p_method(r["units"]),
-            ]
-            for r in rows
-        ],
-    ):
-        # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
-        # positive delta read as A losing most items, when 23 of the 32 were ties.
-        print(
-            f"    {'opponent':{width}} {'delta':>9} {'A wins-losses (ties)':>22} {'p':>8} {'thresh':>8}   verdict"
+    # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
+    # positive delta read as A losing most items, when 23 of the 32 were ties.
+    _events.say(
+        f"    {'opponent':{width}} {'delta':>9} {'A wins-losses (ties)':>22} {'p':>8} {'thresh':>8}   verdict"
+    )
+    for r in rows:
+        how = p_method(r["units"])
+        mark = {"sampled": "~", "normal limit": "*"}.get(how, "") if len(kinds) > 1 else ""
+        pv = mark + fmt_p(r["p"])
+        _events.say(
+            f"    {r['opp']:{width}} {r['delta']:+9.4f} "
+            f"{str(r['wins']) + '–' + str(r['losses']) + ' (' + str(r['n'] - r['wins'] - r['losses']) + ' ties)':>22} "
+            f"{pv:>8} {r['thresh']:8.4f}   {'SIGNIFICANT' if r['sep'] else '--'}"
         )
-        for r in rows:
-            how = p_method(r["units"])
-            mark = {"sampled": "~", "normal limit": "*"}.get(how, "") if len(kinds) > 1 else ""
-            pv = mark + fmt_p(r["p"])
-            print(
-                f"    {r['opp']:{width}} {r['delta']:+9.4f} "
-                f"{str(r['wins']) + '–' + str(r['losses']) + ' (' + str(r['n'] - r['wins'] - r['losses']) + ' ties)':>22} "
-                f"{pv:>8} {r['thresh']:8.4f}   {'SIGNIFICANT' if r['sep'] else '--'}"
-            )
     sep = sum(1 for r in rows if r["sep"])
     ahead = sum(1 for r in rows if (r["delta"] < 0 if lower else r["delta"] > 0))
-    _jsonout.values(
-        {
-            "a": args.a,
-            "against": args.against,
-            "dataset_id": args.dataset_id,
-            **({"selection_only": True} if sel else {}),
-            "metric": args.metric,
-            "direction": "lower" if lower else "higher",
-            "n": n_items,  # None when the opponents share different numbers of items
-            "n_range": [ns[0], ns[-1]],
-            "cluster": args.cluster or None,
-            "family_size": m,
-            "alpha": args.alpha,
-            "correction": "holm",
-            "method": next(iter(kinds)) if len(kinds) == 1 else "mixed",
-            "permutations": args.permutations if "sampled" in kinds else None,
-            "seed": args.seed,
-            "significant": sep,
-            "ahead": ahead,
-        }
-    )
-    print(
+    out = {
+        "a": args.a,
+        "against": args.against,
+        "dataset_id": args.dataset_id,
+        **({"selection_only": True} if sel else {}),
+        "metric": args.metric,
+        "direction": "lower" if lower else "higher",
+        "n": n_items,  # None when the opponents share different numbers of items
+        "n_range": [ns[0], ns[-1]],
+        "cluster": args.cluster or None,
+        "family_size": m,
+        "alpha": args.alpha,
+        "correction": "holm",
+        "method": next(iter(kinds)) if len(kinds) == 1 else "mixed",
+        "permutations": args.permutations if "sampled" in kinds else None,
+        "seed": args.seed,
+        "significant": sep,
+        "ahead": ahead,
+        # each opponent's test, Holm-adjusted (the table the command prints)
+        "opponents": [
+            {
+                "opponent": r["opp"],
+                "n": r["n"],
+                "delta": r["delta"],
+                "wins": r["wins"],
+                "losses": r["losses"],
+                "ties": r["n"] - r["wins"] - r["losses"],
+                "p": r["p"],
+                "p_exact": r["units"] <= EXACT_UP_TO,
+                "p_holm": r["p_holm"],
+                "threshold": r["thresh"],
+                "significant": bool(r["sep"]),
+                "p_method": p_method(r["units"]),
+            }
+            for r in rows
+        ],
+    }
+    _events.say(
         f"\n    significantly different from {sep} of {m} opponents; ahead on the point estimate against {ahead} of {m}"
     )
     # The gap between those two numbers is the finding most of the time: an ordering the
     # means assert and the data cannot support.
-    return 0
+    return out

@@ -105,6 +105,33 @@ _LEADERBOARD = {
     },
 }
 
+#: One arm against a declared family of opponents, Holm-corrected: each opponent's test and how many it separates from.
+_FAMILY_TEST = {
+    "type": "object",
+    "required": ["a", "against", "dataset_id", "metric", "family_size", "significant", "ahead", "opponents"],
+    "properties": {
+        "a": {"type": "string"},
+        "against": {"type": "string"},
+        "dataset_id": {"type": "string"},
+        "metric": {"type": "string"},
+        "direction": {"type": "string"},
+        "n": {
+            "type": ["integer", "null"],
+            "description": "the items, when every opponent shares the same number",
+        },
+        "family_size": {"type": "integer"},
+        "alpha": {"type": "number"},
+        "method": {"type": "string"},
+        "significant": {"type": "integer", "description": "opponents A differs from, after Holm"},
+        "ahead": {"type": "integer", "description": "opponents A is ahead of on the point estimate"},
+        "opponents": {
+            "type": "array",
+            "description": "each opponent: n, delta, wins, losses, ties, p, p_holm, threshold, significant, p_method",
+            "items": {"type": "object"},
+        },
+    },
+}
+
 _RANK_STABILITY = {
     "type": "object",
     "required": [
@@ -195,7 +222,7 @@ OPS = (
            "desc": _DESC,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
     Op("stats-family", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
-       "GET", "/datasets/{dataset}/family-test", f"{_S}:family_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
+       "GET", "/datasets/{dataset}/family-test", f"{_S}:family_test", f"{_S}:say_family", output=_FAMILY_TEST,
        printer="evaluation_harness.family_test:text", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
            "against": {"type": "string", "description": "the opponent family, declared in advance: a substring of their system ids, or a comma-separated list of system ids (with round: default every other arm in play in it)"},
@@ -228,7 +255,7 @@ OPS = (
 
 leaderboard, print_leaderboard = said.of("evaluation_harness.leaderboard")
 pair_test, print_pair_test = said.of("evaluation_harness.pair_test")
-_family_run, _ = legacy.of("evaluation_harness.family_test")
+_family_run, _ = said.of("evaluation_harness.family_test")
 
 
 def family_test(dataset: str, **given: Any) -> dict[str, Any]:
@@ -264,6 +291,14 @@ def say_leaderboard(r: dict[str, Any]) -> str:
         arms = ", ".join(a["system_id"] for a in g.get("arms") or [])
         out.append(f"{g.get('heading') or r['dataset_id']}: {arms} (by {g.get('sort_by')})")
     return "\n".join(out)
+
+
+def say_family(r: dict[str, Any]) -> str:
+    """stats-family's answer in a line (the command prints the family's table, family_test.text)."""
+    return (
+        f"{r['a']} against {r['family_size']} opponent(s) on {r['metric']}: significantly different from "
+        f"{r['significant']}, ahead of {r['ahead']} (Holm at {r.get('alpha')})"
+    )
 
 
 def say_pair(r: dict[str, Any]) -> str:

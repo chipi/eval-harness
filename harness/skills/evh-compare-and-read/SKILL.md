@@ -8,7 +8,7 @@ metadata:
 # Compare arms and read the results
 
 Every answer here is a command; add `--json` and stdout is one object,
-`{"command", "version", "result": ...}`. Most reads return the operation's own structured result (`result.datasets`, `result.runs`, ...); `stats-family`, `check` and a few more return `result.blocks` and `result.values`: tables as columns and
+`{"command", "version", "result": ...}`. Most reads return the operation's own structured result (`result.datasets`, `result.runs`, ...); `check` and a few more return `result.blocks` and `result.values`: tables as columns and
 rows with their raw numbers, the key results as named values. You do not need the catalog or
 `evh mcp serve`: they show the same numbers from the same code.
 

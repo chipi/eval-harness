@@ -206,7 +206,7 @@ try:
         "area",
         "--json",
     )
-    fv = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    fv = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     r = evh("comparison", "show", "--runs", "tickets_lead1_v1,tickets_lead2_v1", "--json")
     check(
         "the inspector tests by the goal's cluster too, and says so",

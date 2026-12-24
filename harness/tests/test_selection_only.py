@@ -385,7 +385,7 @@ try:
         fam = ("--a", "arm_x_v1", "--against", "arm_y_v1")
         for ds in (VAL, DEV):
             head = first_line(evh("stats", "family", ds, *fam))
-            v = result(evh("stats", "family", ds, *fam, "--json")).get("values") or {}
+            v = result(evh("stats", "family", ds, *fam, "--json"))
             check(
                 f"family-test {ds}: headed `{NOTE}`, `selection_only: true`",
                 head == NOTE and v.get("selection_only") is True,

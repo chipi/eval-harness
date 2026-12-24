@@ -769,10 +769,7 @@ def main() -> int:
             r.stdout[-300:] + r.stderr[-300:],
         )
         r, e = as_json("stats", "family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_")
-        rows: list = next(
-            (b["rows"] for b in e.get("result", {}).get("blocks", []) if "opponent" in b.get("columns", [])),
-            [],
-        )
+        rows: list = e.get("result", {}).get("opponents") or []
         check(
             "family-test --json: the family, and a Holm-adjusted p per opponent",
             values_of(e).get("family_size") == len(rows) >= 2 and all("p_holm" in x for x in rows),
