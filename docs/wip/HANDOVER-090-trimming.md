@@ -11,6 +11,33 @@ The branch is merged: PR #58, merge commit `e603765ab` on main. Every one of the
 schema; the sections below are the record of how it got there, dated as written, and what they call left was left
 then. The fresh review of main after the merge, and its fixes, are on `090-debt`.
 
+### The review of main after the merge, and its fixes (`090-debt`, 2026-12-24)
+
+An advisor review of main at `e603765ab` gave 20 findings (3 must-fix, 7 should-fix, 10 minor); the owner asked for
+all of them fixed. Four commits:
+
+- `73f91cff8`: the docs said no data format changed (m0008 moved it 7 to 8; the 0.9.0 notes, UPGRADING and the
+  CHANGELOG now say `evh migrate --by NAME`); the notes' `project_commit_moved` is `fingerprint.commit`; `Op.call`
+  makes a core's `die` a `Problem` for every caller; the ADR index row; `Op.converted()` gone; small renames.
+- `2155fad97`: one envelope builder (`notes.envelope`, no `default=str`); `evh check --env --json` typed; command
+  lines derived from ids (`grammar.lines_of`); views caught through `_events`, not a swapped stdout; one note
+  spelling; one way to launch the worker (`_cmdline.worker_argv`); `optional=1` in the OpenAPI document.
+- `a3e2d5f5e`: `notes.plain` refuses a non-JSON value everywhere, not only in the gate; dataset-publish succeeds in a
+  test under both stores.
+- `b47fbfa40`: `axes.decide` and `validate_tree.v14_goals` split; a regression of `2155fad97` fixed (the
+  assumed-direction note printed twice by the leaderboard).
+
+o11y-dev on `090-debt` at `b47fbfa40` (`make serve-dev`, `make mcp-dev`; the reads, a refusal of each kind, an
+`optional=1` empty answer, the OpenAPI document, five MCP tools): errors=0, error-logs=0, failed-traces=0 (inspector 12
+traces, MCP 5). Start the two one after the other: both run `obs-vendor`, and two at once collide in pip.
+
+Not changed, and why: `family_test.text` still swaps stdout and stderr to cache what the command printed (finding 7):
+it is a printer, run only by the command line, and test_op_declarations now holds that only the command line and the
+worker call a printer. `_events.aside` has no runtime guard (finding 20): a test of the command line calls it from a
+thread; the same declarations check holds that no server module calls it. Of the eight functions finding 8 names as
+far over the complexity bar, the two it asked to split are split; `run.py::body` and `one_pass`,
+`_release.copy_data`, `mcp_server.build_server` and `call_tool`, `_sheet.build` and `pair_test._run` are as they were.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
