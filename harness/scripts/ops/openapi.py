@@ -202,10 +202,15 @@ def result_schema(op: Op) -> dict[str, Any]:
     (ADR-0031) and what its scores left out, whatever the operation's own schema says. The gate over the answers
     (`tests/test_op_outputs.py`) reads it too, so a converted job's answer is held to the same schema as a read's."""
     result = op.output or {"type": "object"}
-    return {
+    out = {
         **result,
         "properties": {**(result.get("properties") or {}), "notes": notes.SCHEMA, **notes.LEFT_OUT},
     }
+    # An answer that names its fields has those and no others: a field added without its schema is the gate's failure,
+    # not a client's surprise. A schema that names none (an open object) stays open.
+    if result.get("properties") and "additionalProperties" not in result:
+        out["additionalProperties"] = False
+    return out
 
 
 def _operation(op: Op) -> dict[str, Any]:

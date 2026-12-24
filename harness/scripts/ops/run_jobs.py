@@ -58,6 +58,32 @@ _CALIBRATE = {
         "sample_note": {"type": ["string", "null"]},
     },
 }
+#: A run written: its id, system and dataset, its folder, how many items it scored and what it cost.
+_RUN_WRITTEN = {
+    "type": "object",
+    "required": ["run_id", "system_id", "dataset_id", "dir", "n_items"],
+    "properties": {
+        "run_id": {"type": "string"},
+        "system_id": {"type": "string"},
+        "dataset_id": {"type": "string"},
+        "dir": {"type": "string", "description": "its folder"},
+        "n_items": {"type": "integer"},
+        "total_cost_usd": {"type": ["number", "null"]},
+        "capped_at": {
+            "type": ["integer", "null"],
+            "description": "the item the cost cap stopped it at, if it did",
+        },
+        "call_once": {"type": "boolean", "description": "its adapter calls each item once (CALL_ONCE)"},
+        "failed_items": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "each item that failed, and why",
+        },
+    },
+    "additionalProperties": False,
+}
+
+
 #: A run (or a dry run's projection): the runs written, with how each scored, and the exit the command ends on.
 _RUN_CREATE = {
     "type": "object",
@@ -69,8 +95,8 @@ _RUN_CREATE = {
         },
         "runs": {
             "type": "array",
-            "description": "the runs written: each one's id, folder and scores",
-            "items": {"type": "object"},
+            "description": "the runs written: each one's id, folder, items and cost",
+            "items": _RUN_WRITTEN,
         },
         "dry_run": {
             "type": ["object", "null"],

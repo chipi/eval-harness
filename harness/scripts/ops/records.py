@@ -709,7 +709,20 @@ _DATASET_ITEMS = {
         "harness": {"type": "string", "description": "the harness version that wrote the profile"},
         "source": {"type": ["object", "array", "string", "null"], "description": "where the items came from"},
         "items": {"type": "object", "description": "the item count, kind (text or json) and word statistics"},
-        "references": {"type": "array", "items": _OBJ, "description": "each reference's id and shape"},
+        "references": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "items", "shape"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "items": {"type": "integer"},
+                    "shape": {"type": "string"},
+                    "words": {"type": "object"},
+                },
+            },
+            "description": "each reference's id and shape",
+        },
         "rows": {
             "type": "array",
             "description": "one per item (only the one asked for, with its text when here, given item)",

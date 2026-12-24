@@ -33,6 +33,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
 import _runview  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 from evaluation_harness.model import runs as _R  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-replay-"))
@@ -310,6 +311,11 @@ try:
         "--json",
     )
     rec2 = values(f2).get("faithfulness") or {}
+    check(
+        "faithfulness-measure: its answer is what its schema declares (the API's)",
+        not answer_problems("faithfulness-measure", values(f2)),
+        answer_problems("faithfulness-measure", values(f2)),
+    )
     dis = [d["item_id"] for d in rec2.get("disagreements") or []]
     check(
         "an adapter that reads the tracker at the decision's stamp (after its own writes) disagrees on the reopens",
@@ -351,11 +357,22 @@ try:
         (no.stderr[-300:], agent.stderr[-300:], yes.stderr[-300:]),
     )
     show = evh("faithfulness", "show", "toy_filing", "--json")
+    check(
+        "faithfulness-show: its answer is what its schema declares (the API's)",
+        not answer_problems("faithfulness-show", result(show)),
+        answer_problems("faithfulness-show", result(show)),
+    )
     ag_name = evh("faithfulness", "name", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "c",
                   extra={"EVH_ACTOR": "agent:bot", "EVH_FOR": "person:t"})  # fmt: skip
     names = [
-        evh("faithfulness", "name", "toy_filing", "--item", d, "--cause", "a test names it") for d in dis
+        evh("faithfulness", "name", "toy_filing", "--item", d, "--cause", "a test names it", "--json")
+        for d in dis
     ]
+    check(
+        "faithfulness-name: its answer is what its schema declares (the API's)",
+        not answer_problems("faithfulness-name", result(names[0])),
+        answer_problems("faithfulness-name", result(names[0])),
+    )
     again = evh("faithfulness", "name", "toy_filing", "--item", dis[0] if dis else "x", "--cause", "twice")
     ok = evh(
         "run",
@@ -501,6 +518,11 @@ try:
     view = evh("model", "show", "toy_filing")
     versions = yaml.safe_load(_runstore.read_text(proj, "models/toy_filing.yaml"))["versions"]
     periods = evh("period", "list", "toy_filing", "--json")
+    check(
+        "period-list: its answer is what its schema declares (the API's)",
+        not answer_problems("period-list", result(periods)),
+        answer_problems("period-list", result(periods)),
+    )
     summary_ = [x.get("faithfulness") or {} for x in result(periods).get("periods") or []]
     check(
         "the code record keeps no summary of a version's faithfulness; the latest (record 2, its named disagreements) "

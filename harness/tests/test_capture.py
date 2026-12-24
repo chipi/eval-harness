@@ -22,6 +22,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-capture-"))
 (proj / "data").mkdir()
@@ -519,6 +520,13 @@ check(
 )
 r = evh("capture", "show", "s1")
 check("captures: names the sample", "a sample: rate 0.1, seed 7" in out(r), out(r)[-300:])
+r = evh("capture", "show", "s1", "--json")
+shown = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
+check(
+    "capture-show: its answer is what its schema declares (the API's)",
+    not answer_problems("capture-show", shown),
+    answer_problems("capture-show", shown),
+)
 for c in ("s1", "s2", "s3", "s4"):
     _runstore.rmtree(proj, f"captures/{c}")
 r = evh(

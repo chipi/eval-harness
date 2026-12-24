@@ -346,9 +346,19 @@ def assumed_note(metric: str, source: str, covers: Iterable[str] = ()) -> str | 
     return line
 
 
-#: The (measure, datasets) pairs `note_assumed` has already said in this process: a reader that ranks several groups
-#: says each once.
-_NOTED: set[tuple[str, tuple[str, ...]]] = set()
+#: The (measure, datasets) pairs `note_assumed` has already said in this call: a reader that ranks several groups says
+#: each once.
+_NOTED: contextvars.ContextVar[set[tuple[str, tuple[str, ...]]] | None] = contextvars.ContextVar(
+    "evh_noted", default=None
+)  # the call's, as the notes are: a server answers calls at once, and each says its own (notes.answered resets it)
+
+
+def _noted() -> set[tuple[str, tuple[str, ...]]]:
+    said = _NOTED.get()
+    if said is None:
+        said = set()
+        _NOTED.set(said)
+    return said
 
 
 def note_assumed(metric: str, **ask: Any) -> None:
@@ -372,8 +382,8 @@ def assumed(metric: str, **ask: Any) -> str | None:
         else sorted({str(m["dataset_id"]) for _d, m in ask.get("runs") or () if m.get("dataset_id")})
     )
     key = (metric, tuple(covers))
-    if key not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
-        _NOTED.add(key)
+    if key not in _noted() and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
+        _noted().add(key)
         return line
     return None
 

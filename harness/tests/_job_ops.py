@@ -19,6 +19,15 @@ def body(**inputs) -> int:
     return 0
 
 
+def say_body(r) -> str:
+    """The fixture jobs' text: nothing of their own (their body printed its inputs)."""
+    return ""
+
+
+#: The fixture jobs' answer: whatever their body gives back (a test of the declarations, not of the answer).
+ANY: dict = {"type": "object"}
+
+
 def extra_locks(inputs) -> list[tuple[str, bool]]:
     """A lock the inputs name by a rule a template cannot say."""
     return [(f"extra:{inputs.get('system')}", True)]
@@ -26,7 +35,7 @@ def extra_locks(inputs) -> list[tuple[str, bool]]:
 
 SPEND = Op(
     "t-spend", "work", "synthetic: a work operation that spends, names a system, takes files and can be resumed",
-    "POST", "/t/{system}/spend", f"{_S}:body", "",
+    "POST", "/t/{system}/spend", f"{_S}:body", f"{_S}:say_body", output=ANY,
     locks=(("system:{system}", True), ("dataset:{dataset}", False)), locks_fn=f"{_S}:extra_locks", spends=True,
     required=("system",), resume=("resume", "run_id"), exclusive=(("name", "kind"),),
     inputs={
@@ -45,12 +54,12 @@ SPEND = Op(
 
 PLAIN = Op(
     "t-plain", "work", "synthetic: a work operation that writes nothing another job writes",
-    "POST", "/t/plain", f"{_S}:body", "", locks=(), inputs={"note": {"type": "string"}},
+    "POST", "/t/plain", f"{_S}:body", f"{_S}:say_body", output=ANY, locks=(), inputs={"note": {"type": "string"}},
 )  # fmt: skip
 
 DECIDE = Op(
     "t-decide", "decision", "synthetic: a decision with its reason as an input and a composite part",
-    "POST", "/t/{goal}/{study}/decide", f"{_S}:body", "",
+    "POST", "/t/{goal}/{study}/decide", f"{_S}:body", f"{_S}:say_body", output=ANY,
     locks=(("study:{study}", True),), why="reason", required=("study", "reason"),
     parts={"goal": "study", "study": "study"}, parts_fn=f"{_S}:study_of",
     inputs={"study": {"type": "string", "description": "goal/study"}, "reason": {"type": "string"}},
@@ -63,7 +72,7 @@ def study_of(goal: str, study: str) -> dict[str, str]:
 
 
 MIGRATE = Op(
-    "t-migrate", "work", "synthetic: a migration holds the whole project", "POST", "/t/migrate", f"{_S}:body", "",
+    "t-migrate", "work", "synthetic: a migration holds the whole project", "POST", "/t/migrate", f"{_S}:body", f"{_S}:say_body", output=ANY,
     locks="project", inputs={},
 )  # fmt: skip
 
@@ -85,7 +94,7 @@ def say_live(r: dict) -> str:
 
 LIVE = Op(
     "t-live", "work", "synthetic: says, waits, says", "POST", "/t/live", f"{_S}:slow_core", f"{_S}:say_live", locks=(),
-    inputs={},
+    inputs={}, output={"type": "object", "properties": {"said": {"type": "integer"}}},
 )  # fmt: skip
 
 ALL = (SPEND, PLAIN, DECIDE, MIGRATE, LIVE)

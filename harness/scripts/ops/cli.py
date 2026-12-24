@@ -256,7 +256,6 @@ def job_envelope(op: Op, result: dict[str, Any]) -> str:
 
 def main(op: Op, argv: list[str] | None = None) -> int:
     """Run the operation as a command."""
-    import contextlib  # noqa: PLC0415
 
     from evaluation_harness import _common, _events, _outcome_join  # noqa: PLC0415
     from evaluation_harness._version import __version__  # noqa: PLC0415
@@ -285,7 +284,7 @@ def main(op: Op, argv: list[str] | None = None) -> int:
         if op.printer and not args.json:
             return op.print_text(**kwargs)
         # under --json stdout is the answer alone: a line a helper still prints goes to stderr (one operation a process)
-        with _events.aside() if args.json else contextlib.nullcontext():
+        with _events.aside() if args.json else _events.to(sys.stdout):
             result = op.call(**kwargs)
     except Problem as exc:
         _common.die(str(exc), exc.kind)

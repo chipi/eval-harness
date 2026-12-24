@@ -22,6 +22,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
 from _model_records import deployment, put, view  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -331,6 +332,15 @@ with tempfile.TemporaryDirectory() as td2:
         and (dep.get("onboarding") or {}).get("status") == "pass"
         and "SMOKE PASS" in ((dep.get("onboarding") or {}).get("report") or {}).get("smoke", ""),
         (run.stdout + run.stderr)[-600:],
+    )
+    again = _cli.run(
+        proj, venv, "model", "onboard", "lead", "--system", "lead_v1", "--dataset", "tickets_v1", "--json"
+    )
+    answer = json.loads(again.stdout)["result"] if again.returncode == 0 else {}
+    check(
+        "model-onboard: its answer is what its schema declares (the API's)",
+        again.returncode == 0 and not answer_problems("model-onboard", answer),
+        ((again.stdout + again.stderr)[-300:], answer_problems("model-onboard", answer)),
     )
     # A smoke that cannot run must refuse the onboarding, not write a false ONBOARD PASS.
     before_refusal = view(proj, "lead")

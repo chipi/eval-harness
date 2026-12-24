@@ -99,9 +99,14 @@ def plain(v: Any) -> Any:
         return [plain(x) for x in v]
     if v is None or isinstance(v, (str, int, bool)):
         return v
-    return str(
-        v
-    )  # a value JSON cannot carry (a date, a path) as its text, as the print capture's default=str gave it
+    import os  # noqa: PLC0415
+
+    if os.environ.get(
+        "EVH_STRICT_PLAIN"
+    ):  # the schema gate: a value that is not JSON's is a defect to name, not hide
+        raise TypeError(f"not a JSON value in an answer: {type(v).__name__} {str(v)[:80]!r}")
+    # a value JSON cannot carry (a date, a path) as its text, as the print capture's default=str gave it
+    return str(v)
 
 
 @contextlib.contextmanager
@@ -111,9 +116,11 @@ def own_notes() -> Iterator[None]:
     from evaluation_harness import _exposure, _runs  # noqa: PLC0415
 
     left, unscorable, confound = _exposure._LEFT.set({}), _runs._NOT_SCORABLE.set({}), _runs._CONFOUND.set({})
+    noted = _runs._NOTED.set(set())
     try:
         yield
     finally:
+        _runs._NOTED.reset(noted)
         _runs._CONFOUND.reset(confound)
         _runs._NOT_SCORABLE.reset(unscorable)
         _exposure._LEFT.reset(left)
@@ -128,6 +135,7 @@ def answered(run: Callable[[], Any]) -> Any:
     said: list[str] = []
     own_said, left = _SAID.set(said), _exposure._LEFT.set({})
     unscorable, confound = _runs._NOT_SCORABLE.set({}), _runs._CONFOUND.set({})
+    noted = _runs._NOTED.set(set())
     try:
         result = run()
         if not isinstance(result, dict):
@@ -135,6 +143,7 @@ def answered(run: Callable[[], Any]) -> Any:
         lines, fields = scores_left_out()
         return plain({**result, "notes": [*(result.get("notes") or []), *said, *lines], **fields})
     finally:
+        _runs._NOTED.reset(noted)
         _runs._CONFOUND.reset(confound)
         _runs._NOT_SCORABLE.reset(unscorable)
         _exposure._LEFT.reset(left)

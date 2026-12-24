@@ -238,8 +238,8 @@
    "PLR0915": 59
   },
   "harness/scripts/ops/declarations.py::problems": {
-   "C901": 35,
-   "PLR0915": 56
+   "C901": 34,
+   "PLR0915": 55
   },
   "harness/scripts/ops/records.py::say_deploy_sheet": {
    "C901": 16

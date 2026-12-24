@@ -195,8 +195,8 @@ try:
     )  # a read: every job is converted, none is the CLI's
     code, out, err = captured(lambda: job_run.main(jid))
     check(
-        "a job that is not converted is not the worker's: refused, nothing run",
-        isinstance(code, str) and "not a converted job" in code and out == "",
+        "an operation that is not a job is not the worker's: refused, nothing run",
+        isinstance(code, str) and "not a job with a core and a renderer" in code and out == "",
         (code, out),
     )
 

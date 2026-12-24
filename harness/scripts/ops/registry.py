@@ -143,8 +143,17 @@ class Op:
                 f"{self.name} is a {self.kind}: it runs as a job (`evh {self.name}`, or POST {self.route})"
             )
 
+        import contextlib  # noqa: PLC0415
+        import io  # noqa: PLC0415
+
+        from evaluation_harness import _events  # noqa: PLC0415
+
+        # A line the core says goes where its caller set (the command: stdout, or stderr under --json); a caller that
+        # set nowhere (the API, MCP, a server's thread) keeps it out of its own stdout, which can be a protocol's
+        # channel (MCP over stdio).
         def answer() -> Any:
-            return notes.answered(lambda: _load(self.run)(**kwargs))
+            with contextlib.nullcontext() if _events.sink_set() else _events.to(io.StringIO()):
+                return notes.answered(lambda: _load(self.run)(**kwargs))
 
         # Whatever a view kept is looked at against the data, once, before it is used.
         with view_cache.operation():

@@ -29,6 +29,11 @@ def say(text: str) -> None:
         print(text, file=sink, flush=True)
 
 
+def sink_set() -> bool:
+    """Whether a surface set where `say` writes for this call."""
+    return _SINK.get() is not None
+
+
 def sink() -> TextIO:
     """Where `say` writes now: the sink the surface set, else the current stdout."""
     return _SINK.get() or sys.stdout

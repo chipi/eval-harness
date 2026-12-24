@@ -36,7 +36,7 @@ def main(job_id: str) -> int:
         from evaluation_harness._common import die  # noqa: PLC0415
 
         die(
-            f"{job['operation']}: not a converted job; its supervisor runs it through the command line",
+            f"{job['operation']}: not a job with a core and a renderer (a read, or an operation not declared as one)",
             "bad-argument",
         )
     line = grammar.line_of(op.name)

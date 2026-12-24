@@ -26,13 +26,19 @@ subprocess or calls its main; a child that must run separately uses the generic 
 
 - **Typed results, as ADR-0032 decided.** Every operation returns its own typed result, described by its own
   schema; no operation returns or stores `blocks`. Every result reserves `notes`. The command line prints from
-  the result. A job body returns a dict; `Op.status` maps it to the exit code; while it runs, a job writes plain
+  the result, but for the reads whose text is fitted to the terminal (an operation's `printer`, `ops/said.py`): they
+  print as their core runs, from the same core run the result comes from, so the two cannot disagree. A job body
+  returns a dict; `Op.status` maps it to the exit code; while it runs, a job writes plain
   log text for a person. Estimates are typed numbers, read as numbers.
 - **The runner, as built.** `python -m evaluation_harness.op_worker <op> <inputs file>` runs one operation in
   process and answers one envelope (`command`, `version`, `result`) on stdout; events go to stderr; a refusal or
   a crash ends the way the CLI ends it. `job_run` binds the worker to a job folder (`inputs.json`,
   `refusal.json`). The supervisor keeps a second, CLI-based path for unconverted jobs until every job is
-  converted; then that path goes.
+  converted; then that path goes. *Built (a6f3785e1): every job runs on `job_run`, the CLI path and `--inputs-file`
+  are gone; the worker also takes `--answer-to FILE` (the envelope to a file, the lines to stdout) for a caller
+  that shows its child as it runs.* Two children are not the command line and stay as they are: `evh self-test`
+  runs the installed CLI as a user would (it is the thing tested), and `evh migrate`'s dry run runs its own steps
+  on a copy of the data in a process of its own (another `EVAL_HOME`).
 - **Progress is a file, and it ships.** `_progress.step(done, total)` writes `progress.json` atomically into the
   job folder while a job runs; the job's record carries it beside what the job has spent, and the Workbench reads
   the fields. ADR-0032 deferred this ("Not now"); the deferral is withdrawn.

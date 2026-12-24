@@ -218,7 +218,19 @@ _GOAL_LEADERBOARD = {
         "links": {"type": "array", "items": {"type": "object"}},
         "studies": {
             "type": "array",
-            "items": {"type": "object"},
+            "items": {
+                "type": "object",
+                "required": ["study", "status"],
+                "properties": {
+                    "study": {"type": "string"},
+                    "status": {"type": "string"},
+                    "round": {"type": ["string", "null"]},
+                    "baseline": {"type": ["string", "null"]},
+                    "rows": {"type": "array"},
+                    "spent_usd": {"type": ["number", "null"]},
+                    "confirms": {"type": "array"},
+                },
+            },
             "description": "the goal's studies, as the catalog reads them",
         },
         "rounds": {
@@ -285,7 +297,21 @@ _GOAL_LEADERBOARD = {
                         "type": "array",
                         "description": "per reference scored against: every arm's row, the leader, the contenders, the "
                         "recommended arm and the baseline gap",
-                        "items": {"type": "object"},
+                        "items": {
+                            "type": "object",
+                            "required": ["dataset", "measure", "direction", "arms"],
+                            "properties": {
+                                "dataset": {"type": "string"},
+                                "measure": {"type": "string"},
+                                "direction": {"type": "string"},
+                                "leader": {"type": ["string", "null"]},
+                                "baseline": {"type": ["string", "null"]},
+                                "contenders": {"type": "array"},
+                                "recommended": {"type": ["string", "null"]},
+                                "reference": {"type": ["string", "null"]},
+                                "arms": {"type": "array"},
+                            },
+                        },
                     },
                 },
             },

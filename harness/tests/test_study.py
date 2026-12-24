@@ -27,6 +27,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
 import _runview  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 from evaluation_harness import _format  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-study-"))
@@ -199,9 +200,20 @@ try:
     agent = spec("agent", "dataset: tk_val\nbaseline: {system: one_v1}\nmeasure: overlap_f1\nsampler: agent\n"
                  "accept: {point: {min_gain: 0}}\nstop: {trials: 10}\ndirections: keep what a reader needs\n")  # fmt: skip
     r = evh("study", "run", "g/s2", "--spec", agent)
-    a1 = values(evh("study", "ask", "g/s2", "--json")).get("ask_id")
+    ask1 = values(evh("study", "ask", "g/s2", "--json"))
+    a1 = ask1.get("ask_id")
+    check(
+        "study-ask: its answer is what its schema declares (the API's)",
+        not answer_problems("study-ask", ask1),
+        answer_problems("study-ask", ask1),
+    )
     t1 = evh("study", "tell", "g/s2", "--ask", str(a1), "--proposal-json",
              json.dumps({"params": {"sentences": 2}, "hypothesis": "two sentences cover the gold"}), "--json")  # fmt: skip
+    check(
+        "study-tell: its answer is what its schema declares (the API's)",
+        not answer_problems("study-tell", values(t1)),
+        answer_problems("study-tell", values(t1)),
+    )
     again = evh(
         "study",
         "tell",
@@ -346,6 +358,11 @@ try:
     )
     c = evh("study", "confirm", "g/s1", "--test", "tk_test", "--rule", "superiority", "--json")
     conf = values(c).get("confirm") or {}
+    check(
+        "study-confirm: its answer is what its schema declares (the API's)",
+        not answer_problems("study-confirm", values(c)),
+        answer_problems("study-confirm", values(c)),
+    )
     looks = (result_of(evh("heldout", "looks", "--dataset", "tk_test", "--json")).get("sets") or [{}])[0]
     check(
         "study-confirm: the dry run runs nothing; then one look at 1.52% on the 12 test items, the trial better, "
@@ -413,6 +430,13 @@ try:
         and (tfp.get("settings") or {}).get("prompts", {}).get("lib/sub/b.txt") == hashlib.sha256(b"system v2\n").hexdigest(),
         (rr.stderr[-200:], t6.stderr[-300:], tcfg.get("prompt_root"), (tfp.get("settings") or {}).get("prompts")),
     )  # fmt: skip
+
+    stop6 = evh("study", "stop", "g/s6", "--json")
+    check(
+        "study-stop: its answer is what its schema declares (the API's)",
+        stop6.returncode == 0 and not answer_problems("study-stop", values(stop6)),
+        answer_problems("study-stop", values(stop6)),
+    )
 
     # ── the scorer changed mid-study stops it ─────────────────────────────────────────────────────────────────────
     (proj / "wrap.py").write_text(

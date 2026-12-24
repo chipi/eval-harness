@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
 import _serve  # noqa: E402
 import yaml  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-verdicts-"))
@@ -121,8 +122,21 @@ try:
         (r.stdout + r.stderr)[-400:],
     )
 
+    again = evh("scorer", "judge", "tickets-judge-v1", "--dataset", "tk_v1", "--unvalidated", "--json")
+    judged_answer = json.loads(again.stdout)["result"] if again.returncode == 0 else {}
+    check(
+        "scorer-judge: its answer is what its schema declares (the API's)",
+        again.returncode == 0 and not answer_problems("scorer-judge", judged_answer),
+        ((again.stdout + again.stderr)[-300:], answer_problems("scorer-judge", judged_answer)),
+    )
+
     allv = last(evh("scorer", "verdicts", "tickets-judge-v1", "--limit", "500", "--json"))
     rows = allv.get("rows") or []
+    check(
+        "scorer-verdicts: its answer is what its schema declares (the API's)",
+        not answer_problems("scorer-verdicts", allv),
+        answer_problems("scorer-verdicts", allv),
+    )
     saids = [x["said"] for x in rows]
     check(
         "every arm of every item, by each judge, with its reason: 6 items x 3 arms x 2 judges, the lowest first",

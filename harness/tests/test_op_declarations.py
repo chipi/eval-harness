@@ -123,6 +123,8 @@ mutants = {
         "only turns on",
     ),
     "a run that cannot be loaded": (replace(report, run="evaluation_harness.nope:body"), "cannot be loaded"),
+    "a job with no renderer": (replace(report, text=""), "how the command prints the job's answer"),
+    "a job with no answer's schema": (replace(report, output={}), "output: not declared"),
 }
 for what, (mutant, needle) in mutants.items():
     got = problems(mutant)

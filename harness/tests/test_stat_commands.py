@@ -25,6 +25,7 @@ from evaluation_harness.stats import EXACT_UP_TO, fmt_p
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runfix
 import _runstore
+from _schema import answer_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
@@ -258,7 +259,17 @@ def test_bootstrap_test_basic() -> int:
     check("bootstrap_test: runs without error", result.returncode == 0, result.stderr[:300])
     check("bootstrap_test: reports confidence interval", "95% CI" in result.stdout, result.stdout[:400])
     check("bootstrap_test: reports p-value", "p" in result.stdout.lower(), result.stdout[:400])
-    return 3
+    as_json = run_script(
+        "scripts/cli.py", "stats", "bootstrap", dataset_id, "--a", "arm_a", "--against", "arm_b",
+        "--metric", "accuracy", "--json", env=env,
+    )  # fmt: skip
+    answer = json.loads(as_json.stdout)["result"] if as_json.returncode == 0 else {}
+    check(
+        "stats-bootstrap: its answer is what its schema declares (the API's)",
+        as_json.returncode == 0 and not answer_problems("stats-bootstrap", answer),
+        (as_json.stderr[:300], answer_problems("stats-bootstrap", answer)),
+    )
+    return 4
 
 
 def test_bootstrap_test_refuses_non_classification() -> int:
@@ -756,9 +767,9 @@ def test_json_pair_test() -> int:
         v,
     )
     check(
-        "pair-test --json: the typed answer, no blocks, and the text still prints its test",
-        "blocks" not in e["result"] and f"N={v['n']}" in text.stdout,
-        (sorted(e["result"]), text.stdout[-300:]),
+        "pair-test --json: its answer is what its schema declares (the API's), and the text prints the same test",
+        not answer_problems("stats-pair", e["result"]) and f"N={v['n']}" in text.stdout,
+        (answer_problems("stats-pair", e["result"]), text.stdout[-300:]),
     )
     fam = parsed(run_script(*base, "--family", "3", "--json", env=env, cwd=tmp))["result"]
     check(
@@ -919,9 +930,9 @@ def test_json_leaderboard() -> int:
         fr,
     )
     check(
-        "leaderboard --json: the typed answer, no blocks (the text is the command's without --json)",
-        "blocks" not in e["result"],
-        sorted(e["result"]),
+        "leaderboard --json: its answer is what its schema declares (the API's)",
+        not answer_problems("dataset-leaderboard", e["result"]),
+        answer_problems("dataset-leaderboard", e["result"]),
     )
     bad = run_script("scripts/cli.py", "dataset", "leaderboard", "no_such_ds", "--json", env=env, cwd=tmp)
     check(

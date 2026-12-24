@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
+from evaluation_harness.ops.run_jobs import _RUN_WRITTEN
 
 _SHEET_IMPORT = {
     "type": "object",
@@ -170,7 +171,7 @@ _ARM_FROM_CAPTURE = {
         "path": {"type": "string", "description": "its file, data/systems/<as>.yaml"},
         "runs": {
             "type": "array",
-            "items": {"type": "object"},
+            "items": _RUN_WRITTEN,
             "description": "its run, as run-create answers it",
         },
     },

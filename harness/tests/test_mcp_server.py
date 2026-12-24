@@ -354,8 +354,7 @@ try:
                     and got == want
                     and res.structured_content == want
                     and want["command"] == tool
-                    # a typed answer, or one in the blocks form that names its values
-                    and ("blocks" not in want["result"] or "values" in want["result"]),
+                    and "blocks" not in want["result"],  # every answer is typed (ADR-0033)
                     res.content[0].text[:300],
                 )
             pv = json.loads((await s.call_tool("stats-pair", asked["stats-pair"][0])).content[0].text)[

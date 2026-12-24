@@ -49,6 +49,7 @@ for k in (
 import _cli  # noqa: E402
 import _runstore  # noqa: E402
 import yaml  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 from evaluation_harness import _format  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.model import runs as _model_runs  # noqa: E402
@@ -202,6 +203,9 @@ def scripted(message, params):
                        meta={"finish_reason": "stop", "provider": params["provider"], "response_model": params["model"]})  # fmt: skip
 
 
+LAST: dict[str, Any] = {}
+
+
 def run_cmd(**inputs):
     """scorer-validate's core in this process, a typed job: (its exit code, what it said, the ERROR line of a refusal)."""
     from evaluation_harness import _events  # noqa: PLC0415
@@ -210,9 +214,11 @@ def run_cmd(**inputs):
 
     buf = io.StringIO()
     code, why = 0, ""
+    LAST.clear()
     with _events.to(buf), contextlib.redirect_stdout(buf):
         try:
-            code = o.OPS["scorer-validate"].run_job(inputs)["exit"]
+            LAST["answer"] = o.OPS["scorer-validate"].run_job(inputs)
+            code = LAST["answer"]["exit"]
         except Problem as exc:
             code, why = 1, f"ERROR ({exc.kind}): {exc}"
     return code, buf.getvalue(), why
@@ -608,6 +614,7 @@ try:
             f"exit {code} {why} | {text[-900:]}",
         )  # fmt: skip
 
+    answers: list[Any] = []
     for sid, mode, metric in (
         ("vj_grade_v1", "grade", "tau"),
         ("vj_pick_v1", "pick", "top1"),
@@ -618,6 +625,7 @@ try:
         def once(sid=sid, mode=mode, metric=metric, res=res):
             ok, problems, res["detail"] = validated(sid, mode, metric)
             res["problems"] = problems
+            answers.append(LAST.get("answer"))
             return ok
 
         attempt(
@@ -628,6 +636,13 @@ try:
         # the bad judge (tau -1, top1 0, pair agreement 0) is below the floor the gate holds it to: the gate names it, the command wrote it
         attempt(f"{mode}: the gate's answer after --fill is the gate's own (the judge below the random floor is named)",
                 lambda res=res: any("jb" in p and "below" in p for p in res.get("problems", ["not run"])) and not any("ja" in p for p in res["problems"]))  # fmt: skip
+
+    bad_answers = [answer_problems("scorer-validate", a) for a in answers if a is not None]
+    check(
+        "scorer-validate: its answer is what its schema declares (the API's)",
+        len(bad_answers) == 3 and not any(bad_answers),
+        bad_answers,
+    )
 
     def fill_ok_with_good_judges():
         sid = "vj_goodonly_v1"

@@ -34,6 +34,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
 import _runview  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-replay-hide-"))
 env = dict(os.environ, EVH_ACTOR="person:test", EVAL_HOME=str(proj), EVAL_BUILD_REF="test-replay-hide")
@@ -266,6 +267,11 @@ try:
     )
     ps = result(per).get("periods") or []
     check(
+        "period-list: its answer is what its schema declares (the API's)",
+        not answer_problems("period-list", result(per)),
+        answer_problems("period-list", result(per)),
+    )
+    check(
         "periods: the code record's three deployed periods, numbered, with the items of the replay's dataset in each",
         per.returncode == 0
         and [x["period"] for x in ps] == [1, 2, 3]
@@ -292,6 +298,11 @@ try:
         "filing_candidate_v3_hidden",
     )
     pv = result(pc)
+    check(
+        "period-compare: its answer is what its schema declares (the API's)",
+        not answer_problems("period-compare", pv),
+        answer_problems("period-compare", pv),
+    )
     check(
         "period-compare: period 1's eight items; the replay agrees with production there, so it counts; production "
         "and the code that ran score alike, 7 of 8 (gold fixes the info alert), the candidate beside them",

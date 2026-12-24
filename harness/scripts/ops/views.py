@@ -129,6 +129,14 @@ _STR_NULL = {"type": ["string", "null"]}
 _INT = {"type": "integer"}
 _STRS = {"type": "array", "items": _STR}
 _OBJECT = {"type": "object"}
+
+
+def _item(required: dict[str, Any], **more: Any) -> dict[str, Any]:
+    """An array's item: the fields every one has (`required`, name to schema) and the others it can have."""
+    return {"type": "object", "required": sorted(required), "properties": {**required, **more}}
+
+
+_NUM_NULL = {"type": ["number", "null"]}
 #: A period's numbers for one row (catalog_periods.in_period); each `_prev` is null for all time, which has no period before.
 _NUMBERS: dict[str, Any] = {
     "type": "object",
@@ -191,7 +199,19 @@ _OVERVIEW = {
         "tiles": {
             "type": "array",
             "description": "the home page's tiles: what, href, kind (stock or flow), group, value; a stock has new, a flow prev, trend and spark",
-            "items": _OBJECT,
+            "items": _item(
+                {
+                    "what": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "value": {"type": ["number", "null"]},
+                },
+                href={"type": "string"},
+                group={"type": "string"},
+                new={"type": ["number", "null"]},
+                prev={"type": ["number", "null"]},
+                trend={"type": ["object", "null"]},
+                spark={"type": "array"},
+            ),
         },
         "goals": {
             "type": "array",
@@ -622,12 +642,28 @@ _COMPARISON = {
         "metrics": {
             "type": "array",
             "description": "every metric the arms record: name, added, arms, lower_is_better, neutral, baseline_has, format, archived",
-            "items": _OBJECT,
+            "items": _item(
+                {"name": {"type": "string"}},
+                added={"type": "boolean"},
+                arms={"type": "integer"},
+                lower_is_better={"type": ["boolean", "null"]},
+                neutral={"type": "boolean"},
+                baseline_has={"type": "boolean"},
+                format={"type": "string"},
+                archived={"type": "boolean"},
+            ),
         },
         "arms": {
             "type": "array",
             "description": "each arm compared: id, label, dataset, task, primary, runs, goal, format, reference, judge and more",
-            "items": _OBJECT,
+            "items": _item(
+                {"id": {"type": "string"}, "label": {"type": "string"}, "runs": {"type": "integer"}},
+                dataset={"type": "string"},
+                task={"type": "string"},
+                primary={"type": ["string", "null"]},
+                goal={"type": ["string", "null"]},
+                reference={"type": ["string", "null"]},
+            ),
         },
         "series": {
             "type": "object",
@@ -641,7 +677,19 @@ _COMPARISON = {
         "rows": {
             "type": "array",
             "description": "each arm tested against the baseline: arm, n, mean, baseline_mean, delta, wins, losses, ties, p, min_p, ci, threshold, verdict",
-            "items": _OBJECT,
+            "items": _item(
+                {"arm": {"type": "string"}, "n": {"type": "integer"}, "verdict": {"type": "string"}},
+                mean=_NUM_NULL,
+                baseline_mean=_NUM_NULL,
+                delta=_NUM_NULL,
+                wins={"type": "integer"},
+                losses={"type": "integer"},
+                ties={"type": "integer"},
+                p=_NUM_NULL,
+                min_p=_NUM_NULL,
+                threshold=_NUM_NULL,
+                ci={"type": ["array", "null"]},
+            ),
         },
         "family_size": {"type": "integer", "description": "the number of comparisons Holm corrects across"},
         "dataset": _STR,

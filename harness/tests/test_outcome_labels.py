@@ -31,6 +31,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 
 KIT = HERE.parent / "tutorial"
 proj = Path(tempfile.mkdtemp(prefix="evh-outlabels-"))
@@ -124,6 +125,11 @@ try:
         encoding="utf-8",
     )
     r = evh("label", "coverage", *COVER, "--capture", "dec", *join("iss"), "--json")
+    check(
+        "label-coverage: its answer is what its schema declares (the API's)",
+        not answer_problems("label-coverage", values(r)),
+        answer_problems("label-coverage", values(r)),
+    )
     check(
         "label-coverage-show --outcomes: joined by key, window and identity; gone and not mature counted apart",
         values(r).get("counts")
@@ -368,6 +374,11 @@ try:
     except ValueError:
         mv = {}
     names = {m["mutant"]: m["moved"] for m in mv.get("mutants") or []}
+    check(
+        "label-mutants: its answer is what its schema declares (the API's)",
+        not answer_problems("label-mutants", mv),
+        answer_problems("label-mutants", mv),
+    )
     check(
         "label-mutants: 7 mutants; the field, window and project mutants kill; the age shifts and the swap survive "
         "(the labelled items are far from the window's edge, and the two rules never take the same item), exit 6",

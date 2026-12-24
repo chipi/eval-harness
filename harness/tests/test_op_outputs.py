@@ -30,6 +30,8 @@ sys.path.insert(0, str(HARNESS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 proj = Path(tempfile.mkdtemp(prefix="evh-opoutputs-"))
+# An answer that holds a value JSON cannot carry (a Path, a date) is named here, not turned into text (notes.plain)
+os.environ["EVH_STRICT_PLAIN"] = "1"
 os.environ.update(EVAL_HOME=str(proj), EVAL_BUILD_REF="test-op-outputs", EVH_ACTOR="person:test")
 os.environ.setdefault("EVAL_STORE", "files")
 for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EVH_PUBLIC"):
@@ -314,7 +316,9 @@ def result_schema(doc: dict[str, Any], op: Any) -> dict[str, Any]:
 
 def problems(schema: dict[str, Any], answer: Any) -> list[str]:
     """What is wrong with an answer (through JSON, as it is served) against the schema: its path and the message."""
-    served = json.loads(json.dumps(answer, default=str))
+    served = json.loads(
+        json.dumps(answer)
+    )  # an answer is JSON as it is (notes.plain): no default to hide what is not
     return [
         f"{'/'.join(map(str, e.path)) or '(the answer)'}: {e.message[:160]}"
         for e in jsonschema.Draft202012Validator(schema).iter_errors(served)

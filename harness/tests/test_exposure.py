@@ -28,6 +28,7 @@ from evaluation_harness._check import check, summary  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
+from _schema import answer_problems  # noqa: E402
 
 proj = Path(tempfile.mkdtemp(prefix="evh-exposure-"))
 env = dict(os.environ, EVH_ACTOR="person:ana", EVAL_HOME=str(proj))
@@ -135,6 +136,12 @@ try:
     # H2: counts only, by the allowed fields
     r = evh("heldout", "counts", "tk_v1_test", "--no-day", "--json")
     counts = (json.loads(r.stdout)["result"]["counts"]["held-out items"]["all"]) if r.returncode == 0 else {}
+    answer = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
+    check(
+        "heldout-counts: its answer is what its schema declares (the API's)",
+        not answer_problems("heldout-counts", answer),
+        answer_problems("heldout-counts", answer),
+    )
     check(
         "sealed-counts: counts by kind, no id printed, said to be for safety only",
         counts == {"n": 5, "kind=bug": 3, "kind=question": 2}
