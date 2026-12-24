@@ -193,7 +193,7 @@ def items_where(runs: str, where: str) -> list:
     )  # fmt: skip
     if r.returncode:
         raise SystemExit(f"comparison-items --where {where} failed:\n{r.stdout}{r.stderr}")
-    return sorted(i["item_id"] for i in json.loads(r.stdout)["result"]["values"]["items_out"]["items"])
+    return sorted(i["item_id"] for i in json.loads(r.stdout)["result"]["items_out"]["items"])
 
 
 ARTIFACT_ADAPTER = """from pathlib import Path

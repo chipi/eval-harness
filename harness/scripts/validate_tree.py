@@ -97,6 +97,7 @@ import json
 import re
 import subprocess
 import sys
+import threading
 from collections import defaultdict
 from fnmatch import fnmatch
 from pathlib import Path
@@ -149,6 +150,8 @@ problems: list[str] = []
 #: Each check's result as it was said (check's answer): its label, whether it passed, the detail of a failure, and the
 #: indented lines said about it before it (the items it found).
 results: list[dict[str, Any]] = []
+#: Held while a check runs: the lists above are the one run's.
+_ONE = threading.Lock()
 #: The indented lines said since the last check, which the next check's result keeps (`_Said`).
 _pending: list[str] = []
 
@@ -2611,13 +2614,20 @@ def note_round_scorers() -> None:
 
 def body() -> dict[str, Any]:
     """Run all integrity checks over the eval tree; 6 if any fails."""
-    problems.clear()
-    results.clear()
-    _pending.clear()
-    notes.clear()
-    with _events.to(cast(TextIO, _Said(_events.sink()))):
-        _checks()
-    return {"passed": not problems, "failed": list(problems), "checks": list(results), "notes": list(notes)}
+    # One check at a time: its findings are this module's (a server answers calls at once, in threads)
+    with _ONE:
+        problems.clear()
+        results.clear()
+        _pending.clear()
+        notes.clear()
+        with _events.to(cast(TextIO, _Said(_events.sink()))):
+            _checks()
+        return {
+            "passed": not problems,
+            "failed": list(problems),
+            "checks": list(results),
+            "notes": list(notes),
+        }
 
 
 def _checks() -> None:

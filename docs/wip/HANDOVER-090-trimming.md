@@ -241,6 +241,54 @@ Every one of the 148 operations declares a result schema now (the gate: "0 of 14
 - Left in F: `check`, `stats-family`, `sheet-show`, `comparison-crosstab`, `comparison-items` (blocks reads), and
   `_settings_form`'s and `self_check`'s `cli.py check` children.
 
+### The final test plan (advisor, 2026-12-24)
+
+Run on a worktree of the final commit, cheapest first; each layer says what it proves.
+
+1. Greps (seconds): `_jsonout`, `ops.legacy`, `inputs-file`, `cli.py`, `cli.main`, `converted()` in harness/scripts,
+   workbench, tests, tools and examples leave only `op_command.py`, `__main__.py`, the tests' `_cli.py` and
+   `self_check.py`'s black-box CLI; `blocks` and `.values` in live.js only Map/Object.values. Proves nothing is left
+   to delete, nothing about behaviour.
+2. `make quality`: vulture names what the deletions orphan.
+3. The schema gate under both stores ("0 of 148"). Not the text, the exit codes, the CLI's --json path, nor the
+   operations it cannot exercise.
+4. The named tests that read the envelope (test_op_declarations, test_selection_and_json_guards,
+   test_data_root_reads, test_view_ops, the job tests, test_cli_arguments, test_stats_edges, test_charts, test_study,
+   test_installed_commands, test_metrics_add), then `make commands-check`.
+5. Mode B, main against the branch, in scratch: a project built as the gate builds its own; every operation's line
+   with the gate's inputs in three forms (text, --json, a refusal naming an id that is not there), and the ten
+   commands that are not operations; one fresh copy each, under main's venv and the branch's. Text and exit codes
+   byte-identical, refusals exact; --json parses and passes its schema. An ordering-only difference is listed for
+   the owner with its cause, never accepted silently (the one known: a sweep's arm header before its lines).
+6. `tools/facts_dump.py` on main and on the branch, then `--diff`: it reads both forms, so a difference is a fact
+   changed (expect none); then test_reader_agreement under both stores.
+7. Heavy, once: `make -C harness check` and `make stores-check` locally (about 30 minutes each).
+8. `make browser-check`; `browser-real-check` needs `make budget-check`'s catalog; test_judge_message_frozen only
+   in CI's rerun.
+9. `make docs`, and `make llms` if a title moved.
+10. o11y: `make serve-dev` and `make mcp-dev`, drive the changed screens (the estimates, saidView, data-move, the
+    study) and some MCP reads, then the `o11y-dev` skill for this worktree. Then push and watch the six workflows.
+
+### Architecture review (advisor, 2026-12-24, at 5fc04e427)
+
+Fixed after it: two readers of comparison-items' old values (test_inspector_browser, the harbor example);
+`notes.plain` gives a value JSON cannot carry (a date, a path) as its text, as the capture's `default=str` did;
+check holds a lock (its findings are module state, and a server answers calls in threads); `_cmdline` runs every
+child on the worker. Open, for step H and I:
+
+- Step H's order: delete `ops/legacy.py` (no importer); `label_coverage`'s `_jsonout.table` via
+  `catalog_views.table_lines` and `_events`; `ops/views.py`'s `printing_to`; the `_jsonout.plain` callers onto
+  `notes.plain`; decide `run_main` for the five setup commands (a minimal collect, or typed) and say it in the ADR;
+  then `Op.converted`/`Op.body`, ops/cli's unconverted branch, the supervisor's CLI path, `--inputs-file` (keep
+  `_inputs_file`: the worker reads inputs.json), and the tests that name them; then live.js's fallbacks (652, 670,
+  the estimate's fromBlocks, blocksView, 1758, the log scrape) and the tests' tolerant helpers.
+- The gate's strength: result schemas set no `additionalProperties: false`; the newest are loose (bare objects); 21
+  operations are not exercised; the gate checks with `default=str`. Assert `problems(result_schema(op), answer)` in
+  the tests that do run those operations (study, judge, validate, onboard, replay).
+- Notes: a line a read's core only says is dropped for API and MCP (family_test's selection note: keep it with
+  `notes.keep`); `catalog_views.say` and `family_test.text` redirect stdout process-wide (safe while no server calls
+  a printer); ADR-0033 should name self_check's CLI child as allowed.
+
 ### The order of the rest
 
 Done in D10-D11 (above): every job but `study-confirm` and `stats-holdout`, which go with step F (pair_test,

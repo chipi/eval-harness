@@ -84,7 +84,7 @@ def scores_left_out() -> tuple[list[str], dict[str, Any]]:
 
 def plain(v: Any) -> Any:
     """An answer as JSON carries it, all the way down: a NaN or an infinity (which JSON cannot carry, and a stored
-    score can be) as null, a tuple or a set as a list. Every surface answers what `answered` gives, so none prints an
+    score can be) as null, a tuple or a set as a list, any other value that is not JSON's as its text. Every surface answers what `answered` gives, so none prints an
     answer a JSON reader refuses."""
     import math  # noqa: PLC0415
 
@@ -96,7 +96,11 @@ def plain(v: Any) -> Any:
         return [plain(x) for x in sorted(v)]
     if isinstance(v, (list, tuple)):
         return [plain(x) for x in v]
-    return v
+    if v is None or isinstance(v, (str, int, bool)):
+        return v
+    return str(
+        v
+    )  # a value JSON cannot carry (a date, a path) as its text, as the print capture's default=str gave it
 
 
 def answered(run: Callable[[], Any]) -> Any:

@@ -747,7 +747,7 @@ try:
 
     # --- the link, served ---
     r = evh("comparison", "items", "--runs", "harbor_oracle_v1", "--item", "write-greeting", "--json")
-    views = (json.loads(r.stdout)["result"]["values"].get("item") or {}).get("views") or {}
+    views = (json.loads(r.stdout)["result"].get("item") or {}).get("views") or {}
     art = next((v.get("artifact") for v in views.values()), None) or {}
     check(
         "comparison-items --item: the item's artifact is the trial's directory, a directory, with a url under artifacts/",
