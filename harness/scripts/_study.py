@@ -242,18 +242,27 @@ def run_system(
 ) -> tuple[int, float, list[str]]:
     """`evh run create` of a system on a dataset as a child, given what is left of the cap (RFC-026): (exit, spent, run
     ids)."""
+    import tempfile  # noqa: PLC0415
+
     from evaluation_harness import _spend  # noqa: PLC0415
 
-    argv = [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "run", "create", "--system", cid]
-    argv += ["--dataset", dataset, "--json"]
-    argv += ["--goal", goal] if goal else []
-    argv += ["--round", round_id] if round_id else []
-    argv += ["--repeat", str(repeats)] if repeats > 1 else []
-    argv += ["--items", str(items)] if items is not None else []
-    # the arm is a child told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
-    r, paid = _spend.run_child(
-        argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"
-    )
+    inputs = {
+        "system": cid,
+        "dataset": dataset,
+        **({"goal": goal} if goal else {}),
+        **({"round": round_id} if round_id else {}),
+        **({"repeat": repeats} if repeats > 1 else {}),
+        **({"items": str(items)} if items is not None else {}),
+    }
+    # run-create in a process of its own, the generic worker's (ADR-0033): its answer on stdout, its lines on stderr
+    with tempfile.TemporaryDirectory(prefix="evh-trial-") as td:
+        f = Path(td) / "inputs.json"
+        _common.write_text_atomic(f, json.dumps(inputs, sort_keys=True) + "\n")
+        argv = [sys.executable, str(Path(__file__).resolve().with_name("op_worker.py")), "run-create", str(f)]
+        # the arm is a child told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
+        r, paid = _spend.run_child(
+            argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"
+        )
     sys.stderr.write(r.stderr)
     # run create is a typed job: its runs are its answer's (no {values}). An answer that does not read is no run, said
     # so, not swallowed into an empty list (the resume plan's M10)

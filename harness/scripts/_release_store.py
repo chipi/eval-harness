@@ -8,10 +8,12 @@ goes through `_store`.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from evaluation_harness import _common, _outputs, _store
@@ -83,16 +85,20 @@ def to_sqlite(data: Path) -> None:
         if k not in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVAL_STORE_READONLY")
     }
     env.update(EVAL_HOME=str(root), EVAL_STORE="sqlite", PYTHONIOENCODING="utf-8")
-    done = subprocess.run(  # nosec B603 - this interpreter, this package's command line
-        [sys.executable, str(Path(__file__).with_name("cli.py")), "data", "move", "--to", "sqlite"],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-        # the child is told to write UTF-8 (PYTHONIOENCODING); replacement keeps a stray byte from crashing here
-        encoding="utf-8",
-        errors="replace",
-    )
+    # data-move in a process of its own (the release's EVAL_HOME), the generic worker's (ADR-0033)
+    with tempfile.TemporaryDirectory(prefix="evh-release-") as td:
+        inputs = Path(td) / "inputs.json"
+        inputs.write_text(json.dumps({"to": "sqlite"}) + "\n", encoding="utf-8")
+        done = subprocess.run(  # nosec B603 - this interpreter, this package's worker
+            [sys.executable, str(Path(__file__).with_name("op_worker.py")), "data-move", str(inputs)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            # the child is told to write UTF-8 (PYTHONIOENCODING); replacement keeps a stray byte from crashing here
+            encoding="utf-8",
+            errors="replace",
+        )
     if done.returncode:
         _common.die(
             f"moving the release's data into its database failed (exit {done.returncode}):\n"
