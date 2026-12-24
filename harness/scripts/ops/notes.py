@@ -48,6 +48,14 @@ def note(text: str) -> None:
         said.append(text)
 
 
+def keep(text: str) -> None:
+    """Keep it beside the answer of the operation answering now, and say nothing otherwise: for a line a reader also
+    says in its text (`_events.say`), so the text is not said twice where no answer is collected."""
+    said = _SAID.get()
+    if said is not None:
+        said.append(text)
+
+
 def scores_left_out() -> tuple[list[str], dict[str, Any]]:
     """What this call's scores left out: (a line for each, the `LEFT_OUT` fields there is something in)."""
     from evaluation_harness import _exposure, _runs  # noqa: PLC0415
@@ -74,6 +82,23 @@ def scores_left_out() -> tuple[list[str], dict[str, Any]]:
     return lines, fields
 
 
+def plain(v: Any) -> Any:
+    """An answer as JSON carries it, all the way down: a NaN or an infinity (which JSON cannot carry, and a stored
+    score can be) as null, a tuple or a set as a list. Every surface answers what `answered` gives, so none prints an
+    answer a JSON reader refuses."""
+    import math  # noqa: PLC0415
+
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: plain(x) for k, x in v.items()}
+    if isinstance(v, (set, frozenset)):
+        return [plain(x) for x in sorted(v)]
+    if isinstance(v, (list, tuple)):
+        return [plain(x) for x in v]
+    return v
+
+
 def answered(run: Callable[[], Any]) -> Any:
     """`run()`'s result with its notes: what it said, then what its scores left out, after the result's own `notes`;
     and the `LEFT_OUT` fields. What a call says and leaves out is its own, whatever else the process answers. A result
@@ -88,7 +113,7 @@ def answered(run: Callable[[], Any]) -> Any:
         if not isinstance(result, dict):
             return result
         lines, fields = scores_left_out()
-        return {**result, "notes": [*(result.get("notes") or []), *said, *lines], **fields}
+        return plain({**result, "notes": [*(result.get("notes") or []), *said, *lines], **fields})
     finally:
         _runs._CONFOUND.reset(confound)
         _runs._NOT_SCORABLE.reset(unscorable)

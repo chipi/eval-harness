@@ -211,7 +211,7 @@ try:
     # With the goal that names the dataset the tables are the goal's: its decision under each, its flags in the data.
     r = evh("dataset", "leaderboard", "tickets_v1", "--json")
     doc = json.loads(r.stdout) if r.returncode == 0 else {}
-    vals = (doc.get("result") or {}).get("values") or {}
+    vals = doc.get("result") or {}
     gold_g: dict = next((g for g in vals.get("groups", []) if g["reference"] == "gold/tickets_v1"), {})
     check(
         "leaderboard: the goal that names the dataset reads it; its decision is in the data, an arm's flags in its row",

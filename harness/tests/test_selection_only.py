@@ -349,7 +349,7 @@ try:
     @part
     def leaderboard():
         for ds in (VAL, DEV):
-            v = result(evh("dataset", "leaderboard", ds, "--json")).get("values") or {}
+            v = result(evh("dataset", "leaderboard", ds, "--json"))
             head = first_line(evh("dataset", "leaderboard", ds))
             check(
                 f"leaderboard {ds}: its runs, headed `{NOTE}`, and `selection_only: true`",
@@ -359,8 +359,7 @@ try:
         check(
             "leaderboard on the evidence dataset: no heading, no field",
             NOTE not in evh("dataset", "leaderboard", EV).stdout
-            and "selection_only"
-            not in (result(evh("dataset", "leaderboard", EV, "--json")).get("values") or {}),
+            and "selection_only" not in result(evh("dataset", "leaderboard", EV, "--json")),
         )
 
     pair = ("--a", "arm_x_v1", "--b", "arm_y_v1")

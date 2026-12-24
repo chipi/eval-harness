@@ -356,7 +356,8 @@ try:
                     and want["command"] == tool
                     and (
                         "values" in want["result"]
-                        or tool in ("run-list", "round-list", "run-compare", "stats-pair")
+                        or tool
+                        in ("run-list", "round-list", "run-compare", "stats-pair", "dataset-leaderboard")
                     ),
                     res.content[0].text[:300],
                 )

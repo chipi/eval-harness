@@ -418,7 +418,9 @@ def warn_if_ignored(run_dir: Path) -> None:
     """Say, loudly, when a run is about to land where git will not keep it (the project ignores data/runs)."""
     if not ignored_by_git(Path(run_dir)):
         return
-    print(
+    from evaluation_harness import _events  # noqa: PLC0415
+
+    _events.say(
         f"  WARNING: {run_dir} is ignored by git: its runs are not committed, so no clone, CI run or catalog (this one "
         "included) has them. A throwaway pass is `evh run create --scratch`, which writes under .build/."
     )

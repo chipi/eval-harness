@@ -84,8 +84,7 @@ try:
         lb.stdout[-400:],
     )
     group = (
-        json.loads(evh("dataset", "leaderboard", "tickets_v1", "--json").stdout)["result"]["values"]["groups"]
-        or [{}]
+        json.loads(evh("dataset", "leaderboard", "tickets_v1", "--json").stdout)["result"]["groups"] or [{}]
     )[0]
     check(
         "--json: direction neutral, as metric-list says",

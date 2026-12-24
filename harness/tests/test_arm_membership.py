@@ -960,7 +960,7 @@ PRIMARY_METRIC = "words"
                 for a in d["arms"]
             }
             lb = rd.read("dataset-leaderboard", dataset=DS)
-            board = {a["arm"]: a["metrics"] for g in (lb.get("values") or lb)["groups"] for a in g["arms"]}
+            board = {a["arm"]: a["metrics"] for g in lb["groups"] for a in g["arms"]}
             got: tuple = (shown.get("partial"), metric.get(arm), (board.get(arm) or {}).get("partial"))
             check(
                 f"{how}: an arm whose runs score different item counts has one value on `partial`: "

@@ -227,7 +227,7 @@ try:
     lb = json.loads(evh("dataset", "leaderboard", DS, "--json").stdout or "{}")
     arm_runs = {
         a["arm"]: a["n_runs"]
-        for res in [(lb.get("result") or {}).get("values") or {}]
+        for res in [lb.get("result") or {}]
         for g in res.get("groups") or []
         for a in g["arms"]
         if a["system_id"] == "served_v1"

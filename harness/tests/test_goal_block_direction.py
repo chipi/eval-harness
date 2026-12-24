@@ -70,10 +70,12 @@ def leaders(goal: str, dataset: str, out: Path) -> dict:
     got["goal-leaderboard"] = str(grp.get("leader", "")).rpartition("/")[2]
     got["goal-leaderboard direction"] = grp.get("direction")
     lb = result(evh("dataset", "leaderboard", dataset, "--goal", goal, "--json"))
-    first = (lb.get("values", {}).get("groups") or [{}])[0]
+    first = (lb.get("groups") or [{}])[0]
     got["leaderboard table"] = (first.get("arms") or [{}])[0].get("system_id")
     got["leaderboard goal block"] = str((first.get("decision") or {}).get("leader", "")).rpartition("/")[2]
-    text = " ".join(ln for b in lb.get("blocks", []) for ln in b.get("lines", []))
+    text = " ".join(
+        evh("dataset", "leaderboard", dataset, "--goal", goal).stdout.split()
+    )  # its text, not its answer
     m = re.search(rf"goal {goal}: leader (\S+?),", text)
     got["leaderboard goal line"] = m.group(1) if m else None
     page = (

@@ -191,7 +191,7 @@ try:
         f"{_lb.runs_cell(1, 3)!r} {_lb.runs_cell(1, 1)!r} {note!r}",
     )
     js = evh(syn, "dataset", "leaderboard", "dsv", "--match", "_v1", "--json")
-    g = json.loads(js.stdout)["result"]["values"]["groups"][0]
+    g = json.loads(js.stdout)["result"]["groups"][0]
     check(
         "leaderboard --json: every metric of every arm, whatever the text shows",
         all(f"extra_metric_number_{i}" in g["arms"][0]["metrics"] for i in range(8))

@@ -120,16 +120,13 @@ try:
     check("leaderboard: ranked on wer, lower first", order(text)[:3] == ["a", "c", "b"], order(text))
     r = evh("dataset", "leaderboard", "prose_v1", "--json")
     res = json.loads(r.stdout).get("result", {}) if r.returncode == 0 and r.stdout.strip() else {}
-    note = (res.get("values") or {}).get("note") or ""
+    note = res.get("note") or ""
     check(
         "leaderboard --json: exits 0 and carries the note, no goal",
-        r.returncode == 0
-        and PROSE in note
-        and "V14" in note
-        and (res.get("values") or {}).get("goal") is None,
+        r.returncode == 0 and PROSE in note and "V14" in note and res.get("goal") is None,
         (r.stdout + r.stderr)[-500:],
     )
-    rows = [x.get("system_id") for b in res.get("blocks", []) for x in b.get("rows", [])]
+    rows = [a.get("system_id") for g in res.get("groups", []) for a in g.get("arms", [])]
     check(
         "leaderboard --json: the rows are ranked on wer, lower first",
         rows[:3] == ["a_v1", "c_v1", "b_v1"],

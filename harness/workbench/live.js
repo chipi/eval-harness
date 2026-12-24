@@ -1675,7 +1675,7 @@
     return `${lead ? `leader <b class="mono">${esc(lead)}</b>; ` : ""}${o.arm_effect ? `the arms differ (${p})` : o.enough_data === false ? "too few items to test an order" : `no detectable difference between the arms${p ? ` (${p})` : ""}: do not report an order`}`;
   };
   function movesView(lb, newRef, oldRef) {
-    const groups = ((lb && lb.values) || {}).groups || [], nw = groups.find((g) => g.reference === newRef), od = groups.find((g) => g.reference === oldRef);
+    const groups = (lb || {}).groups || [], nw = groups.find((g) => g.reference === newRef), od = groups.find((g) => g.reference === oldRef);
     if (!nw) return `<p class="note" role="alert">No arm is scored against ${esc(newRef)} yet.</p>`;
     const m = nw.sort_by, rankOld = Object.fromEntries(((od || {}).arms || []).map((a) => [a.system_id, a]));
     const rows = nw.arms.map((a) => {
@@ -1696,7 +1696,7 @@
     const bad = [refs, ls, goals].find((x) => x.error);
     if (bad) return `<div class="screen wide">${head}${failed(bad)}</div>`;
     const mine = refs.references.filter((r) => r.dataset === ds), sets = ls.label_sets.map((x) => String(x.set).split("/").pop());
-    const scored = lb.error ? [] : ((lb.values || {}).groups || []).map((g) => g.reference);
+    const scored = lb.error ? [] : (lb.groups || []).map((g) => g.reference);
     const st = WB._ref && WB._ref.ds === ds ? WB._ref : {};
     const against = st.against || (mine.find((r) => r.tier === "gold") || mine[0] || {}).reference || scored[0];
     const opt = (xs, sel) => xs.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");

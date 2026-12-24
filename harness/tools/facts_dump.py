@@ -393,15 +393,23 @@ def from_metric_show(r: dict[str, Any]) -> list[Fact]:
 def from_leaderboard(r: dict[str, Any], dataset: str) -> list[Fact]:
     """Facts from `evh dataset leaderboard`: the ranked-by direction and each arm's runs, values and cost state."""
     out: list[Fact] = []
+    typed = "blocks" not in r  # this evh answers the leaderboard itself; an older one in blocks and values
     lines = [ln for b in r.get("blocks") or [] for ln in b.get("lines") or []]
     for ln in lines:
         m = re.search(r"ranked by: (\S+) \((higher|lower) is better\)", ln)
         if m:
             out.append(("direction", (dataset, m.group(1)), m.group(2)))
-    tables = [
-        b for b in r.get("blocks") or [] if "system_id" in (b.get("columns") or [])
-    ]  # one per reference scored against
-    named = [a for g in (r.get("values") or {}).get("groups") or [] for a in g.get("arms") or []]
+    for g in (r.get("groups") or [])[:1] if typed else []:
+        if g.get("direction") in ("higher", "lower"):
+            out.append(("direction", (dataset, g.get("sort_by")), g["direction"]))
+    tables = (
+        list(r.get("groups") or [])
+        if typed
+        else [b for b in r.get("blocks") or [] if "system_id" in (b.get("columns") or [])]
+    )  # one per reference scored against
+    named = [
+        a for g in ((r if typed else r.get("values")) or {}).get("groups") or [] for a in g.get("arms") or []
+    ]
     # the arms by id, as the leaderboard says them; an evh that says them only by label is read by the rows below
     if named:
         rows = [
@@ -424,8 +432,10 @@ def from_leaderboard(r: dict[str, Any], dataset: str) -> list[Fact]:
                 out.append(("value", (arm, k), v))
         if "cost_usd" in row:
             out.append(("cost_state", (arm,), cost_state(row["cost_usd"])))
-    if "values" in r:  # a leaderboard says what it is of: a dataset for selection, headed so, or not
-        out.append(("selection_only", (dataset,), bool((r["values"] or {}).get("selection_only"))))
+    if typed or "values" in r:  # a leaderboard says what it is of: a dataset for selection, headed so, or not
+        out.append(
+            ("selection_only", (dataset,), bool(((r if typed else r["values"]) or {}).get("selection_only")))
+        )
     return [*out, ("ranked", (dataset,), sorted(arms))] if tables else out
 
 

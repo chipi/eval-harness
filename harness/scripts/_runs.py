@@ -352,9 +352,13 @@ _NOTED: set[tuple[str, tuple[str, ...]]] = set()
 
 
 def note_assumed(metric: str, **ask: Any) -> None:
-    """Print `assumed` for `metric` as a reader's NOTE line."""
+    """Say `assumed` for `metric` as a reader's NOTE line, and keep it in the answer's notes."""
     if line := assumed(metric, **ask):
-        print(f"  NOTE: {line}")
+        from evaluation_harness import _events  # noqa: PLC0415
+        from evaluation_harness.ops import notes  # noqa: PLC0415
+
+        _events.say(f"  NOTE: {line}")
+        notes.keep(line)
 
 
 def assumed(metric: str, **ask: Any) -> str | None:

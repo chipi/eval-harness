@@ -80,6 +80,31 @@ _PAIR_TEST = {
     },
 }
 
+#: Every arm that ran on a dataset ranked, one group per reference scored against: each arm's metrics and flags, the
+#: ordering test (Friedman, then Nemenyi), the frontier on quality, cost and speed, and the decision a goal reads.
+_LEADERBOARD = {
+    "type": "object",
+    "required": ["dataset_id", "goal", "groups"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "goal": {
+            "type": ["string", "null"],
+            "description": "the goal whose view this is, when one reads the dataset",
+        },
+        "note": {"type": ["string", "null"]},
+        "selection_only": {
+            "type": "boolean",
+            "description": "the dataset is a selection set: never evidence",
+        },
+        "groups": {
+            "type": "array",
+            "description": "one per reference the arms were scored against: its arms ranked, `ordering` the test (its "
+            "rank_probabilities per arm), `frontier`, `decision`",
+            "items": {"type": "object"},
+        },
+    },
+}
+
 _RANK_STABILITY = {
     "type": "object",
     "required": [
@@ -134,7 +159,7 @@ _RANK_STABILITY = {
 
 OPS = (
     Op("dataset-leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
-       "GET", "/datasets/{dataset}/leaderboard", f"{_S}:leaderboard", f"{_S}:say_blocks", output=legacy.BLOCKS,
+       "GET", "/datasets/{dataset}/leaderboard", f"{_S}:leaderboard", f"{_S}:say_leaderboard", output=_LEADERBOARD,
        printer=f"{_S}:print_leaderboard", inputs={
            "sort": {"type": "string", "description": "metric to rank by (default: the first quality metric)"},
            "asc": _ASC,
@@ -201,7 +226,7 @@ OPS = (
        }, public_hidden=("draws",)),
 )  # fmt: skip
 
-leaderboard, print_leaderboard = legacy.of("evaluation_harness.leaderboard")
+leaderboard, print_leaderboard = said.of("evaluation_harness.leaderboard")
 pair_test, print_pair_test = said.of("evaluation_harness.pair_test")
 _family_run, _ = legacy.of("evaluation_harness.family_test")
 
@@ -230,6 +255,15 @@ def say_rank_stability(r: dict[str, Any]) -> str:
 
 
 say_blocks = legacy.say_blocks
+
+
+def say_leaderboard(r: dict[str, Any]) -> str:
+    """dataset-leaderboard's answer in lines (the command prints the tables as it ranks, `print_leaderboard`)."""
+    out = []
+    for g in r["groups"]:
+        arms = ", ".join(a["system_id"] for a in g.get("arms") or [])
+        out.append(f"{g.get('heading') or r['dataset_id']}: {arms} (by {g.get('sort_by')})")
+    return "\n".join(out)
 
 
 def say_pair(r: dict[str, Any]) -> str:

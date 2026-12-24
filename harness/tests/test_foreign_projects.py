@@ -344,12 +344,7 @@ def fleet() -> None:
         v.get("run_ids_a"),
     )
     board = p.json_of(p.evh("dataset", "leaderboard", ds, "--goal", "triage_a", "--json"))
-    rows = {
-        r["system_id"]: r.get("n_runs")
-        for b in board.get("blocks", [])
-        for r in b.get("rows", [])
-        if "system_id" in r
-    }
+    rows = {a["system_id"]: a.get("n_runs") for g in board.get("groups", []) for a in g.get("arms", [])}
     check(
         f"RFC-041 F2: leaderboard: {x} has 3 runs and there is no `{x} · repeats` row",
         rows.get(x) == 3 and f"{x} · repeats" not in rows,

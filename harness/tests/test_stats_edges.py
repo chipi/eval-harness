@@ -214,7 +214,7 @@ def verdict_of(text: str) -> str | None:
 def board_q() -> list:
     """The arms of e_nan_scores' leaderboard in their order, each with its q."""
     doc, _text, _r = cmd_json("dataset", "leaderboard", "e_nan_scores")
-    arms = ((doc or {}).get("result", {}).get("values", {}).get("groups") or [{}])[0].get("arms") or []
+    arms = ((doc or {}).get("result", {}).get("groups") or [{}])[0].get("arms") or []
     return [(a["system_id"], a["metrics"].get("q")) for a in arms]
 
 

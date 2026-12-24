@@ -211,12 +211,12 @@
    "PLR0915": 75
   },
   "harness/scripts/leaderboard.py::_table": {
-   "C901": 27,
-   "PLR0915": 102
+   "C901": 26,
+   "PLR0915": 101
   },
   "harness/scripts/leaderboard.py::significance": {
-   "C901": 22,
-   "PLR0915": 78
+   "C901": 21,
+   "PLR0915": 77
   },
   "harness/scripts/mcp_server.py::build_server": {
    "C901": 47,

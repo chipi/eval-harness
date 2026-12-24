@@ -872,7 +872,7 @@ def test_json_leaderboard() -> int:
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
-    g = e["result"]["values"]["groups"]
+    g = e["result"]["groups"]
     check(
         "leaderboard --json: one envelope, exit 0, one group",
         js.returncode == 0 and len(g) == 1,
@@ -888,13 +888,11 @@ def test_json_leaderboard() -> int:
         and (g["sort_by"], g["direction"]) == ("acc", "higher"),
         arms,
     )
-    rows = table_rows(e, "system_id")
     check(
-        "leaderboard --json: the table's rows are the text's, raw (a number, not 16 characters of it)",
-        [r["system_id"] for r in rows] == [a["system_id"] for a in arms]
-        and all(f"{r['acc']:.4f}" in text.stdout for r in rows)
-        and all(isinstance(r["acc"], float) for r in rows),
-        rows,
+        "leaderboard --json: each arm's metrics are the text's, raw (a number, not 16 characters of it)",
+        all(f"{a['metrics']['acc']:.4f}" in text.stdout for a in arms)
+        and all(isinstance(a["metrics"]["acc"], float) for a in arms),
+        arms,
     )
     o = g["ordering"]
     check(
@@ -908,11 +906,12 @@ def test_json_leaderboard() -> int:
         and all(o["avg_rank"][b] - o["avg_rank"][a] > o["nemenyi_cd"] for a, b in o["distinguishable_pairs"]),
         o,
     )
-    pr = table_rows(e, "arm")
+    pr = o["rank_probabilities"]
     check(
         "leaderboard --json: P(1st) per arm as numbers, best rank first",
-        [r["arm"] for r in pr] == ["arm_a", "arm_b", "arm_c", "arm_d"]
-        and pr[0]["avg_rank"] == o["avg_rank"]["arm_a"],
+        list(o["avg_rank"]) == ["arm_a", "arm_b", "arm_c", "arm_d"]
+        and sorted(pr) == ["arm_a", "arm_b", "arm_c", "arm_d"]
+        and all(isinstance(pr[a]["first"], float) for a in pr),
         pr,
     )
     fr = g["frontier"]
@@ -928,8 +927,9 @@ def test_json_leaderboard() -> int:
         fr,
     )
     check(
-        "leaderboard --json: the printed lines are the text's lines (the tables aside)",
-        all(ln in text.stdout for ln in printed_lines(e)),
+        "leaderboard --json: the typed answer, no blocks (the text is the command's without --json)",
+        "blocks" not in e["result"],
+        sorted(e["result"]),
     )
     bad = run_script("scripts/cli.py", "dataset", "leaderboard", "no_such_ds", "--json", env=env, cwd=tmp)
     check(

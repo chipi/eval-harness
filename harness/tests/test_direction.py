@@ -291,7 +291,7 @@ try:
     r = evh("run", "compare", "--baseline", "good", "--candidate", "bad", "--json")
     rate = {x["metric"]: x["verdict"] for x in result(r).get("metrics", [])}
     lb = result(evh("dataset", "leaderboard", "tickets_v1", "--sort", "my_rate", "--json"))
-    lb_dir = ((lb.get("values", {}).get("groups") or [{}])[0]).get("direction")
+    lb_dir = ((lb.get("groups") or [{}])[0]).get("direction")
     _runstore.unlink(proj, "goals/a_elsewhere.yaml")
     check(
         "run-compare: a goal on another dataset does not decide a measure's direction here; it reads as leaderboard does",
@@ -302,9 +302,8 @@ try:
     for sort in ("err", "wer", "cost_usd"):
         r = evh("dataset", "leaderboard", "tickets_v1", "--sort", sort, "--json")
         res = result(r)
-        group = (res.get("values", {}).get("groups") or [{}])[0]
-        table: dict = next((b for b in res.get("blocks", []) if b.get("rows")), {})
-        first = (table.get("rows") or [{}])[0].get("system_id")
+        group = (res.get("groups") or [{}])[0]
+        first = (group.get("arms") or [{}])[0].get("system_id")
         check(
             f"leaderboard --sort {sort}: lower is better, so the lower arm leads",
             group.get("direction") == "lower" and first == "good_v1",

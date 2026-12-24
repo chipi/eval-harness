@@ -114,7 +114,7 @@ try:
 
     r = evh("dataset", "leaderboard", "tickets_v1", "--json")
     lb = json.loads(r.stdout) if r.returncode == 0 else {}
-    cols = [c for b in (lb.get("result") or {}).get("blocks", []) for c in b.get("columns", [])]
+    cols = [c for g in (lb.get("result") or {}).get("groups", []) for c in g.get("metrics", [])]
     check(
         "leaderboard: shows the run-level metric as a column",
         "share_longer" in cols,

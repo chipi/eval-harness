@@ -16,7 +16,9 @@ WHY THIS EXISTS
 
 from __future__ import annotations
 
-from evaluation_harness import _outputs
+from typing import Any
+
+from evaluation_harness import _events, _outputs
 from evaluation_harness import leaderboard as lb
 from evaluation_harness._common import dataset_item_ids, die
 from evaluation_harness._runs import deciding_metric, per_item, ranks_lower, warn_on_ambiguous_runs
@@ -31,7 +33,7 @@ def body(
     match: str | None,
     asc: bool,
     desc: bool,
-) -> int:
+) -> dict[str, Any]:
     """The significance tests, on only the items a previous dataset did not contain."""
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
@@ -43,7 +45,7 @@ def body(
         prior = dataset_item_ids(exclude_dataset)
         all_items = dataset_item_ids(dataset_id)
         keep = all_items - prior
-        print(
+        _events.say(
             f"  {dataset_id}: {len(all_items)} items, "
             f"{len(prior & all_items)} shared with {exclude_dataset}, "
             f"{len(keep)} held out"
@@ -57,6 +59,18 @@ def body(
     M = {a: items for a, rs in read.items() if (items := per_item(rs, metric_name, keep=keep, raw=raw))}
     if not M:
         die("no runs matched", "not-found")
-    print(f"  {len(runs)} run(s), {len(M)} arm(s)")
-    lb.significance(M, metric_name, asc=ranks_lower(runs, metric_name, asc, desc), raw_values=raw)
-    return 0
+    _events.say(f"  {len(runs)} run(s), {len(M)} arm(s)")
+    test = lb.significance(M, metric_name, asc=ranks_lower(runs, metric_name, asc, desc), raw_values=raw)
+    return {
+        "dataset_id": dataset_id,
+        "metric": metric_name,
+        "held_out": None if keep is None else len(keep),
+        "runs": len(runs),
+        "arms": len(M),
+        "significance": test,
+    }
+
+
+def say_holdout(r: dict[str, Any]) -> str:
+    """Nothing of its own: the test is said as it runs, as the leaderboard says it."""
+    return ""

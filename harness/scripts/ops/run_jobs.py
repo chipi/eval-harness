@@ -140,6 +140,22 @@ _SCORER_JUDGE = {
         "spent_usd": {"type": "number", "description": "what this pass spent"},
     },
 }
+#: The leaderboard's ordering test on the items a previous dataset did not contain.
+_STATS_HOLDOUT = {
+    "type": "object",
+    "required": ["dataset_id", "metric", "held_out", "runs", "arms", "significance"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "metric": {"type": "string"},
+        "held_out": {"type": ["integer", "null"], "description": "the items kept (none excluded: null)"},
+        "runs": {"type": "integer"},
+        "arms": {"type": "integer"},
+        "significance": {
+            "type": "object",
+            "description": "Friedman, Nemenyi and the rank intervals, as the leaderboard's",
+        },
+    },
+}
 #: A deployment onboarded: what the probe (or an arm's smoke) found, the flags it raised and the ones accepted.
 _ONBOARD = {
     "type": "object",
@@ -556,7 +572,8 @@ OPS = (
            "cluster": {"type": "string", "x-metavar": "FIELD", "description": "an item field whose items are not independent: resample whole clusters (values of it), not items"},
        }),
     Op("stats-holdout", "work", "tune on a pilot slice, confirm on the rest",
-       "POST", "/datasets/{dataset}/holdout", "evaluation_harness.holdout_significance:body", "",
+       "POST", "/datasets/{dataset}/holdout", "evaluation_harness.holdout_significance:body",
+       "evaluation_harness.holdout_significance:say_holdout", output=_STATS_HOLDOUT,
        locks=(), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
            "exclude_dataset": {"type": "string", "description": "drop every item this dataset also contains"},

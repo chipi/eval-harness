@@ -190,7 +190,9 @@ try:
         code == 6 and json.loads(out)["result"]["mode"] == "flag",
         (code, out),
     )
-    jid = _jobs.create("stats-holdout", {}, "person:t", [])
+    jid = _jobs.create(
+        "dataset-list", {}, "person:t", []
+    )  # a read: every job is converted, none is the CLI's
     code, out, err = captured(lambda: job_run.main(jid))
     check(
         "a job that is not converted is not the worker's: refused, nothing run",

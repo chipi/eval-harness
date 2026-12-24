@@ -347,7 +347,7 @@ try:
         "comparison-crosstab": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1", "crosstab": "failed"}, ("blocks",)),
         "comparison-items": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("blocks",)),
         "sheet-show": ({"dataset": "tk_val", "runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("blocks",)),
-        "dataset-leaderboard": ({"dataset": "tk_val"}, ("blocks",)),
+        "dataset-leaderboard": ({"dataset": "tk_val"}, ("dataset_id", "groups")),
         "stats-pair": ({"dataset": "tk_val", "a": "one_v1", "b": "two_v1"}, ("n", "delta", "verdict")),
         "stats-family": ({"dataset": "tk_val", "a": "two_v1", "against": "one_v1"}, ("blocks",)),
         "stats-rank-stability": ({"dataset": "tk_val"}, ("rows",)),
@@ -498,6 +498,7 @@ try:
         "run-create": ({"system": "one_v1", "dataset": "tk_val"}, ("runs",)),
         "run-sweep": ({"systems": ["one_v1"], "dataset": "tk_val"}, ("arms", "ranked")),
         "study-run": ({"study": "g/s1", "dry_run": True}, ("study", "sampler", "status")),
+        "stats-holdout": ({"dataset_id": "tk_val"}, ("metric", "arms", "significance")),
         # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
         # imported run of an outside system.
         "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),

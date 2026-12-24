@@ -216,6 +216,30 @@ its run's `notes` and left-out fields. Added to the plan below:
 - Notes, not changed: `Op.say` with empty text and a note prints a leading blank line; a `print` before a said line in
   one body can be overtaken on a pipe (say flushes, print buffers); none does today.
 
+### Steps E and F so far (2026-12-24)
+
+Every one of the 148 operations declares a result schema now (the gate: "0 of 148 ... declare no result schema").
+
+- Step E, done: a sweep's arm, a study's trial and a release's data move run on the generic worker (`op_worker.py`
+  by path; `--answer-to FILE` for a caller that streams its child, a sweep); `/estimate` and MCP's writes run a typed
+  operation on the worker (`_cmdline.run_operation`; the CLI branch is left only for an operation not converted, none
+  now: step H removes it).
+- Step E, **open for the owner**: ADR-0033 says the five job commands become operations. The advisor's design review
+  says not to: their API is the fixed `/jobs` resource, which also serves `job-show`, `job-file` and `job-estimate`;
+  registering them would make job-list and job-logs MCP tools (a log can hold anything its command printed), break the
+  Workbench's stop call (a decision's body needs `by`), and needs a new `Op` field; an `Op` without a route is not
+  supported by the server, OpenAPI or the declarations' checks. Its proposal: type `_jobs_cmd.py` (a result dict and a
+  renderer per verb, the standard envelope under `--json`, no `_jsonout`) and amend ADR-0033's bullet. Amending an
+  accepted ADR is the owner's call; the typing is needed either way (step H deletes `_jsonout`).
+- Step F: stats-pair, dataset-leaderboard (and stats-holdout with it), study-confirm typed. A read whose core says its
+  lines is `ops/said.of(module)`: `run` with its lines going nowhere, `print_text` with them on stdout and the left-out
+  note after, as the capture said it. Found on the way: helpers that printed to stdout (`_runs.note_assumed`,
+  `_common.warn_if_ignored`) say their line (and `notes.keep` adds the note to the answer); a `--json` read runs under
+  `_events.aside()` so a stray print cannot reach the JSON; `notes.answered` makes every answer JSON-clean (`plain`:
+  a NaN or an infinity, which a stored score can be, as null, as the capture's `_clean` did).
+- Left in F: `check`, `stats-family`, `sheet-show`, `comparison-crosstab`, `comparison-items` (blocks reads), and
+  `_settings_form`'s and `self_check`'s `cli.py check` children.
+
 ### The order of the rest
 
 Done in D10-D11 (above): every job but `study-confirm` and `stats-holdout`, which go with step F (pair_test,
