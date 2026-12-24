@@ -1814,10 +1814,11 @@ project, a stored one a hand edited, is `refused`, never linked. A public server
 `{"command", "version", "result": {"blocks": [...], "values": {...}}}`: `blocks` is what the
 command prints (each table with `columns` and `rows`, raw numbers as NaN=null), and `values` its key results by name.
 `leaderboard`'s `values.groups` has each arm's rank and metrics, with the `ordering` test; `stats-pair`'s `values` has `delta`, `p`, `method` and `verdict`; `stats-family`'s table has `p_holm`, the Holm-adjusted p.
-For writes (`evh run create`, `sweep`, `catalog`, `dataset-create`, `run-import`, `run-promote`, `rescore` and others):
-`values` only, naming their results.
-A refusal prints its message on stderr, nothing on stdout, and exits non-zero. `evh run create` prints `  run <run_id>` for each run it wrote; with `--json` its progress goes to stderr and `values.runs` lists each run's
-`run_id`, `system_id`, `dataset_id`, `dir`, `n_items`, `total_cost_usd` and `capped_at` (`--dry-run --json`: `values.dry_run`, the projection). The text output without `--json` is unchanged.
+Writes answer their own result too, their progress on stderr (`result.runs` for `evh run create`, `result.arms` and
+`result.not_finished` for `evh run sweep`); the few not yet typed (`scorer judge`, `scorer validate`, `faithfulness
+measure`, `arm from-capture`, `study run`, `study confirm`, `stats holdout`) answer `values` only, naming their results.
+A refusal prints its message on stderr, nothing on stdout, and exits non-zero. `evh run create` prints `  run <run_id>` for each run it wrote; with `--json` its progress goes to stderr and `result.runs` lists each run's
+`run_id`, `system_id`, `dataset_id`, `dir`, `n_items`, `total_cost_usd` and `capped_at` (`--dry-run --json`: `result.dry_run`, the projection), and `result.exit` the exit it ends on. The text output without `--json` is unchanged.
 
 **For an agent without one**, `evh mcp serve` serves the same reads as MCP tools; how to connect
 each client is in [the integration guide](INTEGRATION.md#for-an-agent-evh-mcp-serve).

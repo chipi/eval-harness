@@ -65,7 +65,10 @@ def values(r):
 
 
 def run_id(r):
-    runs = values(r).get("runs") or []
+    try:  # run create is a typed job: its runs are its answer's
+        runs = (json.loads(r.stdout).get("result") or {}).get("runs") or []
+    except ValueError:
+        runs = []
     return runs[0]["run_id"] if runs else None
 
 

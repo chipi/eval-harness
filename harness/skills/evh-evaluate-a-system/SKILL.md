@@ -95,7 +95,7 @@ What each item is scored against. In order of strength:
   claiming correctness.
 
 ```evh
-RUN=$(evh run create --system tickets_author_v1 --dataset tickets_v1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["values"]["runs"][0]["run_id"])')
+RUN=$(evh run create --system tickets_author_v1 --dataset tickets_v1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["runs"][0]["run_id"])')
 evh label from-run author_v1 --run "$RUN"
 export EVH_ACTOR=agent:assistant EVH_FOR=person:operator
 evh reference promote tickets_v1 --labels author_v1 --tier silver --reason "the author arm ranks the others until a person writes gold"

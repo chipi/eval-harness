@@ -160,13 +160,13 @@ try:
         "tickets_summary",
     )
     dry = evh(*lead1, "--dry-run", "--json")
-    dry_values = json.loads(dry.stdout)["result"]["values"] if dry.returncode == 0 else {}
+    dry_values = json.loads(dry.stdout)["result"] if dry.returncode == 0 else {}
     check(
-        "run --dry-run --json: the projection as values, nothing written",
+        "run --dry-run --json: the projection in its answer, no run, nothing written",
         (dry_values.get("dry_run") or {}).get("items") == 6
         and dry_values["dry_run"]["api_calls"] == 6
         and dry_values["dry_run"]["system_id"] == "tickets_lead1_v1"
-        and "runs" not in dry_values
+        and dry_values.get("runs") == []
         and not any(n.startswith("tickets_lead1_v1_") for n in _runstore.listdir(proj, "runs")),
         dry.stdout[-300:] + dry.stderr[-300:],
     )
