@@ -48,7 +48,7 @@
   },
   "harness/scripts/_study_cmd.py::run_study_body": {
    "C901": 18,
-   "PLR0915": 57
+   "PLR0915": 54
   },
   "harness/scripts/arm_smoke.py::flags_for": {
    "C901": 17

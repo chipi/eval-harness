@@ -1408,10 +1408,11 @@
   const estimateView = (b, field, summary) => `<pre class="reply">${esc(String(b.text || "").trim())}</pre>`
     + `<details><summary>${esc(summary)}</summary>${blocksView((b.result || {})[field])}</details>`;
   // A typed job that says what it does as it goes (its log: its worker's stderr, as a terminal shows it) and answers its
-  // fields: what it said, and its answer under a fold
+  // fields: what it said, and its answer under a fold; a job that said nothing, its answer open
   const saidView = async (done) => {
     const log = ((await fetch(`/api/v1/jobs/${enc(done.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "").trim();
-    return `<pre class="reply">${esc(log)}</pre><details><summary>Its answer</summary>${blocksView((done.result || {}).result)}</details>`;
+    const answer = blocksView((done.result || {}).result);
+    return log ? `<pre class="reply">${esc(log)}</pre><details><summary>Its answer</summary>${answer}</details>` : answer;
   };
   const blocksView = (res) => {
     if (!res) return "";
@@ -2620,7 +2621,7 @@
         const done = await runJob(typeof path === "function" ? path() : path, { ...b, by: who_ }, box, what);
         if (done) {
           if (form) sent(form);
-          box.innerHTML = blocksView((done.result || {}).result);
+          box.innerHTML = await saidView(done);
           if (after) after(box, done);
         }
       } catch (e) { box.innerHTML = refusal(e); }

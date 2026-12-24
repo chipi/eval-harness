@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _jsonout, _store, _study
+from evaluation_harness import _events, _jsonout, _store, _study
 from evaluation_harness._common import die
 from evaluation_harness.model import studies as model_studies
 from evaluation_harness.model.entity import Problem
@@ -33,7 +33,7 @@ def run_study_body(
     spec: Path | None,
     resume: bool,
     dry_run: bool,
-) -> int:
+) -> dict[str, Any]:
     """evh study run: open a study and run its loop (the agent sampler: open it and return)."""
     if "/" not in study:
         die("study-run names <goal>/<study_id>", "bad-argument")
@@ -75,11 +75,10 @@ def run_study_body(
     sampler = s["sampler"] if isinstance(s["sampler"], str) else "command"
     if dry_run:
         stop = s.get("stop") or {}
-        print(f"study {goal}/{sid}: {sampler} sampler on {s['dataset']}, from {s['baseline']['system']}, decided on "
+        _events.say(f"study {goal}/{sid}: {sampler} sampler on {s['dataset']}, from {s['baseline']['system']}, decided on "
               f"{s['measure']}; at most {stop.get('trials', 'until stopped')} trial(s), "
               f"${stop.get('usd', 'EVAL_MAX_COST_USD')} in all. Nothing was called.")  # fmt: skip
-        _jsonout.values({"study": f"{goal}/{sid}", "sampler": sampler, "dry_run": True})
-        return 0
+        return _ran(goal, sid, sampler, "dry run")
     if text is not None:
         _store.mkdir(model_studies.spec_path(goal, sid).parent, parents=True, exist_ok=True)
         _store.write_text(model_studies.spec_path(goal, sid), text)
@@ -94,18 +93,17 @@ def run_study_body(
     if resume:
         lost = _study.mark_interrupted(goal, sid)
         if lost:
-            print(
+            _events.say(
                 f"  trial(s) {', '.join(map(str, lost))} stopped mid-way: recorded as interrupted; going on after them"
             )
     if st["status"] == "not started":
         ev = _study.open_study(goal, sid)
-        print(f"study {goal}/{sid}: round {ev['round']} opened, from {ev['baseline']}")
+        _events.say(f"study {goal}/{sid}: round {ev['round']} opened, from {ev['baseline']}")
     if sampler == "agent":
-        print(
+        _events.say(
             f"  the agent sampler: evh study ask {goal}/{sid}, then evh study tell {goal}/{sid} --ask <id> --proposal FILE"
         )
-        _jsonout.values({"study": f"{goal}/{sid}", "status": "waiting for the agent"})
-        return 0
+        return _ran(goal, sid, sampler, "waiting for the agent")
     smp: Any = "grid" if sampler == "grid" else _study.CommandSampler(str(s["sampler"]["command"]))
     try:
         with _study.loop_lock(goal, sid):
@@ -114,11 +112,20 @@ def run_study_body(
         if smp != "grid":
             smp.close()
     end = _study.close_study(goal, sid, why)
-    print(f"study {goal}/{sid} ended: {why}. {end['summary']}")
-    _jsonout.values(
-        {"study": f"{goal}/{sid}", "end": end, "trials": len(model_studies.state(goal, sid)["trials"])}
-    )
-    return 0
+    _events.say(f"study {goal}/{sid} ended: {why}. {end['summary']}")
+    return _ran(goal, sid, sampler, "ended", end=end)
+
+
+def _ran(goal: str, sid: str, sampler: str, status: str, end: dict[str, Any] | None = None) -> dict[str, Any]:
+    """study-run's answer: the study, its sampler, where it stands (a dry run, waiting for the agent, ended), how it
+    ended and the trials it holds."""
+    trials = 0 if status == "dry run" else len(model_studies.state(goal, sid)["trials"])
+    return {"study": f"{goal}/{sid}", "sampler": sampler, "status": status, "end": end, "trials": trials}
+
+
+def say_run(r: dict[str, Any]) -> str:
+    """Nothing of its own: a study says it opened, each trial and how it ended as it goes."""
+    return ""
 
 
 def _spec_of(text: str, where: str) -> dict[str, Any]:

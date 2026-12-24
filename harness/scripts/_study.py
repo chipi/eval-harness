@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _common, _ids, _store, stats
+from evaluation_harness import _common, _events, _ids, _store, stats
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Problem
 from evaluation_harness.model.studies import (
@@ -767,12 +767,12 @@ def run_loop(goal: str, sid: str, sampler: Any) -> str:
         if proposal is None:
             return "the space is exhausted" if sampler == "grid" else "the sampler stopped"
         group = proposal.pop("group", None)
-        print(f"  trial {k}: {proposal.get('hypothesis') or proposal.get('params')}", flush=True)
+        _events.say(f"  trial {k}: {proposal.get('hypothesis') or proposal.get('params')}")
         line = trial(goal, sid, k, proposal, shown=shown)
         if group:
             line["group"] = group
             _tag_group(goal, sid, k, group)
-        print(f"    {line['outcome']}: {line['reason']}", flush=True)
+        _events.say(f"    {line['outcome']}: {line['reason']}")
         if sampler != "grid":
             sampler.tell(line)
 

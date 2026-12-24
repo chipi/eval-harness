@@ -88,9 +88,25 @@ def study_parts(goal: str, study: str) -> dict[str, str]:
     return {"study": f"{goal}/{study}"}
 
 
+#: A study run: the study, its sampler, where it stands, how it ended and the trials it holds.
+_STUDY_RUN = {
+    "type": "object",
+    "required": ["study", "sampler", "status", "end", "trials"],
+    "properties": {
+        "study": {"type": "string", "description": "<goal>/<study id>"},
+        "sampler": {"type": "string", "description": "grid, agent, or command"},
+        "status": {"type": "string", "enum": ["dry run", "waiting for the agent", "ended"]},
+        "end": {
+            "type": ["object", "null"],
+            "description": "how it ended (its reason and summary), once it has",
+        },
+        "trials": {"type": "integer", "description": "the trials the study holds"},
+    },
+}
+
 OPS = (
     Op("study-run", "work", "open a study and run it (RFC-029): research on validation items, never evidence",
-       "POST", "/goals/{goal}/studies/{study}", f"{_C}:run_study_body", "",
+       "POST", "/goals/{goal}/studies/{study}", f"{_C}:run_study_body", f"{_C}:say_run", output=_STUDY_RUN,
        locks=(("study-loop:{study}", True),), spends=True, parts=_STUDY_PARTS, parts_fn=_PARTS,
        required=("study",), inputs={
            "study": {**_STUDY, "description": "<goal>/<study_id>"},

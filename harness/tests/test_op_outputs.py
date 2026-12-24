@@ -496,6 +496,7 @@ try:
         # run-create: one arm run on tk_val again (the echo provider, $0), and its dry run.
         "run-create": ({"system": "one_v1", "dataset": "tk_val"}, ("runs",)),
         "run-sweep": ({"systems": ["one_v1"], "dataset": "tk_val"}, ("arms", "ranked")),
+        "study-run": ({"study": "g/s1", "dry_run": True}, ("study", "sampler", "status")),
         # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
         # imported run of an outside system.
         "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),
