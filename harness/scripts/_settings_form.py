@@ -496,43 +496,39 @@ def project_check() -> dict[str, list[str]]:
     A child process: validate reads module state the server's own process must not share. A validate that does not
     finish (it crashed, or ran past VALIDATE_TIMEOUT_S) is no verdict, so it refuses: a save it cannot check is not
     made (advisor review, 2026-11-06: a crashed validate let every save through)."""
+    import json  # noqa: PLC0415
     import os  # noqa: PLC0415
     import subprocess  # noqa: PLC0415  # nosec B404 - the package's own command, no shell
     import sys  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
 
+    with tempfile.TemporaryDirectory(prefix="evh-check-") as td:
+        inputs = Path(td) / "inputs.json"
+        _common.write_text_atomic(inputs, "{}\n")
+        try:
+            # check in a process of its own, the generic worker's (ADR-0033), by its path: a checkout that was never
+            # installed has no importable module (CI's stores job), and every save it checked was refused. The child is
+            # told to write UTF-8 (PYTHONIOENCODING); replacement keeps a stray byte from crashing here
+            r = subprocess.run(  # nosec B603
+                [sys.executable, str(Path(__file__).resolve().with_name("op_worker.py")), "check", str(inputs)],
+                cwd=_common.ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                check=False, timeout=VALIDATE_TIMEOUT_S, encoding="utf-8", errors="replace",
+            )  # fmt: skip
+        except subprocess.TimeoutExpired:
+            raise _data_page.Refused(
+                f"not saved: evh check did not finish in {VALIDATE_TIMEOUT_S} s, so the change cannot be checked",
+                "failed",
+            ) from None
     try:
-        # The package's own cli.py by its path, not `-m evaluation_harness`: a checkout that was never installed has
-        # no importable module (CI's stores job), and every save it checked was refused.
-        # the child is told to write UTF-8 (PYTHONIOENCODING); replacement keeps a stray byte from crashing here
-        r = subprocess.run(  # nosec B603
-            [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "check"],
-            cwd=_common.ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-            check=False, timeout=VALIDATE_TIMEOUT_S, encoding="utf-8", errors="replace",
-        )  # fmt: skip
-    except subprocess.TimeoutExpired:
-        raise _data_page.Refused(
-            f"not saved: evh check did not finish in {VALIDATE_TIMEOUT_S} s, so the change cannot be checked",
-            "failed",
-        ) from None
-    if not any(line.startswith(("VALIDATION PASSED", "VALIDATION FAILED")) for line in r.stdout.splitlines()):
+        checks = json.loads(r.stdout)["result"]["checks"]
+    except (ValueError, KeyError, TypeError):
         tail = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-1:] or ["no output"]
         raise _data_page.Refused(
             f"not saved: evh check stopped before its verdict (exit {r.returncode}: {tail[0][:200]}), so the change"
             " cannot be checked; run evh check to see why",
             "failed",
-        )
-    failing: dict[str, list[str]] = {}
-    said: list[str] = []
-    for line in r.stdout.splitlines():
-        if line.startswith("       "):
-            said.append(line.strip())
-            continue
-        if line.startswith("  FAIL "):
-            label = line[7:].split(" — ")[0].strip()
-            failing[label] = said
-        if line.startswith(("  ok ", "  FAIL ", "  -- ")):
-            said = []
-    return failing
+        ) from None
+    return {c["check"]: list(c.get("said") or []) for c in checks if not c["ok"]}
 
 
 def since(was: dict[str, list[str]], now: dict[str, list[str]]) -> list[dict[str, Any]]:

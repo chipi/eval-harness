@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from evaluation_harness import _console
-from evaluation_harness.ops import legacy, outcomes
+from evaluation_harness.ops import legacy, outcomes, said
 from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
@@ -75,6 +75,35 @@ _FAITHFULNESS = {
     },
 }
 #: heldout-counts' answer: counts, never an item (RFC-031 H2).
+#: The integrity checks over the data tree: each check's label, whether it passed and a failure's detail, the verdict.
+_CHECK = {
+    "type": "object",
+    "required": ["passed", "failed", "checks"],
+    "properties": {
+        "passed": {
+            "type": "boolean",
+            "description": "every check passed (the command exits 6 when one did not)",
+        },
+        "failed": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the labels of the checks that failed",
+        },
+        "checks": {
+            "type": "array",
+            "description": "each check as it ran: {check, ok, detail}",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "check": {"type": "string"},
+                    "ok": {"type": "boolean"},
+                    "detail": {"type": ["string", "null"]},
+                },
+            },
+        },
+    },
+}
+
 _COUNTS = {
     "type": "object",
     "required": ["dataset", "said", "fields", "counts"],
@@ -782,7 +811,7 @@ OPS = (
        }, required=("capture", "map"), tool_hidden=("mutants",), status=f"{_R}:label_mutants_status",
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),
     Op("check", "read", "schema and integrity checks over the data tree: each check exists because its absence let a real defect through; run it before you trust any number",
-       "GET", "/validate", f"{_R}:validate", f"{_R}:say_blocks", output=legacy.BLOCKS, printer=f"{_R}:print_validate",
+       "GET", "/validate", f"{_R}:validate", f"{_R}:say_validate", output=_CHECK, printer=f"{_R}:print_validate",
        status=f"{_R}:validate_status", public_dropped="a public copy is not a whole project: validate fails by design"),
     Op("run-compare", "read", "diff two runs, fingerprint first; refused when the comparison would be meaningless",
        "GET", "/run-compare", f"{_R}:run_compare", f"{_R}:say_run_compare", output=_RUN_COMPARE,
@@ -926,7 +955,17 @@ def say_label_mutants(r: dict[str, Any]) -> str:
 
 
 say_blocks = legacy.say_blocks
-validate, print_validate = legacy.of("evaluation_harness.validate_tree")
+
+
+def say_validate(r: dict[str, Any]) -> str:
+    """check's answer as lines: each check, and the verdict (the command prints the checks as they run)."""
+    out = [
+        f"  {'ok  ' if c['ok'] else 'FAIL'} {c['check']}" + (f" — {c['detail']}" if c.get("detail") else "")
+        for c in r["checks"]
+    ]
+    return "\n".join(
+        [*out, "VALIDATION PASSED" if r["passed"] else f"VALIDATION FAILED — {len(r['failed'])} check(s)"]
+    )
 
 
 def label_mutants_status(r: dict[str, Any]) -> int:
@@ -938,7 +977,10 @@ def validate_status(r: dict[str, Any]) -> int:
     """1 when a check failed."""
     from evaluation_harness._common import EXIT_PROBLEMS  # noqa: PLC0415
 
-    return 0 if (r.get("values") or {}).get("passed") else EXIT_PROBLEMS
+    return 0 if r.get("passed") else EXIT_PROBLEMS
+
+
+validate, print_validate = said.of("evaluation_harness.validate_tree", status=validate_status)
 
 
 def run_compare(baseline: str, candidate: str, noise: float | None = None) -> dict[str, Any]:

@@ -92,6 +92,7 @@ Exit 6 on any failure, so it can gate (RUNBOOK's exit codes).
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -99,15 +100,14 @@ import sys
 from collections import defaultdict
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO, cast
 
-from evaluation_harness import _fetch, _jsonout, _store
+from evaluation_harness import _events, _fetch, _store
 from evaluation_harness._common import (
     BASELINES,
     CAPTURES,
     DATA,
     DATASETS,
-    EXIT_PROBLEMS,
     FIELDS,
     GOALS,
     MATERIALIZED,
@@ -146,6 +146,35 @@ except ImportError:
     jsonschema = None  # type: ignore[assignment]  # V1 is then skipped, and says why
 
 problems: list[str] = []
+#: Each check's result as it was said (check's answer): its label, whether it passed, the detail of a failure, and the
+#: indented lines said about it before it (the items it found).
+results: list[dict[str, Any]] = []
+#: The indented lines said since the last check, which the next check's result keeps (`_Said`).
+_pending: list[str] = []
+
+
+class _Said(io.TextIOBase):
+    """Where body's lines go while it runs: on to where they were going, and each indented one kept for the check
+    after it (a check's details print before its verdict); a check's own line, or a `--` line, starts afresh."""
+
+    def __init__(self, outer: Any) -> None:
+        self.outer, self.part = outer, ""
+
+    def write(self, text: str) -> int:
+        self.outer.write(text)
+        self.part += text
+        while "\n" in self.part:
+            line, self.part = self.part.split("\n", 1)
+            if line.startswith("       "):
+                _pending.append(line.strip())
+            elif line.startswith("  -- "):
+                _pending.clear()
+        return len(text)
+
+    def flush(self) -> None:
+        self.outer.flush()
+
+
 notes: list[str] = []
 
 #: The bundled demo: `demo_v1` on `smoke_v1` is run many times by `make demo` and by the
@@ -219,10 +248,14 @@ def tracked_arms() -> list[str]:
 
 def check(label: str, ok: object, detail: str = "") -> None:
     """Log a check result and append to problems if it failed."""
+    results.append(
+        {"check": label, "ok": bool(ok), "detail": None if ok else (detail or None), "said": list(_pending)}
+    )
+    _pending.clear()
     if ok:
-        print(f"  ok   {label}")
+        _events.say(f"  ok   {label}")
     else:
-        print(f"  FAIL {label}" + (f" — {detail}" if detail else ""))
+        _events.say(f"  FAIL {label}" + (f" — {detail}" if detail else ""))
         problems.append(label)
 
 
@@ -256,7 +289,7 @@ def v1_schemas() -> None:
     """V1: every document matches its schema."""
     if jsonschema is None:
         notes.append("V1 skipped: jsonschema not installed (pip install -r requirements.txt)")
-        print("  --   V1 schemas (jsonschema not installed)")
+        _events.say("  --   V1 schemas (jsonschema not installed)")
         return
     import yaml  # noqa: PLC0415
 
@@ -288,19 +321,19 @@ def v1_schemas() -> None:
     for rid in _mr.run_ids():
         if _mr.run(rid) is None:
             bad += 1
-            print(f"       {data_rel(_mr.run_dir(rid))}/{_mr.RUN}: does not parse")
+            _events.say(f"       {data_rel(_mr.run_dir(rid))}/{_mr.RUN}: does not parse")
         for sd in _mr.scores_of(rid):
             for name, got in ((_mr.SCORE, _mr.meta(sd)), (_mr.METRICS, json_dict(sd / _mr.METRICS))):
                 if not got:
                     bad += 1
-                    print(f"       {data_rel(sd)}/{name}: does not parse")
+                    _events.say(f"       {data_rel(sd)}/{name}: does not parse")
     for _label, sd, rec in all_scores():
         n += 1
         try:
             record_validator.validate(rec)
         except jsonschema.ValidationError as exc:
             bad += 1
-            print(f"       {data_rel(sd)}: {exc.message[:90]}")
+            _events.say(f"       {data_rel(sd)}: {exc.message[:90]}")
     for files, schema_name in pairs:
         schema = json.loads(_store.read_text(SCHEMAS / schema_name))
         for f in files:
@@ -316,10 +349,10 @@ def v1_schemas() -> None:
                 schema_valid(doc, schema)
             except jsonschema.ValidationError as exc:
                 bad += 1
-                print(f"       {data_rel(f)}: {exc.message[:90]}")
+                _events.say(f"       {data_rel(f)}: {exc.message[:90]}")
             except (ValueError, yaml.YAMLError) as exc:
                 bad += 1
-                print(f"       {data_rel(f)}: does not parse ({type(exc).__name__})")
+                _events.say(f"       {data_rel(f)}: does not parse ({type(exc).__name__})")
     check(f"V1 schemas — {n} document(s) validated", bad == 0, f"{bad} violation(s)")
 
 
@@ -352,7 +385,7 @@ def v2_dataset_ids() -> None:
             if not there:
                 dangling.append(f"dataset {p.stem} made from capture {capture}, which does not exist")
     for d in dangling:
-        print(f"       {d}")
+        _events.say(f"       {d}")
     check(
         f"V2 every run's dataset_id resolves ({len(known)} dataset(s) known)",
         not dangling,
@@ -368,7 +401,7 @@ def v3_provenance() -> None:
         if b.get("ref", "unknown") == "unknown":
             missing.append(rid)
     for r in missing:
-        print(f"       {r}")
+        _events.say(f"       {r}")
     check("V3 every run identifies its build", not missing, f"{len(missing)} without a ref")
 
 
@@ -408,9 +441,9 @@ def v4_materialized() -> None:
             elif sha256(f) != item["source_sha256"]:
                 drifted.append(f"{ds['dataset_id']}/{rel}")
     for d in drifted:
-        print(f"       drifted: {d}")
+        _events.say(f"       drifted: {d}")
     for d in missing:
-        print(f"       missing: {d}")
+        _events.say(f"       missing: {d}")
     if gone:
         notes.append(
             f"V4 {len(gone)} local source(s) have no file here, so their hash was not checked "
@@ -423,7 +456,7 @@ def v4_materialized() -> None:
         f"{len(drifted)} drifted, {len(missing)} missing",
     )
     if unchecked:
-        print(f"       not checked (no materialized copy here): {', '.join(unchecked)}")
+        _events.say(f"       not checked (no materialized copy here): {', '.join(unchecked)}")
 
 
 #: Excluded from the V5 duplicate key: wall-clock and spend are properties of the RUN, not
@@ -488,11 +521,11 @@ def v5_duplicate_scores() -> None:
         guards += n
         broken += bad
     for group in dupes:
-        print(
+        _events.say(
             f"       identical scores AND identical per-item results: {', '.join(str(n) for n, _, _ in group)}"
         )
     for x in broken:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check(
         "V5 no two systems report byte-identical scores"
         + (f"; {guards} regression guard(s) reproduce what they must" if guards else ""),
@@ -696,7 +729,7 @@ def v6_baselines() -> None:
             if k != "goal" and d.get(k) != v:
                 broken.append(f"{name}: {k} is {d.get(k)!r}, its run records {v!r}")
     for x in broken:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check(
         "V6 every baseline's source run still exists and matches what the baseline carries",
         not broken,
@@ -743,15 +776,15 @@ def v7_committed_runs_are_readable() -> None:
     from evaluation_harness import _common as _c  # noqa: PLC0415
 
     if _c.store() == "sqlite":  # RFC-025: nothing under data/ is in git; the database is the record
-        print("  --   V7 committed runs (the sqlite store: nothing under data/ is in git)")
+        _events.say("  --   V7 committed runs (the sqlite store: nothing under data/ is in git)")
         return
     prefix = data_rel(RUNS).rstrip("/") + "/"
     committed = {f[len(prefix) :].split("/")[0] for f in _tracked_files() if f.startswith(prefix)}
     bad = sorted(r for r in committed if _mr.first_score(r) is None and _store.is_file(RUNS / r / _mr.RUN))
     for x in bad[:10]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     if len(bad) > 10:
-        print(f"       ... and {len(bad) - 10} more")
+        _events.say(f"       ... and {len(bad) - 10} more")
     check(
         "V7 every committed run has its first score",
         not bad,
@@ -789,9 +822,9 @@ def v9_no_committed_evidence_is_missing() -> None:
     if _c.store() == "sqlite":  # RFC-025: nothing under data/ is in git; the database is the record (RFC-033)
         incomplete = _v9_sqlite_incomplete()
         for x in incomplete[:5]:
-            print(f"       {x}")
+            _events.say(f"       {x}")
         if len(incomplete) > 5:
-            print(f"       ... and {len(incomplete) - 5} more")
+            _events.say(f"       ... and {len(incomplete) - 5} more")
         check(
             "V9 every score set with a record has its rows, as many as the record says",
             not incomplete,
@@ -867,11 +900,11 @@ def v9_no_committed_evidence_is_missing() -> None:
         elif _want and _rows != _want:
             incomplete.append(f"{key} has {_rows} prediction rows, its record says n_items={_want}")
     for x in missing[:5] + incomplete[:5]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     if len(missing) > 5:
-        print(f"       ... and {len(missing) - 5} more missing files")
+        _events.say(f"       ... and {len(missing) - 5} more missing files")
     if no_repo:
-        print("  --   V9 committed run files (not a git repository: nothing is committed)")
+        _events.say("  --   V9 committed run files (not a git repository: nothing is committed)")
     else:
         check(
             "V9 every committed run file is on disk, with its rows",
@@ -891,7 +924,7 @@ def _v9_floors(floors: dict) -> None:
         if n < floor:
             short.append(f"{name}: {n} scores, expected at least {floor}")
     for x in short:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check("V9 each committed arm meets its floor", not short, "; ".join(short))
 
 
@@ -973,7 +1006,7 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
             )
             current = getattr(mod, fn)()
         except Exception as exc:  # noqa: BLE001 — an absent example dep is a named skip
-            print(
+            _events.say(
                 f"  skip V10 {directory}: {modpath.stem}.{fn} not importable "
                 f"({type(exc).__name__}: {str(exc)[:60]})"
             )
@@ -1020,7 +1053,7 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
         # A DERIVED RUN THAT STATES NOTHING IS A FAILURE. Skipping here is how the
         # check disappears at the moment it matters.
         for x in silent[:5]:
-            print(f"       {x} states no hash at {'.'.join(path)}")
+            _events.say(f"       {x} states no hash at {'.'.join(path)}")
         check(
             f"V10 {directory}: every score states its scorer",
             not silent,
@@ -1028,7 +1061,7 @@ def v10_derived_runs_carry_the_current_scorer() -> None:
             f"{'.'.join(path)} — a derived score must say what derived it",
         )
         for x in stale[:5]:
-            print(f"       {x} != the code")
+            _events.say(f"       {x} != the code")
         check(
             label,
             not stale and checked > 0,
@@ -1107,9 +1140,9 @@ def v8_no_duplicate_system_ids() -> None:
             "so one system serves every dataset"
         )
     for x in bad[:6]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     if len(bad) > 6:
-        print(f"       ... and {len(bad) - 6} more")
+        _events.say(f"       ... and {len(bad) - 6} more")
     check(
         "V8 no two runs share a system_id (outside a --repeat set)",
         not bad,
@@ -1327,9 +1360,9 @@ def judged_score_problems(scorers_dir: Path) -> list[str]:
 
 def _report(bad: list[str], label: str, noun: str) -> None:
     for x in bad[:6]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     if len(bad) > 6:
-        print(f"       ... and {len(bad) - 6} more")
+        _events.say(f"       ... and {len(bad) - 6} more")
     check(label, not bad, f"{len(bad)} {noun}")
 
 
@@ -1366,7 +1399,7 @@ def v14_goals() -> None:
     """Goals are what a number is FOR (ADR-0002). Optional until a project sets
     data/goals/policy.yaml `required_from`; from then on every new run must name one."""
     if not _store.is_dir(GOALS):
-        print("  --   V14 goals (no data/goals/: goals are optional until a project adds them)")
+        _events.say("  --   V14 goals (no data/goals/: goals are optional until a project adds them)")
         return
     import yaml  # noqa: PLC0415
 
@@ -1531,7 +1564,7 @@ def v14_goals() -> None:
                     f"goals/{gid}.yaml: cluster {field!r} on {d['dataset_id']}: no item carries that field"
                 )
     for x in bad:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     # The margin decides who is a contender: on the strategy's default it is a choice nobody made for this goal.
     from evaluation_harness.axes import STRATEGY_MARGINS, strategy_of  # noqa: PLC0415
 
@@ -1564,7 +1597,7 @@ def v14_goals() -> None:
     from evaluation_harness._rounds import problems as round_problems  # noqa: PLC0415
 
     for p in round_problems():
-        print(f"       {p}")
+        _events.say(f"       {p}")
         bad.append(p)
     n_rounds = len(load_rounds())
     rounds = f", {n_rounds} round(s)" if n_rounds else ""
@@ -1590,7 +1623,7 @@ def v15_item_fields() -> None:
         if ds.get("fieldset") or any("fields" in it for it in ds.get("items") or []):
             with_fields.append(ds)
     if not fieldsets and not with_fields:
-        print("  --   V15 item fields (no field set, no dataset with fields)")
+        _events.say("  --   V15 item fields (no field set, no dataset with fields)")
         return
     bad: list[str] = []
     loaded: dict[str, dict] = {}
@@ -1620,7 +1653,7 @@ def v15_item_fields() -> None:
                 "(edited by hand? `evh dataset create --update-fields` records the change)"
             )
     for x in bad[:30]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check(
         f"V15 item fields — {len(loaded)} field set(s), {len(with_fields)} dataset(s) with fields, "
         "every value declared and typed",
@@ -1645,7 +1678,7 @@ def v16_references() -> None:
         if _store.is_dir(d)
     ]
     if not dirs:
-        print(
+        _events.say(
             f"  --   V16 references — 0 sets under {', '.join(data_rel(b) for b in bases)}, so no manifest was checked (each reference a run used from elsewhere has a note below)"
         )
         return
@@ -1690,7 +1723,7 @@ def v16_references() -> None:
             if ids:
                 bad.append(f"{label}: {len(ids)} item(s) {kind} against the manifest ({', '.join(ids[:3])})")
     for x in bad[:30]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check(
         f"V16 references — {here} checked against their manifests, {fetched} fetched elsewhere"
         + (f", {unchecked} with no manifest" if unchecked else ""),
@@ -1709,7 +1742,7 @@ def v17_captures() -> None:
 
     caps = sorted(_store.glob(CAPTURES, "*/capture.json")) if _store.is_dir(CAPTURES) else []
     if not caps:
-        print("  --   V17 captures (none)")
+        _events.say("  --   V17 captures (none)")
         return
     bad: list[str] = []
     n = 0
@@ -1738,9 +1771,9 @@ def v17_captures() -> None:
                 f"{c.parent.name}: n_records {doc.get('n_records')} but {len(doc.get('records') or [])} listed"
             )
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     if unfetched:
-        print(f"  --   V17 captures not fetched here (no record files): {', '.join(unfetched)}")
+        _events.say(f"  --   V17 captures not fetched here (no record files): {', '.join(unfetched)}")
     check(
         f"V17 captures — {len(caps) - len(unfetched)} capture(s), {n} record(s) match their hashes",
         not bad,
@@ -1758,7 +1791,7 @@ def v19_label_sets() -> None:
 
     found = sorted(_store.glob(_common.LABELS, "*/*/labels.json")) if _store.is_dir(_common.LABELS) else []
     if not found:
-        print("  --   V19 label sets (none)")
+        _events.say("  --   V19 label sets (none)")
         return
     schema = (
         jsonschema.Draft202012Validator(json.loads(_store.read_text(SCHEMAS / "label-set.schema.json")))
@@ -1794,7 +1827,7 @@ def v19_label_sets() -> None:
             elif hashlib.sha256(_store.read_bytes(tf)).hexdigest() != row.get("sha256"):
                 bad.append(f"{rel}/{iid}: differs from the sha256 the set recorded (a set is never edited)")
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     check(
         f"V19 label sets — {len(found)} set(s), {n} label(s) match their hashes",
         not bad,
@@ -1822,10 +1855,10 @@ def v20_hypotheses() -> None:
         ids = ids if ids is not None else _hypothesis.system_ids()
         bad += [f"{c.name}: {p}" for p in _hypothesis.problems(cfg, c, ids)]
     if not found:
-        print("  --   V20 hypotheses (none)")
+        _events.say("  --   V20 hypotheses (none)")
         return
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     check(f"V20 hypotheses — {found} system(s) with one, every one sound", not bad, f"{len(bad)} problem(s)")
 
 
@@ -1855,10 +1888,10 @@ def v32_added_metrics() -> None:
         if _visibility.hidden((_mr.run(d) or {}).get("dataset_id")):
             bad.append(f"{data_rel(d)}: {_metrics_added.FILE} on a dataset whose text is hidden")
     if not found:
-        print("  --   V32 added metrics (no run has any)")
+        _events.say("  --   V32 added metrics (no run has any)")
         return
     for x in bad[:10]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check(
         f"V32 added metrics — {found} run(s) with a {_metrics_added.FILE}, each readable, its items the run's, no metric the run scores itself",
         not bad,
@@ -1875,7 +1908,7 @@ def v31_lineage() -> None:
     files = _hypothesis.system_ids()
     block = _lineage.parents()
     if not block:
-        print("  --   V31 lineage (no system names a parent)")
+        _events.say("  --   V31 lineage (no system names a parent)")
         return
     bad, cycles = [], set()
     for sid, b in sorted(block.items()):
@@ -1889,7 +1922,7 @@ def v31_lineage() -> None:
                 cycles.add(key)
             bad.append(f"{files[sid].name}: {p}")
     for x in bad[:10]:
-        print(f"       {x}")
+        _events.say(f"       {x}")
     check(
         f"V31 lineage — {len(block)} system(s) with a parent, every parent a system, no cycle",
         not bad,
@@ -1906,7 +1939,7 @@ def v21_failure_modes() -> None:
     lists = sorted(_store.glob(_tags.modes_root(), "*.yaml")) if _store.is_dir(_tags.modes_root()) else []
     sets = sorted(_store.glob(_tags.tags_root(), "*/*/tags.json")) if _store.is_dir(_tags.tags_root()) else []
     if not lists and not sets:
-        print("  --   V21 failure modes (none)")
+        _events.say("  --   V21 failure modes (none)")
         return
     schema = json.loads(_store.read_text(SCHEMAS / "failure-modes.schema.json")) if jsonschema else None
     tag_schema = (
@@ -1973,7 +2006,7 @@ def v21_failure_modes() -> None:
                 if off:
                     bad.append(f"{rel}/{run}/{iid}: {', '.join(off)} not a mode of {doc['failure_modes']}")
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     check(
         f"V21 failure modes — {len(lists)} list(s), {len(sets)} tag set(s), {n} tag(s) name known modes and items",
         not bad,
@@ -2034,7 +2067,7 @@ def v22_dataset_records() -> None:
     docs = {k: v for k, v in docs.items() if isinstance(v, dict)}  # V1 names one that does not parse
     side = _side_problems(docs)
     if not docs and not side:
-        print("  --   V22 dataset records (none)")
+        _events.say("  --   V22 dataset records (none)")
         return
 
     def version_of(i: str | None) -> str | None:
@@ -2073,9 +2106,9 @@ def v22_dataset_records() -> None:
         sealed += _seal.runs_on_sealed(docs, runs)
     bad += sealed + side
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     if bad and len(bad) > len(sealed) + len(side):
-        print("       write the version its lineage gives into the record")
+        _events.say("       write the version its lineage gives into the record")
     check(
         f"V22 dataset records — {len(docs)} dataset(s), each version its lineage's"
         + (
@@ -2138,13 +2171,13 @@ def v24_prompt_versions() -> None:
             bad.append(f"{_mr.run_of(d).name}: deployment.code lacks repo, commit, dirty or path")
     if bad:
         problems.append("V24")
-        print(f"  FAIL V24 prompt versions — {len(bad)} problem(s):")
+        _events.say(f"  FAIL V24 prompt versions — {len(bad)} problem(s):")
         for b in bad[:20]:
-            print(f"       {b}")
+            _events.say(f"       {b}")
     elif n or runs:
-        print(f"  ok   V24 prompt versions — {n} version(s), {runs} run(s) naming them")
+        _events.say(f"  ok   V24 prompt versions — {n} version(s), {runs} run(s) naming them")
     else:
-        print("  --   V24 prompt versions (none)")
+        _events.say("  --   V24 prompt versions (none)")
 
 
 def v25_looks() -> None:
@@ -2162,13 +2195,13 @@ def v25_looks() -> None:
             )
     if bad:
         problems.append("V25")
-        print(f"  FAIL V25 test-set looks — {len(bad)} problem(s):")
+        _events.say(f"  FAIL V25 test-set looks — {len(bad)} problem(s):")
         for b in bad:
-            print(f"       {b}")
+            _events.say(f"       {b}")
     elif sets:
-        print(f"  ok   V25 test-set looks — {sets} test set(s), no look number taken twice")
+        _events.say(f"  ok   V25 test-set looks — {sets} test set(s), no look number taken twice")
     else:
-        print("  --   V25 test-set looks (no test sets)")
+        _events.say("  --   V25 test-set looks (no test sets)")
 
 
 def v26_faithfulness() -> None:
@@ -2218,13 +2251,13 @@ def v26_faithfulness() -> None:
                 )
     if bad:
         problems.append("V26")
-        print(f"  FAIL V26 faithfulness records — {len(bad)} problem(s):")
+        _events.say(f"  FAIL V26 faithfulness records — {len(bad)} problem(s):")
         for b in bad[:20]:
-            print(f"       {b}")
+            _events.say(f"       {b}")
     elif n:
-        print(f"  ok   V26 faithfulness records — {n} record(s)")
+        _events.say(f"  ok   V26 faithfulness records — {n} record(s)")
     else:
-        print("  --   V26 faithfulness records (none)")
+        _events.say("  --   V26 faithfulness records (none)")
 
 
 def v27_studies() -> None:
@@ -2256,13 +2289,13 @@ def v27_studies() -> None:
                     bad.append(f"{rid}: trial {ev.get('k')} has no system ({path.name})")
     if bad:
         problems.append("V27")
-        print(f"  FAIL V27 studies — {len(bad)} problem(s):")
+        _events.say(f"  FAIL V27 studies — {len(bad)} problem(s):")
         for b in bad[:20]:
-            print(f"       {b}")
+            _events.say(f"       {b}")
     elif ids:
-        print(f"  ok   V27 studies — {len(ids)} study(ies)")
+        _events.say(f"  ok   V27 studies — {len(ids)} study(ies)")
     else:
-        print("  --   V27 studies (none)")
+        _events.say("  --   V27 studies (none)")
 
 
 def v28_rows_in_format_7() -> None:
@@ -2290,12 +2323,12 @@ def v28_rows_in_format_7() -> None:
                 for p in _results.problems(row, call):
                     bad.append(f"{data_rel(sd)} row {row_no}: {p}")
     if not n:
-        print("  --   V28 rows (no scores)")
+        _events.say("  --   V28 rows (no scores)")
         return
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     if len(bad) > 10:
-        print(f"       ... and {len(bad) - 10} more")
+        _events.say(f"       ... and {len(bad) - 10} more")
     check(
         f"V28 rows — {n} score set(s), every line a row, none holding its run's settings or a usage key not kept",
         not bad,
@@ -2351,9 +2384,9 @@ def v29_repeats_and_the_arms_that_read_them() -> None:
                         f"longer read: {why} ({', '.join(sorted(read_in))}). The round reads what it recorded"
                     )
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     if len(bad) > 10:
-        print(f"       ... and {len(bad) - 10} more")
+        _events.say(f"       ... and {len(bad) - 10} more")
     check(
         f"V29 repeats — {repeats} name the run they re-do, which is one of their own system and dataset, and every "
         "round reads the runs it recorded where it recorded them",
@@ -2422,9 +2455,9 @@ def v30_recorded_links() -> None:
     for ref, runs in sorted(imported_missing.items()):
         notes.append(missing_reference_note(ref, runs))
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     if len(bad) > 10:
-        print(f"       ... and {len(bad) - 10} more")
+        _events.say(f"       ... and {len(bad) - 10} more")
     check(
         f"V30 recorded links — {listed} goal dataset(s) and {named} score reference(s) or label set(s), and every one "
         "the harness wrote is there",
@@ -2458,10 +2491,10 @@ def v23_run_outputs() -> None:
         if rec.get("derived") and _outputs.source(sd) is None:
             bad.append(f"{sd.relative_to(DATA)}: derived from its run's outputs, and the run has none")
     if not runs and not bad:
-        print("  --   V23 run outputs (no runs)")
+        _events.say("  --   V23 run outputs (no runs)")
         return
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     check(
         f"V23 run outputs — {len(runs)} run(s), every one's outputs readable; the project in one store",
         not bad,
@@ -2479,7 +2512,7 @@ def v18_model_records() -> None:
 
     recs = {r.get("model_id") for r in _models.load(DATA)}
     if not recs and not _store.is_dir(DATA / "models"):
-        print("  --   V18 model records (none)")
+        _events.say("  --   V18 model records (none)")
         return
     bad = _models.problems(DATA)
     for c in system_files():
@@ -2513,7 +2546,7 @@ def v18_model_records() -> None:
                     f"model {r.get('model_id')}: {tag} is a different build on different machines ({', '.join(sorted(digests))})"
                 )
     for b in bad[:10]:
-        print(f"       {b}")
+        _events.say(f"       {b}")
     check(f"V18 model records — {len(recs)} record(s)", not bad, f"{len(bad)} problem(s)")
 
 
@@ -2576,11 +2609,19 @@ def note_round_scorers() -> None:
                 )
 
 
-def body() -> int:
+def body() -> dict[str, Any]:
     """Run all integrity checks over the eval tree; 6 if any fails."""
     problems.clear()
+    results.clear()
+    _pending.clear()
     notes.clear()
-    print(f"eval tree: {DATA}\n")
+    with _events.to(cast(TextIO, _Said(_events.sink()))):
+        _checks()
+    return {"passed": not problems, "failed": list(problems), "checks": list(results), "notes": list(notes)}
+
+
+def _checks() -> None:
+    _events.say(f"eval tree: {DATA}\n")
     for fn in (
         v1_schemas,
         v2_dataset_ids,
@@ -2619,10 +2660,8 @@ def body() -> int:
     ):
         fn()
     for n in notes:
-        print(f"\n  note: {n}")
-    _jsonout.values({"passed": not problems, "failed": list(problems), "notes": list(notes)})
+        _events.say(f"\n  note: {n}")
     if problems:
-        print(f"\nVALIDATION FAILED — {len(problems)} check(s): {', '.join(problems)}")
-        return EXIT_PROBLEMS
-    print("\nVALIDATION PASSED")
-    return 0
+        _events.say(f"\nVALIDATION FAILED — {len(problems)} check(s): {', '.join(problems)}")
+    else:
+        _events.say("\nVALIDATION PASSED")

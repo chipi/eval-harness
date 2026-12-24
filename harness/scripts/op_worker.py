@@ -43,7 +43,8 @@ def run(op: Op, inputs_file: str, refusal_to: Path | None = None, answer_to: Pat
     inputs = _inputs_file(op, inputs_file)
     try:
         with _events.to(sys.stdout) if answer_to is not None else _events.aside():
-            result = op.run_job(inputs)
+            # a read runs here too, for a caller that must not run it in its own process (the settings form's check)
+            result = op.run_job(inputs) if op.is_job() else op.call(**inputs)
     except Problem as exc:
         if refusal_to is not None:
             _common.write_text_atomic(
@@ -69,7 +70,7 @@ def main(op_name: str, inputs_file: str, answer_to: str | None = None) -> int:
         *(["--answer-to", answer_to] if answer_to else []),
     ]
     op = ops.get(op_name)
-    if op is None or not op.converted():
+    if op is None or not (op.converted() or op.kind == "read"):
         from evaluation_harness._common import die  # noqa: PLC0415
 
         die(f"{op_name}: not a converted operation", "bad-argument")

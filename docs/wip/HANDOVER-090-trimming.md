@@ -225,7 +225,7 @@ Every one of the 148 operations declares a result schema now (the gate: "0 of 14
   operation on the worker (`_cmdline.run_operation`; the CLI branch is left only for an operation not converted, none
   now: step H removes it).
 - Step E, **open for the owner**: ADR-0033 says the five job commands become operations. The advisor's design review
-  says not to: their API is the fixed `/jobs` resource, which also serves `job-show`, `job-file` and `job-estimate`;
+  says not to: their API is the fixed `/jobs` resource, which also serves a job's record, its files and its estimate (API-only routes);
   registering them would make job-list and job-logs MCP tools (a log can hold anything its command printed), break the
   Workbench's stop call (a decision's body needs `by`), and needs a new `Op` field; an `Op` without a route is not
   supported by the server, OpenAPI or the declarations' checks. Its proposal: type `_jobs_cmd.py` (a result dict and a

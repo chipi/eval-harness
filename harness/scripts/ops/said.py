@@ -14,8 +14,11 @@ from typing import Any
 from evaluation_harness.ops.refusing import refusing
 
 
-def of(module: str, fn: str = "body") -> tuple[Callable[..., dict[str, Any]], Callable[..., int]]:
-    """(run, print_text) of the core `fn` of `module`, loaded when the operation is called."""
+def of(
+    module: str, fn: str = "body", status: Callable[[dict[str, Any]], int] | None = None
+) -> tuple[Callable[..., dict[str, Any]], Callable[..., int]]:
+    """(run, print_text) of the core `fn` of `module`, loaded when the operation is called; `status`, when the answer
+    is also a verdict, gives the command's exit code from it (`check`: a check failed)."""
     import importlib  # noqa: PLC0415
 
     def core(**inputs: Any) -> dict[str, Any]:
@@ -32,9 +35,9 @@ def of(module: str, fn: str = "body") -> tuple[Callable[..., dict[str, Any]], Ca
         from evaluation_harness.ops.notes import scores_left_out  # noqa: PLC0415
 
         with refusing(), _events.to(sys.stdout):
-            core(**inputs)
+            result = core(**inputs)
             for line in scores_left_out()[0]:
                 print(f"  note: {line}")
-        return 0
+        return status(result) if status is not None else 0
 
     return run, print_text

@@ -2123,8 +2123,9 @@
       box.innerHTML = '<p class="muted" aria-live="polite">checking… (it reads everything)</p>';
       const r = await fetch("/api/v1/validate", { credentials: "same-origin" }).catch(() => null);
       const b = r ? await r.json().catch(() => ({})) : {};
-      const lines = (((b.result || {}).blocks) || []).flatMap((x) => x.lines || []);
-      const bad = lines.filter((x) => /^\s*FAIL\b/.test(x));
+      // check is typed: each check with whether it passed and a failure's detail
+      const checks = (b.result || {}).checks || [];
+      const bad = checks.filter((c) => !c.ok).map((c) => `FAIL ${c.check}${c.detail ? ` — ${c.detail}` : ""}`);
       box.innerHTML = r && r.ok ? `<p class="${bad.length ? "note" : "muted"}" ${bad.length ? 'role="alert"' : ""}>${bad.length ? `${bad.length} check(s) failed:` : "Every check passed."}</p>${bad.length ? `<ul>${bad.map((x) => `<li class="mono">${esc(x.trim())}</li>`).join("")}</ul>` : ""}<details><summary>Every check</summary>${blocksView(b.result)}</details>`
         : `<p class="note" role="alert">${esc(b.error || (r ? r.status : "no answer"))}</p>`;
       ev.target.disabled = false;

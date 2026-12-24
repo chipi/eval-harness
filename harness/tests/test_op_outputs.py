@@ -351,7 +351,7 @@ try:
         "stats-pair": ({"dataset": "tk_val", "a": "one_v1", "b": "two_v1"}, ("n", "delta", "verdict")),
         "stats-family": ({"dataset": "tk_val", "a": "two_v1", "against": "one_v1"}, ("family_size", "opponents")),
         "stats-rank-stability": ({"dataset": "tk_val"}, ("rows",)),
-        "check": ({}, ("blocks",)),
+        "check": ({}, ("checks",)),
         # The unseal spends look 1 on a committed hypothesis, and refuses a dirty tree: it runs before the jobs
         # below write (a promotion's baseline, a re-score's closing), which dirty it.
         "heldout-unseal": ({"dataset_id": "tk_test_test", "system": "seal_cand_v1", "reason": "the candidate is ready to be tested against its baseline"}, ("look_number", "opened")),

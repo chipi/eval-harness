@@ -29,6 +29,11 @@ def say(text: str) -> None:
         print(text, file=sink, flush=True)
 
 
+def sink() -> TextIO:
+    """Where `say` writes now: the sink the surface set, else the current stdout."""
+    return _SINK.get() or sys.stdout
+
+
 @contextlib.contextmanager
 def to(stream: TextIO) -> Iterator[None]:
     """What `say` writes while the block runs goes to `stream`, a line at a time."""
