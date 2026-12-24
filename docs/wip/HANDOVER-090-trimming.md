@@ -152,6 +152,8 @@ NOT FIXED, and the earlier note above is wrong: the Playwright action's cached i
 "Unable to fetch some archives"). The fresh install fetches exactly the 12 cached files. Unverified guess: apt treats
 a local .deb as an item to fetch and `--no-download` refuses it. Not reproduced: no container engine for development
 on the MacBook (the guard refuses the default engine). A change there needs the owner's go.
+With the owner's go, `--no-download` is removed in this branch; whether the cached install then works is read from
+this branch's CI (the browser and budget jobs' Playwright step and its warning).
 
 ## Where the branch stood
 
