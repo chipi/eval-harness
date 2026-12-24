@@ -273,9 +273,9 @@ def list_models(
 def show_model(model: str) -> dict[str, Any]:
     """The model's record and each deployment's record with its state, and the catalog's view of it: whether each
     deployment's build matches the record, and its arms (the goal, the settings, the smoke and the result of each)."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import catalog_models as cm  # noqa: PLC0415
     from evaluation_harness.model.models import DEPLOYMENT, MODEL, deployment_state, status  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     rec = MODEL.get(model)
     deps = [d for d in DEPLOYMENT.ids() if d.split("/")[0] == model]
@@ -312,7 +312,7 @@ def show_model(model: str) -> dict[str, Any]:
             {"deployment": d.split("/")[1], "record": DEPLOYMENT.get(d), "state": deployment_state(d)}
             for d in deps
         ],
-        "catalog": _jsonout.plain(catalog),
+        "catalog": _plain(catalog),
     }
 
 

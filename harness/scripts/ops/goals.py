@@ -338,12 +338,13 @@ def list_goals(period: str | None = None) -> dict[str, Any]:
     """Every goal: its id, title, status and primary measure, its datasets, how many systems were filed for it, the arm each
     of its decisions recommends (with what it costs and how fast it is against the baseline), and its studies; with
     `period`, each goal's runs and spend in the period against the one before, and what happened in it."""
-    from evaluation_harness import _common, _jsonout  # noqa: PLC0415
+    from evaluation_harness import _common  # noqa: PLC0415
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
     from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
     from evaluation_harness.model import goal_views as gv  # noqa: PLC0415
     from evaluation_harness.model import period_views  # noqa: PLC0415
     from evaluation_harness.model.goals import GOAL  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
     from evaluation_harness.ops.views import _period  # noqa: PLC0415
 
     A, by_ds = _adapter_view()
@@ -378,18 +379,18 @@ def list_goals(period: str | None = None) -> dict[str, Any]:
                 ],
             }
         )
-    out: dict[str, Any] = {"goals": _jsonout.plain(rows)}
+    out: dict[str, Any] = {"goals": _plain(rows)}
     key = _period(period)
     if key:
         rows_p = cb.period_goals(A, by_ds)
         got = period_views.rows_in(A, by_ds, rows_p, key)
         for row in out["goals"]:
-            row["period"] = _jsonout.plain(got["rows"].get(row["goal"]))
+            row["period"] = _plain(got["rows"].get(row["goal"]))
         b = cp.bounds(key, _common.today(), cb.window(A, by_ds)["first"])
         out["period"] = {
             "key": key,
             "line": got["line"],
-            "happened": _jsonout.plain(
+            "happened": _plain(
                 sorted(
                     (
                         {"when": day, "goal": gid, "what": cb.plain(h)}

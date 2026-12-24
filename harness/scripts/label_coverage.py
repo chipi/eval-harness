@@ -15,7 +15,7 @@ from collections import Counter
 from datetime import timedelta
 from typing import Any
 
-from evaluation_harness import _jsonout
+from evaluation_harness import _events
 from evaluation_harness._common import load_dataset
 from evaluation_harness._importers import parse_time
 from evaluation_harness._outcome_rules import matches
@@ -160,38 +160,30 @@ def coverage(
 def show(cov: dict[str, Any], rules: str, items: bool = False) -> None:
     """What the command prints for a coverage: the classes, the relabel, what the unmatched lack, each rule, and with
     `items` every item with its class (and maturing date). `rules`: the rules file as it was named."""
-    print(
+    _events.say(
         f"{cov['dataset_id']}: {cov['items']} item(s), rules {rules} over capture {cov['capture']}"
         + (f" (captured {cov['captured_at']})" if cov.get("captured_at") else "")
     )
-    if not _jsonout.table(["class", "items"], [[SAID[c], cov["counts"][c]] for c in CLASSES]):
-        for c in CLASSES:
-            print(f"  {SAID[c]:20} {cov['counts'][c]}")
+    for c in CLASSES:
+        _events.say(f"  {SAID[c]:20} {cov['counts'][c]}")
     if cov.get("relabel"):
         r = cov["relabel"]
-        print(
+        _events.say(
             f"  a relabel of {r['from_set']} ({r['in_set']} label(s)) would add {r['would_add']} matured since, "
             f"change {r['would_change']} (changed after maturing), and {r['no_longer_given']} are no longer given"
         )
     if cov["lacking"]:
-        print("  the unmatched lack: " + ", ".join(f"{f} ({n})" for f, n in cov["lacking"].items()))
-    if not _jsonout.table(
-        ["rule", "now", "when mature", "first matures", "last matures"],
-        [
-            [r["text"], r["now"], r["when_mature"], r["first_matures"], r["last_matures"]]
-            for r in cov["rules"]
-        ],
-    ):
-        print("by rule:")
-        for r in cov["rules"]:
-            print(
-                f"  {r['text']}: {r['now']} now"
-                + (
-                    f", {r['when_mature']} when mature ({r['first_matures'][:10]} to {r['last_matures'][:10]})"
-                    if r["when_mature"]
-                    else ""
-                )
+        _events.say("  the unmatched lack: " + ", ".join(f"{f} ({n})" for f, n in cov["lacking"].items()))
+    _events.say("by rule:")
+    for r in cov["rules"]:
+        _events.say(
+            f"  {r['text']}: {r['now']} now"
+            + (
+                f", {r['when_mature']} when mature ({r['first_matures'][:10]} to {r['last_matures'][:10]})"
+                if r["when_mature"]
+                else ""
             )
+        )
     if items:
         for x in cov["by_item"]:
             extra = (
@@ -200,4 +192,4 @@ def show(cov: dict[str, Any], rules: str, items: bool = False) -> None:
                 else (f" rule {x['rule']}" if "rule" in x else "")
                 + (f" lacks {', '.join(x['lacks'])}" if x.get("lacks") else "")
             )
-            print(f"  {x['item_id']}  {SAID[x['class']]}{extra}")
+            _events.say(f"  {x['item_id']}  {SAID[x['class']]}{extra}")

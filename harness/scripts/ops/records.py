@@ -1275,8 +1275,8 @@ def say_baselines(r: dict[str, Any]) -> str:
 def deploy_sheet(system: str, capture: str | None = None) -> dict[str, Any]:
     """The deploy sheet of a system's promoted run (else its latest), and with `capture` whether the capture says
     production ran it."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import deploy_sheet as ds  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     with refusing():
         s = ds.sheet(system)
@@ -1285,7 +1285,7 @@ def deploy_sheet(system: str, capture: str | None = None) -> dict[str, Any]:
     if c is not None:
         ok = bool(c["keys"]) and all(not k["differ"] and not k["missing"] for k in c["keys"].values())
         out["capture_check"] = {**c, "ok": ok}
-    return _jsonout.plain(out)
+    return _plain(out)
 
 
 def deploy_sheet_status(r: dict[str, Any]) -> int:

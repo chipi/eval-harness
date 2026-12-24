@@ -255,8 +255,9 @@ def check_agent_arguments(op: Any, arguments: dict) -> None:
 def run_op(op: Any, arguments: dict, public: bool) -> dict:
     """An operation answered in this process, as the public flag of the server says: its result, as the envelope every
     surface gives it (`command`, `version`, `result`), as JSON holds it (NaN and infinities as null)."""
-    from evaluation_harness import _jsonout, _visibility  # noqa: PLC0415
+    from evaluation_harness import _visibility  # noqa: PLC0415
     from evaluation_harness._version import __version__  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
     from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     parts, inputs = inputs_of(op, arguments)
@@ -265,7 +266,7 @@ def run_op(op: Any, arguments: dict, public: bool) -> dict:
             result = op.call(**parts, **inputs)
     except SystemExit as exc:  # a command's exit that is not a refusal: a crash, not the server's end
         raise RuntimeError(f"{op.name} exited: {exc.code}") from None
-    return _jsonout.plain({"command": op.name, "version": __version__, "result": result})
+    return _plain({"command": op.name, "version": __version__, "result": result})
 
 
 def _answer(types, envelope: dict | None, text: str):

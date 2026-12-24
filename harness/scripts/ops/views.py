@@ -849,11 +849,11 @@ def _say(printer: str, r: dict[str, Any]) -> str:
 
 def overview(period: str | None = None) -> dict[str, Any]:
     """The home page for the period (default the last 14 days)."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import overview_views  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
-    return _jsonout.plain(overview_views.overview(A, by_ds, (_period(period) or DEFAULT)))
+    return _plain(overview_views.overview(A, by_ds, (_period(period) or DEFAULT)))
 
 
 def say_overview(r: dict[str, Any]) -> str:
@@ -862,15 +862,15 @@ def say_overview(r: dict[str, Any]) -> str:
 
 
 def _arms(dataset, where, tier, weights, quality, systems, period, known: bool = False) -> dict[str, Any]:
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import arm_views  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
     fn = getattr(A, "datasets", None)
     if known and dataset not in {*by_ds, *(fn() if callable(fn) else [])}:
         raise Problem(f"no dataset {dataset!r} in this project", "not-found")
-    return _jsonout.plain(
+    return _plain(
         arm_views.arms(
             A,
             by_ds,
@@ -906,11 +906,11 @@ def say_arms(r: dict[str, Any]) -> str:
 
 def show_arm(label: str, dataset: str, system: str) -> dict[str, Any]:
     """The arm `<label>/<dataset>/<system>` in full."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import arm_views  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
-    return _jsonout.plain(arm_views.arm(A, by_ds, f"{label}/{dataset}/{system}"))
+    return _plain(arm_views.arm(A, by_ds, f"{label}/{dataset}/{system}"))
 
 
 def say_arm(r: dict[str, Any]) -> str:
@@ -920,11 +920,11 @@ def say_arm(r: dict[str, Any]) -> str:
 
 def list_metrics(dataset: str | None = None, period: str | None = None) -> dict[str, Any]:
     """Every metric recorded (on the dataset, when given)."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import metric_views  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
-    return _jsonout.plain(metric_views.metrics(A, by_ds, dataset or None, _period(period)))
+    return _plain(metric_views.metrics(A, by_ds, dataset or None, _period(period)))
 
 
 def say_metrics(r: dict[str, Any]) -> str:
@@ -934,11 +934,11 @@ def say_metrics(r: dict[str, Any]) -> str:
 
 def show_metric(metric: str, dataset: str | None = None) -> dict[str, Any]:
     """One metric in full, its arms on the dataset when one is given."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import metric_views  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
-    return _jsonout.plain(metric_views.metric(A, by_ds, metric, dataset or None))
+    return _plain(metric_views.metric(A, by_ds, metric, dataset or None))
 
 
 def say_metric(r: dict[str, Any]) -> str:
@@ -948,16 +948,14 @@ def say_metric(r: dict[str, Any]) -> str:
 
 def activity(period: str | None = None, arms: str | None = None) -> dict[str, Any]:
     """The period's runs, spend and tokens (default the last 14 days), the `arms` that moved most (default 20)."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import activity_views  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     if arms not in (None, "") and not str(arms).isdigit():
         raise Problem(f"arms: a number; got {arms!r}", "bad-argument")
     A, by_ds = _view()
-    return _jsonout.plain(
-        activity_views.activity(A, by_ds, (_period(period) or DEFAULT), int(arms) if arms else 20)
-    )
+    return _plain(activity_views.activity(A, by_ds, (_period(period) or DEFAULT), int(arms) if arms else 20))
 
 
 def say_activity(r: dict[str, Any]) -> str:
@@ -1013,9 +1011,9 @@ def _compared(
 ) -> dict[str, Any]:
     """The arms compared, whole: the arms named by `runs` (arm ids, or system ids read under `label`) or those in play in a
     `round`, whose leader is the baseline unless one is named; with `analysis`, the charts as numbers."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import arm_views, compare  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A = _adapter()
     if compare.A is not A:
@@ -1101,7 +1099,7 @@ def _compared(
     }
     if analysis:
         out["analysis"] = compare_analysis(got, names, x)
-    return _jsonout.plain(out)
+    return _plain(out)
 
 
 def compare_analysis(d: dict[str, Any], names: dict[str, str], x: str | None) -> dict[str, Any]:
@@ -1207,10 +1205,11 @@ def label_coverage(
 ) -> dict[str, Any]:
     """The dataset's labels against the capture under the rules (`evh label coverage`, nothing written); with
     `outcomes` the outcome read from other captures, joined to each decision."""
-    from evaluation_harness import _jsonout, _outcome_join, _visibility  # noqa: PLC0415
+    from evaluation_harness import _outcome_join, _visibility  # noqa: PLC0415
     from evaluation_harness._outcome_rules import load_rules  # noqa: PLC0415
     from evaluation_harness.label_coverage import coverage  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     if _visibility.public():  # a public MCP server's call: the captures and the rules are this machine's
         raise Problem(
@@ -1219,15 +1218,15 @@ def label_coverage(
     path = _project_file(map)
     with _refusing():
         cov = coverage(dataset, capture, load_rules(path), _outcome_join.joins_of(outcomes), from_set or None)
-    return _jsonout.plain({**cov, "map": map})
+    return _plain({**cov, "map": map})
 
 
 def say_label_coverage(r: dict[str, Any]) -> str:
     """label-coverage-show's answer as text: what `evh label coverage` prints, without the item list."""
-    from evaluation_harness import _jsonout, label_coverage  # noqa: PLC0415
+    from evaluation_harness import _events, label_coverage  # noqa: PLC0415
 
     buf = io.StringIO()
-    with _jsonout.printing_to(buf):
+    with _events.to(buf):
         label_coverage.show(r, r["map"])
     return buf.getvalue().rstrip("\n")
 

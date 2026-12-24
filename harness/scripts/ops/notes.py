@@ -91,7 +91,7 @@ def plain(v: Any) -> Any:
     if isinstance(v, float):
         return v if math.isfinite(v) else None
     if isinstance(v, dict):
-        return {k: plain(x) for k, x in v.items()}
+        return {str(k): plain(x) for k, x in v.items()}  # a key as JSON holds it, its text
     if isinstance(v, (set, frozenset)):
         return [plain(x) for x in sorted(v)]
     if isinstance(v, (list, tuple)):

@@ -104,6 +104,7 @@ from evaluation_harness.model.compare import (  # noqa: E402, F401 -- compare an
     goal_clusters_on,
 )
 from evaluation_harness.ops import openapi, registry  # noqa: E402
+from evaluation_harness.ops.notes import plain as _plain  # noqa: E402
 from evaluation_harness.ops.openapi import REFUSAL_STATUS  # noqa: E402
 
 A: Adapter = None  # type: ignore[assignment]  # set by main() or set_adapter()
@@ -1314,7 +1315,7 @@ class Handler(SimpleHTTPRequestHandler):
         On a public server (a viewer's) only a read the public MCP server offers is run, as a public call, with only the
         inputs it takes there, its answers kept and at most two computed at once; anything else is refused."""
         import jsonschema  # noqa: PLC0415
-        from evaluation_harness import _jsonout, mcp_server, ops  # noqa: PLC0415
+        from evaluation_harness import mcp_server, ops  # noqa: PLC0415
         from evaluation_harness._version import __version__  # noqa: PLC0415
         from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
@@ -1462,7 +1463,7 @@ class Handler(SimpleHTTPRequestHandler):
                 public
             ):  # as the MCP server answers: a NaN or an infinity is null, which a browser's JSON.parse reads
                 data = json.dumps(
-                    _jsonout.plain({"command": op.name, "version": __version__, "result": result})
+                    _plain({"command": op.name, "version": __version__, "result": result})
                 ).encode()
                 _keep(key, 200, data, gen)
                 return say(200, data)

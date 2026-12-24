@@ -683,11 +683,11 @@ def list_datasets(tag: list[str] | None = None, period: str | None = None) -> di
     """Every dataset with its parts and what hangs on it, and the catalog's view of it: its arms and systems, its tags
     and where it came from; with `tag`, only the datasets with every tag given; with `period`, each one's runs and spend
     in the period against the one before."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
     from evaluation_harness.model import period_views  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
     from evaluation_harness.ops.views import _period  # noqa: PLC0415
 
     want = []
@@ -724,7 +724,7 @@ def list_datasets(tag: list[str] | None = None, period: str | None = None) -> di
     if key:
         got = period_views.rows_in(A, by_ds, cb.period_datasets(A, by_ds), key)
         for row in rows:
-            row["period"] = _jsonout.plain(got["rows"].get(row["dataset"]))
+            row["period"] = _plain(got["rows"].get(row["dataset"]))
         out["period"] = {"key": key, "line": got["line"]}
     return out
 
@@ -732,10 +732,11 @@ def list_datasets(tag: list[str] | None = None, period: str | None = None) -> di
 def show_dataset(dataset: str) -> dict[str, Any]:
     """The dataset: record, parts, lineage and what hangs on it, and the catalog's view of it: its arms and systems, its
     tags, the baselines promoted on it and a summary of each of its item fields."""
-    from evaluation_harness import _fields, _jsonout  # noqa: PLC0415
+    from evaluation_harness import _fields  # noqa: PLC0415
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
     from evaluation_harness.catalog_adapter import item_fields  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     out = v.show_dataset(dataset)
     A, by_ds = _catalog()
@@ -745,7 +746,7 @@ def show_dataset(dataset: str) -> dict[str, Any]:
         fl = item_fields(A, dataset)
         fs = fl.get("fieldset")
         items = [{"item_id": i, "fields": f} for i, f in (fl.get("values") or {}).items()]
-        out["catalog"] = _jsonout.plain(
+        out["catalog"] = _plain(
             {
                 "arms": len(c["arms"]),
                 "systems": cb._n_systems({dataset: c}),
@@ -825,11 +826,12 @@ def list_label_sets(dataset: str, contested: bool = False) -> dict[str, Any]:
     of them agree (Cohen's kappa, Krippendorff's alpha, all together, each pair's confusion matrix) and, on request, the items
     people contest. A hidden dataset's labels are per-item text (RFC-019 section 4): its confusion matrices stay out of a
     public answer, the counts and the coefficients stay."""
-    from evaluation_harness import _jsonout, _visibility  # noqa: PLC0415
+    from evaluation_harness import _visibility  # noqa: PLC0415
     from evaluation_harness._common import load_dataset  # noqa: PLC0415
     from evaluation_harness._label_sets import agreement, agreement_all, coverage  # noqa: PLC0415
     from evaluation_harness._label_sets import contested as contested_items  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
     from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     with refusing():
@@ -851,7 +853,7 @@ def list_label_sets(dataset: str, contested: bool = False) -> dict[str, Any]:
     }
     if contested:
         out["contested"] = disputed
-    return _jsonout.plain(out)
+    return _plain(out)
 
 
 def show_label_set(dataset: str, set: str, items: bool = False) -> dict[str, Any]:
@@ -863,12 +865,12 @@ def show_label_set(dataset: str, set: str, items: bool = False) -> dict[str, Any
 
 def list_tag_sets(dataset: str) -> dict[str, Any]:
     """The dataset's tag sets, and per arm how many outputs were tagged and how often each failure mode was."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness._tags import counts  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     rows = v.list_tag_sets(dataset)
-    return {"dataset": dataset, "tag_sets": rows, "arms": _jsonout.plain(counts(dataset))}
+    return {"dataset": dataset, "tag_sets": rows, "arms": _plain(counts(dataset))}
 
 
 def show_tag_set(dataset: str, set: str) -> dict[str, Any]:
@@ -880,10 +882,10 @@ def show_tag_set(dataset: str, set: str) -> dict[str, Any]:
 
 def list_references(period: str | None = None) -> dict[str, Any]:
     """Every reference, who wrote it and how many arms are scored against it; with `period`, the arms and runs in it."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
     from evaluation_harness.model import period_views  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
     from evaluation_harness.ops.views import _period  # noqa: PLC0415
 
     A, by_ds = _catalog()
@@ -904,16 +906,16 @@ def list_references(period: str | None = None) -> dict[str, Any]:
     if key:
         got = period_views.rows_in(A, by_ds, cb.period_references(A, by_ds), key)
         for row in rows:
-            row["period"] = _jsonout.plain(got["rows"].get(row["reference"]))
+            row["period"] = _plain(got["rows"].get(row["reference"]))
         out["period"] = {"key": key, "line": got["line"]}
     return out
 
 
 def show_reference(tier: str, name: str) -> dict[str, Any]:
     """The reference's manifest and folder, and the arms scored against it (best first)."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness.model import arm_views  # noqa: PLC0415
     from evaluation_harness.model import dataset_views as v  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     out = v.show_reference(tier, name)
     _, by_ds = _catalog()
@@ -923,7 +925,7 @@ def show_reference(tier: str, name: str) -> dict[str, Any]:
     if hit:
         _, c = hit
         tiers = {x["id"]: x["tier"] for x in c["refs"]}
-        out["scored_against"] = _jsonout.plain(
+        out["scored_against"] = _plain(
             [
                 {
                     "arm": a["arm"],
