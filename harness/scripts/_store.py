@@ -208,6 +208,29 @@ def _real_dir(d: str) -> str:
     return os.path.realpath(d)
 
 
+def _read_by_views(path: Any) -> bool:
+    """Whether a file or a folder made on disk is one a kept view can have read: data/ or the goals folder and what is under them, or the
+    project's config.yaml or .gitignore (what `model/view_cache` fingerprints). A file elsewhere (a page a catalog
+    build exports, a file under .build/) is not the project's data: counted as a write, each exported page dropped
+    every kept view, and a build read every system's file again for each of its arm pages."""
+    absolute = os.path.abspath(path)
+    real = os.path.join(_real_dir(os.path.dirname(absolute)), os.path.basename(absolute))
+    roots = [_data_abs()]
+    goals = getattr(_common, "GOALS", None)
+    if goals is not None:
+        roots += [os.path.abspath(goals), _real_dir(os.path.abspath(goals))]
+    for root in roots:
+        prefix = root if root.endswith(os.sep) else root + os.sep
+        if root in (absolute, real) or absolute.startswith(prefix) or real.startswith(prefix):
+            return True
+    project = getattr(_common, "ROOT", None)
+    return (
+        project is not None
+        and os.path.basename(real) in ("config.yaml", ".gitignore")
+        and os.path.dirname(real) == _real_dir(os.path.abspath(project))
+    )
+
+
 def rel(path: Any) -> str | None:
     """A path's key in the database (its place under data/, `/`-separated) when the store is the database and the
     path is under data/; None for a path the filesystem keeps. Strings, not pathlib: a Path built for each of the
@@ -565,7 +588,8 @@ def write_bytes(path: Any, data: bytes, mtime_ns: int | None = None) -> None:
         _replace(Path(path), bytes(data))
         if mtime_ns:
             os.utime(path, ns=(mtime_ns, mtime_ns))
-        wrote()
+        if _read_by_views(path):
+            wrote()
         return
     with _LOCK:
         _put(key, bytes(data), mtime_ns)
@@ -588,7 +612,8 @@ def mkdir(path: Any, parents: bool = False, exist_ok: bool = False) -> None:
         return
     if rel(path) is None and not (_is_data_root(Path(path)) and sqlite()):
         Path(path).mkdir(parents=parents, exist_ok=exist_ok)
-        wrote()
+        if _read_by_views(path):
+            wrote()
 
 
 def data_folder(project: Any) -> None:
