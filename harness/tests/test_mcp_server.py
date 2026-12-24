@@ -354,12 +354,15 @@ try:
                     and got == want
                     and res.structured_content == want
                     and want["command"] == tool
-                    and ("values" in want["result"] or tool in ("run-list", "round-list", "run-compare")),
+                    and (
+                        "values" in want["result"]
+                        or tool in ("run-list", "round-list", "run-compare", "stats-pair")
+                    ),
                     res.content[0].text[:300],
                 )
             pv = json.loads((await s.call_tool("stats-pair", asked["stats-pair"][0])).content[0].text)[
                 "result"
-            ]["values"]
+            ]
             check(
                 "pair-test: the pair's numbers by name (exact over 6 items, 3 differ in lead2's favour)",
                 (pv["a"], pv["b"], pv["n"], pv["method"])

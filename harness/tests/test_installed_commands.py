@@ -84,6 +84,12 @@ def _imports(proj: Path, env: dict[str, str]) -> None:
         check(label, r.returncode == 0 and r.stdout.strip() == want, (r.stdout + r.stderr).strip()[-300:])
 
 
+def values_of(env_: dict) -> dict:
+    """A --json answer's named results: a blocks read's values, else a typed answer itself."""
+    res = env_.get("result") or {}
+    return (res.get("values") or {}) if "blocks" in res else res
+
+
 def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="evh-commands-"))
     try:
@@ -752,9 +758,6 @@ def main() -> int:
             r = evh(*args, "--json")
             ok = r.returncode == 0 and r.stdout.count("\n") == 1
             return r, (json.loads(r.stdout) if ok else {})
-
-        def values_of(env_: dict) -> dict:
-            return (env_.get("result") or {}).get("values") or {}
 
         r, e = as_json("stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
         v = values_of(e)

@@ -170,8 +170,10 @@ def cmd_json(*args: str) -> tuple[dict | None, str, subprocess.CompletedProcess]
 
     try:
         doc = json.loads(r.stdout, parse_constant=refuse)
-        lines = [ln for b in doc["result"].get("blocks", []) for ln in b.get("lines", [])]
-        text = "\n".join(lines)
+        if "blocks" in doc["result"]:
+            text = "\n".join(ln for b in doc["result"]["blocks"] for ln in b.get("lines", []))
+        else:  # a typed read answers the data; its text is the command's without --json
+            text = evh(*args).stdout
     except (ValueError, KeyError, AttributeError) as exc:
         doc, text = None, f"{exc}; stdout: {r.stdout[:200]}"
     return doc, text + "\n" + r.stderr, r

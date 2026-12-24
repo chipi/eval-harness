@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness.ops import legacy
+from evaluation_harness.ops import legacy, said
 from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
@@ -37,6 +37,49 @@ _REDUCE = {
 _SEED = {"type": "integer", "description": "the permutations' seed (default 20260926)"}
 _RATE = {"type": ["number", "null"]}
 #: stats-rank-stability's answer: a row per half size (rank_stability.measure).
+#: One pre-registered pair's test: the arms, the items, the delta and its p, and the verdict at the threshold.
+_PAIR_TEST = {
+    "type": "object",
+    "required": ["a", "b", "metric", "dataset_id", "n", "delta", "p", "method", "verdict"],
+    "properties": {
+        "a": {"type": "string", "description": "the arm under test"},
+        "b": {"type": "string", "description": "the arm it is compared against"},
+        "metric": {"type": "string"},
+        "dataset_id": {"type": "string"},
+        "n": {
+            "type": "integer",
+            "description": "the items compared (each counted once, its repeats reduced)",
+        },
+        "items_sha256": {
+            "type": "string",
+            "description": "the items compared, hashed: what a promotion freezes",
+        },
+        "delta": {"type": "number", "description": "mean (A - B) over the items"},
+        "wins": {"type": "integer"},
+        "ties": {"type": "integer"},
+        "p": {"type": "number", "description": "the sign-flip permutation p"},
+        "min_p": {"type": "number", "description": "the smallest p these items can give"},
+        "method": {"type": "string", "description": "exact or sampled"},
+        "threshold": {"type": "number", "description": "the level after the family's correction"},
+        "verdict": {"type": "string"},
+        "run_ids_a": {"type": "array", "items": {"type": "string"}},
+        "run_ids_b": {"type": "array", "items": {"type": "string"}},
+        "noninferior": {"type": ["object", "null"]},
+        "look": {
+            "type": ["object", "null"],
+            "description": "the held-out look this test spent, when it read one",
+        },
+        "hypothesis": {
+            "type": ["object", "null"],
+            "description": "the pair's hypothesis and whether it was named in advance",
+        },
+        "with_exposed": {
+            "type": ["object", "null"],
+            "description": "--include-exposed: the delta with the read items kept",
+        },
+    },
+}
+
 _RANK_STABILITY = {
     "type": "object",
     "required": [
@@ -103,7 +146,7 @@ OPS = (
            "wide": {"type": "boolean", "description": "print every metric column, however wide (default: as many as fit the terminal, the ranking metric first)"},
        }),
     Op("stats-pair", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
-       "GET", "/datasets/{dataset}/pair-test", f"{_S}:pair_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
+       "GET", "/datasets/{dataset}/pair-test", f"{_S}:pair_test", f"{_S}:say_pair", output=_PAIR_TEST,
        printer=f"{_S}:print_pair_test", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
            "b": {"type": "string", "description": "system_id it is compared against (with round: default the baseline it started from)"},
@@ -159,7 +202,7 @@ OPS = (
 )  # fmt: skip
 
 leaderboard, print_leaderboard = legacy.of("evaluation_harness.leaderboard")
-pair_test, print_pair_test = legacy.of("evaluation_harness.pair_test")
+pair_test, print_pair_test = said.of("evaluation_harness.pair_test")
 _family_run, _ = legacy.of("evaluation_harness.family_test")
 
 
@@ -187,3 +230,11 @@ def say_rank_stability(r: dict[str, Any]) -> str:
 
 
 say_blocks = legacy.say_blocks
+
+
+def say_pair(r: dict[str, Any]) -> str:
+    """stats-pair's answer in a line (the command prints the test as it runs, `print_pair_test`)."""
+    return (
+        f"{r['a']} vs {r['b']} on {r['metric']}, N={r['n']}: delta {r['delta']:+.4f}, p {r['p']:.4g} "
+        f"({r['method']}), {r['verdict']}"
+    )

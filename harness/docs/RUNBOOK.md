@@ -1810,10 +1810,10 @@ three items. Its URL is under a directory the local inspector serves read-only (
 and the adapter's `served_dirs`), with `nosniff` and `sandbox`, and a symlink out of it is a 404. A path outside the
 project, a stored one a hand edited, is `refused`, never linked. A public server shows no artifact, a release of a hidden dataset drops the path from its rows (and is refused when it lies under `data/runs/`), and any other release copies the row without the directory (`artifacts/` is not under `data/`; the copy carries `release.json`, and there a missing artifact reads "not in this deployment").
 
-**For an agent with a shell**, every command the API serves takes `--json` (RFC-026): one object, `{"command", "version", "result": {...}}`. Most reads return the operation's own structured result (`result.datasets` for `dataset-list`, `result.runs` and `result.count` for `run-list`, `result.arms`, `result.baseline`, `result.rows`, `result.conditions` and `result.notes` for `comparison-show`, and so on). Only `leaderboard`, `validate`, `run-cost`, `stats-rank-stability`, `stats-pair`, `stats-family`, `sheet-show`, `evh comparison items --item` and `run-compare` answer
+**For an agent with a shell**, every command the API serves takes `--json` (RFC-026): one object, `{"command", "version", "result": {...}}`. Most reads return the operation's own structured result (`result.datasets` for `dataset-list`, `result.runs` and `result.count` for `run-list`, `result.arms`, `result.baseline`, `result.rows`, `result.conditions` and `result.notes` for `comparison-show`, and so on). Only `dataset-leaderboard`, `check`, `stats-family`, `sheet-show`, `comparison-crosstab` and `evh comparison items` answer
 `{"command", "version", "result": {"blocks": [...], "values": {...}}}`: `blocks` is what the
 command prints (each table with `columns` and `rows`, raw numbers as NaN=null), and `values` its key results by name.
-`leaderboard`'s `values.groups` has each arm's rank and metrics, with the `ordering` test; `stats-pair`'s `values` has `delta`, `p`, `method` and `verdict`; `stats-family`'s table has `p_holm`, the Holm-adjusted p.
+`leaderboard`'s `values.groups` has each arm's rank and metrics, with the `ordering` test; `stats-pair` answers its test itself (`result.delta`, `result.p`, `result.method`, `result.verdict`, the items and runs it read); `stats-family`'s table has `p_holm`, the Holm-adjusted p.
 Writes answer their own result too, their progress on stderr (`result.runs` for `evh run create`, `result.arms` and
 `result.not_finished` for `evh run sweep`); the few not yet typed (`scorer judge`, `scorer validate`, `faithfulness
 measure`, `arm from-capture`, `study run`, `study confirm`, `stats holdout`) answer `values` only, naming their results.
@@ -2000,8 +2000,8 @@ dataset-items D [--item ID] [--json]` prints the profile.
 
 **`--json` on the reads** (`comparison-show`, `goal-list`, `goal-show`, `goal-leaderboard`, `dataset-list`, `dataset-show`, `arm-list`, `reference-list`, `metric-list`, `metric-show`, `view-overview`, `view-activity`, `run-list`, `round-list`, `round-show`, `round-evidence`, `baselines`, `looks`, `capture-list`, `label-list`, `model-list`, `model-show`, `prompt-list`, `study-list`, `failure-modes-list`, `tag-list`, `system-list`, `scorer-list`, `fieldset-list`): one object,
 `{"command", "version", "result": {...}}`, the result the operation's own structured answer (`result.datasets` for
-`dataset-list`, `result.runs` for `run-list`, and so on). `leaderboard`, `validate`, `run-cost`, `stats-rank-stability`,
-`stats-pair`, `stats-family`, `sheet-show`, `evh comparison items --item` and `run-compare` give `result.blocks` and `result.values`.
+`dataset-list`, `result.runs` for `run-list`, and so on). `dataset-leaderboard`, `check`, `stats-family`, `sheet-show`,
+`comparison-crosstab` and `evh comparison items` give `result.blocks` and `result.values`, until each is typed.
 
 **The catalog's footer** names each page's command (`evh goal leaderboard G`); `evh catalog build --mcp URL`
 adds the same as an MCP tool call, with the server and a "how to connect" link (`--mcp-howto URL`,

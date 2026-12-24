@@ -417,9 +417,9 @@ try:
         "tickets_lead1_v1",
         "--json",
     )
-    hv = (json.loads(js.stdout)["result"]["values"] if js.returncode == 0 else {}).get("hypothesis") or {}
+    hv = (json.loads(js.stdout)["result"] if js.returncode == 0 else {}).get("hypothesis") or {}
     check(
-        "pair-test --json: values.hypothesis names the direction, the verdict on it and whether it was named in advance",
+        "pair-test --json: its hypothesis names the direction, the verdict on it and whether it was named in advance",
         hv.get("named_in_advance") == "yes"
         and hv.get("commit") == sha
         and hv.get("direction") == "better"
@@ -668,7 +668,7 @@ try:
     ]
     r = evh(*base)
     jr = evh(*base, "--json")
-    v = json.loads(jr.stdout)["result"]["values"] if jr.returncode == 0 else {}
+    v = json.loads(jr.stdout)["result"] if jr.returncode == 0 else {}
     check(
         "pair-test --round: A chosen as the leader is corrected for the arms in play, and the output says so",
         r.returncode == 0
@@ -683,13 +683,13 @@ try:
         and abs(v.get("threshold", 0) - 0.025) < 1e-12,
         v,
     )
-    named = json.loads(evh(*base, "--a", "tickets_lead2_v1", "--json").stdout)["result"]["values"]
+    named = json.loads(evh(*base, "--a", "tickets_lead2_v1", "--json").stdout)["result"]
     check(
         "pair-test --round --a: a named A is not corrected (selection named, family 1)",
         (named["selection"], named["family"]) == ("named", 1),
         named,
     )
-    explicit = json.loads(evh(*base, "--family", "5", "--json").stdout)["result"]["values"]
+    explicit = json.loads(evh(*base, "--family", "5", "--json").stdout)["result"]
     check("pair-test --round --family 5: the caller's family stands", explicit["family"] == 5, explicit)
     for bad in ("0", "-2"):
         r = evh(

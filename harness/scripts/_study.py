@@ -295,7 +295,7 @@ def pair_test(
     margin: float | None = None,
     look_level: float | None = None,
 ) -> dict[str, Any]:
-    """The values of the `pair-test` operation, answered in this process; the model's refusal (`Problem`) is raised."""
+    """The `stats-pair` operation's answer, in this process; the model's refusal (`Problem`) is raised."""
     from evaluation_harness import ops  # noqa: PLC0415
 
     inputs: dict[str, Any] = {"a": a, "b": b, "metric": metric, "asc" if lower else "desc": True}
@@ -303,7 +303,7 @@ def pair_test(
         inputs["margin"] = margin
     if look_level is not None:
         inputs["look_level"] = look_level
-    return ops.OPS["stats-pair"].call(dataset=dataset, **inputs).get("values") or {}
+    return ops.OPS["stats-pair"].call(dataset=dataset, **inputs)
 
 
 def decide(

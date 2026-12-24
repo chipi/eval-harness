@@ -137,7 +137,7 @@ try:
         out(r),
     )
     j = evh(*base, "tickets_lead1_v2", "--b-dataset", "tickets_v2", "--json")
-    v = json.loads(j.stdout)["result"]["values"] if j.returncode == 0 else {}
+    v = json.loads(j.stdout)["result"] if j.returncode == 0 else {}
     check(
         "--json: cross_version, both dataset ids, the shared count, the establishes/does-not words",
         v.get("cross_version") is True
@@ -174,7 +174,7 @@ try:
         out(r),
     )
     arm_on("tickets_v1", "lead2")
-    plain = json.loads(evh(*base, "tickets_lead2_v1", "--json").stdout)["result"]["values"]
+    plain = json.loads(evh(*base, "tickets_lead2_v1", "--json").stdout)["result"]
     check(
         "without the flag the values carry no cross-version key",
         not {"cross_version", "b_dataset_id", "establishes"} & set(plain),

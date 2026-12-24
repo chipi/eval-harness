@@ -99,8 +99,9 @@ def v8():
 
 
 def values(r):
-    try:
-        return (json.loads(r.stdout).get("result") or {}).get("values") or {}
+    try:  # a blocks read's values, else a typed answer itself
+        res = json.loads(r.stdout).get("result") or {}
+        return (res.get("values") or {}) if "blocks" in res else res
     except ValueError:
         print("  (not JSON)", out(r)[:600])
         return {}

@@ -350,8 +350,8 @@
    "PLR0915": 85
   },
   "harness/tests/test_installed_commands.py::main": {
-   "C901": 23,
-   "PLR0915": 126
+   "C901": 22,
+   "PLR0915": 125
   },
   "harness/tests/test_judge_gold_browser.py::main": {
    "PLR0915": 62

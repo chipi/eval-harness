@@ -735,7 +735,7 @@ def test_json_pair_test() -> int:
     text = run_script(*base, env=env, cwd=tmp)
     js = run_script(*base, "--json", env=env, cwd=tmp)
     e = parsed(js)
-    v = e["result"]["values"]
+    v = e["result"]  # stats-pair answers its test itself (typed, ADR-0033)
     check(
         "pair-test --json: one envelope on stdout, exit 0",
         js.returncode == 0 and e["command"] == "stats-pair",
@@ -764,10 +764,11 @@ def test_json_pair_test() -> int:
         v,
     )
     check(
-        "pair-test --json: its blocks are the text, line for line",
-        printed_lines(e) == [ln for ln in text.stdout.splitlines() if ln.strip()],
+        "pair-test --json: the typed answer, no blocks, and the text still prints its test",
+        "blocks" not in e["result"] and f"N={v['n']}" in text.stdout,
+        (sorted(e["result"]), text.stdout[-300:]),
     )
-    fam = parsed(run_script(*base, "--family", "3", "--json", env=env, cwd=tmp))["result"]["values"]
+    fam = parsed(run_script(*base, "--family", "3", "--json", env=env, cwd=tmp))["result"]
     check(
         "pair-test --json --family 3: Bonferroni, threshold alpha/3, the verdict against it",
         fam["correction"] == "bonferroni"
@@ -779,7 +780,7 @@ def test_json_pair_test() -> int:
     # The last 20 items: ten of them differ by 1, ten tie. 11 sign patterns' worth of nothing: p = 2 / 2^10, exact.
     (tmp / "last20.txt").write_text("\n".join(f"i{i:02d}" for i in range(20, 40)) + "\n", encoding="utf-8")
     ex_args = [*base, "--items", str(tmp / "last20.txt")]
-    ex = parsed(run_script(*ex_args, "--json", env=env, cwd=tmp))["result"]["values"]
+    ex = parsed(run_script(*ex_args, "--json", env=env, cwd=tmp))["result"]
     ex_text = run_script(*ex_args, env=env, cwd=tmp).stdout
     check(
         "pair-test --json: 20 items are exact, p = 2/2^10, no permutations",

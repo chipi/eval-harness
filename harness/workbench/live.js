@@ -2362,7 +2362,7 @@
     const armsOn = cand && against ? load(`arms:${side}`, `/arms?dataset=${enc(side)}`) : null;
     const noRun = armsOn && !armsOn.error ? [cand, against].filter((x) => !(armsOn.arms || []).some((a) => a.system === x)) : [];
     const pt = cand && against && armsOn !== undefined && !noRun.length ? load(`pairtest:${side}:${cand}:${against}`, `/datasets/${enc(side)}/pair-test?a=${enc(cand)}&b=${enc(against)}${measure ? `&metric=${enc(measure)}` : ""}&include_exposed=true`) : null;
-    const pv = pt && !pt.error ? pt.values || {} : null;
+    const pv = pt && !pt.error ? pt : null;  // stats-pair answers its test itself (typed)
     const tbl = (h, rows) => `<div class="tablewrap"><table><thead><tr>${h.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     const part = (n, title, body, tag = "") => `<section class="part"><div class="parthead"><span class="letter">${n}</span><h2>${esc(title)}</h2><span class="grow"></span>${tag}</div><div class="body">${body}</div></section>`;
     // two significant digits: a look's level is 1.5%, then 0.38%, not 1.5198% (the numbers differ by a factor, not by digits)
@@ -2409,7 +2409,7 @@
       ${last ? part(6, "The confirmation", armsOn === undefined ? loading("its runs here") : noRun.length ? `<p class="muted">Nothing to test yet: ${noRun.map((x) => `<span class="mono">${esc(x)}</span>`).join(" and ")} ${noRun.length > 1 ? "have" : "has"} no run on ${esc(side)}. Run them above first: the paired test needs both on the same items.</p>` : pt === undefined ? loading("the paired test") : pt && pt.error ? failed(pt) : pv ? `${tbl(["", "items", "delta (A − B)", "p", "verdict"], [
           `<tr><td><b>the number that counts</b>${Object.values(pv.left_out_exposed || {})[0] ? ` <span class="muted">(${Object.values(pv.left_out_exposed)[0]} read item(s) left out)</span>` : ""}</td><td class="num">${pv.n}</td><td class="num">${pv.delta >= 0 ? "+" : ""}${fx(pv.delta)}</td><td class="num">${fx(pv.p)}</td><td><span class="verdict ${pv.verdict === "SIGNIFICANT" ? "v-lead" : "v-ns"}">${esc(String(pv.verdict || "").toLowerCase())}</span></td></tr>`,
           pv.with_exposed ? `<tr class="muted"><td>with the read items kept (not the one that counts)</td><td class="num">${pv.with_exposed.n}</td><td class="num">${pv.with_exposed.delta >= 0 ? "+" : ""}${fx(pv.with_exposed.delta)}</td><td class="num">—</td><td></td></tr>` : "",
-        ])}<details><summary>As the harness says it</summary>${blocksView(pt)}</details>` : "") : ""}
+        ])}<details><summary>Its whole answer</summary>${blocksView(pt)}</details>` : "") : ""}
       ${splitForm}
       ${WB.cmd(`evh heldout list --dataset ${side}\nevh heldout add ${side} --item <id> --what "…" --read-by agent:<name>\nevh heldout check --dataset ${side} --out leaks.tsv\nevh heldout counts ${side}\nevh heldout unseal ${side} --system <candidate> --reason "…"\nevh stats pair ${side} --a <candidate> --b <against> --include-exposed`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;

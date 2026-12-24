@@ -225,9 +225,7 @@ def imported() -> None:
         first = min(runs[ds], key=lambda rid: _mean_wer(p, rid))
         second = max(runs[ds], key=lambda rid: _mean_wer(p, rid))
         sa, sb = (re.sub(r"_2026\d{4}T\d{6}Z$", "", x) for x in (first, second))
-        v = p.json_of(p.evh("stats", "pair", ds, "--a", sa, "--b", sb, "--metric", "wer", "--json")).get(
-            "values", {}
-        )
+        v = p.json_of(p.evh("stats", "pair", ds, "--a", sa, "--b", sb, "--metric", "wer", "--json"))
         check(
             f"RFC-041 F1: pair-test on {ds}: wer is lower-is-better (the arm with the lower wer wins)",
             v.get("direction") == "lower",
@@ -339,9 +337,7 @@ def fleet() -> None:
 
     print("   RFC-041 F2 (arm membership)")
     mine = sorted([*f["set"], f["joined"]])
-    v = p.json_of(
-        p.evh("stats", "pair", ds, "--a", x, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
-    ).get("values", {})
+    v = p.json_of(p.evh("stats", "pair", ds, "--a", x, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json"))
     check(
         f"RFC-041 F2: pair-test: {x} is its 3 runs (two of the set, and the repeat joined to it)",
         sorted(v.get("run_ids_a", [])) == mine,
@@ -371,9 +367,7 @@ def fleet() -> None:
     )
 
     print("   RFC-041 F2: a repeat made on a changed setting stays apart")
-    v = p.json_of(
-        p.evh("stats", "pair", ds, "--a", y, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json")
-    ).get("values", {})
+    v = p.json_of(p.evh("stats", "pair", ds, "--a", y, "--b", "arm_z_v1", "--metric", "overlap_f1", "--json"))
     check(
         f"RFC-041 F2: pair-test: {y} is its first run only; the changed-setting repeat is not in it",
         v.get("run_ids_a") == [f["first_y"]],

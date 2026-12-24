@@ -347,7 +347,7 @@ try:
         "comparison-items": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("blocks",)),
         "sheet-show": ({"dataset": "tk_val", "runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("blocks",)),
         "dataset-leaderboard": ({"dataset": "tk_val"}, ("blocks",)),
-        "stats-pair": ({"dataset": "tk_val", "a": "one_v1", "b": "two_v1"}, ("blocks",)),
+        "stats-pair": ({"dataset": "tk_val", "a": "one_v1", "b": "two_v1"}, ("n", "delta", "verdict")),
         "stats-family": ({"dataset": "tk_val", "a": "two_v1", "against": "one_v1"}, ("blocks",)),
         "stats-rank-stability": ({"dataset": "tk_val"}, ("rows",)),
         "check": ({}, ("blocks",)),

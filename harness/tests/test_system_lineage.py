@@ -312,7 +312,7 @@ try:
                 (run_rec.get("hypothesis") or {}).get("against") == M1,
                 run_rec.get("hypothesis"),
             )
-        t = result(evh("stats", "pair", EV, "--a", M2C, "--b", M1, "--metric", MEASURE, "--json"))["values"]
+        t = result(evh("stats", "pair", EV, "--a", M2C, "--b", M1, "--metric", MEASURE, "--json"))
         check(
             "pair-test reads the run's hypothesis: against the parent",
             (t.get("hypothesis") or {}).get("against") == M1 and t["hypothesis"]["measure"] == MEASURE,
@@ -328,7 +328,7 @@ try:
             v.returncode == 0,
             said(v)[-400:],
         )
-        t2 = result(evh("stats", "pair", EV, "--a", M2, "--b", M1, "--metric", MEASURE, "--json"))["values"]
+        t2 = result(evh("stats", "pair", EV, "--a", M2, "--b", M1, "--metric", MEASURE, "--json"))
         check(
             "a hypothesis the runs do not carry yet (added after them) is read against the parent too",
             (t2.get("hypothesis") or {}).get("against") == M1
@@ -352,10 +352,8 @@ try:
     @part
     def pair_test_takes_the_parent():
         r = evh("stats", "pair", EV, "--a", M2B, "--metric", MEASURE, "--json")
-        got = result(r)["values"]
-        named = result(evh("stats", "pair", EV, "--a", M2B, "--b", M2, "--metric", MEASURE, "--json"))[
-            "values"
-        ]
+        got = result(r)
+        named = result(evh("stats", "pair", EV, "--a", M2B, "--b", M2, "--metric", MEASURE, "--json"))
         check(
             "pair-test --a S tests S against its parent",
             got["b"] == M2
@@ -391,9 +389,7 @@ try:
             [(x["system"], x["depth"]) for x in lin["rows"]],
         )
         for name, (parent, change, _p) in CHAIN.items():
-            t = result(evh("stats", "pair", EV, "--a", name, "--b", parent, "--metric", MEASURE, "--json"))[
-                "values"
-            ]
+            t = result(evh("stats", "pair", EV, "--a", name, "--b", parent, "--metric", MEASURE, "--json"))
             step = rows[name]["test"]
             check(
                 f"{name}: its step is pair-test against {parent}: delta, p, verdict, n",

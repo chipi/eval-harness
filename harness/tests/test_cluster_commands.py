@@ -135,7 +135,7 @@ try:
         "area",
         "--json",
     )
-    v = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     # The expected p from the runs' own per-item scores: summed per area, five units.
     per = {}
     for arm in ("tickets_lead1_v1", "tickets_lead2_v1"):
@@ -187,7 +187,7 @@ try:
         "0.05",
         "--json",
     )
-    ni = (json.loads(r.stdout)["result"]["values"].get("noninferior") or {}) if r.returncode == 0 else {}
+    ni = (json.loads(r.stdout)["result"].get("noninferior") or {}) if r.returncode == 0 else {}
     check(
         "pair-test --margin runs the goals' contender test: 6 items of a continuous score are too few",
         ni.get("verdict") == "too few" and ni.get("method") == "bootstrap-t" and ni.get("margin") == 0.05,

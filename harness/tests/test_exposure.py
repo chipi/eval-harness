@@ -249,7 +249,7 @@ try:
         "stats", "pair", "tk_v1_test", "--a", "cand_x_v1", "--b", "base_x_v1", "--metric", "overlap_f1",
         "--json",
     )  # fmt: skip
-    vals = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    vals = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     check(
         "pair-test: the read item is left out (n 4 of 5), said, and in the JSON",
         vals.get("n") == 4

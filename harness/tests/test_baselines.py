@@ -120,7 +120,7 @@ try:
     pt = evh(
         "stats", "pair", "tk_v1", "--a", "two_v1", "--b", "one_v1", "--metric", "overlap_f1", "--desc", "--json"
     )  # fmt: skip
-    want = (json.loads(pt.stdout).get("result") or {}).get("values") or {} if pt.returncode == 0 else {}
+    want = (json.loads(pt.stdout).get("result") or {}) if pt.returncode == 0 else {}
     ev = v2.get("evidence") or {}
     check(
         "version 2 replaces 1 and never touches it",

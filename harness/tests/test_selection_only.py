@@ -369,13 +369,13 @@ try:
     def pair_test():
         for ds in (VAL, DEV):
             head = first_line(evh("stats", "pair", ds, *pair))
-            v = result(evh("stats", "pair", ds, *pair, "--json")).get("values") or {}
+            v = result(evh("stats", "pair", ds, *pair, "--json"))
             check(
                 f"pair-test {ds}: headed `{NOTE}`, `selection_only: true`",
                 head == NOTE and v.get("selection_only") is True,
                 head,
             )
-        v = result(evh("stats", "pair", EV, *pair, "--json")).get("values") or {}
+        v = result(evh("stats", "pair", EV, *pair, "--json"))
         check(
             "pair-test on the evidence dataset: no heading, no field",
             NOTE not in evh("stats", "pair", EV, *pair).stdout and "selection_only" not in v,

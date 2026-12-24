@@ -207,7 +207,7 @@ def steps(dataset: str, measure: str | None = None) -> dict[str, Any]:
                 row["why"] = d["reason"]
             else:
                 try:
-                    got = stats.pair_test(dataset=dataset, a=sid, b=b["system"], metric=measure)["values"]
+                    got = stats.pair_test(dataset=dataset, a=sid, b=b["system"], metric=measure)
                     row["test"] = {
                         k: got.get(k)
                         for k in ("delta", "p", "verdict", "n", "direction", "method", "threshold")

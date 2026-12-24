@@ -857,7 +857,7 @@ try:
         "--metric", "overlap_f1", "--json",
     )  # fmt: skip
     pj = json.loads(r.stdout) if r.returncode == 0 else {}
-    rep = ((pj.get("result") or {}).get("values") or pj).get("repeats") or {}
+    rep = (pj.get("result") or {}).get("repeats") or {}
     check(
         "pair-test: an arm's repeats are named with their agreement, each item counted once",
         r.returncode == 0
@@ -989,7 +989,7 @@ try:
         (out(later)[-200:], arm_row, out(ev)[-400:], n),
     )
     # The printed warning about two runs of one system names the later run on purpose; the values are what is tested.
-    pair_values = lambda r: (json.loads(r.stdout).get("result") or {}).get("values")  # noqa: E731
+    pair_values = lambda r: json.loads(r.stdout).get("result")  # noqa: E731
     check(
         "pair-test --round reads the runs the round recorded too: a later run of one of its systems changes nothing",
         pair_before.returncode == 0
