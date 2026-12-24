@@ -88,6 +88,45 @@ What the profiles showed of the work itself, and what `594b282bd` changes:
   likewise unverified.
 - At `594b282bd`: `make quality`, guide-check (72 blocks), o11y-dev (errors=0, error-logs=0, failed-traces=0).
 
+### The second review of the design, and its fixes (`090-review2`, 2026-12-24)
+
+#61 merged (`41a49b371`, main green). An advisor review of main after #58 to #61: 3 must-fix, 12 should-fix, 8 minor,
+6 suspicions it could not verify, and what it found sound (418 real answers valid against their schemas; no stale
+answer from the store's new rule; per-call state per call; no surface runs the CLI). The owner asked for all fixed.
+
+Fixed (`7a883133d`, `b55615c5b` and the commit after): all three must-fix (the API's Error.kind listed 8 of 15 kinds;
+an arm-list row could not open its arm, now `prefix`; `/api/compare`, `/api/item`, `/api/sheet` answer a kind and its
+status and are in the OpenAPI document), result schemas closed at every depth and typed (154 untyped shapes to 0),
+`run.py`'s phase state as dataclasses, 30 unused arguments with ARG001 on for the harness's code, stale guard entries
+and a stale check in both guards, the store's write rule in every path, cores that printed, a refusal's kind by type
+(`_common.Refusal`), baseline-list's repeated reads, one worker pool an operation (goal-list 392 process starts to
+14), the judge's message pinned in the self-test, a watched source folder (`view_cache.watch`), typed `--json` for
+the four setup commands (`_jsonout.py` gone), input checks in `Op.call`.
+
+What the fixes found on the way: `dataset-items`' references schema rejected 10 of 18 real answers; a refusal under a
+legacy route's handler dropped the request; the direction guard's line scanner missed a comparison in an f-string;
+two tests and a tool still called `arm-show` with `label`.
+
+Checked and not a defect: minor 8 (Python 3.10 is run by harness-package.yml's matrix; README and CONTRIBUTING say CI
+is Linux only); a job's exit 6 reading "failed" (its label is "checked, flagged", test_job_state_label); a killed
+supervisor's reservation (counted by its process's liveness, `_spend`); an input the API refuses before an operation
+runs carries no kind by design; the answer cache in catalog_serve is response bytes above the view cache, kept.
+
+Found, not fixed (a CI pipeline change, waiting for the owner's go): `.github/actions/install-playwright` restores
+12 cached packages and installs them without `--no-install-recommends`, so apt wants two recommended fonts it may
+not download, fails, and installs afresh on EVERY run (0.3 to 0.8 min, 6 to 7 when the mirror is slow). The warning
+in each green run said so; it was read as "a cache miss in 2 of 24 runs" until it was read in full.
+
+Not done: should-fix 7 (ten operations keep a `printer=` beside `text=`); the widest helpers of `run.py` still take
+about 20 keyword arguments; `self-test --json`'s shape has no test (it runs the suite); the pool does not cover the
+printers' text path or the family test's children; the other four suspicions (a stdout print reached under MCP
+stdio, a path under data/ in another letter case on macOS) were not reproduced.
+
+At `b55615c5b`: the 13 browser tests, guide-check (72 blocks), site-check, the docs build, o11y-dev (errors=0,
+error-logs=0, failed-traces=0; every read answer valid against the server's own OpenAPI schema, 42 arms opened from
+their rows, no worker left running). The self-test failed one guard there (view_cache did path I/O itself); fixed in
+the next commit and test_store rerun, 41/41 under both stores.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the

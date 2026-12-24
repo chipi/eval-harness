@@ -89,7 +89,7 @@ _WATCHED: dict[str, tuple[bool, bool]] = {}
 
 
 def _there(path: str) -> tuple[bool, bool]:
-    return os.path.isdir(path), os.path.isfile(path)
+    return bool(_store.is_dir(path)), bool(_store.is_file(path))
 
 
 def watch(path: Any) -> None:
