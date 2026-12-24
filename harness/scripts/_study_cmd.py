@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _events, _jsonout, _store, _study
+from evaluation_harness import _events, _store, _study
 from evaluation_harness._common import die
 from evaluation_harness.model import studies as model_studies
 from evaluation_harness.model.entity import Problem
@@ -281,7 +281,7 @@ def confirm_body(
     dry_run: bool,
     confirm_extra_look: bool,
     override_no_evidence: bool,
-) -> int:
+) -> dict[str, Any]:
     """evh study confirm: the best trial against the baseline on a test set, once, as one look (RFC-029)."""
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
@@ -324,7 +324,7 @@ def _confirm(
     confirm_extra_look: bool,
     override_no_evidence: bool,
     require_named: Any,
-) -> int:
+) -> dict[str, Any]:
     from evaluation_harness import _looks, stats  # noqa: PLC0415
     from evaluation_harness._common import load_dataset  # noqa: PLC0415
 
@@ -376,18 +376,22 @@ def _confirm(
     number, reused = _looks.next_number(test, k)
     level = _looks.level(number)
     can = reach is not None and reach <= level
-    print(f"study-confirm {goal}/{sid}: trial {t['k']} ({trial_cid}) against {base_cid} on {test}, {rule}")
-    print(f"  {len(items)} test item(s) ({excluded} left out: in the validation set or shown to a sampler)")
-    print(f"  look {number}{' (the same question: reused)' if reused else ''}, one-sided at {level:.4%}; these items "
+    _events.say(
+        f"study-confirm {goal}/{sid}: trial {t['k']} ({trial_cid}) against {base_cid} on {test}, {rule}"
+    )
+    _events.say(
+        f"  {len(items)} test item(s) ({excluded} left out: in the validation set or shown to a sampler)"
+    )
+    _events.say(f"  look {number}{' (the same question: reused)' if reused else ''}, one-sided at {level:.4%}; these items "
           + (f"reach p {reach:.4g} at best" if reach is not None else "are too few for the test (under 100)")
           + ("" if can else ": they cannot show it"))  # fmt: skip
     if not can:
-        print("  " + cannot_show(len(items), reach, level, rule, limit or 0.0))
+        _events.say("  " + cannot_show(len(items), reach, level, rule, limit or 0.0))
     if dry_run:  # decides nothing: names nobody
-        _jsonout.values(
-            {"items": len(items), "look": number, "level": level, "can_reach": can, "dry_run": True}
-        )
-        return 0
+        return {
+            "dry_run": {"items": len(items), "look": number, "level": level, "can_reach": can},
+            "confirm": None,
+        }
     who = require_named("study-confirm")
     if not can and not override_no_evidence:
         die(
@@ -438,14 +442,18 @@ def _confirm(
         "delta": v.get("delta"), "p_one_sided": lv.get("p_one_sided"), "n": v.get("n"), "runs": runs,
         "validation_delta": vs.get("delta"), "look": {x: val for x, val in look.items() if x != "reused"},
     })  # fmt: skip
-    print(f"  outcome: {outcome} (delta {_study.fmt_delta(v.get('delta'))} on the test items; "
+    _events.say(f"  outcome: {outcome} (delta {_study.fmt_delta(v.get('delta'))} on the test items; "
           f"{_study.fmt_delta(vs.get('delta'))} on validation, "
           "where it was chosen: the optimizer's curse makes that one larger)")  # fmt: skip
     if outcome in ("better", "non-inferior"):
-        print(f"  suggested (never run): evh run promote {runs[trial_cid][-1]} --goal {goal} "
+        _events.say(f"  suggested (never run): evh run promote {runs[trial_cid][-1]} --goal {goal} "
               f"--reason \"confirmed by {goal}/{sid} on {test}\"")  # fmt: skip
-    _jsonout.values({"confirm": line})
-    return 0
+    return {"dry_run": None, "confirm": line}
+
+
+def say_confirm(r: dict[str, Any]) -> str:
+    """Nothing of its own: a confirmation says its items, its look, its outcome and what to promote as it goes."""
+    return ""
 
 
 def _open_sealed(test: str, cids: list[str], look: dict[str, Any], who: dict[str, Any], why: str) -> None:

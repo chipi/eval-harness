@@ -86,6 +86,7 @@ NOT_EXERCISED = {
     "faithfulness-measure": "needs a replay system with code records and production's recorded run; tests/test_replay.py replays one",
     "scorer-judge": "needs a judge scorer and its judges' providers; tests/test_judge_score.py judges with fakes",
     "scorer-validate": "needs a rated dataset and a judge scorer; tests/test_judge_validate.py validates with fakes",
+    "study-confirm": "needs a study with a kept trial and a test set; tests/test_study.py confirms one",
 }
 
 

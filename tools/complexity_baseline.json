@@ -44,7 +44,7 @@
   },
   "harness/scripts/_study_cmd.py::_confirm": {
    "C901": 17,
-   "PLR0915": 72
+   "PLR0915": 70
   },
   "harness/scripts/_study_cmd.py::run_study_body": {
    "C901": 18,

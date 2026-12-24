@@ -88,6 +88,22 @@ def study_parts(goal: str, study: str) -> dict[str, str]:
     return {"study": f"{goal}/{study}"}
 
 
+#: A confirmation on a test set: its dry run's reach, or the verdict it recorded (the study's confirm line).
+_STUDY_CONFIRM = {
+    "type": "object",
+    "required": ["dry_run", "confirm"],
+    "properties": {
+        "dry_run": {
+            "type": ["object", "null"],
+            "description": "with --dry-run: the test items, the look's number and level, and whether they can reach it",
+        },
+        "confirm": {
+            "type": ["object", "null"],
+            "description": "the verdict line recorded: trial, test set, rule, outcome, delta, p (one-sided), runs, look",
+        },
+    },
+}
+
 #: A study run: the study, its sampler, where it stands, how it ended and the trials it holds.
 _STUDY_RUN = {
     "type": "object",
@@ -136,7 +152,7 @@ OPS = (
        locks=(), parts=_STUDY_PARTS, parts_fn=_PARTS, required=("study",), inputs={"study": _STUDY}),
     Op("study-confirm", "decision",
        "confirm a study's best trial on a test set: one look, one-sided at its level (RFC-029)",
-       "POST", "/goals/{goal}/studies/{study}/confirm", f"{_C}:confirm_body", "",
+       "POST", "/goals/{goal}/studies/{study}/confirm", f"{_C}:confirm_body", f"{_C}:say_confirm", output=_STUDY_CONFIRM,
        locks=(("dataset:{test}", True),), spends=True, parts=_STUDY_PARTS, parts_fn=_PARTS,
        required=("study", "test", "rule"), inputs={
            "study": _STUDY,
