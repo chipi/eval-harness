@@ -12,7 +12,6 @@ import json
 import os
 import sqlite3
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -84,13 +83,15 @@ def to_sqlite(data: Path) -> None:
         for k, v in os.environ.items()
         if k not in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVAL_STORE_READONLY")
     }
+    from evaluation_harness import _cmdline  # noqa: PLC0415
+
     env.update(EVAL_HOME=str(root), EVAL_STORE="sqlite", PYTHONIOENCODING="utf-8")
     # data-move in a process of its own (the release's EVAL_HOME), the generic worker's (ADR-0033)
     with tempfile.TemporaryDirectory(prefix="evh-release-") as td:
         inputs = Path(td) / "inputs.json"
         inputs.write_text(json.dumps({"to": "sqlite"}) + "\n", encoding="utf-8")
         done = subprocess.run(  # nosec B603 - this interpreter, this package's worker
-            [sys.executable, str(Path(__file__).with_name("op_worker.py")), "data-move", str(inputs)],
+            _cmdline.worker_argv("data-move", inputs),
             env=env,
             capture_output=True,
             text=True,

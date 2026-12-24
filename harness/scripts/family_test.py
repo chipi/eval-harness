@@ -244,14 +244,14 @@ def text(dataset: str, **given: Any) -> int:
             sys.stderr.write(c["stderr"])
             return c["rc"]
     out, err = io.StringIO(), io.StringIO()
-    from evaluation_harness.ops.notes import scores_left_out  # noqa: PLC0415
+    from evaluation_harness.ops import notes  # noqa: PLC0415
 
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), _events.to(out):
         _run(args)
-        for line in scores_left_out()[
+        for left in notes.scores_left_out()[
             0
-        ]:  # what its scores left out, said once after, as the command always said it
-            print(f"  note: {line}")
+        ]:  # what its scores left out, said once after, as every answer ends
+            print(notes.line(left))
     rc = 0
     sys.stdout.write(out.getvalue())
     sys.stderr.write(err.getvalue())

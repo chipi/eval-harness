@@ -4,6 +4,7 @@
 python tests/test_env_check_files.py
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -39,4 +40,26 @@ check(
 )
 check("env-check says no other file is read", "no system names a key_file" in out, out[:400])
 check("env-check prints no key", SECRET not in out)
+
+r = subprocess.run(
+    [sys.executable, str(HARNESS / "scripts" / "cli.py"), "check", "--env", "--json"],
+    cwd=proj,
+    env=env,
+    capture_output=True,
+    text=True,
+    encoding="utf-8",
+    timeout=120,
+)
+doc = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
+res = doc.get("result") or {}
+check(
+    "--json answers its facts, as `evh check --json` does (no blocks): the .env read, every provider, the spend",
+    doc.get("command") == "check-env"
+    and "blocks" not in res
+    and Path(res.get("env_file", {}).get("path", "")).resolve() == (proj / ".env").resolve()
+    and any(p["provider"] == "openrouter" for p in res.get("providers", []))
+    and "max_cost_usd" in res.get("spend", {}),
+    r.stdout[:400] + r.stderr[-300:],
+)
+check("--json prints no key either", SECRET not in r.stdout and SECRET not in r.stderr)
 sys.exit(summary())

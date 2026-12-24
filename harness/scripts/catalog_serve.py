@@ -104,7 +104,7 @@ from evaluation_harness.model.compare import (  # noqa: E402, F401 -- compare an
     goal_clusters_on,
 )
 from evaluation_harness.ops import openapi, registry  # noqa: E402
-from evaluation_harness.ops.notes import plain as _plain  # noqa: E402
+from evaluation_harness.ops.notes import envelope as _envelope  # noqa: E402
 from evaluation_harness.ops.openapi import REFUSAL_STATUS  # noqa: E402
 
 A: Adapter = None  # type: ignore[assignment]  # set by main() or set_adapter()
@@ -1316,7 +1316,6 @@ class Handler(SimpleHTTPRequestHandler):
         inputs it takes there, its answers kept and at most two computed at once; anything else is refused."""
         import jsonschema  # noqa: PLC0415
         from evaluation_harness import mcp_server, ops  # noqa: PLC0415
-        from evaluation_harness._version import __version__  # noqa: PLC0415
         from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
         public = _visibility.public()
@@ -1426,9 +1425,7 @@ class Handler(SimpleHTTPRequestHandler):
                 """A read asked as optional with nothing to show, answered 200 with why; None for any other refusal."""
                 if not (optional and kind in ("not-enough", "not-found")):
                     return None
-                return say(
-                    200, {"command": name, "version": __version__, "result": None, "empty": why, "kind": kind}
-                )
+                return say(200, {**_envelope(name, None), "empty": why, "kind": kind})
 
             def call(op=op, params=params, inputs=inputs, acting=acting):
                 if not public:
@@ -1452,22 +1449,17 @@ class Handler(SimpleHTTPRequestHandler):
                 )
             except (
                 SystemExit
-            ) as exc:  # a body that refuses as a command does (die): ended the thread, no answer
-                m = re.match(r"ERROR \(([a-z-]+)\): (.*)", str(exc), re.S)
-                kind = m.group(1) if m else "failed"
-                why = words((m.group(2) if m else str(exc)).strip())
-                return nothing(kind, why) or say(REFUSAL_STATUS.get(kind, 400), {"error": why, "kind": kind})
+            ) as exc:  # an exit that is not a refusal (Op.call makes those a Problem): a failure
+                return say(REFUSAL_STATUS.get("failed", 400), {"error": words(str(exc)), "kind": "failed"})
             if op.kind != "read":
                 data_changed(f"{op.name} through the API")
             if (
                 public
             ):  # as the MCP server answers: a NaN or an infinity is null, which a browser's JSON.parse reads
-                data = json.dumps(
-                    _plain({"command": op.name, "version": __version__, "result": result})
-                ).encode()
+                data = json.dumps(_envelope(op.name, result)).encode()
                 _keep(key, 200, data, gen)
                 return say(200, data)
-            return say(200, {"command": op.name, "version": __version__, "result": result})
+            return say(200, _envelope(op.name, result))
         return False
 
     def _job_route(self, op, params: dict) -> None:

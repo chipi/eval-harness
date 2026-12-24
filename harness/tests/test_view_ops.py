@@ -497,6 +497,20 @@ try:
     )
     srv.shutdown()
 
+    # -- a read whose core refuses with `die` refuses as the model does, for any caller in process ---------------
+    from dataclasses import replace
+
+    dies = replace(next(iter(NEW.values())), name="test-dies", run="_job_ops:core", inputs={}, required=())
+    try:
+        die_answer = refused(dies.call, mode="refuse")
+    except SystemExit as exc:
+        die_answer = ("SystemExit", str(exc))
+    check(
+        "Op.call: a core's `die` is the model's Problem, its kind and words kept",
+        die_answer == ("not-found", "nothing like it"),
+        die_answer,
+    )
+
     # -- the legacy commands are gone ---------------------------------------------------------------------------
     for c in ("overview", "arms", "metrics", "activity", "inspect"):
         check(f"`evh {c}` is not a command: its operation is", c not in COMMANDS and c not in NEW)

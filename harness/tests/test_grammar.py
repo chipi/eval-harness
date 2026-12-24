@@ -19,16 +19,17 @@ from evaluation_harness.ops import OPS, grammar
 from evaluation_harness.ops.records import _HISTORY
 
 KINDS = {name: (OPS[name].kind if name in OPS else None) for name in COMMANDS}
+LINES = grammar.command_lines()
 
-found = grammar.problems(KINDS, grammar.COMMAND_LINES)
+found = grammar.problems(KINDS, LINES)
 check("the commands have no problem with the grammar", not found, found)
 check(
     "every command's id is its line (step 3): `<domain>-<verb>`, a root verb, `check-env`, the shared `history`",
-    set(COMMANDS) == set(grammar.COMMAND_LINES)
+    set(COMMANDS) == set(LINES)
     and {"run-create", "dataset-leaderboard", "check", "history", "stats-pair", "view-chart"} <= set(OPS)
     and "check-env" in COMMANDS
     and "job-start" in COMMANDS,
-    sorted(set(COMMANDS) ^ set(grammar.COMMAND_LINES))[:12],
+    sorted(set(COMMANDS) ^ set(LINES))[:12],
 )
 check(
     "the six contexts of RFC-043, 30 domains, each in one context",
@@ -37,30 +38,40 @@ check(
     and sum(len(ds) for _, _, ds in grammar.CONTEXTS) == 30,
     (len(grammar.CONTEXTS), len(grammar.domains())),
 )
+every_line = [line for ls in LINES.values() for line in ls]
 check(
-    "162 commands become 167 lines: history in seven domains, check and check --env one root verb",
-    len(grammar.COMMAND_LINES) == 162
-    and len({line.split(" --")[0] for lines in grammar.COMMAND_LINES.values() for line in lines}) == 167,
-    len(grammar.COMMAND_LINES),
+    "every command has a line, no line runs two, and the lines are the commands': history in each of its domains",
+    all(LINES.values())
+    and len(every_line) == len(set(every_line))
+    and len(every_line) == len(LINES) - 1 + len(_HISTORY)
+    and set(grammar.lines()) == set(every_line),
+    [c for c, ls in LINES.items() if not ls],
+)
+check(
+    "a line is its id split at its domain; only check --env and the shared history are written out",
+    set(grammar.EXCEPTIONS) == {"check-env", "history"}
+    and all(grammar.command_id(ls[0]) == c for c, ls in LINES.items())
+    and grammar.lines_of("failure-modes-list") == ("failure-modes list",)
+    and grammar.lines_of("no-such-domain-verb") == (),
 )
 check(
     "each setting's history is its domain's history",
-    grammar.COMMAND_LINES["history"] == tuple(f"{kind} history" for kind in _HISTORY),
-    grammar.COMMAND_LINES["history"],
+    LINES["history"] == tuple(f"{kind} history" for kind in _HISTORY),
+    LINES["history"],
 )
 check(
     "the decisions the owner made: run create, the project's verbs at the root, one view domain",
-    grammar.COMMAND_LINES["run-create"] == ("run create",)
-    and grammar.COMMAND_LINES["check"] == ("check",)
-    and grammar.COMMAND_LINES["check-env"] == ("check --env",)
-    and grammar.COMMAND_LINES["view-chart"] == ("view chart",),
-    [grammar.COMMAND_LINES[c] for c in ("run-create", "check", "check-env", "view-chart")],
+    LINES["run-create"] == ("run create",)
+    and LINES["check"] == ("check",)
+    and LINES["check-env"] == ("check --env",)
+    and LINES["view-chart"] == ("view chart",),
+    [LINES[c] for c in ("run-create", "check", "check-env", "view-chart")],
 )
 
 
 # ── each rule fails on the defect it guards ────────────────────────────────────────────────────────────────────────
 def planted(**changes):
-    mapping = dict(grammar.COMMAND_LINES)
+    mapping = dict(LINES)
     for old, new in changes.items():
         if new is None:
             mapping.pop(old.replace("_", "-"))
@@ -116,7 +127,7 @@ check(
         grammar.problems(
             {**{c: k for c, k in KINDS.items() if c != "dataset-card"}, "dataset-cards": "read"},
             {
-                **{c: ls for c, ls in grammar.COMMAND_LINES.items() if c != "dataset-card"},
+                **{c: ls for c, ls in LINES.items() if c != "dataset-card"},
                 "dataset-cards": ("dataset card",),
             },
         ),

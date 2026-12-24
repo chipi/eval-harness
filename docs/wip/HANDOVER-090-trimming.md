@@ -5,7 +5,45 @@ instructions"); the binding rules for a change on this branch live in CONTRIBUTI
 this file adds none. It records where the branch stands, what was measured this session, and what is left, so the
 next session does not pay to rediscover any of it.
 
-## Where the branch stands
+## Now (2026-12-24)
+
+The branch is merged: PR #58, merge commit `e603765ab` on main. Every one of the 148 operations declares its result's
+schema; the sections below are the record of how it got there, dated as written, and what they call left was left
+then. The fresh review of main after the merge, and its fixes, are on `090-debt`.
+
+### The review of main after the merge, and its fixes (`090-debt`, 2026-12-24)
+
+An advisor review of main at `e603765ab` gave 20 findings (3 must-fix, 7 should-fix, 10 minor); the owner asked for
+all of them fixed. Four commits:
+
+- `73f91cff8`: the docs said no data format changed (m0008 moved it 7 to 8; the 0.9.0 notes, UPGRADING and the
+  CHANGELOG now say `evh migrate --by NAME`); the notes' `project_commit_moved` is `fingerprint.commit`; `Op.call`
+  makes a core's `die` a `Problem` for every caller; the ADR index row; `Op.converted()` gone; small renames.
+- `2155fad97`: one envelope builder (`notes.envelope`, no `default=str`); `evh check --env --json` typed; command
+  lines derived from ids (`grammar.lines_of`); views caught through `_events`, not a swapped stdout; one note
+  spelling; one way to launch the worker (`_cmdline.worker_argv`); `optional=1` in the OpenAPI document.
+- `a3e2d5f5e`: `notes.plain` refuses a non-JSON value everywhere, not only in the gate; dataset-publish succeeds in a
+  test under both stores.
+- `b47fbfa40`: `axes.decide` and `validate_tree.v14_goals` split; a regression of `2155fad97` fixed (the
+  assumed-direction note printed twice by the leaderboard).
+
+o11y-dev on `090-debt` at `b47fbfa40` (`make serve-dev`, `make mcp-dev`; the reads, a refusal of each kind, an
+`optional=1` empty answer, the OpenAPI document, five MCP tools): errors=0, error-logs=0, failed-traces=0 (inspector 12
+traces, MCP 5). Start the two one after the other: both run `obs-vendor`, and two at once collide in pip.
+
+Not changed, and why: `family_test.text` still swaps stdout and stderr to cache what the command printed (finding 7):
+it is a printer, run only by the command line, and test_op_declarations now holds that only the command line and the
+worker call a printer. `_events.aside` has no runtime guard (finding 20): a test of the command line calls it from a
+thread; the same declarations check holds that no server module calls it.
+
+The other seven functions finding 8 names were split after the owner asked (`e3ed879bc`), by four implementer
+subagents, each diff then read against the old file (every old line still present but for re-wrapped ones):
+`run.py::body` C901 73 to 24 and `one_pass` 45 to 21 (the call-and-except core and the pass loop stay: entangled),
+`_release.copy_data` 66 to 6, `mcp_server.build_server` 47 to 8 and `call_tool` 40 to 1 (`_call_tool` 13),
+`_sheet.build` 37 to 6, `pair_test._run` 39 to 10. The gate's excess over the limit: 803 to 528. At that commit: the
+full self-test, the 13 browser tests and `make -C harness guide-check` (72 command blocks, every quoted output) pass.
+
+## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
 `~/Projects/eval-harness` checkout). The commit that carries this update is batch 3a, below; the remote branch ref and
@@ -22,7 +60,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 2 operations declare no result schema, both jobs of step F
+## What was left on 2026-12-23: 2 operations with no result schema (since declared, step F)
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -277,9 +315,10 @@ The owner asked for the schemas tightened and both flaky checks fixed in this PR
   last close (`_store.py`); the sheet's snapshot leaves it out (a changed `-wal` still fails the check).
 - dataset-publish now has a successful run, through the command (test_publish, the files store): a project source
   that publishes into a folder; the answer checked against its schema, the record's `published` entry, no new
-  version, a second publish to the repo refused. Not in the sqlite store: a project's own source is named there by
-  path (RFC-025), and `--to`'s pattern (from 0.8.0) takes a name only, so a project's own source cannot publish
-  from a SQLite project at all. Not changed here.
+  version, a second publish to the repo refused. (Corrected on `090-debt`: it runs in both stores. In the sqlite store
+  a project's own source is named by path, RFC-025, which the command line takes: an input's `pattern` binds the API
+  and MCP only, which hold `--to` to a name so a remote caller never names a file to run. The note here said a SQLite
+  project could not publish its own source at all; that was wrong.)
 - o11y-dev, run for the first time on this branch (the owner's go to set it up on the MBP: the evals-dev DSN and the
   dev read token copied from the mini, mode 600; ~/.config/evals/observability-dev.env; `make obs-vendor`):
   `make serve-dev` and `make mcp-dev` driven over the changed reads (check, the leaderboard, the sheet, the compared

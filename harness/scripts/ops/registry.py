@@ -56,8 +56,7 @@ class Op:
 
     A decision or a work operation is a job (P3): `run` is its core, a function that answers a dict and never prints
     (its lines are `_events.say`; a refusal is a `Problem`, or `die`), `text` how the command prints that dict, `output`
-    its schema, `printer` unused; its worker is `evaluation_harness.job_run`, not the command line (`converted`: every
-    registered job is, ADR-0033). Its route's parts are inputs too (required, named flags on the command line, never
+    its schema, `printer` unused; its worker is `evaluation_harness.job_run`, not the command line (ADR-0033). Its route's parts are inputs too (required, named flags on the command line, never
     positionals): `parts` maps a part of the route to the input it fills (default: the input of the same name), `parts_fn`
     (dotted, taking the parts by name) builds the inputs of a part that is composite; a route's request body is the inputs
     the parts do not fill. `locks` are what the job holds: templates `("system:{system}", True)` (the key, exclusive or
@@ -107,11 +106,6 @@ class Op:
         """Whether it runs as a job: a work operation, or a decision that is not answered in the server's process."""
         return self.kind in JOB_KINDS and not self.in_process
 
-    def converted(self) -> bool:
-        """Whether a job's `run` is a core function that answers a dict and never prints, with the text its command
-        prints made from that dict (`text`): its worker runs it in its own process, not through the command line."""
-        return self.is_job() and bool(self.text)
-
     def part_inputs(self) -> dict[str, str]:
         """For a job: the input each part of the route fills."""
         return {p: self.parts.get(p, p) for p in self.path_params()}
@@ -147,12 +141,13 @@ class Op:
         import io  # noqa: PLC0415
 
         from evaluation_harness import _events  # noqa: PLC0415
+        from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
         # A line the core says goes where its caller set (the command: stdout, or stderr under --json); a caller that
         # set nowhere (the API, MCP, a server's thread) keeps it out of its own stdout, which can be a protocol's
-        # channel (MCP over stdio).
+        # channel (MCP over stdio). What a helper refuses with `die` is the model's `Problem`, for every caller.
         def answer() -> Any:
-            with contextlib.nullcontext() if _events.sink_set() else _events.to(io.StringIO()):
+            with contextlib.nullcontext() if _events.sink_set() else _events.to(io.StringIO()), refusing():
                 return notes.answered(lambda: _load(self.run)(**kwargs))
 
         # Whatever a view kept is looked at against the data, once, before it is used.
@@ -162,7 +157,7 @@ class Op:
             return answer()
 
     def run_job(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        """A converted job's core run in this process, given every input (`complete`): its answer with its notes. What it
+        """A job's core run in this process, given every input (`complete`): its answer with its notes. What it
         refuses with `die` is the model's `Problem`. The caller sets where its events go (`_events.to`)."""
         from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
@@ -201,7 +196,7 @@ class Op:
     def say(self, result: dict[str, Any]) -> str:
         """Its answer as the command prints it: its own text, then its notes, as every operation's end."""
         text = _load(self.text)(result)
-        said = [f"  NOTE: {n}" for n in result.get("notes") or []] if isinstance(result, dict) else []
+        said = [notes.line(n) for n in result.get("notes") or []] if isinstance(result, dict) else []
         return "\n".join([text, *said]) if said else text
 
     def print_text(self, **kwargs: Any) -> int:

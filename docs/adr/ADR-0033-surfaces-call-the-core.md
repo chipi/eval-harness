@@ -42,9 +42,10 @@ subprocess or calls its main; a child that must run separately uses the generic 
 - **Progress is a file, and it ships.** `_progress.step(done, total)` writes `progress.json` atomically into the
   job folder while a job runs; the job's record carries it beside what the job has spent, and the Workbench reads
   the fields. ADR-0032 deferred this ("Not now"); the deferral is withdrawn.
-- **Which commands are operations.** The five setup commands (`init`, `skills-install`, `check-env`,
+- **Which commands are operations.** The five setup commands (`init`, `skills`, `check-env`,
   `capture-scrub`, `self-test`) stay CLI-only, by decision D4 of the 2026-12-03 plan; `run_main` remains for them
-  alone. ADR-0032 said every command joins the registry and counted four job commands; both are corrected here.
+  alone. *Amended 2026-12-24:* `check-env` is `evh check --env`, the line `evh check` (an operation) also answers, so
+  its `--json` is typed too (its facts, `env_check.facts`); `run_main` remains for the other four. ADR-0032 said every command joins the registry and counted four job commands; both are corrected here.
   *Corrected 2026-12-24 (owner, on the advisor's design review):* the five job commands (`job-start`, `job-list`,
   `job-logs`, `job-stop`, `job-resume`) stay CLI-only as well, with typed results: each answers the job's record
   (`job-list` without a job, `{jobs, total}`; `job-start`, the record and its `warnings`), the shapes the API's

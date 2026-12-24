@@ -205,9 +205,13 @@ for op in OPS.values():
     if list(by_in["path"]) != op.path_params():
         wrong_params.append(op.name)
     if op.kind == "read":
-        if {n: p["required"] for n, p in by_in["query"].items()} != {n: n in op.required for n in op.inputs}:
+        # its inputs, and `optional` (the server's own, every read's)
+        query = {n: p for n, p in by_in["query"].items() if n != "optional"}
+        if by_in["query"].get("optional", {}).get("required") is not False:
             wrong_inputs.append(op.name)
-        if any(p["schema"] != op.inputs[n] for n, p in by_in["query"].items()) or "requestBody" in o:
+        if {n: p["required"] for n, p in query.items()} != {n: n in op.required for n in op.inputs}:
+            wrong_inputs.append(op.name)
+        if any(p["schema"] != op.inputs[n] for n, p in query.items()) or "requestBody" in o:
             wrong_inputs.append(op.name)
     elif op.is_job():
         body = o["requestBody"]["content"]["application/json"]["schema"]
@@ -322,7 +326,9 @@ try:
     got = openapi.document()["paths"][f"{PREFIX}{first.route}"][first.method.lower()]
     check(
         "the 200 is the envelope with an object result, its notes, when the operation declares none",
-        got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
+        openapi.envelope_of(got["responses"]["200"]["content"]["application/json"]["schema"])["properties"][
+            "result"
+        ]
         == {"type": "object", "properties": {"notes": notes.SCHEMA, **notes.LEFT_OUT}},
     )
 finally:
@@ -340,7 +346,9 @@ try:
     got = openapi.document()["paths"][f"{PREFIX}{first.route}"][first.method.lower()]
     check(
         "a declared result schema is the 200's result, with the notes every answer has, and no field it does not name",
-        got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
+        openapi.envelope_of(got["responses"]["200"]["content"]["application/json"]["schema"])["properties"][
+            "result"
+        ]
         == {
             **declared,
             "properties": {**declared["properties"], "notes": notes.SCHEMA, **notes.LEFT_OUT},
@@ -349,6 +357,32 @@ try:
     )
 finally:
     openapi.OPS = real
+
+# A read asked with `optional=1` that has nothing to show answers 200 with why: the parameter and that answer are described.
+reads = [op for op in OPS.values() if op.kind == "read" and op.route]
+no_optional = [
+    op.name
+    for op in reads
+    if not any(
+        p.get("name") == "optional"
+        for p in doc["paths"][f"{PREFIX}{op.route}"][op.method.lower()]["parameters"]
+    )
+]
+answer = doc["paths"][f"{PREFIX}{first.route}"][first.method.lower()]["responses"]["200"]["content"][
+    "application/json"
+]
+empty = {
+    "command": first.name,
+    "version": "0.9.0",
+    "result": None,
+    "empty": "no runs yet",
+    "kind": "not-found",
+}
+check(
+    "every read describes `optional`, and its empty answer (result null, why, the kind) is one the 200 allows",
+    not no_optional and not list(jsonschema.Draft202012Validator(answer["schema"]).iter_errors(empty)),
+    no_optional[:5],
+)
 
 # Every decision and work operation is a job: a POST answering 202, its parts path parameters; POST /jobs names them all.
 JOB_OPS = sorted(op.name for op in OPS.values() if op.is_job())

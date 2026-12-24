@@ -94,10 +94,9 @@ def _answer(command: str, result: dict[str, Any], text: list[str], as_json: bool
     """A job command's answer: its envelope under --json (the shape every command prints), else its text."""
     if as_json:
         from evaluation_harness._console import dump_json  # noqa: PLC0415
-        from evaluation_harness._version import __version__  # noqa: PLC0415
-        from evaluation_harness.ops.notes import plain  # noqa: PLC0415
+        from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
 
-        print(dump_json({"command": command, "version": __version__, "result": plain(result)}))
+        print(dump_json(envelope(command, result)))
     else:
         print("\n".join(text))
     return 0

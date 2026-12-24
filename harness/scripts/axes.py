@@ -341,50 +341,10 @@ def _vs_leader(
             }
 
 
-def decide(
-    goal: dict,
-    arms: dict[str, dict],
-    direction_of: Callable[[str], str | None] | None = None,
-    machines: dict[str, str] | None = None,
-    baseline: str | None = None,
-    clusters: dict | None = None,
-    cluster_by: str | None = None,
-    baseline_kind: str = "promoted",
-    guard_reads: Callable[[dict, str], GuardRead] | None = None,
-    added: frozenset[str] | set[str] = frozenset(),
-    no_calls: frozenset[str] | set[str] = frozenset(),
-) -> dict:
-    """The goal's decision over one group of arms (one dataset, scored against one thing).
-
-    arms: {arm: {"label", "flags": [str], "scores": {metric: {"values": {item: float}}}}}; a flagged
-    arm (too few items, the wrong format, it wrote the reference) is shown but never recommended.
-    machines: {arm: machine label}; with more than one, speed is never compared or tie-broken.
-    baseline: the group's baseline arm, for an axis whose limit is `baseline` (RFC-022); baseline_kind says whose it is
-    (`WHOSE_BASELINE`): the goal's promoted one, or the round's, which a round's evidence reads (RFC-042 B2).
-    clusters: {item: cluster key} from the goal's `cluster:` field (cluster_by names it): every paired test
-    then flips one sign per cluster (stats.clustered).
-    guard_reads: (axis, arm) -> GuardRead, for an axis that names `dataset` (RFC-042 B4): the arm's scores on that
-    dataset. An arm with none there is out of a limited axis, "not measured on the guard"; without it such an axis is not
-    read (a view that holds one dataset's rows only).
-    added: the metrics added to the arms' runs after they were measured (`evh run add-metrics`, RFC-042 E), beside those a guard
-    read names (GuardRead.added). Descriptive, they decide nothing (RFC-042 E): an axis on one is shown with no limit and
-    breaks no tie, and a quality measure that is one recommends no arm.
-
-    no_calls: the arms that call nothing (a recorded arm, `provider: recorded`, RFC-023): production's own outputs, read
-    back. Their zero cost and near-zero latency are not measurements of a system, so neither breaks a tie.
-
-    Returns {"axes", "rows": {arm: {axis: {"value", "mean", "p50", "p95", "n", "within",
-    "tokens"?, "vs_leader"?}}}, "out": {arm: [reason]}, "guards": {arm: [reason]} (`out`, but the axis limits only: what
-    a promotion is refused for), "limit_notes" (which baseline each baseline limit read, or that none was read),
-    "leader", "contenders", "recommended", "why"}."""
-    axes = [
-        a
-        for a in axes_of(goal, direction_of)
-        if a["role"] != "ignore" and (guard_reads is not None or not a.get("dataset"))
-    ]
-    # What each axis reads of each arm: the arm's own scores, or, for a guard on another dataset, its scores there.
-    read = {(a["name"], x): guard_reads(a, x) for a in axes if a.get("dataset") and guard_reads for x in arms}
-    added = set(added).union(*(g.added for g in read.values()))
+def _descriptive_axes(axes: list[dict], added: set[str], goal: dict) -> tuple[list[dict], list[str]]:
+    """The axes on a metric added after the runs were measured (RFC-042 E), made descriptive: no limit, no tie-break,
+    and a quality measure that recommends no arm; and the lines that say so."""
+    axes = list(axes)
     added_first: list[str] = []
     for k, a in enumerate(axes):
         if a["measure"] in added and (k == 0 or a["limit"] is not None or a["name"] in tie_break_of(goal)):
@@ -393,27 +353,24 @@ def decide(
                 f"{a['name']} is an added metric ({a['measure']}, evh run add-metrics): shown, it decides nothing"
                 + (" and recommends no arm." if k == 0 else ": no limit, no tie-break.")
             )
-    quality = axes[0]
+    return axes, added_first
 
-    # How an arm's repeats make one score per item (A4): the mean, or majority / at_least_K for 0/1 scores. Applied to
-    # the quality measure where the scores keep their repeats; an arm with one run per item is unchanged.
-    how = ((goal.get("success_criteria") or {}).get("primary") or {}).get("reduce") or "mean"
-    if how != "mean":
-        arms = {x: _reduced(a, quality["measure"], how) for x, a in arms.items()}
-    scored = {
-        (a["name"], x): (read[(a["name"], x)].scores or {})
-        if a.get("dataset")
-        else (arms[x].get("scores") or {})
-        for a in axes
-        for x in arms
-    }
-    distinct_machines = {m for m in (machines or {}).values() if m}
-    one_machine = len(distinct_machines) <= 1
-    rows: dict[str, dict] = {}
-    out: dict[str, list[str]] = {}
-    # `out`, the axis limits only: a promotion is refused for these, never for n
-    guards: dict[str, list[str]] = {}
-    _rows_of(arms, axes, scored, read, rows, out, guards)
+
+def _baseline_limits(
+    axes: list[dict],
+    arms: dict[str, dict],
+    baseline: str | None,
+    baseline_kind: str,
+    read: dict,
+    scored: dict,
+    clusters: dict | None,
+    rows: dict[str, dict],
+    out: dict[str, list[str]],
+    guards: dict[str, list[str]],
+) -> list[str]:
+    """Each axis whose limit is the baseline (RFC-022), applied to every arm: an arm worse than the baseline on it is
+    out, and a guard. The notes it gives, first among the decision's reasons: which baseline each limit read, or why
+    none was."""
     why_first: list[str] = []
     whose = WHOSE_BASELINE[baseline_kind]
     for ax in axes:
@@ -477,6 +434,78 @@ def decide(
                 out.setdefault(r["arm"], []).append(reason)
                 guards.setdefault(r["arm"], []).append(reason)
         rows[baseline][ax["name"]]["within"] = True
+    return why_first
+
+
+def decide(
+    goal: dict,
+    arms: dict[str, dict],
+    direction_of: Callable[[str], str | None] | None = None,
+    machines: dict[str, str] | None = None,
+    baseline: str | None = None,
+    clusters: dict | None = None,
+    cluster_by: str | None = None,
+    baseline_kind: str = "promoted",
+    guard_reads: Callable[[dict, str], GuardRead] | None = None,
+    added: frozenset[str] | set[str] = frozenset(),
+    no_calls: frozenset[str] | set[str] = frozenset(),
+) -> dict:
+    """The goal's decision over one group of arms (one dataset, scored against one thing).
+
+    arms: {arm: {"label", "flags": [str], "scores": {metric: {"values": {item: float}}}}}; a flagged
+    arm (too few items, the wrong format, it wrote the reference) is shown but never recommended.
+    machines: {arm: machine label}; with more than one, speed is never compared or tie-broken.
+    baseline: the group's baseline arm, for an axis whose limit is `baseline` (RFC-022); baseline_kind says whose it is
+    (`WHOSE_BASELINE`): the goal's promoted one, or the round's, which a round's evidence reads (RFC-042 B2).
+    clusters: {item: cluster key} from the goal's `cluster:` field (cluster_by names it): every paired test
+    then flips one sign per cluster (stats.clustered).
+    guard_reads: (axis, arm) -> GuardRead, for an axis that names `dataset` (RFC-042 B4): the arm's scores on that
+    dataset. An arm with none there is out of a limited axis, "not measured on the guard"; without it such an axis is not
+    read (a view that holds one dataset's rows only).
+    added: the metrics added to the arms' runs after they were measured (`evh run add-metrics`, RFC-042 E), beside those a guard
+    read names (GuardRead.added). Descriptive, they decide nothing (RFC-042 E): an axis on one is shown with no limit and
+    breaks no tie, and a quality measure that is one recommends no arm.
+
+    no_calls: the arms that call nothing (a recorded arm, `provider: recorded`, RFC-023): production's own outputs, read
+    back. Their zero cost and near-zero latency are not measurements of a system, so neither breaks a tie.
+
+    Returns {"axes", "rows": {arm: {axis: {"value", "mean", "p50", "p95", "n", "within",
+    "tokens"?, "vs_leader"?}}}, "out": {arm: [reason]}, "guards": {arm: [reason]} (`out`, but the axis limits only: what
+    a promotion is refused for), "limit_notes" (which baseline each baseline limit read, or that none was read),
+    "leader", "contenders", "recommended", "why"}."""
+    axes = [
+        a
+        for a in axes_of(goal, direction_of)
+        if a["role"] != "ignore" and (guard_reads is not None or not a.get("dataset"))
+    ]
+    # What each axis reads of each arm: the arm's own scores, or, for a guard on another dataset, its scores there.
+    read = {(a["name"], x): guard_reads(a, x) for a in axes if a.get("dataset") and guard_reads for x in arms}
+    added = set(added).union(*(g.added for g in read.values()))
+    axes, added_first = _descriptive_axes(axes, added, goal)
+    quality = axes[0]
+
+    # How an arm's repeats make one score per item (A4): the mean, or majority / at_least_K for 0/1 scores. Applied to
+    # the quality measure where the scores keep their repeats; an arm with one run per item is unchanged.
+    how = ((goal.get("success_criteria") or {}).get("primary") or {}).get("reduce") or "mean"
+    if how != "mean":
+        arms = {x: _reduced(a, quality["measure"], how) for x, a in arms.items()}
+    scored = {
+        (a["name"], x): (read[(a["name"], x)].scores or {})
+        if a.get("dataset")
+        else (arms[x].get("scores") or {})
+        for a in axes
+        for x in arms
+    }
+    distinct_machines = {m for m in (machines or {}).values() if m}
+    one_machine = len(distinct_machines) <= 1
+    rows: dict[str, dict] = {}
+    out: dict[str, list[str]] = {}
+    # `out`, the axis limits only: a promotion is refused for these, never for n
+    guards: dict[str, list[str]] = {}
+    _rows_of(arms, axes, scored, read, rows, out, guards)
+    why_first = _baseline_limits(
+        axes, arms, baseline, baseline_kind, read, scored, clusters, rows, out, guards
+    )
     # An arm measured on fewer items than the group's most-measured arm is out: its mean is over
     # other items, so it could lead on a part of the set (a 0.95 on 4 items over a 0.8 on 20).
     most = max((rows[x]["quality"]["n"] for x in arms), default=0)

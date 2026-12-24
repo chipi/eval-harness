@@ -75,10 +75,11 @@ def body(
         )
         return _swept(configs, failed, ranked=False)
 
-    # The ranking is the operation's own, printed as the command prints it, not a command line run in another process.
-    from evaluation_harness import ops  # noqa: PLC0415
+    # The ranking is the operation's own, said as the command prints it, among the sweep's own lines.
+    from evaluation_harness import leaderboard  # noqa: PLC0415
+    from evaluation_harness.ops import said  # noqa: PLC0415
 
-    ops.OPS["dataset-leaderboard"].print_text(dataset=dataset_id, **({"sort": sort} if sort else {}))
+    said.told(leaderboard.body, dataset=dataset_id, **({"sort": sort} if sort else {}))
     return _swept(configs, failed, ranked=True)
 
 
@@ -116,7 +117,9 @@ def _arms(
         }
         arm = Path(td) / f"{i}"
         write_text_atomic(arm.with_suffix(".json"), json.dumps(inputs, sort_keys=True) + "\n")
-        cmd = [py, str(Path(__file__).with_name("op_worker.py")), "run-create", str(arm.with_suffix(".json"))]
+        from evaluation_harness import _cmdline  # noqa: PLC0415
+
+        cmd = _cmdline.worker_argv("run-create", arm.with_suffix(".json"), py)
         cmd += ["--answer-to", str(arm.with_suffix(".answer.json"))]
         sys_params = SYSTEM.get(c).get("params")
         if not dry_run and _spend.exhausted(sys_params):

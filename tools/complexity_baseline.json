@@ -27,17 +27,9 @@
    "C901": 20,
    "PLR0915": 68
   },
-  "harness/scripts/_release.py::copy_data": {
-   "C901": 66,
-   "PLR0915": 158
-  },
   "harness/scripts/_replay.py::prepare": {
    "C901": 21,
    "PLR0915": 59
-  },
-  "harness/scripts/_sheet.py::build": {
-   "C901": 37,
-   "PLR0915": 115
   },
   "harness/scripts/_sheet.py::flat": {
    "C901": 17
@@ -58,8 +50,8 @@
    "PLR0915": 159
   },
   "harness/scripts/axes.py::decide": {
-   "C901": 48,
-   "PLR0915": 174
+   "C901": 40,
+   "PLR0915": 146
   },
   "harness/scripts/capture.py::body": {
    "C901": 18,
@@ -113,7 +105,7 @@
   },
   "harness/scripts/catalog_serve.py::Handler._model_route": {
    "C901": 32,
-   "PLR0915": 84
+   "PLR0915": 80
   },
   "harness/scripts/catalog_serve.py::main": {
    "PLR0915": 94
@@ -172,10 +164,6 @@
    "C901": 23,
    "PLR0915": 69
   },
-  "harness/scripts/env_check.py::main": {
-   "C901": 17,
-   "PLR0915": 62
-  },
   "harness/scripts/faithfulness.py::_faithfulness": {
    "C901": 16,
    "PLR0915": 64
@@ -215,14 +203,6 @@
    "C901": 21,
    "PLR0915": 77
   },
-  "harness/scripts/mcp_server.py::build_server": {
-   "C901": 47,
-   "PLR0915": 161
-  },
-  "harness/scripts/mcp_server.py::build_server.<locals>.call_tool": {
-   "C901": 40,
-   "PLR0915": 128
-  },
   "harness/scripts/model/compare.py::_warnings": {
    "C901": 17
   },
@@ -247,10 +227,6 @@
   "harness/scripts/ops/views.py::_compared": {
    "PLR0915": 54
   },
-  "harness/scripts/pair_test.py::_run": {
-   "C901": 39,
-   "PLR0915": 145
-  },
   "harness/scripts/promote_baseline.py::body": {
    "C901": 17,
    "PLR0915": 70
@@ -266,12 +242,12 @@
    "PLR0915": 81
   },
   "harness/scripts/run.py::body": {
-   "C901": 73,
-   "PLR0915": 268
+   "C901": 24,
+   "PLR0915": 119
   },
   "harness/scripts/run.py::one_pass": {
-   "C901": 45,
-   "PLR0915": 168
+   "C901": 21,
+   "PLR0915": 106
   },
   "harness/scripts/sheet_import.py::_judgements": {
    "C901": 18
@@ -284,8 +260,8 @@
    "PLR0915": 72
   },
   "harness/scripts/validate_tree.py::v14_goals": {
-   "C901": 57,
-   "PLR0915": 112
+   "C901": 19,
+   "PLR0915": 57
   },
   "harness/scripts/validate_tree.py::v21_failure_modes": {
    "C901": 21,

@@ -89,22 +89,25 @@ def _key_file_judges() -> list[tuple[str, dict[str, Any]]]:
     return out
 
 
-def _report_key_files(entries: list[tuple[str, dict[str, Any]]], role: str) -> None:
+def _key_file_rows(entries: list[tuple[str, dict[str, Any]]], role: str) -> list[dict[str, Any]]:
     """Per system or judge and key, where it comes from: its key_file (the only place its key is read from), else the
     shell or .env. Never a value."""
-    what = "systems" if role == "arm" else "judges"
-    print(
-        f"\n{what} that name a `key_file` (its key is read from that file alone; the address from it, then the shell, .env)"
-    )
+    rows: list[dict[str, Any]] = []
     for sid, params in entries:
-        kf = _providers.key_file_of(params)
-        if kf is None:
-            print(f"  {sid:20} {_providers.key_file_problem(params)}")
+        if _providers.key_file_of(params) is None:
+            rows.append({"id": sid, "problem": _providers.key_file_problem(params)})
             continue
         for var, value, origin in _providers.key_sources(params, role):
-            note = _providers.not_in_key_file(params, var, origin)
-            shown = _state(value, var.endswith("KEY")) if value else "not set"
-            print(f"  {sid:20} {var:20} {shown} ({origin}){'   ' + note if note else ''}")
+            rows.append(
+                {
+                    "id": sid,
+                    "variable": var,
+                    "state": _state(value, var.endswith("KEY")) if value else "not set",
+                    "origin": origin,
+                    "note": _providers.not_in_key_file(params, var, origin) or None,
+                }
+            )
+    return rows
 
 
 def _probe(base: str) -> str:
@@ -121,46 +124,14 @@ def _probe(base: str) -> str:
         return f"NO — {type(exc).__name__}: {exc}"
 
 
-def main() -> int:
-    """Report configured environment variables before a sweep."""
-    ap = argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0])
-    ap.add_argument(
-        "--json",
-        action="store_true",
-        help="the answer as one JSON object (the envelope every --json command gives)",
-    )
-    ap.parse_args()
-    env_file = ROOT / ".env"
-    # DOTENV_LOADED is the count from the FIRST load, at import. Calling
-    # load_dotenv() again here would report 0 — everything is already in the
-    # environment by then — which read as "your .env did nothing".
-    print(
-        f".env: {'loaded ' + str(DOTENV_LOADED) + ' var(s)' if _store.is_file(env_file) else 'NOT PRESENT'}"
-        f"   ({env_file})"
-    )
-    if not _store.is_file(env_file):
-        print("      create it with the keys your providers read, one NAME=value per line\n")
-    named = _key_file_systems()
-    named_judges = _key_file_judges()
-    files = [str(env_file)] if _store.is_file(env_file) else []
-    files += [kf[0] for _s, p in [*named, *named_judges] if (kf := _providers.key_file_of(p))]
-    files = list(dict.fromkeys(files))
-    print(
-        f"files read: {', '.join(map(str, files)) or '(none)'}"
-        + (
-            ""
-            if named or named_judges
-            else "; no system names a key_file, so each key below is the shell's or this .env's"
-        )
-    )
-
-    print(
-        "\nhosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>"
-    )
-    print(f"  {'provider':11} {'variable':20} {'arms':46} judges")
+def _providers_table() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """Each hosted provider's variables as an arm and a judge read them (a key by its shape only), the address of a
+    provider that needs one probed once, and which providers each role can call."""
+    table: list[dict[str, Any]] = []
     ready: dict[str, list[str]] = {"arm": [], "judge": []}
     probed: set[str] = set()
     for name, spec in _providers.SPECS.items():
+        variables = []
         for var in (spec.key_env, spec.base_env):
             if var is None:
                 continue
@@ -172,22 +143,45 @@ def main() -> int:
                 else ("not set" if secret or spec.base_required else "not set (the default address)")
             )
             judge_s = "the arms'" if arm else ("not set" if secret else arm_s)
-            print(f"  {name if secret else '':11} {var:20} {arm_s:46} {judge_s}")
+            variables.append({"variable": var, "secret": secret, "arms": arm_s, "judges": judge_s})
         for role in ready:
             if not _providers.problems({"provider": name, "model": "-"}, role):
                 ready[role].append(name)
+        probes = []
         if spec.base_required:
             for role in ready:
                 url = _providers.env(spec.base_env or "", role)[1] or ""
                 if url.startswith("http") and url not in probed and name in ready[role]:
                     probed.add(url)
-                    print(f"  {'':11} {'reachable?':20} {url}  {_probe(url)}")
-    for role, label in (("arm", "arms"), ("judge", "judges")):
-        print(f"  {label} can call: {', '.join(ready[role]) or 'none'}")
-    if named:
-        _report_key_files(named, "arm")
-    if named_judges:
-        _report_key_files(named_judges, "judge")
+                    probes.append({"url": url, "reachable": _probe(url)})
+        table.append({"provider": name, "variables": variables, "probes": probes})
+    return table, ready
+
+
+def _example_route() -> str | None:
+    """Which route the worked examples' hosted arms will take (examples/_shared/gateway.py): the proxy when it is
+    configured, else OpenRouter directly with one key. None outside a checkout: a pinned project has no examples."""
+    if not in_checkout():
+        return None
+    base = os.environ.get("LITELLM_BASE_URL", "")
+    lkey = os.environ.get("LITELLM_API_KEY", "")
+    orkey = os.environ.get("OPENROUTER_API_KEY", "")
+    if base.startswith("http") and lkey:
+        return "proxy (your LiteLLM)"
+    if len(orkey) >= 20:
+        return "direct to OpenRouter (examples/models.json maps the aliases)"
+    return "NONE — hosted example arms will refuse to start"
+
+
+def facts() -> dict[str, Any]:
+    """What is configured, as `--json` answers it: never a key, its length and last four characters at most."""
+    env_file = ROOT / ".env"
+    present = _store.is_file(env_file)
+    named = _key_file_systems()
+    named_judges = _key_file_judges()
+    files = [str(env_file)] if present else []
+    files += [kf[0] for _s, p in [*named, *named_judges] if (kf := _providers.key_file_of(p))]
+    table, ready = _providers_table()
     # A local server (or Ollama's port) is called with no key: it bills nothing, so it is no reason for a cap.
     local = {
         (role, name)
@@ -195,71 +189,142 @@ def main() -> int:
         for name in ready[role]
         if _providers.route({"provider": name, "model": "-"}, role).key == _providers.NO_KEY
     }
-    if local:
-        print(f"  {', '.join(sorted({n for _r, n in local}))}: a local server, called with no key")
     any_key = any((role, name) not in local for role in ready for name in ready[role])
-    if not any_key and not local:
-        print("\n  No usable credential. `provider: echo` (arms) and `provider: fake` (judges) work")
-        print("  offline: that proves the plumbing, not a model.")
-
-    # Which route the worked examples' hosted arms will take (examples/_shared/gateway.py):
-    # the proxy when it is configured, else OpenRouter directly with one key.
-    base = os.environ.get("LITELLM_BASE_URL", "")
-    lkey = os.environ.get("LITELLM_API_KEY", "")
-    orkey = os.environ.get("OPENROUTER_API_KEY", "")
-    route = (
-        "proxy (your LiteLLM)"
-        if base.startswith("http") and lkey
-        else "direct to OpenRouter (examples/models.json maps the aliases)"
-        if len(orkey) >= 20
-        else "NONE — hosted example arms will refuse to start"
-    )
-    # The worked examples live in a checkout of this repository; a pinned project has none.
-    if in_checkout():
-        print(f"\n  hosted example arms →  {route}")
-
-    print("\nsystem under test")
-    ref = os.environ.get("EVAL_BUILD_REF", "")
-    print(f"  EVAL_BUILD_REF         {ref or '(unset — falls back to this tree’s git SHA)'}")
-
-    print("\nspend and retries")
     cap = env_float("EVAL_MAX_COST_USD")
-    print(
+    # Only a failure when it can actually cost something. A fresh drop-in with no keys runs `provider: echo` offline,
+    # where a cap is moot: failing there would train people to ignore this command.
+    problems = (
+        [
+            "A provider key is set and EVAL_MAX_COST_USD is NOT.",
+            "The cap is the only thing between a wrong price and an unbounded bill.",
+        ]
+        if cap is None and any_key
+        else []
+    )
+    return {
+        # DOTENV_LOADED is the count from the FIRST load, at import. Calling load_dotenv() again here would report 0
+        # (everything is already in the environment by then), which read as "your .env did nothing".
+        "env_file": {"path": str(env_file), "loaded": DOTENV_LOADED if present else None},
+        "files_read": list(dict.fromkeys(files)),
+        "providers": table,
+        "can_call": ready,
+        "key_files": {"arm": _key_file_rows(named, "arm"), "judge": _key_file_rows(named_judges, "judge")},
+        "local": sorted({n for _r, n in local}),
+        "any_key": any_key,
+        "example_route": _example_route(),
+        "build_ref": os.environ.get("EVAL_BUILD_REF", "") or None,
+        "spend": {
+            "max_cost_usd": cap,
+            "max_cost_shown": _spend.shown(cap),
+            "max_cost_origin": env_origin("EVAL_MAX_COST_USD") if cap is not None else None,
+            "max_retries": env_int("EVAL_MAX_RETRIES", _retry.DEFAULT_MAX_RETRIES),
+            "retry_max_delay_s": env_int("EVAL_RETRY_MAX_DELAY", _retry.DEFAULT_RETRY_MAX_DELAY),
+        },
+        "problems": problems,
+    }
+
+
+def _say_key_files(rows: list[dict[str, Any]], role: str) -> list[str]:
+    what = "systems" if role == "arm" else "judges"
+    out = [
+        f"\n{what} that name a `key_file` (its key is read from that file alone; the address from it, then the shell, .env)"
+    ]
+    for r in rows:
+        if "problem" in r:
+            out.append(f"  {r['id']:20} {r['problem']}")
+            continue
+        note = r["note"]
+        out.append(
+            f"  {r['id']:20} {r['variable']:20} {r['state']} ({r['origin']}){'   ' + note if note else ''}"
+        )
+    return out
+
+
+def say(f: dict[str, Any]) -> str:
+    """What `evh check --env` prints of the facts."""
+    env = f["env_file"]
+    present = env["loaded"] is not None
+    out = [
+        f".env: {'loaded ' + str(env['loaded']) + ' var(s)' if present else 'NOT PRESENT'}   ({env['path']})"
+    ]
+    if not present:
+        out.append("      create it with the keys your providers read, one NAME=value per line\n")
+    named = bool(f["key_files"]["arm"] or f["key_files"]["judge"])
+    out.append(
+        f"files read: {', '.join(f['files_read']) or '(none)'}"
+        + ("" if named else "; no system names a key_file, so each key below is the shell's or this .env's")
+    )
+    out.append(
+        "\nhosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>"
+    )
+    out.append(f"  {'provider':11} {'variable':20} {'arms':46} judges")
+    for p in f["providers"]:
+        for v in p["variables"]:
+            out.append(
+                f"  {p['provider'] if v['secret'] else '':11} {v['variable']:20} {v['arms']:46} {v['judges']}"
+            )
+        for pr in p["probes"]:
+            out.append(f"  {'':11} {'reachable?':20} {pr['url']}  {pr['reachable']}")
+    for role, label in (("arm", "arms"), ("judge", "judges")):
+        out.append(f"  {label} can call: {', '.join(f['can_call'][role]) or 'none'}")
+    for role in ("arm", "judge"):
+        if f["key_files"][role]:
+            out += _say_key_files(f["key_files"][role], role)
+    if f["local"]:
+        out.append(f"  {', '.join(f['local'])}: a local server, called with no key")
+    if not f["any_key"] and not f["local"]:
+        out.append("\n  No usable credential. `provider: echo` (arms) and `provider: fake` (judges) work")
+        out.append("  offline: that proves the plumbing, not a model.")
+    if f["example_route"] is not None:
+        out.append(f"\n  hosted example arms →  {f['example_route']}")
+    out.append("\nsystem under test")
+    out.append(f"  EVAL_BUILD_REF         {f['build_ref'] or '(unset — falls back to this tree’s git SHA)'}")
+    s = f["spend"]
+    out.append("\nspend and retries")
+    out.append(
         "  EVAL_MAX_COST_USD      "
-        + _spend.shown(cap)
+        + s["max_cost_shown"]
         + (
             " — a sweep can bill without limit"
-            if cap is None
-            else f" — mid-run abort ({env_origin('EVAL_MAX_COST_USD')})"
+            if s["max_cost_usd"] is None
+            else f" — mid-run abort ({s['max_cost_origin']})"
         )
     )
-    print(f"  EVAL_MAX_RETRIES       {env_int('EVAL_MAX_RETRIES', _retry.DEFAULT_MAX_RETRIES)}")
-    print(
+    out.append(f"  EVAL_MAX_RETRIES       {s['max_retries']}")
+    out.append(
         "                         (an arm whose adapter declares CALL_ONCE does not use it: that arm calls each item once)"
     )
-    print(
-        f"  EVAL_RETRY_MAX_DELAY   {env_int('EVAL_RETRY_MAX_DELAY', _retry.DEFAULT_RETRY_MAX_DELAY)}s — backoff cap"
-    )
-    # EVAL_CONCURRENCY was reported here and read by NOTHING: a knob that printed a value
-    # and changed no behaviour. The sweep is sequential. This project has already lost two
-    # arms to the same shape — EVAL_MAX_RETRIES was documented and honoured only by the
-    # bundled adapter, so raising it on the real example was a no-op and an arm was thrown
-    # away as "the model cannot do the task". Do not advertise a setting until it is wired.
+    out.append(f"  EVAL_RETRY_MAX_DELAY   {s['retry_max_delay_s']}s — backoff cap")
+    # EVAL_CONCURRENCY was reported here and read by NOTHING: a knob that printed a value and changed no behaviour.
+    # The sweep is sequential. Do not advertise a setting until it is wired.
+    if f["problems"]:
+        out.append("")
+        out += [f"  {line}" for line in f["problems"]]
+    return "\n".join(out)
 
-    if cap is None and any_key:
-        # Only a failure when it can actually cost something. A fresh drop-in
-        # with no keys runs `provider: echo` offline, where a cap is moot —
-        # failing there would train people to ignore this command.
-        print("\n  A provider key is set and EVAL_MAX_COST_USD is NOT.")
-        print("  The cap is the only thing between a wrong price and an unbounded bill.")
-        return EXIT_PROBLEMS
-    return 0
+
+def main() -> int:
+    """Report configured environment variables before a sweep."""
+    ap = argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="the answer as one JSON object (the envelope every --json command gives)",
+    )
+    args = ap.parse_args()
+    f = facts()
+    if args.json:
+        from evaluation_harness._console import dump_json  # noqa: PLC0415
+        from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
+
+        print(dump_json(envelope("check-env", f)))
+    else:
+        print(say(f))
+    return EXIT_PROBLEMS if f["problems"] else 0
 
 
 if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    from evaluation_harness import _jsonout
-
-    raise SystemExit(_jsonout.run_main("check-env", main))
+    raise SystemExit(main())

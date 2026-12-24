@@ -1683,14 +1683,7 @@ def print_dataset_card(dataset: str, format: str = "text", creator: str | None =
     """dataset-card on the terminal: the card on stdout, as a file to redirect; what Croissant asks for on stderr."""
     import sys  # noqa: PLC0415
 
-    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
-
-    try:
-        r = dataset_card(dataset, format, creator)
-    except Problem as exc:
-        from evaluation_harness import _common  # noqa: PLC0415
-
-        _common.die(str(exc), exc.kind)
+    r = dataset_card(dataset, format, creator)  # a Problem is the command's refusal (ops/cli.py)
     if r["missing"]:
         print(
             f"{dataset}: Croissant asks for {', '.join(r['missing'])}, which the record does not give: left out"

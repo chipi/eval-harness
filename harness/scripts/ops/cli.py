@@ -7,7 +7,7 @@ A decision or a work operation (a job, P3) takes its route's parts as positional
 a read's are (`evh round close goal round --conclusion ...`, RFC-043 section 2). Its options are the inputs' schema
 made argparse: `default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups.
 What the schema requires is required by argparse. A job's worker reads its inputs from the job's inputs.json
-(`_inputs_file`), not from a command line."""
+(`inputs_file_of`), not from a command line."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness._console import dump_json
-from evaluation_harness.ops import grammar
+from evaluation_harness.ops import grammar, notes
 from evaluation_harness.ops.registry import Op
 
 
@@ -178,7 +178,7 @@ def _pairs(items: list[str]) -> dict[str, Any]:
     return out
 
 
-def _inputs_file(op: Op, path: str) -> dict[str, Any]:
+def inputs_file_of(op: Op, path: str) -> dict[str, Any]:
     """The inputs a job (or a caller's child) was given in its file, its defaults filled, nothing it does not take."""
     from evaluation_harness import _common, _store  # noqa: PLC0415
 
@@ -249,16 +249,13 @@ def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line
 
 def job_envelope(op: Op, result: dict[str, Any]) -> str:
     """A converted job's answer as `--json` prints it, and as its worker hands it to the supervisor for result.json."""
-    from evaluation_harness._version import __version__  # noqa: PLC0415
-
-    return dump_json({"command": op.name, "version": __version__, "result": result}, default=str)
+    return dump_json(notes.envelope(op.name, result))
 
 
 def main(op: Op, argv: list[str] | None = None) -> int:
     """Run the operation as a command."""
 
     from evaluation_harness import _common, _events, _outcome_join  # noqa: PLC0415
-    from evaluation_harness._version import __version__  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     line = _outcome_join.argv(argv)  # a window `--within -1m,+15m` is one value
@@ -289,7 +286,7 @@ def main(op: Op, argv: list[str] | None = None) -> int:
     except Problem as exc:
         _common.die(str(exc), exc.kind)
     if args.json:
-        print(dump_json({"command": op.name, "version": __version__, "result": result}))
+        print(dump_json(notes.envelope(op.name, result)))
     else:
         print(op.say(result))
     return op.exit_code(result)

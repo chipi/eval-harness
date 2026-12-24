@@ -1398,15 +1398,12 @@ def v13_judge_scorers_are_well_formed() -> None:
     )
 
 
-def v14_goals() -> None:
-    """Goals are what a number is FOR (ADR-0002). Optional until a project sets
-    data/goals/policy.yaml `required_from`; from then on every new run must name one."""
-    if not _store.is_dir(GOALS):
-        _events.say("  --   V14 goals (no data/goals/: goals are optional until a project adds them)")
-        return
+def _v14_goal_files(goals: dict) -> list[str]:
+    """What is wrong with each goal's file: its id is not its file name, it is not what the schema asks, its tie-break
+    names no axis it weighs, a guard's dataset, a `compare` beside a limit that is not the baseline."""
     import yaml  # noqa: PLC0415
 
-    goals, bad = load_goals(), []
+    bad: list[str] = []
     schema = json.loads(_store.read_text(SCHEMAS / "goal.schema.json"))
     # The file name is the goal's id; read from the files, since load_goals keys by goal_id.
     for f in sorted(_store.glob(GOALS, "*.yaml")):
@@ -1437,43 +1434,12 @@ def v14_goals() -> None:
                     f"goals/{gid}.yaml: axis {name!r} has `compare: {ax['compare']}` and its limit is not "
                     f"`{BASELINE_LIMIT}`: it compares with the baseline's mean, so it needs `limit: {BASELINE_LIMIT}`"
                 )
+    return bad
 
-    def named(where: str, doc: dict) -> None:
-        gid, fmt = doc.get("goal"), doc.get("format")
-        if not gid:
-            return
-        if gid not in goals:
-            bad.append(f"{where}: goal {gid!r} does not exist")
-            return
-        ok = {c.get("format") for c in goals[gid].get("output_contract") or [] if c.get("format")}
-        if fmt and ok and fmt not in ok:
-            bad.append(f"{where}: format {fmt!r} is not one goal {gid!r} accepts ({', '.join(sorted(ok))})")
 
-    since = str(goal_policy().get("required_from") or "")
-    unnamed, n_runs = [], 0
-    filed: dict[str, list] = defaultdict(list)
-    recorded_on: dict[str, set[str]] = defaultdict(set)  # dataset -> the measures its runs record
-    runs_on_ds: dict[str, list] = defaultdict(list)
-    named_runs: set[str] = set()
-    for _label, run, m in all_scores():
-        rid = _mr.run_of(run).name
-        if m.get("goal"):
-            filed[str(m["goal"])].append((run, m))
-        runs_on_ds[str(m.get("dataset_id"))].append((run, m))
-        recorded_on[str(m.get("dataset_id"))].update(
-            k for k, v in (m.get("scores") or {}).items() if is_number(v)
-        )
-        if rid in named_runs:  # a run's goal and format are its own, whatever it was scored as
-            continue
-        named_runs.add(rid)
-        n_runs += 1
-        named(f"runs/{rid}", m)
-        if since and not m.get("goal") and str(m.get("created_at", ""))[:10] >= since:
-            unnamed.append(rid)
-    for b in sorted(_store.glob(BASELINES, "*/*/*.json")):
-        if isinstance(doc := parsed(b), dict) and doc.get("goal"):
-            named(f"baselines/{b.relative_to(BASELINES).as_posix()}", doc)
-    bad += [f"runs/{r}: created on or after {since} and names no goal" for r in unnamed]
+def _v14_recorded_direction(goals: dict, filed: dict) -> list[str]:
+    """A goal whose primary direction contradicts what its runs record, or a metric known to go down."""
+    bad: list[str] = []
     # THE GOAL DECIDES DIRECTION (_runs.lower_is_better_on), so it must not contradict what its
     # runs record (the adapter's METRIC_DIRECTIONS, import-run --asc) or a metric known to go
     # down (cost, latency, tokens): the goal page and the inspector would rank opposite ways.
@@ -1491,6 +1457,12 @@ def v14_goals() -> None:
             bad.append(
                 f"goals/{gid}.yaml: {measure} is a cost, speed or token count; higher-is-better contradicts it"
             )
+    return bad
+
+
+def _v14_two_goals(goals: dict) -> list[str]:
+    """Two goals that give one measure opposite directions on a dataset both list."""
+    bad: list[str] = []
     # TWO GOALS, ONE ANSWER (_runs.direction): a measure two goals give opposite directions on one dataset would be
     # ranked one way by one goal's page and the other way by the next. Both list the dataset, or neither restricts.
     said: dict[str, list[tuple[str, str, list[str]]]] = defaultdict(list)
@@ -1506,6 +1478,12 @@ def v14_goals() -> None:
                         f"goals/{g1}.yaml and goals/{g2}.yaml: {measure} is {d1}-is-better in the first, {d2}-is-better "
                         f"in the second, on {', '.join(where)}"
                     )
+    return bad
+
+
+def _v14_direction_notes(goals: dict, filed: dict, recorded_on: dict, runs_on_ds: dict) -> None:
+    """V14's notes on direction, never failures: a direction that is not one, a primary measure no run records, a
+    direction nobody declared, and a measure read another way on a dataset its goal does not list."""
     # A NOTE, never a failure: a direction that is not one (`non_inferior` is a decision rule) is read as the runs and the name table say, and a
     # primary measure no run records (a prose name for the metric) decides on nothing the runs hold. The words are the
     # ones goal-new and goal-set say when they save the goal (model.goals).
@@ -1550,6 +1528,11 @@ def v14_goals() -> None:
                         f"V14 goal {gid}: {measure} is {which}-is-better on {', '.join(listed)}, but on {ds}, which it "
                         f"does not list, it is read as {answer} ({by})"
                     )
+
+
+def _v14_clusters(goals: dict) -> list[str]:
+    """A goal's `cluster:` field that no item of its dataset carries."""
+    bad: list[str] = []
     # A goal's `cluster:` names a field the dataset's items carry: a typo would test item by item and say nothing.
     for gid, g in goals.items():
         for d in g.get("datasets") or []:
@@ -1566,6 +1549,58 @@ def v14_goals() -> None:
                 bad.append(
                     f"goals/{gid}.yaml: cluster {field!r} on {d['dataset_id']}: no item carries that field"
                 )
+    return bad
+
+
+def v14_goals() -> None:
+    """Goals are what a number is FOR (ADR-0002). Optional until a project sets
+    data/goals/policy.yaml `required_from`; from then on every new run must name one."""
+    if not _store.is_dir(GOALS):
+        _events.say("  --   V14 goals (no data/goals/: goals are optional until a project adds them)")
+        return
+    goals = load_goals()
+    bad = _v14_goal_files(goals)
+
+    def named(where: str, doc: dict) -> None:
+        gid, fmt = doc.get("goal"), doc.get("format")
+        if not gid:
+            return
+        if gid not in goals:
+            bad.append(f"{where}: goal {gid!r} does not exist")
+            return
+        ok = {c.get("format") for c in goals[gid].get("output_contract") or [] if c.get("format")}
+        if fmt and ok and fmt not in ok:
+            bad.append(f"{where}: format {fmt!r} is not one goal {gid!r} accepts ({', '.join(sorted(ok))})")
+
+    since = str(goal_policy().get("required_from") or "")
+    unnamed, n_runs = [], 0
+    filed: dict[str, list] = defaultdict(list)
+    recorded_on: dict[str, set[str]] = defaultdict(set)  # dataset -> the measures its runs record
+    runs_on_ds: dict[str, list] = defaultdict(list)
+    named_runs: set[str] = set()
+    for _label, run, m in all_scores():
+        rid = _mr.run_of(run).name
+        if m.get("goal"):
+            filed[str(m["goal"])].append((run, m))
+        runs_on_ds[str(m.get("dataset_id"))].append((run, m))
+        recorded_on[str(m.get("dataset_id"))].update(
+            k for k, v in (m.get("scores") or {}).items() if is_number(v)
+        )
+        if rid in named_runs:  # a run's goal and format are its own, whatever it was scored as
+            continue
+        named_runs.add(rid)
+        n_runs += 1
+        named(f"runs/{rid}", m)
+        if since and not m.get("goal") and str(m.get("created_at", ""))[:10] >= since:
+            unnamed.append(rid)
+    for b in sorted(_store.glob(BASELINES, "*/*/*.json")):
+        if isinstance(doc := parsed(b), dict) and doc.get("goal"):
+            named(f"baselines/{b.relative_to(BASELINES).as_posix()}", doc)
+    bad += [f"runs/{r}: created on or after {since} and names no goal" for r in unnamed]
+    bad += _v14_recorded_direction(goals, filed)
+    bad += _v14_two_goals(goals)
+    _v14_direction_notes(goals, filed, recorded_on, runs_on_ds)
+    bad += _v14_clusters(goals)
     for x in bad:
         _events.say(f"       {x}")
     # The margin decides who is a contender: on the strategy's default it is a choice nobody made for this goal.

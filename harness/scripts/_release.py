@@ -306,8 +306,8 @@ def _call_only_line(line: str) -> str:
     return json.dumps(_call_only(row)) + "\n" if isinstance(row, dict) and "item_id" in row else ""
 
 
-def copy_data(src: Path, dst: Path) -> dict:
-    """Copy `src` (a project's data/) into `dst`; refuse first if it would publish untracked text."""
+def _refuse_unpublishable(src: Path) -> None:
+    """Die, naming them, when plan_problems finds text the copy would publish."""
     bad = plan_problems(src)
     if bad:
         from evaluation_harness._common import die  # noqa: PLC0415
@@ -318,17 +318,10 @@ def copy_data(src: Path, dst: Path) -> dict:
             + (f"\n  (+{len(bad) - 10})" if len(bad) > 10 else ""),
             "not-allowed",
         )
-    _store.mkdir(dst, parents=True, exist_ok=True)
-    datasets = src / "datasets"
-    counts = {
-        "hidden_runs": 0,
-        "hidden_refs": 0,
-        "hidden_verdicts": 0,
-        "hidden_studies": 0,
-        "hidden_faithfulness": 0,
-    }
-    hidden_runs = {str(d.resolve()) for d in _run_dirs(src) if hidden(_dataset_of_run(d), datasets)}
 
+
+def _copy_run_files(src: Path, dst: Path, hidden_runs: set[str]) -> None:
+    """data/runs file by file, a hidden run's outputs left out."""
     # Every file of every run, a hidden dataset's run without its outputs; read through the store, so a project in its
     # database (RFC-025) is released as the same files layout as a project in files.
     for base in [src / "runs"] if _store.is_dir(src / "runs") else []:
@@ -341,25 +334,31 @@ def copy_data(src: Path, dst: Path) -> dict:
             out = dst / f.relative_to(src)
             _store.mkdir(out.parent, parents=True, exist_ok=True)
             _store.copy_file(f, out)
-    files = _outputs.store_named("files")  # the copy is files, whichever the project's store
-    if _common.store() == "sqlite":  # a run's outputs and rows are in the database's per-item tables
-        st = _outputs.store()
-        for run in _run_dirs(src):
-            out = dst / run.relative_to(src)
-            outs = st.lines(run)
-            if outs and str(run.resolve()) not in hidden_runs:
-                files.write_all(out, {o["item_id"]: o["text"] for o in outs}, [o["item_id"] for o in outs])
-            for held in (
-                run,
-                *_score_dirs(run),
-            ):  # the pass's checkpoint is the run's, a score's rows its own
-                at = dst / held.relative_to(src)
-                got = st.rows(held)
-                if got is not None:
-                    files.put_rows(at, got)
-                text = st.rows_text(held, partial=True)
-                if text is not None:
-                    files.put_partial(at, text)
+
+
+def _copy_database_rows(src: Path, dst: Path, hidden_runs: set[str], files) -> None:
+    """The database's outputs, rows and checkpoints of every run, written as files through `files`."""
+    st = _outputs.store()
+    for run in _run_dirs(src):
+        out = dst / run.relative_to(src)
+        outs = st.lines(run)
+        if outs and str(run.resolve()) not in hidden_runs:
+            files.write_all(out, {o["item_id"]: o["text"] for o in outs}, [o["item_id"] for o in outs])
+        for held in (
+            run,
+            *_score_dirs(run),
+        ):  # the pass's checkpoint is the run's, a score's rows its own
+            at = dst / held.relative_to(src)
+            got = st.rows(held)
+            if got is not None:
+                files.put_rows(at, got)
+            text = st.rows_text(held, partial=True)
+            if text is not None:
+                files.put_partial(at, text)
+
+
+def _cut_hidden_runs(src: Path, dst: Path, hidden_runs: set[str], files, counts: dict) -> None:
+    """Each copied hidden run's rows and checkpoints cut to the call, and the run counted."""
     for hidden_run in sorted(hidden_runs):
         out = dst / Path(hidden_run).relative_to(src.resolve())
         counts["hidden_runs"] += 1
@@ -370,175 +369,250 @@ def copy_data(src: Path, dst: Path) -> dict:
             text = files.rows_text(held, partial=True)
             if text is not None:
                 files.put_partial(held, "".join(_call_only_line(x) for x in text.splitlines() if x.strip()))
+
+
+def _copy_references(d: Path, dst: Path, name: str, datasets: Path, counts: dict) -> None:
+    """The reference sets: of a hidden dataset's, the manifest alone."""
+    for f in sorted(p for p in _store.iterdir(d) if _store.is_file(p)):
+        _store.mkdir(dst / name, parents=True, exist_ok=True)
+        _store.copy_file(f, dst / name / f.name)
+    for ref in sorted(p for p in _store.glob(d, "*/*") if _store.is_dir(p)):
+        out = dst / name / ref.relative_to(d)
+        if hidden(_manifest_dataset(ref), datasets):
+            counts["hidden_refs"] += 1
+            _store.mkdir(out, parents=True, exist_ok=True)
+            if _store.is_file(ref / "manifest.json"):
+                _store.copy_file(ref / "manifest.json", out / "manifest.json")
+        else:
+            _store.copy_tree(ref, out)
+
+
+def _copy_judge_verdicts(src: Path, d: Path, dst: Path, name: str, datasets: Path, counts: dict) -> None:
+    """The judge verdicts but those on a hidden dataset, which are counted."""
+    for vdir in sorted(p for p in _store.glob(d, "*/*") if _store.is_dir(p)):
+        js = src / "judging-sets" / f"{vdir.name}.json"
+        ds = (
+            json.loads(_store.read_text(js, encoding="utf-8")).get("dataset_id")
+            if _store.is_file(js)
+            else None
+        )
+        if hidden(ds, datasets):
+            counts["hidden_verdicts"] += 1
+            continue
+        _store.copy_tree(vdir, dst / name / vdir.relative_to(d))
+
+
+def _copy_judge_validation(d: Path, dst: Path, name: str) -> None:
+    """The judge validations: reports whole, records without the judge's reply."""
+    # The people's checks of a scorer's judges: each source's report whole, each record without the judge's
+    # reply (its hash stays, as a withheld reply's does): the scorer's page counts them, never quotes them.
+    for f in sorted(_store.glob(d, "*/*/report.json")) + sorted(_store.glob(d, "*/*/*/*.json")):
+        out = dst / name / f.relative_to(d)
+        _store.mkdir(out.parent, parents=True, exist_ok=True)
+        if f.name == "report.json":
+            _store.copy_file(f, out)
+            continue
+        rec = json.loads(_store.read_text(f, encoding="utf-8"))
+        if "output" in rec:
+            said = rec.pop("output") or ""
+            rec.setdefault("output_sha256", hashlib.sha256(said.encode()).hexdigest())
+            rec["output_withheld"] = True
+        _store.write_text(out, json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+
+
+def _copy_labels(d: Path, dst: Path, name: str, datasets: Path) -> None:
+    """Each label set's record, a hidden dataset's without its notes."""
+    # As captures: the record (source, counts, hashes: what the catalog reads), never a label's text.
+    for rec in sorted(_store.glob(d, "*/*/labels.json")):
+        out = dst / name / rec.parent.relative_to(d)
+        _store.mkdir(out, parents=True, exist_ok=True)
+        doc = json.loads(_store.read_text(rec, encoding="utf-8"))
+        if "notes" in doc and hidden(doc.get("dataset_id"), datasets):
+            # A person's notes on a hidden dataset's items are its text (RFC-019 §4, adjudication notes).
+            doc.pop("notes")
+            _store.write_text(out / "labels.json", json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        else:
+            _store.copy_file(rec, out / "labels.json")
+
+
+def _copy_tags(d: Path, dst: Path, name: str, datasets: Path) -> None:
+    """The tags, a hidden dataset's without its notes."""
+    # The modes counted on the goal page; a person's note on a hidden dataset's output is its text: dropped.
+    for rec in sorted(_store.glob(d, "*/*/tags.json")):
+        out = dst / name / rec.parent.relative_to(d)
+        _store.mkdir(out, parents=True, exist_ok=True)
+        doc = json.loads(_store.read_text(rec, encoding="utf-8"))
+        if hidden(doc.get("dataset_id"), datasets):
+            for by_item in (doc.get("runs") or {}).values():
+                for t in by_item.values():
+                    t.pop("note", None)
+            _store.write_text(out / "tags.json", json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        else:
+            _store.copy_file(rec, out / "tags.json")
+
+
+def _copy_exposure(d: Path, dst: Path, name: str, datasets: Path) -> None:
+    """The exposure register, a hidden dataset's `what` a mark."""
+    # Which items were read and by whom; what a person wrote of a hidden dataset's item may be its text: kept
+    # as a mark (the register's rows name what was read).
+    _store.mkdir(dst / name, parents=True, exist_ok=True)
+    for f in sorted(_store.glob(d, "*.jsonl")):
+        if hidden(f.stem, datasets):
+            rows = [json.loads(x) for x in jsonl_lines(_store.read_text(f, encoding="utf-8")) if x.strip()]
+            text = "".join(json.dumps({**r, "what": HIDDEN_WHAT}) + "\n" for r in rows)
+            _store.write_text(dst / name / f.name, text, encoding="utf-8")
+        else:
+            _store.copy_file(f, dst / name / f.name)
+
+
+def _copy_studies(src: Path, d: Path, dst: Path, name: str, counts: dict) -> None:
+    """The studies, a hidden dataset's spec and log without their prose."""
+    # A study's files whole (its trials' systems and confirmations hold ids, settings and counts); a hidden
+    # dataset's study spec and log without the prose that may quote the items shown.
+    for f in sorted(_store.rglob(d, "*")):
+        if not _store.is_file(f):
+            continue
+        rel = f.relative_to(d)
+        out = dst / name / rel
+        _store.mkdir(out.parent, parents=True, exist_ok=True)
+        sid = f.name.removesuffix(".yaml").removesuffix(".events.jsonl") if len(rel.parts) == 2 else None
+        if sid and model_studies.hidden(rel.parts[0], sid, src):
+            text = _store.read_text(f, encoding="utf-8")
+            if f.suffix == ".yaml":
+                counts["hidden_studies"] += 1
+                _store.write_text(out, _study_spec_public(text), encoding="utf-8")
+            else:
+                _store.write_text(out, _study_log_public(text), encoding="utf-8")
+        else:
+            _store.copy_file(f, out)
+
+
+def _copy_faithfulness(d: Path, dst: Path, name: str, datasets: Path, counts: dict) -> None:
+    """The faithfulness records and exceptions, a hidden dataset's without the answers and causes."""
+    # A replay's disagreements quote what production and the replay answered on an item: a hidden dataset's
+    # records keep the item and its kind; its named exceptions keep who and when.
+    for f in sorted(_store.rglob(d, "*")):
+        if not _store.is_file(f):
+            continue
+        out = dst / name / f.relative_to(d)
+        _store.mkdir(out.parent, parents=True, exist_ok=True)
+        record = f.with_name(f.name.split(".", 1)[0] + ".json")
+        ds = None
+        if _store.is_file(record):
+            with contextlib.suppress(ValueError, AttributeError):
+                ds = json.loads(_store.read_text(record, encoding="utf-8")).get("dataset_id")
+        if f.suffix not in (".json", ".jsonl") or not hidden(ds, datasets):
+            _store.copy_file(f, out)
+        elif f.suffix == ".json":
+            counts["hidden_faithfulness"] += 1
+            doc = json.loads(_store.read_text(f, encoding="utf-8"))
+            _store.write_text(
+                out,
+                json.dumps(_faithfulness_record_public(doc), indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+        else:
+            _store.write_text(
+                out,
+                _faithfulness_exceptions_public(_store.read_text(f, encoding="utf-8")),
+                encoding="utf-8",
+            )
+
+
+def _copy_captures(d: Path, dst: Path, name: str) -> None:
+    """Each capture's capture.json, never its records."""
+    for cap in sorted(_store.glob(d, "*/capture.json")):
+        _store.mkdir(dst / name / cap.parent.name, parents=True, exist_ok=True)
+        _store.copy_file(cap, dst / name / cap.parent.name / "capture.json")
+
+
+def _copy_profiles(d: Path, dst: Path, name: str, datasets: Path) -> None:
+    """The profiles, a hidden dataset's cut to its public form."""
+    _store.mkdir(dst / name, parents=True, exist_ok=True)
+    for f in sorted(_store.glob(d, "*")):
+        if f.suffix == ".json" and hidden(f.stem, datasets):
+            p = json.loads(_store.read_text(f, encoding="utf-8"))
+            _store.write_text(
+                dst / name / f.name, json.dumps(public_profile(p), indent=1) + "\n", encoding="utf-8"
+            )
+        elif _store.is_file(f):
+            _store.copy_file(f, dst / name / f.name)
+
+
+def _copy_datasets(src: Path, d: Path, dst: Path, name: str, datasets: Path) -> None:
+    """The datasets, a hidden one's items without source URLs and text and URL field values."""
+    _store.mkdir(dst / name, parents=True, exist_ok=True)
+    for f in sorted(_store.glob(d, "*")):
+        if f.suffix == ".json" and hidden(f.stem, datasets):
+            doc = json.loads(_store.read_text(f, encoding="utf-8"))
+            types = _field_types(src, doc.get("fieldset"))
+            for it in doc.get("items") or []:
+                it.pop("source_url", None)
+                if it.get("fields"):
+                    it["fields"] = {
+                        k: v for k, v in it["fields"].items() if types.get(k) not in ("text", "url")
+                    }
+            _store.write_text(
+                dst / name / f.name,
+                json.dumps(doc, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+        elif _store.is_file(f):
+            _store.copy_file(f, dst / name / f.name)
+
+
+def _copy_dir(src: Path, d: Path, dst: Path, name: str, datasets: Path, counts: dict) -> None:
+    """One of COPIED_DIRS, `d`, into dst/<name>: each by what it may publish, the rest whole."""
+    if name == "references":
+        _copy_references(d, dst, name, datasets, counts)
+    elif name == "judge-verdicts":
+        _copy_judge_verdicts(src, d, dst, name, datasets, counts)
+    elif name == "judge-validation":
+        _copy_judge_validation(d, dst, name)
+    elif name == "labels":
+        _copy_labels(d, dst, name, datasets)
+    elif name == "tags":
+        _copy_tags(d, dst, name, datasets)
+    elif name == "exposure":
+        _copy_exposure(d, dst, name, datasets)
+    elif name == "studies":
+        _copy_studies(src, d, dst, name, counts)
+    elif name == "faithfulness":
+        _copy_faithfulness(d, dst, name, datasets, counts)
+    elif name == "captures":
+        _copy_captures(d, dst, name)
+    elif name == "profiles":
+        _copy_profiles(d, dst, name, datasets)
+    elif name == "datasets":
+        _copy_datasets(src, d, dst, name, datasets)
+    else:
+        _store.copy_tree(d, dst / name)
+
+
+def copy_data(src: Path, dst: Path) -> dict:
+    """Copy `src` (a project's data/) into `dst`; refuse first if it would publish untracked text."""
+    _refuse_unpublishable(src)
+    _store.mkdir(dst, parents=True, exist_ok=True)
+    datasets = src / "datasets"
+    counts = {
+        "hidden_runs": 0,
+        "hidden_refs": 0,
+        "hidden_verdicts": 0,
+        "hidden_studies": 0,
+        "hidden_faithfulness": 0,
+    }
+    hidden_runs = {str(d.resolve()) for d in _run_dirs(src) if hidden(_dataset_of_run(d), datasets)}
+
+    _copy_run_files(src, dst, hidden_runs)
+    files = _outputs.store_named("files")  # the copy is files, whichever the project's store
+    if _common.store() == "sqlite":  # a run's outputs and rows are in the database's per-item tables
+        _copy_database_rows(src, dst, hidden_runs, files)
+    _cut_hidden_runs(src, dst, hidden_runs, files, counts)
     for name in COPIED_DIRS:
         d = src / name
         if not _store.is_dir(d):
             continue
-        if name == "references":
-            for f in sorted(p for p in _store.iterdir(d) if _store.is_file(p)):
-                _store.mkdir(dst / name, parents=True, exist_ok=True)
-                _store.copy_file(f, dst / name / f.name)
-            for ref in sorted(p for p in _store.glob(d, "*/*") if _store.is_dir(p)):
-                out = dst / name / ref.relative_to(d)
-                if hidden(_manifest_dataset(ref), datasets):
-                    counts["hidden_refs"] += 1
-                    _store.mkdir(out, parents=True, exist_ok=True)
-                    if _store.is_file(ref / "manifest.json"):
-                        _store.copy_file(ref / "manifest.json", out / "manifest.json")
-                else:
-                    _store.copy_tree(ref, out)
-        elif name == "judge-verdicts":
-            for vdir in sorted(p for p in _store.glob(d, "*/*") if _store.is_dir(p)):
-                js = src / "judging-sets" / f"{vdir.name}.json"
-                ds = (
-                    json.loads(_store.read_text(js, encoding="utf-8")).get("dataset_id")
-                    if _store.is_file(js)
-                    else None
-                )
-                if hidden(ds, datasets):
-                    counts["hidden_verdicts"] += 1
-                    continue
-                _store.copy_tree(vdir, dst / name / vdir.relative_to(d))
-        elif name == "judge-validation":
-            # The people's checks of a scorer's judges: each source's report whole, each record without the judge's
-            # reply (its hash stays, as a withheld reply's does): the scorer's page counts them, never quotes them.
-            for f in sorted(_store.glob(d, "*/*/report.json")) + sorted(_store.glob(d, "*/*/*/*.json")):
-                out = dst / name / f.relative_to(d)
-                _store.mkdir(out.parent, parents=True, exist_ok=True)
-                if f.name == "report.json":
-                    _store.copy_file(f, out)
-                    continue
-                rec = json.loads(_store.read_text(f, encoding="utf-8"))
-                if "output" in rec:
-                    said = rec.pop("output") or ""
-                    rec.setdefault("output_sha256", hashlib.sha256(said.encode()).hexdigest())
-                    rec["output_withheld"] = True
-                _store.write_text(out, json.dumps(rec, indent=1) + "\n", encoding="utf-8")
-        elif name == "labels":
-            # As captures: the record (source, counts, hashes: what the catalog reads), never a label's text.
-            for rec in sorted(_store.glob(d, "*/*/labels.json")):
-                out = dst / name / rec.parent.relative_to(d)
-                _store.mkdir(out, parents=True, exist_ok=True)
-                doc = json.loads(_store.read_text(rec, encoding="utf-8"))
-                if "notes" in doc and hidden(doc.get("dataset_id"), datasets):
-                    # A person's notes on a hidden dataset's items are its text (RFC-019 §4, adjudication notes).
-                    doc.pop("notes")
-                    _store.write_text(out / "labels.json", json.dumps(doc, indent=1) + "\n", encoding="utf-8")
-                else:
-                    _store.copy_file(rec, out / "labels.json")
-        elif name == "tags":
-            # The modes counted on the goal page; a person's note on a hidden dataset's output is its text: dropped.
-            for rec in sorted(_store.glob(d, "*/*/tags.json")):
-                out = dst / name / rec.parent.relative_to(d)
-                _store.mkdir(out, parents=True, exist_ok=True)
-                doc = json.loads(_store.read_text(rec, encoding="utf-8"))
-                if hidden(doc.get("dataset_id"), datasets):
-                    for by_item in (doc.get("runs") or {}).values():
-                        for t in by_item.values():
-                            t.pop("note", None)
-                    _store.write_text(out / "tags.json", json.dumps(doc, indent=1) + "\n", encoding="utf-8")
-                else:
-                    _store.copy_file(rec, out / "tags.json")
-        elif name == "exposure":
-            # Which items were read and by whom; what a person wrote of a hidden dataset's item may be its text: kept
-            # as a mark (the register's rows name what was read).
-            _store.mkdir(dst / name, parents=True, exist_ok=True)
-            for f in sorted(_store.glob(d, "*.jsonl")):
-                if hidden(f.stem, datasets):
-                    rows = [
-                        json.loads(x) for x in jsonl_lines(_store.read_text(f, encoding="utf-8")) if x.strip()
-                    ]
-                    text = "".join(json.dumps({**r, "what": HIDDEN_WHAT}) + "\n" for r in rows)
-                    _store.write_text(dst / name / f.name, text, encoding="utf-8")
-                else:
-                    _store.copy_file(f, dst / name / f.name)
-        elif name == "studies":
-            # A study's files whole (its trials' systems and confirmations hold ids, settings and counts); a hidden
-            # dataset's study spec and log without the prose that may quote the items shown.
-            for f in sorted(_store.rglob(d, "*")):
-                if not _store.is_file(f):
-                    continue
-                rel = f.relative_to(d)
-                out = dst / name / rel
-                _store.mkdir(out.parent, parents=True, exist_ok=True)
-                sid = (
-                    f.name.removesuffix(".yaml").removesuffix(".events.jsonl")
-                    if len(rel.parts) == 2
-                    else None
-                )
-                if sid and model_studies.hidden(rel.parts[0], sid, src):
-                    text = _store.read_text(f, encoding="utf-8")
-                    if f.suffix == ".yaml":
-                        counts["hidden_studies"] += 1
-                        _store.write_text(out, _study_spec_public(text), encoding="utf-8")
-                    else:
-                        _store.write_text(out, _study_log_public(text), encoding="utf-8")
-                else:
-                    _store.copy_file(f, out)
-        elif name == "faithfulness":
-            # A replay's disagreements quote what production and the replay answered on an item: a hidden dataset's
-            # records keep the item and its kind; its named exceptions keep who and when.
-            for f in sorted(_store.rglob(d, "*")):
-                if not _store.is_file(f):
-                    continue
-                out = dst / name / f.relative_to(d)
-                _store.mkdir(out.parent, parents=True, exist_ok=True)
-                record = f.with_name(f.name.split(".", 1)[0] + ".json")
-                ds = None
-                if _store.is_file(record):
-                    with contextlib.suppress(ValueError, AttributeError):
-                        ds = json.loads(_store.read_text(record, encoding="utf-8")).get("dataset_id")
-                if f.suffix not in (".json", ".jsonl") or not hidden(ds, datasets):
-                    _store.copy_file(f, out)
-                elif f.suffix == ".json":
-                    counts["hidden_faithfulness"] += 1
-                    doc = json.loads(_store.read_text(f, encoding="utf-8"))
-                    _store.write_text(
-                        out,
-                        json.dumps(_faithfulness_record_public(doc), indent=2, sort_keys=True) + "\n",
-                        encoding="utf-8",
-                    )
-                else:
-                    _store.write_text(
-                        out,
-                        _faithfulness_exceptions_public(_store.read_text(f, encoding="utf-8")),
-                        encoding="utf-8",
-                    )
-        elif name == "captures":
-            for cap in sorted(_store.glob(d, "*/capture.json")):
-                _store.mkdir(dst / name / cap.parent.name, parents=True, exist_ok=True)
-                _store.copy_file(cap, dst / name / cap.parent.name / "capture.json")
-        elif name == "profiles":
-            _store.mkdir(dst / name, parents=True, exist_ok=True)
-            for f in sorted(_store.glob(d, "*")):
-                if f.suffix == ".json" and hidden(f.stem, datasets):
-                    p = json.loads(_store.read_text(f, encoding="utf-8"))
-                    _store.write_text(
-                        dst / name / f.name, json.dumps(public_profile(p), indent=1) + "\n", encoding="utf-8"
-                    )
-                elif _store.is_file(f):
-                    _store.copy_file(f, dst / name / f.name)
-        elif name == "datasets":
-            _store.mkdir(dst / name, parents=True, exist_ok=True)
-            for f in sorted(_store.glob(d, "*")):
-                if f.suffix == ".json" and hidden(f.stem, datasets):
-                    doc = json.loads(_store.read_text(f, encoding="utf-8"))
-                    types = _field_types(src, doc.get("fieldset"))
-                    for it in doc.get("items") or []:
-                        it.pop("source_url", None)
-                        if it.get("fields"):
-                            it["fields"] = {
-                                k: v for k, v in it["fields"].items() if types.get(k) not in ("text", "url")
-                            }
-                    _store.write_text(
-                        dst / name / f.name,
-                        json.dumps(doc, indent=2, sort_keys=True) + "\n",
-                        encoding="utf-8",
-                    )
-                elif _store.is_file(f):
-                    _store.copy_file(f, dst / name / f.name)
-        else:
-            _store.copy_tree(d, dst / name)
+        _copy_dir(src, d, dst, name, datasets, counts)
     for name in COPIED_FILES:
         if _store.is_file(src / name):
             _store.copy_file(src / name, dst / name)

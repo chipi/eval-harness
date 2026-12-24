@@ -32,12 +32,23 @@ def of(
 
     def print_text(**inputs: Any) -> int:
         from evaluation_harness import _events  # noqa: PLC0415
-        from evaluation_harness.ops.notes import scores_left_out  # noqa: PLC0415
 
-        with refusing(), _events.to(sys.stdout):
-            result = core(**inputs)
-            for line in scores_left_out()[0]:
-                print(f"  note: {line}")
+        with _events.to(sys.stdout):
+            result = told(core, **inputs)
         return status(result) if status is not None else 0
 
     return run, print_text
+
+
+def told(core: Callable[..., dict[str, Any]], **inputs: Any) -> dict[str, Any]:
+    """The core run with its lines, then what its scores left out, said where its caller's lines go (`_events`): the
+    text the command prints, for a command or a core that says it as its own (a sweep's ranking). Its answer. A note
+    the core says as a line and keeps for the answer (`_runs.note_assumed`) is among its lines already."""
+    from evaluation_harness import _events  # noqa: PLC0415
+    from evaluation_harness.ops import notes  # noqa: PLC0415
+
+    with refusing():
+        result = core(**inputs)
+        for left in notes.scores_left_out()[0]:
+            _events.say(notes.line(left))
+    return result

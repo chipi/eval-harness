@@ -2,9 +2,9 @@
 project or the installed harness.
 
 The domains fall in contexts (section 1), the standard verbs mean one thing in every domain (section 2), and
-`COMMAND_LINES` gives each command its lines. A command's id, which the registry, the MCP tool, the API, a job and a make
-target name it by, is its line joined by hyphens (`dataset-create`, `check-env`), or a shared verb alone (`history`);
-only the command line takes the line (`argv_for`). `problems` holds the commands to the grammar; tests/test_grammar.py
+each command's lines come from its id (`lines_of`). A command's id, which the registry, the MCP tool, the API, a job and a
+make target name it by, is its line joined by hyphens (`dataset-create`), or one of `EXCEPTIONS` (`check-env`, the
+shared `history`); only the command line takes the line (`argv_for`). `problems` holds the commands to the grammar; tests/test_grammar.py
 runs it. Imports no project code, as the rest of `ops`.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 #: (context, what it is about, its domains), in the order `evh --help` lists them.
 CONTEXTS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
@@ -68,171 +68,34 @@ SHARED: tuple[str, ...] = ("history",)
 
 _HISTORY_DOMAINS = ("goal", "model", "deployment", "system", "scorer", "fieldset", "failure-modes")
 
-#: command id -> its command lines: one, or several where one operation is a verb of several domains (`history`).
-COMMAND_LINES: dict[str, tuple[str, ...]] = {
-    "init": ("init",),
+#: The commands whose line is not their id split at its domain: `check --env`, and the shared verb in each of its domains.
+EXCEPTIONS: dict[str, tuple[str, ...]] = {
     "check-env": ("check --env",),
-    "check": ("check",),
-    "migrate": ("migrate",),
-    "search": ("search",),
-    "openapi": ("openapi",),
-    "self-test": ("self-test",),
-    "docs": ("docs",),
-    "skills": ("skills",),
-    "data-list": ("data list",),
-    "data-show": ("data show",),
-    "data-set": ("data set",),
-    "data-delete": ("data delete",),
-    "data-move": ("data move",),
-    "dataset-list": ("dataset list",),
-    "dataset-show": ("dataset show",),
-    "dataset-create": ("dataset create",),
-    "dataset-set": ("dataset set",),
-    "dataset-materialize": ("dataset materialize",),
-    "dataset-profile": ("dataset profile",),
-    "dataset-items": ("dataset items",),
-    "dataset-card": ("dataset card",),
-    "dataset-extend": ("dataset extend",),
-    "dataset-split": ("dataset split",),
-    "dataset-publish": ("dataset publish",),
-    "dataset-from-capture": ("dataset from-capture",),
-    "dataset-leaderboard": ("dataset leaderboard",),
-    "dataset-licences": ("dataset licences",),
-    "dataset-preview": ("dataset preview",),
-    "dataset-pick": ("dataset pick",),
-    "dataset-picks": ("dataset picks",),
-    "heldout-list": ("heldout list",),
-    "heldout-add": ("heldout add",),
-    "heldout-check": ("heldout check",),
-    "heldout-counts": ("heldout counts",),
-    "heldout-allow-counts": ("heldout allow-counts",),
-    "heldout-unseal": ("heldout unseal",),
-    "heldout-looks": ("heldout looks",),
-    "label-sheet": ("label sheet",),
-    "label-import": ("label import",),
-    "label-from-run": ("label from-run",),
-    "label-from-capture": ("label from-capture",),
-    "label-list": ("label list",),
-    "label-show": ("label show",),
-    "label-coverage": ("label coverage",),
-    "label-mutants": ("label mutants",),
-    "reference-list": ("reference list",),
-    "reference-show": ("reference show",),
-    "reference-promote": ("reference promote",),
-    "reference-manifest": ("reference manifest",),
-    "reference-calibrate": ("reference calibrate",),
-    "tag-list": ("tag list",),
-    "tag-show": ("tag show",),
-    "sheet-export": ("sheet export",),
-    "sheet-import": ("sheet import",),
-    "sheet-show": ("sheet show",),
-    "run-create": ("run create",),
-    "run-sweep": ("run sweep",),
-    "run-list": ("run list",),
-    "run-compare": ("run compare",),
-    "run-promote": ("run promote",),
-    "run-import": ("run import",),
-    "run-rescore": ("run rescore",),
-    "run-add-metrics": ("run add-metrics",),
-    "run-cost": ("run cost",),
-    "arm-list": ("arm list",),
-    "arm-show": ("arm show",),
-    "arm-smoke": ("arm smoke",),
-    "arm-from-capture": ("arm from-capture",),
-    "system-list": ("system list",),
-    "system-show": ("system show",),
-    "system-create": ("system create",),
-    "system-set": ("system set",),
-    "system-deploy-sheet": ("system deploy-sheet",),
-    "system-lineage": ("system lineage",),
-    "model-list": ("model list",),
-    "model-show": ("model show",),
-    "model-create": ("model create",),
-    "model-set": ("model set",),
-    "model-onboard": ("model onboard",),
-    "deployment-show": ("deployment show",),
-    "deployment-create": ("deployment create",),
-    "deployment-set": ("deployment set",),
-    "deployment-accept": ("deployment accept",),
-    "faithfulness-measure": ("faithfulness measure",),
-    "faithfulness-show": ("faithfulness show",),
-    "faithfulness-name": ("faithfulness name",),
-    "period-list": ("period list",),
-    "period-compare": ("period compare",),
-    "goal-list": ("goal list",),
-    "goal-show": ("goal show",),
-    "goal-create": ("goal create",),
-    "goal-set": ("goal set",),
-    "goal-status": ("goal status",),
-    "goal-leaderboard": ("goal leaderboard",),
-    "goal-score-preview": ("goal score-preview",),
-    "round-list": ("round list",),
-    "round-show": ("round show",),
-    "round-open": ("round open",),
-    "round-close": ("round close",),
-    "round-retire": ("round retire",),
-    "round-carry": ("round carry",),
-    "round-evidence": ("round evidence",),
-    "baseline-list": ("baseline list",),
-    "baseline-rollback": ("baseline rollback",),
-    "study-list": ("study list",),
-    "study-show": ("study show",),
-    "study-run": ("study run",),
-    "study-ask": ("study ask",),
-    "study-tell": ("study tell",),
-    "study-stop": ("study stop",),
-    "study-confirm": ("study confirm",),
-    "study-import": ("study import",),
-    "scorer-list": ("scorer list",),
-    "scorer-show": ("scorer show",),
-    "scorer-create": ("scorer create",),
-    "scorer-set": ("scorer set",),
-    "scorer-judge": ("scorer judge",),
-    "scorer-validate": ("scorer validate",),
-    "scorer-verdicts": ("scorer verdicts",),
-    "fieldset-list": ("fieldset list",),
-    "fieldset-show": ("fieldset show",),
-    "fieldset-create": ("fieldset create",),
-    "fieldset-set": ("fieldset set",),
-    "fieldset-propose": ("fieldset propose",),
-    "failure-modes-list": ("failure-modes list",),
-    "failure-modes-show": ("failure-modes show",),
-    "failure-modes-create": ("failure-modes create",),
-    "failure-modes-set": ("failure-modes set",),
     "history": tuple(f"{d} history" for d in _HISTORY_DOMAINS),
-    "prompt-list": ("prompt list",),
-    "prompt-show": ("prompt show",),
-    "prompt-create": ("prompt create",),
-    "prompt-diff": ("prompt diff",),
-    "prompt-export": ("prompt export",),
-    "metric-list": ("metric list",),
-    "metric-show": ("metric show",),
-    "comparison-show": ("comparison show",),
-    "comparison-crosstab": ("comparison crosstab",),
-    "comparison-items": ("comparison items",),
-    "stats-pair": ("stats pair",),
-    "stats-family": ("stats family",),
-    "stats-bootstrap": ("stats bootstrap",),
-    "stats-rank-stability": ("stats rank-stability",),
-    "stats-holdout": ("stats holdout",),
-    "view-overview": ("view overview",),
-    "view-activity": ("view activity",),
-    "view-chart": ("view chart",),
-    "capture-create": ("capture create",),
-    "capture-list": ("capture list",),
-    "capture-show": ("capture show",),
-    "capture-restore": ("capture restore",),
-    "capture-scrub": ("capture scrub",),
-    "capture-check-importer": ("capture check-importer",),
-    "catalog-build": ("catalog build",),
-    "catalog-serve": ("catalog serve",),
-    "mcp-serve": ("mcp serve",),
-    "job-start": ("job start",),
-    "job-list": ("job list",),
-    "job-logs": ("job logs",),
-    "job-stop": ("job stop",),
-    "job-resume": ("job resume",),
 }
+
+
+def lines_of(command: str) -> tuple[str, ...]:
+    """A command's lines, from its id: a root verb is its line, `<domain>-<verb>` is `<domain> <verb>` (the longest
+    domain the id starts with), else an exception; () for an id that names no line."""
+    if command in EXCEPTIONS:
+        return EXCEPTIONS[command]
+    if command in ROOT:
+        return (command,)
+    for d in sorted(domains(), key=len, reverse=True):
+        if command.startswith(f"{d}-"):
+            return (f"{d} {command[len(d) + 1 :]}",)
+    return ()
+
+
+def command_lines(commands: Iterable[str] | None = None) -> dict[str, tuple[str, ...]]:
+    """command id -> its command lines, for every command of evh (`cli.COMMANDS`) or those given."""
+    if commands is None:
+        from evaluation_harness.cli import COMMANDS  # noqa: PLC0415 (imported when asked: cli imports this module)
+
+        commands = COMMANDS
+    return {c: lines_of(c) for c in commands}
+
 
 _WORD = re.compile(r"[a-z]+(-[a-z]+)*")
 
@@ -250,19 +113,20 @@ def command_id(line: str) -> str:
 
 def lines() -> dict[str, str]:
     """Each command line and the command it runs."""
-    return {line: command for command, ls in COMMAND_LINES.items() for line in ls}
+    return {line: command for command, ls in command_lines().items() for line in ls}
 
 
 def argv_for(command: str, args: list[str]) -> list[str]:
     """The words that run a command by its id: its line, a shared verb after the domain its first argument names."""
     if command in SHARED:
         return [args[0], command, *args[1:]]
-    return [*COMMAND_LINES[command][0].split(), *args]
+    return [*lines_of(command)[0].split(), *args]
 
 
 def line_of(command: str) -> str:
     """The command line of a command (a shared verb's: its first domain's)."""
-    return COMMAND_LINES[command][0] if command in COMMAND_LINES else command
+    own = lines_of(command)
+    return own[0] if own else command
 
 
 #: A thing named with its owner (section 1, "Ownership"): the parts of the route that come first on its line.
@@ -333,10 +197,18 @@ def verbs(domain: str) -> list[tuple[str, str]]:
 
 
 def problems(
-    commands: Mapping[str, str | None], mapping: Mapping[str, tuple[str, ...]] = COMMAND_LINES
+    commands: Mapping[str, str | None], mapping: Mapping[str, tuple[str, ...]] | None = None
 ) -> list[str]:
-    """What breaks the grammar: `commands` is each command of evh and its operation's kind (None: not an operation)."""
+    """What breaks the grammar: `commands` is each command of evh and its operation's kind (None: not an operation);
+    `mapping` its lines (the ones derived from the ids, `command_lines`, unless a test plants others)."""
+    if mapping is None:
+        mapping = command_lines(commands)
     found = [f"`{c}` is not in the map" for c in commands if c not in mapping]
+    found += [
+        f"`{c}` names no line: neither a root verb nor `<domain>-<verb>`"
+        for c, ls in mapping.items()
+        if not ls
+    ]
     found += [f"`{c}` is in the map but there is no such command" for c in mapping if c not in commands]
     known = domains()
     found += [

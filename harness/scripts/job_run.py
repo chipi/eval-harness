@@ -32,7 +32,7 @@ def main(job_id: str) -> int:
     d = _jobs.job_dir(job_id)
     job = _jobs._read_json(d / "job.json")
     op = ops.get(job["operation"])
-    if op is None or not op.converted():
+    if op is None or not op.is_job():
         from evaluation_harness._common import die  # noqa: PLC0415
 
         die(

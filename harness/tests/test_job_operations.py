@@ -739,10 +739,8 @@ try:
     dd = until(dj.get("id"))
     dres = on_disk(dj["id"], "result.json")
     check(
-        "data-delete is converted; --dry-run as a job: its envelope is the typed answer (no blocks, "
-        "no values), nothing deleted",
-        ops.OPS["data-delete"].converted()
-        and st == 202
+        "data-delete --dry-run as a job: its envelope is the typed answer (no blocks, no values), nothing deleted",
+        st == 202
         and dd.get("state") == "succeeded"
         and dres["command"] == "data-delete"
         and dres["result"]

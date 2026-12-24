@@ -298,6 +298,191 @@ def _best(values: dict[str, float], lower: bool) -> list[str]:
 # ── the model ────────────────────────────────────────────────────────────────────────────────────
 
 
+def _start(dataset_id: str, titled: Callable[..., Any] | None, i: str) -> str:
+    """The item's start: the first arm's adapter's title(item) when it gives one, else the item's own start."""
+    if titled is not None:
+        whole = view(dataset_id, i, None)
+        try:
+            got = titled(whole) if whole else None
+        except Exception:  # noqa: BLE001 - an item the adapter cannot read shows its own start
+            got = None
+        if got:
+            return _short(got, VIEW_TITLE)
+    return view(dataset_id, i)
+
+
+def _is_wrong(label: str, out: str, score: Any, same: Callable[..., Any] | None) -> bool:
+    """The adapter's verdict on an output against a label (`correct` 0), else none of the label's answers."""
+    if callable(score):
+        try:
+            got = score(out, label)
+        except Exception:  # noqa: BLE001 - an adapter that cannot score this pair falls back to same()
+            got = None
+        if isinstance(got, dict) and "correct" in got:
+            return bool(got["correct"] == 0)
+    return same is not None and not any(same(x, out) for x in answers(label))
+
+
+def _label_cols(labels: dict[str, list[dict[str, Any]]], dataset_id: str) -> dict[str, dict[str, Any]]:
+    """{key: column} for every label set the items' labels come from."""
+    label_cols: dict[str, dict[str, Any]] = {}
+    for found in labels.values():
+        for x in found:
+            key = f"{x['dataset_id']}/{x['set']}"
+            name = x["set"] if x["dataset_id"] == dataset_id else key
+            label_cols.setdefault(
+                key,
+                {
+                    "key": key,
+                    "name": name,
+                    "kind": x["source"].get("kind", ""),
+                    "by": source_line(x["source"]),
+                    "header": f"label: {name} ({source_line(x['source'])})",
+                },
+            )
+    return label_cols
+
+
+def _refs_of(arms: list[dict[str, Any]]) -> dict[str, Path]:
+    """{reference_id: its folder} for the references the arms were scored against that are on disk."""
+    refs: dict[str, Path] = {}
+    for a in arms:
+        rid = ((a["metrics"].get("fingerprint") or {}).get("data") or {}).get("reference_id") or a[
+            "metrics"
+        ].get("reference_id")
+        d = scored_against_dir(rid) if rid and not str(rid).startswith(LABELS_PREFIX) else None
+        if rid and d is not None and _store.is_dir(d):
+            refs.setdefault(str(rid), d)
+    return refs
+
+
+def _series_of(arms: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, float]]]:
+    """{token: {metric ref: {item: value}}}: every arm's own metrics and its judging passes'."""
+    series: dict[str, dict[str, dict[str, float]]] = {}
+    for a in arms:
+        own = {k for r in a["per_item"].values() for k in r}
+        s = {k: _series(a, k) for k in own}
+        for j in a["judged"]:
+            for k in {k for r in j["per_item"].values() for k in r}:
+                s[f"{j['scorer']}/{k}"] = _series(a, f"{j['scorer']}/{k}")
+        series[a["token"]] = s
+    return series
+
+
+def _score_refs(
+    arms: list[dict[str, Any]], series: dict[str, dict[str, dict[str, float]]], ref: str | None
+) -> dict[str, list[str]]:
+    """{token: the metric refs shown for the arm}."""
+    score_refs: dict[str, list[str]] = {}
+    for a in arms:
+        t = a["token"]
+        shown_ = [k for k in _shown_names(a, ref if ref and "/" not in ref else None) if series[t].get(k)]
+        if ref and ref not in shown_ and series[t].get(ref):
+            shown_.append(ref)
+        for j in a["judged"]:
+            shown_ += [f"{j['scorer']}/{n}" for n in j["names"] if series[t].get(f"{j['scorer']}/{n}")]
+        score_refs[t] = list(dict.fromkeys(shown_))
+    return score_refs
+
+
+def _winner_cols(arms: list[dict[str, Any]], ref: str | None) -> list[dict[str, Any]]:
+    """The winner columns: one per judging scorer with a won metric, and the chosen metric's."""
+    won_scorers = sorted(
+        {j["scorer"] for a in arms for j in a["judged"] if any(n in WON for n in j["names"])}
+    )
+    winner_cols: list[dict[str, Any]] = [
+        {"key": f"winner: {s}", "header": f"winner: {s}", "judge": s} for s in won_scorers
+    ]
+    chosen_is_won = (
+        bool(ref) and str(ref).rpartition("/")[0] in won_scorers and str(ref).rpartition("/")[2] in WON
+    )
+    if ref and not chosen_is_won:
+        winner_cols.append({"key": f"winner: {ref}", "header": f"winner: {ref}", "metric": ref})
+    return winner_cols
+
+
+def _signals(
+    i: str,
+    tokens: list[str],
+    dec: dict[str, str | None],
+    mine: list[dict[str, Any]],
+    wrong_against: str | None,
+    same: Callable[..., Any] | None,
+    score: Any,
+    new: dict[str, list[str]],
+    validating: list[dict[str, Any]],
+) -> dict[str, str]:
+    """{signal: detail} for one item."""
+    from evaluation_harness import judge_validation as jva  # noqa: PLC0415
+
+    sig: dict[str, str] = {}
+    outs = [(n, o) for n, o in dec.items() if o is not None]
+    first = dec.get(tokens[0]) if tokens else None
+    if wrong_against and first is not None and same is not None:
+        lab = next(
+            (r["text"] for r in mine if wrong_against in (r["set"], f"{r['dataset_id']}/{r['set']}")),
+            None,
+        )
+        if lab is not None and _is_wrong(lab, first, score, same):
+            sig["wrong"] = wrong_against
+    if first is not None and same is not None:
+        off = [n for n, o in outs if n != tokens[0] and not same(first, o)]
+        if off:
+            sig["disagree"] = ", ".join(off)
+    cands = [o for n, o in outs if n != tokens[0]]
+    if same is not None and len(cands) > 1 and any(not same(cands[0], o) for o in cands[1:]):
+        sig["split"] = f"{len(cands)} candidates"
+    if i in new:
+        sig["new"] = ", ".join(new[i])
+    if not mine:
+        sig["unlabelled"] = ""
+    against = [
+        a["token"]
+        for a in validating
+        if (g := jva.agreement(a["per_item"].get(i, {}))) is not None and not g["agrees"]
+    ]
+    if against:
+        sig["judge"] = ", ".join(against)
+    return sig
+
+
+def _winners(
+    i: str,
+    arms: list[dict[str, Any]],
+    winner_cols: list[dict[str, Any]],
+    series: dict[str, dict[str, dict[str, float]]],
+    lower: bool,
+) -> tuple[dict[str, list[str]], dict[str, dict[str, float]], dict[str, list[str]]]:
+    """One item's winners per column, with the verdicts and the arms scored that the win rates count over."""
+    winners: dict[str, list[str]] = {}
+    # {pick or pairwise column: {arm: its judge_won on this row}}: the win rate credits each arm its own share.
+    judged_on: dict[str, dict[str, float]] = {}
+    # {metric column: the arms with a value on this row}: an arm's win rate is over the rows it was scored on.
+    scored_on: dict[str, list[str]] = {}
+    for w in winner_cols:
+        if "judge" in w:
+            vals = {
+                a["token"]: v
+                for a in arms
+                for j in a["judged"]
+                if j["scorer"] == w["judge"]
+                for n in WON
+                if (v := j["per_item"].get(i, {}).get(n)) is not None
+            }
+        else:
+            vals = {t: s[w["metric"]][i] for t, s in series.items() if i in s.get(w["metric"], {})}
+        if "judge" in w or w["metric"] in WON:
+            # A pick or pairwise verdict: only an arm the judge preferred wins the row. When the judge picked an
+            # arm not shown, every shown arm has 0, and the row is nobody's win (it still counts in the rate).
+            if vals:
+                judged_on[w["key"]] = vals
+            winners[w["key"]] = _best({t: v for t, v in vals.items() if v > 0}, False)
+        else:
+            scored_on[w["key"]] = sorted(vals)
+            winners[w["key"]] = _best(vals, lower)
+    return winners, judged_on, scored_on
+
+
 def build(
     dataset_id: str,
     tokens: list[str],
@@ -332,29 +517,6 @@ def build(
     score = getattr(adapter_module(spec), "score", None) if arms else None
     titled = title_of(spec) if arms else None
 
-    def start(i: str) -> str:
-        """The item's start: the first arm's adapter's title(item) when it gives one, else the item's own start."""
-        if titled is not None:
-            whole = view(dataset_id, i, None)
-            try:
-                got = titled(whole) if whole else None
-            except Exception:  # noqa: BLE001 - an item the adapter cannot read shows its own start
-                got = None
-            if got:
-                return _short(got, VIEW_TITLE)
-        return view(dataset_id, i)
-
-    def is_wrong(label: str, out: str) -> bool:
-        """The adapter's verdict on an output against a label (`correct` 0), else none of the label's answers."""
-        if callable(score):
-            try:
-                got = score(out, label)
-            except Exception:  # noqa: BLE001 - an adapter that cannot score this pair falls back to same()
-                got = None
-            if isinstance(got, dict) and "correct" in got:
-                return bool(got["correct"] == 0)
-        return same is not None and not any(same(x, out) for x in answers(label))
-
     if wrong_against:
         _set_named(wrong_against, dataset_id)
     if new_vs:
@@ -363,60 +525,14 @@ def build(
     decl, values = fields_of(dataset_id)
     labels = labels_for(dataset_id)
 
-    label_cols: dict[str, dict[str, Any]] = {}
-    for found in labels.values():
-        for x in found:
-            key = f"{x['dataset_id']}/{x['set']}"
-            name = x["set"] if x["dataset_id"] == dataset_id else key
-            label_cols.setdefault(
-                key,
-                {
-                    "key": key,
-                    "name": name,
-                    "kind": x["source"].get("kind", ""),
-                    "by": source_line(x["source"]),
-                    "header": f"label: {name} ({source_line(x['source'])})",
-                },
-            )
-    refs: dict[str, Path] = {}
-    for a in arms:
-        rid = ((a["metrics"].get("fingerprint") or {}).get("data") or {}).get("reference_id") or a[
-            "metrics"
-        ].get("reference_id")
-        d = scored_against_dir(rid) if rid and not str(rid).startswith(LABELS_PREFIX) else None
-        if rid and d is not None and _store.is_dir(d):
-            refs.setdefault(str(rid), d)
+    label_cols = _label_cols(labels, dataset_id)
+    refs = _refs_of(arms)
     ref_cols = [{"key": rid, "header": f"reference: {rid}"} for rid in refs]
 
-    series: dict[str, dict[str, dict[str, float]]] = {}
-    for a in arms:
-        own = {k for r in a["per_item"].values() for k in r}
-        s = {k: _series(a, k) for k in own}
-        for j in a["judged"]:
-            for k in {k for r in j["per_item"].values() for k in r}:
-                s[f"{j['scorer']}/{k}"] = _series(a, f"{j['scorer']}/{k}")
-        series[a["token"]] = s
-    score_refs: dict[str, list[str]] = {}
-    for a in arms:
-        t = a["token"]
-        shown_ = [k for k in _shown_names(a, ref if ref and "/" not in ref else None) if series[t].get(k)]
-        if ref and ref not in shown_ and series[t].get(ref):
-            shown_.append(ref)
-        for j in a["judged"]:
-            shown_ += [f"{j['scorer']}/{n}" for n in j["names"] if series[t].get(f"{j['scorer']}/{n}")]
-        score_refs[t] = list(dict.fromkeys(shown_))
+    series = _series_of(arms)
+    score_refs = _score_refs(arms, series, ref)
 
-    won_scorers = sorted(
-        {j["scorer"] for a in arms for j in a["judged"] if any(n in WON for n in j["names"])}
-    )
-    winner_cols: list[dict[str, Any]] = [
-        {"key": f"winner: {s}", "header": f"winner: {s}", "judge": s} for s in won_scorers
-    ]
-    chosen_is_won = (
-        bool(ref) and str(ref).rpartition("/")[0] in won_scorers and str(ref).rpartition("/")[2] in WON
-    )
-    if ref and not chosen_is_won:
-        winner_cols.append({"key": f"winner: {ref}", "header": f"winner: {ref}", "metric": ref})
+    winner_cols = _winner_cols(arms, ref)
 
     from evaluation_harness import _tags  # noqa: PLC0415
 
@@ -437,64 +553,12 @@ def build(
             continue
         dec = {t: (txt.strip() if (txt := texts[t].get(i)) is not None else None) for t in texts}
         mine = labels.get(i, [])
-        sig: dict[str, str] = {}
-        outs = [(n, o) for n, o in dec.items() if o is not None]
-        first = dec.get(tokens[0]) if tokens else None
-        if wrong_against and first is not None and same is not None:
-            lab = next(
-                (r["text"] for r in mine if wrong_against in (r["set"], f"{r['dataset_id']}/{r['set']}")),
-                None,
-            )
-            if lab is not None and is_wrong(lab, first):
-                sig["wrong"] = wrong_against
-        if first is not None and same is not None:
-            off = [n for n, o in outs if n != tokens[0] and not same(first, o)]
-            if off:
-                sig["disagree"] = ", ".join(off)
-        cands = [o for n, o in outs if n != tokens[0]]
-        if same is not None and len(cands) > 1 and any(not same(cands[0], o) for o in cands[1:]):
-            sig["split"] = f"{len(cands)} candidates"
-        if i in new:
-            sig["new"] = ", ".join(new[i])
-        if not mine:
-            sig["unlabelled"] = ""
-        against = [
-            a["token"]
-            for a in validating
-            if (g := jva.agreement(a["per_item"].get(i, {}))) is not None and not g["agrees"]
-        ]
-        if against:
-            sig["judge"] = ", ".join(against)
-        winners: dict[str, list[str]] = {}
-        # {pick or pairwise column: {arm: its judge_won on this row}}: the win rate credits each arm its own share.
-        judged_on: dict[str, dict[str, float]] = {}
-        # {metric column: the arms with a value on this row}: an arm's win rate is over the rows it was scored on.
-        scored_on: dict[str, list[str]] = {}
-        for w in winner_cols:
-            if "judge" in w:
-                vals = {
-                    a["token"]: v
-                    for a in arms
-                    for j in a["judged"]
-                    if j["scorer"] == w["judge"]
-                    for n in WON
-                    if (v := j["per_item"].get(i, {}).get(n)) is not None
-                }
-            else:
-                vals = {t: s[w["metric"]][i] for t, s in series.items() if i in s.get(w["metric"], {})}
-            if "judge" in w or w["metric"] in WON:
-                # A pick or pairwise verdict: only an arm the judge preferred wins the row. When the judge picked an
-                # arm not shown, every shown arm has 0, and the row is nobody's win (it still counts in the rate).
-                if vals:
-                    judged_on[w["key"]] = vals
-                winners[w["key"]] = _best({t: v for t, v in vals.items() if v > 0}, False)
-            else:
-                scored_on[w["key"]] = sorted(vals)
-                winners[w["key"]] = _best(vals, lower)
+        sig = _signals(i, tokens, dec, mine, wrong_against, same, score, new, validating)
+        winners, judged_on, scored_on = _winners(i, arms, winner_cols, series, lower)
         out.append(
             {
                 "item": i,
-                "text": start(i),
+                "text": _start(dataset_id, titled, i),
                 "fields": values.get(i, {}),
                 "decisions": dec,
                 "shown": {n: shown(deciders.get(n), o) for n, o in dec.items()},

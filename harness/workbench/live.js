@@ -1700,10 +1700,10 @@
     // while "how often two sets agree" is read from them, so they are listed too.
     const inherited = (ls.coverage || []).filter((c) => c.dataset_id && c.dataset_id !== ds);
     const agree = (ls.agreement || []).map((a) => `<li><span class="mono">${esc(a.a)}</span> and <span class="mono">${esc(a.b)}</span>: ${a.both} item(s) in both${a.kappa != null ? `, kappa ${fx(a.kappa)}` : ""}${a.alpha != null ? `, alpha ${fx(a.alpha)}` : ""} (${esc(a.kind || "")})</li>`).join("");
-    const spView = sp.values ? Object.entries(sp.values.datasets || {}).map(([d, x]) => `<h3>${esc(d)} · ${esc(x.measure)}, now → with the scorer in this tree</h3>
+    const spView = sp.preview ? Object.entries(sp.preview.datasets || {}).map(([d, x]) => `<h3>${esc(d)} · ${esc(x.measure)}, now → with the scorer in this tree</h3>
       <div class="tablewrap"><table class="cmp"><thead><tr><th>arm</th><th class="num">now</th><th class="num">after</th><th class="num">moved</th><th>within the limits</th></tr></thead><tbody>${x.arms.map((a) => `<tr><td class="mono">${esc(a.arm)}</td><td class="num">${fx(a.now)}</td><td class="num">${fx(a.after)}</td><td class="num ${a.moved > 0 ? "v-lead" : a.moved < 0 ? "v-worse" : ""}">${a.moved > 0 ? "+" : ""}${a.moved.toFixed(4)}</td><td>${a.within_limits_now ? "yes" : "no"} → ${a.within_limits_after ? "yes" : "no"}</td></tr>`).join("")}</tbody></table></div>
       <p class="muted">leader ${esc(x.leader.now || "—")} → ${esc(x.leader.after || "—")} · recommended ${esc(x.recommended.now || "—")} → ${esc(x.recommended.after || "—")} · contenders ${x.contenders.now} → ${x.contenders.after}</p>`).join("")
-      + `<p class="muted">${sp.values.rescored} run(s) re-scored in a temporary folder by scorer ${esc(sp.values.scorer)}; nothing written.</p>` : "";
+      + `<p class="muted">${sp.preview.rescored} run(s) re-scored in a temporary folder by scorer ${esc(sp.preview.scorer)}; nothing written.</p>` : "";
     return `<div class="screen wide">${head}
       ${byField("rf6-by")}
       <section class="part"><div class="parthead"><span class="letter">a</span><h2>Its reference sets now</h2></div><div class="body">
@@ -1785,7 +1785,7 @@
       try {
         const done = await runJob(`/goals/${enc(goal)}/score-preview`, { ...(round ? { round } : {}), by: who_ }, box, "previewing the scoring");
         // goal-score-preview is a typed job: its answer is the result itself
-        if (done) { WB._sp = { ds, goal, round, values: (done.result || {}).result }; WB.render(true); }
+        if (done) { WB._sp = { ds, goal, round, preview: (done.result || {}).result }; WB.render(true); }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });

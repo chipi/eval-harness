@@ -258,7 +258,9 @@ def run_system(
     with tempfile.TemporaryDirectory(prefix="evh-trial-") as td:
         f = Path(td) / "inputs.json"
         _common.write_text_atomic(f, json.dumps(inputs, sort_keys=True) + "\n")
-        argv = [sys.executable, str(Path(__file__).resolve().with_name("op_worker.py")), "run-create", str(f)]
+        from evaluation_harness import _cmdline  # noqa: PLC0415
+
+        argv = _cmdline.worker_argv("run-create", f)
         # the arm is a child told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
         r, paid = _spend.run_child(
             argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"

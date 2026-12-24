@@ -15,7 +15,6 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
-import contextlib
 import io
 import json
 import re
@@ -83,9 +82,10 @@ def _refused(fn, *args):
 
 
 def say(printer, data) -> str:
-    """What a command prints for a view's data, as text (the operation's answer)."""
+    """What a command prints for a view's data, as text (the operation's answer): the lines its printer says
+    (`_events.say`), caught in this context only, never by swapping the process's stdout (a server answers others)."""
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
+    with _events.to(buf):
         printer(data)
     return buf.getvalue().rstrip("\n")
 

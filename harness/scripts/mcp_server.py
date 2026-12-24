@@ -24,6 +24,7 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
 
 import argparse
 import contextvars
+import functools
 import json
 import os
 import subprocess
@@ -31,6 +32,8 @@ import sys
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -256,17 +259,15 @@ def run_op(op: Any, arguments: dict, public: bool) -> dict:
     """An operation answered in this process, as the public flag of the server says: its result, as the envelope every
     surface gives it (`command`, `version`, `result`), as JSON holds it (NaN and infinities as null)."""
     from evaluation_harness import _visibility  # noqa: PLC0415
-    from evaluation_harness._version import __version__  # noqa: PLC0415
-    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
-    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
 
     parts, inputs = inputs_of(op, arguments)
     try:
-        with _visibility.public_call(public), refusing():
+        with _visibility.public_call(public):
             result = op.call(**parts, **inputs)
     except SystemExit as exc:  # a command's exit that is not a refusal: a crash, not the server's end
         raise RuntimeError(f"{op.name} exited: {exc.code}") from None
-    return _plain({"command": op.name, "version": __version__, "result": result})
+    return envelope(op.name, result)
 
 
 def _answer(types, envelope: dict | None, text: str):
@@ -293,6 +294,398 @@ def use_project(project: Path) -> None:
     _common.use_p_cache()
 
 
+def _tool_list(types, ops: dict, agent: dict, public: bool) -> list:
+    """What tools/list gives: a tool per read operation, then the agent sampler's."""
+    tools = [
+        types.Tool(
+            name=op.name,
+            description=op.about,
+            input_schema=tool_schema(op, public),
+            annotations=types.ToolAnnotations(
+                read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+            ),
+        )
+        for op in ops.values()
+    ] + [
+        types.Tool(
+            name=c,
+            description=agent[c].about,
+            input_schema=agent[c].job_schema(),
+            annotations=types.ToolAnnotations(
+                read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+            ),
+        )
+        for c in agent
+    ]
+    return tools
+
+
+@dataclass
+class _Calls:
+    """What one server's calls share: its settings, its counts and kept answers, and build_server's functions."""
+
+    types: Any
+    project: Path
+    public: bool
+    timeout: float
+    rate: int
+    rate_total: int
+    client_header: str | None
+    hooks: Hooks
+    ops: dict
+    agent: dict
+    known_tools: set
+    recent: dict[str, list[float]]
+    everyone: list[float]
+    answers: OrderedDict
+    answers_size: list[int]
+    inflight: dict[str, int]
+    slots: threading.BoundedSemaphore
+    tally: Any
+    key_of: Callable
+    refuse: Callable
+    remember: Callable
+
+
+def _call_info(ctx, client_header: str | None, known_tools: set, name: str, arguments: dict) -> tuple:
+    """(the caller, the key its rate counts, whether the tool is one of the server's, what is recorded of the call)."""
+    client, agent_name = _client(ctx, client_header)
+    key = caller_key(client)
+    # What is recorded of a call: the tool (a name the server does not have is "unknown": a
+    # client's string never becomes a metric label, an event or a log key), the names of its
+    # arguments (at most 16, never their values), how it ended. The caller's address goes to
+    # the hooks (analytics derive a visitor from it), and neither it nor the user agent into the log line.
+    known = name in known_tools
+    args = [str(k)[:40] for k in sorted(arguments)[:16]] if known else []
+    info: dict = {
+        "tool": name if known else "unknown",
+        "args": args,
+        "agent": agent_name,
+        "client": client,
+    }
+    return client, key, known, info
+
+
+def _rate_refusal(rate: int, recent: dict, key: str, refuse: Callable, info: dict):
+    """The refusal of a caller over its calls a minute, else None with the call counted."""
+    # The rate counts every call, refused ones too: refusals are the cheap way to flood.
+    if rate:
+        now = time.monotonic()
+        seen = [t for t in recent.get(key, []) if now - t < 60]
+        if len(seen) >= rate:
+            return refuse(f"more than {rate} calls a minute; wait a moment", {**info, "refused": "rate"})
+        recent[key] = [*seen, now]
+        if len(recent) > 4096:  # forget callers quiet for a minute
+            for k in [k for k, ts in recent.items() if not ts or now - ts[-1] >= 60]:
+                del recent[k]
+    return None
+
+
+def _argument_refusal(
+    known: bool,
+    name: str,
+    arguments: dict,
+    agent: dict,
+    ops: dict,
+    public: bool,
+    refuse: Callable,
+    info: dict,
+):
+    """The refusal of a tool the server does not have, or of arguments its schema does not take, else None."""
+    if not known:
+        return refuse(f"no tool {name[:60]!r}", {**info, "refused": "tool"})
+    try:
+        if name in agent:
+            check_agent_arguments(agent[name], arguments)
+        else:
+            check_arguments(ops[name], arguments, public)
+    except ValueError as exc:
+        return refuse(str(exc), {**info, "refused": "arguments"})
+    return None
+
+
+def _kept_answer(
+    answers: OrderedDict,
+    answers_size: list,
+    answer_key: tuple,
+    public: bool,
+    name: str,
+    ops: dict,
+    hooks: Hooks,
+    info: dict,
+):
+    """The answer kept for this question, logged and told to the hooks, else None."""
+    kept = answers.get(answer_key) if public and name in ops else None
+    if kept is not None and time.monotonic() - kept[0] > ANSWERS_TTL:
+        answers.pop(answer_key, None)
+        answers_size[0] -= len(kept[1].content[0].text)
+        kept = None
+    hit = kept[1] if kept is not None else None
+    if hit is not None:
+        answers.move_to_end(answer_key)
+        _log(**{k2: v for k2, v in info.items() if k2 not in PRIVATE}, exit=0, cached=True)
+        hooks("request", {**info, "exit": 0, "ms": 0, "bytes": len(hit.content[0].text), "cached": True})
+        return hit
+    return None
+
+
+def _total_refusal(rate_total: int, everyone: list, refuse: Callable, info: dict):
+    """The refusal of a call past all callers' total a minute, else None with the call counted."""
+    # The total counts the calls that are answered: a flood of refusals (which costs
+    # nothing) is held by the caller's own rate and never locks everyone else out.
+    if rate_total:
+        now = time.monotonic()
+        everyone[:] = [t for t in everyone if now - t < 60]
+        if len(everyone) >= rate_total:
+            return refuse(
+                "the server is answering as many calls as it takes a minute; try again shortly",
+                {**info, "refused": "rate_total"},
+            )
+        everyone.append(now)
+    return None
+
+
+def _claim_caller(tally, inflight: dict, client: str, key: str) -> bool:
+    """Whether the caller already has a call running; when not, this one is counted as it."""
+    with tally:  # over HTTP: a local stdio client may run tools in parallel
+        busy = bool(client) and inflight.get(key, 0) >= 1
+        if not busy:
+            inflight[key] = inflight.get(key, 0) + 1
+    return busy
+
+
+def _caller_done(tally, inflight: dict, key: str) -> None:
+    """The caller's call is over: another may start (one at a time per caller)."""
+    with tally:
+        inflight[key] -= 1
+        if not inflight[key]:
+            del inflight[key]
+
+
+def _start_work(
+    project: Path,
+    name: str,
+    arguments: dict,
+    timeout: float,
+    public: bool,
+    agent: dict,
+    ops: dict,
+    slots: threading.BoundedSemaphore,
+    caller_done: Callable,
+) -> tuple[list, dict, threading.Event]:
+    """Starts the call's thread: (the processes it starts, its value or error, the event set when it ends)."""
+    started: list[subprocess.Popen] = []
+    result: dict[str, Any] = {}
+    finished = threading.Event()
+
+    def work() -> None:
+        """The call's work, in its own thread: the slot and the caller's count are given back when it ends."""
+        try:
+            if name in agent:
+                result["value"] = run_operation(project, name, arguments, timeout, started)
+            else:
+                result["value"] = run_op(ops[name], arguments, public)
+        except Exception as exc:  # noqa: BLE001 - handed to the call waiting for it, raised there
+            result["error"] = exc
+        finally:
+            slots.release()
+            caller_done()
+            finished.set()
+
+    # The call's own thread, in a copy of this context: from here the slot and the caller's count are the
+    # work's, given back when it ends.
+    worker = threading.Thread(target=contextvars.copy_context().run, args=(work,), daemon=True)
+    worker.start()
+    return started, result, finished
+
+
+async def _wait_for_work(
+    name: str,
+    agent: dict,
+    timeout: float,
+    started: list,
+    result: dict,
+    finished: threading.Event,
+    hooks: Hooks,
+    info: dict,
+) -> tuple:
+    """How the call ended: (exit code, error text, output, envelope), once waited for or given up on."""
+    import anyio  # noqa: PLC0415
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    code, err, out, envelope = 0, "", "", None
+    try:
+        # A cancelled call (notifications/cancelled, or the client gone) stops being waited for, as does one
+        # past --timeout; what has begun in this process runs to its end, holding its slot.
+        with anyio.fail_after(None if name in agent else timeout):
+            while not finished.is_set():
+                await anyio.sleep(0.02)
+        if "error" in result:
+            raise result["error"]
+        if name in agent:
+            code, out, err = result["value"]
+        else:
+            envelope = result["value"]
+    except TimeoutError:
+        code, err = 124, f"(stopped waiting after {timeout:g} s)"
+    except Problem as exc:  # the operation's own refusal: a thing that is not there, an input that is wrong
+        code, err = 1, f"ERROR ({exc.kind}): {exc}"
+    except anyio.get_cancelled_exc_class():
+        for p in started:
+            kill_group(p)
+        _log(**{k2: v for k2, v in info.items() if k2 not in PRIVATE}, cancelled=True)
+        raise
+    except Exception as exc:  # noqa: BLE001 -- a crash is the server's: told to the hooks, "internal error" to a public caller
+        hooks("error", exc, info)
+        code, err = 70, f"{type(exc).__name__}: {exc}"
+    return code, err, out, envelope
+
+
+async def _run_call(
+    project: Path,
+    name: str,
+    arguments: dict,
+    timeout: float,
+    public: bool,
+    agent: dict,
+    ops: dict,
+    slots: threading.BoundedSemaphore,
+    refuse: Callable,
+    hooks: Hooks,
+    info: dict,
+    caller_done: Callable,
+):
+    """The call run in a slot: (when it began, exit code, error text, output, envelope), or the refusal when none was free."""
+    import anyio  # noqa: PLC0415
+
+    acquired = handed = False
+    try:
+        t0 = time.monotonic()
+        with anyio.move_on_after(30):
+            while not (acquired := slots.acquire(blocking=False)):
+                await anyio.sleep(0.05)
+        if not acquired:
+            return refuse("the server is busy: try again in a minute", {**info, "refused": "busy"})
+        started, result, finished = _start_work(
+            project, name, arguments, timeout, public, agent, ops, slots, caller_done
+        )
+        handed = True
+        ended = await _wait_for_work(name, agent, timeout, started, result, finished, hooks, info)
+        return (t0, *ended)
+    finally:
+        if not handed:
+            if acquired:
+                slots.release()
+            caller_done()
+
+
+def _log_done(hooks: Hooks, info: dict, t0: float, code: int, err: str, out: str) -> None:
+    """Records how a call that ran ended: its log line, and the hooks."""
+    done = {**info, "exit": code, "ms": round((time.monotonic() - t0) * 1000), "bytes": len(out)}
+    # An operation that refuses (exit 1, its ERROR: line: a dataset id that is a path, a goal that does not exist)
+    # answered as designed; a crash is the error.
+    if code == 1 and "ERROR" in err:
+        done["refused"] = "command"
+    _log(**{k2: v for k2, v in done.items() if k2 not in PRIVATE})
+    hooks("request", done)
+
+
+def _failed_result(types, public: bool, project: Path, code: int, err: str, out: str):
+    """The error result of a call that failed or whose answer is too large, else None."""
+    if code != 0:
+        text = (err.strip() or out.strip() or f"exit {code}")[-65536:]
+        if public:
+            text = (
+                public_error(text, project)
+                if code != 70
+                else "internal error: the call failed; it is reported to the server's maintainers"
+            )
+        return types.CallToolResult(content=[types.TextContent(text=text)], is_error=True)
+    if len(out) > MAX_OUT:
+        return types.CallToolResult(
+            content=[
+                types.TextContent(
+                    text=f"the answer is {len(out):,} bytes, over {MAX_OUT:,}: narrow it with the tool's filters"
+                )
+            ],
+            is_error=True,
+        )
+    return None
+
+
+async def _call_tool(calls: _Calls, ctx, params):
+    """A tool call's result: gated, run and recorded, or the refusal that stopped it."""
+    types, refuse = calls.types, calls.refuse
+    name, arguments = params.name, params.arguments or {}
+    client, key, known, info = _call_info(ctx, calls.client_header, calls.known_tools, name, arguments)
+    try:
+        refusal = _rate_refusal(calls.rate, calls.recent, key, refuse, info)
+        if refusal is None:
+            refusal = _argument_refusal(
+                known, name, arguments, calls.agent, calls.ops, calls.public, refuse, info
+            )
+        if refusal is not None:
+            return refusal
+        # M2: a public server reads a release that never changes under it, so an answer is kept by what was asked: a
+        # repeated heavy view costs nothing the second time.
+        answer_key = calls.key_of(name, arguments)
+        hit = _kept_answer(
+            calls.answers,
+            calls.answers_size,
+            answer_key,
+            calls.public,
+            name,
+            calls.ops,
+            calls.hooks,
+            info,
+        )
+        if hit is not None:
+            return hit
+        refusal = _total_refusal(calls.rate_total, calls.everyone, refuse, info)
+        if refusal is not None:
+            return refusal
+        busy = _claim_caller(calls.tally, calls.inflight, client, key)
+        if busy:
+            return refuse(
+                "one call at a time per caller: wait for the last to answer", {**info, "refused": "busy"}
+            )
+        ran = await _run_call(
+            calls.project,
+            name,
+            arguments,
+            calls.timeout,
+            calls.public,
+            calls.agent,
+            calls.ops,
+            calls.slots,
+            refuse,
+            calls.hooks,
+            info,
+            functools.partial(_caller_done, calls.tally, calls.inflight, key),
+        )
+        if not isinstance(ran, tuple):
+            return ran
+        t0, code, err, out, envelope = ran
+        if envelope is not None:
+            out = json.dumps(envelope, ensure_ascii=False)
+        _log_done(calls.hooks, info, t0, code, err, out)
+    except Exception as exc:
+        calls.hooks("error", exc, info)
+        raise
+    failed = _failed_result(types, calls.public, calls.project, code, err, out)
+    if failed is not None:
+        return failed
+    if name in calls.agent:
+        try:
+            envelope = json.loads(out)
+        except ValueError:
+            envelope = None
+    res = _answer(types, envelope, out)
+    if calls.public and name in calls.ops:
+        calls.remember(answer_key, res)
+    return res
+
+
 def build_server(
     project: Path,
     *,
@@ -317,10 +710,8 @@ def build_server(
     answers: OrderedDict = OrderedDict()  # (tool, args as JSON) -> its result, --public only
     answers_size = [0]
     inflight: dict[str, int] = {}
-    import anyio  # noqa: PLC0415
     import mcp.types as types  # noqa: PLC0415
     from evaluation_harness._version import __version__  # noqa: PLC0415
-    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
     from mcp.server import Server  # noqa: PLC0415
 
     ops = {op.name: op for op in read_ops(public)}
@@ -335,27 +726,7 @@ def build_server(
     # callers' one-at-a-time with them), unbounded, on a server with half a CPU.
     slots = threading.BoundedSemaphore(concurrent)
     tally = threading.Lock()  # inflight, which a call's work changes from its own thread
-    tools = [
-        types.Tool(
-            name=op.name,
-            description=op.about,
-            input_schema=tool_schema(op, public),
-            annotations=types.ToolAnnotations(
-                read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
-            ),
-        )
-        for op in ops.values()
-    ] + [
-        types.Tool(
-            name=c,
-            description=agent[c].about,
-            input_schema=agent[c].job_schema(),
-            annotations=types.ToolAnnotations(
-                read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
-            ),
-        )
-        for c in agent
-    ]
+    tools = _tool_list(types, ops, agent, public)
 
     async def list_tools(_ctx, _params) -> types.ListToolsResult:
         """tools/list: the read operations."""
@@ -375,190 +746,33 @@ def build_server(
             _, (_t, old) = answers.popitem(last=False)
             answers_size[0] -= len(old.content[0].text)
 
+    calls = _Calls(
+        types=types,
+        project=project,
+        public=public,
+        timeout=timeout,
+        rate=rate,
+        rate_total=rate_total,
+        client_header=client_header,
+        hooks=hooks,
+        ops=ops,
+        agent=agent,
+        known_tools=known_tools,
+        recent=recent,
+        everyone=everyone,
+        answers=answers,
+        answers_size=answers_size,
+        inflight=inflight,
+        slots=slots,
+        tally=tally,
+        key_of=key_of,
+        refuse=refuse,
+        remember=remember,
+    )
+
     async def call_tool(ctx, params) -> types.CallToolResult:
         """tools/call: the operation, answered in this process."""
-        name, arguments = params.name, params.arguments or {}
-        client, agent_name = _client(ctx, client_header)
-        key = caller_key(client)
-        # What is recorded of a call: the tool (a name the server does not have is "unknown": a
-        # client's string never becomes a metric label, an event or a log key), the names of its
-        # arguments (at most 16, never their values), how it ended. The caller's address goes to
-        # the hooks (analytics derive a visitor from it), and neither it nor the user agent into the log line.
-        known = name in known_tools
-        args = [str(k)[:40] for k in sorted(arguments)[:16]] if known else []
-        info: dict = {
-            "tool": name if known else "unknown",
-            "args": args,
-            "agent": agent_name,
-            "client": client,
-        }
-        try:
-            # The rate counts every call, refused ones too: refusals are the cheap way to flood.
-            if rate:
-                now = time.monotonic()
-                seen = [t for t in recent.get(key, []) if now - t < 60]
-                if len(seen) >= rate:
-                    return refuse(
-                        f"more than {rate} calls a minute; wait a moment", {**info, "refused": "rate"}
-                    )
-                recent[key] = [*seen, now]
-                if len(recent) > 4096:  # forget callers quiet for a minute
-                    for k in [k for k, ts in recent.items() if not ts or now - ts[-1] >= 60]:
-                        del recent[k]
-            if not known:
-                return refuse(f"no tool {name[:60]!r}", {**info, "refused": "tool"})
-            try:
-                if name in agent:
-                    check_agent_arguments(agent[name], arguments)
-                else:
-                    check_arguments(ops[name], arguments, public)
-            except ValueError as exc:
-                return refuse(str(exc), {**info, "refused": "arguments"})
-            # M2: a public server reads a release that never changes under it, so an answer is kept by what was asked: a
-            # repeated heavy view costs nothing the second time.
-            answer_key = key_of(name, arguments)
-            kept = answers.get(answer_key) if public and name in ops else None
-            if kept is not None and time.monotonic() - kept[0] > ANSWERS_TTL:
-                answers.pop(answer_key, None)
-                answers_size[0] -= len(kept[1].content[0].text)
-                kept = None
-            hit = kept[1] if kept is not None else None
-            if hit is not None:
-                answers.move_to_end(answer_key)
-                _log(**{k2: v for k2, v in info.items() if k2 not in PRIVATE}, exit=0, cached=True)
-                hooks(
-                    "request", {**info, "exit": 0, "ms": 0, "bytes": len(hit.content[0].text), "cached": True}
-                )
-                return hit
-            # The total counts the calls that are answered: a flood of refusals (which costs
-            # nothing) is held by the caller's own rate and never locks everyone else out.
-            if rate_total:
-                now = time.monotonic()
-                everyone[:] = [t for t in everyone if now - t < 60]
-                if len(everyone) >= rate_total:
-                    return refuse(
-                        "the server is answering as many calls as it takes a minute; try again shortly",
-                        {**info, "refused": "rate_total"},
-                    )
-                everyone.append(now)
-            with tally:  # over HTTP: a local stdio client may run tools in parallel
-                busy = bool(client) and inflight.get(key, 0) >= 1
-                if not busy:
-                    inflight[key] = inflight.get(key, 0) + 1
-            if busy:
-                return refuse(
-                    "one call at a time per caller: wait for the last to answer", {**info, "refused": "busy"}
-                )
-
-            def caller_done() -> None:
-                """The caller's call is over: another may start (one at a time per caller)."""
-                with tally:
-                    inflight[key] -= 1
-                    if not inflight[key]:
-                        del inflight[key]
-
-            code, err, out, envelope = 0, "", "", None
-            acquired = handed = False
-            try:
-                t0 = time.monotonic()
-                with anyio.move_on_after(30):
-                    while not (acquired := slots.acquire(blocking=False)):
-                        await anyio.sleep(0.05)
-                if not acquired:
-                    return refuse("the server is busy: try again in a minute", {**info, "refused": "busy"})
-                started: list[subprocess.Popen] = []
-                result: dict[str, Any] = {}
-                finished = threading.Event()
-
-                def work() -> None:
-                    """The call's work, in its own thread: the slot and the caller's count are given back when it ends."""
-                    try:
-                        if name in agent:
-                            result["value"] = run_operation(project, name, arguments, timeout, started)
-                        else:
-                            result["value"] = run_op(ops[name], arguments, public)
-                    except Exception as exc:  # noqa: BLE001 - handed to the call waiting for it, raised there
-                        result["error"] = exc
-                    finally:
-                        slots.release()
-                        caller_done()
-                        finished.set()
-
-                # The call's own thread, in a copy of this context: from here the slot and the caller's count are the
-                # work's, given back when it ends.
-                worker = threading.Thread(target=contextvars.copy_context().run, args=(work,), daemon=True)
-                worker.start()
-                handed = True
-                try:
-                    # A cancelled call (notifications/cancelled, or the client gone) stops being waited for, as does one
-                    # past --timeout; what has begun in this process runs to its end, holding its slot.
-                    with anyio.fail_after(None if name in agent else timeout):
-                        while not finished.is_set():
-                            await anyio.sleep(0.02)
-                    if "error" in result:
-                        raise result["error"]
-                    if name in agent:
-                        code, out, err = result["value"]
-                    else:
-                        envelope = result["value"]
-                except TimeoutError:
-                    code, err = 124, f"(stopped waiting after {timeout:g} s)"
-                except (
-                    Problem
-                ) as exc:  # the operation's own refusal: a thing that is not there, an input that is wrong
-                    code, err = 1, f"ERROR ({exc.kind}): {exc}"
-                except anyio.get_cancelled_exc_class():
-                    for p in started:
-                        kill_group(p)
-                    _log(**{k2: v for k2, v in info.items() if k2 not in PRIVATE}, cancelled=True)
-                    raise
-                except Exception as exc:  # noqa: BLE001 -- a crash is the server's: told to the hooks, "internal error" to a public caller
-                    hooks("error", exc, info)
-                    code, err = 70, f"{type(exc).__name__}: {exc}"
-            finally:
-                if not handed:
-                    if acquired:
-                        slots.release()
-                    caller_done()
-            if envelope is not None:
-                out = json.dumps(envelope, ensure_ascii=False)
-            done = {**info, "exit": code, "ms": round((time.monotonic() - t0) * 1000), "bytes": len(out)}
-            # An operation that refuses (exit 1, its ERROR: line: a dataset id that is a path, a goal that does not exist)
-            # answered as designed; a crash is the error.
-            if code == 1 and "ERROR" in err:
-                done["refused"] = "command"
-            _log(**{k2: v for k2, v in done.items() if k2 not in PRIVATE})
-            hooks("request", done)
-        except Exception as exc:
-            hooks("error", exc, info)
-            raise
-        if code != 0:
-            text = (err.strip() or out.strip() or f"exit {code}")[-65536:]
-            if public:
-                text = (
-                    public_error(text, project)
-                    if code != 70
-                    else "internal error: the call failed; it is reported to the server's maintainers"
-                )
-            return types.CallToolResult(content=[types.TextContent(text=text)], is_error=True)
-        if len(out) > MAX_OUT:
-            return types.CallToolResult(
-                content=[
-                    types.TextContent(
-                        text=f"the answer is {len(out):,} bytes, over {MAX_OUT:,}: narrow it with the tool's filters"
-                    )
-                ],
-                is_error=True,
-            )
-        if name in agent:
-            try:
-                envelope = json.loads(out)
-            except ValueError:
-                envelope = None
-        res = _answer(types, envelope, out)
-        if public and name in ops:
-            remember(answer_key, res)
-        return res
+        return await _call_tool(calls, ctx, params)
 
     return Server(
         "evaluation-harness",
