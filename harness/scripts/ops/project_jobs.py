@@ -8,6 +8,18 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+_CATALOG_BUILD = {
+    "type": "object",
+    "required": ["out", "counts"],
+    "properties": {
+        "out": {"type": "string", "description": "the folder the pages are written into"},
+        "counts": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+            "description": "how many of each: goals, datasets, arms...",
+        },
+    },
+}
 #: A migration: the data's format and this release's, and the steps run (done), only counted (dry_run) or none.
 _MIGRATE = {
     "type": "object",
@@ -124,7 +136,8 @@ OPS = (
            "dry_run": {"type": "boolean", "description": "count what would move; move nothing"},
        }),
     Op("catalog-build", "work", "build the catalog: static pages over the runs, by dataset",
-       "POST", "/catalog/build", "evaluation_harness.catalog_build:body", "",
+       "POST", "/catalog/build", "evaluation_harness.catalog_build:body",
+       "evaluation_harness.catalog_build:say_build", output=_CATALOG_BUILD,
        locks=(("catalog", True),), tool_hidden=("out", "adapter", "head", "about"), inputs={
            "out": {"type": "string", "format": "path", "description": "where the pages go (default .build/catalog)"},
            "adapter": {"type": "string", "description": "path/to/file.py:Class (default: config.yaml "

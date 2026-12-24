@@ -486,6 +486,8 @@ try:
         "study-import": ({"goal": "g", "study": "s9", "file": str(proj / "results.tsv")}, ("study", "trials")),
         # Batch D11a: a dataset made from the fixture's ticket folder, with its lineage from tk_val.
         "dataset-create": ({"dataset_id": "ds_new", "source_dir": str(proj / "src_val"), "from": "tk_val"}, ("path", "items", "lineage")),
+        # catalog-build: the catalog's static pages over this project.
+        "catalog-build": ({"out": str(proj / "cat_out")}, ("out", "counts")),
         # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
         # imported run of an outside system.
         "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),

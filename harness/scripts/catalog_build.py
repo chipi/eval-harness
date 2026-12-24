@@ -25,6 +25,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
@@ -33,7 +34,6 @@ from evaluation_harness import (  # noqa: E402
     _common,
     _exposure,
     _fields,
-    _jsonout,
     _looks,
     _models,
     _store,
@@ -5397,8 +5397,8 @@ def body(
     mcp: str | None,
     card: str | None,
     mcp_howto: str | None,
-) -> int:
-    """Build the catalog and write static pages to output directory."""
+) -> dict[str, Any]:
+    """Build the catalog and write static pages to output directory: where, and how many of each page."""
     dest = out or ROOT / ".build" / "catalog"
     sections = configure(
         api=api,
@@ -5412,10 +5412,16 @@ def body(
         link=link,
     )
     counts = build_beside(load_catalog_adapter(adapter), dest, sections)
-    print(f"catalog: {dest} — " + ", ".join(f"{v} {k}" for k, v in counts.items()))
-    _jsonout.values({"out": str(dest), "counts": counts})
-    print("inspect: evh catalog serve, then open the address it prints")
-    return 0
+    return {"out": str(dest), "counts": counts}
+
+
+def say_build(r: dict[str, Any]) -> str:
+    """Where the catalog was written, how many of each, and how to look at it."""
+    return (
+        f"catalog: {r['out']} — "
+        + ", ".join(f"{v} {k}" for k, v in r["counts"].items())
+        + "\ninspect: evh catalog serve, then open the address it prints"
+    )
 
 
 def configure(
