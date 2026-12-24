@@ -238,8 +238,7 @@
    "PLR0915": 102
   },
   "harness/scripts/model_onboard.py::body": {
-   "C901": 18,
-   "PLR0915": 69
+   "PLR0915": 59
   },
   "harness/scripts/ops/declarations.py::problems": {
    "C901": 35,
@@ -284,8 +283,8 @@
    "C901": 16
   },
   "harness/scripts/silver_calibrate.py::body": {
-   "C901": 26,
-   "PLR0915": 88
+   "C901": 22,
+   "PLR0915": 72
   },
   "harness/scripts/sweep.py::body": {
    "PLR0915": 55

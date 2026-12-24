@@ -39,7 +39,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _outputs, _store
+from evaluation_harness import _events, _outputs, _store
 from evaluation_harness._adapter import load_recorded_adapter, score_wants_source
 from evaluation_harness._common import (
     MATERIALIZED,
@@ -137,8 +137,9 @@ def body(
     reference_id: str | None,
     metric: str | None,
     group_by: str,
-) -> int:
-    """Calibrate silver reference outputs."""
+) -> dict[str, Any]:
+    """Calibrate silver reference outputs. What it says before the table is said as it goes (a refusal can follow it);
+    the table and its summary are the answer's."""
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
     warn_on_ambiguous_runs("", dataset_id)
@@ -202,7 +203,7 @@ def body(
             "not-enough",
         )
     if ref_id.startswith("silver/"):
-        print(
+        _events.say(
             f"  WARNING: the trusted reference is SILVER ({ref_id}). This compares one "
             "proxy with another;\n           author gold for this dataset, or pass "
             "a gold reference after the dataset, for a calibration."
@@ -235,8 +236,8 @@ def body(
                 out[a] = statistics.fmean(vals)
         return out
 
-    print(f"silver calibration on {dataset_id}   metric={measure}   arms={len(arms)}")
-    print(f"  trusted reference: {ref_id}")
+    _events.say(f"silver calibration on {dataset_id}   metric={measure}   arms={len(arms)}")
+    _events.say(f"  trusted reference: {ref_id}")
 
     gold_arm = rank_against(trusted, arms_side, arms)
     gold_ref = rank_against(trusted, refs_side, arms)
@@ -252,13 +253,13 @@ def body(
         else None
     )
     if ceiling is None:
-        print(
+        _events.say(
             "\n  CEILING — not measured: the reference side and the arm side are the same runs\n"
             f"  ({len(common)} arm(s) with two different sets). Pick two sets of runs to learn the most a\n"
             f"  proxy could score.\n{_sets_message(dataset_id)}"
         )
     else:
-        print(
+        _events.say(
             f"\n  CEILING — {len(common)} arms scored against the same trusted reference, from two\n"
             f"  different sets of runs, agree at rho = {ceiling:+.3f}. No proxy can beat this."
         )
@@ -292,36 +293,59 @@ def body(
             f"this, not the total.",
             "not-enough",
         )
-    w = max(len(r[2]) for r in rows) + 2
-    print(f"\n  {'silver author':{w}}{'rho vs trusted':>16}{'arms':>6}{'sibling lift':>14}")
-    print("  " + "-" * (w + 36))
-    for rho, lift, author, n, n_arms in rows:
-        lift_s = f"{lift:+.1f}" if lift is not None else "—"
-        print(f"  {author:{w}}{rho:>16.3f}{n_arms:>6}{lift_s:>14}   ({n} sibling(s))")
-    print(
+    return {
+        "dataset_id": dataset_id,
+        "measure": measure,
+        "reference": ref_id,
+        "arms": len(arms),
+        "ceiling": ceiling,
+        "ceiling_arms": len(common),
+        "group_by": group_by,
+        "rows": [
+            {"author": author, "rho": rho, "lift": lift, "siblings": n, "arms": n_arms}
+            for rho, lift, author, n, n_arms in rows
+        ],
+        "sample_note": sample_note([r[4] for r in rows]) or None,
+    }
+
+
+def say_calibrate(r: dict[str, Any]) -> str:
+    """The table, one silver author a row, and what it says of the authors, as the command prints it (after the lines
+    body says as it goes: the dataset, the trusted reference, the ceiling)."""
+    rows, group_by, ceiling = r["rows"], r["group_by"], r["ceiling"]
+    w = max(len(x["author"]) for x in rows) + 2
+    lines = [
+        f"\n  {'silver author':{w}}{'rho vs trusted':>16}{'arms':>6}{'sibling lift':>14}",
+        "  " + "-" * (w + 36),
+    ]
+    for x in rows:
+        lift_s = f"{x['lift']:+.1f}" if x["lift"] is not None else "—"
+        lines.append(
+            f"  {x['author']:{w}}{x['rho']:>16.3f}{x['arms']:>6}{lift_s:>14}   ({x['siblings']} sibling(s))"
+        )
+    lines.append(
         "\n  rho: how far the arms' order on this author's silver agrees with their order on the\n"
         "       trusted reference (1 = the same order); arms: how many it was computed over.\n"
         f"  sibling lift: rank positions the silver moves the author's own {group_by!r} up against the\n"
         "       trusted order; — when no arm here shares it.\n"
         "  Arms are named without their _vN suffix: an arm's versions are pooled."
     )
-
-    rr = [r[0] for r in rows]
-    ll = [r[1] for r in rows if r[1] is not None]
-    if note := sample_note([r[4] for r in rows]):
-        print(f"\n{note}")
-    print(
+    rr = [x["rho"] for x in rows]
+    ll = [x["lift"] for x in rows if x["lift"] is not None]
+    if r["sample_note"]:
+        lines.append(f"\n{r['sample_note']}")
+    lines.append(
         f"\n  rho: min {min(rr):+.3f}  mean {statistics.fmean(rr):+.3f}  max {max(rr):+.3f}"
         + (f"   (ceiling {ceiling:+.3f})" if ceiling is not None else "   (ceiling not measured)")
     )
     if ll:
-        pos = sum(1 for x in ll if x > 0)
-        print(
+        pos = sum(1 for v in ll if v > 0)
+        lines.append(
             f"  sibling lift: mean {statistics.fmean(ll):+.1f} rank positions, positive for"
             f" {pos} of {len(ll)} authors"
         )
         if pos > len(ll) * 0.7:
-            print(
+            lines.append(
                 f"\n  A silver author systematically PROMOTES models grouped with it by"
                 f" {group_by!r}.\n"
                 "  Excluding the author's own row does not remove this: the bias is not an\n"
@@ -329,4 +353,4 @@ def body(
                 "  A silver-ranked leaderboard is therefore not merely noisier than a gold\n"
                 "  one -- it is biased in a direction you can predict from who wrote it."
             )
-    return 0
+    return "\n".join(lines)

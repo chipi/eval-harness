@@ -79,6 +79,7 @@ NOT_EXERCISED = {
     "scorer-verdicts": "needs a judge scorer that has judged (evh scorer judge calls its judges)",
     "faithfulness-name": "needs a code record and the faithfulness record of a replay with a disagreement",
     "stats-bootstrap": "needs a classification dataset (its gold a few labels): this project's is summaries",
+    "model-onboard": "needs a model server that answers, or an arm that runs a code model; tests/test_model_onboard.py fakes one",
 }
 
 
@@ -467,6 +468,9 @@ try:
         "dataset-from-capture": ({"capture": "c1", "dataset_id": "cap_ds"}, ("path", "n_items")),
         "label-from-capture": ({"dataset_id": "cap_ds", "capture": "c1", "map": str(proj / "map.yaml"), "set": "rules_x"}, ("set", "labelled")),
         "data-move": ({"to": os.environ["EVAL_STORE"], "dry_run": True}, ("to",)),
+        # Batch D8: the arms' outputs as silver references, calibrated against tk_val's gold (before run-import below:
+        # calibrate loads every run's adapter, and an imported run's names none).
+        "reference-calibrate": ({"dataset_id": "tk_val"}, ("rows", "reference")),
         # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
         # imported run of an outside system.
         "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),

@@ -9,6 +9,97 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+_CALIBRATE = {
+    "type": "object",
+    "required": [
+        "dataset_id",
+        "measure",
+        "reference",
+        "arms",
+        "ceiling",
+        "ceiling_arms",
+        "group_by",
+        "rows",
+        "sample_note",
+    ],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "measure": {"type": "string"},
+        "reference": {
+            "type": "string",
+            "description": "the trusted reference the silver is calibrated against",
+        },
+        "arms": {"type": "integer"},
+        "ceiling": {
+            "type": ["number", "null"],
+            "description": "how far two sets of runs agree against the trusted reference: no proxy beats it; null when "
+            "the two sides are the same runs",
+        },
+        "ceiling_arms": {"type": "integer"},
+        "group_by": {"type": "string", "description": "the setting an author's siblings share"},
+        "rows": {
+            "type": "array",
+            "description": "one silver author a row, the best agreement first",
+            "items": {
+                "type": "object",
+                "required": ["author", "rho", "lift", "siblings", "arms"],
+                "properties": {
+                    "author": {"type": "string"},
+                    "rho": {"type": "number", "description": "rank agreement with the trusted order"},
+                    "lift": {
+                        "type": ["number", "null"],
+                        "description": "rank positions it moves its siblings up",
+                    },
+                    "siblings": {"type": "integer"},
+                    "arms": {"type": "integer"},
+                },
+            },
+        },
+        "sample_note": {"type": ["string", "null"]},
+    },
+}
+#: A deployment onboarded: what the probe (or an arm's smoke) found, the flags it raised and the ones accepted.
+_ONBOARD = {
+    "type": "object",
+    "required": ["model_id", "kind", "deployment", "where", "status", "flags", "accepted", "report", "file"],
+    "properties": {
+        "model_id": {"type": "string"},
+        "kind": {
+            "type": ["string", "null"],
+            "description": "the model record's kind: llm, ml, baseline or code",
+        },
+        "deployment": {"type": "string"},
+        "where": {"type": "string", "description": "where it was probed: a machine or a host, or via an arm"},
+        "status": {
+            "enum": ["pass", "check"],
+            "description": "pass: no flag left; check: the command exits 6",
+        },
+        "flags": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "what the probe found to look at",
+        },
+        "accepted": {
+            "type": "array",
+            "description": "flags the record accepts, each with why",
+            "items": {
+                "type": "object",
+                "properties": {"flag": {"type": "string"}, "why": {"type": "string"}},
+            },
+        },
+        "report": {
+            "type": "object",
+            "description": "the probe's report, as written into the deployment's checks",
+        },
+        "file": {"type": "string", "description": "the deployment's file the check is written into"},
+        "endpoint": {"type": "string", "description": "an llm: the endpoint probed"},
+        "record_digest": {
+            "type": ["string", "null"],
+            "description": "an llm: the record's digest before the probe",
+        },
+        "smoke_text": {"type": "string", "description": "a model run through an arm: the smoke's text"},
+    },
+}
 #: What the scorer in this tree would move: per dataset each arm's mean now and after, and the decision now and after.
 _SCORE_PREVIEW = {
     "type": "object",
@@ -317,7 +408,9 @@ OPS = (
            "allow_unpriced": {"type": "boolean", "description": "smoke an arm of a round with a budget although its system declares no price: the budget leaves it out and the round records that. Without it the smoke is refused"},
        }),
     Op("model-onboard", "work", "onboard a model once: probe a deployment, write what was found into its record",
-       "POST", "/models/{model}/onboard", "evaluation_harness.model_onboard:body", "",
+       "POST", "/models/{model}/onboard", "evaluation_harness.model_onboard:body",
+       "evaluation_harness.model_onboard:say_onboard", output=_ONBOARD,
+       status="evaluation_harness.model_onboard:onboard_status",
        locks=(("model:{model_id}", True),), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, parts={"model": "model_id"}, required=("model_id",), inputs={
            "model_id": {"type": "string", "description": "the model's id (data/models/<id>.yaml)"},
            "deployment": {"type": "string", "description": "the deployment to probe and write: an `id` in the record's deployments"},
@@ -349,7 +442,8 @@ OPS = (
            "round": {"type": "string", "description": "only this round's arms (its own and those it carried)"},
        }),
     Op("reference-calibrate", "work", "how far silver reference sets drift from gold",
-       "POST", "/datasets/{dataset}/silver-calibration", "evaluation_harness.silver_calibrate:body", "",
+       "POST", "/datasets/{dataset}/silver-calibration", "evaluation_harness.silver_calibrate:body",
+       "evaluation_harness.silver_calibrate:say_calibrate", output=_CALIBRATE,
        locks=(), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
            "ref_match": {"type": "string", "description": "substring of the system id: the runs whose outputs are used AS the silver references, e.g. _v1 (with --arm-match, two sets of runs that share none: two versions, or repeats)"},

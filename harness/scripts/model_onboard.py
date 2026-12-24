@@ -34,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _models
+from evaluation_harness import _common, _events, _models
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, REFUSALS, die, now, today, write_text_atomic
 
 PROBE = (
@@ -232,7 +232,7 @@ def body(
     deployment: str | None,
     system: str | None,
     dataset: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Onboard one deployment (or an arm's model); exit 0 on ONBOARD PASS, 6 (EXIT_PROBLEMS) on ONBOARD CHECK."""
     rec = _models.find(DATA, model_id)
     if rec is None:
@@ -241,7 +241,9 @@ def body(
             "not-found",
         )
     before = json.loads(json.dumps(rec))  # what this run read, so it writes back only what it changed
-    print(f"model-onboard: {model_id} ({rec.get('kind')})")
+    # said at once, as it always printed: it heads what follows, a refusal of the deployment included
+    _events.say(f"model-onboard: {model_id} ({rec.get('kind')})")
+    probe: dict[str, Any] = {}
     if rec.get("kind") == "llm":
         deployments = rec.get("deployments") or []
         dep = (
@@ -255,21 +257,8 @@ def body(
                 "bad-argument",
             )
         report, flags, caps = probe_llm(rec, dep)
-        d, c = report["default"], report["chosen"]
-        print(f"  {dep['id']} ({dep['where']}): {report['endpoint']}")
-        if "digest_found" in report:
-            print(
-                f"  build: the server reports {str(report['digest_found'])[:12]}, the record {str(dep.get('digest'))[:12]}"
-            )
-        print(
-            f"  default settings: {d['s']} s, {d['tokens_out']} tokens out, reasoned: {d['reasoned']}, end {d['finish']}"
-        )
-        print(
-            f"  record's settings {c['settings'] or '(none)'}: {c['s']} s, {c['tokens_out']} tokens out, reasoned: {c['reasoned']}, end {c['finish']}"
-        )
-        print(
-            f"  JSON valid: {report['json_valid']}  deterministic: {report['deterministic']}  tokens/s: {report.get('tokens_per_s')}"
-        )
+        # what the probe found, said beside the record as it was (its digest before the build found replaces it)
+        probe = {"endpoint": report["endpoint"], "record_digest": dep.get("digest")}
         found = report.get("digest_found")
         if (
             found
@@ -308,7 +297,7 @@ def body(
         from evaluation_harness.arm_smoke import say_smoke  # noqa: PLC0415
 
         text = say_smoke(result)
-        print(text)
+        probe = {"smoke_text": text}
         flags = result["flags"]
         report = {"via_arm": system, "smoke": (text + "\n")[-4000:]}
         where = "via " + system
@@ -352,11 +341,51 @@ def body(
 
     _models.update_deployment(DATA, model_id, dep["id"], probed, where=dep.get("where") or "local")
     _models.update_record(DATA, model_id, merge)
-    print("ONBOARD PASS" if not flags else "ONBOARD CHECK")
-    for f in accepted:
-        why = (rec.get("accepted") or {}).get(f.split(":", 1)[0], "")
-        print(f"  accepted: {f} ({why})")
-    for f in flags:
-        print(f"  - {f}")
-    print(f"  written into data/deployments/{model_id}/{dep['id']}.yaml (its checks)")
-    return 0 if not flags else EXIT_PROBLEMS
+    return {
+        "model_id": model_id,
+        "kind": rec.get("kind"),
+        "deployment": dep["id"],
+        "where": where,
+        "status": status,
+        "flags": flags,
+        "accepted": [
+            {"flag": f, "why": (rec.get("accepted") or {}).get(f.split(":", 1)[0], "")} for f in accepted
+        ],
+        "report": report,
+        "file": f"data/deployments/{model_id}/{dep['id']}.yaml",
+        **probe,
+    }
+
+
+def say_onboard(r: dict[str, Any]) -> str:
+    """The onboarding as the command prints it, under the line body says first: what the probe (or the arm's smoke)
+    found, then the verdict."""
+    lines: list[str] = []
+    if "smoke_text" in r:
+        lines.append(r["smoke_text"])
+    else:
+        rep = r["report"]
+        d, c = rep["default"], rep["chosen"]
+        lines.append(f"  {r['deployment']} ({r['where']}): {r['endpoint']}")
+        if "digest_found" in rep:
+            lines.append(
+                f"  build: the server reports {str(rep['digest_found'])[:12]}, the record {str(r['record_digest'])[:12]}"
+            )
+        lines += [
+            f"  default settings: {d['s']} s, {d['tokens_out']} tokens out, reasoned: {d['reasoned']}, end {d['finish']}",
+            (
+                f"  record's settings {c['settings'] or '(none)'}: {c['s']} s, {c['tokens_out']} tokens out, reasoned: "
+                f"{c['reasoned']}, end {c['finish']}"
+            ),
+            f"  JSON valid: {rep['json_valid']}  deterministic: {rep['deterministic']}  tokens/s: {rep.get('tokens_per_s')}",
+        ]
+    lines.append("ONBOARD PASS" if not r["flags"] else "ONBOARD CHECK")
+    lines += [f"  accepted: {a['flag']} ({a['why']})" for a in r["accepted"]]
+    lines += [f"  - {f}" for f in r["flags"]]
+    lines.append(f"  written into {r['file']} (its checks)")
+    return "\n".join(lines)
+
+
+def onboard_status(r: dict[str, Any]) -> int:
+    """The command's exit code: EXIT_PROBLEMS on ONBOARD CHECK."""
+    return EXIT_PROBLEMS if r["flags"] else 0

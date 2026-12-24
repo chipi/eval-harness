@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 18 operations declare no result schema, all of them jobs
+## What is left: 16 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,13 +39,13 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 18 18 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 16 16 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
 declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
 `_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
@@ -131,10 +131,20 @@ to stderr (as the command always said it): the operation notes print on stdout, 
 residual print to settle in step H. A capture that imports the same system twice can collide on the run id's second
 (on the old code too): it is timing, not the conversion.
 
+### Batch D8
+
+`model-onboard` and `reference-calibrate`. Both printed lines before a check that can still refuse (the onboarding's
+header before its deployment is found; the calibration's header, its silver warning and its ceiling before its table
+can turn out empty): those lines are said as they go through `_events` (stdout as before, stderr under `--json`), so
+a refusal reads as it did, and the rest renders from the result (the ceiling is in the result too). `model-onboard`'s
+`status=` keeps exit 6 on ONBOARD CHECK; its success path needs a model server, so it is in `NOT_EXERCISED`, and
+`tests/test_model_onboard.py` (18/18) fakes one. Side finding, not fixed (a behaviour change): `reference calibrate`
+refuses a dataset that has an imported run ("adapter not found: 'imported:…'"), the family of the catalog's crash
+on 2026-12-23: it loads every run's adapter.
+
 ### The order of the rest
 
-D8: `migrate` (a dry run on a copy, a backup first), `reference-calibrate`, `model-onboard`. D9: the six study
-jobs (`_study_cmd.py`). D10 (was D9):
+D8b: `migrate` (a dry run on a copy, a backup first). D9: the six study jobs (`_study_cmd.py`). D10 (was D9):
 `scorer-validate` and `scorer-judge`. D11 (was D10): `dataset-create`, then `run-create` with `run-sweep` (the estimate screen
 in `live.js` stops parsing text) and `arm-from-capture`, `faithfulness-measure`. D12: `catalog-build`. Then the resume plan's E (the job
 commands as operations; `/estimate` and MCP off the CLI child), F (the seven blocks reads, with `stats-holdout`
