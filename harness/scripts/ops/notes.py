@@ -7,9 +7,10 @@ rest of the ops package.
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 _SAID: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("evh_notes", default=None)
@@ -101,6 +102,21 @@ def plain(v: Any) -> Any:
     return str(
         v
     )  # a value JSON cannot carry (a date, a path) as its text, as the print capture's default=str gave it
+
+
+@contextlib.contextmanager
+def own_notes() -> Iterator[None]:
+    """The block's notes (held-out items left out, items not scorable, history confounds) start empty and are its own: a
+    process that answers many calls is not a process per call."""
+    from evaluation_harness import _exposure, _runs  # noqa: PLC0415
+
+    left, unscorable, confound = _exposure._LEFT.set({}), _runs._NOT_SCORABLE.set({}), _runs._CONFOUND.set({})
+    try:
+        yield
+    finally:
+        _runs._CONFOUND.reset(confound)
+        _runs._NOT_SCORABLE.reset(unscorable)
+        _exposure._LEFT.reset(left)
 
 
 def answered(run: Callable[[], Any]) -> Any:

@@ -42,7 +42,6 @@ import _catalog_fixture as fx  # noqa: E402
 import _runstore  # noqa: E402
 from evaluation_harness import (  # noqa: E402
     _format,
-    _jsonout,
     _visibility,
 )
 from evaluation_harness import catalog_serve as cs  # noqa: E402
@@ -53,6 +52,7 @@ from evaluation_harness.model.entity import Problem  # noqa: E402
 from evaluation_harness.ops import cli as ops_cli  # noqa: E402
 from evaluation_harness.ops import outcomes, registry, views  # noqa: E402
 from evaluation_harness.ops.grammar import argv_for  # noqa: E402
+from evaluation_harness.ops.notes import plain  # noqa: E402
 
 _outcomes_items = outcomes.OUTCOMES["items"]
 
@@ -457,7 +457,7 @@ try:
     check(
         "the API's answer is the operation's, as JSON holds it",
         all(
-            env["result"] == _jsonout.plain(NEW[n].call(**kw))
+            env["result"] == plain(NEW[n].call(**kw))
             for n, kw, env in (
                 ("arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, got["arm-show"][0][1]),
                 ("metric-show", {"metric": "acc", "dataset": "ds1"}, got["metric-show"][0][1]),

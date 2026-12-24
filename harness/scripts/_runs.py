@@ -133,7 +133,7 @@ def score_of(row: dict, metric: str) -> float | None:
 
 # The call's, not the process's (the MCP server answers calls at once, in threads): `not_scorable()`, `confound()`.
 #: Items each arm's runs left unscored in this call: its action differed from production's, under which their labels
-#: hold (RFC-031 L3). {system_id: item ids}; the command says it (`_jsonout`).
+#: hold (RFC-031 L3). {system_id: item ids}; the answer's notes say it (`ops.notes.answered`).
 _NOT_SCORABLE: contextvars.ContextVar[dict[str, set[str]] | None] = contextvars.ContextVar(
     "evh_not_scorable", default=None
 )
@@ -181,7 +181,7 @@ def per_item(
     datasets: set[str] = set()
     for d, m in runs:
         datasets.add(str((m or {}).get("dataset_id") or ""))
-        if (m or {}).get("not_scorable"):  # RFC-031 L3: said by the command (_jsonout)
+        if (m or {}).get("not_scorable"):  # RFC-031 L3: said in the answer's notes
             not_scorable().setdefault(str(m.get("system_id")), set()).update(m["not_scorable"])
         # RFC-031 P1, said by the command: counted over the items this command reads (a period's, under `keep`), not
         # the whole run's (the fleet's beta: "5 of 287" beside a comparison of 52).

@@ -21,7 +21,7 @@ from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HARNESS))  # the evaluation_harness package
-from evaluation_harness import _jsonout  # noqa: E402
+from evaluation_harness.ops.notes import plain  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
@@ -47,16 +47,13 @@ def run_of(system_id: str) -> Path:
 
 def main() -> int:
     # L6: a NaN inside a cell (a dict of scores) must not reach the envelope as the literal NaN.
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), _jsonout.collect("probe"):
-        _jsonout.table(["run", "scores"], [["r1", {"a": math.nan, "b": [1.0, math.inf]}]])
+    text = json.dumps(plain({"run": "r1", "scores": {"a": math.nan, "b": [1.0, math.inf]}}))
     try:
-        cell = json.loads(buf.getvalue(), parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
-        cell = cell["result"]["blocks"][0]["rows"][0]["scores"]
+        cell = json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))["scores"]
     except ValueError as e:
         cell = f"not strict JSON: {e}"
     check(
-        "json: a NaN or infinity inside a table cell is null, strict JSON",
+        "json: a NaN or infinity inside an answer is null, strict JSON (notes.plain, which every answer passes)",
         cell == {"a": None, "b": [1.0, None]},
         cell,
     )

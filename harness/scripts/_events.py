@@ -2,8 +2,8 @@
 
 A helper says what it is doing with `say`, never with `print`: the surface that runs the operation sets where the lines
 go (`to`). The command prints them on its stdout, or on its stderr under `--json`, so stdout holds the answer alone; a
-job's worker sends them to its stderr, which is the job's log. With no sink set `say` prints to the current stdout, so a
-helper that said its line with `print` before behaves as it did inside a body whose stdout `_jsonout` collects.
+job's worker sends them to its stderr, which is the job's log. With no sink set `say` prints to the current stdout, as
+`print` would.
 
 The sink is the call's, not the process's (the MCP server answers calls at once, in threads), as the notes are
 (`ops/notes.py`).
