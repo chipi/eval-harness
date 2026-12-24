@@ -283,9 +283,10 @@ The owner asked for the schemas tightened and both flaky checks fixed in this PR
   last close (`_store.py`); the sheet's snapshot leaves it out (a changed `-wal` still fails the check).
 - dataset-publish now has a successful run, through the command (test_publish, the files store): a project source
   that publishes into a folder; the answer checked against its schema, the record's `published` entry, no new
-  version, a second publish to the repo refused. Not in the sqlite store: a project's own source is named there by
-  path (RFC-025), and `--to`'s pattern (from 0.8.0) takes a name only, so a project's own source cannot publish
-  from a SQLite project at all. Not changed here.
+  version, a second publish to the repo refused. (Corrected on `090-debt`: it runs in both stores. In the sqlite store
+  a project's own source is named by path, RFC-025, which the command line takes: an input's `pattern` binds the API
+  and MCP only, which hold `--to` to a name so a remote caller never names a file to run. The note here said a SQLite
+  project could not publish its own source at all; that was wrong.)
 - o11y-dev, run for the first time on this branch (the owner's go to set it up on the MBP: the evals-dev DSN and the
   dev read token copied from the mini, mode 600; ~/.config/evals/observability-dev.env; `make obs-vendor`):
   `make serve-dev` and `make mcp-dev` driven over the changed reads (check, the leaderboard, the sheet, the compared

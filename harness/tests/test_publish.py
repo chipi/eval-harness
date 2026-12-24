@@ -181,62 +181,66 @@ try:
     )
 
     # ── a publish that succeeds, through the command: a project source that keeps the repo in a folder ─────────────
-    # In the sqlite store a project's own source is named by path (RFC-025), which --to's pattern does not take:
-    # this runs in the files store, where it is named by name.
-    if not _runstore.sqlite():
+    # A project's own source: in the files store data/dataset_sources/NAME.py, named by NAME; in the sqlite store a
+    # project's code is never under data/ and is named by path (RFC-025), which the command line takes (the API and
+    # MCP hold `--to` to a name: a remote caller never names a file to run).
+    if _runstore.sqlite():
+        (proj / "own_sources").mkdir(exist_ok=True)
+        (proj / "own_sources" / "memhub.py").write_text(MEMHUB, encoding="utf-8")
+        TO = "own_sources/memhub.py:Source"
+    else:
         _runstore.write_text(proj, "dataset_sources/memhub.py", MEMHUB)
-        r = evh("dataset", "materialize", "p_v1")
-        check("setup: the items materialized", r.returncode == 0, (r.stdout + r.stderr)[-300:])
-        _common.project_root.cache_clear()
-        before = _runstore.read_json(proj, "datasets/p_v1.json")
-        r = evh("dataset", "publish", "p_v1", "--to", "memhub", "--query", '{"repo": "ada/notes"}', "--json")
-        answer = json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}
-        check("a publish through the command answers", r.returncode == 0, (r.stdout + r.stderr)[-300:])
-        check(
-            "its answer is what dataset-publish's schema declares",
-            answer_problems("dataset-publish", answer) == [],
-            answer_problems("dataset-publish", answer),
-        )
-        check(
-            "it names the repo, the source's revision, private by default, and every item",
-            (answer.get("repo"), answer.get("revision"), answer.get("private"), answer.get("n_items"))
-            == ("ada/notes", "rev-1", True, 2),
-            answer,
-        )
-        _common.project_root.cache_clear()
-        after = _runstore.read_json(proj, "datasets/p_v1.json")
-        pub = (after.get("published") or [{}])[-1]
-        check(
-            "the record keeps where it went, and nothing else of it changes (no new version)",
-            pub.get("repo") == "ada/notes"
-            and pub.get("at") == answer.get("at")
-            and {k: v for k, v in after.items() if k != "published"}
-            == {k: v for k, v in before.items() if k != "published"},
-            pub,
-        )
-        check(
-            "the source got each item's bytes", sorted((proj / "hub" / "ada" / "notes").glob("*.txt")) != []
-        )
-        r = evh("dataset", "publish", "p_v1", "--to", "memhub", "--query", '{"repo": "ada/notes"}')
-        check(
-            "a repo that exists is refused, not overwritten",
-            r.returncode == 1 and "would-overwrite" in r.stderr,
-            r.stderr[-300:],
-        )
-        r = evh(
-            "dataset",
-            "publish",
-            "p_v1",
-            "--to",
-            "memhub",
-            "--query",
-            '{"repo": "ada/public", "public": true}',
-        )
-        check(
-            "its text says where it went, and public when asked",
-            r.returncode == 0 and "published to ada/public at rev-1 (public), 2 item(s)" in r.stdout,
-            (r.stdout + r.stderr)[-300:],
-        )
+        TO = "memhub"
+    r = evh("dataset", "materialize", "p_v1")
+    check("setup: the items materialized", r.returncode == 0, (r.stdout + r.stderr)[-300:])
+    _common.project_root.cache_clear()
+    before = _runstore.read_json(proj, "datasets/p_v1.json")
+    r = evh("dataset", "publish", "p_v1", "--to", TO, "--query", '{"repo": "ada/notes"}', "--json")
+    answer = json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}
+    check("a publish through the command answers", r.returncode == 0, (r.stdout + r.stderr)[-300:])
+    check(
+        "its answer is what dataset-publish's schema declares",
+        answer_problems("dataset-publish", answer) == [],
+        answer_problems("dataset-publish", answer),
+    )
+    check(
+        "it names the repo, the source's revision, private by default, and every item",
+        (answer.get("repo"), answer.get("revision"), answer.get("private"), answer.get("n_items"))
+        == ("ada/notes", "rev-1", True, 2),
+        answer,
+    )
+    _common.project_root.cache_clear()
+    after = _runstore.read_json(proj, "datasets/p_v1.json")
+    pub = (after.get("published") or [{}])[-1]
+    check(
+        "the record keeps where it went, and nothing else of it changes (no new version)",
+        pub.get("repo") == "ada/notes"
+        and pub.get("at") == answer.get("at")
+        and {k: v for k, v in after.items() if k != "published"}
+        == {k: v for k, v in before.items() if k != "published"},
+        pub,
+    )
+    check("the source got each item's bytes", sorted((proj / "hub" / "ada" / "notes").glob("*.txt")) != [])
+    r = evh("dataset", "publish", "p_v1", "--to", TO, "--query", '{"repo": "ada/notes"}')
+    check(
+        "a repo that exists is refused, not overwritten",
+        r.returncode == 1 and "would-overwrite" in r.stderr,
+        r.stderr[-300:],
+    )
+    r = evh(
+        "dataset",
+        "publish",
+        "p_v1",
+        "--to",
+        TO,
+        "--query",
+        '{"repo": "ada/public", "public": true}',
+    )
+    check(
+        "its text says where it went, and public when asked",
+        r.returncode == 0 and "published to ada/public at rev-1 (public), 2 item(s)" in r.stdout,
+        (r.stdout + r.stderr)[-300:],
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

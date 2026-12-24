@@ -91,8 +91,9 @@ def scores_left_out() -> tuple[list[str], dict[str, Any]]:
 
 def plain(v: Any) -> Any:
     """An answer as JSON carries it, all the way down: a NaN or an infinity (which JSON cannot carry, and a stored
-    score can be) as null, a tuple or a set as a list, any other value that is not JSON's as its text. Every surface answers what `answered` gives, so none prints an
-    answer a JSON reader refuses."""
+    score can be) as null, a tuple or a set as a list, a key as its text. Any other value that is not JSON's (a Path, a
+    date) is a defect of the answer, refused here (TypeError), not turned into text the schema never named. Every
+    surface answers what `answered` gives, so none prints an answer a JSON reader refuses."""
     import math  # noqa: PLC0415
 
     if isinstance(v, float):
@@ -105,14 +106,7 @@ def plain(v: Any) -> Any:
         return [plain(x) for x in v]
     if v is None or isinstance(v, (str, int, bool)):
         return v
-    import os  # noqa: PLC0415
-
-    if os.environ.get(
-        "EVH_STRICT_PLAIN"
-    ):  # the schema gate: a value that is not JSON's is a defect to name, not hide
-        raise TypeError(f"not a JSON value in an answer: {type(v).__name__} {str(v)[:80]!r}")
-    # a value JSON cannot carry (a date, a path) as its text, as the print capture's default=str gave it
-    return str(v)
+    raise TypeError(f"not a JSON value in an answer: {type(v).__name__} {str(v)[:80]!r}")
 
 
 def envelope(command: str, result: Any) -> dict[str, Any]:

@@ -30,8 +30,6 @@ sys.path.insert(0, str(HARNESS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 proj = Path(tempfile.mkdtemp(prefix="evh-opoutputs-"))
-# An answer that holds a value JSON cannot carry (a Path, a date) is named here, not turned into text (notes.plain)
-os.environ["EVH_STRICT_PLAIN"] = "1"
 os.environ.update(EVAL_HOME=str(proj), EVAL_BUILD_REF="test-op-outputs", EVH_ACTOR="person:test")
 os.environ.setdefault("EVAL_STORE", "files")
 for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EVH_PUBLIC"):

@@ -135,6 +135,16 @@ def envelopes() -> None:
         BUILT.search('print(dump_json({"command": op.name, "version": __version__, "result": r}))')
         is not None,
     )
+    try:
+        envelope("x-show", {"file": Path("data/x.json")})
+        refused = ""
+    except TypeError as exc:
+        refused = str(exc)
+    check(
+        "a value JSON cannot carry (a Path) is refused, named, not turned into text",
+        "Path" in refused,
+        refused,
+    )
     e = envelope("x-show", {"score": float("nan"), "at": {1: float("inf")}})
     check(
         "an envelope is JSON's: a NaN and an infinity are null, a key its text",
