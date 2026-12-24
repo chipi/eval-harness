@@ -40,7 +40,7 @@ def run(op: Op, inputs_file: str, refusal_to: Path | None = None) -> None:
 
     inputs = _inputs_file(op, inputs_file)
     try:
-        with _events.to(sys.stderr):
+        with _events.aside():
             result = op.run_job(inputs)
     except Problem as exc:
         if refusal_to is not None:

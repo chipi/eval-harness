@@ -37,3 +37,27 @@ def to(stream: TextIO) -> Iterator[None]:
         yield
     finally:
         _SINK.reset(token)
+
+
+@contextlib.contextmanager
+def aside() -> Iterator[None]:
+    """While the block runs, all it writes to stdout goes to stderr: its lines, a stray print, a library's, and file
+    descriptor 1 of a child process it starts. Stdout is left to the answer printed after (`--json`, a worker's
+    envelope). The descriptor is the process's: for a process that runs one operation, never the threaded server."""
+    import os  # noqa: PLC0415
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        saved: int | None = os.dup(1)
+        os.dup2(sys.stderr.fileno(), 1)
+    except (OSError, ValueError, AttributeError):  # a stream without a descriptor (a test's)
+        saved = None
+    try:
+        with to(sys.stderr), contextlib.redirect_stdout(sys.stderr):
+            yield
+    finally:
+        sys.stderr.flush()
+        if saved is not None:
+            os.dup2(saved, 1)
+            os.close(saved)

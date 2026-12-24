@@ -245,7 +245,7 @@ def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line
     inputs = _job_inputs(op, ap, args, line)
     try:
         if op.converted():
-            with _events.to(sys.stderr if args.json else sys.stdout):
+            with _events.aside() if args.json else _events.to(sys.stdout):
                 result = op.run_job(inputs)
             if args.json:
                 print(job_envelope(op, result))

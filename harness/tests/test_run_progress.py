@@ -309,6 +309,32 @@ try:
         r.stderr[-400:],
     )
 
+    # 2026-12-24 (the 090 trimming): a typed job under --json set only its own lines aside; a print in an adapter, and
+    # what a child process it starts writes to file descriptor 1, landed in the JSON on stdout. Both go to stderr.
+    (proj / "noisy_adapter.py").write_text(
+        ADAPTER.replace(
+            "def call_system(text, params):\n",
+            "def call_system(text, params):\n"
+            "    import subprocess, sys\n"
+            "    print('NOISE from the adapter')\n"
+            "    subprocess.run([sys.executable, '-c', 'print(\"NOISE from a child\")'], check=True)\n",
+        ),
+        encoding="utf-8",
+    )
+    r = evh("run", "create", *system("noisy", adapter="noisy_adapter.py", provider="echo"), "--json")
+    try:
+        answer = json.loads(r.stdout)["result"]["runs"]
+    except (ValueError, KeyError, TypeError):
+        answer = None
+    check(
+        "--json: what an adapter prints, and what a child process of it writes, goes to stderr; stdout is the answer",
+        r.returncode == 0
+        and answer is not None
+        and "NOISE from a child" in r.stderr
+        and "NOISE" not in r.stdout,
+        (r.returncode, r.stdout[:300], r.stderr[-300:]),
+    )
+
     # 2026-11-04 (final review pass): a run's id is its config and its start to the second, and two runs started in
     # the same second shared one directory: the second wrote over the first, a committed run included. The
     # directories of the next few seconds are made first, each with a marker; the run must land in a new one.
