@@ -22,8 +22,9 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _common, _jsonout, _outputs, _store
+from evaluation_harness import _common, _outputs, _store
 from evaluation_harness._common import die
 
 #: The per-item files of a run (its outputs, its checkpoint) and of each of its scores (their rows): kept in the
@@ -318,7 +319,7 @@ def body(
     *,
     to: str,
     dry_run: bool,
-) -> int:
+) -> dict[str, Any]:
     """Move every file under data/ into the project's database, or back."""
     configured = _common.store()
     if configured != to:
@@ -329,10 +330,13 @@ def body(
         )
     n = to_sqlite(dry_run) if to == "sqlite" else to_files(dry_run)
     _outputs.reset()
-    verb = "would move" if dry_run else "moved"
-    print(
-        f"{n['files']} file(s) ({n['bytes']:,} bytes) and {n['runs']} run(s)' {n['outputs']} output(s) and "
-        f"{n['rows']} row(s) {verb} into the {to} store"
+    return {"to": to, "dry_run": bool(dry_run), **n}
+
+
+def say_move(r: dict[str, Any]) -> str:
+    """What moved (or would) into which store."""
+    verb = "would move" if r["dry_run"] else "moved"
+    return (
+        f"{r['files']} file(s) ({r['bytes']:,} bytes) and {r['runs']} run(s)' {r['outputs']} output(s) and "
+        f"{r['rows']} row(s) {verb} into the {r['to']} store"
     )
-    _jsonout.values({"to": to, "dry_run": bool(dry_run), **n})
-    return 0

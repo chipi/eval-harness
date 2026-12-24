@@ -8,6 +8,20 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+#: The project's data moved into its database or back: how much, and whether only counted (dry_run).
+_DATA_MOVE = {
+    "type": "object",
+    "required": ["to", "dry_run", "files", "bytes", "runs", "outputs", "rows"],
+    "properties": {
+        "to": {"enum": ["sqlite", "files"]},
+        "dry_run": {"type": "boolean", "description": "counted, nothing moved"},
+        "files": {"type": "integer"},
+        "bytes": {"type": "integer"},
+        "runs": {"type": "integer"},
+        "outputs": {"type": "integer"},
+        "rows": {"type": "integer"},
+    },
+}
 #: A setting checked or saved: its path, which form (a whole file or fields), the problems found, and the file saved.
 _DATA_SET = {
     "type": "object",
@@ -85,7 +99,8 @@ OPS = (
            "dry_run": {"type": "boolean", "description": "say what each step would change; write nothing"},
        }),
     Op("data-move", "work", "move the project's data/ into its SQLite database or back (RFC-025)",
-       "POST", "/project/store/move", "evaluation_harness.data_migrate:body", "",
+       "POST", "/project/store/move", "evaluation_harness.data_migrate:body",
+       "evaluation_harness.data_migrate:say_move", output=_DATA_MOVE,
        locks="project", required=("to",), inputs={
            "to": {"type": "string", "enum": ["files", "sqlite"], "description": "the store to move the data into"},
            "dry_run": {"type": "boolean", "description": "count what would move; move nothing"},

@@ -27,7 +27,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _outcome_join, _store
+from evaluation_harness import _outcome_join, _store
 from evaluation_harness._common import CAPTURES, die, dig, load_dataset, now, read_json
 from evaluation_harness._importers import parse_time
 from evaluation_harness._label_sets import answers, label_text, set_dir, write_set
@@ -111,7 +111,7 @@ def body(
     reproduced_by: str | None,
     production: str | None,
     action_field: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Label a dataset's items from a capture's outcomes, by rules."""
     from evaluation_harness.dataset_from_capture import load_capture  # noqa: PLC0415
 
@@ -245,30 +245,46 @@ def body(
         item_info=info,
         extra={"gone": gone} if gone else None,
     )
-    print(
-        f"data/labels/{dataset_id}/{set_}: {out['n_items']} of {len(ds['items'])} item(s) labelled "
-        f"({counts['skipped']} skipped, {counts['unmatched']} matched no rule, {counts['not_mature']} not yet mature, {counts['no_record']} not in the capture"
-        + (f", {counts['gone']} gone from the source or their id reused" if counts["gone"] else "")
+    return {
+        "dataset_id": dataset_id,
+        "set": set_,
+        "labelled": out["n_items"],
+        "items": len(ds["items"]),
+        # every count the text says, 0 where nothing was counted (a Counter's missing key), and any other it kept
+        "counts": {
+            **{k: counts[k] for k in ("matched", "skipped", "not_mature", "unmatched", "no_record", "gone")},
+            **counts,
+        },
+        "as_of": source.get("as_of"),
+        "reproduced": reproduced or None,
+        "reproduced_by": reproduced_by if reproduced else None,
+        "relabel": relabel or None,
+        "from_set": from_set if relabel else None,
+    }
+
+
+def say_from_capture(r: dict[str, Any]) -> str:
+    """The label set written: how many items, why the rest have none, and what a replay or a relabel kept."""
+    c = r["counts"]
+    lines = [
+        f"data/labels/{r['dataset_id']}/{r['set']}: {r['labelled']} of {r['items']} item(s) labelled "
+        f"({c['skipped']} skipped, {c['unmatched']} matched no rule, {c['not_mature']} not yet mature, {c['no_record']} not in the capture"
+        + (f", {c['gone']} gone from the source or their id reused" if c["gone"] else "")
         + ")"
-        + (f", as of {source['as_of'][:10]}" if source.get("as_of") else "")
-    )
-    if reproduced:
-        print(
-            f"  reproduced by {reproduced_by}: {reproduced['reproduced']} kept, of them "
-            f"{reproduced['approximate']} at a version dated by commit time (approximate); "
-            f"{reproduced['not_reproduced']} left out (the replay does not reproduce production's decision)"
+        + (f", as of {r['as_of'][:10]}" if r["as_of"] else "")
+    ]
+    rep = r["reproduced"]
+    if rep:
+        lines.append(
+            f"  reproduced by {r['reproduced_by']}: {rep['reproduced']} kept, of them "
+            f"{rep['approximate']} at a version dated by commit time (approximate); "
+            f"{rep['not_reproduced']} left out (the replay does not reproduce production's decision)"
         )
-    if relabel:
-        print(
-            f"  relabel of {from_set}: {relabel['kept']} kept, {relabel['added']} added (matured since), "
-            f"{relabel['changed_after_maturing']} changed after maturing"
-            + (
-                f", {relabel['vanished_kept']} no longer given today, kept"
-                if relabel["vanished_kept"]
-                else ""
-            )
+    rel = r["relabel"]
+    if rel:
+        lines.append(
+            f"  relabel of {r['from_set']}: {rel['kept']} kept, {rel['added']} added (matured since), "
+            f"{rel['changed_after_maturing']} changed after maturing"
+            + (f", {rel['vanished_kept']} no longer given today, kept" if rel["vanished_kept"] else "")
         )
-    _jsonout.values(
-        {"set": set_, "labelled": out["n_items"], "counts": dict(counts), "relabel": relabel or None}
-    )
-    return 0
+    return "\n".join(lines)

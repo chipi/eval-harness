@@ -2086,8 +2086,9 @@
     // the move goes into the store config.yaml names; it is offered once its dry run has counted something to move
     const to = ((LIVE.cache["data-ls"] || {}).overview || {}).store;
     job("mv-dry", "mv-st-out", "/project/store/move", () => ({ to, dry_run: true }), "counting", (box, done) => {
-      const n = (((done.result || {}).result || {}).values) || {};
+      const n = ((done.result || {}).result) || {};  // data-move is a typed job: its counts are the result
       const some = (n.files || 0) + (n.rows || 0) + (n.outputs || 0) > 0;
+      box.insertAdjacentHTML("beforeend", `<p class="note">${n.files || 0} file(s) (${(n.bytes || 0).toLocaleString("en-US")} bytes) and ${n.runs || 0} run(s)' ${n.outputs || 0} output(s) and ${n.rows || 0} row(s) would move into the ${esc(to)} store.</p>`);
       document.getElementById("mv-run").disabled = !some;
       if (!some) box.insertAdjacentHTML("beforeend", `<p class="muted">Nothing to move: the data is in ${esc(to)} already.</p>`);
     });

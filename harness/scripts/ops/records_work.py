@@ -8,6 +8,59 @@ from __future__ import annotations
 from evaluation_harness.ops import outcomes
 from evaluation_harness.ops.registry import Op
 
+_DATASET_FROM_CAPTURE = {
+    "type": "object",
+    "required": ["dataset_id", "path", "n_items", "kept", "records", "lineage", "next"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "path": {"type": "string", "description": "the dataset's record, relative to the project"},
+        "n_items": {"type": "integer"},
+        "kept": {"type": "integer", "description": "the capture's records chosen"},
+        "records": {"type": "integer", "description": "the capture's records"},
+        "lineage": {
+            "type": ["object", "null"],
+            "description": "what it changed against the version it is made from",
+        },
+        "next": {"type": "string", "description": "the command that fetches its items"},
+    },
+}
+_LABEL_FROM_CAPTURE = {
+    "type": "object",
+    "required": [
+        "dataset_id",
+        "set",
+        "labelled",
+        "items",
+        "counts",
+        "as_of",
+        "reproduced",
+        "reproduced_by",
+        "relabel",
+        "from_set",
+    ],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "set": {"type": "string"},
+        "labelled": {"type": "integer"},
+        "items": {"type": "integer", "description": "the dataset's items"},
+        "counts": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+            "description": "why the rest have no label: skipped, unmatched, not_mature, no_record, gone (and matched)",
+        },
+        "as_of": {"type": ["string", "null"], "description": "the time the outcomes are read as of"},
+        "reproduced": {
+            "type": ["object", "null"],
+            "description": "what a replay kept: reproduced, approximate, not_reproduced",
+        },
+        "reproduced_by": {"type": ["string", "null"]},
+        "relabel": {
+            "type": ["object", "null"],
+            "description": "against the set relabelled: kept, added, changed after maturing",
+        },
+        "from_set": {"type": ["string", "null"], "description": "the set relabelled"},
+    },
+}
 _CAPTURE_RESTORE = {
     "type": "object",
     "required": ["capture", "records", "path", "scrubbed", "code_note", "datasets"],
@@ -251,7 +304,8 @@ OPS = (
            "not_redistributed": {"type": "boolean", "description": "keep the texts out of git (a .gitignore beside them); labels.json says how to rebuild them"},
        }),
     Op("label-from-capture", "work", "rules over a capture's recorded outcomes as a rule label set",
-       "POST", "/captures/{capture}/label-sets", "evaluation_harness.label_from_capture:body", "",
+       "POST", "/captures/{capture}/label-sets", "evaluation_harness.label_from_capture:body",
+       "evaluation_harness.label_from_capture:say_from_capture", output=_LABEL_FROM_CAPTURE,
        locks=(("dataset:{dataset_id}", True),), required=("dataset_id", "capture", "map", "set",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose items are labelled"},
            "capture": {"type": "string", "description": "the capture whose records hold the decisions (and outcomes)"},
@@ -338,7 +392,8 @@ OPS = (
            "force": {"type": "boolean", "description": "replace a records/ whose files do not match"},
        }),
     Op("dataset-from-capture", "work", "make a dataset version from a capture: choose records, freeze their bodies as items",
-       "POST", "/captures/{capture}/datasets", "evaluation_harness.dataset_from_capture:body", "",
+       "POST", "/captures/{capture}/datasets", "evaluation_harness.dataset_from_capture:body",
+       "evaluation_harness.dataset_from_capture:say_from_capture", output=_DATASET_FROM_CAPTURE,
        locks=(("captures", False), ("dataset:{dataset_id}", True)), required=("capture", "dataset_id",), inputs={
            "capture": {"type": "string", "description": "the capture's id (data/captures/<id>)"},
            "dataset_id": {"type": "string", "description": "lowercase_with_underscores"},

@@ -25,8 +25,9 @@ import subprocess
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _common, _jsonout, _store
+from evaluation_harness import _common, _store
 from evaluation_harness._common import die, read_json, write_json
 from evaluation_harness._fingerprint import items_digest
 from evaluation_harness._version import __version__
@@ -298,11 +299,14 @@ def body(
     *,
     dataset_id: str,
     with_text: bool,
-) -> int:
-    """evh dataset profile: write the profile, say what is inside; its answer is the profile (`values.profile`)."""
+) -> dict[str, Any]:
+    """evh dataset profile: write the profile; its answer is where it is written and the profile."""
     p = profile(dataset_id, with_text)
     out = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     write_json(out, p)
-    print(f"wrote {out}\n" + render(p, None).split("\n\n")[0])
-    _jsonout.value("profile", p)
-    return 0
+    return {"path": str(out), "profile": p}
+
+
+def say_profile(r: dict[str, Any]) -> str:
+    """Where the profile is written, and its first block: what is inside the dataset."""
+    return f"wrote {r['path']}\n" + render(r["profile"], None).split("\n\n")[0]

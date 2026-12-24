@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _fields, _importers, _store
 from evaluation_harness._common import (
@@ -36,7 +37,7 @@ from evaluation_harness._common import (
     read_json,
     sha256,
 )
-from evaluation_harness.dataset_create import _fieldset, _lineage, _relative_source_dir, _say_lineage, _write
+from evaluation_harness.dataset_create import _fieldset, _lineage, _lineage_line, _relative_source_dir, _write
 from evaluation_harness.model import datasets as _datasets
 
 
@@ -122,7 +123,7 @@ def body(
     hide_text: bool,
     description: str,
     force: bool,
-) -> int:
+) -> dict[str, Any]:
     """Freeze a capture's chosen records as a dataset."""
     out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if _store.exists(out) and not force:
@@ -239,15 +240,24 @@ def body(
             **({"text": "hidden"} if hide_text else {}),
         },
     )
-    print(
-        f"{out.relative_to(DATASETS.parents[1])}  ({len(items)} item(s); {len(kept)} of {len(recs)} records kept)"
-    )
-    _say_lineage(lineage)
-    print(
-        "Next: "
-        + how(
+    return {
+        "dataset_id": dataset_id,
+        "path": str(out.relative_to(DATASETS.parents[1])),
+        "n_items": len(items),
+        "kept": len(kept),
+        "records": len(recs),
+        "lineage": lineage,
+        "next": how(
             f"evh dataset materialize {dataset_id}",
             f"make dataset-materialize DATASET_ID={dataset_id}",
-        )
-    )
-    return 0
+        ),
+    }
+
+
+def say_from_capture(r: dict[str, Any]) -> str:
+    """The dataset written, how many of the capture's records it kept, what it changed against its parent, and next."""
+    lines = [f"{r['path']}  ({r['n_items']} item(s); {r['kept']} of {r['records']} records kept)"]
+    if r["lineage"]:
+        lines.append(_lineage_line(r["lineage"]))
+    lines.append("Next: " + r["next"])
+    return "\n".join(lines)

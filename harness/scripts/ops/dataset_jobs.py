@@ -10,6 +10,17 @@ from __future__ import annotations
 from evaluation_harness.ops.registry import Op
 
 #: dataset-preview's answer: the source's own description and its first items as the source gives them.
+_PROFILE = {
+    "type": "object",
+    "required": ["path", "profile"],
+    "properties": {
+        "path": {"type": "string", "description": "where the profile is written"},
+        "profile": {
+            "type": "object",
+            "description": "the profile: the items, their lengths, the gold's shape, a link per item",
+        },
+    },
+}
 _SPLIT = {
     "type": "object",
     "required": [
@@ -408,7 +419,8 @@ OPS = (
            "force": {"type": "boolean", "description": "rebuild even if it exists"},
        }),
     Op("dataset-profile", "work", "what is inside a dataset: items, lengths, the gold's shape, a link per item (text only with --with-text)",
-       "POST", "/datasets/{dataset}/profile", "evaluation_harness.dataset_profile:body", "",
+       "POST", "/datasets/{dataset}/profile", "evaluation_harness.dataset_profile:body",
+       "evaluation_harness.dataset_profile:say_profile", output=_PROFILE,
        locks=(("dataset:{dataset_id}", True),), parts={"dataset": "dataset_id"}, required=("dataset_id",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset"},
            "with_text": {"type": "boolean", "description": "add each item's text (only when git has committed every item's file)"},

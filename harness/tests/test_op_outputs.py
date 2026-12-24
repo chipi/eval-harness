@@ -178,10 +178,22 @@ def _reads_fixture(run_id: str) -> None:
     # The records capture-check-importer reads, and the filled sheet label-import reads (batch D3).
     (proj / "recs.jsonl").write_text(
         "".join(
-            json.dumps({"id": f"r{i}", "created_at": f"2026-11-0{i}T00:00:00Z", "body": f"record {i}"}) + "\n"
+            json.dumps(
+                {
+                    "id": f"r{i}",
+                    "created_at": f"2026-11-0{i}T00:00:00Z",
+                    "body": f"record {i}",
+                    "outcome": {"verdict": "good" if i % 2 else "bad"},
+                }
+            )
+            + "\n"
             for i in range(1, 4)
         ),
         encoding="utf-8",
+    )
+    # the rules label-from-capture maps the records' outcomes with (batch D6)
+    (proj / "map.yaml").write_text(
+        "- when: {verdict: good}\n  label: fine\n- when: {verdict: bad}\n  label: broken\n", encoding="utf-8"
     )
     (proj / "scores.jsonl").write_text(
         "".join(json.dumps({"item_id": f"t{i:02d}", "length": i + 1}) + "\n" for i in range(12)),
@@ -449,6 +461,12 @@ try:
         "label-from-run": ({"run": runs["one_v1"], "set": "model_x", "allow_dirty": True}, ("set", "n_items")),
         "dataset-split": ({"dataset_id": "tk_val", "split_by": "hash", "test": 0.5}, ("sides",)),
         "reference-promote": ({"dataset_id": "tk_val", "labels": "owner_x", "tier": "silver", "reason": "the owner's answers are the yardstick"}, ("reference", "items")),
+        # Batch D6: tk_val profiled again, a dataset made from the capture above and its records' outcomes as a rule
+        # label set, and a move into the store the project already is in, counted only.
+        "dataset-profile": ({"dataset_id": "tk_val"}, ("path", "profile")),
+        "dataset-from-capture": ({"capture": "c1", "dataset_id": "cap_ds"}, ("path", "n_items")),
+        "label-from-capture": ({"dataset_id": "cap_ds", "capture": "c1", "map": str(proj / "map.yaml"), "set": "rules_x"}, ("set", "labelled")),
+        "data-move": ({"to": os.environ["EVAL_STORE"], "dry_run": True}, ("to",)),
     }  # fmt: skip
     ids = [v["id"] for v in OPS["prompt-show"].call(name="summary/user")["versions"]]
     check("setup: two versions of the prompt", len(ids) == 2, ids)

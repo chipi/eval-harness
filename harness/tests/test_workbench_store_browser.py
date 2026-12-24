@@ -83,7 +83,7 @@ try:
     before = sorted(str(x.relative_to(proj / "data")) for x in (proj / "data").rglob("*") if x.is_file())
     cli = evh("data", "move", "--to", "sqlite", "--dry-run", "--json")
     counted = (
-        (json.loads(cli.stdout.splitlines()[-1]).get("result") or {}).get("values") or {}
+        json.loads(cli.stdout.splitlines()[-1]).get("result") or {}  # data-move is a typed job: no {values}
         if cli.returncode == 0
         else {}
     )

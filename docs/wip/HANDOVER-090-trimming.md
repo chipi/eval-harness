@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 24 operations declare no result schema, all of them jobs
+## What is left: 20 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,13 +39,13 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 24 24 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 20 20 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet" (37 after batch D3, 24 after D4 and D5). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
 declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
 `_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
@@ -112,10 +112,20 @@ What these batches found, for the ones after them:
 - Side finding, not fixed here (it is a behaviour change): `evh prompt create --parent <id that does not exist>`
   exits 70 with a traceback instead of refusing.
 
+### Batch D6
+
+`dataset-from-capture`, `label-from-capture`, `dataset-profile`, `data-move`. The self-test after D4 and D5 found two
+tests that read what those batches changed (the stop race looked for a job's command as `cli.py --inputs-file`, which
+a typed job's worker, `python -m evaluation_harness.job_run <id>`, is not; a test read score-preview's `result.values`),
+and the live browser check found the reference screen reading score-preview's `{values}`: each fixed in its own commit.
+D6's captures caught a crash of its own: `label-from-capture`'s counts were a `Counter`, whose missing keys are 0, and
+`dict()` of it lost them; the result now holds every count the text says. The data-move screen read its dry run's
+counts at `result.values` (Move stayed off) and says the counts in words again, from the result.
+
 ### The order of the rest
 
-D6 and D7: the mid-sized jobs left (`migrate`, `dataset-from-capture`, `label-from-capture`, `dataset-profile`,
-`data-move`, `reference-calibrate`, `model-onboard`, `sheet-import`, `run-import`). D8: the six study jobs (`_study_cmd.py`). D9:
+D7: `migrate` (alone: a dry run on a copy, a backup first), then `reference-calibrate`, `model-onboard`,
+`sheet-import`, `run-import`. D8: the six study jobs (`_study_cmd.py`). D9:
 `scorer-validate` and `scorer-judge`. D10: `dataset-create`, then `run-create` with `run-sweep` (the estimate screen
 in `live.js` stops parsing text) and `arm-from-capture`, `faithfulness-measure`. D11: `catalog-build`. Then the resume plan's E (the job
 commands as operations; `/estimate` and MCP off the CLI child), F (the seven blocks reads, with `stats-holdout`

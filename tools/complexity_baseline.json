@@ -166,7 +166,7 @@
   },
   "harness/scripts/dataset_from_capture.py::body": {
    "C901": 19,
-   "PLR0915": 67
+   "PLR0915": 64
   },
   "harness/scripts/dataset_split.py::body": {
    "C901": 23,
@@ -207,8 +207,8 @@
    "PLR0915": 131
   },
   "harness/scripts/label_from_capture.py::body": {
-   "C901": 21,
-   "PLR0915": 81
+   "C901": 19,
+   "PLR0915": 75
   },
   "harness/scripts/leaderboard.py::_table": {
    "C901": 27,
