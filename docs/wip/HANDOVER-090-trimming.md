@@ -112,7 +112,7 @@ is Linux only); a job's exit 6 reading "failed" (its label is "checked, flagged"
 supervisor's reservation (counted by its process's liveness, `_spend`); an input the API refuses before an operation
 runs carries no kind by design; the answer cache in catalog_serve is response bytes above the view cache, kept.
 
-Found, not fixed (a CI pipeline change, waiting for the owner's go): `.github/actions/install-playwright` restores
+Found, and fixed with the owner's go (one flag, `--no-install-recommends`, on the cached install): `.github/actions/install-playwright` restored
 12 cached packages and installs them without `--no-install-recommends`, so apt wants two recommended fonts it may
 not download, fails, and installs afresh on EVERY run (0.3 to 0.8 min, 6 to 7 when the mirror is slow). The warning
 in each green run said so; it was read as "a cache miss in 2 of 24 runs" until it was read in full.
