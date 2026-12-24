@@ -816,6 +816,35 @@ class _PassState:
 
 
 @dataclass(frozen=True)
+class _PassPlan:
+    """What is the same for every item of one pass (`one_pass`), settled before its first item: where its outputs go,
+    what it resumes from, what calls and scores an item, and how its progress is said. Its steps read it and never
+    change it; what they change is `_PassState`."""
+
+    held: dict[str, str]
+    prior_out: dict[str, str]
+    prior_rows: dict[str, dict[str, Any]] | None
+    recorded: dict[str, str] | None
+    once: bool
+    live_dir: Path | None
+    live: Any
+    params: dict[str, Any]
+    per_item: Any
+    call_system: Any
+    extra_transient: tuple
+    ref_dir: Path | None
+    bound: Any
+    same: Any
+    score: Any
+    score_failure: Any
+    by_run: Any
+    n_items: int
+    every: int
+    primary: str | None
+    pass_started: float
+
+
+@dataclass(frozen=True)
 class _Setup:
     """What a run is, settled before anything is spent (`_setup`): the arm, its adapter and dataset, and what it is
     scored against. The phases after read it and never change it."""
@@ -880,15 +909,9 @@ class _Passes:
 
 def _call_item(
     st: _PassState,
+    plan: _PassPlan,
     item: dict[str, Any],
     source_text: str,
-    *,
-    once: bool,
-    live_dir: Path | None,
-    params: dict[str, Any],
-    per_item: Any,
-    call_system: Any,
-    extra_transient: tuple,
 ) -> tuple[Any, str | None] | None:
     """The system called for one item, its failure recorded and not raised (A5): (its result, a replay's commit), or
     None when the provider's own count reached the cap and the pass stops before this item."""
@@ -897,19 +920,21 @@ def _call_item(
     # single upstream 429 discarded an arm mid-sweep along with the items
     # already paid for.
     st.n_called += 1
-    if once and live_dir is not None:  # on disk before the call: a kill during it leaves the item in doubt
-        _outputs.mark_started(live_dir, item["item_id"])
+    if (
+        plan.once and plan.live_dir is not None
+    ):  # on disk before the call: a kill during it leaves the item in doubt
+        _outputs.mark_started(plan.live_dir, item["item_id"])
     commit_here: str | None = None
     try:
-        call_params = {**params, **per_item(item)} if per_item is not None else params
-        commit_here = (call_params.get("code") or {}).get("commit") if per_item is not None else None
+        call_params = {**plan.params, **plan.per_item(item)} if plan.per_item is not None else plan.params
+        commit_here = (call_params.get("code") or {}).get("commit") if plan.per_item is not None else None
         res = (
-            _timed(call_system)(source_text, call_params)
-            if once
+            _timed(plan.call_system)(source_text, call_params)
+            if plan.once
             else call_with_retries(
-                _timed(call_system),
+                _timed(plan.call_system),
                 (source_text, call_params),
-                extra_transient=extra_transient,
+                extra_transient=plan.extra_transient,
                 label=f"item {item['item_id'][:8]}",
             )
         )
@@ -919,17 +944,17 @@ def _call_item(
         # The provider layer's own count reached the cap (an adapter that reported less than it paid):
         # stopped as at the cap, before this item's output is written, so --resume calls it again. A call-once
         # item was called, so it is a failed item (its effect may have happened) and the run stops after it.
-        if not once:
+        if not plan.once:
             st.capped_at = item["item_id"]
             return None
         st.failed_items.append(
             {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
         )
         _events.say(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
-        res = _failed_result(exc, once)
+        res = _failed_result(exc, plan.once)
         st.stop_after = item["item_id"]
     except Exception as exc:  # an item's failure is recorded, not raised (A5)
-        if not once and is_transient(exc, extra_transient):
+        if not plan.once and is_transient(exc, plan.extra_transient):
             # The provider kept failing past every retry: weather, not this item. Stop, as for an
             # unreachable server, so --resume calls it again later.
             raise ServerUnreachable(
@@ -945,53 +970,36 @@ def _call_item(
                 f"{st.n_failed_called} of the {st.n_called} items called failed (the last: "
                 f"{st.failed_items[-1]['error']}): an adapter or configuration error, not the items"
             ) from exc
-        res = _failed_result(exc, once)
+        res = _failed_result(exc, plan.once)
     st.spent = _after_call(res, item, st.artifact_said, st.spent)
     return res, commit_here
 
 
 def _item_result(
     st: _PassState,
+    plan: _PassPlan,
     item: dict[str, Any],
     source_text: str,
     *,
     resumed: bool,
     carried: bool,
-    held: dict[str, str],
-    prior_out: dict[str, str],
-    prior_rows: dict[str, dict[str, Any]] | None,
-    recorded: dict[str, str] | None,
-    once: bool,
-    live_dir: Path | None,
-    params: dict[str, Any],
-    per_item: Any,
-    call_system: Any,
-    extra_transient: tuple,
 ) -> tuple[Any, str | None] | None:
     """An item's result: carried from the run a resume continues, read from a recorded arm, or called for. With it,
     a replay's commit; None when the pass stops at the cap before this item."""
     commit_here: str | None = None  # a replay's commit for this item (RFC-030), on its row
     if resumed:
-        res: Any = _Resumed(prior_out.get(item["item_id"], ""), (prior_rows or {}).get(item["item_id"]))
+        res: Any = _Resumed(
+            plan.prior_out.get(item["item_id"], ""), (plan.prior_rows or {}).get(item["item_id"])
+        )
         if carried:  # called once already, not again: still a failed item of this run, with its error
-            res.meta["call_error"] = held[item["item_id"]]
-            st.failed_items.append({"item_id": item["item_id"], "error": held[item["item_id"]]})
-    elif recorded is not None:
+            res.meta["call_error"] = plan.held[item["item_id"]]
+            st.failed_items.append({"item_id": item["item_id"], "error": plan.held[item["item_id"]]})
+    elif plan.recorded is not None:
         from evaluation_harness.adapter import Result  # noqa: PLC0415
 
-        res = Result(output=recorded[item["item_id"]], cost_usd=0.0)
+        res = Result(output=plan.recorded[item["item_id"]], cost_usd=0.0)
     else:
-        called = _call_item(
-            st,
-            item,
-            source_text,
-            once=once,
-            live_dir=live_dir,
-            params=params,
-            per_item=per_item,
-            call_system=call_system,
-            extra_transient=extra_transient,
-        )
+        called = _call_item(st, plan, item, source_text)
         if called is None:
             return None
         res, commit_here = called
@@ -1000,34 +1008,22 @@ def _item_result(
 
 def _keep_item(
     st: _PassState,
+    plan: _PassPlan,
     n: int,
     item: dict[str, Any],
     res: Any,
     commit_here: str | None,
     source_text: str,
     *,
-    ref_dir: Path | None,
     resumed: bool,
     carried: bool,
-    live: Any,
-    live_dir: Path | None,
-    bound: Any,
-    same: Any,
-    score: Any,
-    score_failure: Any,
-    recorded: dict[str, str] | None,
-    by_run: Any,
-    n_items: int,
-    every: int,
-    primary: str | None,
     item_started: float,
-    pass_started: float,
 ) -> None:
     """An item's result scored, written and said: its output, its row on disk now, its progress line."""
     failed = bool(st.failed_items) and st.failed_items[-1]["item_id"] == item["item_id"]
     st.outputs[item["item_id"]] = res.output
 
-    reference = _reference_text(ref_dir, item)
+    reference = _reference_text(plan.ref_dir, item)
 
     scored = _score_item(
         item,
@@ -1036,12 +1032,12 @@ def _keep_item(
         source_text,
         failed=failed,
         resumed=resumed,
-        live=live,
-        bound=bound,
+        live=plan.live,
+        bound=plan.bound,
         not_scorable=st.not_scorable,
-        same=same,
-        score=score,
-        score_failure=score_failure,
+        same=plan.same,
+        score=plan.score,
+        score_failure=plan.score_failure,
     )
     scored, failed, st.n_failed_called = _fail_non_number(
         scored,
@@ -1050,20 +1046,20 @@ def _keep_item(
         source_text,
         failed=failed,
         resumed=resumed,
-        recorded=recorded,
+        recorded=plan.recorded,
         failed_items=st.failed_items,
         n_called=st.n_called,
         n_failed_called=st.n_failed_called,
-        score=score,
-        score_failure=score_failure,
+        score=plan.score,
+        score_failure=plan.score_failure,
     )
     # A failed item's output is not written: --resume calls it again.
-    if live is not None and not resumed and not failed:
+    if plan.live is not None and not resumed and not failed:
         # One synced line per item: `--resume` treats a complete line as proof the item is done, and a torn
         # last line (a kill mid-append) as not done, so a half-written output is never replayed and scored.
-        live.add(item["item_id"], res.output)
+        plan.live.add(item["item_id"], res.output)
     row: dict[str, Any] = {"item_id": item["item_id"], **scored}
-    if by_run is not None:
+    if plan.by_run is not None:
         st.run_items.append(
             {"item_id": item["item_id"], "output": res.output, "reference": reference, "scores": scored}
         )
@@ -1095,23 +1091,25 @@ def _keep_item(
     #
     # Appended per item, so a kill at item k leaves k rows. Not atomic-per-file
     # because it is an append, but a torn final line is discarded on read.
-    if live_dir is not None and (not resumed or carried):  # a carried failure too: a stopped resume keeps it
-        _outputs.append_partial(live_dir, row)
-    _progress.step(n, n_items)
+    if plan.live_dir is not None and (
+        not resumed or carried
+    ):  # a carried failure too: a stopped resume keeps it
+        _outputs.append_partial(plan.live_dir, row)
+    _progress.step(n, plan.n_items)
 
     _say_progress(
         n,
-        n_items,
-        every,
+        plan.n_items,
+        plan.every,
         item,
         res,
         scored,
-        primary=primary,
+        primary=plan.primary,
         resumed=resumed,
         carried=carried,
         item_started=item_started,
         spent=st.spent,
-        pass_started=pass_started,
+        pass_started=plan.pass_started,
     )
 
 
@@ -1181,6 +1179,29 @@ def one_pass(
     every = _progress_step_of(n_items, idx)
 
     pass_started = time.perf_counter()
+    plan = _PassPlan(
+        held=held,
+        prior_out=prior_out,
+        prior_rows=prior_rows,
+        recorded=recorded,
+        once=once,
+        live_dir=live_dir,
+        live=live,
+        params=params,
+        per_item=per_item,
+        call_system=call_system,
+        extra_transient=extra_transient,
+        ref_dir=ref_dir,
+        bound=bound,
+        same=same,
+        score=score,
+        score_failure=score_failure,
+        by_run=by_run,
+        n_items=n_items,
+        every=every,
+        primary=primary,
+        pass_started=pass_started,
+    )
     for n, item in enumerate(ds["items"], 1):
         item_started = time.perf_counter()
         # Resume: an item already produced is not PAID for twice -- but it is still
@@ -1203,49 +1224,21 @@ def one_pass(
         src = mat / rel
         source_text = _store.read_text(src, encoding="utf-8", errors="replace")
 
-        got = _item_result(
-            st,
-            item,
-            source_text,
-            resumed=resumed,
-            carried=carried,
-            held=held,
-            prior_out=prior_out,
-            prior_rows=prior_rows,
-            recorded=recorded,
-            once=once,
-            live_dir=live_dir,
-            params=params,
-            per_item=per_item,
-            call_system=call_system,
-            extra_transient=extra_transient,
-        )
+        got = _item_result(st, plan, item, source_text, resumed=resumed, carried=carried)
         if got is None:
             break
         res, commit_here = got
         _keep_item(
             st,
+            plan,
             n,
             item,
             res,
             commit_here,
             source_text,
-            ref_dir=ref_dir,
             resumed=resumed,
             carried=carried,
-            live=live,
-            live_dir=live_dir,
-            bound=bound,
-            same=same,
-            score=score,
-            score_failure=score_failure,
-            recorded=recorded,
-            by_run=by_run,
-            n_items=n_items,
-            every=every,
-            primary=primary,
             item_started=item_started,
-            pass_started=pass_started,
         )
         if st.stop_after is not None:
             st.capped_at = st.stop_after
@@ -2242,39 +2235,23 @@ def _say_scored_against(
 
 
 def _dry_run_of(
-    cfg: dict[str, Any],
-    config_path: Any,
-    ds: dict[str, Any],
-    runs: Path,
+    s: _Setup,
     *,
-    resume: str | None,
-    recall_failed: bool,
-    declared_once: bool,
-    resumed_once: bool,
-    repeat: int,
-    purpose: str,
-    of: str | None,
-    scratch: bool,
-    ref_id: str | None,
-    ref_tier: str | None,
-    adapter_id: str,
-    adapter_path: Path | None,
-    model_fingerprint: Any,
-    plan: Any,
-    label_as: str,
-    rnd: Any,
-    subset: tuple[int, int] | None,
-    build: dict[str, Any],
-    no_reference: list[str] | None,
+    repeat: Any,
+    purpose: Any,
+    of: Any,
+    scratch: Any,
+    resume: Any,
+    recall_failed: Any,
 ) -> dict[str, Any]:
     """What `--dry-run` answers: the projection, with what a resume would call and what a repeat would be read as."""
     calls_only, note = None, None
-    if resume and (declared_once or resumed_once):  # what the resume would call, not the whole dataset
-        rdir, prows = _resume_source(resume, cfg, runs)
+    if resume and (s.declared_once or s.resumed_once):  # what the resume would call, not the whole dataset
+        rdir, prows = _resume_source(resume, s.cfg, s.runs)
         assert rdir is not None
         done = _outputs.outputs(rdir)
-        held = _held_items(ds["items"], done, prows, _outputs.started(rdir))
-        fresh = [it for it in ds["items"] if it["item_id"] not in done and it["item_id"] not in held]
+        held = _held_items(s.ds["items"], done, prows, _outputs.started(rdir))
+        fresh = [it for it in s.ds["items"] if it["item_id"] not in done and it["item_id"] not in held]
         calls_only = len(fresh) + (len(held) if recall_failed else 0)
         note = (
             f"resume {resume}: {len(done)} done (read, not called), {len(held)} called once already "
@@ -2287,23 +2264,31 @@ def _dry_run_of(
 
         from evaluation_harness import _prompts  # noqa: PLC0415
 
-        resolved = _prompts.resolve(cfg, config_path, cfg["system_id"], dry=True)
+        resolved = _prompts.resolve(s.cfg, s.config_path, s.cfg["system_id"], dry=True)
         atexit.register(_prompts.remove_copy, resolved)
         fp = _fingerprint_of(
-            cfg, ds, ref_id, ref_tier, adapter_id, adapter_path, model_fingerprint, resolved, plan
+            s.cfg,
+            s.ds,
+            s.ref_id,
+            s.ref_tier,
+            s.adapter_id,
+            s.adapter_path,
+            s.model_fingerprint,
+            resolved,
+            s.plan,
         )
-        says, _joins = _repeat_line(of, fp, cfg, label_as, rnd, subset, build)
+        says, _joins = _repeat_line(of, fp, s.cfg, s.label_as, s.rnd, s.subset, s.build)
     return _dry_run(
-        ds,
-        cfg,
+        s.ds,
+        s.cfg,
         repeat,
-        adapter_path,
-        declared_once,
+        s.adapter_path,
+        s.declared_once,
         calls_only,
         note,
-        adapter_id,
+        s.adapter_id,
         says[0] if says else None,
-        no_reference,
+        s.no_reference,
     )
 
 
@@ -2796,81 +2781,6 @@ def _setup(
     )
 
 
-def _dry_run_asked(
-    s: _Setup,
-    *,
-    repeat: Any,
-    purpose: Any,
-    of: Any,
-    scratch: Any,
-    resume: Any,
-    recall_failed: Any,
-) -> dict[str, Any]:
-    """The dry run of the run as it was set up."""
-    (
-        cfg,
-        config_path,
-        adapter_id,
-        adapter_path,
-        model_fingerprint,
-        rnd,
-        ds,
-        plan,
-        declared_once,
-        resumed_once,
-        subset,
-        build,
-        ref_tier,
-        ref_id,
-        runs,
-        label_as,
-        no_reference,
-    ) = (
-        s.cfg,
-        s.config_path,
-        s.adapter_id,
-        s.adapter_path,
-        s.model_fingerprint,
-        s.rnd,
-        s.ds,
-        s.plan,
-        s.declared_once,
-        s.resumed_once,
-        s.subset,
-        s.build,
-        s.ref_tier,
-        s.ref_id,
-        s.runs,
-        s.label_as,
-        s.no_reference,
-    )
-    return _dry_run_of(
-        cfg,
-        config_path,
-        ds,
-        runs,
-        resume=resume,
-        recall_failed=recall_failed,
-        declared_once=declared_once,
-        resumed_once=resumed_once,
-        repeat=repeat,
-        purpose=purpose,
-        of=of,
-        scratch=scratch,
-        ref_id=ref_id,
-        ref_tier=ref_tier,
-        adapter_id=adapter_id,
-        adapter_path=adapter_path,
-        model_fingerprint=model_fingerprint,
-        plan=plan,
-        label_as=label_as,
-        rnd=rnd,
-        subset=subset,
-        build=build,
-        no_reference=no_reference,
-    )
-
-
 def _ready(
     s: _Setup,
     *,
@@ -3310,7 +3220,7 @@ def body(
         unfaithful=unfaithful,
     )
     if dry_run:
-        return _dry_run_asked(
+        return _dry_run_of(
             s,
             repeat=repeat,
             purpose=purpose,

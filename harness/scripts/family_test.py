@@ -32,7 +32,6 @@ THE HONESTY CONDITION
 from __future__ import annotations
 
 import argparse
-import contextlib
 import hashlib
 import io
 import json
@@ -243,18 +242,19 @@ def text(dataset: str, **given: Any) -> int:
             sys.stdout.write(c["stdout"])
             sys.stderr.write(c["stderr"])
             return c["rc"]
-    out, err = io.StringIO(), io.StringIO()
+    out = io.StringIO()
     from evaluation_harness.ops import notes  # noqa: PLC0415
 
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), _events.to(out):
+    # Its lines are caught where they are said (`_events`), for this call alone: the process's stdout and stderr are
+    # never swapped (they were, which a server answering others at the same time must not do).
+    with _events.to(out):
         _run(args)
         for left in notes.scores_left_out()[
             0
         ]:  # what its scores left out, said once after, as every answer ends
-            print(notes.line(left))
+            _events.say(notes.line(left))
     rc = 0
     sys.stdout.write(out.getvalue())
-    sys.stderr.write(err.getvalue())
     if use_cache:
         # Best effort: the answer is in hand, and a read-only project (a server's copy) only loses the speed-up.
         try:
@@ -262,7 +262,7 @@ def text(dataset: str, **given: Any) -> int:
             tmp = hit.with_suffix(".tmp")
             _store.write_text(
                 tmp,
-                json.dumps({"stdout": out.getvalue(), "stderr": err.getvalue(), "rc": rc}),
+                json.dumps({"stdout": out.getvalue(), "stderr": "", "rc": rc}),
                 encoding="utf-8",
             )
             tmp.replace(hit)  # atomic: a concurrent reader never sees half a file

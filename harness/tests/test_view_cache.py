@@ -516,6 +516,18 @@ check("a file written under data/ still clears it at once", e.n == 2, e.n)
 _store.write_text(proj / "config.yaml", "catalog: {}\n# changed\n")
 vc.get("exported", e)
 check("and so does the project's config.yaml, which the views read", e.n == 3, e.n)
+# macOS's default volume takes DATA/ and data/ for one folder: a write spelled the other way lands in the data and
+# was not counted (a kept view answered from before it). Where the two are two folders (Linux), it is not the data.
+other = data.parent / data.name.swapcase()
+one_folder = other.is_dir()
+other.mkdir(exist_ok=True)
+before = _store.generation()
+_store.write_text(other / "spelled-otherwise.txt", "x")
+check(
+    "a write under data/ spelled in another letter case counts where the volume takes both for one folder, and only there",
+    (_store.generation() != before) == one_folder,
+    (one_folder, _store.generation() - before),
+)
 
 # ── a folder outside the data that a kept view asked about ─────────────────────────────────────────────────────────
 # dataset-show says whether a dataset's recorded source folder is there; the folder is the project's, beside data/, so

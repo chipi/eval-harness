@@ -557,7 +557,6 @@ PRINTERS = {
     "capture_scrub.py": "a setup command, CLI-only: its own main's text",
     "self_check.py": "a setup command, CLI-only: its own main's text",
     "env_check.py": "`check --env`'s own main",
-    "family_test.py": "ADR-0033's recorded exception: its text is captured and cached as printed",
     "_jobs_cmd.py": "the job commands, CLI-only (ADR-0033): each prints its answer",
     "docs.py": "the `docs` command's own main",
     "catalog_serve.py": "the server's own process: its startup banner and log lines",
