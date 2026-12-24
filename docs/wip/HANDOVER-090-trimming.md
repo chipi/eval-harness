@@ -241,6 +241,25 @@ Every one of the 148 operations declares a result schema now (the gate: "0 of 14
 - Left in F: `check`, `stats-family`, `sheet-show`, `comparison-crosstab`, `comparison-items` (blocks reads), and
   `_settings_form`'s and `self_check`'s `cli.py check` children.
 
+### Steps H and I (2026-12-24)
+
+Step H, done (a6f3785e1): ops/legacy.py deleted; the print capture gone (`_jsonout.py` is `run_main` alone, for the
+five setup commands); the supervisor always runs `job_run`; `--inputs-file`, ops/cli's unconverted branch and
+`Op.body` gone; the Workbench (`answerView`) and the tests read the typed answer only. The advisor's review of step H
+found no blocker; its should-fix items are done (the `_inputs_file` tests a deletion took are back; no comment names the
+deleted form). Step I, docs (d864203cf): the 0.9.0 notes' Changed has the --json shape and the worker; ADR-0033 is
+marked built; the RFCs that named the old mechanics say what replaced them.
+
+Left:
+- **For the owner:** the gate's strength (the advisor's review): `additionalProperties: false` on result schemas,
+  tighter schemas for the newest operations, `problems(result_schema(op), answer)` asserted in the tests that run the 21
+  operations the gate cannot, and the gate's `default=str`. Each is a change to a gate, so it waits for a go.
+- The final test plan below, steps 5 to 10 (the main-against-branch capture, the facts diff, the two heavy suites,
+  the browser and real-browser checks, o11y-dev), then the final architecture review.
+- A flaky check in test_workbench_browser ("note is not a function", one run in three, also on main at dfec6f132):
+  surfaced by this work, not caused by it; the owner to decide whether it is fixed in this PR.
+- PR #58 needs a person's approving review to merge.
+
 ### The final test plan (advisor, 2026-12-24)
 
 Run on a worktree of the final commit, cheapest first; each layer says what it proves.
