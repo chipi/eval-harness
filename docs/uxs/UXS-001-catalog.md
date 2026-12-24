@@ -730,7 +730,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   hash, the adapter and its version, the dataset and reference it was promoted on), and, for each capture whose
   records say what production ran, "matches" or what differs on how many records. Command:
   `evh system deploy-sheet <id> [--capture C]`.
-- Command: `evh arm show LABEL DATASET <arm id or system id>`; `evh arm list --dataset <id>` lists them.
+- Command: `evh arm show PREFIX DATASET <arm id or system id>`; `evh arm list --dataset <id>` lists them.
 
 ## The models page
 

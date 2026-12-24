@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.datasets import _table
 from evaluation_harness.ops.registry import SAVED, Op
 
@@ -86,7 +87,7 @@ _SCORER_SHOW = {
     "properties": {
         "scorer": _STR,
         "file": _STR,
-        "record": {"type": "object", "description": "the scorer as stored"},
+        "record": shapes.record("the scorer as stored"),
         "sha256": {"type": ["string", "null"], "description": "the hash of its file now"},
         "problem": {"type": ["string", "null"], "description": "why it does not load, or null"},
         "judges": {"type": "array", "items": _JUDGE},
@@ -96,7 +97,7 @@ _SCORER_SHOW = {
             "properties": {
                 "validated": {"type": "boolean"},
                 "problems": {"type": "array", "items": _STR, "description": "why it does not pass the gate"},
-                "block": {"type": ["object", "null"], "description": "its validation block, as written"},
+                "block": shapes.record("its validation block, as written", null=True),
             },
         },
         **_MADE,
@@ -112,7 +113,7 @@ _SCORER_SHOW = {
                     "items": _INT,
                     "verdicts": {"type": "integer", "description": "the verdicts stored for it"},
                     "judged_scores": _INT,
-                    "summary": {"type": ["object", "null"], "description": "its summary, when one is stored"},
+                    "summary": shapes.record("its summary, when one is stored", null=True),
                 },
             },
         },
@@ -194,14 +195,11 @@ _SCORER_VALIDATE = {
             "type": "integer",
             "description": "0; 3 when the filled scorer is still not validated; 4 at the cap; else a run's",
         },
-        "dry_run": {
-            "type": ["object", "null"],
-            "description": "with --dry-run: each judge's calls and estimate, the cap",
-        },
-        "validation": {
-            "type": ["object", "null"],
-            "description": "the validation block the runs make, with the prompt's sha256 (none when a run stopped)",
-        },
+        "dry_run": shapes.record("with --dry-run: each judge's calls and estimate, the cap", null=True),
+        "validation": shapes.record(
+            "the validation block the runs make, with the prompt's sha256 (none when a run stopped)",
+            null=True,
+        ),
         "filled": {"type": "boolean", "description": "the block was written into the scorer (--fill)"},
         "problems": {
             "type": "array",

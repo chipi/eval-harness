@@ -26,7 +26,7 @@ import tarfile
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _fields, _store
+from evaluation_harness import _common, _events, _fields, _store
 
 
 def copies_dir(model_id: str) -> Path:
@@ -161,7 +161,7 @@ def copy_of(rec: dict[str, Any], commit: str) -> Path:
         _unpack(rec, commit, dest)
         return dest
     with _jobs.holding(
-        [(key, True)], who, lambda k, h: print(f"  waiting for {k} (held by {h or 'another job'})")
+        [(key, True)], who, lambda k, h: _events.say(f"  waiting for {k} (held by {h or 'another job'})")
     ):
         if not (dest / ".evh-commit").is_file():
             _unpack(rec, commit, dest)

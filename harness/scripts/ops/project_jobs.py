@@ -5,7 +5,7 @@ holds the whole project, exclusive. Each is a POST on its resource and answers 2
 
 from __future__ import annotations
 
-from evaluation_harness.ops import notes
+from evaluation_harness.ops import notes, shapes
 from evaluation_harness.ops.registry import Op
 
 _CATALOG_BUILD = {
@@ -68,10 +68,16 @@ _DATA_SET = {
             "file, {path, message} for fields",
         },
         "passes": {"type": ["string", "null"], "description": "a whole file checked: what it passed"},
-        "file": {
-            "type": ["object", "null"],
-            "description": "the file saved: its path, size and sha256; null when nothing was",
-        },
+        "file": shapes.record(
+            "the file saved, as data-show shows it; null when nothing was",
+            {
+                "path": {"type": "string"},
+                "size": {"type": "integer"},
+                "sha256": {"type": "string"},
+                "unchanged": {"type": "boolean", "description": "with fields: it already was so"},
+            },
+            null=True,
+        ),
     },
 }
 

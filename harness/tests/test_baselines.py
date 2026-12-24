@@ -298,6 +298,27 @@ try:
             seen,
         )
 
+        from evaluation_harness import _models, view_baselines
+
+        _runstore.write_text(proj, "models/echo.yaml", "model_id: echo\naliases: [echo]\n")
+        read: list[str] = []
+        plain = _models._read
+
+        def noted(f):
+            read.append(f.name)
+            return plain(f)
+
+        _models._read = noted
+        try:
+            view_baselines.lines(None, False, None, False)
+        finally:
+            _models._read = plain
+        check(
+            "evh baseline list reads each model record once, not once per line",
+            "echo.yaml" in read and len(read) == len(set(read)),
+            read,
+        )
+
     from evaluation_harness import promote_baseline
 
     # run-promote's note on a run with repeats: a cost per item is tiny, and printed `1.9e-05 (mean of 3: 1.86667e-05)`

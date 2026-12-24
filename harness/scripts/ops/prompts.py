@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import Op
 
 _P = "evaluation_harness.ops.prompts"
@@ -57,12 +58,13 @@ _PROMPT_SHOW = {
                     "sha256": {"type": "string", "description": "the hash of its bytes"},
                     "parent": {"type": ["string", "null"], "description": "the version it was made from"},
                     "note": {"type": "string", "description": "how it came to be recorded"},
-                    "actor": {"type": "object", "description": "who recorded it"},
+                    "actor": shapes.actor("who recorded it"),
                     "created_at": _STR,
-                    "source": {
-                        "type": "object",
-                        "description": "where it was read from: a path and a commit",
-                    },
+                    "source": shapes.record(
+                        "where it was read from: a path and a commit",
+                        {"path": _STR, "commit": {"type": ["string", "null"]}},
+                        null=True,
+                    ),
                     "extension": _STR,
                     "bytes": {"type": "integer"},
                     "n": {"type": "integer", "description": "its number among the name's versions, from 1"},

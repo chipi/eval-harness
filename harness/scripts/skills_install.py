@@ -22,6 +22,7 @@ import hashlib
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _store
 from evaluation_harness._common import die, evh_prog
@@ -44,6 +45,54 @@ def _digest(folder: Path) -> str:
     return h.hexdigest()
 
 
+def _install_one(src: Path, dst: Path, force: bool) -> str:
+    """Bring one skill's copy up to date: `wrote`, `updated`, `current`, or `kept` (edited, and no --force)."""
+    new = _digest(src)
+    state = "wrote"
+    if _store.exists(dst):
+        stamp = dst / STAMP
+        was = _store.read_text(stamp, encoding="utf-8").strip() if _store.is_file(stamp) else ""
+        if _digest(dst) == new:
+            return "current"
+        if _digest(dst) != was and not force:
+            return "kept"  # edited after it was installed
+        _store.rmtree(dst)
+        state = "updated"
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+    _store.write_text(dst / STAMP, new + "\n", encoding="utf-8")
+    return state
+
+
+def _install(target: Path, force: bool) -> dict[str, Any]:
+    """Install the skills into `target`; what `--json` answers: each skill, its folder and what was done with it."""
+    if SKILLS is None:
+        die("the skills are not in this installation", "missing-dependency")
+    _store.mkdir(target, parents=True, exist_ok=True)
+    skills = [
+        {
+            "name": src.name,
+            "path": str(target / src.name),
+            "state": _install_one(src, target / src.name, force),
+        }
+        for src in sorted(p.parent for p in _store.glob(SKILLS, "*/SKILL.md"))
+    ]
+    return {"target": str(target), "skills": skills}
+
+
+def _say(f: dict[str, Any]) -> str:
+    """What `evh skills` prints of the facts."""
+    by_state = {
+        state: [s["name"] for s in f["skills"] if s["state"] == state]
+        for state in ("wrote", "updated", "current", "kept")
+    }
+    kept = by_state.pop("kept")
+    out = [f"skills: {f['target']}"]
+    out += [f"  {word:8} {', '.join(names)}" for word, names in by_state.items() if names]
+    if kept:
+        out.append(f"  kept     {', '.join(kept)}: changed since installed; --force replaces them")
+    return "\n".join(out)
+
+
 def main() -> int:
     """Install the skills; print what was written, updated and kept."""
     ap = argparse.ArgumentParser(prog=evh_prog(), description=__doc__.splitlines()[0])
@@ -55,34 +104,14 @@ def main() -> int:
         help="the answer as one JSON object (the envelope every --json command gives)",
     )
     args = ap.parse_args()
-    if SKILLS is None:
-        die("the skills are not in this installation", "missing-dependency")
-    _store.mkdir(args.target, parents=True, exist_ok=True)
-    wrote, updated, same, kept = [], [], [], []
-    for src in sorted(p.parent for p in _store.glob(SKILLS, "*/SKILL.md")):
-        dst = args.target / src.name
-        new = _digest(src)
-        if _store.exists(dst):
-            stamp = dst / STAMP
-            was = _store.read_text(stamp, encoding="utf-8").strip() if _store.is_file(stamp) else ""
-            if _digest(dst) == new:
-                same.append(src.name)
-                continue
-            if _digest(dst) != was and not args.force:
-                kept.append(src.name)  # edited after it was installed
-                continue
-            _store.rmtree(dst)
-            updated.append(src.name)
-        else:
-            wrote.append(src.name)
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
-        _store.write_text(dst / STAMP, new + "\n", encoding="utf-8")
-    print(f"skills: {args.target}")
-    for word, names in (("wrote", wrote), ("updated", updated), ("current", same)):
-        if names:
-            print(f"  {word:8} {', '.join(names)}")
-    if kept:
-        print(f"  kept     {', '.join(kept)}: changed since installed; --force replaces them")
+    f = _install(args.target, args.force)
+    if args.json:
+        from evaluation_harness._console import dump_json  # noqa: PLC0415
+        from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
+
+        print(dump_json(envelope("skills", f)))
+    else:
+        print(_say(f))
     return 0
 
 
@@ -90,6 +119,4 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    from evaluation_harness import _jsonout
-
-    sys.exit(_jsonout.run_main("skills", main))
+    sys.exit(main())

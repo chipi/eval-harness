@@ -5,7 +5,7 @@ production system's records and what is made from one. Each is a POST on its res
 
 from __future__ import annotations
 
-from evaluation_harness.ops import outcomes
+from evaluation_harness.ops import outcomes, shapes
 from evaluation_harness.ops.registry import Op
 from evaluation_harness.ops.run_jobs import _RUN_WRITTEN
 
@@ -16,19 +16,17 @@ _SHEET_IMPORT = {
         "dataset_id": {"type": "string"},
         "kind": {"type": "string", "description": "who filled it: a person, a model, a rule"},
         "by": {"type": ["string", "null"]},
-        "labels": {
-            "type": ["object", "null"],
-            "description": "the label set written: its name, its labels and the sheet's rows",
-        },
-        "judged": {
-            "type": ["object", "null"],
-            "description": "the judged scores written under their runs: the scorer, the scores, the judgements, the "
-            "metric and the arms",
-        },
-        "tags": {
-            "type": ["object", "null"],
-            "description": "the tag set written: its name, the outputs tagged, the runs and the failure-mode list",
-        },
+        "labels": shapes.record(
+            "the label set written: its name, its labels and the sheet's rows", null=True
+        ),
+        "judged": shapes.record(
+            "the judged scores written under their runs: the scorer, the scores, the judgements, the metric and "
+            "the arms",
+            null=True,
+        ),
+        "tags": shapes.record(
+            "the tag set written: its name, the outputs tagged, the runs and the failure-mode list", null=True
+        ),
     },
 }
 _RUN_IMPORT = {
@@ -79,6 +77,13 @@ _DATASET_FROM_CAPTURE = {
         "lineage": {
             "type": ["object", "null"],
             "description": "what it changed against the version it is made from",
+            "required": ["dataset_id", "added", "removed", "changed"],
+            "properties": {
+                "dataset_id": {"type": "string", "description": "the dataset it is made from"},
+                **{
+                    k: {"type": "array", "items": {"type": "string"}} for k in ("added", "removed", "changed")
+                },
+            },
         },
         "next": {"type": "string", "description": "the command that fetches its items"},
     },
@@ -108,15 +113,20 @@ _LABEL_FROM_CAPTURE = {
             "description": "why the rest have no label: skipped, unmatched, not_mature, no_record, gone (and matched)",
         },
         "as_of": {"type": ["string", "null"], "description": "the time the outcomes are read as of"},
-        "reproduced": {
-            "type": ["object", "null"],
-            "description": "what a replay kept: reproduced, approximate, not_reproduced",
-        },
+        "reproduced": shapes.record(
+            "what a replay kept of the labels; empty without one",
+            {
+                "reproduced": {"type": "integer"},
+                "approximate": {"type": "integer"},
+                "not_reproduced": {"type": "integer"},
+                "left_out": {"type": "array", "items": {"type": "string"}},
+            },
+            null=True,
+        ),
         "reproduced_by": {"type": ["string", "null"]},
-        "relabel": {
-            "type": ["object", "null"],
-            "description": "against the set relabelled: kept, added, changed after maturing",
-        },
+        "relabel": shapes.record(
+            "against the set relabelled: kept, added, changed after maturing", null=True
+        ),
         "from_set": {"type": ["string", "null"], "description": "the set relabelled"},
     },
 }
@@ -228,7 +238,14 @@ _CAPTURE_CREATE = {
         "late": {"type": "integer", "description": "records older than since, kept with --late"},
         "sample": {
             "type": ["object", "null"],
-            "description": "the sample drawn: its rate and seed, how many were read and how many kept",
+            "description": "the sample drawn; null for a whole read",
+            "required": ["rate", "seed", "read", "kept"],
+            "properties": {
+                "rate": {"type": "number"},
+                "seed": {"type": "integer"},
+                "read": {"type": "integer"},
+                "kept": {"type": "integer"},
+            },
         },
     },
 }

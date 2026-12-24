@@ -514,9 +514,7 @@ ALLOWED_ASKS = {
         "model/rounds.py",
         "evidence",
     ),  # the round's leader and tests, by the primary measure on the round's dataset
-    ("charts.py", "gain_cost"),  # a round's gain against cost, by the primary measure on the round's dataset
     ("charts.py", "_round_gains"),  # the same, in gain_cost's helper that reads each round's gain
-    ("catalog_build.py", "render_goal"),  # the goal page's axis titles: the quality limit's sign
     ("catalog_build.py", "_goal_facts"),  # the same, in render_goal's helper
 }
 
@@ -552,6 +550,7 @@ def calls(src: str) -> list[tuple[str, str, int, str]]:
 
 found: list[str] = []
 seen_table: set[tuple[str, str]] = set()
+seen_asks: set[tuple[str, str]] = set()
 for f in sorted(SCRIPTS.rglob("*.py")):
     rel = f.relative_to(SCRIPTS).as_posix()
     for name, fn, lineno, owner in calls(f.read_text(encoding="utf-8")):
@@ -562,13 +561,20 @@ for f in sorted(SCRIPTS.rglob("*.py")):
             seen_table.add(where)
             if where not in ALLOWED_TABLE:
                 found.append(f"{rel}:{lineno} {name}( in {fn or 'module'}")
-        elif owner not in ("", "_common") and name in ASKS and (rel, fn) not in ALLOWED_ASKS:
-            found.append(f"{rel}:{lineno} {owner}.{name}( in {fn or 'module'}")
+        elif owner not in ("", "_common") and name in ASKS:
+            seen_asks.add((rel, fn))
+            if (rel, fn) not in ALLOWED_ASKS:
+                found.append(f"{rel}:{lineno} {owner}.{name}( in {fn or 'module'}")
 check(
     "source: the name table's lower_is_better / is_descriptive are asked by _runs.direction_source only; an adapter's "
     "lower_is_better / is_neutral only where listed",
     not found,
     found,
+)
+check(
+    "source: ALLOWED_ASKS lists only places the check still finds (a function that no longer asks is not left allowed)",
+    seen_asks >= ALLOWED_ASKS,
+    sorted(ALLOWED_ASKS - seen_asks),
 )
 check(
     "source: the check finds the one call it allows (it reads the code it checks)",

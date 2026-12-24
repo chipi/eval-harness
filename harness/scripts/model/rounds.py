@@ -268,7 +268,7 @@ def _silver_authors(A, ds: str) -> list[tuple[str, str]]:
     return out
 
 
-def _against(A, label: str, other: str, leader: str, metric: str) -> dict | None:
+def _against(label: str, other: str, leader: str, metric: str) -> dict | None:
     d = model_compare.compare({"runs": [f"{other},{leader}"], "baseline": [other], "metric": [metric]})
     row = next(iter(d.get("rows") or []), None)
     if not row:
@@ -276,13 +276,13 @@ def _against(A, label: str, other: str, leader: str, metric: str) -> dict | None
     return {"label": label, "other": other, "verdict": row["verdict"], "p": row["p"], "delta": row["delta"]}
 
 
-def _against_family(A, label: str, other: str, leader: str, arms: list[str], metric: str) -> dict | None:
+def _against_family(label: str, other: str, leader: str, arms: list[str], metric: str) -> dict | None:
     """The leader against `other`, corrected for having been chosen from the round's arms. The leader
     is the best mean of the round, so testing it alone, uncorrected, would count the luck of the choice
     as evidence (a selection effect). Bonferroni over the round's arms (every one could have been the
     leader): significant only when p x K <= 0.05. Conservative, and it needs no more than the one
     paired test, read as the inspector reads it (re-scored where the arms are)."""
-    row = _against(A, label, other, leader, metric)
+    row = _against(label, other, leader, metric)
     if not row:
         return None
     return goal_views.corrected(row, len([a for a in arms if a != other]))
@@ -690,7 +690,7 @@ def _against_previous(
     if prev:
         pbest = _best(A, [a for a in arm_ids(prev) if a in known], metric, lower, {**g, "goal_id": goal})
         if pbest and pbest != leader and prev["dataset_id"] == ds:
-            row = _against(A, f"{prev['round_id']}'s best", pbest, leader, metric)
+            row = _against(f"{prev['round_id']}'s best", pbest, leader, metric)
             if row:
                 out["against"].append(row)
                 if row["verdict"] != "significant: better":
@@ -813,14 +813,14 @@ def _evidence(
         )
     prev = _against_previous(goal, rnd, A, data, g, ds, metric, lower, known, leader, out)
     if barm and barm != leader:
-        row = _against_family(A, "the baseline it started from", barm, leader, arms, metric)
+        row = _against_family("the baseline it started from", barm, leader, arms, metric)
         if row:
             out["against"].append(row)
     # The frontier arm whose outputs became a silver reference: how close the leader comes to it,
     # scored on the same references as the round, and at what cost per item.
     for ref_id, author in _silver_authors(A, ds):
         if author != leader:
-            row = _against(A, f"the arm that wrote {ref_id}", author, leader, metric)
+            row = _against(f"the arm that wrote {ref_id}", author, leader, metric)
             if row:
                 out["against"].append(row)
     _cost_note(A, leader, out)

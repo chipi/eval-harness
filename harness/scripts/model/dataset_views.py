@@ -57,6 +57,10 @@ def parts(dataset_id: str, record: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
     if record.get("sealed") or _store.is_file(exposure_file(dataset_id)):
         found["exposure"] = (exposure_file(dataset_id), _store.is_file)
+    # A recorded source folder is the project's, beside data/: a kept answer must see it come or go.
+    from evaluation_harness.model import view_cache  # noqa: PLC0415
+
+    view_cache.watch(found["source"][0])
     return {k: {"path": rel(p), "present": bool(here(p))} for k, (p, here) in found.items()}
 
 

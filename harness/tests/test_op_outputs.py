@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -40,6 +41,7 @@ import _runstore  # noqa: E402
 import jsonschema  # noqa: E402
 from evaluation_harness import _events, _format  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
+from evaluation_harness.dataset_profile import reference_shape  # noqa: E402
 from evaluation_harness.ops import OPS, openapi  # noqa: E402
 
 PREFIX = "/api/v1"
@@ -64,6 +66,15 @@ WORDS = [
     "sigma",
     "tau",
 ]
+
+
+def uncalled(operations: Any, texts: list[str]) -> list[str]:
+    """Those of `operations` that no text checks an answer of, with `answer_problems("<name>", ...)`."""
+    return sorted(
+        n for n in operations if not any(re.search(rf"""answer_problems\(\s*["']{n}["']""", t) for t in texts)
+    )
+
+
 #: What an operation that declares a schema cannot be exercised on this project with, and why.
 NOT_EXERCISED = {
     "heldout-counts": "needs a dataset with a held-out seal and a capture past its boundary",
@@ -449,7 +460,7 @@ try:
         "data-show": ({"path": f"runs/{runs['one_v1']}/run.json"}, ("file",)),
         "search": ({"text": "one_v1"}, ("hits",)),
         "arm-list": ({}, ("arms",)),
-        "arm-show": ({"label": "runs", "dataset": "tk_val", "system": "one_v1"}, ("arm", "runs", "headline")),
+        "arm-show": ({"prefix": "runs", "dataset": "tk_val", "system": "one_v1"}, ("arm", "runs", "headline")),
         "comparison-show": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("arms", "metrics", "rows")),
         "metric-list": ({}, ("metrics",)),
         "metric-show": ({"metric": "overlap_f1"}, ("metric", "datasets")),
@@ -526,6 +537,21 @@ try:
     )
     stale = [n for n in (*cases, *NOT_EXERCISED) if n not in declared]
     check("every case here is an operation that declares a result schema", not stale, stale)
+    others = [
+        p.read_text(encoding="utf-8")
+        for p in (HARNESS / "tests").glob("test_*.py")
+        if p != Path(__file__).resolve()
+    ]
+    unchecked = uncalled(NOT_EXERCISED, others)
+    check(
+        "every operation not exercised here has its answer checked by another test",
+        not unchecked,
+        f"no answer_problems call for: {unchecked}",
+    )
+    check(
+        "the gate names an operation whose answer no test checks",
+        uncalled(["checked", "planted"], ['answer_problems(\n    "checked", answer)']) == ["planted"],
+    )
 
     # What a case needs done just before it, that no earlier case does: a second baseline version to roll back from,
     # the dataset made from the capture fetched.
@@ -574,6 +600,29 @@ try:
         any(x.startswith("goal: ") for x in refusing),
         refusing,
     )
+
+    # A field added below the root, which the operation's own schema does not declare.
+    planted = op.call(goal="g")
+    planted["rounds"][0]["planted"] = 1
+    refusing = problems(result_schema(doc, op), planted)
+    check(
+        "the gate refuses a field the schema does not declare one level down",
+        any(x.startswith("rounds/0: ") and "'planted'" in x for x in refusing),
+        refusing,
+    )
+
+    # A profile's reference has other fields by its shape; this project's gold is text only.
+    op = OPS["dataset-items"]
+    shaped = op.call(dataset="tk_val")
+    for texts in ({"a": "[1]"}, {"a": '{"k": 1}'}, dict.fromkeys("abcd", "yes"), {"a": "a long answer " * 9}):
+        shaped["references"] = [{"id": "gold/x", "items": len(texts), **reference_shape(texts)[0]}]
+        shaped["references"].append({"id": "gold/y", "shape": "absent", "note": "its texts were not here"})
+        refusing = problems(result_schema(doc, op), shaped)
+        check(
+            f"dataset-items: a {shaped['references'][0]['shape']} reference and an absent one are declared",
+            not refusing,
+            refusing[:5],
+        )
 
     # The same gate over a converted job: a schema that asks for a number where its answer has a string.
     op = OPS["data-delete"]

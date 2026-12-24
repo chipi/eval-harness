@@ -44,7 +44,7 @@ For how the pieces fit together, read the [architecture overview](../architectur
 
 ADR-0002 is Partial until the project it came from runs on the harness's copy (its layer 4).
 ADR-0004 is Yes for the decision as recorded; the parts of its proposal that were not built are listed in [RFC-004](../rfc/RFC-004-eval-rounds.md).
-ADR-0033 is Yes since 2026-12-24: every one of the 148 operations answers its own typed result and the print capture is gone (`_jsonout` keeps `run_main` for the five setup commands, as the ADR decides); the counts in its text are the registry at 2026-12-21.
+ADR-0033 is Yes since 2026-12-24: every one of the 148 operations answers its own typed result and the print capture is gone (the setup commands answer typed results too; `_jsonout.py` is gone); the counts in its text are the registry at 2026-12-21.
 
 ## Adding one
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from evaluation_harness.catalog_periods import PERIODS
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import SAVED, Op
 
 _GOAL = {"type": "string", "description": "the goal's id"}
@@ -23,9 +24,25 @@ _PERIOD = {
 }
 _STR = {"type": "string"}
 _STR_OR_NULL = {"type": ["string", "null"]}
-_MEASURE = {
+_MEASURE = shapes.record(
+    "the goal's primary measure as its success criteria state it: its measure and direction",
+    {"measure": _STR, "direction": _STR},
+    null=True,
+)
+_ANSWER_BASELINE = {
     "type": ["object", "null"],
-    "description": "the goal's primary measure as its success criteria state it: its measure and direction",
+    "description": "the dataset's promoted baseline; null without one",
+    "required": ["run", "promoted_at", "reason", "arm"],
+    "properties": dict.fromkeys(("run", "promoted_at", "reason", "arm"), _STR_OR_NULL),
+}
+_DATASET_BASELINE = {
+    "type": ["object", "null"],
+    "description": "the promoted baseline the decision reads; null without one",
+    "required": ["version", "run", "reason", "promoted_at", "tier", "reference", "arm"],
+    "properties": {
+        "version": {"type": ["integer", "null"]},
+        **dict.fromkeys(("run", "reason", "promoted_at", "tier", "reference", "arm"), _STR_OR_NULL),
+    },
 }
 _GOAL_LIST = {
     "type": "object",
@@ -114,7 +131,7 @@ _GOAL_LIST = {
 _GOAL_SHOW = {
     "type": "object",
     "required": ["goal", "record"],
-    "properties": {"goal": _STR, "record": {"type": "object", "description": "the goal as stored"}},
+    "properties": {"goal": _STR, "record": shapes.record("the goal as stored")},
 }
 _GOAL_STATUS = {
     "type": "object",
@@ -215,7 +232,10 @@ _GOAL_LEADERBOARD = {
         "statement": _STR,
         "decision": _STR,
         "guardrails": {"type": "array", "description": "the success criteria's guardrails"},
-        "links": {"type": "array", "items": {"type": "object"}},
+        "links": {
+            "type": "array",
+            "items": shapes.record("a link of the goal's record", {"url": _STR, "note": _STR}),
+        },
         "studies": {
             "type": "array",
             "items": {
@@ -229,6 +249,8 @@ _GOAL_LEADERBOARD = {
                     "rows": {"type": "array"},
                     "spent_usd": {"type": ["number", "null"]},
                     "confirms": {"type": "array"},
+                    "end": {"type": ["string", "null"], "description": "why it ended"},
+                    "text_hidden": {"type": "boolean", "description": "its trials' text is not shown here"},
                 },
             },
             "description": "the goal's studies, as the catalog reads them",
@@ -255,7 +277,7 @@ _GOAL_LEADERBOARD = {
                 "required": ["dataset", "baseline"],
                 "properties": {
                     "dataset": _STR,
-                    "baseline": {"type": ["object", "null"]},
+                    "baseline": _ANSWER_BASELINE,
                     "selection": {"type": "boolean", "description": "true on a selection-only dataset"},
                 },
             },
@@ -292,7 +314,7 @@ _GOAL_LEADERBOARD = {
                     "notes": {"description": "what the decision on this dataset notes"},
                     "looks": {"description": "the test-set looks said on it"},
                     "exposure": {"description": "the held-out exposure line"},
-                    "baseline": {"type": ["object", "null"]},
+                    "baseline": _DATASET_BASELINE,
                     "groups": {
                         "type": "array",
                         "description": "per reference scored against: every arm's row, the leader, the contenders, the "
@@ -310,6 +332,95 @@ _GOAL_LEADERBOARD = {
                                 "recommended": {"type": ["string", "null"]},
                                 "reference": {"type": ["string", "null"]},
                                 "arms": {"type": "array"},
+                                "scored_against": {
+                                    "type": "string",
+                                    "description": "the group's reference or judge",
+                                },
+                                "shown_only": {"type": "boolean", "description": "shown, not recommended"},
+                                "vs_leader": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": ["object", "null"],
+                                        "required": ["delta", "p", "verdict", "ci"],
+                                        "properties": {
+                                            "delta": {"type": ["number", "null"]},
+                                            "p": {"type": ["number", "null"]},
+                                            "verdict": {"type": ["string", "null"]},
+                                            "ci": {
+                                                "type": ["array", "null"],
+                                                "description": "the 95% interval of the paired test",
+                                            },
+                                        },
+                                    },
+                                    "description": "per arm id, its paired test against the leader",
+                                },
+                                "compared_to": {"type": "string", "description": "leader or baseline"},
+                                "arms_total": {"type": "integer"},
+                                "arms_shown": {"type": "integer"},
+                                "arms_left_out": {"type": "integer"},
+                                "filter": {
+                                    "type": "object",
+                                    "description": "the arms and top asked for",
+                                    "properties": {
+                                        "arms": {"type": "array", "items": _STR},
+                                        "top": {"type": ["integer", "null"]},
+                                    },
+                                },
+                                "axes_shown": {
+                                    "type": "array",
+                                    "items": shapes.record(
+                                        "an axis as the goal declares it, with its defaults",
+                                        {
+                                            "name": _STR,
+                                            "measure": _STR,
+                                            "direction": _STR,
+                                            "stat": _STR,
+                                            "role": _STR,
+                                        },
+                                    ),
+                                    "description": "the goal's other axes that have numbers",
+                                },
+                                "row_kinds": {
+                                    "type": "object",
+                                    "additionalProperties": _STR,
+                                    "description": "per arm id, what kind of score its row is",
+                                },
+                                "why": {
+                                    "type": "array",
+                                    "items": _STR,
+                                    "description": "the decision's reasons",
+                                },
+                                "baseline_gap": {
+                                    "type": ["object", "null"],
+                                    "description": "the recommended arm against the promoted baseline; null when it is it",
+                                    "required": [
+                                        "recommended",
+                                        "baseline",
+                                        "measure",
+                                        "delta",
+                                        "p",
+                                        "verdict",
+                                        "family",
+                                    ],
+                                    "properties": {
+                                        "recommended": _STR,
+                                        "baseline": _STR,
+                                        "measure": _STR,
+                                        "delta": {"type": ["number", "null"]},
+                                        "p": {"type": "number"},
+                                        "verdict": _STR,
+                                        "family": {"type": "integer"},
+                                    },
+                                },
+                                "baseline_gap_text": {"type": ["string", "null"]},
+                                "leader_vs_baseline": {
+                                    **shapes.PAIRED_ROW,
+                                    "description": "the leader's corrected test, in the group the baseline is in",
+                                },
+                                "selection": {
+                                    "type": "boolean",
+                                    "description": "true on a selection-only dataset",
+                                },
                             },
                         },
                     },

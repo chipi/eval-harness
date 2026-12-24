@@ -207,6 +207,21 @@ def arms_of(rnd: dict[str, Any]) -> list[str]:
     return sorted({a["system"] for a in model_rounds.in_play(rnd)})
 
 
+def _test_defaults(args: Any) -> tuple[dict[str, Any], list[str]]:
+    """A test's --round: the round and its arms in play, refusing a round on another dataset; the goal's measure,
+    cluster and reducer fill what `args` did not name."""
+    rnd = resolve(args.round, args.goal)
+    if rnd["dataset_id"] != args.dataset_id:
+        die(f"round {args.round} is on {rnd['dataset_id']}, not {args.dataset_id}", "mismatch")
+    goal = _common.load_goals().get(rnd["goal"]) or {}
+    prim = (goal.get("success_criteria") or {}).get("primary") or {}
+    args.metric = args.metric or prim.get("measure")
+    # The goal's tests flip one sign per cluster: so does this one, unless --cluster names another field.
+    args.cluster = args.cluster or _common.goal_cluster(goal, args.dataset_id)
+    args.reduce = args.reduce or prim.get("reduce")
+    return rnd, arms_of(rnd)
+
+
 def join(
     goal: str,
     round_id: str,
@@ -349,7 +364,7 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def config_round(cfg: dict[str, Any], config_path: Any) -> dict[str, Any] | None:
+def config_round(cfg: dict[str, Any]) -> dict[str, Any] | None:
     """The round a run names (`--round`), checked before it spends anything: it needs a goal, the round
     must exist and be open, and its dataset must be the run's. None when it names no round."""
     rid = cfg.get("round")

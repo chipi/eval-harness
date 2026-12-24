@@ -129,7 +129,7 @@ def _ran(goal: str, sid: str, sampler: str, status: str, end: dict[str, Any] | N
     return {"study": f"{goal}/{sid}", "sampler": sampler, "status": status, "end": end, "trials": trials}
 
 
-def say_run(r: dict[str, Any]) -> str:
+def say_run(_r: dict[str, Any]) -> str:
     """Nothing of its own: a study says it opened, each trial and how it ended as it goes."""
     return ""
 
@@ -515,7 +515,7 @@ def _confirm(
     return {"dry_run": None, "confirm": line}
 
 
-def say_confirm(r: dict[str, Any]) -> str:
+def say_confirm(_r: dict[str, Any]) -> str:
     """Nothing of its own: a confirmation says its items, its look, its outcome and what to promote as it goes."""
     return ""
 

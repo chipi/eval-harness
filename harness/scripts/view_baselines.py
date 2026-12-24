@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _baselines
+from evaluation_harness import _baselines, _models
 from evaluation_harness._common import BOOKKEEPING_PREFIXES, load_goals
 
 SCHEMA = "evh-baselines/1"
@@ -81,32 +81,33 @@ def goal_reads(rows: list[dict[str, Any]]) -> dict[tuple[str, str], str | None]:
 
 def lines(goal: str | None, no_goal: bool, dataset: str | None, all_versions: bool) -> list[dict[str, Any]]:
     """Every selected line with its current version, how to reproduce it and its history."""
-    goals = load_goals()
-    out = []
-    for g, ds in _baselines.lines():
-        if (goal and g != goal) or (no_goal and g is not None) or (dataset and ds != dataset):
-            continue
-        vs = _baselines.versions(g, ds)
-        cur = vs[-1]
-        gdoc = goals.get(g or "") or {}
-        out.append(
-            {
-                "goal": g,
-                "dataset": ds,
-                "current": cur["version"],
-                **_entry(cur),
-                "scores": _scores(cur)[0],
-                "repeats": _scores(cur)[1],
-                "reference_tier": cur.get("reference_tier"),
-                "goal_reads": None,
-                "reproduce": _reproduce(str(cur.get("promoted_from"))),
-                "intended_use": {"context": gdoc.get("context"), "decision": gdoc.get("decision")}
-                if gdoc
-                else None,
-                "history": [_entry(v) for v in (vs if all_versions else vs[:-1])],
-            }
-        )
-    reads = goal_reads(out)
-    for row in out:
-        row["goal_reads"] = reads.get((row["goal"], row["dataset"]))
-    return out
+    with _models.records_kept({}):  # each deploy sheet looks its model up in every record
+        goals = load_goals()
+        out = []
+        for g, ds in _baselines.lines():
+            if (goal and g != goal) or (no_goal and g is not None) or (dataset and ds != dataset):
+                continue
+            vs = _baselines.versions(g, ds)
+            cur = vs[-1]
+            gdoc = goals.get(g or "") or {}
+            out.append(
+                {
+                    "goal": g,
+                    "dataset": ds,
+                    "current": cur["version"],
+                    **_entry(cur),
+                    "scores": _scores(cur)[0],
+                    "repeats": _scores(cur)[1],
+                    "reference_tier": cur.get("reference_tier"),
+                    "goal_reads": None,
+                    "reproduce": _reproduce(str(cur.get("promoted_from"))),
+                    "intended_use": {"context": gdoc.get("context"), "decision": gdoc.get("decision")}
+                    if gdoc
+                    else None,
+                    "history": [_entry(v) for v in (vs if all_versions else vs[:-1])],
+                }
+            )
+        reads = goal_reads(out)
+        for row in out:
+            row["goal_reads"] = reads.get((row["goal"], row["dataset"]))
+        return out

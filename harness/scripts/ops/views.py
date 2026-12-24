@@ -9,14 +9,13 @@ A read's inputs reach the server as the query's strings, so every input here is 
 
 from __future__ import annotations
 
-import contextlib
 import io
-import re
 from pathlib import Path
 from typing import Any
 
 from evaluation_harness.catalog_periods import DEFAULT, PERIODS
-from evaluation_harness.ops import outcomes
+from evaluation_harness.ops import outcomes, shapes
+from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
 _V = "evaluation_harness.ops.views"
@@ -209,7 +208,14 @@ _OVERVIEW = {
                 group={"type": "string"},
                 new={"type": ["number", "null"]},
                 prev={"type": ["number", "null"]},
-                trend={"type": ["object", "null"]},
+                trend={
+                    "type": ["object", "null"],
+                    "required": ["pct", "text"],
+                    "properties": {
+                        "pct": {"type": ["number", "null"], "description": "change in percent"},
+                        "text": {"type": "string", "description": "how the trend reads"},
+                    },
+                },
                 spark={"type": "array"},
             ),
         },
@@ -227,6 +233,26 @@ _OVERVIEW = {
                     "lower": {"type": "boolean"},
                     "leader": _STR_NULL,
                     "recommended": _STR_NULL,
+                    "baseline": _STR_NULL,
+                    "baseline_label": {"type": "string"},
+                    "baseline_reason": {"type": "string", "description": "why it was promoted"},
+                    "baseline_mean": {"type": ["number", "null"]},
+                    "leader_label": {"type": "string"},
+                    "leader_mean": {"type": ["number", "null"]},
+                    "recommended_label": {"type": "string"},
+                    "strategy": {"type": "string", "description": "how the goal picks among contenders"},
+                    "test": {
+                        **shapes.PAIRED_ROW,
+                        "description": "the leader's paired test against the baseline; null without both",
+                    },
+                    "group": {"type": "string", "description": "what the deciding arms are scored against"},
+                    "gold": {"type": "boolean", "description": "the deciding group is scored against gold"},
+                    "vs_baseline": {
+                        "type": "array",
+                        "items": _STR,
+                        "description": "the recommended arm against the baseline, one axis a line",
+                    },
+                    "why": {"type": "array", "items": _STR, "description": "the decision's reasons"},
                 },
             },
         },
@@ -238,10 +264,15 @@ _OVERVIEW = {
         "activity": {
             "type": ["object", "null"],
             "description": "measured runs per day: dataset, then day, then count; null when nothing is dated",
+            "additionalProperties": {"type": "object", "additionalProperties": {"type": "integer"}},
         },
         "spend": {
             "type": ["object", "null"],
             "description": "per unit (usd, tokens), each name's spend per day; null when nothing is dated",
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}},
+            },
         },
         "coverage": {
             "type": "array",
@@ -249,7 +280,23 @@ _OVERVIEW = {
             "items": {
                 "type": "object",
                 "required": ["goals"],
-                "properties": {"dataset": _STR, "goals": {"type": "array", "items": _STR}},
+                "properties": {
+                    "dataset": _STR,
+                    "goals": {"type": "array", "items": _STR},
+                    "parent": {
+                        "type": "string",
+                        "description": "the version it was made from; empty when none",
+                    },
+                    "items": {"type": "integer"},
+                    "scored": {
+                        "type": "object",
+                        "additionalProperties": {"type": "integer"},
+                        "description": "arms by what they are scored against (gold, silver, labels, judged, none)",
+                    },
+                    "references": {"type": "array", "items": _STR},
+                    "metrics": {"type": "array", "items": _STR},
+                    "last": {"type": "string", "description": "day of its last run; empty when none"},
+                },
             },
         },
         "events": {
@@ -270,10 +317,18 @@ _OVERVIEW = {
 }
 _ARM_ROW = {
     "type": "object",
-    "required": ["arm", "label", "dataset", "system", "roles", "how", "repeats"],
+    "required": ["arm", "prefix", "label", "dataset", "system", "roles", "how", "repeats"],
     "properties": {
-        "arm": {"type": "string", "description": "the arm's id: <label>/<dataset>/<system>"},
-        "label": _STR,
+        "arm": {"type": "string", "description": "the arm's id: <prefix>/<dataset>/<system>"},
+        "prefix": {
+            "type": "string",
+            "description": "where its scores are read: `runs`, or the name of a re-score, an adjudication or a judging; "
+            "with `dataset` and `system`, what arm-show takes",
+        },
+        "label": {
+            "type": "string",
+            "description": "the arm's name as it is shown (its system, and how it is read)",
+        },
         "dataset": _STR,
         "system": _STR,
         "model": _STR,
@@ -300,10 +355,7 @@ _ARM_ROW = {
         "lower": {"type": ["boolean", "null"]},
         "repeats": {"type": "integer", "description": "how many runs"},
         "cost": {"type": ["number", "null"], "description": "mean cost per item in USD"},
-        "cost_coverage": {
-            "type": ["object", "null"],
-            "description": "items_with_cost and items, when the cost is of only some items",
-        },
+        "cost_coverage": shapes.COST_COVERAGE,
         "latency": {"type": ["number", "null"], "description": "mean latency in ms"},
         "first": {"type": "string", "description": "day of its first run"},
         "last": {"type": "string", "description": "day of its last run"},
@@ -324,7 +376,17 @@ _ARM_LIST = {
     "properties": {
         "filters": {
             "type": "object",
-            "description": "the filters asked for: dataset, where, tier, weights, quality, systems, period",
+            "description": "the filters asked for; null where none",
+            "required": ["dataset", "where", "tier", "weights", "quality", "systems", "period"],
+            "properties": {
+                "dataset": _STR_NULL,
+                "where": _STR_NULL,
+                "tier": _STR_NULL,
+                "weights": _STR_NULL,
+                "quality": _STR_NULL,
+                "systems": {"type": ["boolean", "string", "null"], "description": "also one row per system"},
+                "period": _STR_NULL,
+            },
         },
         "item_word": _STR,
         "has_record": {"type": "boolean", "description": "some arm uses a model record"},
@@ -332,10 +394,7 @@ _ARM_LIST = {
             "type": "object",
             "required": ["rows", "line"],
             "properties": {
-                "rows": {
-                    "type": "object",
-                    "description": "per arm, its numbers in the period; empty without one",
-                },
+                "rows": shapes.keyed("per arm id, its numbers in the period; empty without one", _NUMBERS),
                 "line": {"type": "string", "description": "the line that says the period; empty without one"},
             },
         },
@@ -411,7 +470,17 @@ _ARM_SHOW = {
         "superseded_by": _STR_NULL,
         "parent": {
             "type": ["object", "null"],
-            "description": "the system it was made from: system, change, the paired difference and a text; null without one",
+            "description": "the system it was made from; null without one",
+            "required": ["system", "change", "text", *shapes.DELTA_PROPERTIES],
+            "properties": {
+                "system": _STR,
+                "change": {
+                    "type": "string",
+                    "description": "what was changed, as the system's record states it",
+                },
+                "text": {"type": "string", "description": "the step in words"},
+                **shapes.DELTA_PROPERTIES,
+            },
         },
         "item_word": _STR,
         "cost_speed": {
@@ -448,16 +517,23 @@ _ARM_SHOW = {
                     "made": _STR,
                     "items": {"type": ["integer", "null"]},
                     "cost_usd": {"type": ["number", "null"]},
-                    "cost_coverage": {"description": "how many items the cost is over, when not all"},
+                    "cost_coverage": shapes.COST_COVERAGE,
                     "how": {"type": "string", "description": "measured, or how it was derived"},
                 },
             },
         },
         "config": {
             "type": ["object", "null"],
-            "description": "system_id, adapter, deployment and params (credentials and prompts left out); null without params",
+            "description": "what it was run with (credentials and prompts left out); null without params",
+            "required": ["system_id", "adapter", "deployment", "params"],
+            "properties": {
+                "system_id": _STR_NULL,
+                "adapter": _STR_NULL,
+                "deployment": _STR_NULL,
+                "params": shapes.keyed("the system's own params", True, null=True),
+            },
         },
-        "conditions": {"type": "object", "description": "the conditions it ran under, by name"},
+        "conditions": shapes.keyed("the conditions it ran under; the keys are the conditions' names", True),
         "siblings": {
             "type": "array",
             "description": "the same system scored other ways",
@@ -515,8 +591,9 @@ _METRIC_LIST = {
                     "decides": {"type": "array", "items": _STR, "description": "goals that decide on it"},
                     "weighs": {"type": "array", "items": _STR, "description": "goals that weigh it"},
                     "period": {
+                        **_NUMBERS,
                         "type": ["object", "null"],
-                        "description": "arms, arms_prev and new in the period; null without one",
+                        "description": "its numbers in the period; null without one",
                     },
                 },
             },
@@ -621,6 +698,16 @@ _ACTIVITY = {
         },
     },
 }
+#: per item id, a score; a score that is no number is null
+_PER_ITEM: dict[str, Any] = {"type": "object", "additionalProperties": _NUM_NULL}
+_CONDITION = _item({"name": _STR, "values": shapes.keyed("per arm, its value of the condition", True)})
+_SPREAD = _item(
+    {
+        "arm": _STR,
+        "label": _STR,
+        **{k: {"type": "number"} for k in ("mean", "min", "p25", "median", "p75", "max")},
+    }
+)
 _COMPARISON = {
     "type": "object",
     "description": "a comparison that cannot be scored (state: not scorable) carries only state, can_rescore, arms, metrics, warnings and what is required here",
@@ -663,16 +750,33 @@ _COMPARISON = {
                 primary={"type": ["string", "null"]},
                 goal={"type": ["string", "null"]},
                 reference={"type": ["string", "null"]},
+                format={"type": "string"},
+                judge={"type": "string", "description": "the judge that scored it; empty when none did"},
+                wrote_reference={"type": "boolean", "description": "graded against its own outputs"},
+                reference_author={"type": "string"},
+                labels_source={"type": "string", "description": "of a label set: person, model or rule"},
+                recorded={"type": "string", "description": "the capture its recorded decisions came from"},
+                no_calls={"type": "boolean", "description": "an arm that calls nothing"},
+                replay={
+                    "type": ["object", "null"],
+                    "description": "a replay of a system's code (RFC-030); null for any other arm",
+                    "properties": {
+                        "record": _STR,
+                        "candidate": _STR_NULL,
+                        "commits": {"type": "integer"},
+                        "faithfulness": shapes.record("as the run recorded it", null=True),
+                        "history_confound": shapes.record("as the run recorded it", null=True),
+                    },
+                },
+                failed_every_item={"type": "boolean", "description": "every item of its latest run failed"},
+                source={"type": "string", "description": "where its scores on the metric are read from"},
             ),
         },
-        "series": {
-            "type": "object",
-            "description": "only with series: per arm, its score on each item",
-        },
-        "shape": {
-            "type": "object",
-            "description": "only with series: per other metric, per arm, its value on each item",
-        },
+        "series": shapes.keyed("only with series: per arm, its score on each item id", _PER_ITEM),
+        "shape": shapes.keyed(
+            "only with series: per other metric, per arm, its value on each item id",
+            {"type": "object", "additionalProperties": _PER_ITEM},
+        ),
         "items": {"type": "array", "description": "the items compared"},
         "rows": {
             "type": "array",
@@ -689,6 +793,7 @@ _COMPARISON = {
                 min_p=_NUM_NULL,
                 threshold=_NUM_NULL,
                 ci={"type": ["array", "null"]},
+                clusters={"type": "integer", "description": "the units the items fall in, with a cluster"},
             ),
         },
         "family_size": {"type": "integer", "description": "the number of comparisons Holm corrects across"},
@@ -697,36 +802,102 @@ _COMPARISON = {
             "type": "boolean",
             "description": "present and true when the dataset is a selection only",
         },
-        "averages": {"type": "object", "description": "arms with only an average, no score per item"},
-        "repeats": {"type": "object", "description": "per arm, its repeated runs"},
+        "averages": shapes.keyed("per arm with only an average, no score per item: that average", _NUM_NULL),
+        "repeats": shapes.keyed("per arm not drawn again, the arm that recorded the same", _STR),
         "warnings": {"type": "array", "items": _STR},
         "cluster": _STR_NULL,
-        "fields": {"type": "array", "description": "the fields a where or a by can name", "items": _OBJECT},
+        "fields": {
+            "type": "array",
+            "description": "the fields a where or a by can name",
+            "items": _item(
+                {
+                    "name": _STR,
+                    "label": _STR,
+                    "type": _STR,
+                    "values": {"type": ["array", "null"]},
+                    "unit": _STR,
+                    "groupable": {"type": "boolean"},
+                },
+                metric={"type": "boolean", "description": "an added metric, offered as a filter"},
+            ),
+        },
         "where": {"type": "array", "description": "the where filters in force"},
         "disagree": {"type": "boolean"},
         "flips": {
             "type": ["object", "null"],
-            "description": "with disagree, the items the arms decided differently on",
+            "description": "the commands that list the items that flipped, for a 0/1 metric; null otherwise",
+            "required": ["command", "commands"],
+            "properties": {"command": _STR, "commands": _STRS},
         },
         "breakdown": {
             "type": ["object", "null"],
             "description": "with by, the comparison per value of that field",
+            "required": ["groups", "family_size"],
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": _item(
+                        {
+                            "group": _STR,
+                            "items": _INT,
+                            "rows": {"type": "array", "items": {**shapes.PAIRED_ROW, "type": "object"}},
+                        }
+                    ),
+                },
+                "family_size": _INT,
+            },
         },
         "conditions": {
             "type": ["object", "null"],
-            "description": "fields (how many), differ, varies and warnings: the conditions the arms ran under; null "
-            "when the adapter cannot say",
+            "description": "the conditions the arms ran under; null when the adapter cannot say",
+            "required": ["fields", "differ", "varies", "warnings"],
+            "properties": {
+                "fields": {"type": "integer", "description": "how many conditions there are"},
+                "differ": {"type": "array", "items": _CONDITION},
+                "varies": {"type": "array", "items": _CONDITION, "description": "what an arm varies"},
+                "warnings": _STRS,
+            },
         },
         "item_word": _STR,
         "labels": {"type": "object", "description": "arm id to label", "additionalProperties": _STR},
         "round": {
             "type": ["object", "null"],
-            "description": "with round: id, leader and baseline_is_leader; null otherwise",
+            "description": "with round, the round compared; null otherwise",
+            "required": ["id", "leader", "baseline_is_leader"],
+            "properties": {
+                "id": _STR,
+                "leader": _STR_NULL,
+                "baseline_is_leader": {"type": "boolean"},
+            },
         },
         "by": {"type": "string", "description": "the field broken down by; empty without one"},
         "analysis": {
             "type": "object",
-            "description": "only with analysis: metric, spread and difference per arm, x, x_recorded and scatter",
+            "description": "only with analysis: the charts as numbers",
+            "required": ["metric", "spread", "difference", "x", "x_recorded", "scatter"],
+            "properties": {
+                "metric": _STR,
+                "spread": {"type": "array", "items": _SPREAD},
+                "difference": {
+                    "type": "array",
+                    "items": _SPREAD,
+                    "description": "each arm's per-item difference from the baseline",
+                },
+                "x": _STR_NULL,
+                "x_recorded": _STRS,
+                "scatter": {
+                    "type": "array",
+                    "items": _item(
+                        {
+                            "arm": _STR,
+                            "label": _STR,
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "n": _INT,
+                        }
+                    ),
+                },
+            },
         },
     },
 }
@@ -777,7 +948,15 @@ _COVERAGE_ANSWER = {
         },
         "relabel": {
             "type": ["object", "null"],
-            "description": "with from_set: from_set, in_set, would_add, would_change and no_longer_given; null otherwise",
+            "description": "with from_set, what a relabel of it would do today; null otherwise",
+            "required": ["from_set", "in_set", "would_add", "would_change", "no_longer_given"],
+            "properties": {
+                "from_set": _STR,
+                "in_set": _INT,
+                "would_add": _INT,
+                "would_change": _INT,
+                "no_longer_given": _INT,
+            },
         },
         "by_item": {
             "type": "array",
@@ -824,7 +1003,7 @@ OPS = (
     Op("arm-list", "read", "every arm: how it was measured, its model and provider, its roles under the goals, its cost and speed; with systems, one row per system across the datasets it ran on",
        "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}, output=_ARM_LIST),
     Op("arm-show", "read", "one arm in full: where it ran, what it was scored against, its headline, cost and speed, metrics, runs, config and conditions, the same system scored other ways, its rounds and notes",
-       "GET", "/arms/{label}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm", output=_ARM_SHOW),
+       "GET", "/arms/{prefix}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm", output=_ARM_SHOW),
     Op("metric-list", "read", "what each metric measures: which way is better, where it is recorded, the goals that decide on it or weigh it",
        "GET", "/metrics", f"{_V}:list_metrics", f"{_V}:say_metrics", inputs={"dataset": _DATASET, "period": _PERIOD}, output=_METRIC_LIST),
     Op("metric-show", "read", "one metric in full: how it is computed, its kind, and the arms recording it on each dataset, best first",
@@ -840,21 +1019,6 @@ OPS = (
        inputs=_COVERAGE, required=("capture", "map"), output=_COVERAGE_ANSWER,
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),
 )  # fmt: skip
-
-
-@contextlib.contextmanager
-def _refusing():
-    """What the commands' helpers refuse with `die` (an exit that names the kind), as the model's own refusal: the
-    server answers it, the command prints it as it always did."""
-    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
-
-    try:
-        yield
-    except SystemExit as exc:
-        m = re.fullmatch(r"ERROR \(([a-z-]+)\): (.*)", str(exc.code or ""), re.S)
-        if m is None:
-            raise
-        raise Problem(m.group(2), m.group(1)) from None
 
 
 def _choice(name: str, value: str | None, allowed: tuple[str, ...]) -> str | None:
@@ -952,13 +1116,13 @@ def say_arms(r: dict[str, Any]) -> str:
     return _say("print_arms", r)
 
 
-def show_arm(label: str, dataset: str, system: str) -> dict[str, Any]:
-    """The arm `<label>/<dataset>/<system>` in full."""
+def show_arm(prefix: str, dataset: str, system: str) -> dict[str, Any]:
+    """The arm `<prefix>/<dataset>/<system>` in full (an arm-list row's `prefix`, `dataset` and `system`)."""
     from evaluation_harness.model import arm_views  # noqa: PLC0415
     from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
-    return _plain(arm_views.arm(A, by_ds, f"{label}/{dataset}/{system}"))
+    return _plain(arm_views.arm(A, by_ds, f"{prefix}/{dataset}/{system}"))
 
 
 def say_arm(r: dict[str, Any]) -> str:
@@ -1090,7 +1254,7 @@ def _compared(
         from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
         from evaluation_harness.rounds import _goal  # noqa: PLC0415
 
-        with _refusing():
+        with refusing():
             rnd = resolve(round, goal)
             # The round's arms through the runs it recorded (model.rounds.round_view): a later run of one of its systems
             # never moves what it shows. `compared` sets the full adapter back when this is answered.
@@ -1257,7 +1421,7 @@ def label_coverage(
     capture: str,
     map: str,
     from_set: str | None = None,
-    items: bool = False,
+    items: bool = False,  # noqa: ARG001 - the printed form's option (print_label_coverage): the answer has every item
     outcomes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The dataset's labels against the capture under the rules (`evh label coverage`, nothing written); with
@@ -1273,7 +1437,7 @@ def label_coverage(
             "label coverage reads a rules file and the captures, which are this machine's", "not-allowed"
         )
     path = _project_file(map)
-    with _refusing():
+    with refusing():
         cov = coverage(dataset, capture, load_rules(path), _outcome_join.joins_of(outcomes), from_set or None)
     return _plain({**cov, "map": map})
 

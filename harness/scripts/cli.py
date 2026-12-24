@@ -227,7 +227,10 @@ def guarded(run: Callable[[], object], line: str) -> int:
         if isinstance(code, int):
             return code
         print(code, file=sys.stderr)
-        return EXIT_NOTHING if str(code).startswith("ERROR (nothing-measured)") else EXIT_REFUSED
+        nothing = getattr(exc, "kind", None) == "nothing-measured" or str(code).startswith(
+            "ERROR (nothing-measured)"
+        )
+        return EXIT_NOTHING if nothing else EXIT_REFUSED
     except KeyboardInterrupt:
         print("\ninterrupted", file=sys.stderr)
         return EXIT_INTERRUPTED

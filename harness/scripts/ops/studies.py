@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import Op
 
 _S = "evaluation_harness.ops.studies"
@@ -58,6 +59,23 @@ _STUDY_LIST = {
         },
     },
 }
+#: What every line of a study's log carries.
+_EVENT: dict[str, Any] = {
+    "at": {"type": "string", "description": "when it was appended"},
+    "actor": shapes.actor("who appended it: type, name and where the name came from"),
+    "event": {"type": "string", "description": "the line's kind: trial or confirm"},
+}
+_TRIAL_TEST = {
+    "type": "object",
+    "description": "a paired test of the trial's scores; only error when they could not be compared",
+    "properties": {
+        "delta": {"type": ["number", "null"]},
+        "p": {"type": ["number", "null"]},
+        "n": {"type": ["integer", "null"]},
+        "verdict": _STR_OR_NULL,
+        "error": _STR_OR_NULL,
+    },
+}
 _STUDY_SHOW = {
     "type": "object",
     "required": [
@@ -80,7 +98,7 @@ _STUDY_SHOW = {
     "properties": {
         "study": {"type": "string", "description": "<goal>/<id>"},
         "file": {"type": "string", "description": "its spec, as a path in the project"},
-        "spec": {"type": "object", "description": "the spec as written"},
+        "spec": shapes.record("the spec as written"),
         "status": _STATUS,
         "round": {"type": ["string", "null"], "description": "the round it opened; null for an import"},
         "baseline": {"type": ["string", "null"], "description": "the system it started from"},
@@ -111,7 +129,53 @@ _STUDY_SHOW = {
             "items": {
                 "type": "object",
                 "required": ["k"],
-                "properties": {"k": {"type": "integer"}, "system_id": _STR_OR_NULL, "outcome": _STR_OR_NULL},
+                "properties": {
+                    "k": {"type": "integer"},
+                    "system_id": _STR_OR_NULL,
+                    "outcome": _STR_OR_NULL,
+                    **_EVENT,
+                    "from": {
+                        "type": "string",
+                        "description": "the system it was changed from: the best so far",
+                    },
+                    "change": {
+                        "type": "object",
+                        "description": "what it changed",
+                        "properties": {
+                            "params": {
+                                "type": "object",
+                                "additionalProperties": True,
+                                "description": "by path",
+                            },
+                            "prompts": {"type": "array", "items": _STR, "description": "the prompts changed"},
+                        },
+                    },
+                    "hypothesis": _STR_OR_NULL,
+                    "rationale": _STR_OR_NULL,
+                    "reason": _STR,
+                    "group": {"type": ["string", "null"], "description": "the grid's group"},
+                    "runs": {"type": "array", "items": _STR},
+                    "cost_usd": {"type": ["number", "null"]},
+                    "shown": {
+                        "type": "array",
+                        "description": "the items its sampler was shown",
+                        "items": {
+                            "type": "object",
+                            "properties": {"item_id": _STR, "sha256": _STR_OR_NULL},
+                        },
+                    },
+                    "ask_id": {"type": "string", "description": "the ask an agent answered with it"},
+                    "vs_best": _TRIAL_TEST,
+                    "vs_baseline": _TRIAL_TEST,
+                    "nominal": {
+                        "type": "boolean",
+                        "description": "its tests are not corrected for the trials",
+                    },
+                    "imported": {"type": "boolean", "description": "read from a past loop's results"},
+                    "commit": {"type": ["string", "null"], "description": "imported: the loop's commit"},
+                    "val_bpb": {"type": ["number", "null"], "description": "imported: the loop's measure"},
+                    "memory_gb": {"type": ["string", "null"], "description": "imported: as the file has it"},
+                },
             },
         },
         "best": {"type": ["string", "null"], "description": "the system of the last trial kept"},
@@ -121,7 +185,34 @@ _STUDY_SHOW = {
         "confirms": {
             "type": "array",
             "description": "the confirmation lines of its log: each names its trial, the test set and the rule",
-            "items": {"type": "object", "required": ["phase"], "properties": {"phase": _STR}},
+            "items": {
+                "type": "object",
+                "required": ["phase"],
+                "properties": {
+                    "phase": _STR,
+                    **_EVENT,
+                    "trial": {"type": "integer"},
+                    "test": {"type": "string", "description": "the test set"},
+                    "rule": _STR,
+                    "margin": {"type": ["number", "null"]},
+                    "items": {"type": "integer", "description": "named: the test items"},
+                    "excluded": {"type": "integer", "description": "named: the items left out"},
+                    "look": shapes.record(
+                        "the look it spent",
+                        {"number": {"type": "integer"}, "level": {"type": "number"}},
+                    ),
+                    "outcome": _STR,
+                    "delta": {"type": ["number", "null"]},
+                    "p_one_sided": {"type": ["number", "null"]},
+                    "n": {"type": ["integer", "null"]},
+                    "runs": {
+                        "type": "object",
+                        "additionalProperties": {"type": "array", "items": _STR},
+                        "description": "per system id, the runs made on the test set",
+                    },
+                    "validation_delta": {"type": ["number", "null"]},
+                },
+            },
         },
         "trial_systems": {
             "type": "array",

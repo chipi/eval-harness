@@ -32,6 +32,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _common, _store
 from evaluation_harness._common import die, evh_prog
@@ -211,26 +212,59 @@ def _add_tutorial(root: Path, made: list[str], kept: list[str]) -> None:
         made.append(rel.as_posix())
 
 
-def _say_project(root: Path, in_db: bool, tutorial: bool, made: list[str], kept: list[str]) -> None:
-    """Print what init made and kept, and the next step."""
-    print(f"project: {root}")
-    if in_db:
-        print("  store    sqlite: the project's data goes into data/project.sqlite")
-    else:
-        print(f"  folders  {', '.join(FOLDERS)}")
-    if made:
-        print(f"  wrote    {len(made)} file(s)" + (", the tutorial kit under tutorial/" if tutorial else ""))
-    if kept:
-        print(
-            f"  kept     {len(kept)} existing file(s), unchanged: {', '.join(kept[:5])}"
-            + (" ..." if len(kept) > 5 else "")
-        )
-    print(
+def _init(root: Path, store: str, tutorial: bool) -> dict[str, Any]:
+    """Start the project at `root`; what `--json` answers: what was made and kept, and the next steps."""
+    cfg = root / "config.yaml"
+    _refuse_other_store(cfg, store)
+    _store.mkdir(root, parents=True, exist_ok=True)
+    made: list[str] = []
+    kept: list[str] = []
+    # data/ is a folder on disk in either store: the database lives in it, and a command run from a subfolder finds
+    # the project by it. Its folders are folders only in the files store (in the database a folder is a key prefix).
+    _store.data_folder(root)
+    _enter_project(root)
+    for f in FOLDERS:
+        _store.mkdir(root / f, parents=True, exist_ok=True)
+    _stamp_format(root, made, kept)
+    _write_config(cfg, store, made, kept)
+    _write_project_files(root, made, kept)
+    if tutorial:
+        _add_tutorial(root, made, kept)
+    first = (
         "Next: docs/GUIDE.md step 1, `evh dataset create`."
         if tutorial
         else "Next: put your inputs in data/sources/<name>/ and freeze them with `evh dataset create`."
     )
-    print("An agent working here: read AGENTS.md first.")
+    return {
+        "project": str(root),
+        "store": store,
+        "folders": [] if store == "sqlite" else list(FOLDERS),
+        "tutorial": tutorial,
+        "made": made,
+        "kept": kept,
+        "next": [first, "An agent working here: read AGENTS.md first."],
+    }
+
+
+def _say(f: dict[str, Any]) -> str:
+    """What `evh init` prints of the facts."""
+    out = [f"project: {f['project']}"]
+    if f["store"] == "sqlite":
+        out.append("  store    sqlite: the project's data goes into data/project.sqlite")
+    else:
+        out.append(f"  folders  {', '.join(f['folders'])}")
+    made, kept = f["made"], f["kept"]
+    if made:
+        out.append(
+            f"  wrote    {len(made)} file(s)"
+            + (", the tutorial kit under tutorial/" if f["tutorial"] else "")
+        )
+    if kept:
+        out.append(
+            f"  kept     {len(kept)} existing file(s), unchanged: {', '.join(kept[:5])}"
+            + (" ..." if len(kept) > 5 else "")
+        )
+    return "\n".join(out + f["next"])
 
 
 def main() -> int:
@@ -243,25 +277,14 @@ def main() -> int:
         die(f"--store {args.store!r} is not a store.\n{_common.STORE_CHOICE}", "bad-argument")
     # The new project's store, for everything init does below (a package file is read through `_store` too).
     os.environ["EVAL_STORE"] = args.store
-    root = Path(args.dir).resolve()
-    cfg = root / "config.yaml"
-    _refuse_other_store(cfg, args.store)
-    _store.mkdir(root, parents=True, exist_ok=True)
-    made: list[str] = []
-    kept: list[str] = []
-    # data/ is a folder on disk in either store: the database lives in it, and a command run from a subfolder finds
-    # the project by it. Its folders are folders only in the files store (in the database a folder is a key prefix).
-    _store.data_folder(root)
-    _enter_project(root)
-    for f in FOLDERS:
-        _store.mkdir(root / f, parents=True, exist_ok=True)
-    in_db = args.store == "sqlite"
-    _stamp_format(root, made, kept)
-    _write_config(cfg, args.store, made, kept)
-    _write_project_files(root, made, kept)
-    if args.tutorial:
-        _add_tutorial(root, made, kept)
-    _say_project(root, in_db, args.tutorial, made, kept)
+    f = _init(Path(args.dir).resolve(), args.store, args.tutorial)
+    if args.json:
+        from evaluation_harness._console import dump_json  # noqa: PLC0415
+        from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
+
+        print(dump_json(envelope("init", f)))
+    else:
+        print(_say(f))
     return 0
 
 
@@ -269,6 +292,4 @@ if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    from evaluation_harness import _jsonout
-
-    sys.exit(_jsonout.run_main("init", main))
+    sys.exit(main())

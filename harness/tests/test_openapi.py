@@ -197,7 +197,7 @@ missing = [
 ]
 check("every operation is a path and a method with its name as operationId", not missing, missing)
 check(
-    "the paths hold the operations' and nothing else but the job routes and the API's own",
+    "the paths hold the operations' and nothing else but the job routes, the API's own and the inspector's three",
     {(m.upper(), p) for p, item in paths.items() for m in item}
     - {(op.method, f"{PREFIX}{op.route}") for op in OPS.values()}
     == {
@@ -211,7 +211,20 @@ check(
         ("POST", f"{PREFIX}/estimate"),
         ("GET", f"{PREFIX}/openapi.json"),
         ("GET", f"{PREFIX}/session"),
+        ("GET", "/api/compare"),
+        ("GET", "/api/item"),
+        ("GET", "/api/sheet"),
     },
+)
+check(
+    "the inspector's routes are marked legacy, need no token and have no operationId (no command has one)",
+    all(
+        paths[p]["get"]["x-evh-legacy"] is True
+        and paths[p]["get"]["deprecated"] is False
+        and paths[p]["get"]["security"] == []
+        and "operationId" not in paths[p]["get"]
+        for p in ("/api/compare", "/api/item", "/api/sheet")
+    ),
 )
 
 
@@ -278,15 +291,31 @@ errors = {
     s: {k for k, v in openapi.REFUSAL_STATUS.items() if v == s} for s in set(openapi.REFUSAL_STATUS.values())
 }
 check(
-    "every refusal kind has a status, the model's own kinds",
-    set(openapi.REFUSAL_STATUS) <= set(_common.REFUSALS),
-    set(openapi.REFUSAL_STATUS) - set(_common.REFUSALS),
+    "every refusal kind has a status, and the statuses are of the model's kinds alone: none answers by a default",
+    set(openapi.REFUSAL_STATUS) == set(_common.REFUSALS),
+    sorted(set(openapi.REFUSAL_STATUS) ^ set(_common.REFUSALS)),
+)
+check(
+    "the Error schema's kinds are every kind a refusal can have",
+    set(doc["components"]["schemas"]["Error"]["properties"]["kind"]["enum"]) == set(_common.REFUSALS),
+    doc["components"]["schemas"]["Error"]["properties"]["kind"],
+)
+check(
+    "text not shown here is 403, a failure outside the operation 500, too little to work on 400",
+    (
+        openapi.REFUSAL_STATUS["not-public"],
+        openapi.REFUSAL_STATUS["failed"],
+        openapi.REFUSAL_STATUS["not-enough"],
+    )
+    == (403, 500, 400),
 )
 shape_wrong = []
 for op in OPS.values():
     rs = op_of(op)["responses"]
-    want = {"202" if op.is_job() else "200", "400", "401", "403", "404", "409", "422", "503"} | (
-        {"413"} if op.kind != "read" else set()
+    want = (
+        {"202" if op.is_job() else "200", "400", "401", "403", "404", "409", "422", "503"}
+        | ({"413"} if op.kind != "read" else set())
+        | (set() if op.is_job() else {"500"})  # an operation answered in process can fail outside itself
     )
     if set(rs) != want:
         shape_wrong.append((op.name, sorted(set(rs) ^ want)))
@@ -309,6 +338,7 @@ err_codes = {
     "413": "TooLarge",
     "422": "Invalid",
     "503": "Migrating",
+    "500": "Failed",
 }
 comp = doc["components"]["responses"]
 check(

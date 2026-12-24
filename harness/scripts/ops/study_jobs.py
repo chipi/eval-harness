@@ -6,6 +6,7 @@ an operation that spends takes `max_cost_usd`."""
 
 from __future__ import annotations
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import Op
 
 _STUDY_ASK = {
@@ -13,21 +14,15 @@ _STUDY_ASK = {
     "required": ["ask_id", "state"],
     "properties": {
         "ask_id": {"type": "string", "description": "the open ask the proposal answers (study-tell)"},
-        "state": {
-            "type": "object",
-            "description": "what the agent sampler proposes from: the trials so far, the space, the weakest items",
-        },
+        "state": shapes.record(
+            "what the agent sampler proposes from: the trials so far, the space, the weakest items"
+        ),
     },
 }
 _STUDY_TELL = {
     "type": "object",
     "required": ["trial"],
-    "properties": {
-        "trial": {
-            "type": "object",
-            "description": "the trial the proposal became: its number, outcome and reason",
-        }
-    },
+    "properties": {"trial": shapes.record("the trial the proposal became: its number, outcome and reason")},
 }
 _STUDY_STOP = {
     "type": "object",
@@ -57,10 +52,17 @@ _PROMPT_CREATE = {
     "type": "object",
     "required": ["version", "new", "parent"],
     "properties": {
-        "version": {
-            "type": "object",
-            "description": "the version's record: its id, name, sha256, parent, note, actor",
-        },
+        "version": shapes.record(
+            "the version's record",
+            {
+                "id": {"type": "string"},
+                "name": {"type": "string"},
+                "sha256": {"type": "string"},
+                "parent": {"type": ["string", "null"]},
+                "note": {"type": ["string", "null"]},
+                "actor": shapes.actor("who recorded it"),
+            },
+        ),
         "new": {"type": "boolean", "description": "false when these bytes were already a version"},
         "parent": {"type": ["string", "null"]},
     },
@@ -93,14 +95,14 @@ _STUDY_CONFIRM = {
     "type": "object",
     "required": ["dry_run", "confirm"],
     "properties": {
-        "dry_run": {
-            "type": ["object", "null"],
-            "description": "with --dry-run: the test items, the look's number and level, and whether they can reach it",
-        },
-        "confirm": {
-            "type": ["object", "null"],
-            "description": "the verdict line recorded: trial, test set, rule, outcome, delta, p (one-sided), runs, look",
-        },
+        "dry_run": shapes.record(
+            "with --dry-run: the test items, the look's number and level, and whether they can reach it",
+            null=True,
+        ),
+        "confirm": shapes.record(
+            "the verdict line recorded: trial, test set, rule, outcome, delta, p (one-sided), runs, look",
+            null=True,
+        ),
     },
 }
 
@@ -112,10 +114,7 @@ _STUDY_RUN = {
         "study": {"type": "string", "description": "<goal>/<study id>"},
         "sampler": {"type": "string", "description": "grid, agent, or command"},
         "status": {"type": "string", "enum": ["dry run", "waiting for the agent", "ended"]},
-        "end": {
-            "type": ["object", "null"],
-            "description": "how it ended (its reason and summary), once it has",
-        },
+        "end": shapes.record("how it ended (its reason and summary), once it has", null=True),
         "trials": {"type": "integer", "description": "the trials the study holds"},
     },
 }

@@ -28,7 +28,9 @@ import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from evaluation_harness import _store
 
@@ -44,15 +46,31 @@ def in_checkout() -> bool:
     )
 
 
-def main() -> int:
-    """Run a self-test of the installed harness."""
-    from evaluation_harness._common import EXIT_PROBLEMS, no_options  # noqa: PLC0415
+def _say_check(c: dict[str, Any]) -> str:
+    """One check as the text prints it, with the end of its output when it failed."""
+    line = f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}"
+    if not c["ok"]:
+        line += "\n       " + "\n       ".join(c["output"])
+    return line
 
-    no_options(__doc__, "--json")
-    if in_checkout():
-        return subprocess.run([sys.executable, str(HERE.parent / "tests" / "self_test.py")]).returncode
-    print("evaluation-harness self-check (the installed package, in a scratch folder; $0, offline)\n")
-    results = []
+
+def _say_total(f: dict[str, Any]) -> str:
+    """The text's last line: how many checks passed."""
+    return f"\nself-check: {f['passed']}/{len(f['checks'])} passed" + (
+        "" if not f["failed"] else " — the harness does not work as installed here; the lines above say where"
+    )
+
+
+def _facts(checks: list[dict[str, Any]]) -> dict[str, Any]:
+    """What `--json` answers: each check run, how many passed and failed."""
+    failed = sum(not c["ok"] for c in checks)
+    return {"checks": checks, "passed": len(checks) - failed, "failed": failed}
+
+
+def _check_install(tell: Callable[[str], None]) -> dict[str, Any]:
+    """Run the self-check in a scratch folder, telling each line as its step ends."""
+    tell("evaluation-harness self-check (the installed package, in a scratch folder; $0, offline)\n")
+    checks: list[dict[str, Any]] = []
 
     def step(label: str, cmd: list, cwd: Path, env: dict) -> bool:
         r = subprocess.run(
@@ -67,12 +85,117 @@ def main() -> int:
         )
         out = r.stdout + r.stderr
         good = r.returncode == 0 and "Traceback" not in out
-        results.append(good)
-        print(f"  {'ok  ' if good else 'FAIL'} {label}")
-        if not good:
-            print("       " + "\n       ".join(out.strip().splitlines()[-8:]))
+        checks.append({"name": label, "ok": good, "output": [] if good else out.strip().splitlines()[-8:]})
+        tell(_say_check(checks[-1]))
         return good
 
+    _run_steps(step)
+    return _facts(checks)
+
+
+def _tutorial_steps() -> list[tuple[str, list[str]]]:
+    """(label, `evh` arguments) of the tutorial, end to end, in order."""
+    return [
+        (
+            "dataset create with fields",
+            [
+                "dataset",
+                "create",
+                "tickets_v1",
+                "--source-dir",
+                "tutorial/tickets",
+                "--fieldset",
+                "tickets",
+                "--fields",
+                "tutorial/ticket_fields.csv",
+            ],
+        ),
+        ("dataset materialize", ["dataset", "materialize", "tickets_v1"]),
+        (
+            "label import: the tutorial's hand-written summaries, a person's labels",
+            [
+                "label",
+                "import",
+                "tickets_v1",
+                "owner_gold",
+                "--sheet",
+                "tutorial/gold",
+                "--by",
+                "owner",
+            ],
+        ),
+        (
+            "reference promote: those labels, promoted to gold",
+            [
+                "reference",
+                "promote",
+                "tickets_v1",
+                "--labels",
+                "owner_gold",
+                "--tier",
+                "gold",
+                "--reason",
+                "The tutorial's hand-written summaries are what the arms are judged by.",
+                "--by",
+                "owner",
+            ],
+        ),
+        (
+            "run lead1, twice",
+            [
+                "run",
+                "create",
+                "--system",
+                "tickets_lead1_v1",
+                "--dataset",
+                "tickets_v1",
+                "--repeat",
+                "2",
+            ],
+        ),
+        (
+            "run lead2, twice",
+            [
+                "run",
+                "create",
+                "--system",
+                "tickets_lead2_v1",
+                "--dataset",
+                "tickets_v1",
+                "--repeat",
+                "2",
+            ],
+        ),
+        (
+            "stats pair on the recorded primary metric",
+            [
+                "stats",
+                "pair",
+                "tickets_v1",
+                "--a",
+                "tickets_lead2_v1",
+                "--b",
+                "tickets_lead1_v1",
+            ],
+        ),
+        (
+            "rescore against gold",
+            [
+                "run",
+                "rescore",
+                "--dataset",
+                "tickets_v1",
+                "--reference",
+                "gold/tickets_v1",
+            ],
+        ),
+        ("check", ["check"]),
+        ("catalog build", ["catalog", "build"]),
+    ]
+
+
+def _run_steps(step: Callable[[str, list, Path, dict], bool]) -> None:
+    """Each step of the check through `step`, in a scratch folder removed afterwards."""
     tmp = Path(tempfile.mkdtemp(prefix="evh-self-check-"))
     try:
         env = {
@@ -105,120 +228,39 @@ def main() -> int:
             ]
             for key, src in puts:
                 step(f"data set {key}", [*evh, "data", "set", key, "--file", src], tmp, env)
-            steps = [
-                (
-                    "dataset create with fields",
-                    [
-                        "dataset",
-                        "create",
-                        "tickets_v1",
-                        "--source-dir",
-                        "tutorial/tickets",
-                        "--fieldset",
-                        "tickets",
-                        "--fields",
-                        "tutorial/ticket_fields.csv",
-                    ],
-                ),
-                ("dataset materialize", ["dataset", "materialize", "tickets_v1"]),
-                (
-                    "label import: the tutorial's hand-written summaries, a person's labels",
-                    [
-                        "label",
-                        "import",
-                        "tickets_v1",
-                        "owner_gold",
-                        "--sheet",
-                        "tutorial/gold",
-                        "--by",
-                        "owner",
-                    ],
-                ),
-                (
-                    "reference promote: those labels, promoted to gold",
-                    [
-                        "reference",
-                        "promote",
-                        "tickets_v1",
-                        "--labels",
-                        "owner_gold",
-                        "--tier",
-                        "gold",
-                        "--reason",
-                        "The tutorial's hand-written summaries are what the arms are judged by.",
-                        "--by",
-                        "owner",
-                    ],
-                ),
-                (
-                    "run lead1, twice",
-                    [
-                        "run",
-                        "create",
-                        "--system",
-                        "tickets_lead1_v1",
-                        "--dataset",
-                        "tickets_v1",
-                        "--repeat",
-                        "2",
-                    ],
-                ),
-                (
-                    "run lead2, twice",
-                    [
-                        "run",
-                        "create",
-                        "--system",
-                        "tickets_lead2_v1",
-                        "--dataset",
-                        "tickets_v1",
-                        "--repeat",
-                        "2",
-                    ],
-                ),
-                (
-                    "stats pair on the recorded primary metric",
-                    [
-                        "stats",
-                        "pair",
-                        "tickets_v1",
-                        "--a",
-                        "tickets_lead2_v1",
-                        "--b",
-                        "tickets_lead1_v1",
-                    ],
-                ),
-                (
-                    "rescore against gold",
-                    [
-                        "run",
-                        "rescore",
-                        "--dataset",
-                        "tickets_v1",
-                        "--reference",
-                        "gold/tickets_v1",
-                    ],
-                ),
-                ("check", ["check"]),
-                ("catalog build", ["catalog", "build"]),
-            ]
-            for label, args in steps:
+            for label, args in _tutorial_steps():
                 if not step(label, evh + args, tmp, env):
                     break
     finally:
         _store.rmtree(tmp, ignore_errors=True)
-    failed = results.count(False)
-    print(
-        f"\nself-check: {len(results) - failed}/{len(results)} passed"
-        + ("" if not failed else " — the harness does not work as installed here; the lines above say where")
-    )
-    return EXIT_PROBLEMS if failed else 0
+
+
+def main() -> int:
+    """Run a self-test of the installed harness."""
+    from evaluation_harness._common import EXIT_PROBLEMS, no_options  # noqa: PLC0415
+
+    args = no_options(__doc__, "--json")
+    # With --json stdout is the answer alone: what is said while the checks run goes to stderr.
+    live = sys.stderr if args.json else sys.stdout
+    if in_checkout():
+        suite = str(HERE.parent / "tests" / "self_test.py")
+        code = subprocess.run([sys.executable, suite], stdout=live if args.json else None).returncode
+        f = _facts([{"name": "the development suite (tests/self_test.py)", "ok": code == 0, "output": []}])
+    else:
+        f = _check_install(lambda line: print(line, file=live))
+        code = EXIT_PROBLEMS if f["failed"] else 0
+    if args.json:
+        from evaluation_harness._console import dump_json  # noqa: PLC0415
+        from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
+
+        print(dump_json(envelope("self-test", f)))
+    elif not in_checkout():
+        print(_say_total(f))
+    return code
 
 
 if __name__ == "__main__":
     from evaluation_harness._console import degrade_unencodable
 
     degrade_unencodable()
-    from evaluation_harness import _jsonout
-
-    sys.exit(_jsonout.run_main("self-test", main))
+    sys.exit(main())

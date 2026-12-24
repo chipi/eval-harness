@@ -1130,12 +1130,22 @@ def store() -> str:
     return chosen
 
 
+class Refusal(SystemExit):
+    """A command's refusal as `die` raises it: its `kind` (one of REFUSALS) and `message`, beside the exit's text,
+    the `ERROR (<kind>): message` line the command prints."""
+
+    def __init__(self, message: str, kind: str) -> None:
+        super().__init__(f"ERROR ({kind}): {message}")
+        self.kind = kind
+        self.message = message
+
+
 def die(msg: str, kind: str) -> NoReturn:
     """Refuse: `ERROR (<kind>): msg` on stderr, exit 1, `kind` one of REFUSALS. Every command refuses
     this way; four printed their refusal to stdout instead, where a caller reading stderr saw nothing."""
     if kind not in REFUSALS:
         raise ValueError(f"no refusal kind {kind!r}: one of {', '.join(REFUSALS)}")
-    raise SystemExit(f"ERROR ({kind}): {msg}")
+    raise Refusal(msg, kind)
 
 
 def reference_texts(root: Path, dataset_id: str, tier: str = "gold") -> list[Path]:

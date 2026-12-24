@@ -237,7 +237,7 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
     return {"exit": 0, "plan": None, "faithfulness": {**rec, "n": n}}
 
 
-def say_measure(r: dict[str, Any]) -> str:
+def say_measure(_r: dict[str, Any]) -> str:
     """Nothing of its own: a replay says its plan, its record and its coverage as it goes."""
     return ""
 

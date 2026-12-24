@@ -27,6 +27,8 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
 import bisect
+import contextlib
+import contextvars
 import copy
 import hashlib
 import json
@@ -38,7 +40,7 @@ import subprocess
 import sys
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from itertools import chain, compress
 from typing import Any
 
@@ -896,71 +898,174 @@ def prefetch(calls: Callable[[], Any]) -> int:
     return done
 
 
-def _in_children(jobs: list[dict], weights: list[int]) -> list[float | None]:
-    """Each job's p, drawn in child processes at once (the worker's kinds), None for a job whose child failed; [] when
-    fewer than two workers are allowed or there are fewer than two jobs (the caller draws them itself)."""
-    workers = min(workers_allowed(), len(jobs))
-    if workers < 2:
-        return []
-    # The longest first, each to the child with the least work so far: the children end about together.
-    chunks: list[list[int]] = [[] for _ in range(workers)]
-    load = [0] * workers
-    for i in sorted(range(len(jobs)), key=lambda i: -weights[i]):
-        w = load.index(min(load))
-        chunks[w].append(i)
-        load[w] += weights[i]
+class _Workers:
+    """One operation's bootstrap workers: started when a batch needs more than are idle, taken for a batch and given
+    back once they answered it, so one with an unread answer is never asked again; `close` ends the idle ones."""
+
+    def __init__(self) -> None:
+        self.idle: list[subprocess.Popen] = []
+
+    def take(self) -> subprocess.Popen | None:
+        while self.idle:
+            p = self.idle.pop()
+            if p.poll() is None:
+                return p
+            _end_worker(p)
+        return _start_worker()
+
+    def give(self, p: subprocess.Popen) -> None:
+        self.idle.append(p)
+
+    def close(self) -> None:
+        while self.idle:
+            _end_worker(self.idle.pop())
+
+
+#: The open `children()` scope's workers. A context variable: two operations a server answers at once never share one.
+_WORKERS: contextvars.ContextVar[_Workers | None] = contextvars.ContextVar("_WORKERS", default=None)
+
+
+@contextlib.contextmanager
+def children() -> Iterator[None]:
+    """A scope in which prefetch's batches share one set of worker processes, ended on the way out; inside another
+    scope, that one's. Outside any, each batch starts its own."""
+    if _WORKERS.get() is not None:
+        yield
+        return
+    workers = _Workers()
+    token = _WORKERS.set(workers)
+    try:
+        yield
+    finally:
+        _WORKERS.reset(token)
+        workers.close()
+
+
+def _start_worker() -> subprocess.Popen | None:
+    """A `--bootstrap-worker` child, or None when it cannot start."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (here, os.environ.get("PYTHONPATH")) if x))
     env["EVH_P_CACHE"] = ""  # the children only draw; this process keeps
-    procs = []
-    for chunk in chunks:
-        job = [jobs[i] for i in chunk]
-        p = None
-        try:
-            p = subprocess.Popen(
-                [sys.executable, "-m", "evaluation_harness.stats", "--bootstrap-worker"],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                env=env,
-            )
-            # Every child gets its input before any is read from, or they would run one after another.
-            p.stdin.write(json.dumps(job).encode())  # type: ignore[union-attr]
+    try:
+        return subprocess.Popen(
+            [sys.executable, "-m", "evaluation_harness.stats", "--bootstrap-worker"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+    except OSError:
+        return None
+
+
+def _end_worker(p: subprocess.Popen) -> None:
+    """Close a worker's pipes and reap it: at the end of its input it exits by itself."""
+    with contextlib.suppress(OSError):  # a dead child's pipe can refuse the flush
+        p.stdin.close()  # type: ignore[union-attr]
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+    p.stdout.close()  # type: ignore[union-attr]
+
+
+def _ask(workers: _Workers | None, jobs: list[dict]) -> subprocess.Popen | None:
+    """A child holding `jobs`, one line on its input; None when there is none to hold them."""
+    p = workers.take() if workers else _start_worker()
+    if p is None:
+        return None
+    try:
+        p.stdin.write((json.dumps(jobs) + "\n").encode())  # type: ignore[union-attr]
+        if workers:
+            p.stdin.flush()  # type: ignore[union-attr]
+        else:
             p.stdin.close()  # type: ignore[union-attr]
-        except OSError:
-            if p is not None:
-                p.kill()
-                p.wait()
-            continue  # this chunk is drawn here when asked
-        procs.append((p, chunk))
-    got: list[float | None] = [None] * len(jobs)
-    for p, chunk in procs:
-        try:
+    except OSError:
+        p.kill()
+        _end_worker(p)
+        return None
+    return p
+
+
+def _answer(p: subprocess.Popen, shared: bool) -> list[float]:
+    """The p's a child answered, [] when it failed: a shared worker answers one line and stays, another all it says
+    before it exits."""
+    try:
+        if shared:
+            out = p.stdout.readline()  # type: ignore[union-attr]
+            answered = out.endswith(b"\n")
+        else:
             out = p.stdout.read()  # type: ignore[union-attr]
-            ps = [float.fromhex(x) for x in json.loads(out)] if p.wait() == 0 else []
-        except (OSError, ValueError):
-            ps = []
-        if len(ps) != len(chunk):
-            continue  # drawn by the caller, as without children
-        for i, v in zip(chunk, ps, strict=True):
-            got[i] = v
+            answered = p.wait() == 0
+        return [float.fromhex(x) for x in json.loads(out)] if answered else []
+    except (OSError, ValueError):
+        return []
+
+
+def _shared_out(weights: list[int], workers: int) -> list[list[int]]:
+    """The jobs' indices for each worker: the longest first, each to the one with the least work so far, so the
+    children end about together."""
+    chunks: list[list[int]] = [[] for _ in range(workers)]
+    load = [0] * workers
+    for i in sorted(range(len(weights)), key=lambda i: -weights[i]):
+        w = load.index(min(load))
+        chunks[w].append(i)
+        load[w] += weights[i]
+    return chunks
+
+
+def _in_children(jobs: list[dict], weights: list[int]) -> list[float | None]:
+    """Each job's p, drawn in child processes at once (the worker's kinds), None for a job whose child failed; [] when
+    fewer than two workers are allowed or there are fewer than two jobs (the caller draws them itself)."""
+    count = min(workers_allowed(), len(jobs))
+    if count < 2:
+        return []
+    workers = _WORKERS.get()
+    busy: list[tuple[subprocess.Popen, list[int]]] = []
+    got: list[float | None] = [None] * len(jobs)
+    try:
+        # Every child gets its input before any is read from, or they would run one after another.
+        for chunk in _shared_out(weights, count):
+            if (p := _ask(workers, [jobs[i] for i in chunk])) is not None:
+                busy.append((p, chunk))  # else: this chunk is drawn here when asked
+        while busy:
+            p, chunk = busy[0]
+            ps = _answer(p, workers is not None)
+            busy.pop(0)
+            if len(ps) != len(chunk):  # drawn by the caller, as without children
+                p.kill()
+                _end_worker(p)
+                continue
+            for i, v in zip(chunk, ps, strict=True):
+                got[i] = v
+            if workers:
+                workers.give(p)
+    finally:
+        for p, _ in busy:  # an interrupted batch: what is unread would answer the next one
+            p.kill()
+            _end_worker(p)
     return got
 
 
 def _bootstrap_worker() -> int:
-    """`python -m evaluation_harness.stats --bootstrap-worker`: prefetch's tests from stdin (JSON, floats as hex),
-    their p's to stdout in order: a bootstrap-t ("bt") or a sign-flip from a fresh generator ("sf")."""
-    out = []
-    for c in json.load(sys.stdin):
-        if c["kind"] == "bt":
-            v = _bootstrap_draw([float.fromhex(t) for t in c["t"]], c["k"], float.fromhex(c["m"]), c["d"])
-        elif c["kind"] == "sfr":  # one opponent of a family, from the stream state it starts at
-            v = _sampled_from_state([float.fromhex(d) for d in c["d"]], c["n"], c["state"])
-        else:
-            v = sign_flip_p([float.fromhex(d) for d in c["d"]], permutations=c["n"], seed=c["s"])
-        out.append(v.hex())
-    json.dump(out, sys.stdout)
+    """`python -m evaluation_harness.stats --bootstrap-worker`: prefetch's tests from stdin, a batch a line (JSON,
+    floats as hex), their p's to stdout in order, a line a batch: a bootstrap-t ("bt") or a sign-flip from a fresh
+    generator ("sf")."""
+    for line in sys.stdin:
+        json.dump([_drawn(c).hex() for c in json.loads(line)], sys.stdout)
+        sys.stdout.write("\n")
+        sys.stdout.flush()
     return 0
+
+
+def _drawn(c: dict) -> float:
+    """One job's p."""
+    if c["kind"] == "bt":
+        return _bootstrap_draw([float.fromhex(t) for t in c["t"]], c["k"], float.fromhex(c["m"]), c["d"])
+    if c["kind"] == "sfr":  # one opponent of a family, from the stream state it starts at
+        return _sampled_from_state([float.fromhex(d) for d in c["d"]], c["n"], c["state"])
+    return sign_flip_p([float.fromhex(d) for d in c["d"]], permutations=c["n"], seed=c["s"])
 
 
 REDUCERS = ("mean", "majority", "at_least_K")

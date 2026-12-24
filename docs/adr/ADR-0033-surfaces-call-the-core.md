@@ -46,6 +46,8 @@ subprocess or calls its main; a child that must run separately uses the generic 
   `capture-scrub`, `self-test`) stay CLI-only, by decision D4 of the 2026-12-03 plan; `run_main` remains for them
   alone. *Amended 2026-12-24:* `check-env` is `evh check --env`, the line `evh check` (an operation) also answers, so
   its `--json` is typed too (its facts, `env_check.facts`); `run_main` remains for the other four. ADR-0032 said every command joins the registry and counted four job commands; both are corrected here.
+  *Amended 2026-12-24:* the other four (`init`, `skills`, `capture-scrub`, `self-test`) answer typed results too, each
+  from its own facts, so `run_main` and `_jsonout.py` are gone and no command answers `blocks`. They stay CLI-only.
   *Corrected 2026-12-24 (owner, on the advisor's design review):* the five job commands (`job-start`, `job-list`,
   `job-logs`, `job-stop`, `job-resume`) stay CLI-only as well, with typed results: each answers the job's record
   (`job-list` without a job, `{jobs, total}`; `job-start`, the record and its `warnings`), the shapes the API's
@@ -84,6 +86,8 @@ jobs above are converted end to end, with their CLI text byte-identical.
 **Negative.**
 
 - 59 job bodies and 64 untyped reads are still to convert; the seven blocks reads are the last reads to change.
+  *Built, 2026-12-24:* none is left: every one of the registry's operations declares its result's schema (the count
+  above is the registry at 2026-12-21, when this was decided).
 - `--json` output changes shape for every command that gave blocks; a script reading `result.blocks` breaks.
 - What a command prints for a person may change in layout, not in content; wording changes can break tests that
   match text.

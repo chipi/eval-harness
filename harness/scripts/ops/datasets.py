@@ -10,7 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 from evaluation_harness.catalog_periods import PERIODS
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import SAVED, Op
+from evaluation_harness.ops.views import _NUMBERS
 
 _SET = {
     "type": "object",
@@ -40,6 +42,16 @@ _DELTA = {
     "removed": {"type": "integer", "description": "items its parent has that it lacks"},
     "changed": {"type": "integer", "description": "items in both whose bytes differ"},
 }
+_LABEL_SOURCE = shapes.record(
+    "what the labels came from; the other fields depend on the kind (who, which run, which capture or folder)",
+    {"kind": {"type": "string", "description": "person, model, rule or dataset"}},
+)
+_GUIDELINE = shapes.record(
+    "the guideline it was labelled by",
+    {"path": {"type": "string"}, "sha256": {"type": "string"}},
+    null=True,
+)
+_TAGS = shapes.keyed("the dataset's tags, KEY to VALUE", _STR)
 #: a label set as a list shows it
 _LABEL_SET_ROW = {
     "type": "object",
@@ -51,12 +63,9 @@ _LABEL_SET_ROW = {
             "type": ["string", "null"],
             "description": "person, model, rule or dataset: the source's kind",
         },
-        "source": {"type": "object", "description": "what the labels came from"},
-        "guideline": {
-            "type": ["object", "null"],
-            "description": "the guideline it was labelled by: a path and a sha256",
-        },
-        "actor": {"type": ["object", "null"], "description": "who recorded it"},
+        "source": _LABEL_SOURCE,
+        "guideline": _GUIDELINE,
+        "actor": shapes.actor("who recorded it"),
         "note": {"type": ["string", "null"], "description": "left out (null) for a hidden dataset"},
         "items": {"type": "integer", "description": "how many items it labels"},
         "created_at": _NSTR,
@@ -98,6 +107,7 @@ _TAG_SET_ROW = {
 }
 #: what `period` adds to a row: that row's numbers in the period, or null when it has none
 _PERIOD_ROW = {
+    **_NUMBERS,
     "type": ["object", "null"],
     "description": "the row's numbers in the period against the one before",
 }
@@ -162,7 +172,7 @@ _DATASET_LIST = {
                         "type": ["integer", "null"],
                         "description": "null when the catalog knows nothing of it",
                     },
-                    "tags": {"type": "object", "description": "the dataset's tags, KEY to VALUE"},
+                    "tags": _TAGS,
                     "origin": {"type": ["string", "null"], "description": "where it came from"},
                     "period": _PERIOD_ROW,
                 },
@@ -191,7 +201,7 @@ _DATASET_SHOW = {
         "dataset": _STR,
         "file": {"type": "string", "description": "its record's file, relative to the project"},
         "n_items": {"type": "integer"},
-        "record": {"type": "object", "description": "its record less the items"},
+        "record": shapes.record("its record less the items"),
         "parts": {
             "type": "object",
             "description": "per part (source, rows, profile, materialized, and exposure for a sealed side)",
@@ -239,7 +249,7 @@ _DATASET_SHOW = {
             "properties": {
                 "arms": _INT,
                 "systems": _INT,
-                "tags": {"type": "object", "description": "the dataset's tags, KEY to VALUE"},
+                "tags": _TAGS,
                 "origin": {"type": ["string", "null"], "description": "where it came from"},
                 "baselines": {"type": "array", "description": "the baselines promoted on it"},
                 "fields": {
@@ -329,7 +339,7 @@ _FIELDSET_SHOW = {
     "required": ["fieldset", "record", "file", "datasets"],
     "properties": {
         "fieldset": _STR,
-        "record": {"type": "object", "description": "its record: the fields"},
+        "record": shapes.record("its record: the fields"),
         "file": {"type": "string", "description": "its file, relative to the project"},
         "datasets": {"type": "array", "items": _STR, "description": "the datasets that use it"},
     },
@@ -359,7 +369,7 @@ _FAILURE_MODES_SHOW = {
     "required": ["failure_modes", "record", "file", "tag_sets"],
     "properties": {
         "failure_modes": _STR,
-        "record": {"type": "object", "description": "its record: the modes"},
+        "record": shapes.record("its record: the modes"),
         "file": {"type": "string", "description": "its file, relative to the project"},
         "tag_sets": {"type": "array", "items": _STR, "description": "the tag sets made from it"},
     },
@@ -380,9 +390,9 @@ _LABEL_LIST = {
                 "properties": {
                     "set": {"type": "string", "description": "the set's name within its dataset"},
                     "dataset_id": {"type": "string", "description": "the set's own dataset"},
-                    "source": {"type": "object", "description": "what the labels came from"},
+                    "source": _LABEL_SOURCE,
                     "items": {"type": "array", "items": _STR, "description": "the dataset's items it labels"},
-                    "guideline": {"type": ["object", "null"], "description": "a path and a sha256"},
+                    "guideline": _GUIDELINE,
                     "created_at": _NSTR,
                 },
             },
@@ -467,20 +477,17 @@ _LABEL_SHOW = {
     "properties": {
         "set": {"type": "string", "description": "<dataset>/<set>"},
         "items": {"type": "integer", "description": "how many items it labels"},
-        "record": {
-            "type": "object",
-            "description": "its record less the items (and the notes of a hidden dataset)",
-        },
+        "record": shapes.record("its record less the items (and the notes of a hidden dataset)"),
         "folder": {"type": "string", "description": "its folder, relative to the project"},
         "references": {
             "type": "array",
             "items": _REFERENCE_ROW,
             "description": "the references promoted from it",
         },
-        "labels": {
-            "type": "object",
-            "description": "with items: the label of each item, by item id; empty on a public server or a hidden dataset",
-        },
+        "labels": shapes.keyed(
+            "with items: the label of each item, by item id; empty on a public server or a hidden dataset",
+            True,
+        ),
     },
 }
 _TAG_LIST = {
@@ -520,7 +527,7 @@ _TAG_SHOW = {
             "description": "how often each failure mode was tagged, most often first",
             "additionalProperties": _INT,
         },
-        "record": {"type": "object", "description": "its record less the tags"},
+        "record": shapes.record("its record less the tags"),
         "file": {"type": "string", "description": "its file, relative to the project"},
     },
 }
@@ -554,7 +561,7 @@ _REFERENCE_SHOW = {
         "reference": {"type": "string", "description": "<tier>/<name>"},
         "items": {"type": "integer", "description": "how many items it holds"},
         "label_set": {"type": ["string", "null"], "description": "the label set it was promoted from"},
-        "record": {"type": "object", "description": "its manifest less the checksums"},
+        "record": shapes.record("its manifest less the checksums"),
         "folder": {"type": "string", "description": "its folder, relative to the project"},
         "scored_against": {
             "type": "array",
@@ -595,16 +602,20 @@ _CAPTURE_ROW: dict[str, Any] = {
         "capture": _STR,
         "importer": {"type": ["string", "null"], "description": "what read it"},
         "captured_at": _NSTR,
-        "window": {"type": "object", "description": "the time window it read"},
+        "window": shapes.record("the time window it read, as its importer gave it"),
         "records": {"type": "integer", "description": "how many records it holds"},
         "first": {"type": ["string", "null"], "description": "the earliest record's time"},
         "last": {"type": ["string", "null"], "description": "the latest record's time"},
         "scrubbed": _BOOL,
         "continues": {"type": ["string", "null"], "description": "the capture it continues"},
-        "sample": {"type": ["object", "null"], "description": "the sampling rule, when it is a sample"},
+        "sample": shapes.record(
+            "the sampling rule, when it is a sample",
+            {"rate": {"type": "number"}, "seed": {"type": "integer"}, "read": _INT, "kept": _INT},
+            null=True,
+        ),
         "datasets": {"type": "array", "items": _STR, "description": "the datasets made from it"},
         "label_sets": {"type": "array", "items": _STR, "description": "the label sets made from it"},
-        "query": {"type": "object", "description": "what it asked its source for"},
+        "query": shapes.keyed("what it asked its source for; the keys are the importer's options", True),
     },
 }
 _CAPTURE_LIST = {
@@ -617,7 +628,7 @@ _CAPTURE_SHOW = {
     "required": [*_CAPTURE_ROW["required"], "record", "file"],
     "properties": {
         **_CAPTURE_ROW["properties"],
-        "record": {"type": "object", "description": "its record less the records' list"},
+        "record": shapes.record("its record less the records' list"),
         "file": {"type": "string", "description": "its file, relative to the project"},
     },
 }
@@ -904,7 +915,7 @@ def list_references(period: str | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"references": rows}
     key = _period(period)
     if key:
-        got = period_views.rows_in(A, by_ds, cb.period_references(A, by_ds), key)
+        got = period_views.rows_in(A, by_ds, cb.period_references(by_ds), key)
         for row in rows:
             row["period"] = _plain(got["rows"].get(row["reference"]))
         out["period"] = {"key": key, "line": got["line"]}

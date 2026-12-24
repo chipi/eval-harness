@@ -52,8 +52,9 @@ def _locked(fn: Any) -> Any:
     return run
 
 
-#: Counts the writes made through this module, in either store: what a view cache (model/view_cache) compares to know
-#: that this process changed the data. The sqlite store's own change counter does not move for the writing process's
+#: Counts the writes made through this module to what a kept view can have read (`_read_by_views`), in either store:
+#: what a view cache (model/view_cache) compares to know that this process changed the data. A file made, changed or
+#: removed elsewhere on disk (an exported page, a file under .build/) is not counted. The sqlite store's own change counter does not move for the writing process's
 #: connection, and a write the files store's stat fingerprint has not been asked about yet is not seen either. Bumped
 #: after the write, not before it: a reader that looks between the two must not keep what it read as the new state. A
 #: bare `+= 1`: two threads racing lose a count, never the change (the number still differs from what a reader saw).
@@ -65,9 +66,11 @@ def generation() -> int:
     return _WRITES[0]
 
 
-def wrote() -> None:
-    """A write was made (what the functions below call; `_outputs` for its tables in the same database)."""
-    _WRITES[0] += 1
+def wrote(path: Any = None) -> None:
+    """A write was made (what the functions below call; `_outputs` for its tables in the same database). With `path`,
+    a file or folder on disk: counted only where a kept view can have read it (`_read_by_views`)."""
+    if path is None or _read_by_views(path):
+        _WRITES[0] += 1
 
 
 _CONN: dict[str, sqlite3.Connection] = {}
@@ -198,6 +201,7 @@ def _data_abs() -> str:
     """data/'s absolute path, kept while `_common.DATA` is the same object (a test that moves the project replaces it)."""
     if _DATA_ABS[0] is not _common.DATA:
         _DATA_ABS[:] = [_common.DATA, os.path.abspath(_common.DATA)]
+        _real_dir.cache_clear()  # another project: a folder's resolved path is not kept from the last
     return str(_DATA_ABS[1])
 
 
@@ -533,7 +537,7 @@ def create_new(path: Any, data: bytes) -> bool:
             return False
         with os.fdopen(fd, "wb") as fh:
             fh.write(bytes(data))
-        wrote()
+        wrote(path)
         return True
     with _LOCK:
         conn = connect()
@@ -588,8 +592,7 @@ def write_bytes(path: Any, data: bytes, mtime_ns: int | None = None) -> None:
         _replace(Path(path), bytes(data))
         if mtime_ns:
             os.utime(path, ns=(mtime_ns, mtime_ns))
-        if _read_by_views(path):
-            wrote()
+        wrote(path)
         return
     with _LOCK:
         _put(key, bytes(data), mtime_ns)
@@ -612,8 +615,7 @@ def mkdir(path: Any, parents: bool = False, exist_ok: bool = False) -> None:
         return
     if rel(path) is None and not (_is_data_root(Path(path)) and sqlite()):
         Path(path).mkdir(parents=parents, exist_ok=exist_ok)
-        if _read_by_views(path):
-            wrote()
+        wrote(path)
 
 
 def data_folder(project: Any) -> None:
@@ -643,7 +645,7 @@ def unlink(path: Any, missing_ok: bool = False) -> None:
     key = rel(path)
     if key is None:
         Path(path).unlink(missing_ok=missing_ok)
-        wrote()
+        wrote(path)
         return
     require_writable()
     conn = connect(create=False)
@@ -667,7 +669,7 @@ def rmtree(path: Any, ignore_errors: bool = False) -> None:
         try:
             shutil.rmtree(path, ignore_errors=ignore_errors)
         finally:
-            wrote()
+            wrote(path)
         return
     require_writable()
     conn = connect(create=False)
@@ -721,7 +723,7 @@ def adopt(src: Path, dst: Any) -> None:
         if Path(dst).is_dir():
             Path(dst).rmdir()  # empty: the rename needs the name free
         Path(src).rename(dst)
-        wrote()
+        wrote(dst)
         return
     files = sorted(p for p in Path(src).rglob("*") if p.is_file())
     with _LOCK:
@@ -821,7 +823,8 @@ def replace(src: Any, dst: Any) -> None:
     ks, kd = rel(src), rel(dst)
     if ks is None and kd is None:
         os.replace(src, dst)
-        wrote()
+        if _read_by_views(src) or _read_by_views(dst):
+            wrote()
         return
     if ks is not None and not is_file(src) and is_dir(src):
         _refuse_per_item(src, "moving it")
@@ -837,7 +840,7 @@ def copy_file(src: Any, dst: Any) -> None:
     """shutil.copy2: a file copied, in or out of the database (into `dst` when it is a directory)."""
     if rel(src) is None and rel(dst) is None:
         shutil.copy2(src, dst)
-        wrote()
+        wrote(dst)
         return
     if is_dir(dst) or str(dst).endswith(("/", os.sep)):
         dst = Path(dst) / Path(src).name
@@ -853,7 +856,7 @@ def copy_tree(src: Any, dst: Any, files_only: bool = False) -> None:
         try:
             shutil.copytree(src, dst, dirs_exist_ok=True)
         finally:
-            wrote()
+            wrote(dst)
         return
     if not files_only:
         _refuse_per_item(src, "copying it")
@@ -880,8 +883,9 @@ class _Counted:
     """A file on disk open for writing, counted as a write when it is closed (`wrote`): what a reader of the data checks
     is the count, and a write is only a write once its bytes are in."""
 
-    def __init__(self, fh: IO[Any]) -> None:
+    def __init__(self, fh: IO[Any], path: Any) -> None:
         self._fh = fh
+        self._path = path
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._fh, name)
@@ -897,13 +901,13 @@ class _Counted:
         try:
             return self._fh.__exit__(*exc)
         finally:
-            wrote()
+            wrote(self._path)
 
     def close(self) -> None:
         try:
             self._fh.close()
         finally:
-            wrote()
+            wrote(self._path)
 
 
 def open_file(
@@ -923,7 +927,7 @@ def open_file(
         )
     if rel(path) is None:
         fh = open(_disk(path), mode, buffering, encoding, errors, newline)  # noqa: SIM115 -- the caller closes it
-        return fh if mode.startswith("r") and "+" not in mode else _Counted(fh)  # type: ignore[return-value]
+        return fh if mode.startswith("r") and "+" not in mode else _Counted(fh, path)  # type: ignore[return-value]
     if "+" in mode or "x" in mode or mode[:1] not in ("r", "w", "a"):
         raise ValueError(
             f"{path}: mode {mode!r} is not kept in the project's database: read (r), write (w) or append (a) only"

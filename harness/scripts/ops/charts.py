@@ -25,10 +25,28 @@ _CHART = {
         "rows": {
             "type": "array",
             "description": "what the chart draws, one object per row, keyed by column (the keys differ by kind)",
-            "items": {"type": "object"},
+            "items": {"type": "object", "additionalProperties": True},
         },
         "svg": {"type": "string", "description": "the drawing: an HTML figure holding the SVG"},
         "selection_only": {"type": "boolean", "description": "present when the data is a selection only"},
+        "dataset": {"type": "string", "description": "intervals: the dataset drawn"},
+        "measure": {"type": "string", "description": "intervals: the goal's measure there"},
+        "compared_to": {"type": "string", "description": "intervals: leader or baseline"},
+        "baseline": {"type": "string", "description": "gain-cost: the arm the gains are against"},
+        "command": {"type": "string", "description": "progression: the command that draws it"},
+        "rounds": {
+            "type": "array",
+            "description": "progression: the rounds drawn",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "round": {"type": "string"},
+                    "dataset": {"type": "string"},
+                    "status": {"type": ["string", "null"]},
+                    "selection_only": {"type": "boolean"},
+                },
+            },
+        },
         "written": {"type": "string", "description": "the file the drawing was written to, when asked"},
     },
 }

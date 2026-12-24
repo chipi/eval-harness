@@ -730,7 +730,7 @@ def body(
     scorer: str,
     dataset: str,
     judges: str | None,
-    floor: str | None,
+    floor: str | None,  # noqa: ARG001 - a declared input whose one value, random, is what the floor is
     floor_run: str | None,
     dry_run: bool,
     resume: bool,
@@ -838,7 +838,7 @@ def _validated(
     }
 
 
-def say_validate(r: dict[str, Any]) -> str:
+def say_validate(_r: dict[str, Any]) -> str:
     """Nothing of its own: a validation says its runs, the block they make and its fill as it goes."""
     return ""
 

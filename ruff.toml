@@ -37,6 +37,7 @@ select = [
     "RUF",      # ruff's own
     "PLE",      # pylint errors
     "PLW",      # pylint warnings
+    "ARG001",   # a function argument nobody reads: removed, or named _x where a caller fixes the signature
     "PIE", "ISC", "T10", "EXE", "LOG", "G", "RSE",
     "E402",     # imports after sys.path setup: each one marked where it is deliberate
     "E731",     # lambda assignment
@@ -74,3 +75,10 @@ ignore = [
 # excepts are what they are made of.
 "**/test_*.py" = ["S105", "S106", "S108", "B011"]
 "harness/tests/self_test.py" = ["S105", "S106", "S108", "B011"]
+# ARG001 (an argument nobody reads) holds the harness's own code and tools. Outside them a signature is another's to
+# fix: a test's fake or stub, an adapter's call(text, params) and score(output, reference), a MkDocs or server hook.
+"harness/tests/**" = ["ARG001"]
+"examples/**" = ["ARG001"]
+"site/**" = ["ARG001"]
+"infra/**" = ["ARG001"]
+"research/**" = ["ARG001"]

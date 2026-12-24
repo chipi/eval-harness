@@ -21,7 +21,7 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
 import copy
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -58,16 +58,24 @@ def _read(f: Path) -> dict[str, Any] | None:
 _KEPT = threading.local()
 
 
-@contextmanager
-def records_kept(memo: dict) -> Iterator[None]:
-    """Within the block, on this thread, `find`, `load`, `deployments` and `systems_naming` read each record once and
-    keep it in `memo`: for one state of the data only (a new state needs a new memo). Each caller gets its own copy."""
-    prev = getattr(_KEPT, "memo", None)
-    _KEPT.memo = memo
-    try:
-        yield
-    finally:
-        _KEPT.memo = prev
+def kept_within(local: threading.local) -> Callable[[dict], AbstractContextManager[None]]:
+    """A `with` block that takes a memo and holds it as `local.memo` on this thread, the one before it put back after."""
+
+    @contextmanager
+    def keeping(memo: dict) -> Iterator[None]:
+        prev = getattr(local, "memo", None)
+        local.memo = memo
+        try:
+            yield
+        finally:
+            local.memo = prev
+
+    return keeping
+
+
+#: Within the block, on this thread, `find`, `load`, `deployments` and `systems_naming` read each record once and
+#: keep it in the memo: for one state of the data only (a new state needs a new memo). Each caller gets its own copy.
+records_kept = kept_within(_KEPT)
 
 
 def _record(f: Path) -> dict[str, Any] | None:

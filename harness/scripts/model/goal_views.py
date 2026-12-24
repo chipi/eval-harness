@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import copy
 import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
 
-from evaluation_harness import _runs
+from evaluation_harness import _models, _runs
 from evaluation_harness.axes import controls_of, strategy_of
 from evaluation_harness.catalog_adapter import item_fields
 from evaluation_harness.model import datasets as _datasets_model
@@ -443,16 +441,9 @@ def goal_clusters(A, g: dict, ds: str) -> tuple[dict | None, str | None]:
 _KEPT = threading.local()
 
 
-@contextmanager
-def decisions_kept(memo: dict) -> Iterator[None]:
-    """Within the block, on this thread, a group's decision is made once and kept in `memo`: for one state of the data
-    only (a new state needs a new memo). Each caller gets its own copy, as it would get its own decision."""
-    prev = getattr(_KEPT, "memo", None)
-    _KEPT.memo = memo
-    try:
-        yield
-    finally:
-        _KEPT.memo = prev
+#: Within the block, on this thread, a group's decision is made once and kept in the memo: for one state of the data
+#: only (a new state needs a new memo). Each caller gets its own copy, as it would get its own decision.
+decisions_kept = _models.kept_within(_KEPT)
 
 
 def group_decision(
@@ -612,7 +603,7 @@ def decides_on(g: dict, ds: str, data=None) -> bool:
     return next((d.get("decides", True) for d in g.get("datasets") or [] if d.get("dataset_id") == ds), True)
 
 
-def selection_left_out(A, by_ds: dict, datasets) -> list[str]:
+def selection_left_out(A, datasets) -> list[str]:
     """Those of `datasets` that are selection-only, sorted: what a cross-dataset view leaves out (RFC-042 A). One with no
     runs yet counts too: the glance drops its row all the same, and its count must say so (fleet, 2026-12-01)."""
     data = getattr(A, "data_dir", None)
@@ -860,7 +851,7 @@ def leaderboard(
     left = (
         []
         if include_selection
-        else selection_left_out(A, by_ds, [d.get("dataset_id") for d in g.get("datasets") or []])
+        else selection_left_out(A, [d.get("dataset_id") for d in g.get("datasets") or []])
     )
     for ans in decided(A, g, by_ds):
         ds = ans["dataset"]
@@ -981,8 +972,6 @@ def leaderboard(
     }
 
 
-def glance_left_out(A, by_ds: dict) -> list[str]:
+def glance_left_out(A) -> list[str]:
     """The selection-only datasets some goal names and the glance leaves out."""
-    return selection_left_out(
-        A, by_ds, [d.get("dataset_id") for g in A.goals() for d in g.get("datasets") or []]
-    )
+    return selection_left_out(A, [d.get("dataset_id") for g in A.goals() for d in g.get("datasets") or []])

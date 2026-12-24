@@ -35,6 +35,7 @@ LEFT_OUT: dict[str, Any] = {
         "additionalProperties": {
             "type": "object",
             "properties": {"items": {"type": "integer"}, "of": {"type": "integer"}},
+            "additionalProperties": False,
         },
     },
 }

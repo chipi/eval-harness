@@ -496,11 +496,55 @@ check(
     e.n == 1 and _store.generation() == before,
     (e.n, _store.generation() - before),
 )
+before = _store.generation()
+_store.copy_file(proj / "out" / "arms" / "page.html", proj / "out" / "arms" / "copy.html")
+with _store.open_file(proj / "out" / "arms" / "streamed.html", "w", encoding="utf-8") as fh:
+    fh.write("<html></html>")
+_store.replace(proj / "out" / "arms" / "copy.html", proj / "out" / "arms" / "moved.html")
+_store.unlink(proj / "out" / "arms" / "moved.html")
+_store.copy_tree(proj / "out" / "arms", proj / "out" / "arms2")
+_store.rmtree(proj / "out" / "arms2")
+vc.get("exported", e)
+check(
+    "nor does a copy, a file written through open(), a move, a removal or a tree copied or removed out there",
+    e.n == 1 and _store.generation() == before,
+    (e.n, _store.generation() - before),
+)
 _store.write_text(data / "runs-note.txt", "x")
 vc.get("exported", e)
 check("a file written under data/ still clears it at once", e.n == 2, e.n)
 _store.write_text(proj / "config.yaml", "catalog: {}\n# changed\n")
 vc.get("exported", e)
 check("and so does the project's config.yaml, which the views read", e.n == 3, e.n)
+
+# ── a folder outside the data that a kept view asked about ─────────────────────────────────────────────────────────
+# dataset-show says whether a dataset's recorded source folder is there; the folder is the project's, beside data/, so
+# neither the fingerprint nor the write count moves when it is removed by hand.
+vc.clear()
+beside = proj / "tickets"
+w = Count("w")
+
+
+def asks() -> object:
+    vc.watch(beside)
+    return w()
+
+
+vc.get("source-present", asks)
+vc.begin()
+vc.get("source-present", asks)
+check("a watched folder that did not move: still kept", w.n == 1, w.n)
+beside.mkdir()
+vc.begin()
+vc.get("source-present", asks)
+check(
+    "a watched folder that appeared (made by hand, not through the store): what was kept is dropped",
+    w.n == 2,
+    w.n,
+)
+beside.rmdir()
+vc.begin()
+vc.get("source-present", asks)
+check("...and when it goes again", w.n == 3, w.n)
 
 sys.exit(summary())

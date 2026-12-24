@@ -181,7 +181,7 @@ def _checks(v: dict) -> str:
     )
 
 
-def _sets(A, v: dict, by_ds: dict) -> tuple[str, str]:
+def _sets(v: dict, by_ds: dict) -> tuple[str, str]:
     """The judging sets table and the summaries table of the scorer."""
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
 
@@ -231,7 +231,7 @@ def _sets(A, v: dict, by_ds: dict) -> tuple[str, str]:
     return first, second
 
 
-def _arms(A, v: dict, by_ds: dict) -> str:
+def _arms(v: dict, by_ds: dict) -> str:
     """The arms this scorer judged, each with how many of its judged scores were made with another version."""
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
 
@@ -299,10 +299,10 @@ def render_scorer(A, scorer_id: str, by_ds: dict, out, nav: list) -> None:
     )
     body += cb.block("02", "validation", _validation(v))
     body += cb.block("03", "the people's checks", _checks(v))
-    sets, sums = _sets(A, v, by_ds)
+    sets, sums = _sets(v, by_ds)
     body += cb.block("04", "judging sets", sets)
     body += cb.block("05", "summaries", sums)
-    body += cb.block("06", "arms it judged", _arms(A, v, by_ds))
+    body += cb.block("06", "arms it judged", _arms(v, by_ds))
     cb.write(
         out,
         scorer_page(scorer_id),

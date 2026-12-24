@@ -122,24 +122,14 @@ def _round_runs(runs: list, rnd: dict) -> list:
     return [r for r in runs if r[1]["system_id"] not in keep or r[1]["run_id"] in keep[r[1]["system_id"]]]
 
 
-def _round_defaults(args: argparse.Namespace, runs: list, values: Any) -> tuple[bool, int]:
+def _round_defaults(args: argparse.Namespace, runs: list) -> tuple[bool, int]:
     """--round: the round's goal measure, its leader as A and the baseline it started from as B,
     and a refusal for an arm that is not in play in it. Returns (whether A was chosen here from the
     table, how many arms were in play: the candidates it was chosen from)."""
-    from evaluation_harness import _common  # noqa: PLC0415
-    from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415
+    from evaluation_harness._rounds import _test_defaults  # noqa: PLC0415
     from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
 
-    rnd = resolve(args.round, args.goal)
-    if rnd["dataset_id"] != args.dataset_id:
-        die(f"round {args.round} is on {rnd['dataset_id']}, not {args.dataset_id}", "mismatch")
-    in_play = arms_of(rnd)
-    goal = _common.load_goals().get(rnd["goal"]) or {}
-    # The goal's tests flip one sign per cluster: so does this one, unless --cluster names another field.
-    args.cluster = args.cluster or _common.goal_cluster(goal, args.dataset_id)
-    args.reduce = args.reduce or ((goal.get("success_criteria") or {}).get("primary") or {}).get("reduce")
-    prim = (goal.get("success_criteria") or {}).get("primary") or {}
-    args.metric = args.metric or prim.get("measure")
+    rnd, in_play = _test_defaults(args)
     for x in (args.a, args.b):
         if x and x not in in_play:
             die(f"{x} is not in play in round {args.round} ({', '.join(in_play)})", "not-found")
@@ -443,12 +433,12 @@ def _cross_arms(
     return lower, arm_a, arm_b, A, B, scores_now
 
 
-def _pairing(args: argparse.Namespace, ap: Any, runs: list, values: Any) -> tuple[bool, int | None, bool]:
+def _pairing(args: argparse.Namespace, ap: Any, runs: list) -> tuple[bool, int | None, bool]:
     """Settles B (and A, in a round) and the family size: whether A was chosen from the table, among how many,
     and whether B is A's parent."""
     chose, candidates, from_parent = False, None, False
     if args.round:
-        chose, candidates = _round_defaults(args, runs, values)
+        chose, candidates = _round_defaults(args, runs)
         if args.family is None and chose:
             args.family = max(candidates, 1)
     elif args.a and not args.b:
@@ -811,7 +801,7 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
         warn_on_ambiguous_runs(args.label, args.b_dataset)
         runs_b = runs_on(args.b_dataset, label=args.label)
     values = _round_values(args.dataset_id, args) if args.round else None
-    chose, candidates, from_parent = _pairing(args, ap, runs, values)
+    chose, candidates, from_parent = _pairing(args, ap, runs)
     runs = _settle_metric(args, runs, runs_b, cross)
     if cross:
         lower, arm_a, arm_b, A, B, scores_now = _cross_arms(args, runs, runs_b)
