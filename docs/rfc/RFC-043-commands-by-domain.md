@@ -150,7 +150,7 @@ Every other verb is the domain's own (`round open`, `round close`, `study ask`, 
 - **Positionals are the parts of the thing's own id**, its owner's first (section 1, "Ownership"), for a read, an
   edit, a decision and a job alike: `evh dataset materialize D`, `evh round close G r3 --conclusion ...`, `evh data
   delete PATH`. Where `create` lets the caller name the new thing, its id is an optional positional (`evh run create
-  [RUN] --system S --dataset D`). `ops/cli.py` maps positionals to the inputs the job's `--inputs-file` already
+  [RUN] --system S --dataset D`). `ops/cli.py` maps positionals to the inputs the job's `--inputs-file` (since ADR-0033, 0.9, the worker's inputs.json) already
   carries, so the job supervisor is unchanged.
 - **Any other thing is an option named for its domain**, with no `-id`: `--dataset`, `--system`, `--model`, `--run`,
   `--scorer`, `--goal`, `--round`, `--capture`. An option that relates rather than names keeps its own word (`--of RUN`,

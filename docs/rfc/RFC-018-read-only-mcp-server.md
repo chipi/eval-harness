@@ -85,6 +85,8 @@ consequence stay commands a person runs, until 0.8.0 brings the declarations, th
 
 ### `--json` for the view commands (`_jsonout.py`)
 
+*Since 0.9 (ADR-0033) every view answers its own typed result; the collected form below is what `--json` gave until then, and `_jsonout.py` keeps it only for the five setup commands.*
+
 - The catalog's view commands (`catalog_views.py`) take `--json`. Under it, the same code runs and what it would print
   is collected: every table as `{"columns": [...], "rows": [{column: value}]}` with the values before they are turned
   into text, every other line as a string, in order; at the end one object is printed:

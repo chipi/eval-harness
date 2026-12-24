@@ -251,7 +251,7 @@ Every part is built, each with a test that fails before it (`tests/test_exposure
 - **H1**: `heldout-check` writes the leaks it finds to `--out FILE.tsv` (ready for `evh heldout add --from`) and prints
   counts, never ids. The scores leave read items out at the two places every score reads through: `_runs.per_item`
   (pair-test, family-test, the leaderboard) and the catalog adapter's `scores`, wrapped where every adapter is built
-  (a project's own too); `_jsonout` says "N item(s) left out (exposed)" after any command whose scores did.
+  (a project's own too); `_jsonout` says "N item(s) left out (exposed)" after any command whose scores did (since ADR-0033, 0.9, the answer's notes say it, `ops.notes.answered`).
   `--include-exposed` is on `stats-pair`: the mean difference with the read items kept, marked, no test run on it
   (a test set's look is spent on the number that counts). The dataset page, the goal page and `evh goal list` carry a
   held-out side's read count.
@@ -266,7 +266,7 @@ Every part is built, each with a test that fails before it (`tests/test_exposure
 - **L2**: an item's age is measured to the newest capture read (`as_of`). `--keep-vanished` keeps a label today's
   rules no longer give, said.
 - **L3**: `--action-field` names the record field holding production's action; `same()` of the run's adapter decides
-  whether a variant acted the same. The items left out are `not_scorable` on the run's record, and `_jsonout` says
+  whether a variant acted the same. The items left out are `not_scorable` on the run's record, and `_jsonout` (since 0.9 the answer's notes) says
   so after any command that read them.
 - **P1**: the hide setting is in the replay adapter's identity hash, so the existing gate needs a faithfulness record
   made with it. The run counts `history_confound` from the rows the adapter marked and writes `confound.jsonl` beside

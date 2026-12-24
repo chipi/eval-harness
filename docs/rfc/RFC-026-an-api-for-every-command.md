@@ -6,7 +6,7 @@
   server's process and edits the server makes; its token, cookie, Host and Origin rules, uploads, jobs, caps, the round
   ledger and the estimate stay. Built 2026-11-16 (RFC-032 P3): a job names a work or decision operation and its inputs,
   `{operation, inputs, by, for, max_cost_usd}` (an estimate `{operation, inputs}`), and each of the 58 also starts at its
-  own resource; the supervisor runs `cli.py <operation> --json --inputs-file`; locks are the operation's declaration; a
+  own resource; the supervisor runs `cli.py <operation> --json --inputs-file` (since ADR-0033, 0.9: the job's worker, `python -m evaluation_harness.job_run`; the option is gone); locks are the operation's declaration; a
   decision's reason is one of its inputs. Where the sections below describe the registry made from the parsers or a job
   as a command line, they are this RFC's record, and RFC-032 holds. Accepted (owner, 2026-11-08: "update rfc26 to approved"; revision 2 accepted 2026-11-09: "mark both as accepted"); building: steps 1 to 7 built (2026-11-09). On 2026-11-11 the Configure page was retired (PRD-017 decision 4) and
   with it the server's own data writes in step 4 (its `/api/data/` routes): the server writes nothing itself; jobs do. An

@@ -534,7 +534,7 @@ Quoted from the discussion, typing slips corrected.
     spends (9: a call carries `max_cost_usd`), a decision's reason as a required input (`Op.why`), and a POST on its own
     resource that answers 202 with the job (`POST /goals/{goal}/rounds/{round}/close`, `POST /systems/{system}/runs`,
     `POST /data/file`, ...). A job is `{id, operation, inputs, by, locks, env, run_id}`, its inputs also in its folder's
-    `inputs.json`, which the supervisor gives the command (`cli.py <operation> --json --inputs-file`): no command line is
+    `inputs.json`, which the supervisor gives the command (`cli.py <operation> --json --inputs-file`; since ADR-0033, 0.9, the job's worker reads it, `job_run`): no command line is
     built from them. `POST /api/v1/jobs` and `POST /api/v1/estimate` take `{operation, inputs}` only; a job reports
     `progress` and `spent_usd` as it goes. On the command line a route's parts are named options (`evh round close
     --goal G --round r1 ...`); while the commands moved, each new parser was compared with the old one's options,
