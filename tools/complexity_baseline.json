@@ -178,7 +178,7 @@
   },
   "harness/scripts/faithfulness.py::_faithfulness": {
    "C901": 16,
-   "PLR0915": 66
+   "PLR0915": 64
   },
   "harness/scripts/family_test.py::_run": {
    "C901": 18,

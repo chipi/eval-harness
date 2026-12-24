@@ -1569,7 +1569,9 @@
       box.innerHTML = '<p class="muted">planning…</p>';
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "faithfulness-measure", inputs: { system: v("rf-sys"), ...replayInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      // faithfulness-measure is a typed job: its dry run says its plan (the estimate's text) and answers it as `plan`
+      box.innerHTML = r.ok ? `<pre class="reply">${esc(String(b.text || "").trim())}</pre><details><summary>The plan</summary>${blocksView((b.result || {}).plan)}</details>`
+        : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rf-go")?.addEventListener("click", async (ev) => {
       const box = document.getElementById("rf-out"), who_ = by(), cap = Number(v("rf-cap"));

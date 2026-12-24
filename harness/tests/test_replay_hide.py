@@ -58,8 +58,9 @@ def result(r):
 
 
 def values(r):
+    """A typed job's answer under --json (run create's runs, faithfulness measure's plan and record)."""
     try:
-        return (json.loads(r.stdout).get("result") or {}).get("values") or {}
+        return json.loads(r.stdout).get("result") or {}
     except ValueError:
         return {}
 

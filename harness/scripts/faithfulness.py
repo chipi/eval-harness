@@ -22,8 +22,8 @@ from evaluation_harness import (
     _codeload,
     _coderec,
     _coverage,
+    _events,
     _faith,
-    _jsonout,
     _outputs,
     _replay,
 )
@@ -41,7 +41,7 @@ from evaluation_harness.model import faithfulness as model_faithfulness
 SHOWN = 30
 
 
-def body(*, system: str, dataset: str, production: str, dry_run: bool) -> int:
+def body(*, system: str, dataset: str, production: str, dry_run: bool) -> dict[str, Any]:
     """Replay at the recorded commits and compare with production."""
     return _faithfulness(system=system, dataset=dataset, production=production, dry_run=dry_run)
 
@@ -71,7 +71,7 @@ def _production(run_id: str, ds: dict[str, Any]) -> dict[str, str]:
     return out
 
 
-def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) -> int:
+def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) -> dict[str, Any]:
     from evaluation_harness import _models, _prompts, _seal  # noqa: PLC0415
     from evaluation_harness import run as _run  # noqa: PLC0415
     from evaluation_harness._actor import actor  # noqa: PLC0415
@@ -98,24 +98,24 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         )
     production_out = _production(production, ds)
     commits = plan.commits()
-    print(
+    _events.say(
         f"faithfulness of {plan.model_id} on {ds['dataset_id']}: {len(plan.items)} items at {len(commits)} commit(s)"
     )
     for c, k in commits.items():
         have = (_coderec.copies_dir(plan.model_id) / c / ".evh-commit").is_file()
-        print(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
+        _events.say(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
     if dry_run:
-        print("DRY RUN: nothing was called")
-        _jsonout.value(
-            "plan",
-            {
+        _events.say("DRY RUN: nothing was called")
+        return {
+            "exit": 0,
+            "plan": {
                 "model_id": plan.model_id,
                 "dataset_id": ds["dataset_id"],
                 "items": len(plan.items),
                 "commits": commits,
             },
-        )
-        return 0
+            "faithfulness": None,
+        }
     _seal.refuse_if_sealed(cfg["dataset_id"], "a faithfulness replay", cfg["system_id"])
     _replay.environment()
     resolved = _prompts.resolve(cfg, config, cfg["system_id"])
@@ -145,8 +145,10 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
     finally:
         shutil.rmtree(live, ignore_errors=True)
     if result["capped_at"]:
-        print(f"STOPPED by the cost cap at item {result['capped_at']}: a partial replay is not recorded")
-        return EXIT_STOPPED
+        _events.say(
+            f"STOPPED by the cost cap at item {result['capped_at']}: a partial replay is not recorded"
+        )
+        return {"exit": EXIT_STOPPED, "plan": None, "faithfulness": None}
     failed = {f["item_id"]: f["error"] for f in result.get("failed_items") or []}
     counts, disagreements = _faith.compare(
         [it["item_id"] for it in plan.items],
@@ -181,30 +183,39 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
     }
     n = model_faithfulness.write(rec)
     agree = counts["agree"]
-    print(
+    _events.say(
         f"\nrecord {plan.model_id}/{n}: {agree} of {counts['items']} agree with production"
         f" ({counts['differ']} differ, {counts['replay_errors']} replay error(s), "
         f"{counts['production_missing']} without a production output)"
     )
     for d in disagreements[:SHOWN]:
-        print(
+        _events.say(
             f"  {d['kind']:18} {d['item_id']}  at {str(d.get('commit') or '')[:12]}"
             f"\n      production: {str(d.get('production'))[:120]!r}\n      replay:     "
             + (d.get("error") or repr(str(d.get("replay"))[:120]))
         )
     if len(disagreements) > SHOWN:
-        print(f"  … {len(disagreements) - SHOWN} more in the record")
-    print("coverage (functions of the system's code the replay entered):")
+        _events.say(f"  … {len(disagreements) - SHOWN} more in the record")
+    _events.say("coverage (functions of the system's code the replay entered):")
     for c, v in coverage.items():
-        print(
+        _events.say(
             f"  {c[:12]}  {v['entered']} of {v['defined']} in {v['files']} file(s); never entered: {v['never_count']}"
         )
         for name in v["never"][:8]:
-            print(f"      {name}")
+            _events.say(f"      {name}")
     if disagreements:
-        print(
+        _events.say(
             "A replay is scored against a reference only once every disagreement is fixed or named (evh "
             f"faithfulness-name --model {plan.model_id} --item ITEM --cause ...)."
         )
-    _jsonout.value("faithfulness", {**rec, "n": n})
-    return 0
+    return {"exit": 0, "plan": None, "faithfulness": {**rec, "n": n}}
+
+
+def say_measure(r: dict[str, Any]) -> str:
+    """Nothing of its own: a replay says its plan, its record and its coverage as it goes."""
+    return ""
+
+
+def measure_status(r: dict[str, Any]) -> int:
+    """The command's exit code: 0 whatever it found, EXIT_STOPPED when the cost cap stopped the replay."""
+    return int(r["exit"])

@@ -97,6 +97,25 @@ _RUN_SWEEP = {
         },
     },
 }
+#: A replay measured (or its dry run's plan): the faithfulness record written, with its number, and the exit.
+_FAITHFULNESS_MEASURE = {
+    "type": "object",
+    "required": ["exit", "plan", "faithfulness"],
+    "properties": {
+        "exit": {
+            "type": "integer",
+            "description": "0 whatever it found; 4 when the cost cap stopped the replay",
+        },
+        "plan": {
+            "type": ["object", "null"],
+            "description": "with --dry-run: the model, the dataset, its items and the item count per commit",
+        },
+        "faithfulness": {
+            "type": ["object", "null"],
+            "description": "the record written (counts, disagreements, coverage, hashes) with its number n",
+        },
+    },
+}
 #: A deployment onboarded: what the probe (or an arm's smoke) found, the flags it raised and the ones accepted.
 _ONBOARD = {
     "type": "object",
@@ -459,7 +478,9 @@ OPS = (
            "dataset": {"type": "string", "description": "the dataset whose first items the system runs (with --system)"},
        }),
     Op("faithfulness-measure", "work", "replay a system at the commits production ran and compare it with production's arm, item by item",
-       "POST", "/systems/{system}/faithfulness", "evaluation_harness.faithfulness:body", "",
+       "POST", "/systems/{system}/faithfulness", "evaluation_harness.faithfulness:body",
+       "evaluation_harness.faithfulness:say_measure", output=_FAITHFULNESS_MEASURE,
+       status="evaluation_harness.faithfulness:measure_status",
        locks=(), locks_fn="evaluation_harness.ops.locks:model_locks", spends=True, required=("system", "dataset", "production",), inputs={
            "system": {"type": "string", "description": "the replay system (replay:, model_record: a code record): its id", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the dataset it replays, production's arm's"},

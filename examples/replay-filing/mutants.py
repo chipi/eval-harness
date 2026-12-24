@@ -110,7 +110,7 @@ def main() -> int:
         ]
         r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8")
         try:
-            got = (json.loads(r.stdout).get("result") or {}).get("values", {}).get("faithfulness") or {}
+            got = (json.loads(r.stdout).get("result") or {}).get("faithfulness") or {}
         except ValueError:
             print(f"{name}: evh faithfulness measure failed: {r.stderr[-400:]}")
             return 2
