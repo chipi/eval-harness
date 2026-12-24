@@ -353,11 +353,10 @@ try:
     st, rec, done = post("/datasets/routes_v1/profile", {})
     pj = (done or {}).get("result") or {}
     check(
-        "POST .../profile: the profile written, and the answer is the profile (result.values.profile)",
+        "POST .../profile: the profile written, and the answer is the profile (result.profile: a typed job)",
         st == 202
         and done.get("state") == "succeeded"
-        and ((pj.get("result") or {}).get("values") or {}).get("profile", {}).get("dataset_id")
-        == "routes_v1",
+        and ((pj.get("result") or {}).get("profile") or {}).get("dataset_id") == "routes_v1",
         (st, done.get("state"), done.get("refusal")),
     )
     st, rec, done = post("/datasets/routes_v1/split", {"test": 0.4, "seed": 1})
