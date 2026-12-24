@@ -2308,7 +2308,7 @@ try:
                 "() => /\\d+–\\d+ of \\d+/.test(document.querySelector('main').textContent)", timeout=20000
             )
             every = evh("job", "list", "--json")
-            total = len(json.loads(every.stdout.splitlines()[-1])["result"]["values"]["jobs"])
+            total = len(json.loads(every.stdout.splitlines()[-1])["result"]["jobs"])
             check(
                 "the jobs: the newest page of them (GET /jobs), counted as evh job list counts them",
                 f"of {total}" in page.locator("main").inner_text()

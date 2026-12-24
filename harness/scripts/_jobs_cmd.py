@@ -6,6 +6,10 @@
     evh job stop JOB_ID
     evh job resume JOB_ID
 
+Each but `logs` takes `--json`: one envelope, `{"command", "version", "result"}`, its result the job's record as the
+API's /jobs answers it (`list` without a job: `{jobs, total}`; `start`: the record and its `warnings`); the text is the
+job's line. They are commands of the job system, not operations (ADR-0033, corrected 2026-12-24).
+
 `--arg` names an input as the API does: the operation's input name (`evh OPERATION --help` shows it as the option, its
 dashes underscores: `--max-cost-usd` is `max_cost_usd`); a system by its id, `--arg repeat=3`, a flag as `--arg NAME=true`;
 repeated, it makes a list; `@FILE` uploads a file. A decision's reason is one of its inputs. A job started here is listed
@@ -22,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _store
+from evaluation_harness import _store
 from evaluation_harness._common import die, evh_prog
 
 TERMINAL = ("succeeded", "failed", "cancelled", "lost")
@@ -86,6 +90,19 @@ def _refused(exc: Exception) -> None:
     die(str(exc), "bad-argument")
 
 
+def _answer(command: str, result: dict[str, Any], text: list[str], as_json: bool) -> int:
+    """A job command's answer: its envelope under --json (the shape every command prints), else its text."""
+    if as_json:
+        from evaluation_harness._console import dump_json  # noqa: PLC0415
+        from evaluation_harness._version import __version__  # noqa: PLC0415
+        from evaluation_harness.ops.notes import plain  # noqa: PLC0415
+
+        print(dump_json({"command": command, "version": __version__, "result": plain(result)}))
+    else:
+        print("\n".join(text))
+    return 0
+
+
 def _line(j: dict[str, Any]) -> str:
     wait = j.get("waiting_for") or {}
     extra = f"  waiting for {wait.get('lock')} ({wait.get('job') or 'another process'})" if wait else ""
@@ -135,32 +152,34 @@ def start(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _actor, _api  # noqa: PLC0415
 
-    with _jsonout.collect("job-start", a.json):
-        try:
-            op = _api.job_operation(a.operation)
-            inputs = args_of(a.arg)
-            # `--arg item=i1` given once is still a list for an input that takes one (the API's caller sends [..]).
-            for name, value in inputs.items():
-                if (op.inputs.get(name) or {}).get("type") == "array" and not isinstance(value, list):
-                    inputs[name] = [value]
-            if not _who():
-                die(
-                    f"{op.name}: name who asked: evh job start --by person:NAME {op.name} ... (the flag goes before "
-                    "the operation), or set EVH_ACTOR=person:NAME; an agent: agent:NAME with EVH_FOR=person:NAME "
-                    "(RFC-027)",
-                    "bad-argument",
-                )
-            for line in start_warnings(op.name, inputs):
-                print(line, file=sys.stderr if a.json else sys.stdout)
-            j = _api.start_operation(
-                op, inputs, _who() or None, a.max_cost_usd, _for() or None, origin=_actor.actor()["from"]
+    try:
+        op = _api.job_operation(a.operation)
+        inputs = args_of(a.arg)
+        # `--arg item=i1` given once is still a list for an input that takes one (the API's caller sends [..]).
+        for name, value in inputs.items():
+            if (op.inputs.get(name) or {}).get("type") == "array" and not isinstance(value, list):
+                inputs[name] = [value]
+        if not _who():
+            die(
+                f"{op.name}: name who asked: evh job start --by person:NAME {op.name} ... (the flag goes before "
+                "the operation), or set EVH_ACTOR=person:NAME; an agent: agent:NAME with EVH_FOR=person:NAME "
+                "(RFC-027)",
+                "bad-argument",
             )
-        except _api.Refused as exc:
-            _refused(exc)
-        print(_line(j))
-        print(f"follow it: evh job logs {j['id']} --follow")
-        _jsonout.value("job", j)
-    return 0
+        warnings = start_warnings(op.name, inputs)
+        for line in warnings:
+            print(line, file=sys.stderr if a.json else sys.stdout)
+        j = _api.start_operation(
+            op, inputs, _who() or None, a.max_cost_usd, _for() or None, origin=_actor.actor()["from"]
+        )
+    except _api.Refused as exc:
+        _refused(exc)
+    return _answer(
+        "job-start",
+        {**j, "warnings": warnings},
+        [_line(j), f"follow it: evh job logs {j['id']} --follow"],
+        a.json,
+    )
 
 
 def status(argv: list[str]) -> int:
@@ -179,31 +198,25 @@ def status(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("job-list", a.json):
-        if a.job_id:
-            try:
-                j = _jobs.read(a.job_id)
-            except (FileNotFoundError, ValueError):
-                die(f"no job {a.job_id!r} in {_jobs.jobs_dir()}", "not-found")
-            print(_line(j))
-            for k in ("inputs", "created_at", "started_at", "ended_at", "exit", "run_id"):
-                if j.get(k) not in (None, "", [], {}):
-                    shown = json.dumps(j[k]) if k == "inputs" else j[k]
-                    print(f"  {k}: {shown}")
-            if j.get("files"):
-                print(f"  files: {', '.join(j['files'])}  (in {_jobs.job_dir(a.job_id)})")
-            _jsonout.value("job", j)
-        else:
-            try:
-                js = _jobs.list_jobs(a.state, a.operation, a.goal)
-            except ValueError as exc:
-                die(str(exc), "bad-argument")
-            for j in js:
-                print(_line(j))
-            if not js:
-                print("no jobs" + (f" {', '.join(a.state)}" if a.state else ""))
-            _jsonout.value("jobs", js)
-    return 0
+    if a.job_id:
+        try:
+            j = _jobs.read(a.job_id)
+        except (FileNotFoundError, ValueError):
+            die(f"no job {a.job_id!r} in {_jobs.jobs_dir()}", "not-found")
+        text = [_line(j)]
+        for k in ("inputs", "created_at", "started_at", "ended_at", "exit", "run_id"):
+            if j.get(k) not in (None, "", [], {}):
+                shown = json.dumps(j[k]) if k == "inputs" else j[k]
+                text.append(f"  {k}: {shown}")
+        if j.get("files"):
+            text.append(f"  files: {', '.join(j['files'])}  (in {_jobs.job_dir(a.job_id)})")
+        return _answer("job-list", j, text, a.json)
+    try:
+        js = _jobs.list_jobs(a.state, a.operation, a.goal)
+    except ValueError as exc:
+        die(str(exc), "bad-argument")
+    text = [_line(j) for j in js] or ["no jobs" + (f" {', '.join(a.state)}" if a.state else "")]
+    return _answer("job-list", {"jobs": js, "total": len(js)}, text, a.json)
 
 
 def logs(argv: list[str]) -> int:
@@ -246,14 +259,11 @@ def stop(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("job-stop", a.json):
-        try:
-            j = _jobs.stop(a.job_id)
-        except (FileNotFoundError, ValueError):
-            die(f"no job {a.job_id!r} in {_jobs.jobs_dir()}", "not-found")
-        print(_line(j))
-        _jsonout.value("job", j)
-    return 0
+    try:
+        j = _jobs.stop(a.job_id)
+    except (FileNotFoundError, ValueError):
+        die(f"no job {a.job_id!r} in {_jobs.jobs_dir()}", "not-found")
+    return _answer("job-stop", j, [_line(j)], a.json)
 
 
 def resume(argv: list[str]) -> int:
@@ -266,16 +276,13 @@ def resume(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     from evaluation_harness import _api, _jobs  # noqa: PLC0415
 
-    with _jsonout.collect("job-resume", a.json):
-        try:
-            j = _api.resume_job(a.job_id)
-        except (FileNotFoundError, ValueError):
-            die(f"no job {a.job_id!r} in {_jobs.jobs_dir()}", "not-found")
-        except _api.Refused as exc:
-            _refused(exc)
-        print(_line(j))
-        _jsonout.value("job", j)
-    return 0
+    try:
+        j = _api.resume_job(a.job_id)
+    except (FileNotFoundError, ValueError):
+        die(f"no job {a.job_id!r} in {_jobs.jobs_dir()}", "not-found")
+    except _api.Refused as exc:
+        _refused(exc)
+    return _answer("job-resume", j, [_line(j)], a.json)
 
 
 def run(sub: str) -> int:

@@ -578,11 +578,7 @@ try:
         "job", "start", "round-close", "--arg", "goal=tickets_summary", "--arg", "round=r2", "--arg",
         "conclusion=carried on unchanged for the second slice", "--by", "person:cara", "--json",
     )  # fmt: skip
-    tj = (
-        (json.loads(r.stdout).get("result") or {}).get("values", {}).get("job", {})
-        if r.returncode == 0
-        else {}
-    )
+    tj = (json.loads(r.stdout).get("result") or {}) if r.returncode == 0 else {}
     td = until(tj.get("id", "none"))
     trec = on_disk(tj["id"]) if tj.get("id") else {}
     print(f"      job.json of `evh job start round-close`:\n{json.dumps(trec, indent=2, sort_keys=True)}")
@@ -628,11 +624,7 @@ try:
     r4 = evh(
         "job", "start", "dataset-pick", "--arg", "dataset_id=tickets_v1", "--arg", "item=t01", "--by", "person:cara", "--json"
     )  # fmt: skip
-    pj = (
-        (json.loads(r4.stdout).get("result") or {}).get("values", {}).get("job", {})
-        if r4.returncode == 0
-        else {}
-    )
+    pj = (json.loads(r4.stdout).get("result") or {}) if r4.returncode == 0 else {}
     if pj.get("id"):
         until(pj["id"])
     check(
@@ -727,11 +719,7 @@ try:
         (st, e),
     )
     r = evh("job", "start", "run-cost", "--arg", "dataset_id=tickets_v1", "--by", "person:ana", "--json")
-    tc = (
-        (json.loads(r.stdout).get("result") or {}).get("values", {}).get("job", {})
-        if r.returncode == 0
-        else {}
-    )
+    tc = (json.loads(r.stdout).get("result") or {}) if r.returncode == 0 else {}
     tcd = until(tc.get("id", "none"))
     check(
         "evh job start run-cost --arg dataset_id=...: the same job",

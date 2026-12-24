@@ -224,7 +224,8 @@ Every one of the 148 operations declares a result schema now (the gate: "0 of 14
   by path; `--answer-to FILE` for a caller that streams its child, a sweep); `/estimate` and MCP's writes run a typed
   operation on the worker (`_cmdline.run_operation`; the CLI branch is left only for an operation not converted, none
   now: step H removes it).
-- Step E, **open for the owner**: ADR-0033 says the five job commands become operations. The advisor's design review
+- Step E, **decided by the owner (2026-12-24): follow the advisor** (ADR-0033 corrected; `_jobs_cmd.py` typed, each
+  command answering the job's record as /jobs does, no `_jsonout`). The question was: ADR-0033 says the five job commands become operations. The advisor's design review
   says not to: their API is the fixed `/jobs` resource, which also serves a job's record, its files and its estimate (API-only routes);
   registering them would make job-list and job-logs MCP tools (a log can hold anything its command printed), break the
   Workbench's stop call (a decision's body needs `by`), and needs a new `Op` field; an `Op` without a route is not

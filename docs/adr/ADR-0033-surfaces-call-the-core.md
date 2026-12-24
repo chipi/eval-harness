@@ -36,10 +36,18 @@ subprocess or calls its main; a child that must run separately uses the generic 
 - **Progress is a file, and it ships.** `_progress.step(done, total)` writes `progress.json` atomically into the
   job folder while a job runs; the job's record carries it beside what the job has spent, and the Workbench reads
   the fields. ADR-0032 deferred this ("Not now"); the deferral is withdrawn.
-- **Which commands are operations.** The five job commands (`job-start`, `job-list`, `job-logs`, `job-stop`,
-  `job-resume`) become operations. The five setup commands (`init`, `skills-install`, `check-env`,
+- **Which commands are operations.** The five setup commands (`init`, `skills-install`, `check-env`,
   `capture-scrub`, `self-test`) stay CLI-only, by decision D4 of the 2026-12-03 plan; `run_main` remains for them
   alone. ADR-0032 said every command joins the registry and counted four job commands; both are corrected here.
+  *Corrected 2026-12-24 (owner, on the advisor's design review):* the five job commands (`job-start`, `job-list`,
+  `job-logs`, `job-stop`, `job-resume`) stay CLI-only as well, with typed results: each answers the job's record
+  (`job-list` without a job, `{jobs, total}`; `job-start`, the record and its `warnings`), the shapes the API's
+  `/jobs` resource answers, in the envelope every command prints under `--json`. They operate the job system, not
+  the model, as the setup commands operate the project; their API is the fixed `/jobs` resource, which also serves
+  a job's record, its files and its estimate. Registered as operations they would have become MCP tools (a job's
+  log can hold anything its command printed), their stop would need a request body the Workbench does not send,
+  and the registry would need operations without a route, which its consumers do not support. Every surface still
+  calls the core: `/jobs` and the job commands both call `_jobs` and `_api` in process.
 - **Old stored results are not migrated away.** No migration deletes finished jobs stored in the blocks form.
   m0008 shipped as the Format-8 record-shape migration; it removes only pre-0.8.1 job records. Nothing reads an
   old stored job result, and no reader of that form will be built (D5: "There is no old stuff"). ADR-0032's

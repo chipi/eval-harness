@@ -689,9 +689,7 @@ try:
     r = evh(
         "job", "list", "--state", "failed", "--state", "cancelled", "--operation", "sheet-import", "--json"
     )
-    cli = (
-        json.loads(r.stdout).get("result", {}).get("values", {}).get("jobs", []) if r.returncode == 0 else []
-    )
+    cli = json.loads(r.stdout).get("result", {}).get("jobs", []) if r.returncode == 0 else []
     check(
         "evh job list --state a --state b --operation X: the same filter on the command line, a succeeded sheet-import left out",
         r.returncode == 0

@@ -513,11 +513,7 @@ try:
         "1",
         "--json",
     )
-    tj = (
-        (json.loads(r.stdout).get("result") or {}).get("values", {}).get("job", {})
-        if r.returncode == 0
-        else {}
-    )
+    tj = (json.loads(r.stdout).get("result") or {}) if r.returncode == 0 else {}
     _st, lj = call("GET", "/api/v1/jobs")
     listed = any(x.get("id") == tj.get("id") for x in lj.get("jobs", []))
     until(tj.get("id"), ("running",), 60)
@@ -546,11 +542,7 @@ try:
             "--json",
             *extra,
         )
-        cj = (
-            (json.loads(rc.stdout).get("result") or {}).get("values", {}).get("job", {})
-            if rc.returncode == 0
-            else {}
-        )
+        cj = (json.loads(rc.stdout).get("result") or {}) if rc.returncode == 0 else {}
         until(cj.get("id"), ("succeeded", "failed"), 60)
         for f in (
             _runstore.listdir(proj, f"prompts/cli_{tag}")
