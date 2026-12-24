@@ -215,8 +215,7 @@ try:
             done.stdout.strip() == want,
             done.stdout,
         )
-        _cmdline.HERE = proj / "fakecli"
-        code, out, err = _cmdline._run(proj, [], 60, None)
+        code, out, err = _cmdline._run(proj, [sys.executable, str(proj / "fakecli" / "cli.py")], 60, None)
         check(
             "_cmdline reads the same exactly, the parent's console being cp1252",
             code == 0 and out.strip() == want,

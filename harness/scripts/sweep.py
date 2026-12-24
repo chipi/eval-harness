@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,11 +57,8 @@ def body(
     seen = ""
     if dry_run:
         seen = _spend.notes_file()
-    td = tempfile.mkdtemp(prefix="evh-sweep-")
-    try:
+    with tempfile.TemporaryDirectory(prefix="evh-sweep-") as td:
         _arms(configs, dataset_id, repeat, goal, round_, dry_run, scratch, allow_unpriced, seen, failed, td)
-    finally:
-        shutil.rmtree(td, ignore_errors=True)
     _progress.step(len(configs), len(configs))
     _spend.drop_notes_file(seen)
     if failed:
