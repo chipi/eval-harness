@@ -476,6 +476,8 @@ try:
         "dataset-profile": ({"dataset_id": "tk_val"}, ("path", "profile")),
         "dataset-from-capture": ({"capture": "c1", "dataset_id": "cap_ds"}, ("path", "n_items")),
         "label-from-capture": ({"dataset_id": "cap_ds", "capture": "c1", "map": str(proj / "map.yaml"), "set": "rules_x"}, ("set", "labelled")),
+        # Batch D13: the capture's records as production's recorded arm on cap_ds, run (fetched just before it).
+        "arm-from-capture": ({"dataset_id": "cap_ds", "capture": "c1", "as": "prod_v1", "field": "body"}, ("system", "runs")),
         "data-move": ({"to": os.environ["EVAL_STORE"], "dry_run": True}, ("to",)),
         # Batch D8: the arms' outputs as silver references, calibrated against tk_val's gold (before run-import below:
         # calibrate loads every run's adapter, and an imported run's names none).
@@ -515,8 +517,10 @@ try:
     stale = [n for n in (*cases, *NOT_EXERCISED) if n not in declared]
     check("every case here is an operation that declares a result schema", not stale, stale)
 
-    # What a case needs done just before it, that no earlier case does: a second baseline version to roll back from.
+    # What a case needs done just before it, that no earlier case does: a second baseline version to roll back from,
+    # the dataset made from the capture fetched.
     before = {
+        "arm-from-capture": lambda: OPS["dataset-materialize"].run_job({"dataset_id": "cap_ds"}),
         "baseline-rollback": lambda: OPS["run-promote"].run_job(
             {
                 "run": runs["two_v1"],

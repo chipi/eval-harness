@@ -158,6 +158,24 @@ _LABEL_FROM_RUN = {
         "rebuilt": {"type": "integer", "description": "rebuilt: the texts written"},
     },
 }
+
+
+#: Production's recorded system written and run: the system, its file, its run's runs and the exit it ends on.
+_ARM_FROM_CAPTURE = {
+    "type": "object",
+    "required": ["exit", "system", "path", "runs"],
+    "properties": {
+        "exit": {"type": "integer", "description": "its run's exit: 0, 7 when it scored no item"},
+        "system": {"type": "string", "description": "the recorded system written (--as)"},
+        "path": {"type": "string", "description": "its file, data/systems/<as>.yaml"},
+        "runs": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "its run, as run-create answers it",
+        },
+    },
+}
+
 #: A reference promoted (or a kept-out one's texts rebuilt): what it holds, what it was promoted from, and whose.
 PROMOTED = {
     "type": "object",
@@ -469,7 +487,9 @@ OPS = (
            "force": {"type": "boolean", "description": "overwrite an existing dataset nothing cites yet"},
        }),
     Op("arm-from-capture", "work", "production's recorded decisions as an arm, scored like any (no call)",
-       "POST", "/captures/{capture}/arms", "evaluation_harness.arm_from_capture:body", "",
+       "POST", "/captures/{capture}/arms", "evaluation_harness.arm_from_capture:body",
+       "evaluation_harness.arm_from_capture:say_arm", output=_ARM_FROM_CAPTURE,
+       status="evaluation_harness.arm_from_capture:arm_status",
        locks=(("captures", False), ("dataset:{dataset_id}", True), ("system:{as}", True)), required=("dataset_id", "capture", "as",), inputs={
            "dataset_id": {"type": "string", "description": "the dataset the arm's run is on"},
            "capture": {"type": "string", "description": "the capture whose records hold production's decisions"},

@@ -15,9 +15,10 @@ system; its cost is 0 and its speed is not measured. A system of that name is ne
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import yaml
-from evaluation_harness import _store
+from evaluation_harness import _events, _store
 from evaluation_harness._common import CAPTURES, DATA, ROOT, dataset_id_ok, die, load_dataset
 
 
@@ -30,7 +31,7 @@ def body(
     field: str | None,
     goal: str | None,
     labels: str | None,
-) -> int:
+) -> dict[str, Any]:
     """Write production's recorded system and run it."""
     load_dataset(dataset_id)
     if not _store.is_file(CAPTURES / dataset_id_ok(capture) / "capture.json"):
@@ -82,18 +83,26 @@ def body(
         + yaml.safe_dump(cfg, sort_keys=False),
         encoding="utf-8",
     )
-    print(f"{out}: the recorded system {as_}, from the capture {capture}")
-    from evaluation_harness.cli import main as evh  # noqa: PLC0415
+    _events.say(f"{out}: the recorded system {as_}, from the capture {capture}")
+    # Its run is run-create's own core in this process, its lines said with this job's, not a command line
+    from evaluation_harness import ops  # noqa: PLC0415
 
-    return evh(
-        [
-            "run",
-            "create",
-            "--system",
-            as_,
-            "--dataset",
-            dataset_id,
-            *(["--goal", goal] if goal else []),
-            *(["--labels", labels] if labels else []),
-        ]
+    ran = ops.OPS["run-create"].run_job(
+        {
+            "system": as_,
+            "dataset": dataset_id,
+            **({"goal": goal} if goal else {}),
+            **({"labels": labels} if labels else {}),
+        }
     )
+    return {"exit": ran["exit"], "system": as_, "path": str(out), "runs": ran["runs"]}
+
+
+def say_arm(r: dict[str, Any]) -> str:
+    """Nothing of its own: the system written and its run are said as they happen."""
+    return ""
+
+
+def arm_status(r: dict[str, Any]) -> int:
+    """The command's exit code: its run's."""
+    return int(r["exit"])
