@@ -2196,7 +2196,7 @@
   // A call-once run (its adapter declares CALL_ONCE, RFC-038) that left items called once and not finished: a resume does not
   // call them, because their effect may have happened. The decision to call them again is a person's, cost first.
   function recallPart(j) {
-    const runs = ((((j.result || {}).result || {}).values || {}).runs) || [];
+    const runs = (((j.result || {}).result || {}).runs) || [];
     const r = runs.find((x) => x.run_id === j.run_id) || runs[0];
     if (!r || !r.call_once || !(r.failed_items || []).length || RUNNING.includes(j.state)) return "";
     const inp = j.inputs || {}, base = `evh run create --system ${inp.system} --dataset ${inp.dataset} --resume ${j.run_id} --recall-failed`;
@@ -2276,7 +2276,9 @@
       out.innerHTML = '<p class="muted">planning…</p>';
       const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-create", inputs: recall() }) });
       const b = await r.json().catch(() => ({}));
-      out.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      // run-create is a typed job: its dry run says its lines (the estimate's text), and answers the projection
+      out.innerHTML = r.ok ? `<pre class="reply">${esc(String(b.text || "").trim())}</pre><details><summary>The projection</summary>${blocksView((b.result || {}).dry_run)}</details>`
+        : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rc-go")?.addEventListener("click", async (ev) => {
       const out = document.getElementById("rc-out"), by = byOf("rc-by") || (who() ? `person:${who()}` : null), cap = Number(document.getElementById("rc-cap").value);

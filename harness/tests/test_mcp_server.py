@@ -171,11 +171,7 @@ try:
         dry.stdout[-300:] + dry.stderr[-300:],
     )
     r = evh(*lead1, "--json")
-    made = (
-        json.loads(r.stdout)["result"]["values"]["runs"]
-        if r.returncode == 0 and r.stdout.count("\n") == 1
-        else []
-    )
+    made = json.loads(r.stdout)["result"]["runs"] if r.returncode == 0 and r.stdout.count("\n") == 1 else []
     check(
         "run --json: stdout is one envelope with the run (id, system, dataset, dir, items, cost, cap); progress is on stderr",
         len(made) == 1

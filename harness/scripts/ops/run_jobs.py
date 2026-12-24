@@ -58,6 +58,26 @@ _CALIBRATE = {
         "sample_note": {"type": ["string", "null"]},
     },
 }
+#: A run (or a dry run's projection): the runs written, with how each scored, and the exit the command ends on.
+_RUN_CREATE = {
+    "type": "object",
+    "required": ["exit", "runs", "dry_run"],
+    "properties": {
+        "exit": {
+            "type": "integer",
+            "description": "0; 7 when a run scored no item; 4 when the cost cap stopped it (its partial results kept)",
+        },
+        "runs": {
+            "type": "array",
+            "description": "the runs written: each one's id, folder and scores",
+            "items": {"type": "object"},
+        },
+        "dry_run": {
+            "type": ["object", "null"],
+            "description": "with --dry-run: the projection (calls, tokens, estimate, the cap), nothing called",
+        },
+    },
+}
 #: A deployment onboarded: what the probe (or an arm's smoke) found, the flags it raised and the ones accepted.
 _ONBOARD = {
     "type": "object",
@@ -337,7 +357,8 @@ _RESCORE = {
 
 OPS = (
     Op("run-create", "work", "run one arm over a dataset (--dry-run to cost it)",
-       "POST", "/systems/{system}/runs", "evaluation_harness.run:body", "",
+       "POST", "/systems/{system}/runs", "evaluation_harness.run:body",
+       "evaluation_harness.run:say_run", output=_RUN_CREATE, status="evaluation_harness.run:run_status",
        locks=(("system:{system}", True), ("dataset:{dataset}", False)), spends=True, resume=("resume", "run_id",), required=("system", "dataset",), inputs={
            "system": {"type": "string", "description": "the system to run: its id (evh system list)", "x-ref": "system"},
            "dataset": {"type": "string", "description": "the dataset it runs on: its id (evh dataset list)"},

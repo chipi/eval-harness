@@ -266,7 +266,7 @@
    "PLR0915": 86
   },
   "harness/scripts/run.py::_dry_run": {
-   "PLR0915": 82
+   "PLR0915": 81
   },
   "harness/scripts/run.py::body": {
    "C901": 73,

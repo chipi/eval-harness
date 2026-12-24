@@ -136,7 +136,7 @@ try:
         evh("run", "create", "--system", "lead1_v1", "--dataset", ds, "--json")
         for ds in ("tk_v1", "tk_small_v1")
     ]
-    ran = [result(x)["values"]["runs"][0] for x in runs if x.returncode == 0]
+    ran = [result(x)["runs"][0] for x in runs if x.returncode == 0]  # run create: a typed job
     check(
         "a run takes the system by its id, on any dataset: one system, two datasets, its id on both runs",
         len(ran) == 2

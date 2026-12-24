@@ -122,7 +122,7 @@ try:
     )
     SENT.clear()
     run = evh("run", "create", "--system", "ver_v1", "--dataset", "tk_v1", "--json")
-    run_id = ((last(run).get("values") or {}).get("runs") or [{}])[0].get("run_id")
+    run_id = (last(run).get("runs") or [{}])[0].get("run_id")  # run create is a typed job: no {values}
     check(
         "the run sends it too, every item",
         run.returncode == 0 and len(SENT) >= 6 and all(s.startswith(TEXT + "\n\n") for s in SENT),

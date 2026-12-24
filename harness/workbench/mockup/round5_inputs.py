@@ -261,7 +261,7 @@ def replay() -> None:
             "--json",
         ).stdout
     )
-    prod_id = prod["result"]["values"]["runs"][0]["run_id"]
+    prod_id = prod["result"]["runs"][0]["run_id"]
     save("faithfulness", evh(p, env, "faithfulness", "measure", "--system", "filing_replay_hidden_v1",
                              "--dataset", DS, "--production", prod_id, "--json"))  # fmt: skip
     hid = json.loads(
@@ -279,7 +279,7 @@ def replay() -> None:
             "--json",
         ).stdout
     )
-    hid_id = hid["result"]["values"]["runs"][0]["run_id"]
+    hid_id = hid["result"]["runs"][0]["run_id"]
     cand = json.loads(
         evh(
             p,
@@ -295,7 +295,7 @@ def replay() -> None:
             "--json",
         ).stdout
     )
-    cand_id = cand["result"]["values"]["runs"][0]["run_id"]
+    cand_id = cand["result"]["runs"][0]["run_id"]
     (OUT / "replay_runs.json").write_text(json.dumps({
         "production": prod_id, "replay": hid_id, "candidate": cand_id,
         "replay_metrics": metrics_of(p, hid_id),

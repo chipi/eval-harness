@@ -105,7 +105,7 @@ try:
     )
     r = evh("run", "create", "--system", "custom_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
     val = (json.loads(r.stdout).get("result") or {}) if r.returncode == 0 and r.stdout.strip() else {}
-    val = (val.get("values") or {}).get("dry_run") or {}
+    val = val.get("dry_run") or {}  # run create is a typed job: no {values}
     check(
         "--json: the adapter is named and the provider is not made up",
         val.get("adapter") == "adapters/mine.py" and val.get("provider") in (None, ""),

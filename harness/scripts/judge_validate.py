@@ -324,12 +324,15 @@ def _run(sid: str, dataset_id: str, n_items: int, resume: bool) -> tuple[str | N
         else:
             inputs["resume"] = prior
     rid = _runmod.new_run_id(sid, _model_runs.root())
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    # run-create is a typed job: its core in this process, its lines said where this command's go (its stdout), its
+    # exit in its answer; a refusal is the model's Problem, printed as the ERROR line its die printed
     try:
-        code = OPS["run-create"].body(**inputs, run_id=rid)
-    except SystemExit as exc:
-        if isinstance(exc.code, str):
-            print(exc.code)
-        return None, exc.code if isinstance(exc.code, int) else 1
+        code = int(OPS["run-create"].run_job({**inputs, "run_id": rid})["exit"])
+    except Problem as exc:
+        print(f"ERROR ({exc.kind}): {exc}")
+        return None, 1
     return rid, code
 
 

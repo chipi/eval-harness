@@ -860,7 +860,7 @@ def main() -> int:
             text=True,
             encoding="utf-8",
         )
-        made = json.loads(r.stdout)["result"]["values"]["runs"] if r.returncode == 0 else []
+        made = json.loads(r.stdout)["result"]["runs"] if r.returncode == 0 else []
         check(
             "run --json: the run as data on stdout (one object), the progress on stderr",
             r.stdout.count("\n") == 1

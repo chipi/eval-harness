@@ -255,11 +255,14 @@ def run_system(
         argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"
     )
     sys.stderr.write(r.stderr)
+    # run create is a typed job: its runs are its answer's (no {values}). An answer that does not read is no run, said
+    # so, not swallowed into an empty list (the resume plan's M10)
     runs = []
-    with contextlib.suppress(ValueError, AttributeError):
-        runs = [
-            x["run_id"] for x in (json.loads(r.stdout).get("result") or {}).get("values", {}).get("runs", [])
-        ]
+    if r.returncode == 0:
+        try:
+            runs = [x["run_id"] for x in (json.loads(r.stdout).get("result") or {}).get("runs", [])]
+        except (ValueError, AttributeError, KeyError, TypeError) as exc:
+            _common.die(f"run create for {cid} answered what is not its JSON: {exc}", "failed")
     return r.returncode, paid, runs
 
 

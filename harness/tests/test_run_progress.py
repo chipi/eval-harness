@@ -83,9 +83,7 @@ try:
     # the dry run: a one-call adapter
     priced = {"provider": "echo", "usd_per_mtok_in": 1.0, "usd_per_mtok_out": 2.0, "max_tokens": 100}
     r = evh("run", "create", *system("one", **priced), "--repeat", "3", "--dry-run", "--json")
-    dry = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
-        "dry_run", {}
-    )
+    dry = (json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}).get("dry_run", {})
     text = r.stderr
     check(
         "dry run: says what it counts, and that more calls per item or a growing conversation cost more",
@@ -161,9 +159,7 @@ try:
         "--dry-run",
         "--json",
     )
-    zero = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
-        "dry_run", {}
-    )
+    zero = (json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}).get("dry_run", {})
     cap_line = next((ln for ln in r.stderr.splitlines() if ln.strip().startswith("cap ")), "")
     check(
         "dry run: a cap of 0 is shown as $0.00 that spends nothing, never as NONE",
@@ -184,9 +180,7 @@ try:
         "--dry-run",
         "--json",
     )
-    multi = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
-        "dry_run", {}
-    )
+    multi = (json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}).get("dry_run", {})
     check(
         "dry run: an adapter's CALLS_PER_ITEM multiplies the calls and the estimate, and is named",
         multi.get("api_calls") == 6 * 2 * 4
@@ -224,9 +218,7 @@ try:
     r = evh(
         "run", "create", *system("measured", record="mrec", **priced), "--repeat", "3", "--dry-run", "--json"
     )
-    meas = (json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}).get(
-        "dry_run", {}
-    )
+    meas = (json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}).get("dry_run", {})
     check(
         "dry run: the measured cost per item, projected over the items and repeats, and where it came from",
         abs(meas.get("measured_usd_per_item", 0) - 0.006) < 1e-12
@@ -330,7 +322,7 @@ try:
         _runstore.write_text(proj, f"runs/{cid}_{stamp}/MARKER", "an earlier run\n")
         marked.append(f"{cid}_{stamp}")
     r = evh("run", "create", "--system", "one_v1", "--dataset", "tickets_v1", "--json")
-    made = json.loads(r.stdout)["result"]["values"]["runs"][0]["run_id"] if r.returncode == 0 else ""
+    made = json.loads(r.stdout)["result"]["runs"][0]["run_id"] if r.returncode == 0 else ""
     check(
         "run: an id already taken (a run started in the same second) is never written into: the run takes a new one",
         r.returncode == 0
@@ -394,7 +386,7 @@ try:
             [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": float(out_tok)} for k in range(4)],
         )  # fmt: skip
     r = evh("run", "create", "--system", "typ_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
-    typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
+    typ = json.loads(r.stdout)["result"]["dry_run"] if r.returncode == 0 else {}
     # 20 output tokens a call on average over the 8 rows of the 2 runs; 6 items
     want = typ.get("input_tokens_per_pass", 0) / 1e6 * 1.0 + 20 * 6 / 1e6 * 2.0
     check(
@@ -442,7 +434,7 @@ try:
             [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": float(out_tok)} for k in range(4)],
         )  # fmt: skip
     r = evh("run", "create", *system("newsys", model="m-x", **dry_priced), "--dry-run", "--json")
-    typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
+    typ = json.loads(r.stdout)["result"]["dry_run"] if r.returncode == 0 else {}
     check(
         "dry run: no run of its own, the TYPICAL estimate is from the runs of other systems on the same provider and "
         "model, and says so",
@@ -453,7 +445,7 @@ try:
         (typ, r.stderr[:1200]),
     )
     r = evh("run", "create", *system("nomodel", **dry_priced), "--dry-run", "--json")
-    typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
+    typ = json.loads(r.stdout)["result"]["dry_run"] if r.returncode == 0 else {}
     check(
         "dry run: a system that names no model has no other systems' runs to borrow, so no TYPICAL line",
         typ.get("typical_estimate_usd") is None and "TYPICAL" not in r.stderr,
@@ -466,7 +458,7 @@ try:
         [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": 40.0} for k in range(4)],
     )  # fmt: skip
     r = evh("run", "create", "--system", "newsys_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
-    typ = json.loads(r.stdout)["result"]["values"]["dry_run"] if r.returncode == 0 else {}
+    typ = json.loads(r.stdout)["result"]["dry_run"] if r.returncode == 0 else {}
     check(
         "dry run: the system's own runs are preferred once it has any (singular for one)",
         typ.get("typical_output_tokens_per_item") == 40

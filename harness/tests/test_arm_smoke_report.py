@@ -330,8 +330,8 @@ try:
         "--dry-run",
         "--json",
     )
-    d0 = json.loads(r0.stdout)["result"]["values"]["dry_run"]
-    d1 = json.loads(r1.stdout)["result"]["values"]["dry_run"]
+    d0 = json.loads(r0.stdout)["result"]["dry_run"]
+    d1 = json.loads(r1.stdout)["result"]["dry_run"]
     check(
         "dry run: the system's prompt (plus the blank line after it) is counted in the input tokens, per item",
         abs((d1["input_tokens_per_pass"] - d0["input_tokens_per_pass"]) - 6 * 400 / 4) < 1e-9,
@@ -340,10 +340,11 @@ try:
     check(
         "dry run: a system that names no model record is told its smoke is not kept there (a smoke is kept on a model's "
         "deployment), not to run one 'first' (scenario 080b F1)",
-        "names no model record" in r0.stdout
-        and "not kept" in r0.stdout
-        and "no arm-smoke of it is recorded" not in r0.stdout,
-        r0.stdout[-700:],
+        # run create is a typed job: under --json what it says is on stderr, its answer alone on stdout
+        "names no model record" in r0.stderr
+        and "not kept" in r0.stderr
+        and "no arm-smoke of it is recorded" not in r0.stderr,
+        r0.stderr[-700:],
     )
     check(
         "dry run: the line says what it counts",

@@ -302,10 +302,7 @@ def prompts(params):
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nadapter: {adapter}\nparams:\n  provider: echo\n"
         )
     runs4b = [evh("run", "create", "--system", "hooked_v1", "--dataset", "tk_v1", "--json") for _ in range(2)]
-    ids = [
-        json.loads(r.stdout)["result"]["values"]["runs"][0]["run_id"] if r.returncode == 0 else None
-        for r in runs4b
-    ]
+    ids = [json.loads(r.stdout)["result"]["runs"][0]["run_id"] if r.returncode == 0 else None for r in runs4b]
     recs = [_runview.record_of(proj, i)[1] if i else {} for i in ids]
     vids = [(m.get("prompt_versions") or {}).get("tickets/line") for m in recs]
     import hashlib
@@ -326,7 +323,7 @@ def prompts(params):
         [m.get("fingerprint", {}).get("hash") for m in recs],
     )
     wrong = evh("run", "create", "--system", "wrong_v1", "--dataset", "tk_v1", "--json")
-    wid = json.loads(wrong.stdout)["result"]["values"]["runs"][0]["run_id"] if wrong.returncode == 0 else None
+    wid = json.loads(wrong.stdout)["result"]["runs"][0]["run_id"] if wrong.returncode == 0 else None
     scratch = evh("run", "create", "--system", "hooked_v1", "--dataset", "tk_v1", "--scratch")
     check(
         "4b: a text that is not the prompt the fingerprint declares is not recorded, and says so; nor a scratch pass",

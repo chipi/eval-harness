@@ -31,7 +31,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _artifact, _common, _jsonout, _outputs, _progress, _providers, _spend, _store
+from evaluation_harness import _artifact, _common, _events, _outputs, _progress, _providers, _spend, _store
 from evaluation_harness._adapter import (
     call_once,
     calls_per_item,
@@ -193,19 +193,19 @@ def _say_held(held: dict[str, str], recall: bool) -> None:
     if not held:
         return
     if recall:
-        print(
+        _events.say(
             f"  --recall-failed: {len(held)} item(s) called once already are called again, once each "
             "(their side effects happen again)"
         )
     else:
-        print(
+        _events.say(
             f"  {len(held)} item(s) were called once already and not again: --recall-failed calls them again, "
             "and repeats their side effects"
         )
     for iid, why in list(held.items())[:HELD_LISTED]:
-        print(f"      {iid}  {why}")
+        _events.say(f"      {iid}  {why}")
     if len(held) > HELD_LISTED:
-        print(f"      ... and {len(held) - HELD_LISTED} more (the run record lists them all)")
+        _events.say(f"      ... and {len(held) - HELD_LISTED} more (the run record lists them all)")
 
 
 def _failed_result(exc: BaseException, once: bool) -> Any:
@@ -234,7 +234,7 @@ def _keep_artifact(res: Any, said: set[str]) -> None:
     meta[_artifact.REFUSED] = reason
     if reason not in said:
         said.add(reason)
-        print(f"  artifact dropped: {reason}")
+        _events.say(f"  artifact dropped: {reason}")
 
 
 def _timed(call_system: Any) -> Any:
@@ -402,7 +402,7 @@ def _recorded_outputs(cfg: dict[str, Any], adapter_path: Path | None) -> dict[st
     params["capture_sha256"] = hashlib.sha256(
         _store.read_bytes(CAPTURES / capture / "capture.json")
     ).hexdigest()
-    print(f"  a recorded arm: {len(out)} output(s) read from the capture {capture}, no system called")
+    _events.say(f"  a recorded arm: {len(out)} output(s) read from the capture {capture}, no system called")
     return out
 
 
@@ -616,7 +616,7 @@ def one_pass(
     n_items = len(ds["items"])
     every = progress_every(n_items)
     if every > 1 and idx == 0:
-        print(f"  {n_items} items: a progress line for every {every}th item and the last")
+        _events.say(f"  {n_items} items: a progress line for every {every}th item and the last")
 
     pass_started = time.perf_counter()
     for n, item in enumerate(ds["items"], 1):
@@ -686,7 +686,9 @@ def one_pass(
                 failed_items.append(
                     {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
                 )
-                print(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
+                _events.say(
+                    f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}"
+                )
                 res = _failed_result(exc, once)
                 stop_after = item["item_id"]
             except Exception as exc:  # an item's failure is recorded, not raised (A5)
@@ -699,7 +701,9 @@ def one_pass(
                 failed_items.append(
                     {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
                 )
-                print(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
+                _events.say(
+                    f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}"
+                )
                 n_failed_called += 1
                 if n_failed_called > FAILED_STOP_COUNT and n_failed_called > FAILED_STOP_SHARE * n_called:
                     raise SystematicFailure(
@@ -757,7 +761,7 @@ def one_pass(
             # recorded with its reason, scored as a failed item is, its output not written (--resume calls it again).
             if not failed:
                 failed_items.append({"item_id": item["item_id"], "error": bad})
-                print(f"      FAILED item {item['item_id'][:8]}: {bad}")
+                _events.say(f"      FAILED item {item['item_id'][:8]}: {bad}")
                 if not resumed and recorded is None:
                     n_failed_called += 1
                     if n_failed_called > FAILED_STOP_COUNT and n_failed_called > FAILED_STOP_SHARE * n_called:
@@ -844,7 +848,7 @@ def one_pass(
         _progress.step(n, n_items)
 
         if n % every == 0 or n == n_items:
-            print(
+            _events.say(
                 progress_line(
                     n,
                     n_items,
@@ -854,7 +858,6 @@ def one_pass(
                     spent,
                     time.perf_counter() - pass_started,
                 ),
-                flush=True,
             )
         if stop_after is not None:
             capped_at = stop_after
@@ -892,7 +895,7 @@ def one_pass(
         # An EMPTY reply at the cap is a model that spent the whole budget before it answered (reasoning, say).
         blank = [i for i in cut if not (outputs.get(i) or "").strip()]
         spent_note = f"\n    {empty_at_cap_note(blank)}" if blank else ""
-        print(
+        _events.say(
             f"  WARNING: {len(cut)} of {len(predictions)} output(s) stopped at max_tokens={cap} "
             f"({', '.join(cut[:6])}{' ...' if len(cut) > 6 else ''}).{spent_note}\n"
             "    They are scored as if complete. Raise max_tokens (a new system_id) and run again."
@@ -1056,7 +1059,7 @@ def _dry_run(
     adapter_id: str = BUNDLED_ADAPTER_ID,
     repeat_line: str | None = None,
     no_reference: list[str] | None = None,
-) -> int:
+) -> dict[str, Any]:
     """Shape and cost the sweep without calling anything. `repeat_line`: where a `--purpose repeat` run would be read
     (`_says_repeat`). `no_reference`: the lines saying what a dataset with no reference set means for the scoring,
     printed here, under the header (`_no_reference_note`).
@@ -1096,7 +1099,7 @@ def _dry_run(
         1.0 if only is None else only / max(len(items), 1)
     )  # a resume pays for the items it calls, not all of them
 
-    print("DRY RUN — nothing was called\n")
+    _events.say("DRY RUN — nothing was called\n")
     # What runs: the bundled adapter's provider (echo unless the system names one), or the project's own adapter, which
     # reads `provider` only if its system sets one: echo is the bundled adapter's default, not a fact about another.
     custom = adapter_id != BUNDLED_ADAPTER_ID
@@ -1104,7 +1107,7 @@ def _dry_run(
     what = " / ".join(
         x for x in (f"adapter {adapter_id}" if custom else "", provider, params.get("model")) if x
     )
-    print(f"  system      {cfg['system_id']}  ({what})")
+    _events.say(f"  system      {cfg['system_id']}  ({what})")
     if params.get("provider") in _providers.SPECS:
         # Where the key and the address come from, never what the key is: no command prints a key's value.
         rows = _providers.key_sources(params, "arm")
@@ -1113,19 +1116,19 @@ def _dry_run(
             + (f" {note}" if (note := _providers.not_in_key_file(params, var, origin)) else "")
             for var, _value, origin in rows
         )
-        print(f"  {'key/address' if len(rows) > 1 else 'key':11} {where}")
-    print(f"  dataset     {ds['dataset_id']}  ({len(items)} items)")
-    print(f"  repeats     {repeat}")
+        _events.say(f"  {'key/address' if len(rows) > 1 else 'key':11} {where}")
+    _events.say(f"  dataset     {ds['dataset_id']}  ({len(items)} items)")
+    _events.say(f"  repeats     {repeat}")
     if once:
-        print(CALL_ONCE_LINE)
+        _events.say(CALL_ONCE_LINE)
     if note:
-        print(f"  {note}")
+        _events.say(f"  {note}")
     if repeat_line:
-        print(repeat_line)
+        _events.say(repeat_line)
     for line in no_reference or ():
-        print(line)
-    print(f"  API calls   {calls}")
-    print(
+        _events.say(line)
+    _events.say(f"  API calls   {calls}")
+    _events.say(
         f"              {per_item} per item, declared by the adapter (CALLS_PER_ITEM)"
         if declared
         else "              one per item: an adapter that calls the system several times per item makes more"
@@ -1135,44 +1138,50 @@ def _dry_run(
         if prompt_chars
         else "item text only; a prompt the adapter adds is not counted"
     )
-    print(f"  input       ~{est_in / 1000:.1f}k tokens/pass (from {chars / 1000:.0f}k chars: {counted})")
-    print(f"  output      <= {est_out / 1000:.1f}k tokens/pass (max_tokens x items)")
+    _events.say(
+        f"  input       ~{est_in / 1000:.1f}k tokens/pass (from {chars / 1000:.0f}k chars: {counted})"
+    )
+    _events.say(f"  output      <= {est_out / 1000:.1f}k tokens/pass (max_tokens x items)")
 
     pin, pout = params.get("usd_per_mtok_in"), params.get("usd_per_mtok_out")
     est = typical = None
     earlier = _typical_out(cfg["system_id"], _current_deployment(cfg))
     if pin is None or pout is None:
-        print("\n  No price in the system, so no estimate. Add usd_per_mtok_in / usd_per_mtok_out to the")
-        print("  params of the system file (0 is a valid price for a local model) and the run will record")
-        print("  what it actually cost.")
+        _events.say(
+            "\n  No price in the system, so no estimate. Add usd_per_mtok_in / usd_per_mtok_out to the"
+        )
+        _events.say(
+            "  params of the system file (0 is a valid price for a local model) and the run will record"
+        )
+        _events.say("  what it actually cost.")
     else:
         est = (est_in / 1e6 * float(pin) + est_out / 1e6 * float(pout)) * repeat * per_item * share
         cap_tokens = int(params.get("max_tokens", 600))
-        print()
+        _events.say("")
         if earlier:
             typical = (
                 (est_in / 1e6 * float(pin) * per_item + earlier["mean"] * len(items) / 1e6 * float(pout))
                 * repeat
                 * share
             )
-            print(
+            _events.say(
                 f"  TYPICAL     ~${typical:.4f}, at a mean of {earlier['mean']:.0f} tokens out per item, over the "
                 f"{earlier['items']} item(s) from {earlier['runs']} run{'s' if earlier['runs'] != 1 else ''} "
                 f"of {earlier['from']}"
             )
-        print(
+        _events.say(
             f"  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {cap_tokens}"
             f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
         )
         times = f" ({est / typical:.1f} times the typical figure above)" if typical else ""
-        print(
+        _events.say(
             f"              High because the bound assumes every call writes max_tokens {cap_tokens}{times}."
         )
-        print(
+        _events.say(
             "              It bounds the length of a reply, not the number of calls: a conversation that grows, or an"
             " adapter that calls more than that, costs more;"
         )
-        print(
+        _events.say(
             "              a model that answers in a sentence usually costs less (an arm-smoke measures it)."
         )
     measured = _smoke_cost(cfg)
@@ -1180,19 +1189,19 @@ def _dry_run(
     if measured:
         pass_usd = measured["per_item_usd"] * len(items)
         projected = pass_usd * repeat
-        print(
+        _events.say(
             f"  MEASURED    ${measured['per_item_usd']:.5f}/item = ${pass_usd:.4f} per pass of {len(items)} items,"
             f" ${projected:.4f} at {repeat} repeat(s)"
         )
-        print(
+        _events.say(
             f"              from the arm-smoke of {measured['items']} item(s) at {measured['at']}"
             f" (model record {measured['model_record']}); set a cap from this"
         )
     else:
         where = f" --system {cfg['system_id']} --dataset {cfg['dataset_id']}"
         if cfg.get("model_record"):
-            print(f"  MEASURED    none for {cfg['system_id']}: no arm-smoke of it is recorded")
-            print(f"              run `evh arm smoke{where}` and set a cap from what it measures")
+            _events.say(f"  MEASURED    none for {cfg['system_id']}: no arm-smoke of it is recorded")
+            _events.say(f"              run `evh arm smoke{where}` and set a cap from what it measures")
         else:
             # A smoke is kept on a model's deployment (RFC-032): with no model record there is nowhere to keep it. A
             # sweep's dry run says this once for a model (the systems of one model say the same).
@@ -1202,28 +1211,29 @@ def _dry_run(
                     f"no-model-record:{params.get('provider')}:{first}", cfg["system_id"]
                 )
             ):
-                print(
+                _events.say(
                     f"  MEASURED    none for {cfg['system_id']}: it names no model record either, as for {told} above"
                     f" (also {first}); run `evh arm smoke{where}` and set a cap from that"
                 )
             else:
-                print(
+                _events.say(
                     f"  MEASURED    none for {cfg['system_id']}: it names no model record, so an arm-smoke of it is "
                     "not kept"
                 )
-                print(
+                _events.say(
                     "              (a smoke is kept on a model's record: name one in the system with model_record: <id>;"
                     " `evh model create` makes it)"
                 )
-                print(
+                _events.say(
                     f"              Without one, run `evh arm smoke{where}` for what 3 items cost (its `full run:` line)"
                     " and set a cap from that"
                 )
     cap = env_float("EVAL_MAX_COST_USD")
-    print("  cap         " + _cap_shown(cap))
-    _jsonout.value(
-        "dry_run",
-        {
+    _events.say("  cap         " + _cap_shown(cap))
+    return {
+        "exit": 0,
+        "runs": [],
+        "dry_run": {
             "system_id": cfg["system_id"],
             "dataset_id": ds["dataset_id"],
             "adapter": adapter_id,
@@ -1258,8 +1268,7 @@ def _dry_run(
             ),
             "cap_usd": cap,
         },
-    )
-    return 0
+    }
 
 
 def _faithfulness_gate(
@@ -1286,11 +1295,11 @@ def _faithfulness_gate(
         _replay.adapter_identity(adapter_id, adapter_path, plan)["sha256"],
     )
     commits = plan.commits()
-    print(
+    _events.say(
         f"  replay of {plan.model_id}: {len(plan.items)} items at "
         + (f"the candidate {plan.candidate[:12]}" if plan.candidate else f"{len(commits)} recorded commit(s)")
     )
-    print(f"  {_faith.said(state)}")
+    _events.say(f"  {_faith.said(state)}")
     if state["faithful"] or not ref_tier or dry_run:
         return state
     if not unfaithful:
@@ -1309,7 +1318,7 @@ def _faithfulness_gate(
             "an agent cannot score an unfaithful replay; a person passes --unfaithful (RFC-030)",
             "not-allowed",
         )
-    print("  WARNING: scored with --unfaithful: this run and every page showing it say so")
+    _events.say("  WARNING: scored with --unfaithful: this run and every page showing it say so")
     return {**state, "unfaithful_by": who}
 
 
@@ -1330,7 +1339,7 @@ def _prompt_versions(
     for name, text in sorted(adapter_prompts(adapter_path, dict(cfg.get("params") or {})).items()):
         data = text.encode("utf-8")
         if _common.sha256_bytes(data) != declared:
-            print(
+            _events.say(
                 f"  note: prompt {name}: not the prompt the fingerprint declares (prompt_sha256): not recorded"
             )
             continue
@@ -1592,7 +1601,7 @@ def _resume_source(
                     r["item_id"], r if partial else _results.restore_call(r, ident.get("call"))
                 )
     if not prior_rows:
-        print(
+        _events.say(
             f"  WARNING: {resume} carries no per-item rows — replayed items "
             f"will report no cost, tokens or _meta."
         )
@@ -1676,7 +1685,7 @@ def body(
     recall_failed: bool,
     unfaithful: bool,
     allow_unpriced: bool,
-) -> int:
+) -> dict[str, Any]:
     """Run a system on a dataset."""
     # Redirected to a log, stdout is block-buffered and a watcher saw nothing for minutes (stderr, where --json sends
     # the progress, can be as well): a line is written when it is printed, whatever the stream is.
@@ -1761,7 +1770,7 @@ def body(
         keep = set(wanted)
         ds = {**ds, "items": [it for it in ds["items"] if it["item_id"] in keep]}
         subset = (len(ds["items"]), len(known_ids))
-        print(f"  --items: {len(ds['items'])} of {len(known_ids)} items of {cfg['dataset_id']}")
+        _events.say(f"  --items: {len(ds['items'])} of {len(known_ids)} items of {cfg['dataset_id']}")
     # A SEALED SIDE IS HELD OUT (the fleet's feedback 29): refused before a cent is spent, unless an unseal named
     # this system in advance.
     from evaluation_harness import _seal  # noqa: PLC0415
@@ -1810,22 +1819,22 @@ def body(
                 "mismatch",
             )
         if have < len(ids):
-            print(
+            _events.say(
                 f"  WARNING: only {have} of {len(ids)} items have a {ref_tier} reference: quality is a "
                 f"mean over those {have}, and the run records that (reference_coverage)."
             )
     no_reference: list[str] | None = None
     if labels:
-        print(f"  scoring against the label set {ref_id} (labels, not a reference)")
+        _events.say(f"  scoring against the label set {ref_id} (labels, not a reference)")
     elif ref_tier:
-        print(f"  scoring against {ref_tier.upper()} references for {cfg['dataset_id']}")
+        _events.say(f"  scoring against {ref_tier.upper()} references for {cfg['dataset_id']}")
     else:
         # A note of what will happen, not a failure: a dry run prints it under its own header.
         no_reference = _no_reference_note(cfg["dataset_id"], adapter_id)
         if not dry_run:
-            print("\n".join(no_reference))
+            _events.say("\n".join(no_reference))
     if build["ref"] == "unknown":
-        print("  WARNING: could not identify the build — this run is not attributable")
+        _events.say("  WARNING: could not identify the build — this run is not attributable")
     faith = (
         _faithfulness_gate(
             plan,
@@ -1893,7 +1902,7 @@ def body(
         )
 
     if declared_once:
-        print(CALL_ONCE_LINE)
+        _events.say(CALL_ONCE_LINE)
 
     # WARM UP once per arm, before anything is timed. Two jobs in one:
     #
@@ -1944,18 +1953,20 @@ def body(
             )
         warmup_ms = round((time.perf_counter() - started) * 1000, 3)
         if warmup_ms < WARMUP_NOTHING_MS:
-            print("  warm-up: nothing to load for this arm (a hosted or no-model arm); timing is unaffected")
+            _events.say(
+                "  warm-up: nothing to load for this arm (a hosted or no-model arm); timing is unaffected"
+            )
         else:
-            print(f"  warmed up in {warmup_ms:.0f}ms — timing below excludes it")
+            _events.say(f"  warmed up in {warmup_ms:.0f}ms — timing below excludes it")
 
     fingerprint = _fingerprint_of(
         cfg, ds, ref_id, ref_tier, adapter_id, adapter_path, model_fingerprint, resolved, plan
     )
-    print(f"  fingerprint {fingerprint['hash'][:12]}")
+    _events.say(f"  fingerprint {fingerprint['hash'][:12]}")
     repeat_says, repeat_joins = None, False
     if purpose == "repeat" and of and not scratch:
         repeat_says, repeat_joins = _repeat_line(of, fingerprint, cfg, label_as, rnd, subset, build)
-        print(repeat_says[0])
+        _events.say(repeat_says[0])
     prompt_versions = {} if scratch else _prompt_versions(adapter_path, adapter_id, cfg, fingerprint)
     # A DIRTY TREE IS NOT A VERSION. The fingerprint records it, but a field nobody reads
     # is not a warning: a 72-run sweep completed with `harness.dirty: true` throughout, so
@@ -1963,7 +1974,7 @@ def body(
     # until the runs were audited afterwards. Say it at the top of the run, where the
     # person paying for it will see it.
     if (fingerprint.get("instrument", {}).get("harness", {}) or {}).get("dirty"):
-        print(
+        _events.say(
             "  WARNING: harness tree is DIRTY — the recorded commit does not identify\n"
             "           the code that is about to run. Commit first for a reproducible\n"
             "           record, or accept that this run cannot be reproduced from its\n"
@@ -2002,7 +2013,7 @@ def body(
         same = (((dep.get("onboarding") or {}).get("report") or {}).get("deterministic")) is True
         if same and temperature(cfg.get("params") or {}) == 0:
             where = f" on {cfg['deployment']}"
-            print(
+            _events.say(
                 f"  NOTE: {cfg['model_record']} gave the same output twice{where} when it was onboarded, and this arm "
                 f"runs at temperature 0: expect its {repeat} passes to be identical. The spread comes from "
                 "other deployments (machines, builds) or a temperature above 0."
@@ -2010,7 +2021,9 @@ def body(
     # Read once, before the first call: what the system says now and whether it was committed already.
     hypothesis = _hypothesis.record_for(cfg, config_path, build, now())
     if hypothesis:
-        print(f"  hypothesis  named in advance: {_hypothesis.said(hypothesis['hypothesis_in_advance'])}")
+        _events.say(
+            f"  hypothesis  named in advance: {_hypothesis.said(hypothesis['hypothesis_in_advance'])}"
+        )
 
     base_id = run_id or new_run_id(cfg["system_id"], runs, repeat)
     if run_id and _run_id_taken(runs, base_id, repeat):
@@ -2023,7 +2036,7 @@ def body(
         # nothing is left. Two arms started at once share what is left, never both all of it.
         share = _spend.reserve(rnd, "run")
         if share is not None:
-            print(f"  round {rnd['round_id']}: ${share:.4f} of its budget reserved for this run")
+            _events.say(f"  round {rnd['round_id']}: ${share:.4f} of its budget reserved for this run")
     for i in range(repeat):
         this_run = base_id if repeat == 1 else f"{base_id}_r{i + 1}"
         run_dir = runs / this_run
@@ -2183,7 +2196,7 @@ def body(
         _outputs.write_rows(score_dir, rows)
         if (metrics.get("history_confound") or {}).get("items"):
             hc = metrics["history_confound"]
-            print(
+            _events.say(
                 f"  note: history confound: {hc['items']} of {hc['of']} item(s) met a human reaction recorded after "
                 "an action production took and this variant did not (RFC-031): its score there reads that reaction"
             )
@@ -2211,7 +2224,7 @@ def body(
                 repeat_joins,
             )
             if joined is None:
-                print(
+                _events.say(
                     f"  note: {rnd['round_id']} reads {cfg['system_id']} under a re-score this run is not yet: it is "
                     f"read in the round once re-scored (evh run rescore --goal {rnd['goal']} --round {rnd['round_id']})"
                 )
@@ -2230,11 +2243,11 @@ def body(
         )
         per_repeat.append(result["scores"])
         if result.get("not_scorable"):
-            print(
+            _events.say(
                 f"  note: {len(result['not_scorable'])} item(s) not scorable under this variant: their label holds "
                 "only under production's action, and this run acted otherwise (RFC-031); left out of its scores"
             )
-        print(
+        _events.say(
             f"  {this_run}  "
             + "  ".join(
                 f"{k}={v}" for k, v in result["scores"].items() if not k.startswith(BOOKKEEPING_PREFIXES)
@@ -2243,8 +2256,8 @@ def body(
         if result["capped_at"]:
             capped = True
             if _spend.zero_blocked(_spend.cap(), call_cfg.get("params")):
-                print(f"\n  {system}: {_spend.ZERO_CAP_HINT}")
-            print(
+                _events.say(f"\n  {system}: {_spend.ZERO_CAP_HINT}")
+            _events.say(
                 f"\n  COST CAP HIT at item {result['capped_at']} — "
                 f"spent ${result['spent_usd']:.4f} this pass, ${_spend.spent():.4f} in all, of the cap "
                 f"(${_spend.cap() or 0:.4f}: EVAL_MAX_COST_USD, or what the round left this run).\n"
@@ -2258,7 +2271,7 @@ def body(
             break
 
     if repeat > 1:
-        print(f"\n  Arm spread over {repeat} repeats (max - min on identical input):")
+        _events.say(f"\n  Arm spread over {repeat} repeats (max - min on identical input):")
         shown = sorted(k for k in per_repeat[0] if not k.startswith(BOOKKEEPING_PREFIXES))
         w = max(len(k) for k in shown)
         kinds = classify_metrics(
@@ -2273,7 +2286,7 @@ def body(
                 verdict = f"{kinds[k]}, not a quality metric"
             else:
                 verdict = "deterministic" if spread == 0 else f"treat deltas below {spread:.6f} as noise"
-            print(f"    {k:{w}} spread={spread:.6f}   {verdict}")
+            _events.say(f"    {k:{w}} spread={spread:.6f}   {verdict}")
         # The arm-level spread can be 0 while items move (or move while the mean stays): say how many ITEMS
         # every repeat scored the same, so k repeats are read as k samples only when they are (feedback 33).
         from evaluation_harness._runs import repeat_agreement, say_agreement  # noqa: PLC0415
@@ -2281,15 +2294,15 @@ def body(
         prim = (_model_runs.record(made[-1]) or {}).get("primary_metric") if made else None
         ag = repeat_agreement([(d, {}) for d in made], prim) if prim else None
         if ag:
-            print(
+            _events.say(
                 f"    {say_agreement(f'per item, on {prim}', ag)}; read {ag['items']} items, "
                 f"not {ag['item_runs']} item-runs (pair-test counts each item once)"
             )
 
-    print(f"\nwrote {len(made)} run(s) to {runs}")
+    _events.say(f"\nwrote {len(made)} run(s) to {runs}")
     for d in made:
-        print(f"  run {_model_runs.run_of(d).name}")
-    _jsonout.value("runs", written)
+        _events.say(f"  run {_model_runs.run_of(d).name}")
+    out: dict[str, Any] = {"exit": 0, "runs": written, "dry_run": None}
     # What this command spent, so nobody adds up total_cost_usd by hand across repeats.
     spent = sum(
         float(((_model_runs.record(d) or {}).get("scores") or {}).get("total_cost_usd") or 0) for d in made
@@ -2302,10 +2315,10 @@ def body(
         sources = {s for d in made for r in _runs.item_rows(d) if (s := cost_source(r.get("_meta")))}
         by_table = any(priced_by_table(r.get("_meta")) for d in made for r in _runs.item_rows(d))
         basis = spend_basis(billed, max(spent - billed, 0.0), by_table, sources)
-        print(f"spent ${spent:.6f} ({basis})")
+        _events.say(f"spent ${spent:.6f} ({basis})")
         drift = price_drift((r for d in made for r in _runs.item_rows(d)), call_cfg["params"])
         if drift:
-            print(drift)
+            _events.say(drift)
 
     # A CAPPED RUN IS NOT A SUCCESSFUL RUN, AND AN EMPTY ONE CERTAINLY IS NOT.
     #
@@ -2321,18 +2334,31 @@ def body(
     # must not both be exit 0.
     empty = [d for d in made if not ((_model_runs.record(d) or {}).get("scores") or {})]
     if empty:
-        print(f"\n  FAILED: {len(empty)} run(s) scored NO items and carry empty scores:")
+        _events.say(f"\n  FAILED: {len(empty)} run(s) scored NO items and carry empty scores:")
         for d in empty:
-            print(f"    {_model_runs.run_of(d).name}")
-        print("  Nothing was measured. Raise EVAL_MAX_COST_USD, or check the adapter.")
-        return EXIT_NOTHING
+            _events.say(f"    {_model_runs.run_of(d).name}")
+        _events.say("  Nothing was measured. Raise EVAL_MAX_COST_USD, or check the adapter.")
+        return {**out, "exit": EXIT_NOTHING}
     if capped:
         # Distinct from EXIT_NOTHING so a caller can tell "stopped early with usable partial
         # results" from "produced nothing".
-        print(f"\n  Stopped early by the cost cap — exit {EXIT_STOPPED}. Partial results above are kept.")
-        return EXIT_STOPPED
+        _events.say(
+            f"\n  Stopped early by the cost cap — exit {EXIT_STOPPED}. Partial results above are kept."
+        )
+        return {**out, "exit": EXIT_STOPPED}
     if not scratch:
         warn_if_ignored(runs)
     if repeat_says:
-        print(repeat_says[1])
-    return 0
+        _events.say(repeat_says[1])
+    return out
+
+
+def say_run(r: dict[str, Any]) -> str:
+    """Nothing of its own: a run says what it does as it goes (each item, the runs it wrote, what it spent), and its
+    answer is the runs written (or a dry run's projection), with the exit code the command ends on."""
+    return ""
+
+
+def run_status(r: dict[str, Any]) -> int:
+    """The command's exit code: 0, EXIT_NOTHING when a run scored no item, EXIT_STOPPED when the cost cap stopped it."""
+    return int(r["exit"])
