@@ -43,6 +43,29 @@ subagents, each diff then read against the old file (every old line still presen
 `_sheet.build` 37 to 6, `pair_test._run` 39 to 10. The gate's excess over the limit: 803 to 528. At that commit: the
 full self-test, the 13 browser tests and `make -C harness guide-check` (72 command blocks, every quoted output) pass.
 
+### Every function under the complexity limit (`090-complexity`, 2026-12-24)
+
+After #59 merged (`1db0a4465`; main's CI green once the `budget` job, cancelled at its 30-minute limit on a slow
+runner with a Playwright cache miss, was rerun), the owner asked for every function on the gate's baseline brought
+under its limits (C901 15, 50 statements). `c36cd7ebf`: 113 of the 114 are; the baseline lists one.
+
+- Left on purpose: `examples/_shared/retrieval.py::parse_ranking` (17). It is a scorer, `scorer_sha256` hashes its
+  syntax tree, 26 recorded runs carry that hash and V10 holds their scores to the code: splitting it would rewrite
+  recorded evidence. The owner agreed to keep it as the baseline's one entry.
+- How: `run.py` by hand (`body` in four phases, `one_pass` with one state object and three steps, `_dry_run` in four),
+  the rest by nine implementer subagents, each owning a set of files nobody else touched, under one brief (moves
+  first; where a loop's `continue`/`break` or shared counters prevented one, a returned value or a state object,
+  each such place listed). Every non-verbatim place the agents listed was then read against the old file.
+- Evidence beyond the tests: `axes.decide` old against new on 12,000 random inputs; `ops/declarations.problems` on
+  20,000 generated cases; 1,038 exported catalog files byte for byte; the browser tests' syntax trees equal with the
+  helpers inlined back; each split test file's assertion count as before.
+- What the split surfaced: source guards that name functions (`test_one_source`, `test_goal_block_direction`,
+  `test_direction`) needed the new names; helpers with typed signatures made mypy read test code it had skipped inside
+  untyped functions (two files fixed).
+- At `c36cd7ebf`: `make quality`, `make -C harness guide-check` (72 blocks, every quoted output), o11y-dev (errors=0,
+  error-logs=0, failed-traces=0 over 25 read routes, 40 catalog pages and 23 MCP tools).
+- The `budget` CI job runs 17 to 22 minutes of a 30-minute limit: one slow runner cancels it. Not changed (a gate).
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
