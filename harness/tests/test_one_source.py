@@ -516,6 +516,8 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     "the latest run of an arm is `_latest`, which is `model.runs.latest`",
     ("F2/purpose-or-label", "run.py", "body"): "a writer: asks where a repeat will be read before it runs "
     "(`_repeat_reading`, the owner's); R4 is on the writers",
+    ("F2/purpose-or-label", "run.py", "_refuse_purpose"): "the same writer, where it refuses a purpose",
+    ("F2/purpose-or-label", "run.py", "_dry_run_of"): "the same writer, in its dry run",
     (
         "F2/purpose-or-label",
         "score_preview.py",

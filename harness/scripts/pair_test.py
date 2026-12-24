@@ -443,30 +443,9 @@ def _cross_arms(
     return lower, arm_a, arm_b, A, B, scores_now
 
 
-def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
-    # Two runs sharing a system_id are averaged together below without
-    # saying so. See _runs.warn_on_ambiguous_runs.
-    sel = model_datasets.selection_only(args.dataset_id) or model_datasets.selection_only(args.b_dataset)
-    if sel:
-        _events.say(model_datasets.SELECTION_NOTE)
-    warn_on_ambiguous_runs(args.label, args.dataset_id)
-    runs = runs_on(args.dataset_id, label=args.label)
-    if args.round:
-        from evaluation_harness._rounds import resolve  # noqa: PLC0415
-
-        runs = _round_runs(runs, resolve(args.round, args.goal))
-    cross = bool(args.b_dataset)
-    runs_b = []
-    if cross:
-        if args.b_dataset == args.dataset_id:
-            die(
-                f"--b-dataset is {args.dataset_id} itself: drop it, both arms are on one dataset",
-                "bad-argument",
-            )
-        ids_a, ids_b = dataset_item_ids(args.dataset_id), dataset_item_ids(args.b_dataset)
-        warn_on_ambiguous_runs(args.label, args.b_dataset)
-        runs_b = runs_on(args.b_dataset, label=args.label)
-    values = _round_values(args.dataset_id, args) if args.round else None
+def _pairing(args: argparse.Namespace, ap: Any, runs: list, values: Any) -> tuple[bool, int | None, bool]:
+    """Settles B (and A, in a round) and the family size: whether A was chosen from the table, among how many,
+    and whether B is A's parent."""
     chose, candidates, from_parent = False, None, False
     if args.round:
         chose, candidates = _round_defaults(args, runs, values)
@@ -484,6 +463,11 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
         ap.error("a and b are required (or round, which defaults them)")
     if args.family is None:
         args.family = 1
+    return chose, candidates, from_parent
+
+
+def _settle_metric(args: argparse.Namespace, runs: list, runs_b: list, cross: bool) -> list:
+    """Settles the metric tested, and gives the runs as read against one reference."""
     _named_metric = bool(args.metric)
     args.metric = args.metric or deciding_metric(args.dataset_id, label=args.label)
     if not cross and not args.round:
@@ -497,28 +481,38 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
                 f"{args.b_dataset}: {other}): name the one to test with --metric",
                 "mismatch",
             )
-    if cross:
-        lower, arm_a, arm_b, A, B, scores_now = _cross_arms(args, runs, runs_b)
-    else:
-        lower = ranks_lower(runs, args.metric, args.asc, args.desc)
+    return runs
 
-        def scores_now() -> tuple[dict, dict]:
-            if values is not None:
-                return values(args.a, args.metric), values(args.b, args.metric)
-            return (
-                per_item(
-                    [r for r in runs if r[1]["system_id"] == args.a],
-                    args.metric,
-                    reduce=args.reduce or "mean",
-                ),
-                per_item(
-                    [r for r in runs if r[1]["system_id"] == args.b],
-                    args.metric,
-                    reduce=args.reduce or "mean",
-                ),
-            )
 
-        A, B = scores_now()
+def _same_arms(
+    args: argparse.Namespace, runs: list, values: Any
+) -> tuple[bool, dict, dict, Callable[[], tuple[dict, dict]]]:
+    """The arms on one dataset: the metric's direction, each arm's scores per item, and the closure that
+    re-reads them."""
+    lower = ranks_lower(runs, args.metric, args.asc, args.desc)
+
+    def scores_now() -> tuple[dict, dict]:
+        if values is not None:
+            return values(args.a, args.metric), values(args.b, args.metric)
+        return (
+            per_item(
+                [r for r in runs if r[1]["system_id"] == args.a],
+                args.metric,
+                reduce=args.reduce or "mean",
+            ),
+            per_item(
+                [r for r in runs if r[1]["system_id"] == args.b],
+                args.metric,
+                reduce=args.reduce or "mean",
+            ),
+        )
+
+    A, B = scores_now()
+    return lower, A, B, scores_now
+
+
+def _items_tested(args: argparse.Namespace, A: dict, B: dict) -> list:
+    """The items both arms are scored on, less --exclude-dataset's, kept to --items."""
     items = sorted(set(A) & set(B))
     if args.exclude_dataset:
         prior = dataset_item_ids(args.exclude_dataset)
@@ -534,49 +528,66 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
     if args.items:
         keep = read_item_ids(args.items)
         items = [i for i in items if i in keep]
-    cross_note: list[str] = []
-    if cross:
-        shared = ids_a & ids_b
-        if not shared:
-            die(
-                f"{args.dataset_id} and {args.b_dataset} share no item id: they do not pair by item",
-                "mismatch",
-            )
-        items = [i for i in items if i in shared]
-        if len(items) < 3:
-            die(
-                f"only {len(items)} item(s) exist in both {args.dataset_id} ({len(ids_a)} items) and "
-                f"{args.b_dataset} ({len(ids_b)} items; {len(shared)} ids shared) and are scored for both arms: "
-                "nothing to test",
-                "not-enough",
-            )
-        refs = _check_same_reference(args, arm_a, arm_b, items)
-        ids_run_a = sorted({m["run_id"] for _d, m in arm_a})
-        ids_run_b = sorted({m["run_id"] for _d, m in arm_b})
-        n_a, n_b = len(ids_run_a), len(ids_run_b)
-        cross_note = [
-            f"  CROSS-VERSION comparison: {args.a} on {args.dataset_id}  vs  {args.b} on {args.b_dataset}",
-            f"    item ids shared    {len(shared)} of {len(ids_a)} / {len(ids_b)}; {len(items)} used",
-            f"    same reference     {refs}: the same text for each of the {len(items)} items",
-            f"    runs averaged      {args.a}: {n_a}, {args.b}: {n_b}; an arm's repeats are averaged per item",
-            # Which runs stand for an arm decides the verdict: name them, and where they were read from.
-            f"    runs of A          {', '.join(ids_run_a)}",
-            f"    runs of B          {', '.join(ids_run_b)}",
-            (
-                f"    read as            {args.label or 'runs'} (another set of an arm's runs, e.g. a repeat set: "
-                "--label)"
-            ),
-            f"    establishes        {_ESTABLISHES}",
-            f"    does not           {_DOES_NOT}",
-        ]
-    elif len(items) < 3:
-        die(f"only {len(items)} shared item(s): nothing to test", "not-enough")
+    return items
 
-    deltas = [A[i] - B[i] for i in items]
-    obs = statistics.fmean(deltas)
-    wins = sum(1 for d in deltas if (d < 0 if lower else d > 0))
-    ties = sum(1 for d in deltas if d == 0)
 
+def _cross_items(
+    args: argparse.Namespace, items: list, ids_a: set, ids_b: set, arm_a: list, arm_b: list
+) -> tuple[list, list[str], dict[str, Any]]:
+    """A cross-version comparison's items, the lines said of it, and what the answer records of it."""
+    shared = ids_a & ids_b
+    if not shared:
+        die(
+            f"{args.dataset_id} and {args.b_dataset} share no item id: they do not pair by item",
+            "mismatch",
+        )
+    items = [i for i in items if i in shared]
+    if len(items) < 3:
+        die(
+            f"only {len(items)} item(s) exist in both {args.dataset_id} ({len(ids_a)} items) and "
+            f"{args.b_dataset} ({len(ids_b)} items; {len(shared)} ids shared) and are scored for both arms: "
+            "nothing to test",
+            "not-enough",
+        )
+    refs = _check_same_reference(args, arm_a, arm_b, items)
+    ids_run_a = sorted({m["run_id"] for _d, m in arm_a})
+    ids_run_b = sorted({m["run_id"] for _d, m in arm_b})
+    n_a, n_b = len(ids_run_a), len(ids_run_b)
+    cross_note = [
+        f"  CROSS-VERSION comparison: {args.a} on {args.dataset_id}  vs  {args.b} on {args.b_dataset}",
+        f"    item ids shared    {len(shared)} of {len(ids_a)} / {len(ids_b)}; {len(items)} used",
+        f"    same reference     {refs}: the same text for each of the {len(items)} items",
+        f"    runs averaged      {args.a}: {n_a}, {args.b}: {n_b}; an arm's repeats are averaged per item",
+        # Which runs stand for an arm decides the verdict: name them, and where they were read from.
+        f"    runs of A          {', '.join(ids_run_a)}",
+        f"    runs of B          {', '.join(ids_run_b)}",
+        (
+            f"    read as            {args.label or 'runs'} (another set of an arm's runs, e.g. a repeat set: "
+            "--label)"
+        ),
+        f"    establishes        {_ESTABLISHES}",
+        f"    does not           {_DOES_NOT}",
+    ]
+    cross_out = {
+        "cross_version": True,
+        "b_dataset_id": args.b_dataset,
+        "items_shared": len(shared),
+        "items_in_a_dataset": len(ids_a),
+        "items_in_b_dataset": len(ids_b),
+        "reference_checked": True,
+        "runs_a": n_a,
+        "run_ids_a": ids_run_a,
+        "run_ids_b": ids_run_b,
+        "runs_b": n_b,
+        "averaged": "per item over each arm's repeats",
+        "establishes": _ESTABLISHES,
+        "does_not_establish": _DOES_NOT,
+    }
+    return items, cross_note, cross_out
+
+
+def _units(args: argparse.Namespace, items: list, deltas: list) -> tuple[list, int]:
+    """What the test flips signs over: each difference, or one per cluster; and how many."""
     units, n_units = deltas, len(deltas)
     if args.cluster:
         units, _sizes = clustered(
@@ -588,15 +599,23 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
                 f"--cluster {args.cluster}: the {len(items)} items are {n_units} cluster: nothing to test",
                 "not-enough",
             )
-    p = sign_flip_p(units, permutations=args.permutations, seed=args.seed)
-    # BONFERRONI, not Holm. One pair cannot do Holm: the step-down procedure compares the
-    # smallest p to alpha/m, the next to alpha/(m-1), and so on, which needs the whole
-    # family's p-values at once. alpha/m applied to every member is the strictest step
-    # applied throughout -- always conservative relative to Holm, never anti-conservative,
-    # so a pair that clears this has cleared Holm too. A pair that does NOT clear it may
-    # still clear Holm; run the family's p-values through the step-down to find out.
-    thresh = 0.05 / args.family
+    return units, n_units
 
+
+def _say_result(
+    args: argparse.Namespace,
+    cross_note: list[str],
+    items: list,
+    pool_a: list,
+    pool_b: list,
+    obs: float,
+    wins: int,
+    ties: int,
+    lower: bool,
+    n_units: int,
+    p: float,
+) -> tuple[dict, str]:
+    """Says the pair's counts, difference and p; gives each arm's repeat agreement and the p's method."""
     for ln in cross_note:
         _events.say(ln)
     _events.say(f"  {args.a}  vs  {args.b}    metric={args.metric}  N={len(items)}")
@@ -605,8 +624,8 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
     # multiply one observation (the fleet's feedback 33).
     agree = {}
     for label, cid, pool in (
-        (args.a, args.a, arm_a if cross else runs),
-        (args.b, args.b, arm_b if cross else runs),
+        (args.a, args.a, pool_a),
+        (args.b, args.b, pool_b),
     ):
         ag = repeat_agreement([r for r in pool if r[1]["system_id"] == cid], args.metric, items)
         if ag:
@@ -636,6 +655,11 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
             f"    clusters           {n_units} by {args.cluster}: items that share a value count as one"
         )
     _events.say(f"    sign-flip p        {fmt_p(p)}  ({how})")
+    return agree, method
+
+
+def _say_margin(args: argparse.Namespace, items: list, A: dict, B: dict, lower: bool) -> dict | None:
+    """--margin: the non-inferiority test of A against B, said; None without a margin."""
     ni = None
     if args.margin is not None:
         ni = stats_noninferior(
@@ -652,6 +676,13 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
         )
         label = f"within {args.margin:g} of B"
         _events.say(f"    {label:<19}{ni['verdict']}" + (f", {said}" if said else ""))
+    return ni
+
+
+def _say_look(
+    args: argparse.Namespace, cross: bool, items: list, A: dict, B: dict, units: list, lower: bool
+) -> dict | None:
+    """--look-level: the one-sided look, said; without it None, and a test set's result is said to be nominal."""
     look: dict | None = None
     if args.look_level is not None:
         # A look (RFC-029): one-sided, A better than B, at the look's level; the differences in the better direction.
@@ -690,7 +721,13 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
                 f"    test set           nominal, not a look: a decision here is look {nxt} of {args.dataset_id}, "
                 f"tested one-sided at {_looks.level(nxt):.4%} (evh heldout looks)"
             )
-    hyp = None if cross else _hypothesis_of(args, runs)
+    return look
+
+
+def _say_verdict(
+    args: argparse.Namespace, p: float, thresh: float, chose: bool, candidates: int | None, hyp: dict | None
+) -> str:
+    """The verdict at the family's threshold, said with what corrects it or why nothing does."""
     in_advance = bool(hyp and hyp["named"] is True)
     chosen_note = (
         f"    (A was chosen from the table: corrected for the {candidates} comparisons it could have been)"
@@ -718,6 +755,11 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
                 else "    (uncorrected: valid only if this pair was named before the table was read)"
             )
         )
+    return verdict
+
+
+def _say_reach(args: argparse.Namespace, n_units: int, thresh: float) -> float:
+    """The smallest p these units can reach, said when it is above the level."""
     # What these many items can show at all: when the smallest p they can reach is above the level, no result is
     # significant here, whatever the data say (3 items: 0.25).
     min_p = min_attainable_p(n_units)
@@ -727,37 +769,99 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
             f"    smallest p         {fmt_p(min_p)}: {n_units} {'clusters' if args.cluster else 'items'} cannot reach {level:.4g}, "
             "so a verdict of not significant says nothing about the arms"
         )
+    return min_p
+
+
+def _say_hypothesis(
+    args: argparse.Namespace, hyp: dict, obs: float, lower: bool, p: float, thresh: float
+) -> Any:
+    """Says A's hypothesis and whether the result agrees with it; gives the latter."""
+    agrees = _hypothesis.agreement(hyp["direction"], obs, lower, p <= thresh)
+    shown = {"better": "better than", "worse": "worse than", "no-worse": "no worse than"}[hyp["direction"]]
+    _events.say(f"    hypothesis         {args.a} {shown} {args.b} on {args.metric}: {hyp['statement']}")
+    _events.say(f"    named in advance   {_hypothesis.said(hyp)}")
+    _events.say(
+        f"    result agrees      {agrees}"
+        + (" (no proof of equivalence)" if hyp["direction"] == "no-worse" else "")
+    )
+    return agrees
+
+
+def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
+    # Two runs sharing a system_id are averaged together below without
+    # saying so. See _runs.warn_on_ambiguous_runs.
+    sel = model_datasets.selection_only(args.dataset_id) or model_datasets.selection_only(args.b_dataset)
+    if sel:
+        _events.say(model_datasets.SELECTION_NOTE)
+    warn_on_ambiguous_runs(args.label, args.dataset_id)
+    runs = runs_on(args.dataset_id, label=args.label)
+    if args.round:
+        from evaluation_harness._rounds import resolve  # noqa: PLC0415
+
+        runs = _round_runs(runs, resolve(args.round, args.goal))
+    cross = bool(args.b_dataset)
+    runs_b = []
+    if cross:
+        if args.b_dataset == args.dataset_id:
+            die(
+                f"--b-dataset is {args.dataset_id} itself: drop it, both arms are on one dataset",
+                "bad-argument",
+            )
+        ids_a, ids_b = dataset_item_ids(args.dataset_id), dataset_item_ids(args.b_dataset)
+        warn_on_ambiguous_runs(args.label, args.b_dataset)
+        runs_b = runs_on(args.b_dataset, label=args.label)
+    values = _round_values(args.dataset_id, args) if args.round else None
+    chose, candidates, from_parent = _pairing(args, ap, runs, values)
+    runs = _settle_metric(args, runs, runs_b, cross)
+    if cross:
+        lower, arm_a, arm_b, A, B, scores_now = _cross_arms(args, runs, runs_b)
+    else:
+        lower, A, B, scores_now = _same_arms(args, runs, values)
+    items = _items_tested(args, A, B)
+    cross_note: list[str] = []
+    cross_out: dict[str, Any] = {}
+    if cross:
+        items, cross_note, cross_out = _cross_items(args, items, ids_a, ids_b, arm_a, arm_b)
+    elif len(items) < 3:
+        die(f"only {len(items)} shared item(s): nothing to test", "not-enough")
+
+    deltas = [A[i] - B[i] for i in items]
+    obs = statistics.fmean(deltas)
+    wins = sum(1 for d in deltas if (d < 0 if lower else d > 0))
+    ties = sum(1 for d in deltas if d == 0)
+
+    units, n_units = _units(args, items, deltas)
+    p = sign_flip_p(units, permutations=args.permutations, seed=args.seed)
+    # BONFERRONI, not Holm. One pair cannot do Holm: the step-down procedure compares the
+    # smallest p to alpha/m, the next to alpha/(m-1), and so on, which needs the whole
+    # family's p-values at once. alpha/m applied to every member is the strictest step
+    # applied throughout -- always conservative relative to Holm, never anti-conservative,
+    # so a pair that clears this has cleared Holm too. A pair that does NOT clear it may
+    # still clear Holm; run the family's p-values through the step-down to find out.
+    thresh = 0.05 / args.family
+
+    agree, method = _say_result(
+        args,
+        cross_note,
+        items,
+        arm_a if cross else runs,
+        arm_b if cross else runs,
+        obs,
+        wins,
+        ties,
+        lower,
+        n_units,
+        p,
+    )
+    ni = _say_margin(args, items, A, B, lower)
+    look = _say_look(args, cross, items, A, B, units, lower)
+    hyp = None if cross else _hypothesis_of(args, runs)
+    verdict = _say_verdict(args, p, thresh, chose, candidates, hyp)
+    min_p = _say_reach(args, n_units, thresh)
     if hyp:
-        agrees = _hypothesis.agreement(hyp["direction"], obs, lower, p <= thresh)
-        shown = {"better": "better than", "worse": "worse than", "no-worse": "no worse than"}[
-            hyp["direction"]
-        ]
-        _events.say(f"    hypothesis         {args.a} {shown} {args.b} on {args.metric}: {hyp['statement']}")
-        _events.say(f"    named in advance   {_hypothesis.said(hyp)}")
-        _events.say(
-            f"    result agrees      {agrees}"
-            + (" (no proof of equivalence)" if hyp["direction"] == "no-worse" else "")
-        )
+        agrees = _say_hypothesis(args, hyp, obs, lower, p, thresh)
     out: dict[str, Any] = {
-        **(
-            {
-                "cross_version": True,
-                "b_dataset_id": args.b_dataset,
-                "items_shared": len(shared),
-                "items_in_a_dataset": len(ids_a),
-                "items_in_b_dataset": len(ids_b),
-                "reference_checked": True,
-                "runs_a": n_a,
-                "run_ids_a": ids_run_a,
-                "run_ids_b": ids_run_b,
-                "runs_b": n_b,
-                "averaged": "per item over each arm's repeats",
-                "establishes": _ESTABLISHES,
-                "does_not_establish": _DOES_NOT,
-            }
-            if cross
-            else {}
-        ),
+        **cross_out,
         "a": args.a,
         "b": args.b,
         "metric": args.metric,
