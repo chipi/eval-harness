@@ -1,4 +1,4 @@
-"""A converted job's worker: `python -m evaluation_harness.job_run <job id>`, started by the job's supervisor.
+"""A job's worker: `python -m evaluation_harness.job_run <job id>`, started by the job's supervisor (every job runs so).
 
 It binds the generic worker (`op_worker`) to the job's folder: the operation's inputs from the job's inputs.json, its
 events on stderr (the supervisor points that at the job's log), and on stdout one envelope, `{"command", "version",

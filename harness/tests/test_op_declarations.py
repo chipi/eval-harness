@@ -391,7 +391,50 @@ check(
 ns, err = parse(nargs_op, "--tag", "x")
 check("a required array is required", ns is None and "--systems" in err[1], err)
 
-# ── what the supervisor starts a job's command with ────────────────────────────────────────────────────────────────
+# ── a job's inputs file, and its log ────────────────────────────────────────────────────────────────
+with tempfile.TemporaryDirectory() as tmp:
+    f = Path(tmp) / "inputs.json"
+    f.write_text(
+        json.dumps({"goal": "g", "round": "r1", "conclusion": "three whole words"}), encoding="utf-8"
+    )
+    ok = cli._inputs_file(close, str(f))
+    g = Path(tmp) / "s.json"
+    g.write_text(json.dumps({"system": "s"}), encoding="utf-8")
+    check(
+        "an inputs file (the worker's): its inputs, the schema's defaults filled",
+        ok == {"goal": "g", "round": "r1", "conclusion": "three whole words"}
+        and cli._inputs_file(_job_ops.SPEND, str(g)) == {"system": "s", "repeat": 1},
+        ok,
+    )
+    refusals: dict[str, str | None] = {}
+    for what, doc in {
+        "an input the operation does not take": {
+            "goal": "g",
+            "round": "r",
+            "conclusion": "a b c",
+            "adapter": "x",
+        },
+        "a required input missing": {"goal": "g", "round": "r"},
+        "not a JSON object": ["g"],
+    }.items():
+        f.write_text(json.dumps(doc), encoding="utf-8")
+        try:
+            cli._inputs_file(close, str(f))
+            refusals[what] = None
+        except SystemExit as exc:
+            refusals[what] = str(exc)
+    f.write_text("{not json", encoding="utf-8")
+    try:
+        cli._inputs_file(close, str(f))
+        refusals["a file that is not JSON"] = None
+    except SystemExit as exc:
+        refusals["a file that is not JSON"] = str(exc)
+check(
+    "an inputs file (the worker's) refuses an input the operation does not take, a missing required one, anything "
+    "but an object, and a file that is not JSON",
+    all(v and v.startswith("ERROR (bad-argument)") for v in refusals.values()) and len(refusals) == 4,
+    refusals,
+)
 
 
 def run_live(aside=None) -> tuple[bool, dict, int]:

@@ -54,10 +54,10 @@ class Op:
     least one (`comparison-show`: runs or round), said in the schema so a caller knows before it calls; `exclusive`,
     groups of inputs of which a call names at most one.
 
-    A decision or a work operation is a job (P3): `run` is its `body`, a function that prints and returns the exit code,
-    `text` is empty, `printer` unused. A converted job (`converted`) has a `text` as a read has: `run` is then its core,
-    a function that answers a dict and never prints (a refusal is a `Problem`, or `die`), `text` how the command prints
-    that dict, `output` its schema; its worker is `evaluation_harness.job_run`, not the command line. Its route's parts are inputs too (required, named flags on the command line, never
+    A decision or a work operation is a job (P3): `run` is its core, a function that answers a dict and never prints
+    (its lines are `_events.say`; a refusal is a `Problem`, or `die`), `text` how the command prints that dict, `output`
+    its schema, `printer` unused; its worker is `evaluation_harness.job_run`, not the command line (`converted`: every
+    registered job is, ADR-0033). Its route's parts are inputs too (required, named flags on the command line, never
     positionals): `parts` maps a part of the route to the input it fills (default: the input of the same name), `parts_fn`
     (dotted, taking the parts by name) builds the inputs of a part that is composite; a route's request body is the inputs
     the parts do not fill. `locks` are what the job holds: templates `("system:{system}", True)` (the key, exclusive or
@@ -151,11 +151,6 @@ class Op:
             if self.name in CACHED_READS and catalog_adapter.harness_own():
                 return view_cache.result(self.name, kwargs, answer)
             return answer()
-
-    def body(self, **inputs: Any) -> int:
-        """A job's body run in this process, given every input (`complete`): it prints, and answers the command's exit
-        code."""
-        return int(_load(self.run)(**self.complete(inputs)) or 0)
 
     def run_job(self, inputs: dict[str, Any]) -> dict[str, Any]:
         """A converted job's core run in this process, given every input (`complete`): its answer with its notes. What it

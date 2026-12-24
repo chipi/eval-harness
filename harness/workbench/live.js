@@ -822,8 +822,7 @@
       try {
         const j = await send("POST", `/systems/${enc(id)}/smoke`, { dataset: v("sm-ds"), by, max_cost_usd: cap });
         const done = await watchJob(j.id, box, "checking on three items");
-        // arm-smoke ends 6 when it flags something: its answer, shown as one. It is a converted job, so its result
-        // *is* the answer -- not the printed command's `{blocks, values}` a legacy job wraps it in.
+        // arm-smoke ends 6 when it flags something: its answer, shown as one.
         const res = (done.result || {}).result;
         smokes[`${goal}/${id}`] = res || { error: await jobRefusal(done) };
         box.innerHTML = smokeView(smokes[`${goal}/${id}`], LIVE.cache[`sysrec:${id}`]);
@@ -1384,9 +1383,8 @@
   // ── W3 production (UXS-005 W3): what the deployed system decided, scored against labels, the rows to keep, the next
   // version of the dataset made from them ────────────────────────────────────────────────────────────────────────────
   const IMPORTERS = ["jsonl", "tsv", "github", "langfuse"];
-  // B1: one shared renderer for every op answer (plan B1). A converted op's typed result has no blocks: its fields
-  // are read flat -- scalars in a field/value table, uniform row arrays as a table, nested objects kept as JSON.
-  // The legacy {blocks, values} form still renders its blocks, lines AND tables, as say_blocks prints them (H deletes it).
+  // One shared renderer for every op answer: its fields read flat -- scalars in a field/value table, uniform row arrays
+  // as a table, nested objects kept as JSON.
   const fieldsView = (res) => {
     const cell = (v) => v == null ? "—" : typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "number" ? String(v) : esc(String(v));
     const rows = Object.entries(res), parts = [];

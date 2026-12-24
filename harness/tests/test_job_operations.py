@@ -11,7 +11,7 @@ one that is not), an upload kept and an artifact placed in the job's folder, a r
 stopped one left of its cap and is refused above one repeat or while the job runs. Then a real `evh catalog serve` and the
 two pilots, cost-report (work) and round-close (decision), through their resource routes, through POST /api/v1/jobs and
 through `evh job start`: 202 with the job, the record's shape (operation, inputs, by, locks, env, created_at, harness; no
-command, argv or reason), a child started as `cli.py <operation> --json --inputs-file`, its log live, its envelope in
+command, argv or reason), a child started as its worker (`python -m evaluation_harness.job_run <job id>`), its log live, its envelope in
 result.json, its actor the job's; a refusal before a job exists (no data header 403, no `by`, a part repeated in the body,
 an input the operation does not take, the old shape for an operation, an operation that is not one); a job that fails
 says why (`refusal`); a second job of a goal waits for the first's lock and is stopped; the OpenAPI document describes

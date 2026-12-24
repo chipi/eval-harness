@@ -33,7 +33,7 @@ SLOW_FSYNC_S = 0.4
 SITECUSTOMIZE = f"""import os, sys, time
 _real = os.fsync
 _argv = getattr(sys, "orig_argv", ())
-if "--inputs-file" in _argv or "evaluation_harness.job_run" in _argv:
+if "evaluation_harness.job_run" in _argv:
     time.sleep(20)  # a job's command: it lives long enough to be seen alive after the stop
 
 
@@ -53,13 +53,10 @@ for k in ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EVAL_GOALS_DIR"):
 
 
 def command_of(job_id: str) -> int | None:
-    """The pid of the job's command, None when there is none: a live `cli.py ... --inputs-file <the job's inputs>`, or a
-    typed job's worker, `python -m evaluation_harness.job_run <the job's id>`."""
-    mark = f"jobs/{job_id}/inputs.json"
+    """The pid of the job's command, None when there is none: its worker, `python -m evaluation_harness.job_run <the
+    job's id>`."""
     for pid, state, cmd in _procs.commands():
-        legacy = mark in cmd and "--inputs-file" in cmd
-        typed = "evaluation_harness.job_run" in cmd and job_id in cmd.split()
-        if (legacy or typed) and state != "Z":
+        if "evaluation_harness.job_run" in cmd and job_id in cmd.split() and state != "Z":
             return pid
     return None
 
