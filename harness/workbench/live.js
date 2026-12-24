@@ -2664,7 +2664,7 @@
     job("so-stop", "so-out", null, `${base}/stop`, () => ({}), "stopping", (box) => reread(box));
     job("so-resume", "so-out", null, base, () => ({ resume: true, max_cost_usd: cap("so-cap") }), "continuing", (box) => reread(box));
     job("sa-go", "sa-out", null, `${base}/ask`, () => ({}), "asking", (box, done) => {
-      const vals = ((done.result || {}).result || {}).values || {};
+      const vals = (done.result || {}).result || {};
       WB._studyOne = { ...(WB._studyOne || {}), [`${goal}/${sid}`]: { ask: vals.ask_id, state: vals.state } };
       WB.render();
     });
