@@ -69,6 +69,15 @@ def save(name: str, r: subprocess.CompletedProcess) -> dict:
     return doc.get("result") or {}
 
 
+def save_text(name: str, r: subprocess.CompletedProcess) -> None:
+    """A command's text (what it says, every operation answering --json with its typed result), saved as
+    build/round5/<name>.json: {"lines": [...]}, the lines a panel shows."""
+    lines = [ln for ln in r.stdout.splitlines() if ln.strip()]
+    (OUT / f"{name}.json").write_text(
+        json.dumps({"lines": lines}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
 def commit(p: Path, msg: str) -> None:
     subprocess.run(["git", "add", "-A"], cwd=p, check=True)
     subprocess.run(["git", "-c", "user.name=owner", "-c", "user.email=o@example.com", "commit", "-q", "-m", msg],
@@ -168,7 +177,7 @@ def tickets() -> None:
                           "--max-cost-usd", "1", "--json"))  # fmt: skip
     for _ in range(120):
         st = json.loads(evh(p, env, "job", "list", "--json").stdout)
-        jobs = ((st.get("result") or {}).get("values") or {}).get("jobs") or []
+        jobs = (st.get("result") or {}).get("jobs") or []
         if jobs and all(j.get("state") not in ("queued", "running") for j in jobs):
             break
         subprocess.run(["sleep", "0.5"], check=True)
@@ -213,8 +222,8 @@ def tickets() -> None:
     for cid, n, hyp in (("sup_base_v1", 1, ""), ("sup_cand_v1", 2, hyp2)):
         system(p, cid, n, hyp)
     commit(p, "the candidate and its hypothesis, before the held-out side is read")
-    save("unseal", evh(p, env, "heldout", "unseal", "sup_v1_test", "--system", "sup_cand_v1",
-                       "--reason", "the two-sentence candidate, frozen before the side is read", "--json"))  # fmt: skip
+    save_text("unseal", evh(p, env, "heldout", "unseal", "sup_v1_test", "--system", "sup_cand_v1",
+                            "--reason", "the two-sentence candidate, frozen before the side is read"))  # fmt: skip
     gold = p / "gold_sup"
     gold.mkdir()
     for f in (KIT / "gold").iterdir():

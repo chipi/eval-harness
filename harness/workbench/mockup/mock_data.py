@@ -400,14 +400,15 @@ sheet = (H / "build" / "label_sheet_cnn200.csv").read_text(encoding="utf-8-sig")
 
 
 def r5(name: str) -> dict:
-    """A round-5 input's values (a command's --json answer, saved by round5_inputs.py)."""
+    """A round-5 input's answer (a command's --json result, saved by round5_inputs.py)."""
     doc = json.loads((H / "build" / "round5" / f"{name}.json").read_text(encoding="utf-8"))
-    return (doc.get("result") or {}).get("values") or doc.get("result") or doc
+    return doc.get("result") or doc
 
 
 def r5_lines(name: str) -> list[str]:
+    """A round-5 input's text, as round5_inputs.py saved it (`save_text`)."""
     doc = json.loads((H / "build" / "round5" / f"{name}.json").read_text(encoding="utf-8"))
-    return [x for b in (doc.get("result") or {}).get("blocks") or [] for x in b.get("lines") or []]
+    return list(doc.get("lines") or [])
 
 
 replay_runs = json.loads((H / "build" / "round5" / "replay_runs.json").read_text(encoding="utf-8"))
