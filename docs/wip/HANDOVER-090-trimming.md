@@ -260,6 +260,24 @@ Left:
   surfaced by this work, not caused by it; the owner to decide whether it is fixed in this PR.
 - PR #58 needs a person's approving review to merge.
 
+### The owner's go, and the test plan's last steps (2026-12-24)
+
+The owner asked for the schemas tightened and both flaky checks fixed in this PR, and the final review started early.
+- Flakes (4c6628a65): the mockup test's single-threaded file server (listen queue 5) refused a connection and a
+  script did not load (6 runs of 6 pass after); the held scorer save was refused 409 by `_jobs.Busy`, a lock held a
+  moment, since a server's save never waited: `_jobs.holding_briefly` waits up to 3 s.
+- Schemas and the final review (2407f59dc): `additionalProperties: false`, the loosest arrays typed, a strict
+  `plain` and no `default=str` in the gate, a schema check for 18 of the 19 operations the gate cannot exercise
+  (dataset-publish is still checked by no test: its test only ever refuses it), and the review's fixes (`_NOTED`
+  per call, a read's lines never on a server's stdout, the declarations check a job's renderer and schema).
+- Heavy suites at d6a35a013: `make -C harness check` passes. `make stores-check` fails one test,
+  test_deploy_sheet under SQLite ("the sheet writes nothing": a read touches a file's mtime), on main dfec6f132
+  as on the branch, and only on macOS (CI's stores jobs pass): the macOS family of dfec6f132, not fixed here.
+- o11y-dev, run for the first time on this branch (the owner's go to set it up on the MBP: the evals-dev DSN and the
+  dev read token copied from the mini, mode 600; ~/.config/evals/observability-dev.env; `make obs-vendor`):
+  `make serve-dev` and `make mcp-dev` driven over the changed reads (check, the leaderboard, the sheet, the compared
+  items, the jobs; four MCP tools): errors=0, error-logs=0, failed-traces=0, 18 traces (inspector 14, MCP 4).
+
 ### The main-against-branch capture (test plan step 5, 2026-12-24)
 
 431 cases (every operation's line with the gate's inputs: text, --json, a refusal; and the ten other commands),

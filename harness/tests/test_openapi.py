@@ -339,9 +339,13 @@ try:
     openapi.OPS = {**real, first.name: replace(first, output=declared)}
     got = openapi.document()["paths"][f"{PREFIX}{first.route}"][first.method.lower()]
     check(
-        "a declared result schema is the 200's result, with the notes every answer has",
+        "a declared result schema is the 200's result, with the notes every answer has, and no field it does not name",
         got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
-        == {**declared, "properties": {**declared["properties"], "notes": notes.SCHEMA, **notes.LEFT_OUT}},
+        == {
+            **declared,
+            "properties": {**declared["properties"], "notes": notes.SCHEMA, **notes.LEFT_OUT},
+            "additionalProperties": False,
+        },
     )
 finally:
     openapi.OPS = real

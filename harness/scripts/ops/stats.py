@@ -77,7 +77,10 @@ _PAIR_TEST = {
             "type": ["object", "null"],
             "description": "--include-exposed: the delta with the read items kept",
         },
-        "direction": {"type": "string", "enum": ["higher", "lower"]},
+        "direction": {
+            "type": "string",
+            "description": "which way is better on the metric, as the test read it",
+        },
         "selection_only": {"type": "boolean", "description": "a dataset for choosing: never evidence"},
         "reduce": {"type": "string", "description": "how an arm's repeats make one score per item"},
         "repeats": {
