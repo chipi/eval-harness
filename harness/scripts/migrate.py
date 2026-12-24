@@ -130,7 +130,7 @@ def _scratch_copy(scratch: Path, root: Path, data: Path) -> Path:
     return rel
 
 
-def _dry_run(todo: list[Any]) -> None:
+def _dry_run() -> None:
     """The real steps on a scratch copy of the project, each one's counts as it printed them; the copy is deleted."""
     root, data = _common.ROOT.resolve(), _common.DATA.resolve()
     build = root / ".build"
@@ -208,7 +208,7 @@ def body(
         return {**out, "steps": []}
     if not todo or dry_run:
         if todo:
-            _dry_run(todo)
+            _dry_run()
         return out
     # The steps rewrite the database (the last drops a table and VACUUMs): a server or a run that has it open would
     # go on with what it read before, or be cut off mid-write. As a job the server lets go when it sees the migration.

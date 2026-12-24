@@ -227,6 +227,26 @@ _OVERVIEW = {
                     "lower": {"type": "boolean"},
                     "leader": _STR_NULL,
                     "recommended": _STR_NULL,
+                    "baseline": _STR_NULL,
+                    "baseline_label": {"type": "string"},
+                    "baseline_reason": {"type": "string", "description": "why it was promoted"},
+                    "baseline_mean": {"type": ["number", "null"]},
+                    "leader_label": {"type": "string"},
+                    "leader_mean": {"type": ["number", "null"]},
+                    "recommended_label": {"type": "string"},
+                    "strategy": {"type": "string", "description": "how the goal picks among contenders"},
+                    "test": {
+                        "type": ["object", "null"],
+                        "description": "the leader's paired test against the baseline; null without both",
+                    },
+                    "group": {"type": "string", "description": "what the deciding arms are scored against"},
+                    "gold": {"type": "boolean", "description": "the deciding group is scored against gold"},
+                    "vs_baseline": {
+                        "type": "array",
+                        "items": _STR,
+                        "description": "the recommended arm against the baseline, one axis a line",
+                    },
+                    "why": {"type": "array", "items": _STR, "description": "the decision's reasons"},
                 },
             },
         },
@@ -249,7 +269,23 @@ _OVERVIEW = {
             "items": {
                 "type": "object",
                 "required": ["goals"],
-                "properties": {"dataset": _STR, "goals": {"type": "array", "items": _STR}},
+                "properties": {
+                    "dataset": _STR,
+                    "goals": {"type": "array", "items": _STR},
+                    "parent": {
+                        "type": "string",
+                        "description": "the version it was made from; empty when none",
+                    },
+                    "items": {"type": "integer"},
+                    "scored": {
+                        "type": "object",
+                        "additionalProperties": {"type": "integer"},
+                        "description": "arms by what they are scored against (gold, silver, labels, judged, none)",
+                    },
+                    "references": {"type": "array", "items": _STR},
+                    "metrics": {"type": "array", "items": _STR},
+                    "last": {"type": "string", "description": "day of its last run; empty when none"},
+                },
             },
         },
         "events": {
@@ -270,10 +306,18 @@ _OVERVIEW = {
 }
 _ARM_ROW = {
     "type": "object",
-    "required": ["arm", "label", "dataset", "system", "roles", "how", "repeats"],
+    "required": ["arm", "prefix", "label", "dataset", "system", "roles", "how", "repeats"],
     "properties": {
-        "arm": {"type": "string", "description": "the arm's id: <label>/<dataset>/<system>"},
-        "label": _STR,
+        "arm": {"type": "string", "description": "the arm's id: <prefix>/<dataset>/<system>"},
+        "prefix": {
+            "type": "string",
+            "description": "where its scores are read: `runs`, or the name of a re-score, an adjudication or a judging; "
+            "with `dataset` and `system`, what arm-show takes",
+        },
+        "label": {
+            "type": "string",
+            "description": "the arm's name as it is shown (its system, and how it is read)",
+        },
         "dataset": _STR,
         "system": _STR,
         "model": _STR,
@@ -663,6 +707,29 @@ _COMPARISON = {
                 primary={"type": ["string", "null"]},
                 goal={"type": ["string", "null"]},
                 reference={"type": ["string", "null"]},
+                format={"type": "string"},
+                judge={"type": "string", "description": "the judge that scored it; empty when none did"},
+                wrote_reference={"type": "boolean", "description": "graded against its own outputs"},
+                reference_author={"type": "string"},
+                labels_source={"type": "string", "description": "of a label set: person, model or rule"},
+                recorded={"type": "string", "description": "the capture its recorded decisions came from"},
+                no_calls={"type": "boolean", "description": "an arm that calls nothing"},
+                replay={
+                    "type": ["object", "null"],
+                    "description": "a replay of a system's code (RFC-030); null for any other arm",
+                    "properties": {
+                        "record": _STR,
+                        "candidate": _STR_NULL,
+                        "commits": {"type": "integer"},
+                        "faithfulness": {"type": ["object", "null"], "description": "as the run recorded it"},
+                        "history_confound": {
+                            "type": ["object", "null"],
+                            "description": "as the run recorded it",
+                        },
+                    },
+                },
+                failed_every_item={"type": "boolean", "description": "every item of its latest run failed"},
+                source={"type": "string", "description": "where its scores on the metric are read from"},
             ),
         },
         "series": {
@@ -689,6 +756,7 @@ _COMPARISON = {
                 min_p=_NUM_NULL,
                 threshold=_NUM_NULL,
                 ci={"type": ["array", "null"]},
+                clusters={"type": "integer", "description": "the units the items fall in, with a cluster"},
             ),
         },
         "family_size": {"type": "integer", "description": "the number of comparisons Holm corrects across"},
@@ -824,7 +892,7 @@ OPS = (
     Op("arm-list", "read", "every arm: how it was measured, its model and provider, its roles under the goals, its cost and speed; with systems, one row per system across the datasets it ran on",
        "GET", "/arms", f"{_V}:list_arms", f"{_V}:say_arms", inputs={"dataset": _DATASET, **_ARMS}, output=_ARM_LIST),
     Op("arm-show", "read", "one arm in full: where it ran, what it was scored against, its headline, cost and speed, metrics, runs, config and conditions, the same system scored other ways, its rounds and notes",
-       "GET", "/arms/{label}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm", output=_ARM_SHOW),
+       "GET", "/arms/{prefix}/{dataset}/{system}", f"{_V}:show_arm", f"{_V}:say_arm", output=_ARM_SHOW),
     Op("metric-list", "read", "what each metric measures: which way is better, where it is recorded, the goals that decide on it or weigh it",
        "GET", "/metrics", f"{_V}:list_metrics", f"{_V}:say_metrics", inputs={"dataset": _DATASET, "period": _PERIOD}, output=_METRIC_LIST),
     Op("metric-show", "read", "one metric in full: how it is computed, its kind, and the arms recording it on each dataset, best first",
@@ -952,13 +1020,13 @@ def say_arms(r: dict[str, Any]) -> str:
     return _say("print_arms", r)
 
 
-def show_arm(label: str, dataset: str, system: str) -> dict[str, Any]:
-    """The arm `<label>/<dataset>/<system>` in full."""
+def show_arm(prefix: str, dataset: str, system: str) -> dict[str, Any]:
+    """The arm `<prefix>/<dataset>/<system>` in full (an arm-list row's `prefix`, `dataset` and `system`)."""
     from evaluation_harness.model import arm_views  # noqa: PLC0415
     from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     A, by_ds = _view()
-    return _plain(arm_views.arm(A, by_ds, f"{label}/{dataset}/{system}"))
+    return _plain(arm_views.arm(A, by_ds, f"{prefix}/{dataset}/{system}"))
 
 
 def say_arm(r: dict[str, Any]) -> str:
@@ -1257,7 +1325,7 @@ def label_coverage(
     capture: str,
     map: str,
     from_set: str | None = None,
-    items: bool = False,
+    items: bool = False,  # noqa: ARG001 - the printed form's option (print_label_coverage): the answer has every item
     outcomes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The dataset's labels against the capture under the rules (`evh label coverage`, nothing written); with

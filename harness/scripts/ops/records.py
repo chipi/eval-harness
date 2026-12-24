@@ -98,6 +98,11 @@ _CHECK = {
                     "check": {"type": "string"},
                     "ok": {"type": "boolean"},
                     "detail": {"type": ["string", "null"]},
+                    "said": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "the indented lines the check said as it ran",
+                    },
                 },
             },
         },
@@ -348,7 +353,7 @@ _PICKS = {
                     "note": _NSTR,
                     "capture": _NSTR,
                     "at": _STR,
-                    "by": _STR,
+                    "by": _NSTR,
                     "actor": {"type": "object", "description": "who picked it"},
                     "sha256": {
                         "type": ["string", "null"],

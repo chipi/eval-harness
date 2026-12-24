@@ -82,7 +82,7 @@ def _macro_f1(pairs: list, labels: list) -> float:
     return sum(s["f1"] for s in stats.values()) / len(labels)
 
 
-def _accuracy(pairs: list, labels: list) -> float:
+def _accuracy(pairs: list, _labels: list) -> float:
     return sum(1 for g, p in pairs if g == p) / len(pairs) if pairs else 0.0
 
 

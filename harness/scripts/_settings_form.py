@@ -383,7 +383,7 @@ def _save(rel: str, values: dict[str, Any], new: bool) -> dict[str, Any]:
         return {**_data_page.show(norm), "unchanged": True}
     if before is not None:
         _data_page.refuse_used_scorer(norm, "changed")
-    guarded_write(norm, f, text_for(norm, values, before))
+    guarded_write(f, text_for(norm, values, before))
     return {**_data_page.show(norm), "unchanged": False}
 
 
@@ -446,7 +446,7 @@ def forget_baseline() -> None:
     _BASELINE.clear()
 
 
-def guarded_write(norm: str, f: Any, text: str) -> None:
+def guarded_write(f: Any, text: str) -> None:
     """Write a setting, then let the project's own check (`evh check`) judge it: anything it says now that it did
     not say before is the change's, and the file is put back as it was (or removed, if it is new). One at a time."""
     with WRITES:

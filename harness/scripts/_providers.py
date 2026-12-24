@@ -49,6 +49,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, NamedTuple, NoReturn
 
+from evaluation_harness import _events
+
 ROLES = ("arm", "judge")
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 #: Params that say which credential pays for a call. They never enter an identity hash: the
@@ -211,14 +213,14 @@ def warn_key_file_uncovered(params: dict[str, Any], who: str) -> None:
     from evaluation_harness._common import key_file_uncovered  # noqa: PLC0415
 
     if key_file_uncovered(params["key_file"]):
-        print(
+        _events.say(
             f"  WARNING: {who}: key_file {params['key_file']} is inside the project and git does not "
             "ignore it. A key file must not be committed: add it to .gitignore, or keep it outside the project."
         )
 
 
 def _lookup(
-    name: str, role: str, key_file: KeyFile | None = None, *, is_key: bool = False
+    name: str, key_file: KeyFile | None = None, *, is_key: bool = False
 ) -> tuple[str, str | None, str]:
     """(the variable read, its value, where it came from). A system's key file first (its explicit choice), then the
     shell, then the project's .env (which `_common.load_dotenv` loads under the shell's). A key (`is_key`) is read from
@@ -235,11 +237,9 @@ def _lookup(
     return name, None, "not set"
 
 
-def env(
-    name: str, role: str, key_file: KeyFile | None = None, *, is_key: bool = False
-) -> tuple[str, str | None]:
+def env(name: str, key_file: KeyFile | None = None, *, is_key: bool = False) -> tuple[str, str | None]:
     """(the variable read, its value). A `key_file` outranks the environment, and for a key (`is_key`) replaces it."""
-    var, value, _origin = _lookup(name, role, key_file, is_key=is_key)
+    var, value, _origin = _lookup(name, key_file, is_key=is_key)
     return var, value
 
 
@@ -254,11 +254,11 @@ def key_sources(params: dict[str, Any], role: str) -> list[tuple[str, str | None
     r = route(params, role)
     if r.key == NO_KEY:
         return [("(none)", None, "a local server takes no key")]
-    key = _lookup(str(params.get("api_key_env") or spec.key_env), role, kf, is_key=True)
+    key = _lookup(str(params.get("api_key_env") or spec.key_env), kf, is_key=True)
     if params.get("base_url"):
         return [key, ("base_url", str(params["base_url"]), "system's base_url param")]
     if spec.base_env:
-        address = _lookup(spec.base_env, role, kf)
+        address = _lookup(spec.base_env, kf)
         if not address[1]:
             address = (address[0], None, "not set" if spec.base_required else "default")
     else:
@@ -299,7 +299,7 @@ def keyless(base: str | None) -> bool:
     return host in ("localhost", "::1") or host.startswith("127.") or u.port == OLLAMA_PORT
 
 
-def route(params: dict[str, Any], role: str) -> Route:
+def route(params: dict[str, Any], role: str) -> Route:  # noqa: ARG001 - every caller names the role; none changes the route since EVAL_JUDGE_<NAME> went (0.9.0)
     """Where `params` would be sent, resolved without calling anything. Missing pieces are None
     (`problems` says which); an unknown provider is a ValueError."""
     provider = params.get("provider")
@@ -307,13 +307,13 @@ def route(params: dict[str, Any], role: str) -> Route:
         raise ValueError(f"unknown provider {provider!r}; one of {', '.join(PROVIDERS)}")
     spec = SPECS[provider]
     kf = key_file_of(params)
-    key_var, key = env(str(params.get("api_key_env") or spec.key_env), role, kf, is_key=True)
+    key_var, key = env(str(params.get("api_key_env") or spec.key_env), kf, is_key=True)
     base_var: str | None
     base: str | None
     if params.get("base_url"):
         base_var, base = "base_url", str(params["base_url"])
     elif spec.base_env:
-        base_var, base = env(spec.base_env, role, kf)
+        base_var, base = env(spec.base_env, kf)
     else:
         base_var, base = None, None
     base = base or spec.base_default

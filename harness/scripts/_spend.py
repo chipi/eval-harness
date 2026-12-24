@@ -23,7 +23,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common
+from evaluation_harness import _common, _events
 
 #: What the commands' item loops counted in this process (an adapter's reported cost_usd), every pass.
 _SPENT = [0.0]
@@ -300,7 +300,7 @@ def refuse_unpriced(
     from evaluation_harness import _actor, _rounds  # noqa: PLC0415
 
     _rounds.allow_unpriced(rnd["goal"], rnd["round_id"], system_id, str(model), _actor.actor())
-    print(
+    _events.say(
         f"  round {rnd['round_id']}: {system_id} has no price, started with --allow-unpriced: "
         "its cost is not counted against the budget"
     )

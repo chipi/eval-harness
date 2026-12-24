@@ -524,7 +524,7 @@ try:
     )
     arm_id = next(a for a in HarnessAdapter(data3).arms() if a.endswith("/arm_s"))
     ar = _view(
-        "arm-show", label=arm_id.split("/")[0], dataset=arm_id.split("/")[1], system=arm_id.split("/")[2]
+        "arm-show", prefix=arm_id.split("/")[0], dataset=arm_id.split("/")[1], system=arm_id.split("/")[2]
     )
     check(
         "evh arm show: the arm page's facts, its metrics and the note that it wrote its reference",
@@ -757,7 +757,7 @@ try:
             "/api/v1/goals/g1/status": "/api/v1/goals/{goal}/status",
             "/api/v1/jobs/20261117-abc/log": "/api/v1/jobs/{id}/log",
             "/api/v1/estimate": "/api/v1/estimate",
-            "/api/v1/arms/judged%2Fs1/ds/sys": "/api/v1/arms/{label}/{dataset}/{system}",
+            "/api/v1/arms/judged%2Fs1/ds/sys": "/api/v1/arms/{prefix}/{dataset}/{system}",
             "/api/v1/nope/x": "/api/v1/other",
         },
         v1,

@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _store
+from evaluation_harness import _common, _events, _store
 
 NAME = re.compile(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*")
 #: Never part of a root's digest: caches and dotfiles differ between Python versions and machines.
@@ -222,7 +222,7 @@ def _take_file(
             extension=path.suffix,
         )
         if new:
-            print(f"  prompt {name}: new version {doc['id']}")
+            _events.say(f"  prompt {name}: new version {doc['id']}")
     shas[name] = doc["sha256"]
     given[name] = {
         "text": data.decode("utf-8", errors="replace"),

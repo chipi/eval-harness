@@ -449,7 +449,7 @@ try:
         "data-show": ({"path": f"runs/{runs['one_v1']}/run.json"}, ("file",)),
         "search": ({"text": "one_v1"}, ("hits",)),
         "arm-list": ({}, ("arms",)),
-        "arm-show": ({"label": "runs", "dataset": "tk_val", "system": "one_v1"}, ("arm", "runs", "headline")),
+        "arm-show": ({"prefix": "runs", "dataset": "tk_val", "system": "one_v1"}, ("arm", "runs", "headline")),
         "comparison-show": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("arms", "metrics", "rows")),
         "metric-list": ({}, ("metrics",)),
         "metric-show": ({"metric": "overlap_f1"}, ("metric", "datasets")),
@@ -572,6 +572,16 @@ try:
     check(
         "the gate refuses an answer that does not match its schema (a string where a number is declared)",
         any(x.startswith("goal: ") for x in refusing),
+        refusing,
+    )
+
+    # A field added below the root, which the operation's own schema does not declare.
+    planted = op.call(goal="g")
+    planted["rounds"][0]["planted"] = 1
+    refusing = problems(result_schema(doc, op), planted)
+    check(
+        "the gate refuses a field the schema does not declare one level down",
+        any(x.startswith("rounds/0: ") and "'planted'" in x for x in refusing),
         refusing,
     )
 

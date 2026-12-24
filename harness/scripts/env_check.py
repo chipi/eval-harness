@@ -150,7 +150,7 @@ def _providers_table() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
         probes = []
         if spec.base_required:
             for role in ready:
-                url = _providers.env(spec.base_env or "", role)[1] or ""
+                url = _providers.env(spec.base_env or "")[1] or ""
                 if url.startswith("http") and url not in probed and name in ready[role]:
                     probed.add(url)
                     probes.append({"url": url, "reachable": _probe(url)})

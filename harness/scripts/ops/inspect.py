@@ -125,10 +125,6 @@ def _adapter() -> Any:
     return A
 
 
-def _split(runs: str) -> list[str]:
-    return [t.strip() for t in runs.split(",") if t.strip()]
-
-
 def _comparison_crosstab_body(
     runs: str,
     crosstab: str,

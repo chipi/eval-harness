@@ -56,7 +56,7 @@ def body(
         )
     goal_cfg = load_goals().get(goal_id) if goal_id else None
 
-    def make(_line: dict | None, n: int) -> dict:
+    def make(_line: dict | None, _n: int) -> dict:
         cur = _baselines.current_for(goal_id, dataset, reference)
         keep = {
             k: target[k]

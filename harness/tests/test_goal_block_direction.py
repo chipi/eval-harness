@@ -185,17 +185,11 @@ finally:
 #: goal's declaration for another reason, or a direction that was already decided.
 READS = {
     ("_runs.py", "_declared_by"),  # the rule itself: a goal's declaration, the first thing `direction` asks
-    (
-        "catalog_build.py",
-        "render_goal",
-    ),  # says "higher is better" only where the goal itself declares it: the rule's default is not a declaration
     ("_study.py", "decide"),  # a study's own trial: the direction stats.compare gave
     (
         "_study.py",
         "trial",
     ),  # a study's own `direction`, added to the rule's answer (`lower_is_better` or ...)
-    ("_study.py", "weakest"),  # the same
-    ("_study_cmd.py", "_confirm"),  # the same
     ("axes.py", "within"),  # an axis of a decision: already decided (`axes_of` asked `direction_of` for it)
     ("axes.py", "decide"),  # the same
     ("axes.py", "_vs_leader"),  # the same, in the helper that reads one axis against the leader
@@ -203,13 +197,11 @@ READS = {
     ("axes.py", "_against_baseline"),  # the same, in the helper that reads each arm against the baseline
     ("axes.py", "_tie_break"),  # the same, in the helper that breaks the tie
     ("axes.py", "test"),  # the same
-    ("axes.py", "shared"),  # the same
     ("axes.py", "axis_title"),  # the same
     ("catalog_build.py", "tradeoff_charts"),  # an axis of a decision: already decided
     ("catalog_build.py", "_goal_facts"),  # the same, for the goal page's axis titles (from render_goal)
     ("charts.py", "intervals"),  # a group of the leaderboard: already decided
     ("charts.py", "items"),  # a group of the leaderboard: already decided
-    ("charts.py", "ms_lower"),  # a study's own `direction`, added to the rule's answer
     ("model/goal_views.py", "baseline_gap"),  # a decision's axis: already decided
     (
         "promote_baseline.py",
@@ -236,17 +228,24 @@ def reads(src: str) -> list[tuple[str, int]]:
 
 
 unlisted = []
+seen_reads: set[tuple[str, str]] = set()
 for f in sorted((HARNESS / "scripts").rglob("*.py")):
     rel = f.relative_to(HARNESS / "scripts").as_posix()
     if rel.startswith("catalog_assets"):
         continue
     for fn, n in reads(f.read_text(encoding="utf-8")):
+        seen_reads.add((rel, fn))
         if (rel, fn) not in READS:
             unlisted.append(f"{rel}:{n} in {fn or 'module'}")
 check(
     "source: a direction read out of a goal or a decision and compared with lower/higher only where listed",
     not unlisted,
     unlisted,
+)
+check(
+    "source: READS lists only places the check still finds (a function that no longer reads one is not left allowed)",
+    seen_reads >= READS,
+    sorted(READS - seen_reads),
 )
 
 sys.exit(summary())

@@ -141,7 +141,7 @@ The loop's choices: what to try, what won, what ships.
 | what a scoring change would move, before anything is written | `evh goal score-preview G [--round rN]` |
 | rounds (optional) | `evh round open` · `evh round retire` · `evh round close` · `evh round list …` · `evh round evidence …` |
 | a round as stored; an arm carried into the open round | `evh round show <goal> rN` · `evh round carry G rN --arm A` |
-| the arms | `evh arm list` (`--systems 1`) · `evh arm show LABEL DATASET SYSTEM` |
+| the arms | `evh arm list` (`--systems 1`) · `evh arm show PREFIX DATASET SYSTEM` |
 | an arm smoked | `evh arm smoke --system … --dataset …` ([§16](#16-set-up-a-model-before-you-test-it)) |
 | production's own decisions as an arm | `evh arm from-capture --dataset … --capture c1 --as production_v1 [--like SYSTEM]` ([§15b](#15b-evaluating-what-production-did)) |
 | a study: research on validation items, never evidence (RFC-029) | `evh study run S [--dry-run]` · `evh study ask S` · `evh study tell S --ask A` · `evh study stop S` · `evh study import G S --file F` · `evh study list GOAL` · `evh study show GOAL STUDY` |
@@ -2013,7 +2013,7 @@ opening line as the description); `--card URL` adds the image a shared link show
 
 **In the terminal:** every view has a command. `evh view overview [--period P]` for the home page,
 `evh view activity` for the activity page, `evh arm list` (`--systems 1`) for the arms page,
-`evh dataset list`, `evh arm show LABEL DATASET …`, `evh reference list`, `evh metric show …` and
+`evh dataset list`, `evh arm show PREFIX DATASET …`, `evh reference list`, `evh metric show …` and
 `evh goal leaderboard …` for the others, `evh comparison show --runs …` (arms by arm id or by system id; a system measured on two datasets is refused as
 ambiguous and the message lists its arm ids, `runs/<dataset>/<system>`; `--analysis` for the charts;
 `evh comparison items --runs … --item <id>` for one item) for the inspector, `evh label list D` and `evh capture list` for the Labels and Captures pages,

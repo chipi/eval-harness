@@ -117,6 +117,10 @@ _ROUND_SHOW = {
                     "description": "the scorer that judges it, when it names one",
                 },
                 "baseline": {"type": ["string", "null"], "description": "the run it starts from"},
+                "reference": {
+                    "type": ["string", "null"],
+                    "description": "the reference it reads; null: the latest baseline and the runs' plain scores",
+                },
                 "harness": {
                     "type": ["object", "null"],
                     "description": "the harness code it was opened on; null for a round opened before rounds recorded it",

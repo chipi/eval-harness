@@ -17,16 +17,26 @@ from evaluation_harness._console import dump_json
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import OPS, Op
 
-#: A refusal of the model's, as an HTTP status (the kinds are `_common.REFUSALS`).
+#: A refusal of the model's, as an HTTP status: every kind of `_common.REFUSALS`, none left to a default
+#: (tests/test_openapi.py holds the two sets equal). 400: what was asked is wrong or too little; 403: not shown here;
+#: 404: not there; 409: the project's state refuses it; 422: a record does not check; 500: something outside the
+#: operation failed, which is the server's side, not the caller's.
 REFUSAL_STATUS = {
     "not-found": 404,
     "nothing-measured": 404,
     "bad-argument": 400,
+    "not-enough": 400,
+    "not-public": 403,
     "invalid-file": 422,
     "would-overwrite": 409,
     "not-allowed": 409,
     "old-format": 409,
     "mismatch": 409,
+    "not-materialized": 409,
+    "not-configured": 409,
+    "over-budget": 409,
+    "failed": 500,
+    "missing-dependency": 500,
 }
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 PREFIX = "/api/v1"
@@ -49,7 +59,10 @@ def _responses() -> dict[str, Any]:
     return {
         "BadRequest": err(f"an input that is not what the schema says, or a refusal of kind {_kinds(400)}"),
         "Unauthorized": err("no token, or a wrong one"),
-        "Forbidden": err("another Host or a foreign Origin; a call that is not a read without X-EVH-Data: 1"),
+        "Forbidden": err(
+            "another Host or a foreign Origin; a call that is not a read without X-EVH-Data: 1; "
+            f"or a refusal of kind {_kinds(403)}"
+        ),
         "NotFound": err(f"no such route, or a refusal of kind {_kinds(404)}"),
         "Conflict": err(f"a refusal of kind {_kinds(409)}"),
         "TooLarge": err("a body over the most the route takes"),
@@ -57,6 +70,7 @@ def _responses() -> dict[str, Any]:
             f"a refusal of kind {_kinds(422)}: the record does not check, each problem with its field"
         ),
         "Migrating": err("a migration holds the project; try again when it ends (Retry-After)"),
+        "Failed": err(f"a refusal of kind {_kinds(500)}: something outside the operation failed"),
     }
 
 
@@ -74,6 +88,7 @@ def _errors(*names: str) -> dict[str, Any]:
         "TooLarge": "413",
         "Invalid": "422",
         "Migrating": "503",
+        "Failed": "500",
     }
     return {codes[n]: _ref(n) for n in names}
 
@@ -197,15 +212,42 @@ def _job_operation(op: Op) -> dict[str, Any]:
     return out
 
 
+def _closed(schema: Any) -> Any:
+    """`schema` with every object in it that names its fields, and says nothing about others, closed to others; one
+    that maps free keys (`additionalProperties`) or names none stays as its author wrote it."""
+    if not isinstance(schema, dict):
+        return schema
+    out = _closed_below(schema)
+    if out.get("properties") and "additionalProperties" not in out:
+        out["additionalProperties"] = False
+    return out
+
+
+def _closed_below(schema: dict[str, Any]) -> dict[str, Any]:
+    """A copy of `schema` with what it holds `_closed`; the operation's own schema is not written to."""
+    out = dict(schema)
+    if "properties" in out:
+        out["properties"] = {k: _closed(v) for k, v in out["properties"].items()}
+    for key in ("items", "additionalProperties"):
+        if isinstance(out.get(key), dict):
+            out[key] = _closed(out[key])
+    for key in ("anyOf", "oneOf"):
+        if key in out:
+            out[key] = [_closed(v) for v in out[key]]
+    return out
+
+
 def result_schema(op: Op) -> dict[str, Any]:
     """An operation's answer as the document describes it: its own `output`, with the `notes` every answer carries
     (ADR-0031) and what its scores left out, whatever the operation's own schema says. The gate over the answers
     (`tests/test_op_outputs.py`) reads it too, so a converted job's answer is held to the same schema as a read's."""
     result = op.output or {"type": "object"}
-    out = {
-        **result,
-        "properties": {**(result.get("properties") or {}), "notes": notes.SCHEMA, **notes.LEFT_OUT},
-    }
+    out = _closed_below(
+        {
+            **result,
+            "properties": {**(result.get("properties") or {}), "notes": notes.SCHEMA, **notes.LEFT_OUT},
+        }
+    )
     # An answer that names its fields has those and no others: a field added without its schema is the gate's failure,
     # not a client's surprise. A schema that names none (an open object) stays open.
     if result.get("properties") and "additionalProperties" not in result:
@@ -251,12 +293,14 @@ def _operation(op: Op) -> dict[str, Any]:
             "Conflict",
             "Invalid",
             "Migrating",
+            "Failed",
         )
     else:
         out["parameters"].append(_data_header())
         out["requestBody"] = _json_body(_write_body(op))
         names = (
             "BadRequest", "Unauthorized", "Forbidden", "NotFound", "Conflict", "TooLarge", "Invalid", "Migrating",
+            "Failed",
         )  # fmt: skip
     answer = {"oneOf": [envelope, _empty(op)]} if op.kind == "read" else envelope
     out["responses"] = {

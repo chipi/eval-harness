@@ -432,7 +432,7 @@ def put(rel: str, text: str, new: bool = False) -> dict[str, Any]:
             raise Refused(f"{norm} exists: open it to edit it.", "would-overwrite")
         if problems:
             raise Refused(f"{norm} not saved:\n  " + "\n  ".join(problems), "invalid-file")
-        _settings_form.guarded_write(norm, f, text)
+        _settings_form.guarded_write(f, text)
     return show(norm)
 
 

@@ -97,8 +97,8 @@ _PAIR_TEST = {
         "selection": {"type": "string", "enum": ["leader", "named"], "description": "how a was chosen"},
         "b_from_parent": {"type": "boolean", "description": "b was a's parent (b not given)"},
         "candidates": {
-            "type": ["array", "null"],
-            "description": "with round: the arms the leader was chosen among",
+            "type": ["integer", "null"],
+            "description": "with round: how many arms the leader was chosen among",
         },
         "cross_version": {"type": "boolean", "description": "a against b on two datasets' shared items"},
         "b_dataset_id": {"type": "string"},
@@ -140,6 +140,40 @@ _LEADERBOARD = {
                 "properties": {
                     "reference": {"type": ["string", "null"]},
                     "heading": {"type": "string"},
+                    "judged": {
+                        "type": "array",
+                        "items": _STR,
+                        "description": "the judges whose scores it holds",
+                    },
+                    "kinds": {
+                        "type": "object",
+                        "additionalProperties": {"type": ["string", "null"]},
+                        "description": "per metric name, its kind: quality, cost, speed or descriptive",
+                    },
+                    "mixed_versions": {
+                        "type": "object",
+                        "additionalProperties": {"type": "array", "items": _STR},
+                        "description": "per system name with more than one version in the table, its versions",
+                    },
+                    "partial_reference": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "with_reference": {"type": "integer"},
+                                "items": {"type": "integer"},
+                            },
+                        },
+                        "description": "per arm with a reference for only some items, how many of how many",
+                    },
+                    "ranked_on_descriptive": {
+                        "type": "boolean",
+                        "description": "sorted by a metric that says what the output was, not how good",
+                    },
+                    "silver": {
+                        "type": "boolean",
+                        "description": "some arm is scored against silver references",
+                    },
                     "sort_by": {"type": "string"},
                     "direction": {"type": "string"},
                     "metrics": {"type": "array", "items": {"type": "string"}},
@@ -154,6 +188,17 @@ _LEADERBOARD = {
                                 "arm": {"type": "string"},
                                 "n_runs": {"type": "integer"},
                                 "metrics": {"type": "object"},
+                                "tier": {"type": "string", "description": "its references' tiers, joined"},
+                                "flags": {"type": "array", "items": _STR},
+                                "wrote_reference": {
+                                    "type": ["string", "null"],
+                                    "description": "the reference it wrote and is graded against",
+                                },
+                                "spread": {
+                                    "type": "object",
+                                    "additionalProperties": {"type": ["number", "null"]},
+                                    "description": "per metric name, its spread over the arm's runs",
+                                },
                             },
                         },
                     },

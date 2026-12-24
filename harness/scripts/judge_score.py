@@ -2305,7 +2305,7 @@ def _judged(
     }
 
 
-def say_judge(r: dict[str, Any]) -> str:
+def say_judge(_r: dict[str, Any]) -> str:
     """Nothing of its own: a judging pass says its set, its judges, its estimate or its scores as it goes."""
     return ""
 

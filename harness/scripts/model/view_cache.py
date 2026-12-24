@@ -7,7 +7,8 @@ A kept value is valid for one STATE, the tuple a lookup compares before it reuse
 
 - the data root, the project's store and the code's version (a test that moves the project, a store changed by
   data-migrate, a new release in the same process);
-- `_store.generation()`, which every write through the store bumps (`Entity.save`, the operations' writes,
+- `_store.generation()`, which every write through the store to the project's data bumps (a file written elsewhere,
+  an exported page, is not one: `_store.wrote`) (`Entity.save`, the operations' writes,
   `model.runs.write_*`, the migrations: all of them write through `_store`, in either store), so this process's own
   write clears it at once, and the sqlite store's `data_version`, which does not move for a process's own writes, is
   not what this depends on;

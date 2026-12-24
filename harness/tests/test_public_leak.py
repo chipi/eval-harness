@@ -230,7 +230,7 @@ PART: dict[str, list] = {
 #: The reads that need an input to answer at all, or that answer differently for one: their arguments in full.
 CALLS: dict[str, list[dict]] = {
     "reference-show": [{"tier": "gold", "name": d} for d in ("lk_s", "lk_h")],
-    "arm-show": [{"label": "runs", "dataset": d, "system": "lk_a_v1"} for d in ("lk_s", "lk_h")],
+    "arm-show": [{"prefix": "runs", "dataset": d, "system": "lk_a_v1"} for d in ("lk_s", "lk_h")],
     "comparison-crosstab": [{"runs": ARMS[t], "crosstab": "words,chars"} for t in "SH"],
     "comparison-show": [{"runs": ARMS[t]} for t in "SH"] + [{"goal": "lkg", "round": "r1"}],
     "search": [{"text": "ticket"}, {"text": "SENTINEL"}],

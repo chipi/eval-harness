@@ -458,7 +458,7 @@ def body(
         override_guard=override_guard,
     )
 
-    def make(_line: dict | None, n: int) -> dict:
+    def make(_line: dict | None, _n: int) -> dict:
         # Against the current baseline on the same reference: another reference's is another line of evidence.
         cur = _baselines.current_for(goal_id, m["dataset_id"], promoted_ref)
         ev = evidence(m, cur, goal_doc, round_, look_ctx.get("look"))

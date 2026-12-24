@@ -839,7 +839,7 @@ try:
             from evaluation_harness.ops import OPS  # noqa: PLC0415
 
             if self.how == "cli":
-                pos = [params[k] for k in ("label", "dataset", "system", "metric") if k in params]
+                pos = [params[k] for k in ("prefix", "label", "dataset", "system", "metric") if k in params]
                 opt = [
                     x for k, v in params.items() if k == "label" and op == "run-list" for x in ("--label", v)
                 ]
@@ -881,7 +881,7 @@ try:
             for arm in listed:
                 label, ds, sid = arm.split("/", 2)
                 try:
-                    shown = rd.read("arm-show", label=label, dataset=ds, system=sid)["arm"]
+                    shown = rd.read("arm-show", prefix=label, dataset=ds, system=sid)["arm"]
                 except LookupError as exc:
                     refused.append((arm, str(exc)))
                 else:
@@ -952,7 +952,7 @@ PRIMARY_METRIC = "words"
             arm = "runs/tickets_v1/val_v1"
             shown = {
                 m["metric"]: m["mean"]
-                for m in rd.read("arm-show", label="runs", dataset=DS, system="val_v1")["metrics"]
+                for m in rd.read("arm-show", prefix="runs", dataset=DS, system="val_v1")["metrics"]
             }
             metric = {
                 a["arm_id"]: a["mean"]

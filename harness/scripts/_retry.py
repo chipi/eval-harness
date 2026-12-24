@@ -34,6 +34,8 @@ import time
 from collections.abc import Iterable, Sequence
 from typing import Any, Callable
 
+from evaluation_harness import _events
+
 DEFAULT_MAX_RETRIES = 8  # attempts when EVAL_MAX_RETRIES is unset (env-check prints this one)
 DEFAULT_RETRY_MAX_DELAY = 60  # seconds, when EVAL_RETRY_MAX_DELAY is unset
 
@@ -139,7 +141,7 @@ def call_with_retries(
             last = exc
             delay = min(cap, 2.0 ** (attempt - 1)) + random.uniform(0, 0.5)
             where = f" {label}" if label else ""
-            print(
+            _events.say(
                 f"      transient{where} ({type(exc).__name__}), retry {attempt}/{tries - 1} in {delay:.1f}s"
             )
             sleep(delay)

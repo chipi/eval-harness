@@ -71,6 +71,6 @@ def body(
     }
 
 
-def say_holdout(r: dict[str, Any]) -> str:
+def say_holdout(_r: dict[str, Any]) -> str:
     """Nothing of its own: the test is said as it runs, as the leaderboard says it."""
     return ""

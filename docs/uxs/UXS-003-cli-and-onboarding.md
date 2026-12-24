@@ -114,7 +114,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | a goal page: a round's **inspect** button | `evh comparison show --round rN [--goal <id>]` | |
 | the arms page: every arm, grouped, filtered (local / hosted, price tier) | `evh arm list [--where local\|hosted] [--tier T]` (grouped by dataset, three a group, with `evh arm list --dataset D` for the rest) | |
 | the arms page: the systems, with their rank on each goal | `evh arm list --systems 1` | |
-| an arm page: metrics, cost and speed, runs, system, conditions, rounds | `evh arm show LABEL DATASET <arm id or system id>` | |
+| an arm page: metrics, cost and speed, runs, system, conditions, rounds | `evh arm show PREFIX DATASET <arm id or system id>` | |
 | the models page: every model record, its deployments, settings, onboarding, arms | `evh model list [--kind K] [--where self-hosted\|hosted] [--status vetted\|onboarded\|check\|none]` | |
 | a model page: its deployments and their onboarding, settings history, arms | `evh model show <id>` | |
 | (no page action) onboarding a model's deployment, smoking an arm before its run | `evh model onboard <id> --deployment <d>`, `evh arm smoke --system <id> --dataset <id>` | |

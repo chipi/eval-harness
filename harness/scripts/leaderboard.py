@@ -869,7 +869,6 @@ def _sort_key(
     goal: dict | None,
     found: list,
     all_keys: list[str],
-    kinds: dict,
     quality: list[str],
     descriptive: list[str],
 ) -> tuple[str, str]:
@@ -1143,7 +1142,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
     kinds = classify_metrics(declared)
     quality = [k for k in all_keys if kinds.get(k, "quality") == "quality" and not k.startswith("total_")]
     descriptive = [k for k in all_keys if kinds.get(k) == "descriptive"]
-    sort_key, which = _sort_key(args, A, group, goal, found, all_keys, kinds, quality, descriptive)
+    sort_key, which = _sort_key(args, A, group, goal, found, all_keys, quality, descriptive)
     asc = which == "lower"
     # SAY SO when the table mixes system versions. v1 and v2 of one arm are different
     # measurements -- often different scorers -- and listing them side by side reads as

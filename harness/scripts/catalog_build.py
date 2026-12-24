@@ -812,7 +812,7 @@ def period_goals(A: Adapter, by_ds: dict) -> dict:
     return out
 
 
-def period_references(A: Adapter, by_ds: dict) -> dict:
+def period_references(by_ds: dict) -> dict:
     """{reference id: row}: the measured runs of the arms scored against it; new from its
     `created_at`."""
     from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
@@ -1416,7 +1416,7 @@ def _glance(A: Adapter, by_ds: dict) -> str:
             ["goal", "dataset", "decides", "recommended", "baseline", "leader", "leader vs baseline"],
             rows,
         )
-        + _left_out_html(goal_views.glance_left_out(A, by_ds))
+        + _left_out_html(goal_views.glance_left_out(A))
     )
 
 
@@ -1818,7 +1818,7 @@ def _inspect_buttons(arms: list, deciding: list, sel, ds: str) -> tuple[dict, st
     return groups, btn
 
 
-def _baseline_answers(A: Adapter, v: dict, arms: list, btn: str) -> str:
+def _baseline_answers(v: dict, arms: list, btn: str) -> str:
     """`btn` with the dataset's promoted baselines above it, the latest first."""
     latest_of = {b.get("goal"): b for b in v.get("baselines", [])}
     for b in v.get("baselines", []):
@@ -1899,7 +1899,7 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
         for a in arms
     ]
     groups, btn = _inspect_buttons(arms, deciding, sel, ds)
-    btn = _baseline_answers(A, v, arms, btn)
+    btn = _baseline_answers(v, arms, btn)
     goals = _goals_of(A).get(ds, [])
     if goals:
         btn += '<p class="small">goals: ' + ", ".join(goal_link(g, "../") for g in goals) + "</p>"
@@ -3163,9 +3163,7 @@ def _dataset_about(A: Adapter, ds: str, v: dict, ans: dict) -> str:
     return about
 
 
-def _group_block(
-    A: Adapter, g: dict, grp: dict, n: int, gi: int, ds: str, tiers: dict, retired_in, said: set
-) -> str:
+def _group_block(A: Adapter, g: dict, grp: dict, n: int, gi: int, tiers: dict, retired_in, said: set) -> str:
     """One group of a dataset's arms on the goal's page: its heading, decision, table and trade-off charts."""
     inner = ""
     rows = grp["rows"]
@@ -3282,7 +3280,7 @@ def _group_block(
             + "</p>"
         )
     inner += decision_html(
-        dec, {r["arm"]: r["label"] for r in rows}, g, "../", baseline_gap(A, dec, rows, gm), said
+        dec, {r["arm"]: r["label"] for r in rows}, "../", baseline_gap(A, dec, rows, gm), said
     )
     inner += table(
         f"ans{n}_{gi}",
@@ -3328,7 +3326,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
         False  # how to read the groups, said once on the page, not under each dataset (CNN: three times)
     )
     said: set = set()  # the strategy paragraphs the page's decisions have printed
-    left = goal_views.selection_left_out(A, by_ds, [d.get("dataset_id") for d in g.get("datasets") or []])
+    left = goal_views.selection_left_out(A, [d.get("dataset_id") for d in g.get("datasets") or []])
     for ans in decided(A, g, by_ds):
         if ans["dataset"] in left:
             continue
@@ -3355,7 +3353,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
             )
             explained = True
             for gi, grp in enumerate(ans["groups"]):
-                inner += _group_block(A, g, grp, n, gi, ds, tiers, retired_in, said)
+                inner += _group_block(A, g, grp, n, gi, tiers, retired_in, said)
         inner += _failure_modes_html(A, ds, v.get("arms") or [])
         inner += _evidence_charts(A, g["goal_id"], ds)
         body += block(f"{n:02d}", f"{ds}{' · ' + ans['role'] if ans['role'] else ''}", inner)
@@ -3553,7 +3551,7 @@ def axis_head(ax: dict) -> str:
     return f'<span title="{e(full)}">{e(name)}</span>' + (f"<br><small>{e(limit)}</small>" if limit else "")
 
 
-def decision_html(dec: dict, labels: dict, g: dict, up: str, gap: str = "", said: set | None = None) -> str:
+def decision_html(dec: dict, labels: dict, up: str, gap: str = "", said: set | None = None) -> str:
     """What the goal's rule concludes for this group, and why, in the goal's own terms; `gap`
     says how it differs from the promoted baseline (baseline_gap). `said`: the page's strategy paragraphs so far;
     one already printed is not printed again (the CNN goal page printed the same one six times)."""
@@ -4378,7 +4376,10 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
             nav=nav,
             item=A.item_word,
             elsewhere=(
-                ("arm-show", dict(zip(("label", "dataset", "system"), a["arm"].split("/", 2), strict=False))),
+                (
+                    "arm-show",
+                    dict(zip(("prefix", "dataset", "system"), a["arm"].split("/", 2), strict=False)),
+                ),
             ),
         ),
     )
@@ -4539,7 +4540,7 @@ def render_reference_index(A: Adapter, by_ds: dict, out: Path, nav: list) -> Non
     from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
 
     w = window(A, by_ds)
-    rows, period_rows = [], period_references(A, by_ds)
+    rows, period_rows = [], period_references(by_ds)
     for ds, v in sorted(by_ds.items()):
         for r in v["refs"]:
             scored = [a for a in v["arms"] if a["reference"] == r["id"] and not a["judge"]]

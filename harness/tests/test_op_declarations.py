@@ -544,4 +544,64 @@ check(
     and CALLS.search("with _events.aside():") is not None,
     renderers_that_print([replace(_job_ops.PLAIN, text="_job_ops:printing_say")]),
 )
+
+# ── a core says its lines, it does not print them (ADR-0033) ────────────────────────────────────────────────────────
+#: The modules that write to stdout with `print`, each with why it may.
+PRINTERS = {
+    "ops/cli.py": "the command line: it prints every operation's answer",
+    "op_worker.py": "a job's worker: its lines and its envelope",
+    "_events.py": "`say` itself",
+    "cli.py": "`evh`'s usage and version",
+    "init_project.py": "a setup command, CLI-only: its own main's text",
+    "skills_install.py": "a setup command, CLI-only: its own main's text",
+    "capture_scrub.py": "a setup command, CLI-only: its own main's text",
+    "self_check.py": "a setup command, CLI-only: its own main's text",
+    "env_check.py": "`check --env`'s own main",
+    "family_test.py": "ADR-0033's recorded exception: its text is captured and cached as printed",
+    "_jobs_cmd.py": "the job commands, CLI-only (ADR-0033): each prints its answer",
+    "docs.py": "the `docs` command's own main",
+    "catalog_serve.py": "the server's own process: its startup banner and log lines",
+    "migrate.py": "the dry run's steps, run as a process of its own",
+    "_release.py": "release tooling's own main",
+    "_check.py": "the reporter of a script's own checks",
+    "ops/openapi.py": "its own main: the document on stdout",
+    "ops/records.py": "an operation's declared `printer`, run by the command line",
+    "ops/views.py": "an operation's declared `printer`, run by the command line",
+}
+
+
+def stdout_prints(source: str) -> list[int]:
+    """The lines of `source` with a `print` call that can write to stdout: no `file=`, or one that names stdout."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "print":
+            stream = next((ast.unparse(k.value) for k in node.keywords if k.arg == "file"), "None")
+            if stream == "None" or "stdout" in stream:
+                found.append(node.lineno)
+    return sorted(found)
+
+
+def misprinted(sources: dict[str, str]) -> tuple[dict[str, list[int]], list[str]]:
+    """(the modules outside PRINTERS that print to stdout, with the lines; the PRINTERS entries that no longer do)."""
+    found = {name: lines for name, source in sources.items() if (lines := stdout_prints(source))}
+    return {n: at for n, at in found.items() if n not in PRINTERS}, sorted(set(PRINTERS) - set(found))
+
+
+SOURCES = {f.relative_to(SCRIPTS).as_posix(): f.read_text(encoding="utf-8") for f in SCRIPTS.rglob("*.py")}
+unlisted, stale = misprinted(SOURCES)
+check(
+    "no module outside the printers writes to stdout with `print`: it says its line", not unlisted, unlisted
+)
+check("every module listed as a printer still prints", not stale, stale)
+planted = (
+    'import sys\n# print(1)\nx = "print(2)"\nprint(3, file=sys.stderr)\nprint(4)\nprint(5, file=sys.stdout)\n'
+)
+quiet = dict.fromkeys(PRINTERS, "")
+check(
+    "...and the check bites: a planted print is found (not one in a comment, a string, or to stderr), a silent "
+    "printer is stale",
+    misprinted({"_planted.py": planted})[0] == {"_planted.py": [5, 6]}
+    and misprinted({**SOURCES, **quiet})[1] == sorted(PRINTERS),
+    misprinted({"_planted.py": planted}),
+)
 sys.exit(summary())

@@ -164,7 +164,7 @@ try:
         == {
             "view-overview": "/overview",
             "arm-list": "/arms",
-            "arm-show": "/arms/{label}/{dataset}/{system}",
+            "arm-show": "/arms/{prefix}/{dataset}/{system}",
             "metric-list": "/metrics",
             "metric-show": "/metrics/{metric}",
             "view-activity": "/activity",
@@ -204,7 +204,7 @@ try:
         and same_text("arm-list", {"where": "local"}, ["--where", "local"])
         and same_text("arm-list", {"dataset": "ds1"}, ["--dataset", "ds1"])
         and same_text(
-            "arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, ["runs", "ds1", "arm_b"]
+            "arm-show", {"prefix": "runs", "dataset": "ds1", "system": "arm_b"}, ["runs", "ds1", "arm_b"]
         ),
     )
     check(
@@ -262,7 +262,19 @@ try:
         "arm-list --dataset: a dataset that is not there is refused as not found",
         refused(NEW["arm-list"].call, dataset="nope")[0] == "not-found",
     )
-    one = NEW["arm-show"].call(label="runs", dataset="ds1", system="arm_b")
+    opened = []
+    for row in NEW["arm-list"].call()["arms"]:
+        try:
+            shown = NEW["arm-show"].call(prefix=row["prefix"], dataset=row["dataset"], system=row["system"])
+            opened.append(shown.get("arm") == row["arm"] or (row["arm"], shown.get("arm")))
+        except Problem as exc:
+            opened.append((row["arm"], exc.kind))
+    check(
+        "every arm-list row opens its arm: its prefix, dataset and system are what arm-show takes",
+        opened and all(x is True for x in opened),
+        [x for x in opened if x is not True][:3],
+    )
+    one = NEW["arm-show"].call(prefix="runs", dataset="ds1", system="arm_b")
     check(
         "arm-show: one arm in full, its repeats counted, its metrics with which way is better, its runs",
         one["arm"] == "runs/ds1/arm_b"
@@ -274,7 +286,7 @@ try:
     )
     check(
         "arm-show: an arm that is not there is refused as not found",
-        refused(NEW["arm-show"].call, label="runs", dataset="ds1", system="nope")[0] == "not-found",
+        refused(NEW["arm-show"].call, prefix="runs", dataset="ds1", system="nope")[0] == "not-found",
     )
     mets = NEW["metric-list"].call()
     check(
@@ -459,7 +471,7 @@ try:
         all(
             env["result"] == plain(NEW[n].call(**kw))
             for n, kw, env in (
-                ("arm-show", {"label": "runs", "dataset": "ds1", "system": "arm_b"}, got["arm-show"][0][1]),
+                ("arm-show", {"prefix": "runs", "dataset": "ds1", "system": "arm_b"}, got["arm-show"][0][1]),
                 ("metric-show", {"metric": "acc", "dataset": "ds1"}, got["metric-show"][0][1]),
                 ("arm-list", {"dataset": "ds1", "systems": "1"}, got["arm-list"][0][1]),
             )

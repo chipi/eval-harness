@@ -269,7 +269,7 @@ def check_versions(expect: str | None, env: dict) -> str:
 # ── 2: the wheel, installed ──────────────────────────────────────────────────────────────────────────────────────
 
 
-def project_env(tmp: Path, venv: Path) -> dict:
+def project_env(_tmp: Path, venv: Path) -> dict:
     """The environment a newcomer's shell has: the venv's bin first, none of this checkout's settings."""
     env = {
         k: v for k, v in os.environ.items() if not k.startswith(("EVAL_", "EVH_", "PYTHON", "VIRTUAL_ENV"))

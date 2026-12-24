@@ -70,8 +70,8 @@ _RUN_WRITTEN = {
         "n_items": {"type": "integer"},
         "total_cost_usd": {"type": ["number", "null"]},
         "capped_at": {
-            "type": ["integer", "null"],
-            "description": "the item the cost cap stopped it at, if it did",
+            "type": ["string", "null"],
+            "description": "the item the cost cap stopped it before, if it did",
         },
         "call_once": {"type": "boolean", "description": "its adapter calls each item once (CALL_ONCE)"},
         "failed_items": {

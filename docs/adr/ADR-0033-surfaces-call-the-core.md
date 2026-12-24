@@ -84,6 +84,8 @@ jobs above are converted end to end, with their CLI text byte-identical.
 **Negative.**
 
 - 59 job bodies and 64 untyped reads are still to convert; the seven blocks reads are the last reads to change.
+  *Built, 2026-12-24:* none is left: every one of the registry's operations declares its result's schema (the count
+  above is the registry at 2026-12-21, when this was decided).
 - `--json` output changes shape for every command that gave blocks; a script reading `result.blocks` breaks.
 - What a command prints for a person may change in layout, not in content; wording changes can break tests that
   match text.

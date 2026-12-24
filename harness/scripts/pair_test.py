@@ -122,7 +122,7 @@ def _round_runs(runs: list, rnd: dict) -> list:
     return [r for r in runs if r[1]["system_id"] not in keep or r[1]["run_id"] in keep[r[1]["system_id"]]]
 
 
-def _round_defaults(args: argparse.Namespace, runs: list, values: Any) -> tuple[bool, int]:
+def _round_defaults(args: argparse.Namespace, runs: list) -> tuple[bool, int]:
     """--round: the round's goal measure, its leader as A and the baseline it started from as B,
     and a refusal for an arm that is not in play in it. Returns (whether A was chosen here from the
     table, how many arms were in play: the candidates it was chosen from)."""
@@ -443,12 +443,12 @@ def _cross_arms(
     return lower, arm_a, arm_b, A, B, scores_now
 
 
-def _pairing(args: argparse.Namespace, ap: Any, runs: list, values: Any) -> tuple[bool, int | None, bool]:
+def _pairing(args: argparse.Namespace, ap: Any, runs: list) -> tuple[bool, int | None, bool]:
     """Settles B (and A, in a round) and the family size: whether A was chosen from the table, among how many,
     and whether B is A's parent."""
     chose, candidates, from_parent = False, None, False
     if args.round:
-        chose, candidates = _round_defaults(args, runs, values)
+        chose, candidates = _round_defaults(args, runs)
         if args.family is None and chose:
             args.family = max(candidates, 1)
     elif args.a and not args.b:
@@ -811,7 +811,7 @@ def _run(args: argparse.Namespace, ap: Any) -> dict[str, Any]:
         warn_on_ambiguous_runs(args.label, args.b_dataset)
         runs_b = runs_on(args.b_dataset, label=args.label)
     values = _round_values(args.dataset_id, args) if args.round else None
-    chose, candidates, from_parent = _pairing(args, ap, runs, values)
+    chose, candidates, from_parent = _pairing(args, ap, runs)
     runs = _settle_metric(args, runs, runs_b, cross)
     if cross:
         lower, arm_a, arm_b, A, B, scores_now = _cross_arms(args, runs, runs_b)

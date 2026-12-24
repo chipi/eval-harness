@@ -70,7 +70,7 @@ try:
 
     def save(f: Path, text: str) -> None:
         try:
-            _settings_form.guarded_write(f"goals/{f.name}", f, text)
+            _settings_form.guarded_write(f, text)
         except Exception as e:  # noqa: BLE001 - the check reports it
             errs.append(f"{type(e).__name__}: {e}")
 

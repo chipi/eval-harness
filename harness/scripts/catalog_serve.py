@@ -1220,7 +1220,7 @@ def _run_operation(
             {"error": words(str(exc)), "kind": exc.kind, "problems": [] if public else exc.problems},
         )
     except SystemExit as exc:  # an exit that is not a refusal (Op.call makes those a Problem): a failure
-        return say(REFUSAL_STATUS.get("failed", 400), {"error": words(str(exc)), "kind": "failed"})
+        return say(REFUSAL_STATUS["failed"], {"error": words(str(exc)), "kind": "failed"})
     if op.kind != "read":
         data_changed(f"{op.name} through the API")
     if public:  # as the MCP server answers: a NaN or an infinity is null, which a browser's JSON.parse reads

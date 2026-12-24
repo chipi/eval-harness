@@ -349,7 +349,7 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def config_round(cfg: dict[str, Any], config_path: Any) -> dict[str, Any] | None:
+def config_round(cfg: dict[str, Any]) -> dict[str, Any] | None:
     """The round a run names (`--round`), checked before it spends anything: it needs a goal, the round
     must exist and be open, and its dataset must be the run's. None when it names no round."""
     rid = cfg.get("round")

@@ -81,7 +81,7 @@ FREEZE_ENV = "EVH_FREEZE_ROWS"
 _FROZEN = f"a row the cache shares was changed ({FREEZE_ENV}=1): copy it (copy.deepcopy) before changing it"
 
 
-def _no(self: Any, *args: Any, **kwargs: Any) -> Any:
+def _no(_self: Any, *_args: Any, **_kwargs: Any) -> Any:
     raise TypeError(_FROZEN)
 
 

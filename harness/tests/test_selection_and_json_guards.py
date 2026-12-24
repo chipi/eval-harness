@@ -138,11 +138,9 @@ def main() -> int:
     try:
         rounds._against = lambda *_a, **_k: dict(raw)
         four = rounds._against_family(
-            None, "the baseline it started from", "base", "lead", ["base", "lead", "b", "c", "d"], "m"
+            "the baseline it started from", "base", "lead", ["base", "lead", "b", "c", "d"], "m"
         )
-        one = rounds._against_family(
-            None, "the baseline it started from", "base", "lead", ["base", "lead"], "m"
-        )
+        one = rounds._against_family("the baseline it started from", "base", "lead", ["base", "lead"], "m")
     finally:
         rounds._against = real
     assert four is not None and one is not None, "_against_family returned nothing"

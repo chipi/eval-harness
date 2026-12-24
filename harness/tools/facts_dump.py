@@ -93,7 +93,7 @@ COMPARED = 4
 ARGV: dict[str, Callable[..., list[str]]] = {
     "run-list": lambda label="": ["run", "list", "--label", label],
     "arm-list": lambda: ["arm", "list"],
-    "arm-show": lambda label, dataset, system: ["arm", "show", label, dataset, system],
+    "arm-show": lambda prefix, dataset, system: ["arm", "show", prefix, dataset, system],
     "comparison-show": lambda runs: ["comparison", "show", "--runs", runs],
     "metric-list": lambda: ["metric", "list"],
     "metric-show": lambda metric: ["metric", "show", metric],
@@ -729,7 +729,7 @@ def collect(read: Callable[..., dict[str, Any]], jobs: int = 1, only: set[str] |
         "arm-show",
         "arm-show",
         lambda r, _p: from_arm_show(r),
-        [dict(zip(("label", "dataset", "system"), split_arm(a, dset))) for a in arms],
+        [dict(zip(("prefix", "dataset", "system"), split_arm(a, dset))) for a in arms],
     )
 
     by_ds: dict[str, list[str]] = {}

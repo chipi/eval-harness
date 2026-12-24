@@ -496,6 +496,20 @@ check(
     e.n == 1 and _store.generation() == before,
     (e.n, _store.generation() - before),
 )
+before = _store.generation()
+_store.copy_file(proj / "out" / "arms" / "page.html", proj / "out" / "arms" / "copy.html")
+with _store.open_file(proj / "out" / "arms" / "streamed.html", "w", encoding="utf-8") as fh:
+    fh.write("<html></html>")
+_store.replace(proj / "out" / "arms" / "copy.html", proj / "out" / "arms" / "moved.html")
+_store.unlink(proj / "out" / "arms" / "moved.html")
+_store.copy_tree(proj / "out" / "arms", proj / "out" / "arms2")
+_store.rmtree(proj / "out" / "arms2")
+vc.get("exported", e)
+check(
+    "nor does a copy, a file written through open(), a move, a removal or a tree copied or removed out there",
+    e.n == 1 and _store.generation() == before,
+    (e.n, _store.generation() - before),
+)
 _store.write_text(data / "runs-note.txt", "x")
 vc.get("exported", e)
 check("a file written under data/ still clears it at once", e.n == 2, e.n)

@@ -164,7 +164,7 @@ def _swept(configs: list[str], failed: list[str], ranked: bool, partly: bool = T
     }
 
 
-def say_sweep(r: dict[str, Any]) -> str:
+def say_sweep(_r: dict[str, Any]) -> str:
     """Nothing of its own: a sweep says each arm as it runs, and the leaderboard after."""
     return ""
 

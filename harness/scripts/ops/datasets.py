@@ -904,7 +904,7 @@ def list_references(period: str | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"references": rows}
     key = _period(period)
     if key:
-        got = period_views.rows_in(A, by_ds, cb.period_references(A, by_ds), key)
+        got = period_views.rows_in(A, by_ds, cb.period_references(by_ds), key)
         for row in rows:
             row["period"] = _plain(got["rows"].get(row["reference"]))
         out["period"] = {"key": key, "line": got["line"]}

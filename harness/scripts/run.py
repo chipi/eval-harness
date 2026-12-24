@@ -28,8 +28,8 @@ import json
 import sys
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from evaluation_harness import _artifact, _common, _events, _outputs, _progress, _providers, _spend, _store
@@ -632,7 +632,6 @@ def _score_item(
 def _fail_non_number(
     scored: Any,
     item: dict[str, Any],
-    res: Any,
     reference: str | None,
     source_text: str,
     *,
@@ -796,8 +795,91 @@ def _resume_note(n_replayed: int, carried_keys: set) -> dict[str, Any] | None:
     return resume_note
 
 
+@dataclass
+class _PassState:
+    """One pass's running state, which its steps change (`one_pass`): what is kept, spent and counted, and where it
+    stopped."""
+
+    not_scorable: list[str] = field(default_factory=list)
+    predictions: list[dict[str, Any]] = field(default_factory=list)
+    outputs: dict[str, str] = field(default_factory=dict)
+    run_items: list[dict[str, Any]] = field(default_factory=list)
+    spent: float = 0.0
+    capped_at: str | None = None  # the item the pass stopped before, at the cap
+    n_replayed: int = 0
+    failed_items: list[dict[str, str]] = field(default_factory=list)
+    n_called: int = 0
+    carried_keys: set[Any] = field(default_factory=set)
+    n_failed_called: int = 0
+    stop_after: str | None = None  # a call-once item the provider's cap stopped at: the pass ends after it
+    artifact_said: set[str] = field(default_factory=set)
+
+
+@dataclass(frozen=True)
+class _Setup:
+    """What a run is, settled before anything is spent (`_setup`): the arm, its adapter and dataset, and what it is
+    scored against. The phases after read it and never change it."""
+
+    cfg: dict[str, Any]
+    config_path: Any
+    call_system: Any
+    score: Any
+    adapter_id: str
+    adapter_path: Any
+    warmup: Any
+    model_fingerprint: Any
+    recorded: Any  # a recorded arm's outputs ({item: output}), None for an arm that is called
+    declared_kinds: Any
+    rnd: Any  # the round the run joins, None outside one
+    ds: dict[str, Any]
+    plan: Any  # a replay's plan (RFC-030), None for a run that is not one
+    declared_once: bool
+    once: bool
+    resumed_once: bool
+    subset: Any
+    build: dict[str, Any]
+    ref_dir: Any
+    ref_tier: Any
+    ref_id: Any
+    runs: Path
+    label_as: str
+    coverage: Any
+    no_reference: Any
+    faith: Any
+
+
+@dataclass(frozen=True)
+class _Ready:
+    """What is done once before the first pass (`_ready`): the prompts resolved, the fingerprint, the resume's source,
+    the hypothesis and the run's id."""
+
+    call_cfg: dict[str, Any]
+    warmup_ms: Any
+    fingerprint: dict[str, Any]
+    repeat_says: Any
+    repeat_joins: bool
+    prompt_versions: Any
+    resume_dir: Any
+    prior_rows: Any
+    hypothesis: dict[str, Any]
+    base_id: str
+
+
+@dataclass(frozen=True)
+class _Passes:
+    """What the passes left for the closing lines (`_passes`): the runs made and written, whether one was capped, and
+    how a repeat is read."""
+
+    made: list[Path]
+    written: list[dict[str, Any]]
+    capped: bool
+    per_repeat: list[dict[str, float]]
+    repeat_says: Any
+    call_cfg: dict[str, Any]
+
+
 def _call_item(
-    st: SimpleNamespace,
+    st: _PassState,
     item: dict[str, Any],
     source_text: str,
     *,
@@ -869,7 +951,7 @@ def _call_item(
 
 
 def _item_result(
-    st: SimpleNamespace,
+    st: _PassState,
     item: dict[str, Any],
     source_text: str,
     *,
@@ -917,7 +999,7 @@ def _item_result(
 
 
 def _keep_item(
-    st: SimpleNamespace,
+    st: _PassState,
     n: int,
     item: dict[str, Any],
     res: Any,
@@ -964,7 +1046,6 @@ def _keep_item(
     scored, failed, st.n_failed_called = _fail_non_number(
         scored,
         item,
-        res,
         reference,
         source_text,
         failed=failed,
@@ -1075,21 +1156,7 @@ def one_pass(
 
     bound = action_bound(ref_dir)
     # The pass's running state, which its steps change: what is kept, spent and counted, and where it stopped.
-    st = SimpleNamespace(
-        not_scorable=[],
-        predictions=[],
-        outputs={},
-        run_items=[],
-        spent=0.0,
-        capped_at=None,
-        n_replayed=0,
-        failed_items=[],
-        n_called=0,
-        carried_keys=set(),
-        n_failed_called=0,
-        stop_after=None,
-        artifact_said=set(),
-    )
+    st = _PassState()
     by_run = score_run
     # What this process may still spend (RFC-026 step 5): EVAL_MAX_COST_USD, or what the round left it, less what the
     # passes before this one spent, so `--repeat 3` stops at one cap in total, not three.
@@ -1536,7 +1603,6 @@ def _dry_run(
     cfg: dict[str, Any],
     repeat: int,
     adapter_path: Path | None = None,
-    config_path: Path | None = None,
     once: bool = False,
     only: int | None = None,
     note: str | None = None,
@@ -2001,7 +2067,7 @@ def _refuse_before_spending(cfg: dict[str, Any], config_path: Any, scratch: bool
     # when the round does not exist, is closed, or runs on another dataset.
     from evaluation_harness import _rounds  # noqa: PLC0415
 
-    rnd = _rounds.config_round(cfg, config_path)
+    rnd = _rounds.config_round(cfg)
     # A hypothesis (ADR-0025, optional) is refused with the same words validate V20 uses.
     from evaluation_harness import _hypothesis  # noqa: PLC0415
 
@@ -2232,7 +2298,6 @@ def _dry_run_of(
         cfg,
         repeat,
         adapter_path,
-        config_path,
         declared_once,
         calls_only,
         note,
@@ -2612,7 +2677,7 @@ def _setup(
     resume: Any,
     recall_failed: Any,
     unfaithful: Any,
-) -> SimpleNamespace:
+) -> _Setup:
     """What a run is, settled before anything is spent: the arm, its adapter and dataset, what it is scored against,
     and every refusal that needs no call. The run's facts, for the phases after."""
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
@@ -2701,7 +2766,7 @@ def _setup(
     )
 
     _refuse_unmaterialized(cfg["dataset_id"])
-    return SimpleNamespace(
+    return _Setup(
         cfg=cfg,
         config_path=config_path,
         call_system=call_system,
@@ -2732,13 +2797,12 @@ def _setup(
 
 
 def _dry_run_asked(
-    s: SimpleNamespace,
+    s: _Setup,
     *,
     repeat: Any,
     purpose: Any,
     of: Any,
     scratch: Any,
-    dry_run: Any,
     resume: Any,
     recall_failed: Any,
 ) -> dict[str, Any]:
@@ -2808,7 +2872,7 @@ def _dry_run_asked(
 
 
 def _ready(
-    s: SimpleNamespace,
+    s: _Setup,
     *,
     repeat: Any,
     purpose: Any,
@@ -2817,7 +2881,7 @@ def _ready(
     run_id: Any,
     resume: Any,
     allow_unpriced: Any,
-) -> SimpleNamespace:
+) -> _Ready:
     """What is done once before the first pass: the price refused or allowed, the prompts, the warm-up, the fingerprint,
     the resume's source, the hypothesis and the run's id. What the passes need of it."""
     from evaluation_harness import _hypothesis, _replay  # noqa: PLC0415
@@ -2899,11 +2963,6 @@ def _ready(
     if not scratch:
         warn_if_ignored(runs)
 
-    made: list[Path] = []
-    written: list[dict[str, Any]] = []
-
-    capped = False
-    per_repeat: list[dict[str, float]] = []
     _say_identical_passes(cfg, repeat)
     # Read once, before the first call: what the system says now and whether it was committed already.
     hypothesis = _hypothesis.record_for(cfg, config_path, build, now())
@@ -2914,7 +2973,7 @@ def _ready(
 
     base_id = _claim_run_id(run_id, cfg["system_id"], runs, repeat)
     _reserve_round(rnd, recorded)
-    return SimpleNamespace(
+    return _Ready(
         call_cfg=call_cfg,
         warmup_ms=warmup_ms,
         fingerprint=fingerprint,
@@ -2923,31 +2982,23 @@ def _ready(
         prompt_versions=prompt_versions,
         resume_dir=resume_dir,
         prior_rows=prior_rows,
-        made=made,
-        written=written,
-        capped=capped,
-        per_repeat=per_repeat,
         hypothesis=hypothesis,
         base_id=base_id,
     )
 
 
 def _passes(
-    s: SimpleNamespace,
-    r: SimpleNamespace,
+    s: _Setup,
+    r: _Ready,
     *,
     system: Any,
     dataset: Any,
-    goal: Any,
     repeat: Any,
     purpose: Any,
     of: Any,
     scratch: Any,
-    run_id: Any,
-    items: Any,
-    resume: Any,
     recall_failed: Any,
-) -> SimpleNamespace:
+) -> _Passes:
     """Each pass of the run, written as it ends: its record, its round, its line; stopped at the cap. What the closing
     lines read: the runs made and written, whether one was capped, and how a repeat is read."""
     from evaluation_harness import _replay  # noqa: PLC0415
@@ -3008,10 +3059,6 @@ def _passes(
         prompt_versions,
         resume_dir,
         prior_rows,
-        made,
-        written,
-        capped,
-        per_repeat,
         hypothesis,
         base_id,
     ) = (
@@ -3023,13 +3070,13 @@ def _passes(
         r.prompt_versions,
         r.resume_dir,
         r.prior_rows,
-        r.made,
-        r.written,
-        r.capped,
-        r.per_repeat,
         r.hypothesis,
         r.base_id,
     )
+    made: list[Path] = []
+    written: list[dict[str, Any]] = []
+    capped = False
+    per_repeat: list[dict[str, float]] = []
     for i in range(repeat):
         this_run = base_id if repeat == 1 else f"{base_id}_r{i + 1}"
         run_dir = runs / this_run
@@ -3186,7 +3233,7 @@ def _passes(
             _say_capped(system, dataset, this_run, result, call_cfg)
             break
 
-    return SimpleNamespace(
+    return _Passes(
         made=made,
         written=written,
         capped=capped,
@@ -3196,9 +3243,7 @@ def _passes(
     )
 
 
-def _finish(
-    s: SimpleNamespace, c: SimpleNamespace, *, repeat: Any, scratch: Any, dry_run: Any
-) -> dict[str, Any]:
+def _finish(s: _Setup, c: _Passes, *, repeat: Any, scratch: Any) -> dict[str, Any]:
     """The run's closing lines and its answer: the spread of its repeats, what was written and spent."""
     (runs,) = (s.runs,)
     made, written, capped, per_repeat, repeat_says, call_cfg = (
@@ -3271,7 +3316,6 @@ def body(
             purpose=purpose,
             of=of,
             scratch=scratch,
-            dry_run=dry_run,
             resume=resume,
             recall_failed=recall_failed,
         )
@@ -3290,20 +3334,16 @@ def body(
         r,
         system=system,
         dataset=dataset,
-        goal=goal,
         repeat=repeat,
         purpose=purpose,
         of=of,
         scratch=scratch,
-        run_id=run_id,
-        items=items,
-        resume=resume,
         recall_failed=recall_failed,
     )
-    return _finish(s, c, repeat=repeat, scratch=scratch, dry_run=dry_run)
+    return _finish(s, c, repeat=repeat, scratch=scratch)
 
 
-def say_run(r: dict[str, Any]) -> str:
+def say_run(_r: dict[str, Any]) -> str:
     """Nothing of its own: a run says what it does as it goes (each item, the runs it wrote, what it spent), and its
     answer is the runs written (or a dry run's projection), with the exit code the command ends on."""
     return ""

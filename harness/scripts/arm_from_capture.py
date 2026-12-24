@@ -108,7 +108,7 @@ def body(
     }
 
 
-def say_arm(r: dict[str, Any]) -> str:
+def say_arm(_r: dict[str, Any]) -> str:
     """Nothing of its own: the system written and its run are said as they happen."""
     return ""
 

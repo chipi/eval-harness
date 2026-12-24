@@ -97,7 +97,7 @@ def _guarded_write_checks() -> None:
             target.write_text(start, encoding="utf-8")
         subprocess.run = fake(*answers)
         try:
-            F.guarded_write("goals/g.yaml", target, "changed: 2\n")
+            F.guarded_write(target, "changed: 2\n")
             kind = None
         except _data_page.Refused as exc:
             kind = exc.kind

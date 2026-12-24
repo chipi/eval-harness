@@ -73,7 +73,7 @@ next page you open. `evh catalog build` writes the same pages as files, for a ho
 | the catalog's datasets page: every dataset, its items, arms and references | `evh dataset list` |
 | a dataset page: its versions, references and every arm with its headline number | `evh dataset show tickets_v1` |
 | a dataset page's "what's inside": its items, their lengths and gold, each item's link | `evh dataset items tickets_v1` (after `evh dataset profile tickets_v1`) |
-| an arm page: its metrics, runs, system, conditions, rounds | `evh arm show LABEL DATASET tickets_lead1_v1` |
+| an arm page: its metrics, runs, system, conditions, rounds | `evh arm show PREFIX DATASET tickets_lead1_v1` |
 | a reference set's page: its tier, the label set it was promoted from, by whom and why, every arm scored against it | `evh reference show silver tickets_v1` |
 | the labels page, and a dataset page's labels: every label set with its source (person, model, rule), its coverage, what it was promoted to, how often two agree | `evh dataset list`, `evh label list tickets_v1` |
 | the captures page: what was read from production, when, and the datasets and recorded arm made from it ([tutorial 6](6-datasets-from-production.md)) | `evh capture list` |

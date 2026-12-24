@@ -173,6 +173,7 @@ def arm_rows(A, by_ds: dict, only: str | None = None) -> list[dict]:
             out.append(
                 {
                     "arm": a["arm"],
+                    "prefix": a["arm"].split("/", 1)[0],
                     "label": a["label"],
                     "dataset": ds,
                     "system": cid,
@@ -547,7 +548,7 @@ def render_arms(A, by_ds: dict, out, nav: list, rows: list[dict] | None = None) 
 
     w = cb.window(A, by_ds)
     rows = rows if rows is not None else arm_rows(A, by_ds)
-    left = gv.selection_left_out(A, by_ds, {r["dataset"] for r in rows})
+    left = gv.selection_left_out(A, {r["dataset"] for r in rows})
     rows = [r for r in rows if r["dataset"] not in left]
     period_rows, trs = period_arms(A, by_ds, rows), []
     # The page opens grouped by dataset, three rows a group (owner, 2026-11-12): within a dataset the arms a goal

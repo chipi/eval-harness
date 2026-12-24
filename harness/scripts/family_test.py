@@ -271,7 +271,7 @@ def text(dataset: str, **given: Any) -> int:
     return rc
 
 
-def _round_defaults(args, runs: list) -> Any:
+def _round_defaults(args) -> Any:
     """--round: the round's goal measure, its leader as A and every other arm in play as the family, each as the
     round reads the arm (a re-score stands in for its run, as pair-test --round reads it). Returns values(system_id,
     metric) -> {item_id: value}. The family is the round's own list of arms, fixed before any p-value is computed."""
@@ -459,7 +459,7 @@ def _run(args) -> dict[str, Any]:
     if args.round:
         from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415
 
-        values = _round_defaults(args, runs)
+        values = _round_defaults(args)
         keep_arms = set(arms_of(resolve(args.round, args.goal))) | {args.a}
         runs = [(d, m) for d, m in runs if m["system_id"] in keep_arms]
     lower = ranks_lower(runs, args.metric, args.asc, args.desc)

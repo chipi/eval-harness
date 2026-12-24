@@ -224,7 +224,7 @@ def _rescore_row(
 
 
 def _check_references(
-    d: Path, m: dict[str, Any], ref_dir: Path | None, rows: list[dict[str, Any]], refs_found: int
+    m: dict[str, Any], ref_dir: Path | None, rows: list[dict[str, Any]], refs_found: int
 ) -> None:
     """Die when a declared reference set has none of its files here; warn when it has some."""
     # A MISSING REFERENCE SET MUST NOT SCORE. A missing OUTPUT calls die()
@@ -613,7 +613,7 @@ def rescore_one(
         d, m, ref_dir, mat, item_source, score, wants_source
     )
 
-    _check_references(d, m, ref_dir, rows, refs_found)
+    _check_references(m, ref_dir, rows, refs_found)
 
     scores = aggregate_scores(rows)
     run_metrics = _add_run_metrics(d, ref_dir, rows, scores, run_scorer(adapter_path))

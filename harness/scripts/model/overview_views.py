@@ -43,7 +43,7 @@ def overview(A, by_ds: dict, period: str = cp.DEFAULT, today: date | None = None
         "coverage": [{**c, "goals": [g["goal_id"] for g in c["goals"]]} for c in cb.coverage(A, by_ds)],
         "events": None,
     }
-    if left := gv.glance_left_out(A, by_ds):
+    if left := gv.glance_left_out(A):
         out["left_out_selection"] = left
     if data["first"]:
         counts = {
