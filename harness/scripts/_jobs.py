@@ -166,6 +166,29 @@ def holding(locks: list[tuple[str, bool]], who: str, waiting: Callable[[str, str
             os.close(fd)
 
 
+@contextlib.contextmanager
+def holding_briefly(locks: list[tuple[str, bool]], who: str, seconds: float = 3.0):
+    """`holding`, waiting up to `seconds` for a lock held a moment (a job that has just ended, another call's write),
+    then `Busy` as `holding` raises it: a server's save is refused for a job that holds its lock, not for a lock that
+    was about to be let go (a save refused so on a slow CI runner, the Workbench's browser test)."""
+    keys = dict(locks)
+    keys["project"] = keys.get("project", False)
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            fds = take_locks(sorted(keys.items()), who)
+            break
+        except Busy:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
 def migration_mark() -> int | None:
     """When a migration last took the whole project (the `project` holder file is written at each exclusive take):
     a server that polls sees a migration that began and ended between two looks."""

@@ -271,7 +271,8 @@ try:
     finally:
         _serve.stop(srv, proj)
 
-    # A goal being written by a job: its lock is held, and a save is refused rather than waiting on it.
+    # A goal being written by a job: its lock is held, and a save is refused after a moment (_jobs.holding_briefly), not
+    # waiting on the job.
     holder = proj / "hold_goal.py"
     holder.write_text(
         "import sys, time\n"
@@ -295,7 +296,7 @@ try:
         held.stdout.readline()
         busy = evh("goal", "set", "tickets_summary", "--set", "status=paused")
         check(
-            "a goal a job is writing is refused, naming it, not waited on",
+            "a goal a job is writing is refused, naming it, after a moment's wait, not waited on for the job",
             busy.returncode == 1 and "ERROR (not-allowed)" in busy.stderr and "job-x" in busy.stderr,
             busy.stderr[-300:],
         )

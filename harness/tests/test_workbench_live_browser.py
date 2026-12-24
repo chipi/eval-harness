@@ -1931,7 +1931,14 @@ try:
 
             def answered(resp) -> None:
                 if "/api/v1/scorers/tickets-judge-v1" in resp.url:
-                    note(f"answer {resp.request.method} {resp.status}")
+                    # a refusal says why (a lock's holder, a frozen scorer), so the trail of a timeout names it
+                    said = ""
+                    if resp.status >= 400:
+                        try:
+                            said = " " + resp.text()[:200]
+                        except Exception:  # noqa: BLE001 -- a body that cannot be read is said as none
+                            said = ""
+                    note(f"answer {resp.request.method} {resp.status}{said}")
 
             page.on("response", answered)
             page.route(scorer_url, hold_scorer)

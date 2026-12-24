@@ -73,8 +73,17 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class _Server(socketserver.ThreadingTCPServer):
+    """A request a thread, and a listen queue deep enough for a page's burst: a single-threaded server with the default
+    queue of 5 refused a connection now and then when Chromium asked for the mockup's nine files at once, a script did
+    not load, and the page failed ("note is not a function": notes.js missing), one run in three."""
+
+    daemon_threads = True
+    request_queue_size = 128
+
+
 def serve() -> tuple:
-    srv = socketserver.TCPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WORKBENCH)))
+    srv = _Server(("127.0.0.1", 0), partial(Quiet, directory=str(WORKBENCH)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}/mockup/mockup.html"
 

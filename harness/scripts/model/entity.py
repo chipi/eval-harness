@@ -201,7 +201,7 @@ class Entity:
             raise Problem(f"a {self.name} is written by its own commands, not edited", "not-allowed")
         f = self.path(rid)
         try:
-            with _jobs.holding([(f"{self.name}:{rid}", True)], f"{self.name}-save"):
+            with _jobs.holding_briefly([(f"{self.name}:{rid}", True)], f"{self.name}-save"):
                 exists = _store.is_file(f)
                 if new and exists:
                     raise Problem(
