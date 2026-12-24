@@ -96,11 +96,7 @@ try:
         if r.returncode:
             break
         if argv[0] == "run":
-            prod_id = (
-                ((json.loads(r.stdout).get("result") or {}).get("values") or {})
-                .get("runs", [{}])[0]
-                .get("run_id")
-            )
+            prod_id = ((json.loads(r.stdout).get("result") or {}).get("runs") or [{}])[0].get("run_id")
     check(
         "setup: the replay example's history captured, made a dataset, production's recorded arm run",
         made.returncode == 0 and r.returncode == 0 and bool(prod_id),
