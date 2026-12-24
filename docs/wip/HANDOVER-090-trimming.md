@@ -7,7 +7,7 @@ next session does not pay to rediscover any of it.
 
 ## Where the branch stands
 
-Updated 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
+Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
 `~/Projects/eval-harness` checkout). The commit that carries this update is batch 3a, below; the remote branch ref and
 PR #58's head are that commit once it is pushed.
 
@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 9 operations declare no result schema, all of them jobs
+## What is left: 2 operations declare no result schema, both jobs of step F
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,16 +39,16 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 9 9 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 2 2 0: stats-holdout, study-confirm
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8, 15 after D8b, 11 after D9a, 10 after dataset-create, 9 after catalog-build). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8, 15 after D8b, 11 after D9a, 10 after dataset-create, 9 after catalog-build, 2 after batch D10-D11). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
-declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
-`_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
+declare `legacy.BLOCKS`, so they are not counted as untyped), 33 call sites of `_jsonout`'s capture outside
+`_jsonout.py` (66 before batch D10-D11), and `ops/legacy.py`; the resume plan's steps E, F and H.
 
 ### Batch 3a: the 64 reads, done
 
@@ -170,7 +170,36 @@ commit); its leaderboard reads still take `values`, to change with dataset-leade
 Side finding, not fixed (a behaviour change): `evh catalog build --adapter <a file that is not there>` exits 70 with a
 traceback instead of refusing, on the old code as on the new.
 
+### Batch D10-D11 (2026-12-24): run-create, run-sweep, arm-from-capture, faithfulness-measure, scorer-judge, scorer-validate, study-run
+
+Each says its lines through `_events` and answers `{exit, ...}` with `status=` reading the exit (a capped run 4, an
+empty one 7, a sweep with an arm not finished 5, an unvalidated judge 3). What the batch found, beyond the readers of
+`result.values` each conversion moves (tests, the evaluate skill's block, the RUNBOOK, `examples/replay-filing`):
+
+- CI went red on 216a471ed (browser): study-ask, typed in D9a, was still read at `result.values.ask_id` by the study
+  screen, so the proposal form never appeared. The frozen self-test leaves the browser tests out; since then each
+  frozen run also runs every `*_browser.py` (not `test_catalog_real_browser`, which needs `reproduce`'s catalog).
+- A typed job under `--json`, and the worker, set only `_events` aside: an adapter's print, or a child process writing
+  to file descriptor 1, landed in the JSON (and in result.json). `_events.aside()` points stdout and descriptor 1 at
+  stderr for the body, as the capture did; `test_run_progress` reproduces it. Only for a process running one
+  operation: MCP runs each write as a CLI child, so the threaded server never takes it.
+- arm-from-capture ran `cli.main(["run", "create", ...])` in process; it runs run-create's core (`Op.run_job`).
+- The Workbench: a dry run through `/estimate` now says its lines in `text` (stderr), so the recall, replay-plan,
+  judge and validation estimates show them with the answer's projection under a fold (`estimateView`); a finished
+  validation, judging pass, replay or study job shows its log with the answer under a fold (`saidView`).
+- scorer-judge's dry run answers `will_refuse` (the stored verdicts of another judge definition): it was a warning line
+  only, and an agent deciding from `--json` needs it.
+- Under `--json` a sweep's leaderboard is said on stderr; the answer no longer merges the leaderboard's values (no
+  reader found). Each arm's header now prints before that arm's lines on a pipe (block-buffered, they came after).
+- The jobs review #6 (`tests/_wbreview.py`) needs a job whose result is its log; none is left that is not typed, so it
+  takes a typed job when none is (the same three page checks).
+- `test_judge_message_frozen` needs `data/materialized/cnn_dailymail_200` (CI's `rerun` fetches it); locally it fails
+  on the base as on the branch.
+
 ### The order of the rest
+
+Done in D10-D11 (above): every job but `study-confirm` and `stats-holdout`, which go with step F (pair_test,
+dataset-leaderboard). The paragraph below is the plan as it stood before that batch.
 
 D9 moves after step F and D11: the study jobs (`_study_cmd.py`) depend on both. A trial is `_study.py`'s child
 `cli.py run create --json`, whose runs it reads at `result.values.runs` under a `suppress(ValueError, AttributeError)`:
