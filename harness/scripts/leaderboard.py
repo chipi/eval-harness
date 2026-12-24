@@ -24,6 +24,7 @@ import random
 import shutil
 import statistics
 import textwrap
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -968,11 +969,15 @@ def _say_arm_table(
     cells = {k: [_cell(r.get(k), kinds.get(k)) for r in rows] for k in text_cols}
     cw = {k: max(*map(len, _head(k, split)), *(len(c) for c in cells[k])) for k in text_cols}
     judged_table = any((v["read_as"] or "").startswith("judged/") for v in view.values())
+    # Each system's plain runs on the dataset, read once for the table: asked for arm by arm, every row scanned every
+    # run's record again (89 scans for one dataset's tables, a fifth of the read).
+    plain = (
+        Counter(str(m["system_id"]) for _d, m in runs_on(args.dataset_id, label=""))
+        if judged_table
+        else Counter()
+    )
     shown_runs = [
-        runs_cell(
-            r["n_runs"],
-            len(runs_on(args.dataset_id, label="", system_id=view[r["system_id"]]["arm"].rsplit("/", 1)[-1])),
-        )
+        runs_cell(r["n_runs"], plain[view[r["system_id"]]["arm"].rsplit("/", 1)[-1]])
         if judged_table
         else str(r["n_runs"])
         for r in rows

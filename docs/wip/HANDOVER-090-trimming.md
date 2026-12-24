@@ -66,6 +66,28 @@ under its limits (C901 15, 50 statements). `c36cd7ebf`: 113 of the 114 are; the 
   error-logs=0, failed-traces=0 over 25 read routes, 40 catalog pages and 23 MCP tools).
 - The `budget` CI job runs 17 to 22 minutes of a 30-minute limit: one slow runner cancels it. Not changed (a gate).
 
+### Why the `budget` CI job is sometimes slow, and two fixes (`090-perf`, 2026-12-24)
+
+#60 merged (`8e9dff3b2`, main's CI green). The owner did not want the job's 30-minute limit raised, but its cause
+found. Over 24 runs its two long steps scale together (budget-check 10.5 to 19.3 min); between a fast and a slow run
+of the same code every timing the step prints scales by one factor (catalog build 241 s and 428 s, x1.78; the slowest
+read 38.7 s and 74.8 s, x1.93): the runner's CPU, which differs from one hosted machine to the next. The logs do not
+record the CPU model. Separately the Playwright cache missed in 2 of 24 runs (6 to 7 min each).
+
+What the profiles showed of the work itself, and what `594b282bd` changes:
+- Catalog build: 86% was `_lineage._read_parents`, run once for each of 669 arm pages (208,997 YAML loads). Each
+  exported page was written through the store, counted as a write to the project's data, and so dropped every kept
+  view. A file or folder made on disk now counts only under data/, the goals folder, or as the project's config.yaml
+  or .gitignore. 179 s to 16 s on the MacBook, the 921 files byte for byte the same with the footer's build time
+  masked. Not measured on a CI runner yet.
+- dataset-leaderboard: the arm table read the runs once per arm (89 scans); now once. 21 datasets, text and JSON
+  equal old against new; cnn_dailymail_200 85.9 s to 45.7 s (both forms, nothing kept).
+- Not done: the Friedman permutation test is 58% of that read (5,975,000 `random.shuffle` calls in Python). Its
+  statistic could use running sums (ranks are whole or half numbers, so the sums are exact), not verified; the
+  shuffles cannot change without changing the random stream the later numbers draw from. The rank tally (9%)
+  likewise unverified.
+- At `594b282bd`: `make quality`, guide-check (72 blocks), o11y-dev (errors=0, error-logs=0, failed-traces=0).
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the

@@ -480,4 +480,27 @@ if STORE == "sqlite":
         "connect: six threads writing and reading through the one connection: all correct", not errs, errs[:3]
     )
 
+# ── a file written outside what the views read is not a write to the project's data ────────────────────────────────
+# A catalog build writes each page through the store into its --out folder; counted as a write, each page dropped
+# every kept view, and the next arm page read every system's file again (669 pages, 208,997 YAML loads, 86% of a build).
+vc.ON = True
+vc.clear()
+e = Count("e")
+vc.get("exported", e)
+before = _store.generation()
+_store.mkdir(proj / "out" / "arms", parents=True, exist_ok=True)
+_store.write_text(proj / "out" / "arms" / "page.html", "<html></html>")
+vc.get("exported", e)
+check(
+    "a page written outside the project's data and goals clears nothing, and is not counted as a write",
+    e.n == 1 and _store.generation() == before,
+    (e.n, _store.generation() - before),
+)
+_store.write_text(data / "runs-note.txt", "x")
+vc.get("exported", e)
+check("a file written under data/ still clears it at once", e.n == 2, e.n)
+_store.write_text(proj / "config.yaml", "catalog: {}\n# changed\n")
+vc.get("exported", e)
+check("and so does the project's config.yaml, which the views read", e.n == 3, e.n)
+
 sys.exit(summary())
