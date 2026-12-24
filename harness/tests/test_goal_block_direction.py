@@ -10,6 +10,7 @@ does say `higher` keeps its word (F1's precedence puts the goal first); and a so
 a goal's own `direction` to rank by it.
 """
 
+import ast
 import json
 import os
 import re
@@ -194,6 +195,7 @@ READS = {
     ("axes.py", "decide"),  # the same
     ("axes.py", "_vs_leader"),  # the same, in the helper that reads one axis against the leader
     ("axes.py", "_baseline_limits"),  # the same, in the helper that applies a limit that is the baseline
+    ("axes.py", "_rows_of"),  # the same, in the words of an arm ruled out by a limit
     ("axes.py", "_against_baseline"),  # the same, in the helper that reads each arm against the baseline
     ("axes.py", "_tie_break"),  # the same, in the helper that breaks the tie
     ("axes.py", "test"),  # the same
@@ -208,22 +210,49 @@ READS = {
         "_goal_pair_inputs",
     ),  # passes the goal's declaration on to the pair test; none leaves it to the rule
 }
-PATTERN = re.compile(
-    r"""(\.get\("direction"\)|\["direction"\])\s*(==|!=|in|not in)\s*\(?\s*"(lower|higher)\""""
-)
+
+
+def _is_direction(node: ast.AST) -> bool:
+    """`x["direction"]` or `x.get("direction")`."""
+    if isinstance(node, ast.Subscript):
+        return isinstance(node.slice, ast.Constant) and node.slice.value == "direction"
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "get"
+        and len(node.args) == 1
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == "direction"
+    )
+
+
+def _names_a_way(node: ast.AST) -> bool:
+    """`"lower"` or `"higher"`, alone or in a tuple, list or set."""
+    if isinstance(node, ast.Constant):
+        return node.value in ("lower", "higher")
+    return isinstance(node, (ast.Tuple, ast.List, ast.Set)) and any(_names_a_way(x) for x in node.elts)
 
 
 def reads(src: str) -> list[tuple[str, int]]:
-    out = []
-    defs: list[tuple[int, str]] = []
-    for n, line in enumerate(src.splitlines(), 1):
-        m = re.match(r"(\s*)def (\w+)", line)
-        if m:
-            while defs and defs[-1][0] >= len(m.group(1)):
-                defs.pop()
-            defs.append((len(m.group(1)), m.group(2)))
-        if PATTERN.search(line):
-            out.append((defs[-1][1] if defs else "", n))
+    """(the function it is in, the line) of each comparison of a `direction` read with lower or higher. Read from the
+    syntax tree: a line scanner missed one wrapped onto the next line, or written in an f-string with single quotes
+    (`axes._rows_of`, found when this became a tree walk)."""
+    out: list[tuple[str, int]] = []
+
+    def walk(node: ast.AST, fn: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+            if (
+                isinstance(child, ast.Compare)
+                and _is_direction(child.left)
+                and len(child.ops) == 1
+                and isinstance(child.ops[0], (ast.Eq, ast.NotEq, ast.In, ast.NotIn))  # codespell:ignore notin
+                and _names_a_way(child.comparators[0])
+            ):
+                out.append((fn, child.lineno))
+            walk(child, inner)
+
+    walk(ast.parse(src), "")
     return out
 
 

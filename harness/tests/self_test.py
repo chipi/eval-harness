@@ -1424,6 +1424,10 @@ def test_example_scorer_suites_pass() -> None:
             "the catalog's views as API resources: overview, arms, metrics, activity, a comparison, label coverage; each the command's text and JSON",
         ),
         (
+            "test_legacy_api.py",
+            "the inspector pages' routes: answers as the API's description says, refusals with kind",
+        ),
+        (
             "test_judge_message_pinned.py",
             "a judge's message is pinned byte for byte on a fixed input: each committed scorer, each pass, offline",
         ),

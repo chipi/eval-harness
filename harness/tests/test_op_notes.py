@@ -39,6 +39,28 @@ def says(r: dict) -> str:
     return f"n {r['n']}"
 
 
+def wrong_inputs() -> None:
+    """A library caller's missing or unknown input is a refusal in words, not the core's TypeError."""
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    for name, given, want in (
+        ("label-list", {}, "label-list needs dataset"),
+        ("label-list", {"dataset": "d", "nope": 1}, "label-list takes no input nope"),
+        ("goal-list", {"nope": 1}, "goal-list takes no input nope"),
+        ("stats-pair", {"a": "x"}, "stats-pair needs dataset"),
+        ("goal-set", {"goal": "g"}, "goal-set needs by"),
+        ("label-coverage", {"dataset": "d"}, "label-coverage needs capture, map"),
+    ):
+        try:
+            OPS[name].call(**given)
+            got: tuple = ("answered", "")
+        except Problem as exc:
+            got = (exc.kind, str(exc))
+        except TypeError as exc:
+            got = ("TypeError", str(exc))
+        check(f"{name} {given}: refused, bad-argument: {want}", got == ("bad-argument", want), got)
+
+
 def main() -> int:
     base = next(op for op in OPS.values() if op.kind == "read" and not op.public_dropped)
     loud = replace(base, name="test-leaves-out", run="__main__:leaves_out", text="__main__:says")
@@ -84,6 +106,7 @@ def main() -> int:
     )
     envelopes()
     printed_notes()
+    wrong_inputs()
     return summary()
 
 

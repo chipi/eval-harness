@@ -20,6 +20,7 @@ import shutil
 import statistics
 import sys
 import tempfile
+import threading
 from itertools import chain, compress
 from pathlib import Path
 from typing import IO, Any, cast
@@ -345,5 +346,134 @@ os.environ["EVH_WORKERS"] = "1"
 fresh()
 check("EVH_WORKERS=1 turns it off", stats.prefetch(draw_all) == 0)
 del os.environ["EVH_WORKERS"]
+
+
+# ── one operation's batches share one set of workers (a `children()` scope, opened by Op.call and Op.run_job) ─────────
+from evaluation_harness.model.entity import Problem  # noqa: E402
+from evaluation_harness.ops.registry import Op  # noqa: E402
+
+os.environ["EVH_WORKERS"] = "4"
+stats.PARALLEL_FROM = 0
+spawned: list = []
+
+
+class _Counted(_Popen):
+    def __init__(self, *a, **kw) -> None:
+        super().__init__(*a, **kw)
+        spawned.append(self)
+
+
+def gone() -> bool:
+    """Every child started is reaped and its pipes are closed."""
+    return all(p.returncode is not None and p.stdin.closed and p.stdout.closed for p in spawned)
+
+
+def batches() -> list:
+    """Three batches, both job kinds, one after another in the same workers: what each kept, and the p's."""
+    out: list = []
+    for draw, cache in ((draw_all, stats._KEPT), (flip_all, stats._P), (draw_all, stats._KEPT)):
+        cache.clear()
+        out.append((stats.prefetch(draw), draw()))
+    return out
+
+
+shared_want = [(len(cases), here), (len(flips), flipped), (len(cases), here)]
+stats.subprocess.Popen = _Counted  # type: ignore[misc]
+try:
+    with stats.children():
+        with stats.children():  # an operation inside an operation: the outer one's workers
+            got_batches = batches()
+        alive = [p.poll() for p in spawned]
+    check("in one scope: every batch drawn in children, the same p's bit for bit", got_batches == shared_want)
+    check(
+        "... by one set of 4 workers for the three batches, still there when an inner scope closes",
+        len(spawned) == 4 and alive == [None] * 4,
+        (len(spawned), alive),
+    )
+    check("... and none is left after the scope", gone(), [p.returncode for p in spawned])
+
+    def core(end: str = "") -> dict:
+        batches()
+        if end == "refuse":
+            raise Problem("no", "not-enough")
+        if end == "raise":
+            raise RuntimeError("boom")
+        return {}
+
+    scoped = Op("x-scoped", "read", "", "GET", "/x", "__main__:core", "", inputs={"end": {"type": "string"}})
+    for way, run in (
+        ("call", lambda end: scoped.call(end=end)),
+        ("run_job", lambda end: scoped.run_job({"end": end})),
+    ):
+        for end in ("", "refuse", "raise"):
+            spawned.clear()
+            try:
+                run(end)
+                raised = ""
+            except (Problem, RuntimeError) as exc:
+                raised = type(exc).__name__
+            check(
+                f"Op.{way} ending {end or 'well'}: 4 workers for three batches, all gone",
+                len(spawned) == 4
+                and gone()
+                and raised == {"": "", "refuse": "Problem", "raise": "RuntimeError"}[end],
+                (len(spawned), [p.returncode for p in spawned], raised),
+            )
+
+    spawned.clear()
+    with stats.children():
+        fresh()
+        stats.prefetch(draw_all)
+        spawned[0].kill()
+        spawned[0].wait()
+        fresh()
+        n = stats.prefetch(draw_all)
+    check(
+        "a worker that died between batches is replaced",
+        n == len(cases) and draw_all() == here and len(spawned) == 5 and gone(),
+        (n, len(spawned)),
+    )
+
+    spawned.clear()
+    tmp = Path(tempfile.mkdtemp(prefix="evh-prefetch-"))
+    (tmp / "python").write_text("#!/bin/sh\nread -r line\nexit 3\n", encoding="utf-8")
+    (tmp / "python").chmod(0o755)
+    with stats.children():
+        fresh()
+        sys.executable = str(tmp / "python")
+        try:
+            n = stats.prefetch(draw_all)
+        finally:
+            sys.executable = real
+        check("a worker that dies mid-job: nothing kept, no hang", n == 0 and not stats._KEPT, n)
+        check("... the tests are drawn here, the same p's", draw_all() == here)
+        fresh()
+        check("... and the next batch gets working ones", stats.prefetch(draw_all) == len(cases))
+    check("... all of them gone", gone(), [p.returncode for p in spawned])
+    shutil.rmtree(tmp)
+
+    spawned.clear()
+    both = threading.Barrier(2)
+
+    def operation() -> None:
+        with stats.children():
+            stats.prefetch(draw_all)
+            both.wait(60)
+
+    fresh()
+    pair = [threading.Thread(target=operation) for _ in range(2)]
+    for th in pair:
+        th.start()
+    for th in pair:
+        th.join(120)
+    check(
+        "two operations at once on two threads: workers of their own",
+        len(spawned) == 8 and gone(),
+        len(spawned),
+    )
+finally:
+    stats.subprocess.Popen = _Popen  # type: ignore[misc]
+    stats.PARALLEL_FROM = real_floor
+    del os.environ["EVH_WORKERS"]
 
 sys.exit(summary())

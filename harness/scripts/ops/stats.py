@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness.ops import said
+from evaluation_harness.ops import said, shapes
 from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
@@ -36,6 +36,58 @@ _REDUCE = {
 }
 _SEED = {"type": "integer", "description": "the permutations' seed (default 20260926)"}
 _RATE = {"type": ["number", "null"]}
+_NAMES = {"type": "array", "items": _STR}
+_NONINFERIOR = {
+    "type": ["object", "null"],
+    "description": "with a margin: whether a is no worse than b by more than it",
+    "required": ["n", "delta", "margin", "verdict", "method", "p", "level", "units"],
+    "properties": {
+        "n": {"type": "integer"},
+        "delta": {"type": ["number", "null"]},
+        "margin": {"type": "number"},
+        "verdict": {"type": "string", "description": "non-inferior, not shown, too few or untestable"},
+        "method": {"type": ["string", "null"]},
+        "p": {"type": ["number", "null"]},
+        "level": {"type": "number"},
+        "units": {"type": "integer"},
+        "effective": {"type": "number", "description": "the units a bootstrap counts"},
+        "floor": {"type": "integer", "description": "the fewest it needs"},
+    },
+}
+_ORDERING = {
+    "type": ["object", "null"],
+    "description": "Friedman, Nemenyi and the rank probabilities; only the counts without enough paired data",
+    "required": ["enough_data", "metric", "arms", "items"],
+    "properties": {
+        "enough_data": {"type": "boolean"},
+        "metric": _STR,
+        "arms": {"type": "integer"},
+        "items": {"type": "integer"},
+        "global_p": {"type": "number"},
+        "arm_effect": {"type": "boolean"},
+        "nemenyi_cd": {"type": ["number", "null"], "description": "the critical difference in ranks"},
+        "rank_span": {"type": "number"},
+        "pairs_total": {"type": "integer"},
+        "pairwise_valid": {"type": "boolean"},
+        "pairs_distinguishable": {"type": ["integer", "null"]},
+        "distinguishable_pairs": {
+            "type": "array",
+            "items": _NAMES,
+            "description": "[better, worse] pairs",
+        },
+        "top_n": {"type": "integer"},
+        "avg_rank": shapes.keyed("per system, its average rank", {"type": "number"}),
+        "rank_probabilities": shapes.keyed(
+            "per system, how often it lands first, in the top and in the bottom top_n",
+            {
+                "type": "object",
+                "required": ["first", "top", "bottom"],
+                "properties": {k: {"type": "number"} for k in ("first", "top", "bottom")},
+            },
+        ),
+        "resamples": {"type": "integer"},
+    },
+}
 #: stats-rank-stability's answer: a row per half size (rank_stability.measure).
 #: One pre-registered pair's test: the arms, the items, the delta and its p, and the verdict at the threshold.
 _PAIR_TEST = {
@@ -64,18 +116,49 @@ _PAIR_TEST = {
         "verdict": {"type": "string"},
         "run_ids_a": {"type": "array", "items": {"type": "string"}},
         "run_ids_b": {"type": "array", "items": {"type": "string"}},
-        "noninferior": {"type": ["object", "null"]},
+        "noninferior": _NONINFERIOR,
         "look": {
             "type": ["object", "null"],
             "description": "the held-out look this test spent, when it read one",
+            "required": ["level", "p_one_sided", "attainable_p", "verdict", "can_reach"],
+            "properties": {
+                "level": {"type": "number"},
+                "p_one_sided": {"type": "number"},
+                "attainable_p": {"type": ["number", "null"]},
+                "verdict": {"type": "string"},
+                "can_reach": {"type": "boolean", "description": "whether these items can reach the level"},
+                "noninferior": _NONINFERIOR,
+            },
         },
         "hypothesis": {
             "type": ["object", "null"],
             "description": "the pair's hypothesis and whether it was named in advance",
+            "required": [
+                "against",
+                "measure",
+                "direction",
+                "statement",
+                "named_in_advance",
+                "commit",
+                "why",
+                "agrees",
+            ],
+            "properties": {
+                "against": {"type": "string"},
+                "measure": {"type": "string"},
+                "direction": {"type": "string"},
+                "statement": {"type": "string"},
+                "named_in_advance": {"type": "string"},
+                "commit": {"type": ["string", "null"]},
+                "why": {"type": ["string", "null"]},
+                "agrees": True,
+            },
         },
         "with_exposed": {
             "type": ["object", "null"],
             "description": "--include-exposed: the delta with the read items kept",
+            "required": ["n", "delta"],
+            "properties": {"n": {"type": "integer"}, "delta": {"type": "number"}},
         },
         "direction": {
             "type": "string",
@@ -83,10 +166,15 @@ _PAIR_TEST = {
         },
         "selection_only": {"type": "boolean", "description": "a dataset for choosing: never evidence"},
         "reduce": {"type": "string", "description": "how an arm's repeats make one score per item"},
-        "repeats": {
-            "type": ["object", "null"],
-            "description": "each arm's repeats and how they agree, per item",
-        },
+        "repeats": shapes.keyed(
+            "per arm (a's and b's system id) with repeats: how they agree, per item",
+            {
+                "type": "object",
+                "required": ["runs", "items", "same", "item_runs"],
+                "properties": {k: {"type": "integer"} for k in ("runs", "items", "same", "item_runs")},
+            },
+            null=True,
+        ),
         "cluster": {"type": ["string", "null"], "description": "the field whose items count as one unit"},
         "clusters": {"type": ["integer", "null"], "description": "the units, with a cluster"},
         "permutations": {"type": ["integer", "null"], "description": "the sign flips drawn, when sampled"},
@@ -187,7 +275,9 @@ _LEADERBOARD = {
                                 "system_id": {"type": "string"},
                                 "arm": {"type": "string"},
                                 "n_runs": {"type": "integer"},
-                                "metrics": {"type": "object"},
+                                "metrics": shapes.keyed(
+                                    "per metric name, the arm's value", {"type": ["number", "null"]}
+                                ),
                                 "tier": {"type": "string", "description": "its references' tiers, joined"},
                                 "flags": {"type": "array", "items": _STR},
                                 "wrote_reference": {
@@ -202,12 +292,43 @@ _LEADERBOARD = {
                             },
                         },
                     },
-                    "ordering": {
+                    "ordering": _ORDERING,
+                    "frontier": {
                         "type": ["object", "null"],
-                        "description": "Friedman, Nemenyi, rank_probabilities",
+                        "description": "the arms no other beats on quality, cost and speed at once",
+                        "required": [
+                            "quality",
+                            "cost",
+                            "speed",
+                            "arms",
+                            "frontier",
+                            "dominated",
+                            "dominated_by",
+                        ],
+                        "properties": {
+                            "quality": {"type": "string"},
+                            "cost": {"type": "string"},
+                            "speed": {"type": "string"},
+                            "arms": {"type": "integer"},
+                            "frontier": _NAMES,
+                            "dominated": _NAMES,
+                            "dominated_by": shapes.keyed(
+                                "per dominated system, one that beats it", {"type": "string"}
+                            ),
+                        },
                     },
-                    "frontier": {"type": ["object", "null"]},
-                    "decision": {"type": ["object", "null"]},
+                    "decision": {
+                        "type": ["object", "null"],
+                        "description": "what the goal decides of these arms",
+                        "required": ["goal", "leader", "contenders", "recommended", "shown_only"],
+                        "properties": {
+                            "goal": {"type": "string"},
+                            "leader": {"type": ["string", "null"]},
+                            "contenders": {"type": ["array", "null"], "items": {"type": "string"}},
+                            "recommended": {"type": ["string", "null"]},
+                            "shown_only": {"type": "boolean"},
+                        },
+                    },
                 },
             },
         },

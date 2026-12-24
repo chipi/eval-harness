@@ -83,6 +83,34 @@ def _print() -> tuple:
     return tuple(seen)
 
 
+#: Paths outside what the fingerprint covers that a kept view asked about (a dataset's recorded source folder, which a
+#: project keeps beside data/), each with whether it was a folder and a file when asked.
+_WATCHED: dict[str, tuple[bool, bool]] = {}
+
+
+def _there(path: str) -> tuple[bool, bool]:
+    return os.path.isdir(path), os.path.isfile(path)
+
+
+def watch(path: Any) -> None:
+    """A kept view says whether `path` is there, and it is outside the data: the next look at the data sees it come or
+    go, and drops what was kept (a folder removed by hand changes neither the fingerprint nor the write count)."""
+    p = os.path.abspath(str(path))
+    if p not in _WATCHED:
+        _WATCHED[p] = _there(p)
+
+
+def _watched_moved() -> bool:
+    """Whether a watched path came or went since it was last asked about (and note how it is now)."""
+    moved = False
+    for p, was in list(_WATCHED.items()):
+        now = _there(p)
+        if now != was:
+            _WATCHED[p] = now
+            moved = True
+    return moved
+
+
 def begin() -> None:
     """A new operation, request or command starts: the data is looked at again before anything kept is reused. Inside
     an `operation()` it does nothing: that one already asked."""
@@ -127,7 +155,8 @@ def _sync() -> int:
     elif _HELD[_DUE] or _common.store() == "sqlite":
         _HELD[_DUE] = False
         seen = _print()
-        if seen != _HELD[_PRINT]:
+        moved = _watched_moved()
+        if seen != _HELD[_PRINT] or moved:
             clear()
             _HELD[_STATE] = state
             _HELD[_PRINT] = seen

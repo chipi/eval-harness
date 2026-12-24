@@ -16,6 +16,7 @@ unknown one is refused. Outside any project `--version`, `--help`, `init --help`
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -91,6 +92,32 @@ try:
         "init --help (in a folder that is no project): exit 0, says --store is required, explains both stores",
         r.returncode == 0 and "--store" in r.stdout and "required" in r.stdout and explains(r.stdout),
         (r.returncode, r.stderr[-300:]),
+    )
+
+    # --json answers what init did, typed: the envelope alone on stdout, no captured lines (`blocks`)
+    typed = base / "typed"
+    r = evh(base, "init", str(typed), "--store", "files", "--json")
+    try:
+        doc = json.loads(r.stdout)
+    except ValueError:
+        doc = {}
+    res = doc.get("result") or {}
+    check(
+        "init --json: the envelope alone on stdout; the project, its store, what it made and kept, the next steps",
+        r.returncode == 0
+        and doc.get("command") == "init"
+        and "blocks" not in res
+        and {"project", "store", "folders", "tutorial", "made", "kept", "next"} <= set(res)
+        and res.get("store") == "files"
+        and isinstance(res.get("made"), list)
+        and res["made"],
+        (r.returncode, r.stdout[:300], r.stderr[-200:]),
+    )
+    r = evh(base, "init", str(base / "typed-refused"), "--json")
+    check(
+        "init --json refused: nothing on stdout, the refusal on stderr as without --json",
+        r.returncode == 1 and r.stdout == "" and r.stderr.startswith("ERROR (bad-argument)"),
+        (r.stdout[:200], r.stderr[:200]),
     )
 
     # each store: config.yaml, and the project works in it with no EVAL_STORE

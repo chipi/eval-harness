@@ -6,8 +6,9 @@ operation that spends takes `max_cost_usd`."""
 
 from __future__ import annotations
 
-from evaluation_harness.ops import notes
+from evaluation_harness.ops import notes, shapes
 from evaluation_harness.ops.registry import Op
+from evaluation_harness.ops.stats import _ORDERING
 
 _CALIBRATE = {
     "type": "object",
@@ -59,6 +60,17 @@ _CALIBRATE = {
     },
 }
 #: A run written: its id, system and dataset, its folder, how many items it scored and what it cost.
+_SMOKE_CALL = shapes.record(
+    "one model call: an adapter's own, or the built-in provider's",
+    {
+        "s": True,
+        "tokens_out": True,
+        "reasoning_tokens": True,
+        "finish_reason": True,
+        "answered": True,
+        "upstream": True,
+    },
+)
 _RUN_WRITTEN = {
     "type": "object",
     "required": ["run_id", "system_id", "dataset_id", "dir", "n_items"],
@@ -76,7 +88,9 @@ _RUN_WRITTEN = {
         "call_once": {"type": "boolean", "description": "its adapter calls each item once (CALL_ONCE)"},
         "failed_items": {
             "type": "array",
-            "items": {"type": "object"},
+            "items": shapes.record(
+                "a failed item", {"item_id": {"type": "string"}, "error": {"type": "string"}}
+            ),
             "description": "each item that failed, and why",
         },
     },
@@ -98,10 +112,9 @@ _RUN_CREATE = {
             "description": "the runs written: each one's id, folder, items and cost",
             "items": _RUN_WRITTEN,
         },
-        "dry_run": {
-            "type": ["object", "null"],
-            "description": "with --dry-run: the projection (calls, tokens, estimate, the cap), nothing called",
-        },
+        "dry_run": shapes.record(
+            "with --dry-run: the projection (calls, tokens, estimate, the cap), nothing called", null=True
+        ),
     },
 }
 #: A sweep: its arms in order, those that did not finish, what it spent, whether it ranked them, and its exit.
@@ -132,14 +145,14 @@ _FAITHFULNESS_MEASURE = {
             "type": "integer",
             "description": "0 whatever it found; 4 when the cost cap stopped the replay",
         },
-        "plan": {
-            "type": ["object", "null"],
-            "description": "with --dry-run: the model, the dataset, its items and the item count per commit",
-        },
-        "faithfulness": {
-            "type": ["object", "null"],
-            "description": "the record written (counts, disagreements, coverage, hashes) with its number n",
-        },
+        "plan": shapes.record(
+            "with --dry-run: the model, the dataset, its items and the item count per commit", null=True
+        ),
+        "faithfulness": shapes.record(
+            "the record written (counts, disagreements, coverage, hashes) with its number n",
+            {"n": {"type": "integer"}, "model_id": {"type": "string"}, "system_id": {"type": "string"}},
+            null=True,
+        ),
     },
 }
 #: A judging pass (or its dry run's estimate): the judging set, what it scored and spent, and the exit it ends on.
@@ -155,11 +168,11 @@ _SCORER_JUDGE = {
             "type": ["string", "null"],
             "description": "the frozen judging set's id (none when refused first)",
         },
-        "dry_run": {
-            "type": ["object", "null"],
-            "description": "with --dry-run: each judge's calls, tokens and estimate, the total and the cap, and why the "
-            "real run will refuse (will_refuse: stored verdicts of another judge definition), else null",
-        },
+        "dry_run": shapes.record(
+            "with --dry-run: each judge's calls, tokens and estimate, the total and the cap, and why the real run "
+            "will refuse (will_refuse: stored verdicts of another judge definition), else null",
+            null=True,
+        ),
         "scored": {"type": "integer", "description": "the scores written under their runs (judged/<scorer>)"},
         "summary": {"type": ["string", "null"], "description": "the pass's summary, under data/"},
         "calls": {"type": "integer", "description": "the judge calls this pass made"},
@@ -177,6 +190,7 @@ _STATS_HOLDOUT = {
         "runs": {"type": "integer"},
         "arms": {"type": "integer"},
         "significance": {
+            **_ORDERING,
             "type": "object",
             "description": "Friedman, Nemenyi and the rank intervals, as the leaderboard's",
         },
@@ -211,10 +225,7 @@ _ONBOARD = {
                 "properties": {"flag": {"type": "string"}, "why": {"type": "string"}},
             },
         },
-        "report": {
-            "type": "object",
-            "description": "the probe's report, as written into the deployment's checks",
-        },
+        "report": shapes.record("the probe's report, as written into the deployment's checks"),
         "file": {"type": "string", "description": "the deployment's file the check is written into"},
         "endpoint": {"type": "string", "description": "an llm: the endpoint probed"},
         "record_digest": {
@@ -238,7 +249,19 @@ _SCORE_PREVIEW = {
             "description": "per dataset: its measure, how many runs were re-scored, each arm now and after (its mean, "
             "how far it moved, whether it is within the goal's limits), the leader, the recommendation and the "
             "contenders now and after; derived, when nothing was re-scored, counts the re-scores the goal reads",
-            "additionalProperties": {"type": "object"},
+            "additionalProperties": {
+                "type": "object",
+                "required": ["measure", "rescored", "arms", "leader", "recommended", "contenders"],
+                "properties": {
+                    "measure": {"type": "string"},
+                    "rescored": {"type": "integer"},
+                    "arms": {"type": "array"},
+                    "derived": True,
+                    "leader": shapes.keyed("now and after", True),
+                    "recommended": shapes.keyed("now and after", True),
+                    "contenders": shapes.keyed("how many, now and after", {"type": "integer"}),
+                },
+            },
         },
     },
 }
@@ -282,7 +305,7 @@ _FAITH_NAME = {
     "properties": {
         "item_id": {"type": "string", "description": "the item whose disagreement is named"},
         "cause": {"type": "string"},
-        "actor": {"type": "object", "description": "the person who named it"},
+        "actor": shapes.actor("the person who named it"),
         "at": {"type": "string"},
         "record": {"type": "string", "description": "<model>/<n>: the faithfulness record it is named in"},
         "unnamed_left": {"type": "integer", "description": "the record's disagreements still unnamed"},
@@ -347,12 +370,12 @@ _SMOKE = {
                         "type": ["boolean", "null"],
                         "description": "item 1 twice: the same output; null when not checked",
                     },
-                    "artifact": {"type": "object", "description": "the artifact the call named (RFC-038)"},
+                    "artifact": shapes.record("the artifact the call named (RFC-038)"),
                     "reply": {"type": "string", "description": "the output whole"},
-                    "facts": {"type": "object", "description": "the ML facts the call reported"},
+                    "facts": shapes.keyed("the ML facts the call reported", True),
                     "calls": {
                         "type": "array",
-                        "items": {"type": "object"},
+                        "items": _SMOKE_CALL,
                         "description": "the model calls this item made",
                     },
                     "notice": {
@@ -401,14 +424,14 @@ _SMOKE = {
                 "dataset": {"type": "string"},
                 "items_requested": {"type": "integer"},
                 "once": {"type": "boolean", "description": "the adapter declares CALL_ONCE"},
-                "settings": {"type": "object", "description": "the params shown, as given"},
+                "settings": shapes.keyed("the params shown, as given", True),
                 "model_record": {
                     "type": "string",
                     "description": "the record it checked against ('' for none)",
                 },
                 "calls": {
                     "type": "array",
-                    "items": {"type": "object"},
+                    "items": _SMOKE_CALL,
                     "description": "every model call the smoke made",
                 },
                 "capped": {

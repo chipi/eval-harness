@@ -36,7 +36,12 @@ def _loaded(scorer_id: str, data: Path | None = None) -> tuple[dict[str, Any] | 
     try:
         return js.load_scorer(SCORER.under(data).path(scorer_id), data), None
     except SystemExit as exc:
-        return None, str(exc.code).partition("): ")[2] or str(exc.code)
+        return None, _why(exc)
+
+
+def _why(exc: SystemExit) -> str:
+    """A refusal's own words (`_common.Refusal.message`); an exit that is not one, its text."""
+    return getattr(exc, "message", None) or str(exc.code)
 
 
 def _validation(sc: dict[str, Any] | None, data: Path | None = None) -> list[str]:
@@ -48,7 +53,7 @@ def _validation(sc: dict[str, Any] | None, data: Path | None = None) -> list[str
     try:
         return js.validation_problems(sc, runs_dir=runs_root(data=data))
     except SystemExit as exc:
-        return [str(exc.code).partition("): ")[2] or str(exc.code)]
+        return [_why(exc)]
 
 
 def _said_dimensions(runs: list[dict[str, Any]], sc: dict[str, Any] | None) -> list[dict[str, Any]]:

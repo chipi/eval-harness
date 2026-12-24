@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import SAVED, Op
 
 _SET = {
@@ -80,10 +81,14 @@ _SYSTEM_SHOW = {
     "required": ["system", "record", "file", "lineage"],
     "properties": {
         "system": _STR,
-        "record": {
-            "type": "object",
-            "description": "its settings; a prompt among the params only where prompts are published",
-        },
+        "record": shapes.record(
+            "its settings; a prompt among the params only where prompts are published",
+            {
+                "system_id": _STR,
+                "adapter": _STR,
+                "params": shapes.keyed("what the adapter is given; the keys are its own", True),
+            },
+        ),
         "file": {"type": "string", "description": "its file, relative to the project"},
         "lineage": {
             "type": ["object", "null"],

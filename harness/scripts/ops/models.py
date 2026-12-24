@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import SAVED, Op
 
 _SET = {
@@ -82,16 +83,36 @@ _MODEL_LIST = {
         "records": {"type": "integer", "description": "how many model records exist, before the filters"},
     },
 }
+_CHECK = {
+    "status": {"type": "string", "description": "pass or check"},
+    "at": _STR,
+    "where": _STR,
+    "flags": {"type": "array", "items": _STR},
+    "report": shapes.record("what the check measured; the fields depend on its kind"),
+}
+_MODEL_RECORD = shapes.record(
+    "the model record as its file holds it",
+    {"model_id": _STR, "kind": _STR, "aliases": {"type": "array", "items": _STR}},
+)
+_DEPLOYMENT_RECORD = shapes.record(
+    "the deployment as the model record holds it",
+    {
+        "id": _STR,
+        "where": _STR,
+        "tag": _STR,
+        "endpoint": shapes.record("how it is called"),
+        "checks": {"type": "array", "items": shapes.record("a check made of it", {"kind": _STR, **_CHECK})},
+    },
+)
 _DEPLOYMENT_STATE = {
     "type": "object",
     "required": ["onboarding", "smokes", "accepted", "checks"],
     "properties": {
-        "onboarding": {
-            "type": ["object", "null"],
-            "description": "the latest onboarding check; null when none",
-        },
-        "smokes": {"type": "object", "description": "each arm's latest smoke check, by system id"},
-        "accepted": {"type": "object", "description": "the flag kinds accepted, with why"},
+        "onboarding": shapes.record("the latest onboarding check; null when none", _CHECK, null=True),
+        "smokes": shapes.keyed(
+            "each arm's latest smoke check, by system id", shapes.record("the check", _CHECK)
+        ),
+        "accepted": shapes.keyed("the flag kinds accepted, each with why", _STR),
         "checks": {"type": "integer", "description": "how many checks it has"},
     },
 }
@@ -100,14 +121,14 @@ _MODEL_SHOW = {
     "required": ["model", "record", "state", "deployments", "catalog"],
     "properties": {
         "model": _STR,
-        "record": {"type": "object"},
+        "record": _MODEL_RECORD,
         "state": {"type": "string", "description": "vetted, onboarded, check or none"},
         "deployments": {
             "type": "array",
             "items": {
                 "type": "object",
                 "required": ["deployment", "record", "state"],
-                "properties": {"deployment": _STR, "record": {"type": "object"}, "state": _DEPLOYMENT_STATE},
+                "properties": {"deployment": _STR, "record": _DEPLOYMENT_RECORD, "state": _DEPLOYMENT_STATE},
             },
         },
         "catalog": {
@@ -121,13 +142,20 @@ _MODEL_SHOW = {
                     "description": "per deployment id, how its build differs from the record's; empty when it does not",
                     "additionalProperties": _STR,
                 },
-                "deployment_rows": {"type": "array", "items": {"type": "object"}},
+                "deployment_rows": {"type": "array", "items": _DEPLOYMENT_RECORD},
                 "version_rows": {
                     "type": ["array", "null"],
                     "description": "a code model's versions, newest first, as text cells; null for any other kind",
                     "items": _STRS,
                 },
-                "history": {"type": "array", "items": {"type": "object"}, "description": "newest first"},
+                "history": {
+                    "type": "array",
+                    "items": shapes.record(
+                        "one change of the record",
+                        {"at": _STR, "what": _STR, "from": True, "to": True, "why": _STR},
+                    ),
+                    "description": "newest first",
+                },
                 "arm_rows": {
                     "type": "array",
                     "items": {
@@ -153,7 +181,7 @@ _DEPLOYMENT_SHOW = {
     "properties": {
         "model": _STR,
         "deployment": _STR,
-        "record": {"type": "object"},
+        "record": _DEPLOYMENT_RECORD,
         "state": _DEPLOYMENT_STATE,
     },
 }

@@ -126,20 +126,10 @@ def _round_defaults(args: argparse.Namespace, runs: list) -> tuple[bool, int]:
     """--round: the round's goal measure, its leader as A and the baseline it started from as B,
     and a refusal for an arm that is not in play in it. Returns (whether A was chosen here from the
     table, how many arms were in play: the candidates it was chosen from)."""
-    from evaluation_harness import _common  # noqa: PLC0415
-    from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415
+    from evaluation_harness._rounds import _test_defaults  # noqa: PLC0415
     from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
 
-    rnd = resolve(args.round, args.goal)
-    if rnd["dataset_id"] != args.dataset_id:
-        die(f"round {args.round} is on {rnd['dataset_id']}, not {args.dataset_id}", "mismatch")
-    in_play = arms_of(rnd)
-    goal = _common.load_goals().get(rnd["goal"]) or {}
-    # The goal's tests flip one sign per cluster: so does this one, unless --cluster names another field.
-    args.cluster = args.cluster or _common.goal_cluster(goal, args.dataset_id)
-    args.reduce = args.reduce or ((goal.get("success_criteria") or {}).get("primary") or {}).get("reduce")
-    prim = (goal.get("success_criteria") or {}).get("primary") or {}
-    args.metric = args.metric or prim.get("measure")
+    rnd, in_play = _test_defaults(args)
     for x in (args.a, args.b):
         if x and x not in in_play:
             die(f"{x} is not in play in round {args.round} ({', '.join(in_play)})", "not-found")

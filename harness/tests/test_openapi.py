@@ -197,7 +197,7 @@ missing = [
 ]
 check("every operation is a path and a method with its name as operationId", not missing, missing)
 check(
-    "the paths hold the operations' and nothing else but the job routes and the API's own",
+    "the paths hold the operations' and nothing else but the job routes, the API's own and the inspector's three",
     {(m.upper(), p) for p, item in paths.items() for m in item}
     - {(op.method, f"{PREFIX}{op.route}") for op in OPS.values()}
     == {
@@ -211,7 +211,20 @@ check(
         ("POST", f"{PREFIX}/estimate"),
         ("GET", f"{PREFIX}/openapi.json"),
         ("GET", f"{PREFIX}/session"),
+        ("GET", "/api/compare"),
+        ("GET", "/api/item"),
+        ("GET", "/api/sheet"),
     },
+)
+check(
+    "the inspector's routes are marked legacy, need no token and have no operationId (no command has one)",
+    all(
+        paths[p]["get"]["x-evh-legacy"] is True
+        and paths[p]["get"]["deprecated"] is False
+        and paths[p]["get"]["security"] == []
+        and "operationId" not in paths[p]["get"]
+        for p in ("/api/compare", "/api/item", "/api/sheet")
+    ),
 )
 
 

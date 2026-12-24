@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import Op
 from evaluation_harness.stats import fmt_p
 
@@ -15,7 +16,7 @@ _R = "evaluation_harness.ops.rounds"
 _STR = {"type": "string"}
 _STR_OR_NULL = {"type": ["string", "null"]}
 _NUM_OR_NULL = {"type": ["number", "null"]}
-_ACTOR = {"type": "object", "description": "who acted: its type, name and where the name came from"}
+_ACTOR = shapes.actor("who acted: its type, name and where the name came from")
 _GUARDS = {
     "type": "array",
     "description": "what a guard on another dataset read when the round closed",
@@ -427,7 +428,7 @@ _PROMOTE_EVIDENCE = {
                 "seed": {"type": ["integer", "null"]},
             },
         },
-        "look": {"type": "object", "description": "the look at a test set this promotion is (RFC-029)"},
+        "look": shapes.record("the look at a test set this promotion is (RFC-029)"),
     },
 }
 #: run-promote's answer: the baseline version written, its evidence, and the scores it reads by.

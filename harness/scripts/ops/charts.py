@@ -25,7 +25,7 @@ _CHART = {
         "rows": {
             "type": "array",
             "description": "what the chart draws, one object per row, keyed by column (the keys differ by kind)",
-            "items": {"type": "object"},
+            "items": {"type": "object", "additionalProperties": True},
         },
         "svg": {"type": "string", "description": "the drawing: an HTML figure holding the SVG"},
         "selection_only": {"type": "boolean", "description": "present when the data is a selection only"},

@@ -512,7 +512,13 @@ try:
     # -- a read whose core refuses with `die` refuses as the model does, for any caller in process ---------------
     from dataclasses import replace
 
-    dies = replace(next(iter(NEW.values())), name="test-dies", run="_job_ops:core", inputs={}, required=())
+    dies = replace(
+        next(iter(NEW.values())),
+        name="test-dies",
+        run="_job_ops:core",
+        inputs={"mode": {"type": "string"}},
+        required=(),
+    )
     try:
         die_answer = refused(dies.call, mode="refuse")
     except SystemExit as exc:

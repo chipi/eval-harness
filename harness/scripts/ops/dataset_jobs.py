@@ -7,6 +7,7 @@ code."""
 
 from __future__ import annotations
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import Op
 
 #: dataset-preview's answer: the source's own description and its first items as the source gives them.
@@ -25,10 +26,23 @@ _CREATE = {
         "lineage": {
             "type": ["object", "null"],
             "description": "what it changed against the dataset it is made from",
+            "required": ["dataset_id", "added", "removed", "changed"],
+            "properties": {
+                "dataset_id": {"type": "string", "description": "the dataset it is made from"},
+                **{
+                    k: {"type": "array", "items": {"type": "string"}} for k in ("added", "removed", "changed")
+                },
+            },
         },
         "answers": {
             "type": ["object", "null"],
-            "description": "made from a source with answers: the label set they were written as (set, n_items, column)",
+            "description": "made from a source with answers: the label set they were written as",
+            "required": ["set", "n_items", "column"],
+            "properties": {
+                "set": {"type": "string"},
+                "n_items": {"type": "integer"},
+                "column": {"type": "string"},
+            },
         },
         "next": {"type": "string", "description": "made: the command that fetches its items"},
         "before": {"type": ["string", "integer", "null"], "description": "lineage: its version before"},
@@ -40,10 +54,10 @@ _PROFILE = {
     "required": ["path", "profile"],
     "properties": {
         "path": {"type": "string", "description": "where the profile is written"},
-        "profile": {
-            "type": "object",
-            "description": "the profile: the items, their lengths, the gold's shape, a link per item",
-        },
+        "profile": shapes.record(
+            "the profile: the items, their lengths, the gold's shape, a link per item",
+            {"dataset_id": {"type": "string"}, "items_sha256": {"type": "string"}},
+        ),
     },
 }
 _SPLIT = {
@@ -103,10 +117,9 @@ _PREVIEW = {
     "required": ["source", "described", "items", "written"],
     "properties": {
         "source": {"type": "string", "description": "the source that was read"},
-        "described": {
-            "type": "object",
-            "description": "the source's own description: where it is pinned (source), its licence, its features",
-        },
+        "described": shapes.record(
+            "the source's own description: where it is pinned (source), its licence, its features"
+        ),
         "items": {
             "type": "array",
             "description": "the first items as the source gives them",
@@ -124,7 +137,7 @@ _PREVIEW = {
                     "source_url": {"type": "string"},
                     "answer": {"type": "string"},
                     "row": {"description": "the source's own row for the item"},
-                    "fields": {"type": "object", "description": "the item's fields"},
+                    "fields": shapes.keyed("the item's fields, by field name", True),
                 },
             },
         },
@@ -187,7 +200,7 @@ _PICK = {
             "items": {"type": "string"},
             "description": "the governed datasets the picks are for (sorted; empty: no target yet)",
         },
-        "tags": {"type": "object", "description": "the pick's tags, as KEY=VALUE gave them"},
+        "tags": shapes.keyed("the pick's tags, as KEY=VALUE gave them", {"type": "string"}),
     },
 }
 

@@ -5,6 +5,7 @@ tutorial project with the package installed from its wheel, so a skill cannot dr
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -124,6 +125,21 @@ def main() -> int:
             "skills-install: --target writes anywhere",
             (proj / "agent-skills" / ORDER[0] / "SKILL.md").is_file(),
             r.stdout,
+        )
+
+        r = sh("evh skills --target typed-skills --json")
+        try:
+            res = json.loads(r.stdout).get("result") or {}
+        except ValueError:
+            res = {}
+        check(
+            "skills --json: the envelope alone on stdout: the target, and each skill with its path and state",
+            r.returncode == 0
+            and "blocks" not in res
+            and res.get("target")
+            and sorted(s.get("name") for s in res.get("skills") or []) == sorted(ORDER)
+            and all(s.get("state") == "wrote" and s.get("path") for s in res["skills"]),
+            (r.stdout[:300], r.stderr[-200:]),
         )
 
         for name in ORDER:

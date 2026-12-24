@@ -658,6 +658,345 @@ def _other_paths() -> dict[str, Any]:
     }
 
 
+_STR: dict[str, Any] = {"type": "string"}
+_BOOL: dict[str, Any] = {"type": "boolean"}
+_INT: dict[str, Any] = {"type": "integer"}
+_NUM: dict[str, Any] = {"type": "number"}
+_STR_OR_NULL: dict[str, Any] = {"type": ["string", "null"]}
+_NUM_OR_NULL: dict[str, Any] = {"type": ["number", "null"]}
+
+
+def _obj(properties: dict[str, Any], optional: tuple[str, ...] = ()) -> dict[str, Any]:
+    """An object with these fields and no other, all but `optional` required."""
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": [k for k in properties if k not in optional],
+        "additionalProperties": False,
+    }
+
+
+def _list(items: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "array", "items": items}
+
+
+def _map(values: dict[str, Any], keys: str) -> dict[str, Any]:
+    """An object whose keys are data: `keys` says what they are."""
+    return {"type": "object", "description": f"keys: {keys}", "additionalProperties": values}
+
+
+def _view_schema(description: str) -> dict[str, Any]:
+    """One output or text as the adapter gives it: its kind, and what that kind carries."""
+    return {
+        "type": "object",
+        "description": description + "; what else it carries depends on its kind and the project's adapter",
+        "properties": {
+            "kind": {"type": "string", "description": "text, none, insights, nodes, entities"},
+            "text": _STR,
+            "note": _STR,
+            "info": _map({}, "what to show beside the output, by label"),
+        },
+        "required": ["kind"],
+    }
+
+
+def _field_schema(extra: dict[str, Any], optional: tuple[str, ...] = ()) -> dict[str, Any]:
+    """A declared item field (or an added metric offered as a filter) as the pages list it."""
+    return _obj(
+        {
+            "name": _STR,
+            "label": _STR,
+            "type": _STR,
+            "values": {"type": ["array", "null"]},
+            "unit": _STR,
+            "groupable": _BOOL,
+            **extra,
+        },
+        optional,
+    )
+
+
+def _arm_schema() -> dict[str, Any]:
+    """A compared arm as the adapter describes it; `source` (where its scores on the metric came from) is not in a
+    comparison that could not be scored."""
+    return {
+        "type": "object",
+        "description": "the arm as the catalog's adapter describes it; a project's adapter may say more or fewer",
+        "properties": {
+            **dict.fromkeys(
+                ("id", "label", "dataset", "task", "primary", "goal", "format", "judge", "source"), _STR
+            ),
+            **dict.fromkeys(("reference_author", "labels_source", "recorded"), _STR),
+            **dict.fromkeys(("wrote_reference", "no_calls", "failed_every_item"), _BOOL),
+            "reference": _STR_OR_NULL,
+            "runs": _INT,
+            "replay": {"type": ["object", "null"]},
+        },
+        "required": ["id", "label", "dataset"],
+    }
+
+
+def _test_row() -> dict[str, Any]:
+    """One arm tested against the baseline (`stats.compare`)."""
+    return _obj(
+        {
+            "arm": _STR,
+            "n": _INT,
+            **dict.fromkeys(("mean", "baseline_mean", "delta", "min_p", "p", "threshold"), _NUM_OR_NULL),
+            **dict.fromkeys(("wins", "losses", "ties", "clusters", "non_finite"), _INT),
+            "ci": {"type": ["array", "null"], "items": _NUM},
+            "verdict": _STR,
+            "note": _STR,
+        },
+        ("clusters", "non_finite", "note"),
+    )
+
+
+def _compare_schema() -> dict[str, Any]:
+    """`/api/compare`'s 200: the comparison, or why these arms cannot be scored."""
+    metric = _obj(
+        {
+            "name": _STR,
+            "added": _BOOL,
+            "arms": _INT,
+            "lower_is_better": _BOOL,
+            "neutral": _BOOL,
+            "baseline_has": _BOOL,
+            "format": _STR,
+            "archived": _BOOL,
+        }
+    )
+    head = {"can_rescore": _BOOL, "arms": _list(_arm_schema()), "metrics": _list(metric)}
+    by_item = _map(_NUM, "item ids")
+    named = _list(_obj({"name": _STR, "values": _map({}, "arm ids")}))
+    group = _obj({"group": _STR, "items": _INT, "rows": _list(_test_row())})
+    full = _obj(
+        {
+            **head,
+            "metric": _STR,
+            "higher_is_better": _BOOL,
+            "neutral": _BOOL,
+            "baseline": _STR,
+            "series": _map(by_item, "arm ids"),
+            "shape": _map(
+                _map(by_item, "arm ids"),
+                "the metrics a scatter's x axis can be: the adapter's shape metrics, cost_usd, tokens",
+            ),
+            "items": _list(_STR),
+            "rows": _list(_test_row()),
+            "family_size": _INT,
+            "dataset": _STR,
+            "selection_only": _BOOL,
+            "averages": _map(_NUM, "arm ids"),
+            "repeats": _map(_STR, "arm ids; each value the arm that recorded the same average"),
+            "state": {"type": "string", "enum": ["compared", "average only", "no shared metric"]},
+            "warnings": _list(_STR),
+            "cluster": _STR_OR_NULL,
+            "fields": _list(_field_schema({"metric": _BOOL}, ("metric",))),
+            "where": _list(_STR),
+            "disagree": _BOOL,
+            "flips": {"oneOf": [{"type": "null"}, _obj({"command": _STR, "commands": _list(_STR)})]},
+            "by": _STR,
+            "breakdown": {
+                "oneOf": [{"type": "null"}, _obj({"groups": _list(group), "family_size": _INT})],
+            },
+            "conditions": {
+                "oneOf": [
+                    {"type": "null"},
+                    _obj({"fields": _INT, "differ": named, "varies": named, "warnings": _list(_STR)}),
+                ]
+            },
+        },
+        ("selection_only",),
+    )
+    unscorable = _obj({**head, "state": {"type": "string", "const": "not scorable"}, "warnings": _list(_STR)})
+    return {"oneOf": [full, unscorable]}
+
+
+def _item_schema() -> dict[str, Any]:
+    """`/api/item`'s 200: one item's outputs, its fields, and what only the local inspector is told."""
+    label = _obj({"set": _STR, "kind": _STR, "by": _STR, "text": _STR_OR_NULL, "note": _STR})
+    verdict = {
+        "type": "object",
+        "description": "one judge's verdict on one arm's output of the item, with its reason",
+        "properties": {
+            **dict.fromkeys(("set", "item", "judge", "pass", "arm", "why_status", "scorer"), _STR),
+            "block": _INT,
+            "position": _INT,
+            "said": {"type": ["string", "number", "null"]},
+            "why": {},
+            "scale": {},
+        },
+        "required": ["set", "item", "judge", "arm", "said", "why", "why_status", "scorer", "scale"],
+    }
+    out = _obj(
+        {
+            "item": _STR,
+            "views": _map(_view_schema("the arm's output"), "arm ids"),
+            "fields": _list(_field_schema({"value": {}})),
+            "reference": _obj({"id": _STR, "view": _view_schema("the reference's text")}),
+            "source": _view_schema("the item every arm read (local only)"),
+            "labels": {**_list(label), "description": "every label the item has (local only)"},
+            "recorded": _map(_STR, "arm ids whose output was recorded in production; each value the capture"),
+            "verdicts": {**_list(verdict), "description": "what the judges said of the item (local only)"},
+        },
+        ("reference", "source", "labels", "verdicts"),
+    )
+    return out
+
+
+def _sheet_schema() -> dict[str, Any]:
+    """`/api/sheet`'s 200 (JSON): the items down, a column per arm, the footer per arm."""
+    texts = _map(_STR, "label sets or references")
+    cell = _obj({"output": _STR_OR_NULL, "full": _STR_OR_NULL, "scores": _map(_NUM, "metric references")})
+    row = _obj(
+        {
+            "item": _STR,
+            "text": _STR,
+            "fields": _map({}, "the dataset's field names"),
+            "cells": _map(cell, "arm ids"),
+            "labels": texts,
+            "references": texts,
+            "winners": _map(_list(_STR), "winner columns; each value the arms that win the item"),
+            "picked": _list(_STR),
+            "signals": _map(_STR, "signals: wrong, disagree, split, new, unlabelled, judge"),
+            "tags": _map(_list(_STR), "arm ids; each value the failure modes tagged on its output"),
+        }
+    )
+    footer = _obj(
+        {
+            "metric": _STR_OR_NULL,
+            "mean": _map(_NUM_OR_NULL, "arm ids"),
+            "n": _map(_INT, "arm ids"),
+            "win_rate": _map(_map(_NUM_OR_NULL, "arm ids"), "winner columns"),
+            "verdict": _map(_STR, "arm ids"),
+            "decided": _STR,
+        }
+    )
+    column = _obj({"key": _STR, "header": _STR})
+    return _obj(
+        {
+            "dataset": _STR,
+            "runs": _list(_STR),
+            "arms": _list(_obj({"token": _STR, "system_id": _STR, "scores": _list(_STR)})),
+            "metric": _STR_OR_NULL,
+            "lower_is_better": _BOOL,
+            "goal": _STR_OR_NULL,
+            "metrics": _list(_STR),
+            "label_cols": _list(_obj({"key": _STR, "name": _STR, "kind": _STR, "by": _STR, "header": _STR})),
+            "ref_cols": _list(column),
+            "winner_cols": _list(column),
+            "rows": _list(row),
+            "footer": footer,
+            "total": _INT,
+            "counts": _map(_INT, "signals; each value the items that carry it"),
+            "sets": _list(_STR),
+            "datasets": _list(_STR),
+            "fields": _list(_field_schema({"metric": _BOOL}, ("metric",))),
+            "wrong": _STR,
+            "new": _STR,
+        }
+    )
+
+
+def _query(
+    name: str, description: str, schema: dict[str, Any] | None = None, required: bool = False
+) -> dict[str, Any]:
+    return {
+        "name": name,
+        "in": "query",
+        "required": required,
+        "description": description,
+        "schema": schema or _STR,
+    }
+
+
+def _legacy(
+    answers: str, parameters: list[dict[str, Any]], content: dict[str, Any], about: str
+) -> dict[str, Any]:
+    """One of the inspector pages' routes: no token, no operationId (no command has it), `answers` the typed
+    operation that says the same fact."""
+    return {
+        "get": {
+            "summary": f"the inspector pages' route for {about}; the typed operation that answers the same fact: {answers}",
+            "tags": ["inspector"],
+            "deprecated": False,
+            "x-evh-legacy": True,
+            "security": [],
+            "parameters": parameters,
+            "responses": {
+                "200": {"description": about, "content": content},
+                **_errors(
+                    "BadRequest", "Forbidden", "NotFound", "Conflict", "Invalid", "Migrating", "Failed"
+                ),
+            },
+        }
+    }
+
+
+def _legacy_paths() -> dict[str, Any]:
+    """The routes outside /api/v1 that the catalog's inspector pages read (`catalog_serve.answer`)."""
+    arms = "comma-separated arm ids (or paths that select arms)"
+    repeated = {"type": "array", "items": _STR}
+    once = {"type": "string", "enum": ["1"]}
+
+    def body(schema: dict[str, Any]) -> dict[str, Any]:
+        return {"application/json": {"schema": schema}}
+
+    compare = [
+        _query("runs", arms),
+        _query("baseline", "the arm each other is tested against"),
+        _query("metric", "the metric compared"),
+        _query("rescore", "0: only the recorded scores"),
+        _query("where", "FIELD:VALUE filter on the items, repeated", repeated),
+        _query("disagree", "1: only the items the arms decided differently", once),
+        _query("by", "a choice or yes/no field to break the comparison down by"),
+        _query("cluster", "a field whose shared value makes items one unit in the tests"),
+        _query("family", "the Holm family size, at least the arms tested", _INT),
+        _query("threshold", "a Holm threshold for that family", _NUM),
+    ]
+    one = [
+        _query("item", "the item's id", required=True),
+        _query("arms", arms),
+        _query("dataset", "the item's dataset, when no arm is named (local only)"),
+        _query("ref", "a reference id: its text for the item"),
+    ]
+    sheet = [
+        _query("dataset", "the dataset's id", required=True),
+        _query("runs", arms),
+        _query("metric", "the metric the winners and the footer are read on"),
+        _query("wrong", "a label set the first arm is wrong against"),
+        _query("new", "a dataset: flag the field values it has never had"),
+        _query("where", "FIELD:VALUE filter on the items, repeated", repeated),
+        _query("only", "a signal every row shown carries, repeated", repeated),
+        _query("item", "only these items, repeated", repeated),
+        _query("format", "csv: the sheet as a download", {"type": "string", "enum": ["csv"]}),
+        _query("fill", "with format=csv", {"type": "string", "enum": ["label"]}),
+        _query("choices", "with format=csv: the labels offered, comma-separated"),
+        _query("scores_only", "with format=csv: not empty leaves the outputs out"),
+    ]
+    return {
+        "/api/compare": _legacy(
+            f"comparison-show at {PREFIX}/compare",
+            compare,
+            body(_compare_schema()),
+            "arms compared on one metric",
+        ),
+        "/api/item": _legacy(
+            f"comparison-items with `item` at {PREFIX}/compare/items",
+            one,
+            body(_item_schema()),
+            "one item's outputs",
+        ),
+        "/api/sheet": _legacy(
+            f"sheet-show at {PREFIX}/datasets/{{dataset}}/sheet",
+            sheet,
+            {**body(_sheet_schema()), "text/csv": {"schema": _STR}},
+            "one dataset's sheet (local only)",
+        ),
+    }
+
+
 def document() -> dict[str, Any]:
     """The OpenAPI 3.1 document of the API, made from the operations."""
     from evaluation_harness._version import __version__  # noqa: PLC0415
@@ -668,7 +1007,7 @@ def document() -> dict[str, Any]:
         if op.method.lower() in item:
             raise ValueError(f"{op.method} {op.route} is declared twice")
         item[op.method.lower()] = _operation(op)
-    for path, item in {**_job_paths(), **_other_paths()}.items():
+    for path, item in {**_job_paths(), **_other_paths(), **_legacy_paths()}.items():
         paths.setdefault(path, {}).update(item)
     return {
         "openapi": "3.1.0",

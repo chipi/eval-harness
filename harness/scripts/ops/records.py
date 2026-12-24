@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from evaluation_harness import _console
-from evaluation_harness.ops import outcomes, said
+from evaluation_harness.ops import outcomes, said, shapes
 from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
@@ -52,10 +52,7 @@ _PERIODS = {
                         "type": ["integer", "null"],
                         "description": "the dataset's items in the period (with system and dataset)",
                     },
-                    "faithfulness": {
-                        "type": ["object", "null"],
-                        "description": "its version's faithfulness summary",
-                    },
+                    "faithfulness": shapes.record("its version's faithfulness summary", null=True),
                 },
             },
         },
@@ -68,10 +65,24 @@ _FAITHFULNESS = {
     "properties": {
         "model": _STR,
         "n": {"type": "integer", "description": "the record's number"},
-        "record": {
-            "type": "object",
-            "description": "the faithfulness record: counts, disagreements, the exceptions that name them, coverage",
-        },
+        "record": shapes.record(
+            "the faithfulness record: counts, disagreements, the exceptions that name them, coverage",
+            {
+                "counts": {
+                    "type": "object",
+                    "properties": {
+                        k: {"type": "integer"}
+                        for k in ("items", "agree", "differ", "replay_errors", "production_missing")
+                    },
+                },
+                "disagreements": {"type": "array", "items": shapes.record("one item that does not agree")},
+                "exceptions": {"type": "array", "items": shapes.record("a named disagreement")},
+                "coverage": shapes.keyed(
+                    "per commit, the functions the replay entered", shapes.record("its counts")
+                ),
+                "actor": shapes.actor("who made it"),
+            },
+        ),
     },
 }
 #: heldout-counts' answer: counts, never an item (RFC-031 H2).
@@ -323,7 +334,16 @@ _LOOKS = {
                     "test_set": {"type": "boolean"},
                     "looks": {
                         "type": "array",
-                        "items": _OBJ,
+                        "items": shapes.record(
+                            "one look spent on the test set",
+                            {
+                                "number": _INT,
+                                "level": {"type": "number", "description": "its one-sided level"},
+                                "what": _STR,
+                                "at": _NSTR,
+                                "actor": shapes.actor("who took it"),
+                            },
+                        ),
                         "description": "each look recorded, oldest first",
                     },
                     "next": {"type": "integer", "description": "the number the next look takes"},
@@ -354,7 +374,7 @@ _PICKS = {
                     "capture": _NSTR,
                     "at": _STR,
                     "by": _NSTR,
-                    "actor": {"type": "object", "description": "who picked it"},
+                    "actor": shapes.actor("who picked it"),
                     "sha256": {
                         "type": ["string", "null"],
                         "description": "the item's source hash; null when it has none",
@@ -396,12 +416,91 @@ _EXPOSURE = {
                     "what": {**_COUNT_MAP, "description": "reads per purpose"},
                     "rows": {
                         "type": "array",
-                        "items": _OBJ,
+                        "items": shapes.record(
+                            "one read of the register",
+                            {
+                                "item_id": _STR,
+                                "what": _NSTR,
+                                "at": _NSTR,
+                                "by": _NSTR,
+                                "recorded_at": _NSTR,
+                                "recorded_by": _NSTR,
+                                "source": {"type": ["string", "null"], "description": "hand or harness"},
+                            },
+                        ),
                         "description": "each read with its item id; only with ids, for a person",
                     },
                 },
             },
         }
+    },
+}
+_SCORES_VALUE: dict[str, Any] = {"type": ["number", "null"]}
+_EVIDENCE = shapes.record(
+    "what the promotion rested on: the comparison with the version before, frozen",
+    {
+        "compared_to": {"type": ["integer", "null"], "description": "the version compared with"},
+        "round": _STR,
+        "measure": _NSTR,
+        "not_comparable": {"type": "array", "items": _STR},
+    },
+)
+#: What a deploy sheet says of the run's model and settings (`deploy_sheet.sheet`), for the sheet and a baseline's own.
+_SHEET_PROPERTIES: dict[str, Any] = {
+    "system_id": _STR,
+    "run_id": {"type": ["string", "null"], "description": "the promoted run, else the latest"},
+    "dataset_id": {"type": ["string", "null"]},
+    "reference": {
+        "type": "object",
+        "description": "the reference's id and tier",
+        "required": ["id", "tier"],
+        "properties": {"id": {"type": ["string", "null"]}, "tier": {"type": ["string", "null"]}},
+    },
+    "model": {
+        "type": "object",
+        "description": "what the arm sent, the record and deployment, server, build, provider",
+        "required": ["sent", "record", "deployment", "server", "build", "provider"],
+        "properties": {
+            "sent": {"type": ["string", "null"]},
+            "record": {"type": ["string", "null"], "description": "the model record"},
+            "deployment": shapes.record(
+                "the record's deployment: id, where, tag and endpoint, those it has",
+                {"id": _STR, "where": _STR, "tag": _STR, "endpoint": shapes.record("how it is called")},
+                null=True,
+            ),
+            "server": True,
+            "build": {"type": ["string", "null"], "description": "the weights' digest, revision or hash"},
+            "provider": True,
+        },
+    },
+    "sent": shapes.keyed("every setting the arm sent; the keys are the system's params", True),
+    "not_sent": {"type": "array", "items": _STR, "description": "settings the arm labels but did not send"},
+    "record_settings_not_sent": shapes.keyed("the model record's settings the arm did not send", True),
+    "declared": {
+        "type": "object",
+        "description": "the settings and deployment the run declared",
+        "required": ["settings", "deployment"],
+        "properties": {
+            "settings": shapes.keyed("each declared setting", True),
+            "deployment": shapes.keyed("each declared fact of the deployment", True),
+        },
+    },
+    "reported": {
+        "type": "object",
+        "description": "per key, the few values the system reported per item",
+        "additionalProperties": {"type": "array", "items": _STR},
+    },
+    "adapter": shapes.record(
+        "the adapter's id and sha256", {"id": {"type": ["string", "null"]}, "sha256": {"type": "string"}}
+    ),
+    "harness": {
+        "type": "object",
+        "description": "the harness version and commit it ran on",
+        "required": ["version", "commit"],
+        "properties": {
+            "version": {"type": ["string", "null"]},
+            "commit": {"type": ["string", "null"]},
+        },
     },
 }
 _BASELINE_VERSION: dict[str, Any] = {
@@ -410,11 +509,11 @@ _BASELINE_VERSION: dict[str, Any] = {
         "version": _INT,
         "promoted_from": {"type": "string", "description": "the run promoted"},
         "promoted_at": _STR,
-        "actor": {"type": "object", "description": "who promoted it"},
+        "actor": shapes.actor("who promoted it"),
         "reason": _STR,
         "replaces": {"type": "integer", "description": "the version it replaced"},
         "restores": {"description": "the version it restores, when it is a restore"},
-        "evidence": {"type": "object", "description": "what the promotion rested on"},
+        "evidence": _EVIDENCE,
     },
 }
 _BASELINES = {
@@ -443,7 +542,7 @@ _BASELINES = {
                     "goal": {"type": ["string", "null"], "description": "null for a dataset's own baseline"},
                     "dataset": _STR,
                     "current": {"type": "integer", "description": "the current version's number"},
-                    "scores": {"type": "object", "description": "the scores it is read by"},
+                    "scores": shapes.keyed("the scores it is read by, by metric", _SCORES_VALUE),
                     "repeats": {"type": ["integer", "null"], "description": "the repeats the scores average"},
                     "reference_tier": _NSTR,
                     "goal_reads": {
@@ -452,11 +551,27 @@ _BASELINES = {
                     },
                     "reproduce": {
                         "type": ["object", "null"],
-                        "description": "the deploy sheet of the run; null when it cannot be read",
+                        "description": "the deploy sheet of the run (only its run and system when the sheet is "
+                        "of another run); null when it cannot be read",
+                        "required": ["run_id", "system_id"],
+                        "properties": {
+                            **_SHEET_PROPERTIES,
+                            "_names": {
+                                "type": "array",
+                                "items": _STR,
+                                "description": "the names the model goes by",
+                            },
+                            "_adapter_spec": {"type": ["string", "null"]},
+                        },
                     },
                     "intended_use": {
                         "type": ["object", "null"],
                         "description": "the goal's context and decision",
+                        "required": ["context", "decision"],
+                        "properties": {
+                            "context": True,
+                            "decision": {"type": ["string", "null"]},
+                        },
                     },
                     "history": {
                         "type": "array",
@@ -486,36 +601,19 @@ _DEPLOY_SHEET = {
         "harness",
     ],
     "properties": {
-        "system_id": _STR,
-        "run_id": {"type": ["string", "null"], "description": "the promoted run, else the latest"},
+        **_SHEET_PROPERTIES,
         "promoted": {
             "type": ["object", "null"],
-            "description": "the promotion: goal, version, dataset, date, reason",
+            "description": "the promotion; null for a run not promoted",
+            "required": ["goal", "version", "dataset_id", "promoted_at", "reason"],
+            "properties": {
+                "goal": {"type": ["string", "null"]},
+                "version": {"type": ["integer", "null"]},
+                "dataset_id": {"type": ["string", "null"]},
+                "promoted_at": {"type": ["string", "null"]},
+                "reason": {"type": ["string", "null"]},
+            },
         },
-        "dataset_id": _NSTR,
-        "reference": {"type": "object", "description": "the reference's id and tier"},
-        "model": {
-            "type": "object",
-            "description": "what the arm sent, the record and deployment, server, build, provider",
-        },
-        "sent": {"type": "object", "description": "every setting the arm sent"},
-        "not_sent": {
-            "type": "array",
-            "items": _STR,
-            "description": "settings the arm labels but did not send",
-        },
-        "record_settings_not_sent": {
-            "type": "object",
-            "description": "the model record's settings the arm did not send",
-        },
-        "declared": {"type": "object", "description": "the settings and deployment the run declared"},
-        "reported": {
-            "type": "object",
-            "description": "per key, the few values the system reported per item",
-            "additionalProperties": {"type": "array", "items": _STR},
-        },
-        "adapter": {"type": "object", "description": "the adapter's id and sha256"},
-        "harness": {"type": "object", "description": "the harness version and commit it ran on"},
         "capture_check": {
             "type": "object",
             "description": "with capture: whether the capture says production ran it",
@@ -523,7 +621,19 @@ _DEPLOY_SHEET = {
             "properties": {
                 "capture": _STR,
                 "records": _INT,
-                "keys": {"type": "object", "description": "per key: expected, match, differ, missing"},
+                "keys": shapes.keyed(
+                    "per key the adapter reads of a record",
+                    {
+                        "type": "object",
+                        "required": ["expected", "match", "differ", "missing"],
+                        "properties": {
+                            "expected": {"type": "array", "items": _STR},
+                            "match": _INT,
+                            "differ": shapes.keyed("how often each other value was seen", _INT),
+                            "missing": _INT,
+                        },
+                    },
+                ),
                 "ok": {"type": "boolean", "description": "every key matched, none differing or missing"},
             },
         },
@@ -561,14 +671,20 @@ _RUNS = {
                     "build_ref": {"type": ["string", "null"], "description": "the harness build it ran on"},
                     "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
                     "directory": _STR,
-                    "scores": {"type": "object", "description": "its scores by metric"},
-                    "coverage": {
-                        "type": "object",
-                        "description": "per metric held on some items only: how many of how many",
-                    },
+                    "scores": shapes.keyed("its scores by metric", _SCORES_VALUE),
+                    "coverage": shapes.keyed(
+                        "per metric held on some items only: how many of how many",
+                        {
+                            "type": "object",
+                            "required": ["items", "of"],
+                            "properties": {"items": _INT, "of": _INT},
+                        },
+                    ),
                     "joined": {
                         "type": "object",
                         "description": "a repeat read with the run it repeats, on a different harness build",
+                        "required": ["of", "differs"],
+                        "properties": {"of": _STR, "differs": {"type": "array", "items": _STR}},
                     },
                 },
             },
@@ -662,7 +778,7 @@ _DATA_SHOW = {
     "required": ["file"],
     "properties": {
         "file": _DATA_FILE,
-        "values": {"type": "object", "description": "a setting's fields; with fields"},
+        "values": shapes.keyed("a setting's fields; with fields", True),
         "text_only": {"type": "boolean", "description": "whether text was asked for; without fields"},
     },
 }
@@ -672,10 +788,7 @@ _SAVE = {
     "properties": {
         "at": _STR,
         "by": {"type": "string", "description": "who saved it"},
-        "was": {
-            "type": ["object", "null"],
-            "description": "the setting before the save; null when it was made then",
-        },
+        "was": shapes.record("the setting before the save; null when it was made then", null=True),
     },
 }
 _SETTING_HISTORY = {
@@ -696,6 +809,7 @@ _DATASET_CARD = {
         "card": {
             "type": ["string", "object"],
             "description": "text or a Hugging Face README as a string; Croissant as a JSON document",
+            "additionalProperties": True,
         },
         "missing": {
             "type": "array",
@@ -704,6 +818,17 @@ _DATASET_CARD = {
         },
     },
 }
+_WORDS = shapes.record(
+    "min, quartiles, max and a histogram of [low, high, count]; empty for no items",
+    {
+        "min": _INT,
+        "p25": _INT,
+        "median": _INT,
+        "p75": _INT,
+        "max": _INT,
+        "histogram": {"type": "array", "items": {"type": "array", "items": _INT}},
+    },
+)
 _DATASET_ITEMS = {
     "type": "object",
     "required": ["dataset_id", "items_sha256", "made_at", "harness", "items", "references", "rows"],
@@ -712,18 +837,29 @@ _DATASET_ITEMS = {
         "items_sha256": _STR,
         "made_at": _STR,
         "harness": {"type": "string", "description": "the harness version that wrote the profile"},
-        "source": {"type": ["object", "array", "string", "null"], "description": "where the items came from"},
-        "items": {"type": "object", "description": "the item count, kind (text or json) and word statistics"},
+        "source": {
+            "type": ["object", "array", "string", "null"],
+            "description": "where the items came from, as the dataset's record states it",
+            "additionalProperties": True,
+        },
+        "items": shapes.record(
+            "the item count, kind (text or json) and word statistics",
+            {"n": _INT, "kind": _STR, "words": _WORDS},
+        ),
         "references": {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["id", "items", "shape"],
+                "required": ["id", "shape"],
                 "properties": {
                     "id": {"type": "string"},
-                    "items": {"type": "integer"},
-                    "shape": {"type": "string"},
-                    "words": {"type": "object"},
+                    "items": {"type": "integer", "description": "absent when its texts were not read"},
+                    "shape": {"type": "string", "description": "lists, record, labels, text or absent"},
+                    "words": _WORDS,
+                    "entries": {**_WORDS, "description": "for lists: statistics of their lengths"},
+                    "keys": {"type": "array", "items": _STR, "description": "for records: their fields"},
+                    "labels": shapes.keyed("for labels: how many items have each", _INT),
+                    "note": {"type": "string", "description": "why it is absent"},
                 },
             },
             "description": "each reference's id and shape",
@@ -737,7 +873,7 @@ _DATASET_ITEMS = {
                 "properties": {
                     "item_id": _STR,
                     "words": {"type": ["integer", "null"]},
-                    "reference": {"type": "object", "description": "per reference id, how it reads"},
+                    "reference": shapes.keyed("per reference id, how it reads", _STR),
                     "source_url": _STR,
                     "text": {"type": "string", "description": "the item's text, when it is here"},
                 },

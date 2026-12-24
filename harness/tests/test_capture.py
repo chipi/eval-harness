@@ -714,6 +714,19 @@ check(
 )
 r = evh("capture", "scrub", "m", "--command", "true")
 check("capture-scrub: a command without {records} is refused", r.returncode != 0 and "{records}" in out(r))
+r = evh("capture", "scrub", "m", "--command", f"{sys.executable} scrub.py {{records}}", "--json")
+try:
+    scrubbed = json.loads(r.stdout).get("result") or {}
+except ValueError:
+    scrubbed = {}
+check(
+    "capture-scrub --json: the envelope alone on stdout: the capture, the command, the records and how many changed",
+    r.returncode == 0
+    and "blocks" not in scrubbed
+    and {"capture", "path", "records", "command", "files_sha256", "at", "records_changed"} <= set(scrubbed)
+    and scrubbed.get("capture") == "m",
+    (r.returncode, r.stdout[:300], r.stderr[-200:]),
+)
 
 # ── evh capture list ───────────────────────────────────────────────────────────────────────────
 r = evh("capture", "list", "--json")

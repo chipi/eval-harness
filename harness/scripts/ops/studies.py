@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from evaluation_harness.ops import shapes
 from evaluation_harness.ops.registry import Op
 
 _S = "evaluation_harness.ops.studies"
@@ -61,7 +62,7 @@ _STUDY_LIST = {
 #: What every line of a study's log carries.
 _EVENT: dict[str, Any] = {
     "at": {"type": "string", "description": "when it was appended"},
-    "actor": {"type": "object", "description": "who appended it: type, name and where the name came from"},
+    "actor": shapes.actor("who appended it: type, name and where the name came from"),
     "event": {"type": "string", "description": "the line's kind: trial or confirm"},
 }
 _TRIAL_TEST = {
@@ -97,7 +98,7 @@ _STUDY_SHOW = {
     "properties": {
         "study": {"type": "string", "description": "<goal>/<id>"},
         "file": {"type": "string", "description": "its spec, as a path in the project"},
-        "spec": {"type": "object", "description": "the spec as written"},
+        "spec": shapes.record("the spec as written"),
         "status": _STATUS,
         "round": {"type": ["string", "null"], "description": "the round it opened; null for an import"},
         "baseline": {"type": ["string", "null"], "description": "the system it started from"},
@@ -196,7 +197,10 @@ _STUDY_SHOW = {
                     "margin": {"type": ["number", "null"]},
                     "items": {"type": "integer", "description": "named: the test items"},
                     "excluded": {"type": "integer", "description": "named: the items left out"},
-                    "look": {"type": "object", "description": "the look it spent"},
+                    "look": shapes.record(
+                        "the look it spent",
+                        {"number": {"type": "integer"}, "level": {"type": "number"}},
+                    ),
                     "outcome": _STR,
                     "delta": {"type": ["number", "null"]},
                     "p_one_sided": {"type": ["number", "null"]},

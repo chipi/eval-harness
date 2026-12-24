@@ -11,32 +11,139 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from evaluation_harness.ops import said
+from evaluation_harness.ops import said, shapes
 from evaluation_harness.ops.registry import Op
 
 _I = "evaluation_harness.ops.inspect"
 
+_STR = {"type": "string"}
+_STR_NULL = {"type": ["string", "null"]}
+_INT = {"type": "integer"}
+_STRS = {"type": "array", "items": _STR}
+
+
+def _closed(required: list[str], properties: dict[str, Any]) -> dict[str, Any]:
+    """An object with these fields, `required` naming those every answer has."""
+    return {"type": "object", "required": required, "properties": properties}
+
+
+_CELL = _closed(
+    ["a", "b", "n", "diagonal", "item_ids"],
+    {
+        "a": _STR,
+        "b": _STR,
+        "n": _INT,
+        "diagonal": {"type": "boolean"},
+        "item_ids": _STRS,
+        "k_of_n": shapes.keyed(
+            "for flips, per item id: each side's passes of its repeats",
+            _closed(["a", "b"], {"a": _STR, "b": _STR}),
+        ),
+    },
+)
+_GROUP = _closed(
+    ["arm", "group", "items", "rows", "columns", "counts", "cells"],
+    {
+        "arm": _STR,
+        "group": _STR_NULL,
+        "items": _INT,
+        "rows": _STRS,
+        "columns": _STRS,
+        "counts": {"type": "array", "items": {"type": "array", "items": _INT}},
+        "cells": {"type": "array", "items": _CELL},
+    },
+)
+_FLIPS = _closed(
+    ["reduce", "sides", "left_out", "left_out_why", "flipped"],
+    {
+        "reduce": _STR,
+        "sides": {
+            "type": "array",
+            "items": _closed(
+                ["arm", "label", "repeats", "left_out"],
+                {"arm": _STR, "label": _STR, "repeats": _INT, "left_out": _INT},
+            ),
+        },
+        "left_out": _INT,
+        "left_out_why": _STR,
+        "flipped": _STRS,
+    },
+)
+_ITEM_ROW = _closed(
+    ["item_id", "item", "fields", "signals", "arms", "references", "labels"],
+    {
+        "item_id": _STR,
+        "item": {"type": ["string", "null"], "description": "the item's own start"},
+        "fields": shapes.keyed("per field name, the item's value", True),
+        "signals": shapes.keyed("per signal the item carries, what it says of it", True),
+        "arms": shapes.keyed(
+            "per arm (by its token), its run of the item",
+            _closed(
+                ["run", "decision", "output", "scores", "meta"],
+                {
+                    "run": _STR,
+                    "decision": True,
+                    "output": True,
+                    "scores": shapes.keyed("per metric, its score of the item", True),
+                    "meta": shapes.record("the recorded facts of the call (`_meta`)", null=True),
+                },
+            ),
+        ),
+        "references": shapes.keyed("per reference id, its text", True),
+        "labels": shapes.keyed("per label set, its label", True),
+    },
+)
+_ONE_ITEM = _closed(
+    ["item", "views", "fields"],
+    {
+        "item": {"type": "string", "description": "its id"},
+        "views": shapes.keyed("per arm, what it shows of the item", shapes.record("the adapter's view")),
+        "fields": {
+            "type": "array",
+            "items": shapes.record(
+                "a field of the dataset and the item's value of it", {"name": _STR, "value": True}
+            ),
+        },
+        "reference": _closed(
+            ["id", "view"], {"id": _STR, "view": shapes.record("the reference's view", null=True)}
+        ),
+        "source": shapes.record("the item itself: its kind and text, or why there is none", null=True),
+        "labels": {"description": "every label the item has"},
+        "recorded": shapes.keyed("per arm whose output is production's recorded one, the capture", True),
+        "verdicts": {"type": "array", "items": shapes.record("a judge's verdict on the item")},
+    },
+)
 #: Two per-item scores crossed, per group (`groups`: each cell's count and items), or one metric's flips over two arms.
 _CROSSTAB = {
     "type": "object",
     "required": ["crosstab"],
     "properties": {
-        "crosstab": {"type": "object", "description": "a, b, group, group_match, and groups or flips"}
+        "crosstab": _closed(
+            ["a", "b", "group", "group_match", "groups"],
+            {
+                "a": _STR,
+                "b": _STR,
+                "group": _STR_NULL,
+                "group_match": _STR_NULL,
+                "groups": {"type": "array", "items": _GROUP},
+                "flips": _FLIPS,
+            },
+        )
     },
 }
 #: Every item of the arms compared (`items_out`), or one item in full (`item`, with each arm's `artifacts`).
 _ITEMS = {
     "type": "object",
     "properties": {
-        "items_out": {
-            "type": "object",
-            "description": "dataset_id, runs, and each item's references, labels and arms",
+        "items_out": _closed(
+            ["dataset_id", "runs", "items"],
+            {"dataset_id": _STR, "runs": _STRS, "items": {"type": "array", "items": _ITEM_ROW}},
+        ),
+        "item": _ONE_ITEM,
+        "artifacts": {
+            "type": "array",
+            "items": shapes.record("an artifact an arm left for the item, with the arm", {"arm": _STR}),
         },
-        "item": {
-            "type": "object",
-            "description": "one item: its fields, source, reference and each arm's view",
-        },
-        "artifacts": {"type": "array", "items": {"type": "object"}},
     },
 }
 #: A dataset's sheet: its rows (each item's text, fields, decisions, labels, signals, pick) and the counts.
@@ -46,14 +153,38 @@ _SHEET = {
     "properties": {
         "dataset": {"type": "string"},
         "metric": {"type": ["string", "null"]},
-        "counts": {"type": "object"},
-        "rows": {"type": "array", "items": {"type": "object"}},
+        "counts": _closed(
+            ["wrong", "disagree", "split", "new", "unlabelled", "judge"],
+            dict.fromkeys(("wrong", "disagree", "split", "new", "unlabelled", "judge"), _INT),
+        ),
+        "rows": {
+            "type": "array",
+            "items": _closed(
+                ["item", "text", "fields", "decisions", "labels", "signals", "picked"],
+                {
+                    "item": _STR,
+                    "text": _STR_NULL,
+                    "fields": shapes.keyed("per field name, the item's value", True),
+                    "decisions": shapes.keyed("per run, the decision shown", True),
+                    "labels": shapes.keyed("per label set, its label", True),
+                    "signals": shapes.keyed("per signal the item carries, what it says of it", True),
+                    "picked": {
+                        "type": "string",
+                        "description": "the datasets it is picked for; empty when not",
+                    },
+                },
+            ),
+        },
         "table": {
             "type": "array",
-            "items": {"type": "object"},
+            "items": shapes.keyed("a row of the printed sheet, column to value", True),
             "description": "the sheet's rows, {column: value}",
         },
-        "footer": {"type": "array", "items": {"type": "object"}, "description": "per run: its line's values"},
+        "footer": {
+            "type": "array",
+            "items": shapes.keyed("a line of the footer, column (line or run) to value", True),
+            "description": "per run: its line's values",
+        },
     },
 }
 _RUNS = {

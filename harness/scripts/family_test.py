@@ -275,20 +275,11 @@ def _round_defaults(args) -> Any:
     """--round: the round's goal measure, its leader as A and every other arm in play as the family, each as the
     round reads the arm (a re-score stands in for its run, as pair-test --round reads it). Returns values(system_id,
     metric) -> {item_id: value}. The family is the round's own list of arms, fixed before any p-value is computed."""
-    from evaluation_harness import _common  # noqa: PLC0415
-    from evaluation_harness._rounds import arms_of, resolve  # noqa: PLC0415
+    from evaluation_harness._rounds import _test_defaults  # noqa: PLC0415
     from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
     from evaluation_harness.pair_test import _round_values  # noqa: PLC0415
 
-    rnd = resolve(args.round, args.goal)
-    if rnd["dataset_id"] != args.dataset_id:
-        die(f"round {args.round} is on {rnd['dataset_id']}, not {args.dataset_id}", "mismatch")
-    in_play = arms_of(rnd)
-    goal = _common.load_goals().get(rnd["goal"]) or {}
-    prim = (goal.get("success_criteria") or {}).get("primary") or {}
-    args.metric = args.metric or prim.get("measure")
-    args.cluster = args.cluster or _common.goal_cluster(goal, args.dataset_id)
-    args.reduce = args.reduce or (prim.get("reduce") if isinstance(prim, dict) else None)
+    rnd, in_play = _test_defaults(args)
     if args.a and args.a not in in_play:
         die(f"{args.a} is not in play in round {args.round} ({', '.join(in_play)})", "not-found")
     values = _round_values(args.dataset_id, args)

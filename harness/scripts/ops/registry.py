@@ -26,7 +26,11 @@ SAVED: dict[str, Any] = {
             "type": "boolean",
             "description": "false when the record was already so, and nothing was written",
         },
-        "record": {"type": "object", "description": "the record as it is saved"},
+        "record": {
+            "type": "object",
+            "description": "the record as it is saved: its fields are the record's own, by its kind's schema",
+            "additionalProperties": True,
+        },
     },
 }
 
@@ -136,11 +140,13 @@ class Op:
             raise ValueError(
                 f"{self.name} is a {self.kind}: it runs as a job (`evh {self.name}`, or POST {self.route})"
             )
+        if wrong := self._wrong_inputs(kwargs):
+            raise Problem(wrong, "bad-argument")
 
         import contextlib  # noqa: PLC0415
         import io  # noqa: PLC0415
 
-        from evaluation_harness import _events  # noqa: PLC0415
+        from evaluation_harness import _events, stats  # noqa: PLC0415
         from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
         # A line the core says goes where its caller set (the command: stdout, or stderr under --json); a caller that
@@ -151,17 +157,29 @@ class Op:
                 return notes.answered(lambda: _load(self.run)(**kwargs))
 
         # Whatever a view kept is looked at against the data, once, before it is used.
-        with view_cache.operation():
+        with view_cache.operation(), stats.children():
             if self.name in CACHED_READS and catalog_adapter.harness_own():
                 return view_cache.result(self.name, kwargs, answer)
             return answer()
 
+    def _wrong_inputs(self, given: dict[str, Any]) -> str:
+        """What is wrong with the names a call gives, in words: a required input it lacks (a part of the route; `by`,
+        for a write) or one the operation does not take; empty when nothing is."""
+        acting = () if self.kind == "read" else ("by",)
+        parts = self.path_params()
+        lacking = [k for k in dict.fromkeys((*parts, *self.required, *acting)) if k not in given]
+        unknown = sorted(set(given) - {*self.inputs, *parts, *acting})
+        said = [f"{self.name} needs {', '.join(lacking)}"] if lacking else []
+        said += [f"{self.name} takes no input {', '.join(unknown)}"] if unknown else []
+        return "; ".join(said)
+
     def run_job(self, inputs: dict[str, Any]) -> dict[str, Any]:
         """A job's core run in this process, given every input (`complete`): its answer with its notes. What it
         refuses with `die` is the model's `Problem`. The caller sets where its events go (`_events.to`)."""
+        from evaluation_harness import stats  # noqa: PLC0415
         from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
-        with refusing():
+        with refusing(), stats.children():
             return notes.answered(lambda: _load(self.run)(**self.complete(inputs)))
 
     def complete(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -270,7 +288,7 @@ def input_problem(exc: Any) -> str:
 
 #: The reads whose answers the view cache keeps (model/view_cache.result): the views computed from every arm's scores
 #: and the listings of the data's records, ~0.1 to 2.5 s a call, which read nothing but the project's data/ and today's
-#: date. A read not named here is computed every time; a new one is named only with a test that its answer is the same
+#: date (and whether a dataset's recorded source folder is there, which the cache watches: `view_cache.watch`). A read not named here is computed every time; a new one is named only with a test that its answer is the same
 #: with and without the cache (tests/test_view_cache_views.py).
 CACHED_READS = frozenset({
     "view-overview", "arm-list", "goal-leaderboard", "metric-list", "view-activity", "dataset-list",

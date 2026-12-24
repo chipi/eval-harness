@@ -85,6 +85,7 @@ from evaluation_harness import (  # noqa: E402
 from evaluation_harness._common import (  # noqa: E402
     CODE,
     ROOT,
+    Refusal,
     die,
 )
 from evaluation_harness.catalog_adapter import Adapter, load_catalog_adapter, scores_once  # noqa: E402
@@ -270,30 +271,40 @@ def _sheet_rows(params: dict) -> tuple[dict, list, list]:
 
 
 def _error(exc: SystemExit) -> dict:
-    return {"error": re.sub(r"^ERROR( \([a-z-]+\))?: ", "", str(exc)).splitlines()[0]}
+    """A command's exit as these routes say a refusal: the first line of its words, and its kind; an exit that is no
+    `Refusal` is a failure."""
+    if isinstance(exc, Refusal):
+        said, kind = exc.message, exc.kind
+    else:
+        said, kind = str(exc).removeprefix("ERROR: "), "failed"
+    return {"error": said.splitlines()[0], "kind": kind}
+
+
+def _csv_refusal(body: dict) -> tuple[int, bytes, str]:
+    """A refused download, answered as the other refusals are: JSON, at its kind's status."""
+    return REFUSAL_STATUS[body["kind"]], json.dumps(body).encode(), "application/json"
 
 
 def sheet_csv(query: str) -> tuple[int, bytes, str]:
     """The sheet as a download (RFC-023): the CSV `evh sheet export --out` writes, built in memory by the same
     code, so the page still writes nothing. The local inspector only: a sheet carries item text and outputs."""
     if _visibility.public():
-        return 403, b"the sheet shows item text and outputs: not served publicly", "text/plain; charset=utf-8"
+        return _csv_refusal(
+            {"error": "the sheet shows item text and outputs: not served publicly", "kind": "not-public"}
+        )
     from evaluation_harness import _sheet  # noqa: PLC0415
     from evaluation_harness._sheets import write_csv  # noqa: PLC0415
 
     params = parse_qs(query)
     fill = params.get("fill", [""])[0] or None
     if fill not in (None, "label"):
-        return (
-            400,
-            b"fill=label (a blind fill needs its key written beside the sheet: evh sheet export --out)",
-            "text/plain; charset=utf-8",
-        )
+        why = "fill=label (a blind fill needs its key written beside the sheet: evh sheet export --out)"
+        return _csv_refusal({"error": why, "kind": "bad-argument"})
     choices = [c.strip() for c in params.get("choices", [""])[0].split(",") if c.strip()] or None
     try:
         model, _, shown = _sheet_rows(params)
     except SystemExit as exc:
-        return 400, _error(exc)["error"].encode(), "text/plain; charset=utf-8"
+        return _csv_refusal(_error(exc))
     head, body = _sheet.csv_sheet(
         model,
         shown,
@@ -310,7 +321,7 @@ def sheet(params: dict) -> dict:
     production): outputs and scores, a column per label set, the winners, the signals, the footer per arm;
     `evh sheet show D` in the browser. The local inspector only: it carries outputs and labels."""
     if _visibility.public():
-        return {"error": "the sheet shows outputs and labels: not served publicly"}
+        return {"error": "the sheet shows outputs and labels: not served publicly", "kind": "not-public"}
     from evaluation_harness import _picks, _sheet  # noqa: PLC0415
     from evaluation_harness._common import DATASETS  # noqa: PLC0415
 
@@ -391,6 +402,8 @@ LIMITS = _compare.LIMITS
 #: Each answer kept as the bytes it is sent as, bounded by their total: a 40-arm comparison is
 #: ~1.8 MB, so a count bound (1024) let a hundred distinct questions take a 256 MiB container
 #: past its limit (an independent review, 2026-10-29). Least recently used out first.
+#: Not a second source beside the view cache (model/view_cache): it keeps the public server's finished response
+#: bytes above it, and `cache_clear` clears both together.
 _CACHE: OrderedDict[str, tuple] = OrderedDict()
 _CACHE_MAX = 1024
 _CACHE_BYTES = 32 * 1024 * 1024
@@ -423,28 +436,53 @@ def answer(path: str, query: str) -> tuple:
     """(status, the JSON body as bytes) for one API request; every answer cached by its exact
     question until the data changes or the catalog is rebuilt (`cache_clear`)."""
     if len(query) > MAX_QUERY:
-        return 400, json.dumps({"error": f"the question is over {MAX_QUERY} characters"}).encode()
+        long = {"error": f"the question is over {MAX_QUERY} characters", "kind": "bad-argument"}
+        return REFUSAL_STATUS[long["kind"]], json.dumps(long).encode()
     key = f"{path}?{'&'.join(sorted(query.split('&')))}"
     if (kept := _kept(key)) is not None:
         return kept
     params = parse_qs(query)
     gen = _GEN[0]
     with _COMPUTE:
-        try:
-            body = (
-                compare(params)
-                if path == "/api/compare"
-                else sheet(params)
-                if path == "/api/sheet"
-                else item(params)
-            )
-            code = 400 if "error" in body else 200
-        except Exception as exc:  # noqa: BLE001 — report, don't kill the server
-            body = {"error": "internal error" if _visibility.public() else f"{type(exc).__name__}: {exc}"}
-            code = 500
+        code, body = _computed(path, params)
     data = json.dumps(body).encode()
     _keep(key, code, data, gen)
     return code, data
+
+
+def _computed(path: str, params: dict) -> tuple[int, dict]:
+    """(status, body) of one question: the handler's answer, or its refusal as `{"error", "kind"}` at the kind's
+    status. A handler's own `{"error"}` with no kind is about what was asked."""
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    try:
+        body = (
+            compare(params)
+            if path == "/api/compare"
+            else sheet(params)
+            if path == "/api/sheet"
+            else item(params)
+        )
+    except SystemExit as exc:
+        body = _error(exc)
+        if _visibility.public():
+            body["error"] = _public_words(body["error"])
+    except Exception as exc:  # noqa: BLE001 — report, don't kill the server
+        body = {
+            "error": "internal error" if _visibility.public() else f"{type(exc).__name__}: {exc}",
+            "kind": exc.kind if isinstance(exc, Problem) else "failed",
+        }
+    if "error" not in body:
+        return 200, body
+    body = {**body, "kind": body.get("kind", "bad-argument")}
+    return REFUSAL_STATUS[body["kind"]], body
+
+
+def _public_words(text: str) -> str:
+    """A refusal's words as a public server says them: no path of this machine in them."""
+    from evaluation_harness import _cmdline  # noqa: PLC0415
+
+    return _cmdline.public_error("ERROR: " + " ".join(text.split()), ROOT)[len("ERROR: ") :]
 
 
 def _kept(key: str) -> tuple | None:
@@ -1185,13 +1223,7 @@ def _run_operation(
 
     def words(text: str) -> str:
         """What a refusal says: on a public server with no path of this machine in it."""
-        from evaluation_harness import _cmdline  # noqa: PLC0415
-
-        return (
-            _cmdline.public_error("ERROR: " + " ".join(text.split()), ROOT)[len("ERROR: ") :]
-            if public
-            else text
-        )
+        return _public_words(text) if public else text
 
     def nothing(kind: str, why: str, optional: bool = optional, name: str = op.name) -> bool | None:
         """A read asked as optional with nothing to show, answered 200 with why; None for any other refusal."""
