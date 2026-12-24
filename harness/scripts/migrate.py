@@ -36,7 +36,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _format, _jsonout, _store, migrations
+from evaluation_harness import _common, _events, _format, _store, migrations
 
 #: Set by a dry run to its scratch copy (EVAL_HOME of the child): what lets this file run the steps there.
 SCRATCH_MARK = "EVH_MIGRATE_SCRATCH_COPY"
@@ -54,7 +54,7 @@ def _backup(have: int) -> None:
                 f"{db.name}-before-format-{have}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
             )
             shutil.copy2(db, copy)
-            print(f"backup: {copy} (restore it to undo)")
+            _events.say(f"backup: {copy} (restore it to undo)")
         return
     try:
         out = subprocess.run(  # nosec B603 B607 - git, fixed arguments
@@ -138,7 +138,7 @@ def _dry_run(todo: list[Any]) -> None:
     build.mkdir(exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="migrate-dry-run-", dir=build)).resolve()
     try:
-        print(
+        _events.say(
             f"dry run on a copy of the data in {scratch}, as large as the data until it is deleted; "
             "the project is not written"
         )
@@ -165,12 +165,12 @@ def _dry_run(todo: list[Any]) -> None:
             errors="replace",
         )
         out, err = (t.replace(str(scratch), str(root)) for t in (done.stdout, done.stderr))
-        sys.stdout.write(out)
+        for line in out.splitlines():  # the copy's steps, said as this run's
+            _events.say(line)
         if done.returncode:
             raise SystemExit(err.strip() or f"the dry run's steps failed (exit {done.returncode})")
         if err.strip():
             print(err.rstrip(), file=sys.stderr)
-        print(f"would bring the data to format {todo[-1].NUMBER}")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         if made_build:
@@ -184,12 +184,20 @@ def body(
     *,
     check: bool,
     dry_run: bool,
-) -> int:
-    """Check the format, or run the steps the data needs."""
+) -> dict[str, Any]:
+    """Check the format, or run the steps the data needs. What it does is said as it goes (the format first, then each
+    step); the answer is the format and the steps, and its text the closing line."""
     have = _format.data_format()
-    _jsonout.values({"format": have, "release_format": _format.FORMAT})
-    print(f"data format {have}; this release reads {_format.FORMAT}")
+    _events.say(f"data format {have}; this release reads {_format.FORMAT}")
     todo = _todo(have)
+    out: dict[str, Any] = {
+        "format": have,
+        "release_format": _format.FORMAT,
+        "check": check,
+        "dry_run": dry_run,
+        "steps": [m.NUMBER for m in todo],
+        "done": False,
+    }
     if check or have > _format.FORMAT or have < _format.OLDEST:
         _format.require()
         if check and todo:
@@ -197,13 +205,11 @@ def body(
                 f"step {todo[0].NUMBER} is not finished for this project ({todo[0].ABOUT}): run evh migrate",
                 "old-format",
             )
-        return 0
-    if not todo:
-        print("nothing to do")
-        return 0
-    if dry_run:
-        _dry_run(todo)
-        return 0
+        return {**out, "steps": []}
+    if not todo or dry_run:
+        if todo:
+            _dry_run(todo)
+        return out
     # The steps rewrite the database (the last drops a table and VACUUMs): a server or a run that has it open would
     # go on with what it read before, or be cut off mid-write. As a job the server lets go when it sees the migration.
     if _common.store() == "sqlite" and _store.held_after(30 if os.environ.get("EVH_JOB") else 0):
@@ -214,11 +220,20 @@ def body(
         )
     _backup(have)
     for m in todo:
-        print(f"{m.NUMBER}: {m.ABOUT}")
+        _events.say(f"{m.NUMBER}: {m.ABOUT}")
         m.run(False)
         _format.stamp(m.NUMBER)
-    print(f"brought the data to format {todo[-1].NUMBER}")
-    return 0
+    return {**out, "done": True}
+
+
+def say_migrate(r: dict[str, Any]) -> str:
+    """The closing line: nothing to do, the format a dry run would bring the data to, or the one it was brought to;
+    nothing for a check that passed (the format line said it)."""
+    if r["check"]:
+        return ""
+    if not r["steps"]:
+        return "nothing to do"
+    return f"{'would bring' if r['dry_run'] else 'brought'} the data to format {r['steps'][-1]}"
 
 
 def _steps_on_copy() -> int:

@@ -2097,9 +2097,15 @@
       box.insertAdjacentHTML("beforeend", '<p class="note">Moved. <button class="btn" type="button" data-again>Read it again</button></p>');
       box.querySelector("[data-again]").addEventListener("click", () => WB.render(true));
     });
-    job("mg-check", "mg-out", "/project/migrate", () => ({ check: true }), "comparing");
-    job("mg-dry", "mg-out", "/project/migrate", () => ({ dry_run: true }), "looking");
-    job("mg-run", "mg-out", "/project/migrate", () => ({}), "migrating");
+    // migrate is a typed job: its format and steps are the result, said here in the words the command prints
+    const mgSaid = (box, done) => {
+      const r = ((done.result || {}).result) || {}, steps = r.steps || [];
+      const end = r.check ? "" : !steps.length ? "nothing to do" : `${r.dry_run ? "would bring" : "brought"} the data to format ${steps[steps.length - 1]}`;
+      box.insertAdjacentHTML("afterbegin", `<pre class="reply">${esc(`data format ${r.format}; this release reads ${r.release_format}${end ? `\n${end}` : ""}`)}</pre>`);
+    };
+    job("mg-check", "mg-out", "/project/migrate", () => ({ check: true }), "comparing", mgSaid);
+    job("mg-dry", "mg-out", "/project/migrate", () => ({ dry_run: true }), "looking", mgSaid);
+    job("mg-run", "mg-out", "/project/migrate", () => ({}), "migrating", mgSaid);
     document.getElementById("vd-go")?.addEventListener("click", async (ev) => {
       const box = document.getElementById("vd-out");
       ev.target.disabled = true;

@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _actor, _common, _jobs, _store
+from evaluation_harness import _actor, _common, _events, _jobs, _store
 
 NUMBER = 8
 ABOUT = (
@@ -407,12 +407,12 @@ def run(dry_run: bool) -> None:
     p = plan()
     written = [f for f in p.text if p.text[f] != p.before[f] or f in p.moves]
     if not written and not p.deleted and not p.old_jobs:
-        print("  0 changed: already in this format")
+        _events.say("  0 changed: already in this format")
         return
-    print(f"  {len(written)} file(s) rewritten" + (", data/renames.json removed" if p.deleted else ""))
+    _events.say(f"  {len(written)} file(s) rewritten" + (", data/renames.json removed" if p.deleted else ""))
     for kind, n in sorted(p.counts.items()):
         if n:
-            print(f"    {n:>4}  {kind}")
+            _events.say(f"    {n:>4}  {kind}")
     if dry_run:
         return
     for f in written:

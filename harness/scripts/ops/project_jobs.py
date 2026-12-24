@@ -8,6 +8,23 @@ from __future__ import annotations
 from evaluation_harness.ops import notes
 from evaluation_harness.ops.registry import Op
 
+#: A migration: the data's format and this release's, and the steps run (done), only counted (dry_run) or none.
+_MIGRATE = {
+    "type": "object",
+    "required": ["format", "release_format", "check", "dry_run", "steps", "done"],
+    "properties": {
+        "format": {"type": "integer", "description": "the data's format before"},
+        "release_format": {"type": "integer"},
+        "check": {"type": "boolean", "description": "only compared"},
+        "dry_run": {"type": "boolean", "description": "the steps run on a copy, the project not written"},
+        "steps": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "description": "the steps the data needs, by number",
+        },
+        "done": {"type": "boolean", "description": "the steps ran on the project"},
+    },
+}
 #: The project's data moved into its database or back: how much, and whether only counted (dry_run).
 _DATA_MOVE = {
     "type": "object",
@@ -93,7 +110,8 @@ OPS = (
        }),
     Op("migrate", "work",
        "bring the project's data to this release's formats: runs, datasets, records, fingerprints, once (idempotent)",
-       "POST", "/project/migrate", "evaluation_harness.migrate:body", "",
+       "POST", "/project/migrate", "evaluation_harness.migrate:body", "evaluation_harness.migrate:say_migrate",
+       output=_MIGRATE,
        locks="project", exclusive=(("check", "dry_run"),), inputs={
            "check": {"type": "boolean", "description": "only compare the data's format with this release's"},
            "dry_run": {"type": "boolean", "description": "say what each step would change; write nothing"},

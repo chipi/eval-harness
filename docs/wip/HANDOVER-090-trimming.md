@@ -22,7 +22,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 16 operations declare no result schema, all of them jobs
+## What is left: 15 operations declare no result schema, all of them jobs
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by
@@ -39,13 +39,13 @@ from evaluation_harness.ops.registry import OPS
 
 untyped = [op for op in OPS.values() if not op.output]
 jobs = [op for op in untyped if op.is_job()]
-print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 16 16 0
+print(len(OPS), len(untyped), len(jobs), len(untyped) - len(jobs))   # 148 15 15 0
 ```
 
 The container is the dict `OPS`, keyed by operation name — there is no flat list and no `ALL`. The result-schema
 field is `output` (`scripts/ops/registry.py:69`); it defaults to empty, so "declares no result schema" is exactly
 `not op.output`. The cross-check is the gate's own trailer, which now prints "42 of 148 operations declare no result
-schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
+schema yet" (37 after batch D3, 24 after D4 and D5, 20 after D6, 18 after D7, 16 after D8, 15 after D8b). Beyond the jobs, ADR-0033's decision still has seven reads answering in the blocks form (`check`,
 `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`: they
 declare `legacy.BLOCKS`, so they are not counted as untyped), 66 call sites of `_jsonout`'s capture outside
 `_jsonout.py`, and `ops/legacy.py`; the resume plan's steps E, F and H.
@@ -142,9 +142,17 @@ a refusal reads as it did, and the rest renders from the result (the ceiling is 
 refuses a dataset that has an imported run ("adapter not found: 'imported:…'"), the family of the catalog's crash
 on 2026-12-23: it loads every run's adapter.
 
+### Batch D8b: migrate
+
+What `migrate` does as it goes is said through `_events` (the format line, each step, the backup, a dry run's copy
+and the steps it relays from that copy; `m0008`'s own three lines too), and its text is the closing line only
+("nothing to do", "would bring…", "brought…"). A check that passes has no closing line, so the command line now
+prints a typed job's text only when there is some (`ops/cli._run_job`). The Workbench's migrate screen says the
+format and the closing line in words from the result (the live browser check reads "this release reads").
+
 ### The order of the rest
 
-D8b: `migrate` (a dry run on a copy, a backup first). D9: the six study jobs (`_study_cmd.py`). D10 (was D9):
+D9: the six study jobs (`_study_cmd.py`). D10 (was D9):
 `scorer-validate` and `scorer-judge`. D11 (was D10): `dataset-create`, then `run-create` with `run-sweep` (the estimate screen
 in `live.js` stops parsing text) and `arm-from-capture`, `faithfulness-measure`. D12: `catalog-build`. Then the resume plan's E (the job
 commands as operations; `/estimate` and MCP off the CLI child), F (the seven blocks reads, with `stats-holdout`

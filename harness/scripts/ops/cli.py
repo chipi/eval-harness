@@ -247,7 +247,12 @@ def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line
         if op.converted():
             with _events.to(sys.stderr if args.json else sys.stdout):
                 result = op.run_job(inputs)
-            print(job_envelope(op, result) if args.json else op.say(result))
+            if args.json:
+                print(job_envelope(op, result))
+            elif text := op.say(
+                result
+            ):  # an answer its events said whole has no text of its own (migrate --check)
+                print(text)
             return op.exit_code(result)
         with _jsonout.collect(op.name, args.json, live=sys.stderr):
             return op.body(**inputs)

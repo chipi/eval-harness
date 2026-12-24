@@ -471,6 +471,8 @@ try:
         # Batch D8: the arms' outputs as silver references, calibrated against tk_val's gold (before run-import below:
         # calibrate loads every run's adapter, and an imported run's names none).
         "reference-calibrate": ({"dataset_id": "tk_val"}, ("rows", "reference")),
+        # Batch D8b: the format checked (this project is at the release's).
+        "migrate": ({"check": True}, ("format", "release_format")),
         # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
         # imported run of an outside system.
         "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),
