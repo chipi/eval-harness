@@ -190,7 +190,8 @@ try:
     )
     check("score-preview: writes nothing to the project", files_under() == before)
     r = evh("goal", "score-preview", "tickets_summary", "--json")
-    got = json.loads(r.stdout).get("result", {}).get("values", {}) if r.returncode == 0 else {}
+    # goal-score-preview is a typed job: its answer is the result, no {values}
+    got = json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}
     arms = (got.get("datasets") or {}).get("tickets_v1", {}).get("arms") or []
     check(
         "score-preview --json (a job's result, the Workbench's W6): per dataset each arm's mean now and after and how "
