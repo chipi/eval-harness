@@ -16,6 +16,7 @@ project's ignored .cache/.
 For Claude Code, in the project:  claude mcp add evh -- evh mcp serve
 """
 
+import contextlib
 import sys as _sys
 from pathlib import Path as _Path
 
@@ -888,7 +889,6 @@ def main(argv: list[str] | None = None) -> int:
         from evaluation_harness._common import project_port  # noqa: PLC0415
 
         args.port = project_port("mcp", args.project)
-    import anyio  # noqa: PLC0415
 
     project = args.project.resolve()
     if args.http and args.bind not in LOOPBACK and not args.allowed_host:
@@ -928,16 +928,26 @@ def main(argv: list[str] | None = None) -> int:
     )
     args.hook_obj = hooks
     if not args.http:
-        from mcp.server.stdio import stdio_server  # noqa: PLC0415
+        return serve_stdio(server)
+    return serve_http(server, args)
 
-        async def serve() -> None:
-            """The stdio transport, until the client closes it."""
-            async with stdio_server() as (read, write):
+
+def serve_stdio(server) -> int:
+    """The stdio transport, until the client closes it."""
+    import anyio  # noqa: PLC0415
+    from mcp.server.stdio import stdio_server  # noqa: PLC0415
+
+    async def serve() -> None:
+        """Serve until the client closes its end."""
+        # The SDK points descriptor 1 at stderr while it serves, but a print still sits in Python's own buffer for
+        # stdout and is written to the client's pipe when the process ends. Stdout is the wire for this whole
+        # process (one client, until it closes), so for as long as it serves, a print is stderr's.
+        async with stdio_server() as (read, write):
+            with contextlib.redirect_stdout(sys.stderr):
                 await server.run(read, write, server.create_initialization_options())
 
-        anyio.run(serve)
-        return 0
-    return serve_http(server, args)
+    anyio.run(serve)
+    return 0
 
 
 def serve_http(server, args) -> int:

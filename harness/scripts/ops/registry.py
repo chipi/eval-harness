@@ -220,7 +220,10 @@ class Op:
     def print_text(self, **kwargs: Any) -> int:
         """Print its answer as the command always printed it (its `printer`), from the inputs; the printer's own exit
         code, when it gives one."""
-        return _load(self.printer)(**kwargs) or 0
+        from evaluation_harness import stats  # noqa: PLC0415
+
+        with stats.children():  # as `call` does: one set of bootstrap workers for the whole answer
+            return _load(self.printer)(**kwargs) or 0
 
     def exit_code(self, result: dict[str, Any]) -> int:
         """The command's exit code for this answer: 0, unless the operation says an answer is also a verdict."""

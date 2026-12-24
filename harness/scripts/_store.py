@@ -202,7 +202,18 @@ def _data_abs() -> str:
     if _DATA_ABS[0] is not _common.DATA:
         _DATA_ABS[:] = [_common.DATA, os.path.abspath(_common.DATA)]
         _real_dir.cache_clear()  # another project: a folder's resolved path is not kept from the last
+        _ignores_case.cache_clear()
     return str(_DATA_ABS[1])
+
+
+@functools.lru_cache(maxsize=64)
+def _ignores_case(folder: str) -> bool:
+    """Whether the volume this folder is on takes two spellings that differ only in letter case for one file."""
+    other = folder.swapcase()
+    try:
+        return other != folder and os.path.samefile(folder, other)
+    except OSError:
+        return False
 
 
 @functools.lru_cache(maxsize=4096)
@@ -223,15 +234,19 @@ def _read_by_views(path: Any) -> bool:
     goals = getattr(_common, "GOALS", None)
     if goals is not None:
         roots += [os.path.abspath(goals), _real_dir(os.path.abspath(goals))]
-    for root in roots:
+    project = getattr(_common, "ROOT", None)
+    # On a volume that takes DATA/ and data/ for one folder (macOS's default), a write spelled the other way is a
+    # write to the data all the same: not counted, a kept view answered from before it.
+    same = str.casefold if _ignores_case(_real_dir(os.path.abspath(project or roots[0]))) else str
+    absolute, real = same(absolute), same(real)
+    for root in map(same, roots):
         prefix = root if root.endswith(os.sep) else root + os.sep
         if root in (absolute, real) or absolute.startswith(prefix) or real.startswith(prefix):
             return True
-    project = getattr(_common, "ROOT", None)
     return (
         project is not None
         and os.path.basename(real) in ("config.yaml", ".gitignore")
-        and os.path.dirname(real) == _real_dir(os.path.abspath(project))
+        and os.path.dirname(real) == same(_real_dir(os.path.abspath(project)))
     )
 
 

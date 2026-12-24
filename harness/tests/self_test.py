@@ -1428,6 +1428,14 @@ def test_example_scorer_suites_pass() -> None:
             "the inspector pages' routes: answers as the API's description says, refusals with kind",
         ),
         (
+            "test_self_check_json.py",
+            "self-test --json: one envelope on stdout, the check and the exit code follow the suite's (the suite itself stubbed)",
+        ),
+        (
+            "test_mcp_stdio_clean.py",
+            "over stdio, every line `evh mcp serve` writes to stdout is the protocol, whatever tool is called",
+        ),
+        (
             "test_judge_message_pinned.py",
             "a judge's message is pinned byte for byte on a fixed input: each committed scorer, each pass, offline",
         ),

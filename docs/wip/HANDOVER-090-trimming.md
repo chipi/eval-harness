@@ -127,6 +127,32 @@ error-logs=0, failed-traces=0; every read answer valid against the server's own 
 their rows, no worker left running). The self-test failed one guard there (view_cache did path I/O itself); fixed in
 the next commit and test_store rerun, 41/41 under both stores.
 
+### Closing the second review (`090-close`, 2026-12-24)
+
+#62 merged (`365bf4912`). What it listed as not done, closed here:
+
+- Should-fix 7 (ten `printer=` reads): NOT rewritten, by the owner's decision: ADR-0033 keeps them on purpose and
+  test_reader_agreement holds their facts to the API's. Its one loose end is fixed: `family_test.text` caught its text by
+  swapping the process's stdout and stderr; it catches it through `_events`.
+- A print reached under MCP stdio: REAL. The SDK points descriptor 1 at stderr while it serves, but a print sat in
+  Python's stdout buffer and was written to the client's pipe when the process ended. `serve_stdio` sends prints to
+  stderr for as long as it serves; `test_mcp_stdio_clean` (33 tool calls, every stdout line and what is written at
+  exit) fails without it when a core prints.
+- A path under data/ in another letter case on macOS: REAL. `DATA/x` and `Config.yaml` were not counted as writes to
+  the data, so a kept view answered from before them. `_store._read_by_views` compares without case where the volume
+  takes both spellings for one folder (`_ignores_case`); a check in test_view_cache fails without it.
+- `self-test --json`: test_self_check_json (the suite stubbed).
+- run.py's wide helpers: `_PassPlan` (what is the same for every item of a pass) takes `_call_item`, `_item_result`
+  and `_keep_item` from 9, 15 and 22 arguments to 4, 6 and 10; `_dry_run_of` reads `_Setup` (23 to 7) and
+  `_dry_run_asked`, which only unpacked it, is gone.
+- The worker pool on the printers' path: `Op.print_answer` opens `stats.children()` as `call` does.
+
+NOT FIXED, and the earlier note above is wrong: the Playwright action's cached install STILL fails with
+`--no-install-recommends` (browser job of 76c36b369: the two fonts are now only "Recommended", and apt still says
+"Unable to fetch some archives"). The fresh install fetches exactly the 12 cached files. Unverified guess: apt treats
+a local .deb as an item to fetch and `--no-download` refuses it. Not reproduced: no container engine for development
+on the MacBook (the guard refuses the default engine). A change there needs the owner's go.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
