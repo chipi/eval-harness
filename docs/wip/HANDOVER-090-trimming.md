@@ -34,9 +34,14 @@ traces, MCP 5). Start the two one after the other: both run `obs-vendor`, and tw
 Not changed, and why: `family_test.text` still swaps stdout and stderr to cache what the command printed (finding 7):
 it is a printer, run only by the command line, and test_op_declarations now holds that only the command line and the
 worker call a printer. `_events.aside` has no runtime guard (finding 20): a test of the command line calls it from a
-thread; the same declarations check holds that no server module calls it. Of the eight functions finding 8 names as
-far over the complexity bar, the two it asked to split are split; `run.py::body` and `one_pass`,
-`_release.copy_data`, `mcp_server.build_server` and `call_tool`, `_sheet.build` and `pair_test._run` are as they were.
+thread; the same declarations check holds that no server module calls it.
+
+The other seven functions finding 8 names were split after the owner asked (`e3ed879bc`), by four implementer
+subagents, each diff then read against the old file (every old line still present but for re-wrapped ones):
+`run.py::body` C901 73 to 24 and `one_pass` 45 to 21 (the call-and-except core and the pass loop stay: entangled),
+`_release.copy_data` 66 to 6, `mcp_server.build_server` 47 to 8 and `call_tool` 40 to 1 (`_call_tool` 13),
+`_sheet.build` 37 to 6, `pair_test._run` 39 to 10. The gate's excess over the limit: 803 to 528. At that commit: the
+full self-test, the 13 browser tests and `make -C harness guide-check` (72 command blocks, every quoted output) pass.
 
 ## Where the branch stood
 
