@@ -5,9 +5,12 @@ says can move a result, or stop a run, and what to do.
 
 ## From 0.8.3 to 0.9.0
 
-Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Nothing to migrate from
-0.8.x (data from before 0.8.0 is refused: 0.9.0 dropped the seven steps that brought it forward, so run `evh migrate` with
-0.8.3 first), and no run is re-scored or rewritten. The first four items can stop a run that worked before; the third and
+Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Then run `evh migrate --by
+NAME` once (`--dry-run` first shows what it changes): the data format moves from 7 to 8, and until it does every command
+refuses the project (`old-format`). Its step, m0008, writes every record in the current shape: `config_id` becomes
+`system_id`, a renamed system's records take its current id, and a record that changes moves its hashes; a baseline or
+reference whose promoter was not recorded is promoted by NAME. Data from before 0.8.0 is refused: 0.9.0 dropped the seven
+steps that brought it forward, so run `evh migrate` with 0.8.3 first. No run is re-scored. The first four items can stop a run that worked before; the third and
 fourth, and the three after them, can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 

@@ -1,4 +1,4 @@
-"""A converted operation's worker: `python -m evaluation_harness.op_worker <op name> <inputs file> [--answer-to FILE]`.
+"""An operation's worker: `python -m evaluation_harness.op_worker <op name> <inputs file> [--answer-to FILE]`.
 
 It runs the operation in this process, the core code and not the command line (`Op.run_job`): its inputs from the file,
 its events on stderr, and on stdout one envelope, `{"command", "version", "result"}`. It ends as the command line does
@@ -26,7 +26,7 @@ from pathlib import Path
 
 from evaluation_harness import cli, ops
 from evaluation_harness.ops import grammar
-from evaluation_harness.ops.cli import _inputs_file, job_envelope
+from evaluation_harness.ops.cli import inputs_file_of, job_envelope
 from evaluation_harness.ops.registry import Op
 
 
@@ -40,7 +40,7 @@ def run(op: Op, inputs_file: str, refusal_to: Path | None = None, answer_to: Pat
     from evaluation_harness import _common, _events  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
-    inputs = _inputs_file(op, inputs_file)
+    inputs = inputs_file_of(op, inputs_file)
     try:
         with _events.to(sys.stdout) if answer_to is not None else _events.aside():
             # a read runs here too, for a caller that must not run it in its own process (the settings form's check)
@@ -64,7 +64,7 @@ def run(op: Op, inputs_file: str, refusal_to: Path | None = None, answer_to: Pat
 
 
 def main(op_name: str, inputs_file: str, answer_to: str | None = None) -> int:
-    """Run one converted operation to its end; the process's exit code."""
+    """Run one operation (a job, or a read) to its end; the process's exit code."""
     # Before anything imports _common: it loads the project's .env at import, only for a harness command, which it tells
     # by argv[0] (cli.main sets it the same way).
     sys.argv = [
@@ -74,10 +74,10 @@ def main(op_name: str, inputs_file: str, answer_to: str | None = None) -> int:
         *(["--answer-to", answer_to] if answer_to else []),
     ]
     op = ops.get(op_name)
-    if op is None or not (op.converted() or op.kind == "read"):
+    if op is None or not (op.is_job() or op.kind == "read"):
         from evaluation_harness._common import die  # noqa: PLC0415
 
-        die(f"{op_name}: not a converted operation", "bad-argument")
+        die(f"{op_name}: not an operation this worker runs (a job or a read)", "bad-argument")
     line = grammar.line_of(op.name)
     cli.begin(op.name, line)
     return cli.guarded(lambda: run(op, inputs_file, answer_to=Path(answer_to) if answer_to else None), line)

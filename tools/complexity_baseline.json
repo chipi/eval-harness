@@ -113,7 +113,7 @@
   },
   "harness/scripts/catalog_serve.py::Handler._model_route": {
    "C901": 32,
-   "PLR0915": 84
+   "PLR0915": 81
   },
   "harness/scripts/catalog_serve.py::main": {
    "PLR0915": 94

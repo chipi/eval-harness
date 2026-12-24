@@ -258,11 +258,10 @@ def run_op(op: Any, arguments: dict, public: bool) -> dict:
     from evaluation_harness import _visibility  # noqa: PLC0415
     from evaluation_harness._version import __version__  # noqa: PLC0415
     from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
-    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
     parts, inputs = inputs_of(op, arguments)
     try:
-        with _visibility.public_call(public), refusing():
+        with _visibility.public_call(public):
             result = op.call(**parts, **inputs)
     except SystemExit as exc:  # a command's exit that is not a refusal: a crash, not the server's end
         raise RuntimeError(f"{op.name} exited: {exc.code}") from None

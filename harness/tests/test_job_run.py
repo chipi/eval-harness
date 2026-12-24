@@ -3,7 +3,7 @@
 
     python tests/test_job_run.py
 
-$0, offline, no server. A synthetic converted operation (tests/_job_ops.py `CORE`), run:
+$0, offline, no server. A synthetic operation (tests/_job_ops.py `CORE`), run:
 
   - `_events.say`: with no sink it prints to the current stdout; inside `to(stream)` to the stream; the sink is restored.
   - as a command (`ops.cli.main`): the text mode prints the events, then the renderer's text; --json prints the events and then
@@ -251,13 +251,13 @@ try:
     code, out, err = captured(lambda: op_worker.main("t-plain", str(proj / "inputs.json")))
     check(
         "an operation that is not converted is not the generic entry's: refused before anything runs",
-        isinstance(code, str) and "not a converted operation" in code and out == "",
+        isinstance(code, str) and "not an operation this worker runs" in code and out == "",
         (code, out),
     )
     code, out, err = captured(lambda: op_worker.main("t-nope", str(proj / "inputs.json")))
     check(
         "an unknown operation is refused the same way",
-        isinstance(code, str) and "not a converted operation" in code,
+        isinstance(code, str) and "not an operation this worker runs" in code,
         (code,),
     )
 

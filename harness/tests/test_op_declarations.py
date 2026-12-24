@@ -399,13 +399,13 @@ with tempfile.TemporaryDirectory() as tmp:
     f.write_text(
         json.dumps({"goal": "g", "round": "r1", "conclusion": "three whole words"}), encoding="utf-8"
     )
-    ok = cli._inputs_file(close, str(f))
+    ok = cli.inputs_file_of(close, str(f))
     g = Path(tmp) / "s.json"
     g.write_text(json.dumps({"system": "s"}), encoding="utf-8")
     check(
         "an inputs file (the worker's): its inputs, the schema's defaults filled",
         ok == {"goal": "g", "round": "r1", "conclusion": "three whole words"}
-        and cli._inputs_file(_job_ops.SPEND, str(g)) == {"system": "s", "repeat": 1},
+        and cli.inputs_file_of(_job_ops.SPEND, str(g)) == {"system": "s", "repeat": 1},
         ok,
     )
     refusals: dict[str, str | None] = {}
@@ -421,13 +421,13 @@ with tempfile.TemporaryDirectory() as tmp:
     }.items():
         f.write_text(json.dumps(doc), encoding="utf-8")
         try:
-            cli._inputs_file(close, str(f))
+            cli.inputs_file_of(close, str(f))
             refusals[what] = None
         except SystemExit as exc:
             refusals[what] = str(exc)
     f.write_text("{not json", encoding="utf-8")
     try:
-        cli._inputs_file(close, str(f))
+        cli.inputs_file_of(close, str(f))
         refusals["a file that is not JSON"] = None
     except SystemExit as exc:
         refusals["a file that is not JSON"] = str(exc)

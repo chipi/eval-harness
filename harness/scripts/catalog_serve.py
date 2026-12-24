@@ -1452,11 +1452,8 @@ class Handler(SimpleHTTPRequestHandler):
                 )
             except (
                 SystemExit
-            ) as exc:  # a body that refuses as a command does (die): ended the thread, no answer
-                m = re.match(r"ERROR \(([a-z-]+)\): (.*)", str(exc), re.S)
-                kind = m.group(1) if m else "failed"
-                why = words((m.group(2) if m else str(exc)).strip())
-                return nothing(kind, why) or say(REFUSAL_STATUS.get(kind, 400), {"error": why, "kind": kind})
+            ) as exc:  # an exit that is not a refusal (Op.call makes those a Problem): a failure
+                return say(REFUSAL_STATUS.get("failed", 400), {"error": words(str(exc)), "kind": "failed"})
             if op.kind != "read":
                 data_changed(f"{op.name} through the API")
             if (

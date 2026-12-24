@@ -5,7 +5,13 @@ instructions"); the binding rules for a change on this branch live in CONTRIBUTI
 this file adds none. It records where the branch stands, what was measured this session, and what is left, so the
 next session does not pay to rediscover any of it.
 
-## Where the branch stands
+## Now (2026-12-24)
+
+The branch is merged: PR #58, merge commit `e603765ab` on main. Every one of the 148 operations declares its result's
+schema; the sections below are the record of how it got there, dated as written, and what they call left was left
+then. The fresh review of main after the merge, and its fixes, are on `090-debt`.
+
+## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
 `~/Projects/eval-harness` checkout). The commit that carries this update is batch 3a, below; the remote branch ref and
@@ -22,7 +28,7 @@ PR #58's head are that commit once it is pushed.
 The mandate is unchanged: continue the operation conversions (the jobs next), not hold the branch for review and not
 fix the `project_root` caching described at the end of this note.
 
-## What is left: 2 operations declare no result schema, both jobs of step F
+## What was left on 2026-12-23: 2 operations with no result schema (since declared, step F)
 
 ADR-0032 made operation results typed and retired the blocks form; ADR-0033 superseded it with the
 `evh <domain> <verb>` grammar of RFC-043. The conversion is being done in batches, each proved by

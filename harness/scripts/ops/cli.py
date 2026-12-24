@@ -7,7 +7,7 @@ A decision or a work operation (a job, P3) takes its route's parts as positional
 a read's are (`evh round close goal round --conclusion ...`, RFC-043 section 2). Its options are the inputs' schema
 made argparse: `default`, `enum` (choices), `x-short` (a short option), `x-metavar`, `x-nargs`, `exclusive` groups.
 What the schema requires is required by argparse. A job's worker reads its inputs from the job's inputs.json
-(`_inputs_file`), not from a command line."""
+(`inputs_file_of`), not from a command line."""
 
 from __future__ import annotations
 
@@ -178,7 +178,7 @@ def _pairs(items: list[str]) -> dict[str, Any]:
     return out
 
 
-def _inputs_file(op: Op, path: str) -> dict[str, Any]:
+def inputs_file_of(op: Op, path: str) -> dict[str, Any]:
     """The inputs a job (or a caller's child) was given in its file, its defaults filled, nothing it does not take."""
     from evaluation_harness import _common, _store  # noqa: PLC0415
 
