@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/triage-fleet/adapter.py",
   "build": {
     "dirty": false,
@@ -15,7 +10,7 @@
   "dataset_id": "orrery_triage_v1_labelled",
   "fingerprint": {
     "arm": {
-      "config_id": "triage_local_dgx_nemotron_35_bolt_e4b_v1",
+      "system_id": "triage_local_dgx_nemotron_35_bolt_e4b_v1",
       "labels": {
         "usd_per_mtok_in": 0,
         "usd_per_mtok_out": 0

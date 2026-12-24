@@ -32,7 +32,8 @@ from evaluation_harness._check import check, summary  # noqa: E402
 SLOW_FSYNC_S = 0.4
 SITECUSTOMIZE = f"""import os, sys, time
 _real = os.fsync
-if "--inputs-file" in getattr(sys, "orig_argv", ()):
+_argv = getattr(sys, "orig_argv", ())
+if "evaluation_harness.job_run" in _argv:
     time.sleep(20)  # a job's command: it lives long enough to be seen alive after the stop
 
 
@@ -52,10 +53,10 @@ for k in ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVH_FOR", "EVAL_GOALS_DIR"):
 
 
 def command_of(job_id: str) -> int | None:
-    """The pid of the job's command (a live `cli.py ... --inputs-file <the job's inputs>`), None when there is none."""
-    mark = f"jobs/{job_id}/inputs.json"
+    """The pid of the job's command, None when there is none: its worker, `python -m evaluation_harness.job_run <the
+    job's id>`."""
     for pid, state, cmd in _procs.commands():
-        if mark in cmd and "--inputs-file" in cmd and state != "Z":
+        if "evaluation_harness.job_run" in cmd and job_id in cmd.split() and state != "Z":
             return pid
     return None
 
@@ -70,7 +71,7 @@ try:
 
     _common.project_root.cache_clear()
     jid = _jobs.new_id()
-    _jobs.create("prompt-version", {"name": "who_q", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q", True)], {}, None, jid)  # fmt: skip
+    _jobs.create("prompt-create", {"name": "who_q", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q", True)], {}, None, jid)  # fmt: skip
     _jobs.start(jid)
     end = time.monotonic() + 60
     pid = None
@@ -122,7 +123,7 @@ try:
     # job stop() then wrote `cancelled` after 5 s of waiting for a supervisor that had never seen the stop either.
     sleeper = subprocess.Popen(["sleep", "60"], start_new_session=True)
     jid2 = _jobs.new_id()
-    _jobs.create("prompt-version", {"name": "who_q2", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q2", True)], {}, None, jid2)  # fmt: skip
+    _jobs.create("prompt-create", {"name": "who_q2", "text": "x", "note": "n"}, "person:ana", [("prompt:who_q2", True)], {}, None, jid2)  # fmt: skip
     d2 = _jobs.job_dir(jid2)
     lock = os.open(str(d2 / "supervisor.lock"), os.O_RDWR | os.O_CREAT, 0o644)
     fcntl.flock(lock, fcntl.LOCK_EX)  # a live supervisor's: the job reads queued, not lost

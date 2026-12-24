@@ -64,7 +64,7 @@ def _said_dimensions(runs: list[dict[str, Any]], sc: dict[str, Any] | None) -> l
 
 
 def _rated_datasets(sc: dict[str, Any] | None, data: Path | None) -> list[str]:
-    """The project's datasets a judge of this scorer can be validated on (`evh judge-validate`): those whose items and
+    """The project's datasets a judge of this scorer can be validated on (`evh scorer validate`): those whose items and
     ratings have the rated shape for its dimensions. Of the project's own data only (a deployment's copy has no items)."""
     from evaluation_harness import judge_validate  # noqa: PLC0415
 
@@ -249,9 +249,7 @@ def verdicts(
     vroot = verdicts_dir(scorer_id, data)
     sets = [set] if set else judging_sets_of(scorer_id, data)
     if not sets:
-        raise Problem(
-            f"scorer {scorer_id} has judged nothing yet: evh judge-score --scorer {scorer_id}", "not-found"
-        )
+        raise Problem(f"scorer {scorer_id} has judged nothing yet: evh scorer judge {scorer_id}", "not-found")
     rows: list[dict[str, Any]] = []
     for sid in sets:
         man = _read(judging_set_file(sid, data))
@@ -287,7 +285,7 @@ def verdicts(
 
 def show_scorer(scorer_id: str, data: Path | None = None, check_format: bool = True) -> dict[str, Any]:
     """One scorer: its record, its judges with their fingerprints, its validation (the block, and why it passes the gate
-    or not), the runs of its judges on rated datasets (`evh judge-validate`), the judging sets it judged with their
+    or not), the runs of its judges on rated datasets (`evh scorer validate`), the judging sets it judged with their
     verdicts and summaries counted, the runs it judged, and the people's checks of its judges. `data`: another data directory than the project's (the catalog reads a deployment's copy)."""
     scorers = SCORER.under(data)
     rec = _record(scorers, scorer_id, check_format)

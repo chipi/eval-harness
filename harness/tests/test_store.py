@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A project's data in files or in one database (RFC-025): `_store`, `evh data-migrate`, never both.
+"""A project's data in files or in one database (RFC-025): `_store`, `evh data move`, never both.
 
     python tests/test_store.py
 
@@ -9,8 +9,8 @@ reading, writing and appending, copy into a directory, copy a tree, replace, unl
 database removes a run's outputs and its scores' rows too (a run made again at the same path never reads the old
 one's). An object that is not a path keeps its own methods. `data-migrate` to the database and back on a project
 with a run (outputs, a score's rows, a row checkpoint), a dataset, nested folders and binary bytes: every file byte-identical, nothing
-under data/ on disk but the database in between, V23 saying so; refused while the store is not the target, while
-data/ holds Python, while a run is in the layout before 0.8.0. Two writers and a reader at once. A release of a
+under data/ on disk but the database in between, V23 saying so; refused while the store is not the target, and while
+data/ holds Python. Two writers and a reader at once. A release of a
 project in its database: the same files layout, a hidden dataset's outputs left out and its rows cut to the call.
 No module but the few named below does path I/O itself.
 """
@@ -430,7 +430,7 @@ try:
     old_ns = 1_600_000_000 * 10**9
     os.utime(data / "datasets" / "ds.json", ns=(old_ns, old_ns))
 
-    r = evh("data-migrate", "--to", "sqlite", store="files")
+    r = evh("data", "move", "--to", "sqlite", store="files")
     check(
         "--to sqlite while the store is files is refused, nothing moved",
         r.returncode != 0 and "ERROR (not-allowed)" in r.stderr and disk_files() == sorted(before),
@@ -438,7 +438,7 @@ try:
     )
     (data / "scorers").mkdir()
     (data / "scorers" / "mine.py").write_text("x = 1\n", encoding="utf-8")
-    r = evh("data-migrate", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     check(
         "--to sqlite refuses while data/ holds Python, naming it",
         r.returncode != 0
@@ -447,7 +447,7 @@ try:
         r.stderr[-300:],
     )
     shutil.rmtree(data / "scorers")
-    r = evh("data-migrate", "--to", "sqlite", "--dry-run", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", "--dry-run", store="sqlite")
     check(
         "--to sqlite --dry-run counts and moves nothing",
         r.returncode == 0 and "would move" in r.stdout and disk_files() == sorted(before),
@@ -459,7 +459,7 @@ try:
         "V23: files under data/ while the store is sqlite are named", problems and "--to sqlite" in out, out
     )
 
-    r = evh("data-migrate", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     check(
         "--to sqlite: nothing under data/ on disk but the database; every file, output and row read back the same, a file's time kept",
@@ -483,7 +483,7 @@ try:
     # Moving back unlinks the database: refused while another process has it open (a running catalog-serve kept
     # writing to the unlinked file, architecture review 2026-11-06). This process is that other process here.
     _store.connect()
-    held = evh("data-migrate", "--to", "files", store="files")
+    held = evh("data", "move", "--to", "files", store="files")
     check(
         "--to files refused while another process has the database open, nothing moved",
         held.returncode == 1
@@ -494,7 +494,7 @@ try:
         (held.stderr[-300:], disk_files()[:5]),
     )
     _store.close()
-    r = evh("data-migrate", "--to", "files", store="files")
+    r = evh("data", "move", "--to", "files", store="files")
     use("files")
     after = {f: (data / f).read_bytes() for f in disk_files()}
     check(
@@ -514,7 +514,7 @@ try:
         _store.write_bytes(rec, rec.read_bytes())
         rec.unlink()
     _store.close()
-    r = evh("data-migrate", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     check(
         "--to sqlite resumed after a crash: the run's outputs and rows go to their tables, not the files",
@@ -527,7 +527,7 @@ try:
         ((r.stdout + r.stderr)[-300:], _outputs.outputs(run)),
     )
     _store.close()  # this process read the database just now: moving back is refused while it has it open
-    r = evh("data-migrate", "--to", "files", store="files")
+    r = evh("data", "move", "--to", "files", store="files")
     use("files")
     check(
         "--to files after the resumed migration: every file byte-identical again",
@@ -543,7 +543,7 @@ try:
     (elsewhere / "big.txt").write_text("a corpus\n", encoding="utf-8")
     (data / "sources").mkdir(exist_ok=True)
     (data / "sources" / "big").symlink_to(elsewhere, target_is_directory=True)
-    r = evh("data-migrate", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     linked = data / "sources" / "big"
     check(
@@ -561,20 +561,8 @@ try:
     if not any((data / "sources").iterdir()):
         (data / "sources").rmdir()
 
-    old = data / "runs" / "arm_v1_old"
-    (old / "outputs").mkdir(parents=True)
-    (old / "run.json").write_text("{}", encoding="utf-8")
-    (old / "outputs" / "i1.txt").write_text("x", encoding="utf-8")
-    r = evh("data-migrate", "--to", "sqlite", store="sqlite")
-    check(
-        "--to sqlite refuses a run in the layout before 0.8.0 (evh migrate first)",
-        r.returncode != 0 and "evh migrate first" in r.stderr and (old / "outputs" / "i1.txt").is_file(),
-        r.stderr[-300:],
-    )
-    shutil.rmtree(old)
-
     # Two processes writing their own runs at once while a third reads one of them: every output committed.
-    r = evh("data-migrate", "--to", "sqlite", store="sqlite")
+    r = evh("data", "move", "--to", "sqlite", store="sqlite")
     use("sqlite")
     worker = proj / "worker.py"
     worker.write_text(
@@ -668,7 +656,6 @@ ALLOWED = {
     "harness/scripts/_release_store.py": "a release's database file and its folder, on disk: what seals it and what checks it is sealed",
     "harness/scripts/_outputs.py": "its files store is the disk by definition (data-migrate reads the disk through it)",
     "harness/scripts/data_migrate.py": "moves between the disk and the database",
-    "harness/scripts/run_migrate.py": "reads the layout before 0.8.0 on disk",
     "harness/scripts/migrate.py": "copies the database file beside it before a migration, the undo (RFC-032)",
     "harness/scripts/exposure_check.py": "checks the public git checkouts config.yaml names: outside data/, on disk",
     "harness/scripts/_common.py": "finds the project on disk (data/, .env, config.yaml) before any store exists",

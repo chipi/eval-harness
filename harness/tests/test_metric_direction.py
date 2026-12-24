@@ -53,7 +53,7 @@ try:
     goal("speaker_attribution", "der", "lower")
     goal("spend", "cost_usd", None)
 
-    r = evh("metric-list", "--json")
+    r = evh("metric", "list", "--json")
     listed = json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}
     check(
         "metric-list: a measure only a goal names, the goal saying lower, is lower",
@@ -65,7 +65,7 @@ try:
         better(listed, "cost_usd") == "lower",
         r.stdout[-600:],
     )
-    r = evh("metric-show", "der", "--json")
+    r = evh("metric", "show", "der", "--json")
     shown = json.loads(r.stdout).get("result", {}) if r.returncode == 0 else {}
     check(
         "metric-show: the same measure is lower",
@@ -74,7 +74,7 @@ try:
     )
 
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
     page = (out / "metrics.html").read_text(encoding="utf-8") if (out / "metrics.html").exists() else ""
     row = page[page.find('id="m-der"') :][:3000] if 'id="m-der"' in page else ""
     row = row[: row.find("</tr>")]
@@ -89,7 +89,7 @@ try:
         ">lower<" in own and ">higher<" not in own,
         own[own.find("better") :][:300] if own else "no m/der.html",
     )
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: the goal that leaves `direction` out fails, naming direction (goal.schema.json)",
         r.returncode == 6 and "goals/spend.yaml: 'direction' is a required property" in r.stdout,

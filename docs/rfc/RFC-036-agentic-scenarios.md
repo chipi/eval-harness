@@ -1,6 +1,6 @@
 # RFC-036: Agentic scenarios: tools, stations and the path
 
-- **Status**: Draft (0.9.0, built with [RFC-035](RFC-035-scenarios.md)). Split out of RFC-035 by the owner,
+- **Status**: Draft, a follow-up to [RFC-035](RFC-035-scenarios.md), not being worked on (owner, 2026-12-02). Split out of RFC-035 by the owner,
   2026-11-18. Owner decisions the same day: the first users are Flotilla's agents, with scenarios part of their
   acceptance; one shape in two layers (on the flotilla session's proposal); the offline path; the evaluation pieces
   first-class in Flotilla's v2 design; any agent can be tested, not only Flotilla's.

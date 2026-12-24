@@ -6,7 +6,7 @@ and quotes come out garbled). Read with or without that mark, and with `,`, `;` 
 is the decimal mark) or a tab between columns. An Excel workbook (.xlsx) is refused with what to do instead: the
 harness reads CSV only.
 
-The allowed answers, when the sheet has them (`label-sheet --choices`), travel in the label column's own header,
+The allowed answers, when the sheet has them (`evh label sheet --choices`), travel in the label column's own header,
 `label [file|dismiss|escalate]`, so the sheet that comes back still says what was allowed; `label-import` refuses
 any other answer, naming the rows.
 """

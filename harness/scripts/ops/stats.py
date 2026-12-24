@@ -1,4 +1,4 @@
-"""The statistics reads as operations (RFC-032 step 9): `evh leaderboard`, `pair-test`, `family-test` and `rank-stability`,
+"""The statistics reads as operations (RFC-032 step 9): `evh dataset leaderboard`, `pair-test`, `family-test` and `rank-stability`,
 each over the runs of one dataset. Their answer is what `--json` always gave, the printed lines and tables in order and
 the command's named results (`result.values`: the ranking and ordering test per reference, the test's p and verdict);
 the command line prints them as it always printed them, a table fitted to the terminal."""
@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness.ops import legacy
+from evaluation_harness.ops import said
+from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
 _S = "evaluation_harness.ops.stats"
@@ -16,7 +17,7 @@ _ASC = {"type": "boolean", "description": "lower is better (default: inferred fr
 _DESC = {"type": "boolean", "description": "higher is better, whatever the runs declare"}
 _LABEL = {
     "type": "string",
-    "description": 'the arm label the runs are read under (default: "", the plain runs; `evh runs-list` shows the labels present, e.g. "repeats" or a re-score\'s)',
+    "description": 'the arm label the runs are read under (default: "", the plain runs; `evh run list` shows the labels present, e.g. "repeats" or a re-score\'s)',
 }
 _ROUND = {"type": "string", "description": "a round of a goal (rN; ADR-0004)"}
 _GOAL = {"type": "string", "description": "the goal the round belongs to, when several goals have one"}
@@ -34,22 +35,265 @@ _REDUCE = {
     "description": "how an arm's repeats make one score per item: mean (the default), majority or at_least_K, for 0/1 scores (with round: default the goal's primary.reduce)",
 }
 _SEED = {"type": "integer", "description": "the permutations' seed (default 20260926)"}
+_RATE = {"type": ["number", "null"]}
+#: stats-rank-stability's answer: a row per half size (rank_stability.measure).
+#: One pre-registered pair's test: the arms, the items, the delta and its p, and the verdict at the threshold.
+_PAIR_TEST = {
+    "type": "object",
+    "required": ["a", "b", "metric", "dataset_id", "n", "delta", "p", "method", "verdict"],
+    "properties": {
+        "a": {"type": "string", "description": "the arm under test"},
+        "b": {"type": "string", "description": "the arm it is compared against"},
+        "metric": {"type": "string"},
+        "dataset_id": {"type": "string"},
+        "n": {
+            "type": "integer",
+            "description": "the items compared (each counted once, its repeats reduced)",
+        },
+        "items_sha256": {
+            "type": "string",
+            "description": "the items compared, hashed: what a promotion freezes",
+        },
+        "delta": {"type": "number", "description": "mean (A - B) over the items"},
+        "wins": {"type": "integer"},
+        "ties": {"type": "integer"},
+        "p": {"type": "number", "description": "the sign-flip permutation p"},
+        "min_p": {"type": "number", "description": "the smallest p these items can give"},
+        "method": {"type": "string", "description": "exact or sampled"},
+        "threshold": {"type": "number", "description": "the level after the family's correction"},
+        "verdict": {"type": "string"},
+        "run_ids_a": {"type": "array", "items": {"type": "string"}},
+        "run_ids_b": {"type": "array", "items": {"type": "string"}},
+        "noninferior": {"type": ["object", "null"]},
+        "look": {
+            "type": ["object", "null"],
+            "description": "the held-out look this test spent, when it read one",
+        },
+        "hypothesis": {
+            "type": ["object", "null"],
+            "description": "the pair's hypothesis and whether it was named in advance",
+        },
+        "with_exposed": {
+            "type": ["object", "null"],
+            "description": "--include-exposed: the delta with the read items kept",
+        },
+        "direction": {
+            "type": "string",
+            "description": "which way is better on the metric, as the test read it",
+        },
+        "selection_only": {"type": "boolean", "description": "a dataset for choosing: never evidence"},
+        "reduce": {"type": "string", "description": "how an arm's repeats make one score per item"},
+        "repeats": {
+            "type": ["object", "null"],
+            "description": "each arm's repeats and how they agree, per item",
+        },
+        "cluster": {"type": ["string", "null"], "description": "the field whose items count as one unit"},
+        "clusters": {"type": ["integer", "null"], "description": "the units, with a cluster"},
+        "permutations": {"type": ["integer", "null"], "description": "the sign flips drawn, when sampled"},
+        "seed": {"type": "integer"},
+        "correction": {"type": "string", "enum": ["none", "bonferroni"]},
+        "family": {"type": "integer", "description": "the pairs tested together (Bonferroni)"},
+        "alpha": {"type": "number"},
+        "selection": {"type": "string", "enum": ["leader", "named"], "description": "how a was chosen"},
+        "b_from_parent": {"type": "boolean", "description": "b was a's parent (b not given)"},
+        "candidates": {
+            "type": ["array", "null"],
+            "description": "with round: the arms the leader was chosen among",
+        },
+        "cross_version": {"type": "boolean", "description": "a against b on two datasets' shared items"},
+        "b_dataset_id": {"type": "string"},
+        "items_shared": {"type": "integer"},
+        "items_in_a_dataset": {"type": "integer"},
+        "items_in_b_dataset": {"type": "integer"},
+        "reference_checked": {"type": "boolean"},
+        "runs_a": {"type": "integer"},
+        "runs_b": {"type": "integer"},
+        "averaged": {"type": "string"},
+        "establishes": {"type": "string"},
+        "does_not_establish": {"type": "string"},
+    },
+}
+
+#: Every arm that ran on a dataset ranked, one group per reference scored against: each arm's metrics and flags, the
+#: ordering test (Friedman, then Nemenyi), the frontier on quality, cost and speed, and the decision a goal reads.
+_LEADERBOARD = {
+    "type": "object",
+    "required": ["dataset_id", "goal", "groups"],
+    "properties": {
+        "dataset_id": {"type": "string"},
+        "goal": {
+            "type": ["string", "null"],
+            "description": "the goal whose view this is, when one reads the dataset",
+        },
+        "note": {"type": ["string", "null"]},
+        "selection_only": {
+            "type": "boolean",
+            "description": "the dataset is a selection set: never evidence",
+        },
+        "groups": {
+            "type": "array",
+            "description": "one per reference the arms were scored against: its arms ranked, `ordering` the test (its "
+            "rank_probabilities per arm), `frontier`, `decision`",
+            "items": {
+                "type": "object",
+                "required": ["reference", "sort_by", "direction", "metrics", "arms", "ordering"],
+                "properties": {
+                    "reference": {"type": ["string", "null"]},
+                    "heading": {"type": "string"},
+                    "sort_by": {"type": "string"},
+                    "direction": {"type": "string"},
+                    "metrics": {"type": "array", "items": {"type": "string"}},
+                    "arms": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["rank", "system_id", "arm", "n_runs", "metrics"],
+                            "properties": {
+                                "rank": {"type": "integer"},
+                                "system_id": {"type": "string"},
+                                "arm": {"type": "string"},
+                                "n_runs": {"type": "integer"},
+                                "metrics": {"type": "object"},
+                            },
+                        },
+                    },
+                    "ordering": {
+                        "type": ["object", "null"],
+                        "description": "Friedman, Nemenyi, rank_probabilities",
+                    },
+                    "frontier": {"type": ["object", "null"]},
+                    "decision": {"type": ["object", "null"]},
+                },
+            },
+        },
+    },
+}
+
+#: One arm against a declared family of opponents, Holm-corrected: each opponent's test and how many it separates from.
+_FAMILY_TEST = {
+    "type": "object",
+    "required": ["a", "against", "dataset_id", "metric", "family_size", "significant", "ahead", "opponents"],
+    "properties": {
+        "a": {"type": "string"},
+        "against": {"type": "string"},
+        "dataset_id": {"type": "string"},
+        "metric": {"type": "string"},
+        "direction": {"type": "string"},
+        "n": {
+            "type": ["integer", "null"],
+            "description": "the items, when every opponent shares the same number",
+        },
+        "family_size": {"type": "integer"},
+        "alpha": {"type": "number"},
+        "method": {"type": "string"},
+        "significant": {"type": "integer", "description": "opponents A differs from, after Holm"},
+        "ahead": {"type": "integer", "description": "opponents A is ahead of on the point estimate"},
+        "opponents": {
+            "type": "array",
+            "description": "each opponent's test, Holm-adjusted",
+            "items": {
+                "type": "object",
+                "required": ["opponent", "n", "delta", "p", "p_holm", "threshold", "significant"],
+                "properties": {
+                    "opponent": {"type": "string"},
+                    "n": {"type": "integer"},
+                    "delta": {"type": "number"},
+                    "wins": {"type": "integer"},
+                    "losses": {"type": "integer"},
+                    "ties": {"type": "integer"},
+                    "p": {"type": "number"},
+                    "p_exact": {"type": "boolean"},
+                    "p_holm": {"type": "number"},
+                    "threshold": {"type": "number"},
+                    "significant": {"type": "boolean"},
+                    "p_method": {"type": "string"},
+                },
+                "additionalProperties": False,
+            },
+        },
+        "selection_only": {"type": "boolean", "description": "a dataset for choosing: never evidence"},
+        "n_range": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "description": "the fewest and most items an opponent shares",
+        },
+        "cluster": {"type": ["string", "null"]},
+        "correction": {"type": "string", "const": "holm"},
+        "permutations": {
+            "type": ["integer", "null"],
+            "description": "the sign flips per opponent, when sampled",
+        },
+        "seed": {"type": "integer"},
+    },
+}
+
+_RANK_STABILITY = {
+    "type": "object",
+    "required": [
+        "dataset",
+        "metric",
+        "arms",
+        "items",
+        "draws",
+        "seed",
+        "leader",
+        "rows",
+        "worst_ties",
+        "saturated",
+    ],
+    "properties": {
+        "dataset": _STR,
+        "metric": _STR,
+        "arms": {"type": "integer"},
+        "items": {"type": "integer", "description": "the items every arm has"},
+        "draws": {"type": "integer"},
+        "seed": {"type": "integer"},
+        "leader": {"type": "string", "description": "the full set's best arm"},
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n_per_half": {"type": "integer"},
+                    "rho_mean": {**_RATE, "description": "null: every draw tied every arm"},
+                    "rho_5th_pct": _RATE,
+                    "p_same_winner": {**_RATE, "description": "of the decided draws; null: none decided"},
+                    "median_rank_move": {"type": "number"},
+                    "arms_tied_first": {"type": "number"},
+                    "ties_decide": {
+                        "type": "boolean",
+                        "description": "two or more arms tie first on average",
+                    },
+                    "undecided_draws": {"type": "integer"},
+                },
+            },
+        },
+        "worst_ties": {
+            "type": "number",
+            "description": "the most arms tied first, from the sizes where ties mean something",
+        },
+        "saturated": {
+            "type": "boolean",
+            "description": "worst_ties is 2 or more: read the tie column before rho",
+        },
+    },
+}
 
 OPS = (
-    Op("leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
-       "GET", "/datasets/{dataset}/leaderboard", f"{_S}:leaderboard", f"{_S}:say_blocks", output=legacy.BLOCKS,
+    Op("dataset-leaderboard", "read", "rank every arm that ran on one dataset, quality, cost and speed together, with Friedman/Nemenyi before any order",
+       "GET", "/datasets/{dataset}/leaderboard", f"{_S}:leaderboard", f"{_S}:say_leaderboard", output=_LEADERBOARD,
        printer=f"{_S}:print_leaderboard", inputs={
            "sort": {"type": "string", "description": "metric to rank by (default: the first quality metric)"},
            "asc": _ASC,
            "desc": _DESC,
            "match": {"type": "string", "description": "only arms whose system_id contains this substring"},
-           "label": {"type": "string", "description": 'only the arms read under this label: "" the runs\' own scores; "silver", "repeats", "linux", "judged/<scorer>", "rescored <scorer>" ... (evh runs-list names those present); default: every arm'},
+           "label": {"type": "string", "description": 'only the arms read under this label: "" the runs\' own scores; "silver", "repeats", "linux", "judged/<scorer>", "rescored <scorer>" ... (evh run list names those present); default: every arm'},
            "round": {"type": "string", "description": "only the arms this round of a goal compared, under their labels (rN; ADR-0004)"},
            "goal": {"type": "string", "description": "the goal that reads the dataset (default: the one that names it; with round, the round's goal)"},
            "wide": {"type": "boolean", "description": "print every metric column, however wide (default: as many as fit the terminal, the ranking metric first)"},
        }),
-    Op("pair-test", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
-       "GET", "/datasets/{dataset}/pair-test", f"{_S}:pair_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
+    Op("stats-pair", "read", "one pre-registered pair, tested on its own: sign-flip permutation on paired deltas",
+       "GET", "/datasets/{dataset}/pair-test", f"{_S}:pair_test", f"{_S}:say_pair", output=_PAIR_TEST,
        printer=f"{_S}:print_pair_test", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
            "b": {"type": "string", "description": "system_id it is compared against (with round: default the baseline it started from)"},
@@ -72,8 +316,8 @@ OPS = (
            "asc": _ASC,
            "desc": _DESC,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
-    Op("family-test", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
-       "GET", "/datasets/{dataset}/family-test", f"{_S}:family_test", f"{_S}:say_blocks", output=legacy.BLOCKS,
+    Op("stats-family", "read", "one arm against a declared family of opponents, Holm step-down over the whole family",
+       "GET", "/datasets/{dataset}/family-test", f"{_S}:family_test", f"{_S}:say_family", output=_FAMILY_TEST,
        printer="evaluation_harness.family_test:text", inputs={
            "a": {"type": "string", "description": "system_id of the arm under test (with round: default its leader)"},
            "against": {"type": "string", "description": "the opponent family, declared in advance: a substring of their system ids, or a comma-separated list of system ids (with round: default every other arm in play in it)"},
@@ -92,9 +336,9 @@ OPS = (
            "round": {"type": "string", "description": "only opponents in play in this round of a goal (rN; ADR-0004)"},
            "goal": _GOAL,
        }, tool_hidden=("items",), public_hidden=("permutations",)),
-    Op("rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
-       "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_S}:print_rank_stability", inputs={
+    Op("stats-rank-stability", "read", "how many items a ranking needs: how many items before a leaderboard stops moving, measured, not assumed",
+       "GET", "/datasets/{dataset}/rank-stability", f"{_S}:rank_stability", f"{_S}:say_rank_stability",
+       output=_RANK_STABILITY, inputs={
            "metric": {"type": "string", "description": "default: the metric that decides on the dataset: its goal's measure, else the runs' primary metric"},
            "match": {"type": "string", "description": "only arms whose system_id contains this substring"},
            "draws": {"type": "integer", "minimum": 1, "description": "random halves drawn per size (default 400)"},
@@ -104,9 +348,9 @@ OPS = (
        }, public_hidden=("draws",)),
 )  # fmt: skip
 
-leaderboard, print_leaderboard = legacy.of("evaluation_harness.leaderboard")
-pair_test, print_pair_test = legacy.of("evaluation_harness.pair_test")
-_family_run, _ = legacy.of("evaluation_harness.family_test")
+leaderboard, print_leaderboard = said.of("evaluation_harness.leaderboard")
+pair_test, print_pair_test = said.of("evaluation_harness.pair_test")
+_family_run, _ = said.of("evaluation_harness.family_test")
 
 
 def family_test(dataset: str, **given: Any) -> dict[str, Any]:
@@ -117,5 +361,41 @@ def family_test(dataset: str, **given: Any) -> dict[str, Any]:
     return module.replayed(dataset, given, lambda: _family_run(dataset=dataset, **given))
 
 
-rank_stability, print_rank_stability = legacy.of("evaluation_harness.rank_stability", as_json="as_json")
-say_blocks = legacy.say_blocks
+def rank_stability(dataset: str, **given: Any) -> dict[str, Any]:
+    """stats-rank-stability's answer."""
+    from evaluation_harness import rank_stability as rs  # noqa: PLC0415
+
+    with refusing():
+        return rs.stability(dataset, **given)
+
+
+def say_rank_stability(r: dict[str, Any]) -> str:
+    """stats-rank-stability's answer as text."""
+    from evaluation_harness import rank_stability as rs  # noqa: PLC0415
+
+    return rs.say(r)
+
+
+def say_leaderboard(r: dict[str, Any]) -> str:
+    """dataset-leaderboard's answer in lines (the command prints the tables as it ranks, `print_leaderboard`)."""
+    out = []
+    for g in r["groups"]:
+        arms = ", ".join(a["system_id"] for a in g.get("arms") or [])
+        out.append(f"{g.get('heading') or r['dataset_id']}: {arms} (by {g.get('sort_by')})")
+    return "\n".join(out)
+
+
+def say_family(r: dict[str, Any]) -> str:
+    """stats-family's answer in a line (the command prints the family's table, family_test.text)."""
+    return (
+        f"{r['a']} against {r['family_size']} opponent(s) on {r['metric']}: significantly different from "
+        f"{r['significant']}, ahead of {r['ahead']} (Holm at {r.get('alpha')})"
+    )
+
+
+def say_pair(r: dict[str, Any]) -> str:
+    """stats-pair's answer in a line (the command prints the test as it runs, `print_pair_test`)."""
+    return (
+        f"{r['a']} vs {r['b']} on {r['metric']}, N={r['n']}: delta {r['delta']:+.4f}, p {r['p']:.4g} "
+        f"({r['method']}), {r['verdict']}"
+    )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness.ops.registry import Op
+from evaluation_harness.ops.registry import SAVED, Op
 
 _SET = {
     "type": "object",
@@ -13,23 +13,149 @@ _SET = {
 }
 _UNSET = {"type": "array", "items": {"type": "string"}, "description": "fields to remove, by dotted key"}
 _S = "evaluation_harness.ops.systems"
+_STR = {"type": "string"}
+_NSTR = {"type": ["string", "null"]}
+#: What changed from a system's parent to it on one dataset, between their latest runs there.
+_DELTA = {
+    "type": "object",
+    "required": [
+        "dataset",
+        "run",
+        "parent_run",
+        "comparable",
+        "reason",
+        "changed",
+        "names",
+        "detail",
+        "more_than_one",
+    ],
+    "properties": {
+        "dataset": _STR,
+        "run": {
+            "type": ["string", "null"],
+            "description": "the system's latest run there; null when it has none",
+        },
+        "parent_run": {"type": ["string", "null"], "description": "the parent's latest run there"},
+        "comparable": {
+            "type": ["boolean", "null"],
+            "description": "null when a side has no run; false when the fingerprints cannot be compared",
+        },
+        "reason": {"type": ["string", "null"], "description": "why nothing is named, when it is not"},
+        "changed": {
+            "type": ["array", "null"],
+            "description": "the fingerprint parts that moved; null when none can be named",
+            "items": _STR,
+        },
+        "names": {"type": "array", "items": _STR, "description": "each moved part by name"},
+        "detail": {"type": "array", "items": _STR, "description": "a line on each moved part"},
+        "more_than_one": {"type": "boolean", "description": "more than one part moved"},
+    },
+}
+_SYSTEM_LIST = {
+    "type": "object",
+    "required": ["systems"],
+    "properties": {
+        "systems": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["system", "adapter", "model", "deployment", "parent", "file"],
+                "properties": {
+                    "system": _STR,
+                    "adapter": _NSTR,
+                    "model": {
+                        "type": ["string", "null"],
+                        "description": "its model record, else its params.model",
+                    },
+                    "deployment": _NSTR,
+                    "parent": _NSTR,
+                    "file": {"type": "string", "description": "its file, relative to the project"},
+                },
+            },
+        }
+    },
+}
+_SYSTEM_SHOW = {
+    "type": "object",
+    "required": ["system", "record", "file", "lineage"],
+    "properties": {
+        "system": _STR,
+        "record": {
+            "type": "object",
+            "description": "its settings; a prompt among the params only where prompts are published",
+        },
+        "file": {"type": "string", "description": "its file, relative to the project"},
+        "lineage": {
+            "type": ["object", "null"],
+            "description": "its parent and what changed from it; null without a parent",
+            "required": ["parent", "change", "datasets"],
+            "properties": {
+                "parent": _STR,
+                "change": {"type": "string", "description": "the statement of the change"},
+                "datasets": {"type": "array", "items": _DELTA},
+            },
+        },
+    },
+}
+_SYSTEM_LINEAGE = {
+    "type": "object",
+    "required": ["dataset", "measure", "rows"],
+    "properties": {
+        "dataset": _STR,
+        "measure": {"type": ["string", "null"], "description": "the measure each step tests"},
+        "selection_only": {"type": "boolean", "description": "true when the dataset is a selection only"},
+        "rows": {
+            "type": "array",
+            "description": "a parent before its children, siblings by id",
+            "items": {
+                "type": "object",
+                "required": ["system", "parent", "depth", "change", "changed", "test", "why"],
+                "properties": {
+                    "system": _STR,
+                    "parent": _NSTR,
+                    "depth": {"type": "integer", "description": "0 for a root"},
+                    "change": {"type": ["string", "null"], "description": "the statement; null for a root"},
+                    "changed": {
+                        "oneOf": [_DELTA, {"type": "null"}],
+                        "description": "what changed from the parent; null for a root",
+                    },
+                    "test": {
+                        "type": ["object", "null"],
+                        "description": "the paired difference from the parent; null for a root or when it cannot be made",
+                        "required": ["delta", "p", "verdict", "n", "direction", "method", "threshold"],
+                        "properties": {
+                            "delta": {"type": ["number", "null"]},
+                            "p": {"type": ["number", "null"]},
+                            "verdict": _NSTR,
+                            "n": {"type": ["integer", "null"], "description": "items paired"},
+                            "direction": _NSTR,
+                            "method": _NSTR,
+                            "threshold": {"type": ["number", "null"]},
+                        },
+                    },
+                    "why": {"type": ["string", "null"], "description": "why there is no test"},
+                },
+            },
+        },
+    },
+}
 
 OPS = (
     Op("system-list", "read", "every system: its adapter, the model it runs, its parent and where its file is", "GET", "/systems",
-       f"{_S}:list_systems", f"{_S}:say_list"),
+       f"{_S}:list_systems", f"{_S}:say_list", output=_SYSTEM_LIST),
     Op("system-show", "read", "one system: its settings and the model it runs, and its parent with what changed from it", "GET",
        "/systems/{system}", f"{_S}:show_system", f"{_S}:say_system", inputs={
            "dataset": {"type": "string", "description": "read what changed from the parent between the latest runs on this dataset (default: every dataset both ran on)"},
-       }),
-    Op("lineage", "read", "the systems made from one another on a dataset: each step's paired difference from its parent (pair-test, one pair each), what changed, and the statement (RFC-042 D)",
+       }, output=_SYSTEM_SHOW),
+    Op("system-lineage", "read", "the systems made from one another on a dataset: each step's paired difference from its parent (pair-test, one pair each), what changed, and the statement (RFC-042 D)",
        "GET", "/lineage", f"{_S}:lineage", f"{_S}:say_lineage", required=("dataset",), inputs={
            "dataset": {"type": "string", "description": "the dataset the steps are tested on"},
            "measure": {"type": "string", "description": "the measure each step tests (default: the one that decides on the dataset, as pair-test reads it)"},
-       }),
-    Op("system-new", "edit", "make a system (data/systems/<id>.yaml), checked against its schema", "POST",
-       "/systems/{system}", f"{_S}:new_system", f"{_S}:say_saved", inputs={"set": _SET}, required=("set",)),
+       }, output=_SYSTEM_LINEAGE),
+    Op("system-create", "edit", "make a system (data/systems/<id>.yaml), checked against its schema", "POST",
+       "/systems/{system}", f"{_S}:new_system", f"{_S}:say_saved", inputs={"set": _SET}, required=("set",), output=SAVED),
     Op("system-set", "edit", "change a system's settings, checked; its comments kept", "PATCH", "/systems/{system}",
-       f"{_S}:set_system", f"{_S}:say_saved", inputs={"set": _SET, "unset": _UNSET}),
+       f"{_S}:set_system", f"{_S}:say_saved", inputs={"set": _SET, "unset": _UNSET}, output=SAVED),
 )  # fmt: skip
 
 
@@ -98,9 +224,7 @@ def say_list(r: dict[str, Any]) -> str:
     """system-list's answer as text: one system a line."""
     rows = r["systems"]
     if not rows:
-        return (
-            "no systems yet: evh system-new <id> --set params.provider=<provider> --set params.model=<model>"
-        )
+        return "no systems yet: evh system create <id> --set params.provider=<provider> --set params.model=<model>"
     w = max(len(str(s["system"])) for s in rows)
     return "\n".join(
         f"{s['system']:<{w}}  {s.get('model') or '':<28} {s.get('deployment') or '':<10} {s['file']}"
@@ -134,7 +258,7 @@ def say_lineage(r: dict[str, Any]) -> str:
     from evaluation_harness.model.datasets import SELECTION_NOTE  # noqa: PLC0415
 
     if not r["rows"]:
-        return 'no system has a parent yet: evh system-set <id> --set parent.system=<id> --set parent.change="<one sentence>"'
+        return 'no system has a parent yet: evh system set <id> --set parent.system=<id> --set parent.change="<one sentence>"'
     out = [f"lineage on {r['dataset']}, {r['measure']}"]
     if r.get("selection_only"):
         out.insert(0, SELECTION_NOTE)

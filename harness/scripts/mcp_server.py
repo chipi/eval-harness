@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""evh mcp: the harness's reads as MCP tools, for an agent (RFC-018, RFC-032 step 9).
+"""evh mcp serve: the harness's reads as MCP tools, for an agent (RFC-018, RFC-032 step 9).
 
-    evh mcp                       # stdio, the project the working directory is in
-    evh mcp --project path/to/project
+    evh mcp serve                       # stdio, the project the working directory is in
+    evh mcp serve --project path/to/project
 
 An MCP client (Claude Code, Claude Desktop, any agent) starts this as a stdio server. Its tools are the read operations of
 the harness (the `evh` commands that read; the same names as the command line and the API's resources): the catalog's views, the rounds,
@@ -13,7 +13,7 @@ its next trial (and spends); `--no-agent-tools` leaves them out, and --public ne
 computed in memory, for as long as the data is what it was computed from, and the paired tests of the goals in the
 project's ignored .cache/.
 
-For Claude Code, in the project:  claude mcp add evh -- evh mcp
+For Claude Code, in the project:  claude mcp add evh -- evh mcp serve
 """
 
 import sys as _sys
@@ -55,19 +55,19 @@ MAX_OUT = 1_000_000
 AGENT_TOOLS = ("study-ask", "study-tell")
 
 NOT_TOOLS = {
-    "jobs-start": "starts a job: the agents act through the command line or the API (RFC-026)",
-    "jobs-status": "the jobs of this machine's project, not its data",
-    "jobs-logs": "a job's log, which can hold anything its command printed",
-    "jobs-stop": "stops a job",
-    "jobs-resume": "starts a job",
+    "job-start": "starts a job: the agents act through the command line or the API (RFC-026)",
+    "job-list": "the jobs of this machine's project, not its data",
+    "job-logs": "a job's log, which can hold anything its command printed",
+    "job-stop": "stops a job",
+    "job-resume": "starts a job",
     "init": "writes a project",
-    "skills-install": "writes the skills into a project",
-    "env-check": "reads the environment and keys, not the project",
+    "skills": "writes the skills into a project",
+    "check-env": "reads the environment and keys, not the project",
     "docs": "points at the package's own docs, not the project",
     "capture-scrub": "runs a project's command and writes",
     "catalog-serve": "never returns",
     "self-test": "runs the test suite",
-    "mcp": "this server",
+    "mcp-serve": "this server",
     "openapi": "the API's own description, made from the operations (RFC-032)",
 }
 NOT_TOOLS.update(
@@ -176,19 +176,38 @@ def tools_for(public: bool, agent_tools: bool = True) -> tuple:
 
 def tool_schema(op: Any, public: bool) -> dict:
     """An operation's input as the tool's JSON Schema: the parts of its route, then its own inputs (and the inputs of which
-    a call names one, `anyOf`)."""
+    a call names one, `anyOf`). An input the command line names otherwise (RFC-043 section 2) has that name here."""
     own = op.schema(public)
     parts = op.path_params()
+    named = _argument_names(op)
     return {
         "type": "object",
         "properties": {
             **{p: {"type": "string", "description": f"the {p.replace('_', ' ')}'s id"} for p in parts},
-            **own["properties"],
+            **{named.get(k, k): v for k, v in own["properties"].items()},
         },
-        "required": [*parts, *own["required"]],
-        **({"anyOf": own["anyOf"]} if "anyOf" in own else {}),
+        "required": [*parts, *(named.get(k, k) for k in own["required"])],
+        **(
+            {"anyOf": [{"required": [named.get(k, k) for k in s["required"]]} for s in own["anyOf"]]}
+            if "anyOf" in own
+            else {}
+        ),
         "additionalProperties": False,
     }
+
+
+def _argument_names(op: Any) -> dict[str, str]:
+    """{input: the tool's argument} for the inputs whose option RFC-043 renamed (goal-leaderboard's `top` is `limit`)."""
+    from evaluation_harness.ops import grammar  # noqa: PLC0415
+
+    return {n: grammar.option(op.name, n)[2:].replace("-", "_") for n in op.inputs if n in grammar.OPTION}
+
+
+def inputs_of(op: Any, arguments: dict) -> tuple[dict, dict]:
+    """A call's arguments as the operation takes them: (the route's parts, its inputs by their own names)."""
+    back = {v: k for k, v in _argument_names(op).items()}
+    parts = {p: arguments[p] for p in op.path_params()}
+    return parts, {back.get(k, k): v for k, v in arguments.items() if k not in parts}
 
 
 def check_arguments(op: Any, arguments: dict, public: bool) -> None:
@@ -236,18 +255,18 @@ def check_agent_arguments(op: Any, arguments: dict) -> None:
 def run_op(op: Any, arguments: dict, public: bool) -> dict:
     """An operation answered in this process, as the public flag of the server says: its result, as the envelope every
     surface gives it (`command`, `version`, `result`), as JSON holds it (NaN and infinities as null)."""
-    from evaluation_harness import _jsonout, _visibility  # noqa: PLC0415
+    from evaluation_harness import _visibility  # noqa: PLC0415
     from evaluation_harness._version import __version__  # noqa: PLC0415
-    from evaluation_harness.ops.legacy import refusing  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
+    from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
-    parts = {p: arguments[p] for p in op.path_params()}
-    inputs = {k: v for k, v in arguments.items() if k not in parts}
+    parts, inputs = inputs_of(op, arguments)
     try:
-        with _visibility.public_call(public), _jsonout.own_notes(), refusing():
+        with _visibility.public_call(public), refusing():
             result = op.call(**parts, **inputs)
     except SystemExit as exc:  # a command's exit that is not a refusal: a crash, not the server's end
         raise RuntimeError(f"{op.name} exited: {exc.code}") from None
-    return _jsonout.plain({"command": op.name, "version": __version__, "result": result})
+    return _plain({"command": op.name, "version": __version__, "result": result})
 
 
 def _answer(types, envelope: dict | None, text: str):
@@ -560,9 +579,9 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """evh mcp."""
+    """evh mcp serve."""
     ap = argparse.ArgumentParser(
-        prog="evh mcp",
+        prog="evh mcp serve",
         description=__doc__.split("\n\n")[0],
         epilog=f"Every tool only reads, but {' and '.join(AGENT_TOOLS)}: a local server (never --public) offers those two, "
         "which write a study, and the second runs its next trial. --no-agent-tools leaves them out.",
@@ -756,7 +775,7 @@ def serve_http(server, args) -> int:
         max_request_body_size=args.max_body,
     )
     app = Gate(app, args.path, args.request_rate, args.client_header, args.max_body)
-    print(f"evh mcp: http://{args.bind}:{args.port}{args.path}", file=sys.stderr, flush=True)
+    print(f"evh mcp serve: http://{args.bind}:{args.port}{args.path}", file=sys.stderr, flush=True)
     uvicorn.run(
         app,
         host=args.bind,

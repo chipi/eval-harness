@@ -27,7 +27,3 @@ history:
   why: 'reasoning cannot be turned off: with none it still reasoned on every machine, and the hosted route answers "Reasoning is mandatory" (onboarding, 2026-10-31); low is the least it takes'
 accepted:
   reasoning: 'it reasons whatever it is asked: with none and with low on every machine and the hosted route, which answers "Reasoning is mandatory" (onboarding, 2026-10-31); low is the least'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration

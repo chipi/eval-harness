@@ -1,36 +1,34 @@
 """What a scoring change would move, before anything is written (RFC-022).
 
-    evh score-preview --goal <goal_id> [--round rN] [--json]
+    evh goal score-preview <goal_id> [--round rN] [--json]
 
 Re-scores, in a temporary directory, every measured run the goal reads (or the round's arms), with the scorer in
 this tree, and prints per arm its deciding measure as the goal reads it now and as it would read it, whether it is
 still within the goal's limits, and then the decision before and after: the quality leader, how many contenders
 with it, the recommendation. Nothing is written to the project and nothing is spent: the tool for developing a
-scoring. Then `evh rescore --goal G --round rN --why "..."` applies it to a round, or `evh round-open --from rN
+scoring. Then `evh run rescore --goal G --round rN --reason "..."` applies it to a round, or `evh round open --from rN
 --scoring "..."` adopts it from the next one.
 """
 
 from __future__ import annotations
 
-import contextlib
 import io
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jsonout, _rounds
+from evaluation_harness import _common, _events, _rounds
 from evaluation_harness import catalog_build as cb
 from evaluation_harness import rescore as rs
 from evaluation_harness._common import die, load_goals
 from evaluation_harness._runs import runs_on
 from evaluation_harness.catalog_adapter import HarnessAdapter, load_catalog_adapter
 from evaluation_harness.model import goal_views as gv
-from evaluation_harness.ops import legacy
 
 
 def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
     """{dataset: {"rows": {system_id: {"arm", "label", "mean", "out"}}, "leader", "contenders", "recommended"}}: the
-    goal's decision on each dataset's gold group (else its first group), as `evh goal-list` reads it."""
+    goal's decision on each dataset's gold group (else its first group), as `evh goal list` reads it."""
     by_ds = cb.collect(A)
     retired_in = gv.retired_in_of(A, goal)
     out: dict[str, dict[str, Any]] = {}
@@ -64,7 +62,7 @@ def decisions(A, goal: dict) -> dict[str, dict[str, Any]]:
             "measure": gm,
             "rows": rows,
             "leader": label.get(dec.get("leader") or "", ""),
-            # the contenders beside the leader, as `evh goal-list` counts them: the leader is not one of them
+            # the contenders beside the leader, as `evh goal list` counts them: the leader is not one of them
             "contenders": sorted(
                 label.get(a, a) for a in dec.get("contenders") or [] if a != dec.get("leader")
             ),
@@ -78,20 +76,19 @@ def _set_of(arm: str) -> str:
     return " (repeats)" if "repeats" in arm.rsplit("/", 2)[0] else ""
 
 
-def body(**inputs: Any) -> int:
-    """Print what the scorer in this tree would change in a goal's decision, and give it as values; write nothing."""
-    args = legacy.namespace(inputs, "score-preview", {"round": "round_id"})
-    goal = load_goals().get(args.goal)
-    if goal is None:
-        die(f"no goal {args.goal!r}", "not-found")
-    datasets = [d["dataset_id"] for d in goal.get("datasets") or [] if d.get("dataset_id")]
+def body(*, goal: str, round_: str | None) -> dict[str, Any]:
+    """What the scorer in this tree would change in a goal's decision; nothing written."""
+    goal_doc = load_goals().get(goal)
+    if goal_doc is None:
+        die(f"no goal {goal!r}", "not-found")
+    datasets = [d["dataset_id"] for d in goal_doc.get("datasets") or [] if d.get("dataset_id")]
     configs = None
-    if args.round_id:
-        rnd = _rounds.find(args.goal, args.round_id)
+    if round_:
+        rnd = _rounds.find(goal, round_)
         if rnd is None:
-            die(f"no round {args.round_id} of {args.goal}", "not-found")
+            die(f"no round {round_} of {goal}", "not-found")
         datasets, configs = [rnd["dataset_id"]], set(_rounds.arms_of(rnd))
-    before = decisions(load_catalog_adapter(None), goal)
+    before = decisions(load_catalog_adapter(None), goal_doc)
     with tempfile.TemporaryDirectory(prefix="evh-score-preview-") as tmp:
         root = Path(tmp)
         adapters: dict = {}
@@ -100,18 +97,16 @@ def body(**inputs: Any) -> int:
         # The scratch root (model.runs) is where a preview's runs and scores go: pointed at the temporary directory
         # for this process, so the catalog below reads them as it reads data/runs.
         _common.SCRATCH_RUNS = root
-        with contextlib.redirect_stdout(io.StringIO()):
+        with _events.to(io.StringIO()):
             for ds in datasets:
                 per_ds[ds] = 0
                 for d, m in rs.measured_runs(ds, configs):
                     if rs.rescore_one(d, m, adapters=adapters, quiet=True, preview=True):
                         n += 1
                         per_ds[ds] += 1
-        after = decisions(HarnessAdapter(runs_root=root), goal)
+        after = decisions(HarnessAdapter(runs_root=root), goal_doc)
         scorer = next((rs.current_scorer({"adapter": k}, adapters) for k in adapters), "")
-    _print(args.goal, scorer, n, before, after, per_ds)
-    _jsonout.values(result(args.goal, scorer, n, before, after, per_ds))
-    return 0
+    return result(goal, scorer, n, before, after, per_ds)
 
 
 def result(
@@ -158,48 +153,46 @@ def _derived_on(dataset_id: str) -> int:
     )
 
 
-def _print(goal: str, scorer: str, n: int, before: dict, after: dict, per_ds: dict[str, int]) -> None:
-    from evaluation_harness.catalog_views import _fmt, _table  # noqa: PLC0415
+def say_preview(r: dict[str, Any]) -> str:
+    """The preview as the command prints it: per dataset each arm's mean now and after, how far it moved and its
+    limits, then the leader, the recommendation and the contenders, now and after."""
+    from evaluation_harness.catalog_views import _fmt, table_lines  # noqa: PLC0415
 
-    print(
-        f"score-preview: {goal}, {n} run(s) re-scored in a temporary directory by {scorer}; nothing written\n"
+    goal, n = r["goal"], r["rescored"]
+    lines = [
+        f"score-preview: {goal}, {n} run(s) re-scored in a temporary directory by {r['scorer']}; nothing written\n"
         if n
         else f"score-preview: {goal}, no measured run to re-score; nothing written\n"
-    )
-    for ds in sorted(set(before) | set(after)):
-        if per_ds.get(ds) == 0:
-            print(
-                f"{ds}: no measured runs to re-score here, so nothing was compared. The {_derived_on(ds)} run(s) "
+    ]
+    side = {None: "—", True: "in", False: "out"}
+    for ds, d in r["datasets"].items():
+        if d["rescored"] == 0:
+            lines.append(
+                f"{ds}: no measured runs to re-score here, so nothing was compared. The {d['derived']} run(s) "
                 "this goal reads are themselves re-scores, and a re-score is not re-scored again by a preview.\n"
             )
             continue
-        b, a = before.get(ds) or {"rows": {}}, after.get(ds) or {"rows": {}}
-        measure = a.get("measure") or b.get("measure") or ""
-        print(f"{ds}  ({measure}, now -> with this scorer)")
-        keys = sorted(set(b["rows"]) | set(a["rows"]))
+        lines.append(f"{ds}  ({d['measure']}, now -> with this scorer)")
         rows = []
-        for k in keys:
-            rb, ra = b["rows"].get(k) or {}, a["rows"].get(k) or {}
-            mb, ma = rb.get("mean"), ra.get("mean")
-            delta = "—" if mb is None or ma is None else f"{ma - mb:+.4f}"
-            inb, ina = (
-                ("out" if rb.get("out") else "in") if rb else "—",
-                ("out" if ra.get("out") else "in") if ra else "—",
+        for a in d["arms"]:
+            inb, ina = side[a["within_limits_now"]], side[a["within_limits_after"]]
+            moved = "—" if a["moved"] is None else f"{a['moved']:+.4f}"
+            rows.append(
+                [a["arm"], _fmt(a["now"]), _fmt(a["after"]), moved, f"{inb} -> {ina}" if inb != ina else ina]
             )
-            rows.append([k, _fmt(mb), _fmt(ma), delta, f"{inb} -> {ina}" if inb != ina else ina])
-        _table(["arm", "now", "after", "moved", "limits"], rows)
+        lines += table_lines(["arm", "now", "after", "moved", "limits"], rows)
         for what in ("leader", "recommended"):
-            x, y = b.get(what) or "—", a.get(what) or "—"
-            print(f"  {what:12} {x}" + ("" if x == y else f" -> {y}"))
-        tb, ta = len(b.get("contenders") or []), len(a.get("contenders") or [])
-        print(
+            x, y = d[what]["now"] or "—", d[what]["after"] or "—"
+            lines.append(f"  {what:12} {x}" + ("" if x == y else f" -> {y}"))
+        tb, ta = d["contenders"]["now"], d["contenders"]["after"]
+        lines.append(
             f"  {'contenders':12} {tb} arm(s) not significantly different from the leader"
             + ("" if tb == ta else f" -> {ta}")
         )
-        print()
-    if not n:
-        return
-    print(
-        'Apply it: evh rescore --goal G --round rN --why "..." (re-score a round), or evh round-open --from rN '
-        '--scoring "..." (adopt it from the next round).'
-    )
+        lines.append("")
+    if n:
+        lines.append(
+            'Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN '
+            '--scoring "..." (adopt it from the next round).'
+        )
+    return "\n".join(lines)

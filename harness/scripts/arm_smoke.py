@@ -1,6 +1,6 @@
-"""Smoke a system on a dataset before its full run (RFC-020): a few items, the way evh run would run them.
+"""Smoke a system on a dataset before its full run (RFC-020): a few items, the way evh run create would run them.
 
-    evh arm-smoke --system <id> --dataset <id> [--items 3] [--replies] [--json]
+    evh arm smoke --system <id> --dataset <id> [--items 3] [--replies] [--json]
 
 Writes no run. For any arm (an LLM, an ML model, a baseline) it checks, from what every run already
 produces: that each item runs and its output is valid for the scorer; the time per item and a projection
@@ -19,16 +19,14 @@ SMOKE PASS (exit 0) or SMOKE CHECK with the flags (exit 6). When the system name
 
 from __future__ import annotations
 
-import argparse
 import statistics
 import time
 from typing import Any
 
-from evaluation_harness import _common, _jsonout, _models, _providers, _store
+from evaluation_harness import _common, _models, _providers, _store
 from evaluation_harness._adapter import call_once, load_adapter, score_wants_source
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, load_dataset, now
 from evaluation_harness._record import non_number
-from evaluation_harness.ops import legacy
 
 #: A reply is long when it is this many times the arm's median reply (RFC-020: "far longer than the arm's
 #: normal ones"), over at least LONG_FLOOR tokens, among at least LONG_MIN_CALLS calls. A fixed count was a
@@ -182,7 +180,7 @@ def spend_line(
     priced: bool = False,
     sources: frozenset[str] = frozenset(),
 ) -> str:
-    """What the smoke spent and on what basis: the same words `evh run` uses for its own spend."""
+    """What the smoke spent and on what basis: the same words `evh run create` uses for its own spend."""
     from evaluation_harness.run import spend_basis  # noqa: PLC0415
 
     if unpriced == calls:
@@ -213,41 +211,63 @@ def projection(items: list[dict[str, Any]], n_items: int) -> dict[str, Any]:
     }
 
 
-def body(**inputs: Any) -> int:
-    """Smoke one arm; exit 0 on SMOKE PASS, 6 (EXIT_PROBLEMS) on SMOKE CHECK."""
-    args = legacy.namespace(inputs, "arm-smoke")
-    return _smoke(args)
-
-
-def _refuse_unnamed_goal_and_round(args: argparse.Namespace) -> None:
+def _refuse_unnamed_goal_and_round(goal: str | None, round_: str | None) -> None:
     """The goal and round a smoke is for are the project's: a round spends the smoke on its budget, and one that is not
     there, or that names no goal, would drop the spend without a word (RFC-041 F7). A closed round stays allowed."""
     from evaluation_harness import _rounds  # noqa: PLC0415
 
-    if args.round and not args.goal:
-        die(f"--round {args.round}: name its goal too (--goal; a round belongs to a goal)", "bad-argument")
-    if args.goal and _store.is_dir(_common.GOALS) and args.goal not in _common.load_goals():
+    if round_ and not goal:
+        die(f"--round {round_}: name its goal too (--goal; a round belongs to a goal)", "bad-argument")
+    if goal and _store.is_dir(_common.GOALS) and goal not in _common.load_goals():
         known = ", ".join(sorted(_common.load_goals())) or "none"
-        die(f"--goal {args.goal!r} is not in {_common.GOALS} (known: {known})", "not-found")
-    if args.round and _rounds.find(args.goal, args.round) is None:
+        die(f"--goal {goal!r} is not in {_common.GOALS} (known: {known})", "not-found")
+    if round_ and goal and _rounds.find(goal, round_) is None:
         die(
-            f"--round {args.round}: no round {args.round!r} for goal {args.goal!r} at "
-            f"{_rounds.path_of(args.goal, args.round)}",
+            f"--round {round_}: no round {round_!r} for goal {goal!r} at {_rounds.path_of(goal, round_)}",
             "not-found",
         )
 
 
-def _smoke(args: argparse.Namespace) -> int:
+def _accepted_rows(
+    accepted: list[str], rec: dict[str, Any] | None, cfg: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The accepted flags with the word for accepting each: the model record's, else its deployment's."""
+    words = (rec or {}).get("accepted") or {}
+    dep_words = (_models.deployment_of(rec or {}, cfg.get("deployment") or "") or {}).get("accepted") or {}
+    return [
+        {"flag": f, "why": words.get(f.split(":", 1)[0]) or dep_words.get(f.split(":", 1)[0], "")}
+        for f in accepted
+    ]
+
+
+def smoke(
+    *,
+    system: str,
+    dataset: str,
+    goal: str | None = None,
+    round_: str | None = None,
+    items: int = 3,
+    no_record: bool = False,
+    replies: bool = False,
+    allow_unpriced: bool = False,
+) -> dict[str, Any]:
+    """Smoke an arm on a few items: what it checked, what it flags, what it cost.
+
+    Calls the system directly (no retry), scores each reply, calls item 1 a second time to test determinism unless the
+    adapter declares CALL_ONCE, and records the report as a check on the deployment the arm runs on unless `no_record`.
+    Refuses an unnamed goal/round, a sealed dataset, an unmaterialized one, and a round's arm whose system names no
+    price without `allow_unpriced`. `say_smoke` prints it; `smoke_status` exits 6 when it flags something.
+    """
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
-    _refuse_unnamed_goal_and_round(args)
-    cfg, args.config = arm_of(args.system, args.dataset, args.goal, args.round)
+    _refuse_unnamed_goal_and_round(goal, round_)
+    cfg, config = arm_of(system, dataset, goal, round_)
     try:
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
-        die(f"{args.config}: {exc}", "invalid-file")
+        die(f"{config}: {exc}", "invalid-file")
     _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
-    call_system, score, _aid, adapter_path, *_ = load_adapter(cfg.get("adapter"), args.config)
+    call_system, score, _aid, adapter_path, *_ = load_adapter(cfg.get("adapter"), config)
     ds = load_dataset(cfg["dataset_id"])
     from evaluation_harness.run import _refuse_unmaterialized  # noqa: PLC0415
 
@@ -264,7 +284,7 @@ def _smoke(args: argparse.Namespace) -> int:
             rnd,
             cfg["system_id"],
             dict(cfg.get("params") or {}),
-            args.allow_unpriced,
+            allow_unpriced,
             bundled=_aid == _common.BUNDLED_ADAPTER_ID,
         )
         _spend.reserve(rnd, "arm-smoke")
@@ -273,7 +293,7 @@ def _smoke(args: argparse.Namespace) -> int:
     from evaluation_harness import _prompts  # noqa: PLC0415
     from evaluation_harness._adapter import prompt_problem  # noqa: PLC0415
 
-    resolved = _prompts.resolve(cfg, args.config, cfg["system_id"])
+    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
     if resolved is not None:
         import atexit  # noqa: PLC0415
 
@@ -298,9 +318,9 @@ def _smoke(args: argparse.Namespace) -> int:
 
     ref_dir, _tier = _reference_for(ds["dataset_id"])
     once = call_once(adapter_path, params)
-    print(f"arm-smoke: {cfg['system_id']} on {ds['dataset_id']}, {args.items} item(s)")
+    lines: list[str] = [f"arm-smoke: {cfg['system_id']} on {ds['dataset_id']}, {items} item(s)"]
     if once:
-        print(
+        lines.append(
             "  call once (the adapter declares CALL_ONCE): each item is called once, and every call is a real one"
         )
     shown = {
@@ -316,10 +336,11 @@ def _smoke(args: argparse.Namespace) -> int:
         )
         if k in params
     }
-    print(f"  settings: {shown or '(none set)'}" + (f"  · model record {cfg['model_record']}" if rec else ""))
-    items: list[dict[str, Any]] = []
+    lines.append(
+        f"  settings: {shown or '(none set)'}" + (f"  · model record {cfg['model_record']}" if rec else "")
+    )
+    smoked: list[dict[str, Any]] = []
     calls: list[dict[str, Any]] = []
-    replies: dict[str, str] = {}
     first_output = None
     spent = billed = 0.0
     n_calls = unpriced = 0
@@ -343,7 +364,7 @@ def _smoke(args: argparse.Namespace) -> int:
         by_table[0] = by_table[0] or priced_by_table(getattr(res, "meta", None))
 
     capped = None
-    for n, item in enumerate(ds["items"][: args.items]):
+    for n, item in enumerate(ds["items"][:items]):
         text = _store.read_text(
             mat / (item.get("source_path") or item["item_id"]), encoding="utf-8", errors="replace"
         )
@@ -362,15 +383,13 @@ def _smoke(args: argparse.Namespace) -> int:
             row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {exc}")
             if found := artifact_of(getattr(exc, "meta", None)):  # what the failed call left to open
                 row["artifact"] = found
-            items.append(row)
-            print(
-                f"  {item['item_id'][:48]:<48} FAILED {row['error'][:80]}"
-                + (f"  artifact {found['path']}" if found else "")
-            )
+            row["notice"] = lines[:]
+            lines.clear()
+            smoked.append(row)
             continue
         row["s"] = round((getattr(res, "latency_ms", None) or wall * 1000) / 1000, 2)
         pay(res)
-        replies[item["item_id"]] = res.output or ""
+        row["reply"] = res.output or ""
         row["output_chars"] = len(res.output or "")
         row["cost_usd"] = getattr(res, "cost_usd", None)
         if found := artifact_of(getattr(res, "meta", None)):
@@ -382,7 +401,7 @@ def _smoke(args: argparse.Namespace) -> int:
             scored = score(res.output, ref, text) if score_wants_source(score) else score(res.output, ref)
             if (
                 bad := non_number(scored)
-            ) is not None:  # RFC-041 F7: the smoke says so, as evh run fails the item
+            ) is not None:  # RFC-041 F7: the smoke says so, as evh run create fails the item
                 row.update(scored=False, score_error=bad)
             else:
                 row["scored"] = bool(scored)
@@ -390,10 +409,12 @@ def _smoke(args: argparse.Namespace) -> int:
             row.update(scored=False, score_error=f"{type(exc).__name__}: {exc}")
         item_calls = calls_of(res, wall)
         calls += item_calls
+        row["calls"] = item_calls
         facts = {k: v for k, v in (getattr(res, "meta", None) or {}).items() if k in ML_FACTS}
+        row["facts"] = facts
         if n == 0 and once:
             row["deterministic"] = None
-            print("  call once: item 1 not called twice, determinism not checked")
+            lines.append("  call once: item 1 not called twice, determinism not checked")
         elif n == 0:
             first_output = res.output
             try:
@@ -404,63 +425,59 @@ def _smoke(args: argparse.Namespace) -> int:
                 row["deterministic"] = again.output == res.output
             except Exception:  # noqa: BLE001
                 row["deterministic"] = None
-        items.append(row)
-        print(
-            f"  {item['item_id'][:48]:<48} {row['s']:>7.2f} s  out {row['output_chars']:>6} ch"
-            + (f"  {len(item_calls)} call(s)" if item_calls else "")
-            + (f"  {facts}" if facts else "")
-            + ("" if row.get("scored", True) else "  NOT SCORABLE")
-            + (f"  artifact {row['artifact']['path']}" if row.get("artifact") else "")
-        )
-        print(reply_text(res.output or "", args.replies))
-        for c in item_calls:
-            print(
-                f"      call {c.get('s') or 0:>6.2f} s  out {c.get('tokens_out')!s:>5} tok  reasoning "
-                f"{c.get('reasoning_tokens') or c.get('reasoning_chars') or 0:>6}  end {c.get('finish_reason') or c.get('error')}"
-            )
+        row["notice"] = lines[:]
+        lines.clear()
+        smoked.append(row)
     del first_output
-    proj = projection(items, len(ds["items"]))
+    proj = projection(smoked, len(ds["items"]))
     if proj:
-        print(
+        lines.append(
             f"  full run: {proj['items']} items, about {proj['minutes']} min (slowest item x all: "
             f"{proj['worst_minutes']} min), "
             + (f"about ${proj['usd']}" if proj["usd"] is not None else "cost unknown (no price recorded)")
         )
-    print(f"  {spend_line(spent, billed, n_calls, unpriced, by_table[0], frozenset(sources))}")
+    lines.append(f"  {spend_line(spent, billed, n_calls, unpriced, by_table[0], frozenset(sources))}")
     if once:
-        print(f"  call once: {n_calls} real call(s), each an item's one call")
-    if items and items[0].get("deterministic") is True:
-        print("  determinism: item 1 twice gave the same output: repeats on this machine will be identical")
+        lines.append(f"  call once: {n_calls} real call(s), each an item's one call")
+    if smoked and smoked[0].get("deterministic") is True:
+        lines.append(
+            "  determinism: item 1 twice gave the same output: repeats on this machine will be identical"
+        )
     flags, accepted = _models.split_accepted(
-        rec, flags_for(items, calls, params_for_flags), cfg.get("deployment")
+        rec, flags_for(smoked, calls, params_for_flags), cfg.get("deployment")
     )
     if capped:
         if _spend.zero_blocked(_spend.cap(), params):
-            print(f"  {_spend.ZERO_CAP_HINT[0].upper()}{_spend.ZERO_CAP_HINT[1:]}")
-        print(
+            lines.append(f"  {_spend.ZERO_CAP_HINT[0].upper()}{_spend.ZERO_CAP_HINT[1:]}")
+        lines.append(
             f"  COST CAP: stopped before item {capped} (${_spend.spent():.4f} spent of ${_spend.cap() or 0:.4f})"
         )
-        flags.append(f"cost: stopped at the cap before item {capped}; the smoke saw {len(items)} item(s)")
+        flags.append(f"cost: stopped at the cap before item {capped}; the smoke saw {len(smoked)} item(s)")
     status = "pass" if not flags else "check"
     basis = "none" if spent <= 0 else "bill" if billed >= spent else "price" if billed <= 0 else "mixed"
     cost = {"spent_usd": round(spent, 8), "cost_basis": basis, "calls": n_calls, "calls_unpriced": unpriced}
-    print("SMOKE PASS" if not flags else "SMOKE CHECK")
-    for f in flags:
-        print(f"  - {f}")
-    for f in accepted:
-        kind = f.split(":", 1)[0]
-        dep = _models.deployment_of(rec or {}, cfg.get("deployment") or "") or {}
-        why = ((rec or {}).get("accepted") or {}).get(kind) or (dep.get("accepted") or {}).get(kind, "")
-        print(f"  accepted: {f} ({why})")
-    if rec is not None and not args.no_record:
-        smoke = {
+    lines.append("SMOKE PASS" if not flags else "SMOKE CHECK")
+    lines.extend(f"  - {f}" for f in flags)
+    acc = _accepted_rows(accepted, rec, cfg)
+    lines.extend(f"  accepted: {a['flag']} ({a['why']})" for a in acc)
+    if rec is not None and not no_record:
+        record = {
             "status": status,
             "at": now(),
             "flags": flags,
-            "report": {"items": items, "calls": calls, "projection": proj, "settings": shown, **cost},
+            "report": {
+                "items": [
+                    {k: v for k, v in r.items() if k not in ("reply", "notice", "calls", "facts")}
+                    for r in smoked
+                ],
+                "calls": calls,
+                "projection": proj,
+                "settings": shown,
+                **cost,
+            },
         }
         if accepted:
-            smoke["accepted"] = accepted
+            record["accepted"] = accepted
         # A smoke is a check of the deployment the arm runs on (RFC-032): the one its system names, or the model's
         # only one; with neither it is not recorded rather than put on a deployment it may not have run on.
         deps = rec.get("deployments") or []
@@ -470,30 +487,70 @@ def _smoke(args: argparse.Namespace) -> int:
                 DATA,
                 cfg["model_record"],
                 dep_id,
-                {"kind": "smoke", "system": cfg["system_id"], "dataset": cfg["dataset_id"], **smoke},
+                {"kind": "smoke", "system": cfg["system_id"], "dataset": cfg["dataset_id"], **record},
             )
             path = _models.deployments_dir(DATA, cfg["model_record"]) / f"{dep_id}.yaml"
-            print(f"  written into {path.relative_to(DATA.parent) if DATA.parent in path.parents else path}")
+            lines.append(
+                f"  written into {path.relative_to(DATA.parent) if DATA.parent in path.parents else path}"
+            )
         else:
-            print(
+            lines.append(
                 f"  not recorded: {cfg['model_record']} has {len(deps)} deployment(s) and the system names none "
                 "(deployment: <id> in the system records it on that deployment)"
             )
-    _jsonout.values(
-        {
-            "status": status,
-            "flags": flags,
-            **cost,
-            "projection": proj,
-            "items": [
-                {
-                    **r,
-                    "reply": replies.get(r["item"], "")
-                    if args.replies
-                    else replies.get(r["item"], "")[:REPLY_EXCERPT],
-                }
-                for r in items
-            ],
-        }
-    )
-    return 0 if not flags else EXIT_PROBLEMS
+    return {
+        "status": status,
+        "flags": flags,
+        **cost,
+        "projection": proj,
+        "items": smoked,
+        "accepted": acc,
+        "report": {
+            "replies": replies,
+            "lines": lines,
+            "system": cfg["system_id"],
+            "dataset": ds["dataset_id"],
+            "items_requested": items,
+            "once": once,
+            "settings": shown,
+            "model_record": cfg.get("model_record") or "",
+            "calls": calls,
+            "capped": capped,
+        },
+    }
+
+
+def say_smoke(result: dict[str, Any]) -> str:
+    """What `evh arm smoke` prints."""
+    report = result.get("report") or {}
+    replies = bool(report.get("replies"))
+    out: list[str] = []
+    for it in result.get("items") or []:
+        out.extend(it.get("notice") or [])
+        if it.get("error"):
+            out.append(
+                f"  {it['item'][:48]:<48} FAILED {it['error'][:80]}"
+                + (f"  artifact {it['artifact']['path']}" if it.get("artifact") else "")
+            )
+            continue
+        calls = it.get("calls") or []
+        out.append(
+            f"  {it['item'][:48]:<48} {it['s']:>7.2f} s  out {it['output_chars']:>6} ch"
+            + (f"  {len(calls)} call(s)" if calls else "")
+            + (f"  {it['facts']}" if it.get("facts") else "")
+            + ("" if it.get("scored", True) else "  NOT SCORABLE")
+            + (f"  artifact {it['artifact']['path']}" if it.get("artifact") else "")
+        )
+        out.append(reply_text(it.get("reply") or "", replies))
+        for c in calls:
+            out.append(
+                f"      call {c.get('s') or 0:>6.2f} s  out {c.get('tokens_out')!s:>5} tok  reasoning "
+                f"{c.get('reasoning_tokens') or c.get('reasoning_chars') or 0:>6}  end {c.get('finish_reason') or c.get('error')}"
+            )
+    out.extend(report.get("lines") or [])
+    return "\n".join(out)
+
+
+def smoke_status(result: dict[str, Any]) -> int:
+    """`SMOKE PASS` exits 0; `SMOKE CHECK` exits `EXIT_PROBLEMS`, as the pre-conversion smoke did."""
+    return 0 if result.get("status") == "pass" else EXIT_PROBLEMS

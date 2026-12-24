@@ -33,11 +33,9 @@ def web(url: Any) -> bool:
 
 
 def block(given: dict[str, Any]) -> dict[str, Any]:
-    """A source block with every key, in order: what was given, null for the rest. An older fetcher's `name` is its
-    `ref`; a provider not given is the URL's host (huggingface.co is `huggingface`)."""
+    """A source block with every key, in order: what was given, null for the rest; a provider not given is the URL's
+    host (huggingface.co is `huggingface`)."""
     src = {k: given.get(k) for k in KEYS}
-    if src["ref"] is None and given.get("name"):
-        src["ref"] = given["name"]
     if src["provider"] is None and web(src["url"]):
         host = urlparse(src["url"]).hostname or ""
         src["provider"] = "huggingface" if host in ("huggingface.co", "hf.co") else host or None
@@ -97,21 +95,3 @@ def from_rows_file(path: Path, items: list[dict[str, Any]]) -> tuple[dict[str, A
     given = dict(doc.get("source") or {})
     given.setdefault("item_url", doc.get("item_url"))
     return block(given), rows
-
-
-ROW_IN_URL = re.compile(r"([?&]row=)(\d+)")
-
-
-def from_profile(profile: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, int]]:
-    """(source block, {item_id: row}) recovered from a committed profile made before 0.8.0, whose per-item
-    `source_url` is the source's page for the row (`…?row=N`). Only when every linked item's URL is the same template;
-    else (None, {}): nothing is guessed."""
-    src = profile.get("source") or {}
-    urls = {r["item_id"]: r["source_url"] for r in profile.get("rows") or [] if web(r.get("source_url"))}
-    if not src or not urls:
-        return None, {}
-    templates = {ROW_IN_URL.sub(r"\g<1>{row}", u) for u in urls.values()}
-    if len(templates) != 1 or "{row}" not in next(iter(templates)):
-        return None, {}
-    rows = {i: int(m.group(2)) for i, u in urls.items() if (m := ROW_IN_URL.search(u))}
-    return block({**src, "item_url": templates.pop()}), rows

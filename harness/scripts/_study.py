@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _common, _ids, _store, stats
+from evaluation_harness import _common, _events, _ids, _store, stats
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Problem
 from evaluation_harness.model.studies import (
@@ -176,7 +176,7 @@ def system_of(system_id: str) -> tuple[Path, dict[str, Any]]:
 
     p = system_ids().get(system_id)
     if p is None:
-        _common.die(f"no system {system_id!r} (evh system-list)", "not-found")
+        _common.die(f"no system {system_id!r} (evh system list)", "not-found")
     return p, yaml.safe_load(_store.read_text(p, encoding="utf-8")) or {}
 
 
@@ -240,26 +240,38 @@ def run_system(
     repeats: int = 1,
     items: Path | None = None,
 ) -> tuple[int, float, list[str]]:
-    """`evh run` of a system on a dataset as a child, given what is left of the cap (RFC-026): (exit, spent, run
+    """`evh run create` of a system on a dataset as a child, given what is left of the cap (RFC-026): (exit, spent, run
     ids)."""
+    import tempfile  # noqa: PLC0415
+
     from evaluation_harness import _spend  # noqa: PLC0415
 
-    argv = [sys.executable, str(Path(__file__).resolve().parent / "cli.py"), "run", "--system", cid]
-    argv += ["--dataset", dataset, "--json"]
-    argv += ["--goal", goal] if goal else []
-    argv += ["--round", round_id] if round_id else []
-    argv += ["--repeat", str(repeats)] if repeats > 1 else []
-    argv += ["--items", str(items)] if items is not None else []
-    # the arm is a child told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
-    r, paid = _spend.run_child(
-        argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"
-    )
+    inputs = {
+        "system": cid,
+        "dataset": dataset,
+        **({"goal": goal} if goal else {}),
+        **({"round": round_id} if round_id else {}),
+        **({"repeat": repeats} if repeats > 1 else {}),
+        **({"items": str(items)} if items is not None else {}),
+    }
+    # run-create in a process of its own, the generic worker's (ADR-0033): its answer on stdout, its lines on stderr
+    with tempfile.TemporaryDirectory(prefix="evh-trial-") as td:
+        f = Path(td) / "inputs.json"
+        _common.write_text_atomic(f, json.dumps(inputs, sort_keys=True) + "\n")
+        argv = [sys.executable, str(Path(__file__).resolve().with_name("op_worker.py")), "run-create", str(f)]
+        # the arm is a child told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
+        r, paid = _spend.run_child(
+            argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"
+        )
     sys.stderr.write(r.stderr)
+    # run create is a typed job: its runs are its answer's (no {values}). An answer that does not read is no run, said
+    # so, not swallowed into an empty list (the resume plan's M10)
     runs = []
-    with contextlib.suppress(ValueError, AttributeError):
-        runs = [
-            x["run_id"] for x in (json.loads(r.stdout).get("result") or {}).get("values", {}).get("runs", [])
-        ]
+    if r.returncode == 0:
+        try:
+            runs = [x["run_id"] for x in (json.loads(r.stdout).get("result") or {}).get("runs", [])]
+        except (ValueError, AttributeError, KeyError, TypeError) as exc:
+            _common.die(f"run create for {cid} answered what is not its JSON: {exc}", "failed")
     return r.returncode, paid, runs
 
 
@@ -283,7 +295,7 @@ def pair_test(
     margin: float | None = None,
     look_level: float | None = None,
 ) -> dict[str, Any]:
-    """The values of the `pair-test` operation, answered in this process; the model's refusal (`Problem`) is raised."""
+    """The `stats-pair` operation's answer, in this process; the model's refusal (`Problem`) is raised."""
     from evaluation_harness import ops  # noqa: PLC0415
 
     inputs: dict[str, Any] = {"a": a, "b": b, "metric": metric, "asc" if lower else "desc": True}
@@ -291,7 +303,7 @@ def pair_test(
         inputs["margin"] = margin
     if look_level is not None:
         inputs["look_level"] = look_level
-    return ops.OPS["pair-test"].call(dataset=dataset, **inputs).get("values") or {}
+    return ops.OPS["stats-pair"].call(dataset=dataset, **inputs)
 
 
 def decide(
@@ -347,11 +359,15 @@ def _mean(run_ids: list[str], metric: str) -> float | None:
     return sum(vals) / len(vals) if vals else None
 
 
-def lower_is_better(goal: str, metric: str, dataset: str | None = None) -> bool:
-    """Whether the study's measure is better lower, by the rule every reader uses (`_runs.direction`), the study's
-    goal named first: its declaration, else the name table (a study on cost_usd keeps the cheaper trial)."""
+def lower_is_better(goal: str, metric: str, dataset: str | None = None, declared: str | None = None) -> bool:
+    """Whether the study's measure is better lower: the study's own declaration (`declared`, its spec's `direction`: an
+    imported study names it) when it is a direction, else the rule every reader uses (`_runs.direction`), the study's
+    goal named first: its declaration, else the name table (a study on cost_usd keeps the cheaper trial). The one place
+    a study's direction is decided (RFC-041 F1)."""
     from evaluation_harness import _runs  # noqa: PLC0415
 
+    if declared in ("lower", "higher"):
+        return declared == "lower"
     return (
         _runs.direction(metric, dataset=dataset, runs=[(Path(), {"goal": goal})], goals=_common.load_goals())
         == "lower"
@@ -374,7 +390,7 @@ def trial(
     cid = write_trial_system(goal, sid, k, best_cid, proposal)
     code, paid, runs = run_system(cid, s["dataset"], goal, st["round"], int(s.get("repeats") or 1))
     metric = str(s["measure"])
-    lower = lower_is_better(goal, metric, s.get("dataset")) or s.get("direction") == "lower"
+    lower = lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
     line: dict[str, Any] = {
         "event": "trial",
         "k": k,
@@ -440,7 +456,7 @@ def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
         return []
     s = spec(goal, sid)
     metric = str(s["measure"])
-    lower = lower_is_better(goal, metric, s.get("dataset")) or s.get("direction") == "lower"
+    lower = lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
     runs = _runs.runs_on(s["dataset"], system_id=best_cid)
     if not runs:
         return []
@@ -760,12 +776,12 @@ def run_loop(goal: str, sid: str, sampler: Any) -> str:
         if proposal is None:
             return "the space is exhausted" if sampler == "grid" else "the sampler stopped"
         group = proposal.pop("group", None)
-        print(f"  trial {k}: {proposal.get('hypothesis') or proposal.get('params')}", flush=True)
+        _events.say(f"  trial {k}: {proposal.get('hypothesis') or proposal.get('params')}")
         line = trial(goal, sid, k, proposal, shown=shown)
         if group:
             line["group"] = group
             _tag_group(goal, sid, k, group)
-        print(f"    {line['outcome']}: {line['reason']}", flush=True)
+        _events.say(f"    {line['outcome']}: {line['reason']}")
         if sampler != "grid":
             sampler.tell(line)
 

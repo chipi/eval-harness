@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Goyal source: the archive's format in, the rated shape `evh judge-validate` reads out.
+"""The Goyal source: the archive's format in, the rated shape `evh scorer validate` reads out.
 
     python examples/judge-validation-goyal/test_goyal.py
 
@@ -105,23 +105,23 @@ check("setup: a project", r.returncode == 0, r.stdout + r.stderr)
 r = _cli.run(
     proj,
     os.environ,
-    "dataset-create",
-    "--dataset-id",
+    "dataset",
+    "create",
     "goyal_t",
     "--source",
     str(HERE / "source.py") + ":Source",
     "--query",
     json.dumps({"file": str(zpath), "answer": "ratings"}),
 )
-r = r if r.returncode else _cli.run(proj, os.environ, "dataset-materialize", "--dataset-id", "goyal_t")
+r = r if r.returncode else _cli.run(proj, os.environ, "dataset", "materialize", "goyal_t")
 r = (
     r
     if r.returncode
     else _cli.run(
         proj,
         os.environ,
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "goyal_t",
         "--labels",
         "answers",

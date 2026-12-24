@@ -96,7 +96,7 @@ try:
                     for i in range(4)
                 ],
             )
-    r = evh(syn, "cost-report", "--dataset-id", "dsv")
+    r = evh(syn, "run", "cost", "--dataset", "dsv")
     rows = [ln.split()[0:2] for ln in r.stdout.splitlines() if ln.strip().startswith("arm_")]
     check(
         "cost-report: each repeat of an arm is named r1, r2, r3; a single run keeps its name",
@@ -115,7 +115,7 @@ try:
         ("lb_worse", "arm_worse_v1", {"acc": 0.5, "total_cost_usd": 0.003, "latency_ms": 300.0}),
     ):
         write_run(syn, name, cfg, {**base, **over})
-    lb = evh(syn, "leaderboard", "dsv", "--match", "_v1")
+    lb = evh(syn, "dataset", "leaderboard", "dsv", "--match", "_v1")
     widest = max((len(ln) for ln in lb.stdout.splitlines()), default=0)
     check(
         "leaderboard: the default text fits a normal terminal (<= 100 characters a line)",
@@ -137,7 +137,7 @@ try:
         ),
         lb.stdout[:600],
     )
-    wide = evh(syn, "leaderboard", "dsv", "--match", "_v1", "--wide")
+    wide = evh(syn, "dataset", "leaderboard", "dsv", "--match", "_v1", "--wide")
     check(
         "leaderboard --wide: every column, nothing left out",
         "extra_metric_number_7" in wide.stdout.split("IS THE ORDERING")[0] and "Not shown" not in wide.stdout,
@@ -158,7 +158,7 @@ try:
             },
             {"dataset_id": "dsj", "primary_metric": "judge_score_unvalidated"},
         )
-    jl = evh(syn, "leaderboard", "dsj", "--sort", "judge_score_unvalidated")
+    jl = evh(syn, "dataset", "leaderboard", "dsj", "--sort", "judge_score_unvalidated")
     table = jl.stdout.split("IS THE ORDERING")[0]
     head = " ".join(table.split("Not shown")[0].split("  arm ", 1)[-1].split())
     check(
@@ -170,7 +170,7 @@ try:
         and "judge_qwen_s_unvalidated" not in table.split("Not shown")[-1],
         table[:900],
     )
-    narrow = evh(syn, "leaderboard", "dsj", "--sort", "judge_score_unvalidated", COLUMNS="60")
+    narrow = evh(syn, "dataset", "leaderboard", "dsj", "--sort", "judge_score_unvalidated", COLUMNS="60")
     ntable = narrow.stdout.split("IS THE ORDERING")[0].split("Not shown")[0]
     check(
         "leaderboard: both judges' columns stay on a narrow terminal, whatever the cost and speed columns do",
@@ -190,8 +190,8 @@ try:
         _lb.runs_cell(1, 3) == "1/3" and _lb.runs_cell(1, 1) == "1" and "1/3" in note,
         f"{_lb.runs_cell(1, 3)!r} {_lb.runs_cell(1, 1)!r} {note!r}",
     )
-    js = evh(syn, "leaderboard", "dsv", "--match", "_v1", "--json")
-    g = json.loads(js.stdout)["result"]["values"]["groups"][0]
+    js = evh(syn, "dataset", "leaderboard", "dsv", "--match", "_v1", "--json")
+    g = json.loads(js.stdout)["result"]["groups"][0]
     check(
         "leaderboard --json: every metric of every arm, whatever the text shows",
         all(f"extra_metric_number_{i}" in g["arms"][0]["metrics"] for i in range(8))
@@ -218,7 +218,7 @@ try:
         lb.stdout[-900:],
     )
 
-    # evh baselines: the mean over the baseline's repeats, as the other views show it
+    # evh baseline list: the mean over the baseline's repeats, as the other views show it
     _runstore.write_text(
         syn,
         "baselines/_dataset/dsv/1.json",
@@ -238,16 +238,16 @@ try:
             }
         ),
     )
-    bl = evh(syn, "baselines")
+    bl = evh(syn, "baseline", "list")
     check(
-        "evh baselines: the scores are the mean over the repeats, and the line says it is one",
+        "evh baseline list: the scores are the mean over the repeats, and the line says it is one",
         re.search(r"scores \(mean of 3 repeats\)\s+acc=0\.6000\s+cost_usd=0\.0020", bl.stdout) is not None,
         bl.stdout,
     )
-    blj = json.loads(evh(syn, "baselines", "--json").stdout)
+    blj = json.loads(evh(syn, "baseline", "list", "--json").stdout)
     row = blj["result"]["baselines"][0]
     check(
-        "evh baselines --json: the same mean, and the number of repeats beside it",
+        "evh baseline list --json: the same mean, and the number of repeats beside it",
         row.get("scores", {}).get("acc") == 0.6 and row.get("repeats") == 3,
         blj,
     )
@@ -266,7 +266,7 @@ try:
         (yaml.safe_load(f.read_text(encoding="utf-8")).get("conclusion") or {}).get("text", "")
         for f in sorted(rounds_src.glob("r*.yaml"))
     ]
-    rl = evh(syn, "round-list", "triage_orrery")
+    rl = evh(syn, "round", "list", "triage_orrery")
     flat_rl = " ".join(rl.stdout.split())
     check(
         "round-list triage_orrery: every earlier round's conclusion is in the list whole",
@@ -280,7 +280,7 @@ try:
     from evaluation_harness import silver_calibrate as sc
 
     h = subprocess.run(
-        [PY, str(HERE / "cli.py"), "silver-calibrate", "--help"],
+        [PY, str(HERE / "cli.py"), "reference", "calibrate", "--help"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -343,23 +343,23 @@ try:
         (sc.sample_note([4, 4]), sc.sample_note([8, 9])),
     )
 
-    line = " ".join((rs.closing_line([("gold/x", "gold/x")]) + "evh goal-list").split())
+    line = " ".join((rs.closing_line([("gold/x", "gold/x")]) + "evh goal list").split())
     check(
         "rescore: the closing line is a whole sentence ending with the command, for a re-score on the run's reference",
         "in place of its runs when every run of the arm was re-scored against the reference it was measured on."
         in line
-        and line.endswith("See it with: evh goal-list")
+        and line.endswith("See it with: evh goal list")
         and "Not in place" not in line,
         line,
     )
     line = " ".join(
-        (rs.closing_line([("gold/x", "silver/x"), ("gold/x", "silver/x")]) + "evh goal-list").split()
+        (rs.closing_line([("gold/x", "silver/x"), ("gold/x", "silver/x")]) + "evh goal list").split()
     )
     check(
         "rescore: a re-score on another reference says it is a table of its own and the old table is unchanged",
         "Not in place: 2 run(s) against silver/x, measured against gold/x." in line
         and "the table scored against the old one stays as it was" in line
-        and line.endswith("evh goal-list"),
+        and line.endswith("evh goal list"),
         line,
     )
     many: list[tuple[str | None, str]] = [
@@ -389,20 +389,15 @@ try:
     from evaluation_harness.catalog_build import SPEND_KINDS
 
     smoke = {"at": "2026-11-03T10:00:00Z", "report": {"spent_usd": 0.5, "items": [{"cost_usd": 0.1}]}}
-    items_only = {
-        "at": "2026-11-04T10:00:00Z",
-        "report": {"items": [{"cost_usd": 0.1}, {"cost_usd": 0.2}, {}]},
-    }
+    free = {"at": "2026-11-04T10:00:00Z", "report": {"spent_usd": 0.0, "items": [{"cost_usd": 0.0}]}}
     got = sorted(
         (x["at"], x["usd"], x["kind"], x["dataset"], x["what"])
-        for x in smoke_spend([{"record": {"smokes": {"a": smoke, "b": items_only, "c": None}}, "arms": []}])
+        for x in smoke_spend([{"record": {"smokes": {"a": smoke, "b": free, "c": None}}, "arms": []}])
     )
     check(
-        "spend: a smoke's spend is its report's total, else the sum of its items' cost_usd, as its own kind",
-        [(d, k, ds, w) for d, _, k, ds, w in got]
-        == [("2026-11-03", "smoke", "", "a"), ("2026-11-04", "smoke", "", "b")]
+        "spend: a smoke's spend is its report's total, as its own kind; a smoke that spent nothing is none",
+        [(d, k, ds, w) for d, _, k, ds, w in got] == [("2026-11-03", "smoke", "", "a")]
         and abs(got[0][1] - 0.5) < 1e-12
-        and abs(got[1][1] - 0.3) < 1e-12
         and ("smoke", "arm smokes") in SPEND_KINDS,
         got,
     )
@@ -416,20 +411,19 @@ try:
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh(proj, "dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh(proj, "dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh(proj, "dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh(proj, "dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
             proj,
-            "label-import",
+            "label",
+            "import",
+            "tickets_v1",
+            "owner_gold",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "owner_gold",
             "--by",
             "owner",
         )
@@ -439,8 +433,8 @@ try:
         if r.returncode
         else evh(
             proj,
-            "reference-promote",
-            "--dataset-id",
+            "reference",
+            "promote",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -459,6 +453,7 @@ try:
         r = evh(
             proj,
             "run",
+            "create",
             "--system",
             f"tickets_{cfg}_v1",
             "--dataset",
@@ -469,8 +464,8 @@ try:
     check("setup: three arms run", r.returncode == 0, out(r)[-400:])
     r = evh(
         proj,
-        "round-open",
-        "--goal",
+        "round",
+        "open",
         "tickets_summary",
         "--dataset",
         "tickets_v1",
@@ -481,13 +476,13 @@ try:
     check("setup: a round adopts the arms", r.returncode == 0, out(r)[-300:])
 
     # family-test --round
-    bare = evh(proj, "family-test", "tickets_v1")
+    bare = evh(proj, "stats", "family", "tickets_v1")
     check(
         "family-test: without --round, --a and --against are still required",
         bare.returncode != 0 and "a and against are required (or round, which defaults them)" in out(bare),
         out(bare),
     )
-    ft = evh(proj, "family-test", "tickets_v1", "--round", "r1")
+    ft = evh(proj, "stats", "family", "tickets_v1", "--round", "r1")
     check(
         "family-test --round: the leader is A and every other arm in play is the family, Holm-corrected",
         ft.returncode == 0
@@ -506,7 +501,8 @@ try:
     )
     ex = evh(
         proj,
-        "family-test",
+        "stats",
+        "family",
         "tickets_v1",
         "--round",
         "r1",
@@ -525,7 +521,8 @@ try:
     )
     exa = evh(
         proj,
-        "family-test",
+        "stats",
+        "family",
         "tickets_v1",
         "--a",
         "tickets_lead1_v1",
@@ -539,7 +536,7 @@ try:
     )
 
     # goals --goal: no empty column
-    gl = evh(proj, "goal-leaderboard", "tickets_summary")
+    gl = evh(proj, "goal", "leaderboard", "tickets_summary")
     head = next(
         (ln for ln in gl.stdout.splitlines() if ln.strip().startswith("arm ") and "vs leader" in ln), ""
     )
@@ -556,7 +553,11 @@ try:
         m.setdefault("fingerprint", {}).setdefault("deployment", {})["model"] = model
         _runstore.write_text(proj, rj, json.dumps(m))
     ins = evh(
-        proj, "comparison-show", "--runs", "runs/tickets_v1/tickets_lead1_v1,runs/tickets_v1/tickets_lead2_v1"
+        proj,
+        "comparison",
+        "show",
+        "--runs",
+        "runs/tickets_v1/tickets_lead1_v1,runs/tickets_v1/tickets_lead2_v1",
     )
     check(
         "comparison-show: the conditions table shows eval-mistral-small whole",
@@ -564,7 +565,7 @@ try:
         out(ins)[-600:],
     )
 
-    rins = evh(proj, "comparison-show", "--round", "r1", "--goal", "tickets_summary")
+    rins = evh(proj, "comparison", "show", "--round", "r1", "--goal", "tickets_summary")
     check(
         "comparison-show --round: the table's head names the baseline as the round's leader when no baseline was promoted",
         re.search(r"· baseline \S+ \(the round's leader\): mean", rins.stdout) is not None,
@@ -572,7 +573,8 @@ try:
     )
     pins = evh(
         proj,
-        "comparison-show",
+        "comparison",
+        "show",
         "--round",
         "r1",
         "--goal",
@@ -599,16 +601,17 @@ try:
                     "at": now,
                     "flags": [],
                     "report": {
+                        "spent_usd": 0.75,
                         "items": [
                             {"item": "a", "cost_usd": 0.25, "scored": True},
                             {"item": "b", "cost_usd": 0.5, "scored": True},
-                        ]
+                        ],
                     },
                 }
             },
         },
     )
-    ov = evh(proj, "overview-show")
+    ov = evh(proj, "view", "overview")
     billed = next((ln for ln in ov.stdout.splitlines() if ln.strip().startswith("billed")), "")
     check(
         "overview: the billed tile counts the arm smoke (the project's runs here bill nothing)",
@@ -621,8 +624,8 @@ try:
         ov.stdout[-1500:],
     )
 
-    # rescore: outputs the stored runs ended at max_tokens are named, as evh run names them
-    clean = evh(proj, "rescore", "--dataset-id", "tickets_v1")
+    # rescore: outputs the stored runs ended at max_tokens are named, as evh run create names them
+    clean = evh(proj, "run", "rescore", "--dataset", "tickets_v1")
     check(
         "rescore: no cut-off output, no cut-off warning",
         clean.returncode == 0 and "stopped at max_tokens" not in clean.stdout,
@@ -654,7 +657,7 @@ try:
         cut_texts = _outputs.outputs(cut_run)
         cut_texts[preds[1]["item_id"]] = ""
         _outputs.write_all(cut_run, cut_texts, list(cut_texts))
-    cutr = evh(proj, "rescore", "--dataset-id", "tickets_v1")
+    cutr = evh(proj, "run", "rescore", "--dataset", "tickets_v1")
     flat_cut = " ".join(cutr.stdout.split())
     check(
         "rescore: 2 of the stored outputs stopped at max_tokens: it says so, names them, and the closing line stays last",
@@ -671,16 +674,16 @@ try:
     )
 
     # score-preview with only re-scores
-    rsr = evh(proj, "rescore", "--dataset-id", "tickets_v1")
+    rsr = evh(proj, "run", "rescore", "--dataset", "tickets_v1")
     check(
         "rescore: ends with a whole sentence and the command, for the reference the runs were measured on",
         rsr.returncode == 0
         and "in place of its runs when every run of the arm was re-scored against the reference it was measured on."
         in " ".join(rsr.stdout.split())
-        and rsr.stdout.rstrip().endswith(("See it with: evh goal-list", "See it with: make catalog")),
+        and rsr.stdout.rstrip().endswith(("See it with: evh goal list", "See it with: make catalog-build")),
         rsr.stdout[-500:],
     )
-    sp = evh(proj, "score-preview", "--goal", "tickets_summary")
+    sp = evh(proj, "goal", "score-preview", "tickets_summary")
     check(
         "score-preview: with measured runs, as before",
         sp.returncode == 0 and "nothing written" in sp.stdout and "no measured run" not in sp.stdout,
@@ -691,7 +694,7 @@ try:
         for sd in list(_store.glob(data / "runs", "*/scores/*")):
             if json.loads(_store.read_text(sd / "score.json")).get("first"):
                 _store.rmtree(sd)
-    sp = evh(proj, "score-preview", "--goal", "tickets_summary")
+    sp = evh(proj, "goal", "score-preview", "tickets_summary")
     check(
         "score-preview: no measured run says so, and that the runs are re-scores",
         sp.returncode == 0
@@ -722,17 +725,15 @@ try:
         )
         (jp / "tutorial").mkdir()
         shutil.copy(KIT / "judge_prompt.txt", jp / "tutorial")
-        steps: list[tuple[str, ...]] = [
-            ("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "src")
-        ]
-        steps += [("dataset-materialize", "--dataset-id", "tickets_v1")]
+        steps: list[tuple[str, ...]] = [("dataset", "create", "tickets_v1", "--source-dir", "src")]
+        steps += [("dataset", "materialize", "tickets_v1")]
         for cfg in ("lead1", "lead2"):
             _runstore.write_text(
                 jp,
                 f"systems/tickets_{cfg}_v1.yaml",
                 (KIT / "systems" / f"tickets_{cfg}_v1.yaml").read_text(encoding="utf-8"),
             )
-            steps.append(("run", "--system", f"tickets_{cfg}_v1", "--dataset", "tickets_v1"))
+            steps.append(("run", "create", "--system", f"tickets_{cfg}_v1", "--dataset", "tickets_v1"))
         bad = [out(r)[-300:] for r in (evh(jp, *a) for a in steps) if r.returncode]
         check("setup: a project with 12 items and two arms to judge", not bad, bad)
         # the 25th call prints "25 calls"; the three calls after it are slow, so the process outlives that line
@@ -750,7 +751,7 @@ try:
             "js.real_call = slow\n"
             "from evaluation_harness import ops\n"
             "from evaluation_harness.ops import cli\n"
-            "sys.exit(cli.main(ops.OPS['judge-score'], ['--dataset-id', 'tickets_v1', '--scorer', 'tickets-judge-v1', '--unvalidated']))\n",
+            "sys.exit(cli.main(ops.OPS['scorer-judge'], ['--dataset', 'tickets_v1', 'tickets-judge-v1', '--unvalidated']))\n",
             encoding="utf-8",
         )
         started = time.perf_counter()

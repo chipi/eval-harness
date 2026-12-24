@@ -1,5 +1,5 @@
-"""The rounds' reads (RFC-032 step 5): `evh round-list`, `round-show`, `round-evidence`, and the resources under
-/api/v1/goals/{goal}/rounds. Each answers what `evh round-list --json` answers for the same thing: both read the round
+"""The rounds' reads (RFC-032 step 5): `evh round list`, `round-show`, `round-evidence`, and the resources under
+/api/v1/goals/{goal}/rounds. Each answers what `evh round list --json` answers for the same thing: both read the round
 through `_rounds.summary`, `view` and `evidence_values`. Opening, carrying and retiring a round are the commands
 `round-open`, `round-carry` and `round-retire`; `round-close` is a decision (RFC-032 step 9 P3): a job, `POST
 /api/v1/goals/{goal}/rounds/{round}/close`."""
@@ -12,16 +12,485 @@ from evaluation_harness.ops.registry import Op
 from evaluation_harness.stats import fmt_p
 
 _R = "evaluation_harness.ops.rounds"
+_STR = {"type": "string"}
+_STR_OR_NULL = {"type": ["string", "null"]}
+_NUM_OR_NULL = {"type": ["number", "null"]}
+_ACTOR = {"type": "object", "description": "who acted: its type, name and where the name came from"}
+_GUARDS = {
+    "type": "array",
+    "description": "what a guard on another dataset read when the round closed",
+    "items": {
+        "type": "object",
+        "required": ["axis", "dataset", "runs"],
+        "properties": {"axis": _STR, "dataset": _STR, "runs": {"type": "array", "items": _STR}},
+    },
+}
+#: round-list's answer.
+_ROUND_LIST = {
+    "type": "object",
+    "required": ["goal", "rounds"],
+    "properties": {
+        "goal": _STR,
+        "rounds": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["round_id", "status", "dataset_id", "arms", "retired", "conclusion"],
+                "properties": {
+                    "round_id": _STR,
+                    "status": {"type": "string", "description": "open or closed"},
+                    "dataset_id": {"type": "string", "description": "the dataset its arms run on"},
+                    "arms": {"type": "integer", "description": "the arms in play"},
+                    "retired": {"type": "integer", "description": "the arms dropped from it"},
+                    "conclusion": {
+                        "type": "string",
+                        "description": "what it showed; empty until it is closed",
+                    },
+                },
+            },
+        },
+    },
+}
+_ARM = {
+    "type": "object",
+    "required": ["arm", "system", "runs", "entered"],
+    "properties": {
+        "arm": {"type": "string", "description": "the id the catalog names the arm by"},
+        "system": {"type": "string", "description": "its system id"},
+        "label": {
+            "type": "string",
+            "description": "the label its runs are read under, when not the plain runs",
+        },
+        "runs": {"type": "array", "items": _STR, "description": "the runs the round reads for it"},
+        "entered": {
+            "type": "object",
+            "required": ["how", "at"],
+            "properties": {
+                "how": {"type": "string", "description": "ran in the round, or was carried in"},
+                "at": _STR,
+                "from": {"type": "string", "description": "the round it was carried from"},
+                "actor": _ACTOR,
+            },
+        },
+        "retired": {
+            "type": "object",
+            "description": "present once the arm is dropped from the round",
+            "required": ["at", "reason"],
+            "properties": {"at": _STR, "reason": _STR, "actor": _ACTOR},
+        },
+    },
+}
+#: round-show's answer: the round as stored.
+_ROUND_SHOW = {
+    "type": "object",
+    "required": ["goal", "round"],
+    "properties": {
+        "goal": _STR,
+        "round": {
+            "type": "object",
+            "required": [
+                "round_id",
+                "status",
+                "dataset_id",
+                "from",
+                "hypothesis",
+                "scorer",
+                "baseline",
+                "harness",
+                "budget_usd",
+                "opened_at",
+                "closed_at",
+                "study",
+                "changes",
+                "arms",
+                "scoring",
+                "conclusion",
+            ],
+            "properties": {
+                "round_id": _STR,
+                "status": {"type": "string", "description": "open or closed"},
+                "dataset_id": _STR,
+                "from": {"type": ["string", "null"], "description": "the round it continues"},
+                "hypothesis": {"type": ["string", "null"], "description": "what it sets out to learn"},
+                "scorer": {
+                    "type": ["string", "null"],
+                    "description": "the scorer that judges it, when it names one",
+                },
+                "baseline": {"type": ["string", "null"], "description": "the run it starts from"},
+                "harness": {
+                    "type": ["object", "null"],
+                    "description": "the harness code it was opened on; null for a round opened before rounds recorded it",
+                    "properties": {
+                        "version": _STR_OR_NULL,
+                        "commit": _STR_OR_NULL,
+                        "code_sha256": _STR_OR_NULL,
+                        "installed": {"type": ["boolean", "null"]},
+                    },
+                },
+                "budget_usd": {"type": ["number", "null"], "description": "what it may spend"},
+                "opened_at": _STR_OR_NULL,
+                "closed_at": {"type": ["string", "null"], "description": "null while it is open"},
+                "study": {"type": ["string", "null"], "description": "the study whose round it is (RFC-029)"},
+                "changes": {"type": "array", "items": _STR, "description": "what changed and why"},
+                "arms": {"type": "array", "items": _ARM},
+                "scoring": {
+                    "type": "array",
+                    "description": "the re-scoring the round began with (RFC-022)",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "at": _STR,
+                            "scorer": _STR,
+                            "why": _STR,
+                            "written": {"type": "array", "items": _STR},
+                            "runs": {"type": "integer"},
+                        },
+                    },
+                },
+                "conclusion": {
+                    "type": ["string", "null"],
+                    "description": "what it showed; null until it is closed",
+                },
+                "unpriced_allowed": {
+                    "type": "array",
+                    "description": "the arms started with --allow-unpriced, whose cost its budget leaves out",
+                    "items": {
+                        "type": "object",
+                        "required": ["system", "model"],
+                        "properties": {"system": _STR, "model": _STR, "at": _STR, "actor": _ACTOR},
+                    },
+                },
+                "guards": _GUARDS,
+            },
+        },
+    },
+}
+_EVIDENCE_ROW = {
+    "type": "object",
+    "required": ["arm", "n", "wins", "losses", "ties", "p", "delta", "verdict"],
+    "description": "one arm read against the arm the round compares to: a paired test, Holm across the arms",
+    "properties": {
+        "arm": _STR,
+        "n": {"type": "integer", "description": "the items both arms have"},
+        "mean": _NUM_OR_NULL,
+        "baseline_mean": {**_NUM_OR_NULL, "description": "the mean of the arm it is read against"},
+        "delta": {**_NUM_OR_NULL, "description": "the arm's mean minus that arm's"},
+        "wins": {"type": "integer"},
+        "losses": {"type": "integer"},
+        "ties": {"type": "integer"},
+        "min_p": {**_NUM_OR_NULL, "description": "the smallest p the test could give on these items"},
+        "ci": {
+            "type": ["array", "null"],
+            "items": _NUM_OR_NULL,
+            "description": "the delta's confidence interval, low then high",
+        },
+        "p": {**_NUM_OR_NULL, "description": "null when the test could not run"},
+        "threshold": {**_NUM_OR_NULL, "description": "the p it had to reach after Holm"},
+        "verdict": {
+            "type": "string",
+            "description": "significant: better or worse, not significant, identical or untestable",
+        },
+        "clusters": {
+            "type": "integer",
+            "description": "the units the test was made over, when items are clustered",
+        },
+        "non_finite": {
+            "type": "integer",
+            "description": "the items whose score is not a number, counted as 0",
+        },
+        "note": _STR,
+    },
+}
+#: round-evidence's answer (`_rounds.evidence_values`).
+_ROUND_EVIDENCE = {
+    "type": "object",
+    "required": [
+        "goal",
+        "round",
+        "status",
+        "metric",
+        "arms",
+        "leader",
+        "compared_to",
+        "baseline_arm",
+        "reference",
+        "rows",
+        "against",
+        "out",
+        "spent_usd",
+        "left_usd",
+        "cost_per_item",
+        "suggest",
+    ],
+    "properties": {
+        "goal": _STR,
+        "round": _STR,
+        "status": {"type": "string", "description": "open or closed"},
+        "metric": {"type": "string", "description": "the goal's primary measure"},
+        "arms": {
+            "type": "array",
+            "items": _STR,
+            "description": "the arms read, by the id the catalog names them by",
+        },
+        "leader": {
+            "type": ["string", "null"],
+            "description": "the arm with the best mean; null when no arm records the measure",
+        },
+        "compared_to": {
+            "type": "string",
+            "enum": ["leader", "baseline"],
+            "description": "what the rows are read against: the goal's `compare_to`",
+        },
+        "baseline_arm": {"type": ["string", "null"], "description": "the arm the round started from"},
+        "reference": {
+            "type": ["string", "null"],
+            "description": "the reference the arms are read against, when they are scored against different ones",
+        },
+        "rows": {"type": "array", "items": _EVIDENCE_ROW},
+        "against": {
+            "type": "array",
+            "description": "the leader against the previous round's best, the baseline and the arm that wrote a silver reference",
+            "items": {
+                "type": "object",
+                "required": ["label", "other", "verdict", "p", "delta"],
+                "properties": {
+                    "label": _STR,
+                    "other": {"type": "string", "description": "the arm the leader is read against"},
+                    "verdict": _STR,
+                    "p": _NUM_OR_NULL,
+                    "delta": _NUM_OR_NULL,
+                    "p_adjusted": {
+                        **_NUM_OR_NULL,
+                        "description": "corrected for the leader having been chosen from the arms",
+                    },
+                    "family": {"type": "integer", "description": "the arms the correction counts"},
+                },
+            },
+        },
+        "out": {
+            "type": "object",
+            "description": "per arm, why the goal's limits rule it out",
+            "additionalProperties": {"type": "array", "items": _STR},
+        },
+        "spent_usd": {**_NUM_OR_NULL, "description": "what its runs cost; null when a run recorded none"},
+        "left_usd": {
+            **_NUM_OR_NULL,
+            "description": "what its budget has left; null with no budget, or once closed",
+        },
+        "cost_per_item": {
+            "type": "object",
+            "description": "per arm, the cost of an item: the leader's and of the arms it is read against",
+            "additionalProperties": {"type": "number"},
+        },
+        "guards": _GUARDS,
+        "selection_only": {
+            "type": "boolean",
+            "description": "the dataset is a selection set: no evidence for a claim",
+        },
+        "suggest": {
+            "type": "array",
+            "description": "what to decide next, each with its command; none once the round is closed",
+            "items": {
+                "type": "object",
+                "required": ["what", "command"],
+                "properties": {"what": _STR, "command": _STR_OR_NULL},
+            },
+        },
+    },
+}
+#: round-open's answer: the round opened, what it starts from, and what it carried in or dropped.
+_ROUND_OPEN = {
+    "type": "object",
+    "required": [
+        "round_id",
+        "goal",
+        "dataset_id",
+        "path",
+        "starts_from",
+        "harness",
+        "carried",
+        "dropped",
+        "reason",
+    ],
+    "properties": {
+        "round_id": _STR,
+        "goal": _STR,
+        "dataset_id": _STR,
+        "path": {"type": "string", "description": "the round file written, relative to the project"},
+        "starts_from": {"type": ["string", "null"], "description": "the run the round starts from"},
+        "harness": {
+            "type": "object",
+            "description": "the harness code the round is opened on",
+            "required": ["version", "commit", "code_sha256", "installed"],
+            "properties": {
+                "version": _STR_OR_NULL,
+                "commit": _STR_OR_NULL,
+                "code_sha256": _STR_OR_NULL,
+                "installed": {"type": ["boolean", "null"]},
+            },
+        },
+        "carried": {"type": "array", "items": _STR, "description": "the arms carried in unchanged"},
+        "dropped": {"type": "array", "items": _STR, "description": "the arms retired as it opened"},
+        "reason": {"type": "string", "description": "why the dropped arms are dropped"},
+    },
+}
+#: round-carry's answer: the arm carried in, and how its runs are read.
+_ROUND_CARRY = {
+    "type": "object",
+    "required": ["arm", "round_id", "how", "from_round", "runs", "dataset_id", "reference"],
+    "properties": {
+        "arm": {"type": "string", "description": "its system id"},
+        "round_id": _STR,
+        "how": {
+            "type": "string",
+            "enum": ["earlier-round", "reference", "plain-runs"],
+            "description": "from an earlier round, through the round's reference, or through plain runs",
+        },
+        "from_round": {
+            "type": ["string", "null"],
+            "description": "the earlier round it came from, when it did",
+        },
+        "runs": {"type": "array", "items": _STR, "description": "the runs the round reads for it"},
+        "dataset_id": _STR,
+        "reference": {"type": ["string", "null"], "description": "the round's reference, when it has one"},
+    },
+}
+#: round-retire's answer: the arm dropped, with the reason.
+_ROUND_RETIRE = {
+    "type": "object",
+    "required": ["arm", "round_id", "reason", "gone"],
+    "properties": {
+        "arm": {"type": "string", "description": "its system id"},
+        "round_id": _STR,
+        "reason": _STR,
+        "gone": {"type": "integer", "description": "how many arms of it were dropped"},
+    },
+}
+#: round-close's answer: the round closed, and the run it promoted.
+_ROUND_CLOSE = {
+    "type": "object",
+    "required": ["goal", "round_id", "promoted"],
+    "properties": {
+        "goal": _STR,
+        "round_id": _STR,
+        "promoted": {
+            "type": ["string", "null"],
+            "description": "the run promoted with the conclusion, when asked",
+        },
+    },
+}
+#: run-promote's evidence: the comparison that justifies the promotion, frozen as `pair-test` answered it.
+_PROMOTE_EVIDENCE = {
+    "type": "object",
+    "required": ["compared_to"],
+    "properties": {
+        "compared_to": {
+            "type": ["integer", "null"],
+            "description": "the version it replaces; null for the first",
+        },
+        "round": {"type": "string", "description": "the round the comparison reads the arms as"},
+        "measure": _STR_OR_NULL,
+        "n": {"type": ["integer", "null"], "description": "the items compared"},
+        "items_sha256": _STR_OR_NULL,
+        "verdict": {
+            "type": ["object", "null"],
+            "description": "the test's answer; null when the comparison cannot be made",
+            "required": ["outcome", "delta", "p", "method", "direction"],
+            "properties": {
+                "outcome": _STR_OR_NULL,
+                "delta": _NUM_OR_NULL,
+                "p": _NUM_OR_NULL,
+                "method": _STR_OR_NULL,
+                "direction": _STR_OR_NULL,
+            },
+        },
+        "not_comparable": {
+            "type": "array",
+            "items": _STR,
+            "description": "why the comparison cannot be made",
+        },
+        "computed_with": {
+            "type": "object",
+            "description": "what the comparison was computed with",
+            "required": ["harness", "runs_a", "runs_b", "reduce", "cluster", "permutations", "seed"],
+            "properties": {
+                "harness": _STR,
+                "runs_a": {"type": ["array", "null"], "items": _STR},
+                "runs_b": {"type": ["array", "null"], "items": _STR},
+                "reduce": _STR_OR_NULL,
+                "cluster": _STR_OR_NULL,
+                "permutations": {"type": ["integer", "null"]},
+                "seed": {"type": ["integer", "null"]},
+            },
+        },
+        "look": {"type": "object", "description": "the look at a test set this promotion is (RFC-029)"},
+    },
+}
+#: run-promote's answer: the baseline version written, its evidence, and the scores it reads by.
+_ROLLBACK = {
+    "type": "object",
+    "required": ["goal", "dataset", "version", "restores", "reference", "path", "line"],
+    "properties": {
+        "goal": {"type": ["string", "null"], "description": "null for the dataset's own baseline"},
+        "dataset": _STR,
+        "version": {"type": "integer", "description": "the version written"},
+        "restores": {"type": "integer", "description": "the version it restores"},
+        "reference": {"description": "the reference the restored version is held against"},
+        "path": {"type": "string", "description": "the version's file"},
+        "line": {"type": "string", "description": "whose baseline on which dataset, in words"},
+    },
+}
+_PROMOTE = {
+    "type": "object",
+    "required": [
+        "goal",
+        "dataset_id",
+        "version",
+        "path",
+        "evidence",
+        "line",
+        "shown",
+        "repeats",
+        "system_id",
+    ],
+    "properties": {
+        "goal": {
+            "type": ["string", "null"],
+            "description": "the goal whose baseline it is; null for the dataset's own",
+        },
+        "dataset_id": _STR,
+        "version": {"type": "integer", "description": "the baseline version written"},
+        "path": {"type": "string", "description": "the baseline file written"},
+        "evidence": _PROMOTE_EVIDENCE,
+        "line": {"type": "string", "description": "the baseline line it joins"},
+        "shown": {
+            "type": "object",
+            "additionalProperties": {"type": "number"},
+            "description": "the scores it reads by, not the bookkeeping",
+        },
+        "repeats": {
+            "type": ["object", "null"],
+            "description": "the run's repeats and their mean scores, when the arm was run with --repeat",
+            "required": ["runs", "mean_scores"],
+            "properties": {
+                "runs": {"type": "array", "items": _STR},
+                "mean_scores": {"type": "object", "additionalProperties": {"type": "number"}},
+            },
+        },
+        "system_id": _STR,
+    },
+}
 
 OPS = (
     Op("round-list", "read", "a goal's rounds: each one's status, dataset, arms in play and retired, and conclusion",
-       "GET", "/goals/{goal}/rounds", f"{_R}:list_rounds", f"{_R}:say_list"),
+       "GET", "/goals/{goal}/rounds", f"{_R}:list_rounds", f"{_R}:say_list", output=_ROUND_LIST),
     Op("round-show", "read", "one round as stored: what it set out to learn, its arms (how each entered, its runs, its retirement) and its conclusion",
-       "GET", "/goals/{goal}/rounds/{round}", f"{_R}:show_round", f"{_R}:say_round"),
+       "GET", "/goals/{goal}/rounds/{round}", f"{_R}:show_round", f"{_R}:say_round", output=_ROUND_SHOW),
     Op("round-evidence", "read", "what the evidence says about a round: its arms read, the leader, the tests against it and what to decide next",
-       "GET", "/goals/{goal}/rounds/{round}/evidence", f"{_R}:round_evidence", f"{_R}:say_evidence"),
+       "GET", "/goals/{goal}/rounds/{round}/evidence", f"{_R}:round_evidence", f"{_R}:say_evidence", output=_ROUND_EVIDENCE),
     Op("round-open", "decision", "open a round of a goal (optional): its hypothesis, changes, arms kept or dropped",
-       "POST", "/goals/{goal}/rounds", "evaluation_harness.rounds:open_body", "",
+       "POST", "/goals/{goal}/rounds", "evaluation_harness.rounds:open_body",
+       "evaluation_harness.rounds:say_open", output=_ROUND_OPEN,
        locks=(("goal:{goal}", True),), required=("goal", "dataset"), inputs={
            "goal": {"type": "string", "description": "the goal to open a round of"},
            "dataset": {"type": "string", "description": "the dataset its arms run on"},
@@ -38,7 +507,8 @@ OPS = (
            "baseline": {"type": "string", "description": "the run the round starts from, by its system id (its latest measured run on --dataset) or its run id; default: the dataset's promoted baseline. What `pair-test --round` and `rounds` read the round's arms against"},
        }),
     Op("round-carry", "decision", "carry an arm of an earlier round, or a system already measured on the dataset, into the open round, unchanged",
-       "POST", "/goals/{goal}/rounds/{round}/carry", "evaluation_harness.rounds:carry_body", "",
+       "POST", "/goals/{goal}/rounds/{round}/carry", "evaluation_harness.rounds:carry_body",
+       "evaluation_harness.rounds:say_carry", output=_ROUND_CARRY,
        locks=(("goal:{goal}", True),), required=("goal", "round", "arm"), inputs={
            "goal": {"type": "string", "description": "the goal the round belongs to"},
            "round": {"type": "string", "description": "the open round it joins"},
@@ -46,7 +516,8 @@ OPS = (
            "from": {"type": "string", "description": "the earlier round it comes from (default: the latest round that has it)"},
        }),
     Op("round-retire", "decision", "drop an arm from the open round, with the reason",
-       "POST", "/goals/{goal}/rounds/{round}/retire", "evaluation_harness.rounds:retire_body", "",
+       "POST", "/goals/{goal}/rounds/{round}/retire", "evaluation_harness.rounds:retire_body",
+       "evaluation_harness.rounds:say_retire", output=_ROUND_RETIRE,
        locks=(("goal:{goal}", True),), why="reason", required=("goal", "round", "arm", "reason"), inputs={
            "goal": {"type": "string", "description": "the goal the round belongs to"},
            "round": {"type": "string", "description": "the round the arm is dropped from"},
@@ -55,7 +526,8 @@ OPS = (
            "reason": {"type": "string", "description": "why the arm is dropped, a sentence"},
        }),
     Op("run-promote", "decision", "promote a run to a baseline, with a reason",
-       "POST", "/runs/{run}/promote", "evaluation_harness.promote_baseline:body", "",
+       "POST", "/runs/{run}/promote", "evaluation_harness.promote_baseline:body",
+       "evaluation_harness.promote_baseline:say_promote", output=_PROMOTE,
        locks=(), locks_fn="evaluation_harness.ops.locks:promote_locks", why="reason", required=("run", "reason"), inputs={
            "run": {"type": "string", "description": "the run to promote"},
            "reason": {"type": "string", "description": "why this run earned promotion, a sentence"},
@@ -71,7 +543,8 @@ OPS = (
            "reference": {"type": "string", "description": "the reference the promoted score is against, for a run scored against more than one (import-run --onto, a re-score); the baseline is that reference's and leaves another reference's as it is (default: the score the run made when it ran)"},
        }),
     Op("baseline-rollback", "decision", "roll a baseline back to an earlier version, as a new version with its own evidence",
-       "POST", "/baselines/rollback", "evaluation_harness.baseline_rollback:body", "",
+       "POST", "/baselines/rollback", "evaluation_harness.baseline_rollback:body",
+       "evaluation_harness.baseline_rollback:say_rollback", output=_ROLLBACK,
        locks=(), locks_fn="evaluation_harness.ops.locks:promote_locks", why="reason", required=("dataset", "to", "reason"), inputs={
            "goal": {"type": "string", "description": "the goal whose baseline it is"},
            "no_goal": {"type": "boolean", "description": "the dataset's own baseline (a run with no goal)"},
@@ -80,7 +553,8 @@ OPS = (
            "reason": {"type": "string", "description": "why: a sentence"},
        }),
     Op("round-close", "decision", "close a round with its conclusion, promoting the run it chose",
-       "POST", "/goals/{goal}/rounds/{round}/close", "evaluation_harness.rounds:close_body", "",
+       "POST", "/goals/{goal}/rounds/{round}/close", "evaluation_harness.rounds:close_body",
+       "evaluation_harness.rounds:say_close", output=_ROUND_CLOSE,
        locks=(("goal:{goal}", True),), locks_fn="evaluation_harness.ops.locks:round_close_locks", why="conclusion",
        required=("goal", "round", "conclusion"), inputs={
            "goal": {"type": "string", "description": "the goal the round belongs to"},
@@ -143,7 +617,9 @@ def round_evidence(goal: str, round: str) -> dict[str, Any]:
 def say_list(r: dict[str, Any]) -> str:
     """round-list's answer as text: one round a line."""
     if not r["rounds"]:
-        return f"{r['goal']} has no rounds (they are optional): evh round-open --goal {r['goal']} --dataset <dataset>"
+        return (
+            f"{r['goal']} has no rounds (they are optional): evh round open {r['goal']} --dataset <dataset>"
+        )
     return "\n".join(
         f"{x['round_id']:<4} {x['status']:<7} {x['dataset_id']}  {x['arms']} arm(s), {x['retired']} retired"
         + (f"\n       {x['conclusion']}" if x["conclusion"] else "")
@@ -216,7 +692,6 @@ def say_evidence(r: dict[str, Any]) -> str:
         f"  against {x['label']} ({x['other'].rsplit('/', 1)[-1]}): {x['verdict']}, delta {x['delta']:+.4f}, p {fmt_p(x['p'])}"
         for x in r["against"]
     ]
-    lines += [f"  NOTE: {n}" for n in r["notes"]]
     for s in r["suggest"]:
         lines.append(f"  next: {s['what']}" + (f"\n        {s['command']}" if s["command"] else ""))
     return "\n".join(lines)

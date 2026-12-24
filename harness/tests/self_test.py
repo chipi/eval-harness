@@ -71,7 +71,7 @@ def real_scores(label: str | None = "") -> list[tuple[Path, dict]]:
 
 
 def scratch_runs() -> Path:
-    """Where `evh run --scratch` writes in this repository: throwaway passes, outside the data."""
+    """Where `evh run create --scratch` writes in this repository: throwaway passes, outside the data."""
     return ROOT / ".build" / "scratch" / "runs"
 
 
@@ -304,7 +304,7 @@ def test_score_handles_absent_reference() -> None:
 
 
 def test_compare_refuses_cross_dataset() -> None:
-    r = run("scripts/cli.py", "run-compare", "--baseline", "nope_a", "--candidate", "nope_b")
+    r = run("scripts/cli.py", "run", "compare", "--baseline", "nope_a", "--candidate", "nope_b")
     check("compare: unknown run is an error", r.returncode != 0)
 
 
@@ -355,22 +355,23 @@ def help_problem(script_args: tuple[str, ...]) -> str:
 
 def test_cli_help_works() -> None:
     from evaluation_harness import ops  # noqa: PLC0415
+    from evaluation_harness.ops import grammar  # noqa: PLC0415
 
     for script in SCRIPTS_WITH_HELP:
         problem = help_problem((at(f"{script}.py"),))
         check(f"{script}.py --help", not problem, problem)
     # every command that is an operation (the reads, the edits, the jobs): its command's help, which names the command
     for command in (
-        "run-compare",
-        "validate",
-        "runs-list",
-        "leaderboard",
-        "pair-test",
-        "family-test",
-        "rank-stability",
-        *(op.name for op in ops.OPS.values() if op.is_job()),
+        "run compare",
+        "check",
+        "run list",
+        "dataset leaderboard",
+        "stats pair",
+        "stats family",
+        "stats rank-stability",
+        *(grammar.line_of(op.name) for op in ops.OPS.values() if op.is_job()),
     ):
-        r = run(at("cli.py"), command, "--help")
+        r = run(at("cli.py"), *command.split(), "--help")
         check(
             f"evh {command} --help",
             r.returncode == 0 and f"usage: evh {command}" in r.stdout,
@@ -528,7 +529,7 @@ def test_no_committed_artifact_depends_on_an_ignored_one() -> None:
         )
 
     # The runs -> references direction, counted rather than forbidden. A reader needs to
-    # know that `make rescore` on a fresh clone needs a fetch first, and how much of the
+    # know that `make run-rescore` on a fresh clone needs a fetch first, and how much of the
     # tree that applies to.
     tracked_refs = subprocess.run(
         ["git", "ls-files", "data/references"],
@@ -657,7 +658,7 @@ def test_untracked_run_output_does_not_make_the_tree_dirty() -> None:
         filter_dirt("?? harness/data/prompts/summary/ab12cd.json", d) == []
         and len(filter_dirt(" M harness/data/prompts/summary/ab12cd.json", d)) == 1,
     )
-    # Runs live in `runs/` only since migration m0004 folded format 3's runs-linux, runs-pair and runs-repeats into it
+    # Runs live in `runs/` only since format 4 folded format 3's runs-linux, runs-pair and runs-repeats into it
     # (purpose retime, pair, repeat): the first rule matched `runs*` (RFC-028's wording), the code now matches `runs/` only.
     check(
         "dirty: a runs-* folder is not the runs directory (format 3's layout is no run output)",
@@ -862,24 +863,27 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_goals.py",
-            "goals: config, run, baseline, V14, pages, --arms/--top, the test against the leader",
+            "goals: config, run, baseline, V14, pages, --arms/--limit, the test against the leader",
         ),
         (
             "test_hypothesis.py",
             "a hypothesis in the arm config: recorded and named in advance (yes/no/not determinable), outside the fingerprint, V20, pair-test and goals say it; pair-test --round corrects for its own selection",
         ),
         ("test_dataset_profile.py", "dataset profiles: what is inside, the gold's shape, links, the page"),
-        ("test_mcp_server.py", "evh mcp: the read commands as tools, through the SDK's own client"),
+        ("test_mcp_server.py", "evh mcp serve: the read commands as tools, through the SDK's own client"),
         ("test_p_cache.py", "the on-disk p cache: the same p, read back by a fresh process"),
-        ("test_mcp_http.py", "evh mcp --http: health, Host check, --public, --rate, hooks"),
+        ("test_mcp_http.py", "evh mcp serve --http: health, Host check, --public, --rate, hooks"),
         (
             "test_mcp_health.py",
-            "evh mcp --http: every field of /mcp/health, with and without --no-agent-tools and --public",
+            "evh mcp serve --http: every field of /mcp/health, with and without --no-agent-tools and --public",
         ),
-        ("test_mcp_cancel.py", "evh mcp: a cancelled call stops being waited for and gives its slot back"),
+        (
+            "test_mcp_cancel.py",
+            "evh mcp serve: a cancelled call stops being waited for and gives its slot back",
+        ),
         (
             "test_mcp_in_process.py",
-            "evh mcp: a read is answered in the server's own process, no command started",
+            "evh mcp serve: a read is answered in the server's own process, no command started",
         ),
         ("test_help_names.py", "every evh <command> --help names the command, not its script"),
         (
@@ -964,11 +968,11 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_system_lineage.py",
-            "a system's parent (RFC-042 D): parent.system and parent.change refused when the parent is gone, itself or a cycle; V31; changed is run-compare's parts, more than one change flagged; against from the parent; pair-test --a takes the parent as --b; evh lineage steps equal pair-test; system-show and the arm page say it",
+            "a system's parent (RFC-042 D): parent.system and parent.change refused when the parent is gone, itself or a cycle; V31; changed is run-compare's parts, more than one change flagged; against from the parent; pair-test --a takes the parent as --b; evh system lineage steps equal pair-test; system-show and the arm page say it",
         ),
         (
             "test_metrics_add.py",
-            "descriptive metrics added to a frozen run (RFC-042 E): evh metrics-add on imported runs writes metrics-added.json with the file's sha256, who and when, and the run's record, fingerprint, scores and rows are byte-equal; neutral through _runs.direction; marked added by arm-show and comparison-show; refused with its kind (a name already scored, an item the run lacks, a hidden dataset, a non-number); --where metric.NAME: in comparison-items, sheet-show and comparison-show; V32",
+            "descriptive metrics added to a frozen run (RFC-042 E): evh run add-metrics on imported runs writes metrics-added.json with the file's sha256, who and when, and the run's record, fingerprint, scores and rows are byte-equal; neutral through _runs.direction; marked added by arm-show and comparison-show; refused with its kind (a name already scored, an item the run lacks, a hidden dataset, a non-number); --where metric.NAME: in comparison-items, sheet-show and comparison-show; V32",
         ),
         (
             "test_crosstab_flips.py",
@@ -992,14 +996,14 @@ def test_example_scorer_suites_pass() -> None:
             "the statistics on one item, all items failed, identical arms, disjoint items, singleton and single clusters, 3 items, half of 22, a nan or None score: a named verdict, no traceback, no nan",
         ),
         ("test_models.py", "model records: the weights facts, and what V18 catches"),
-        ("test_arm_smoke.py", "evh arm-smoke: the calls it reads, the projection, every flag"),
+        ("test_arm_smoke.py", "evh arm smoke: the calls it reads, the projection, every flag"),
         (
             "test_compare_default.py",
             "comparison-show with no metric named: the arms' own primary among the metrics all score, a missing primary said",
         ),
         (
             "test_arm_smoke_report.py",
-            "evh arm-smoke and run: spend and its basis, replies, call time, warm-up, dry-run input",
+            "evh arm smoke and run: spend and its basis, replies, call time, warm-up, dry-run input",
         ),
         (
             "test_newcomer_cli_views.py",
@@ -1011,7 +1015,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_triage_results_doc.py",
-            "the triage results table is the harness's, and evh goal-leaderboard prints a dataset's notes",
+            "the triage results table is the harness's, and evh goal leaderboard prints a dataset's notes",
         ),
         (
             "test_runs_location.py",
@@ -1021,7 +1025,7 @@ def test_example_scorer_suites_pass() -> None:
             "test_fingerprint_v5.py",
             "fingerprint v5: the parts and their hashes, the runner outside the hash, the deployment sources, the migration, run-compare",
         ),
-        ("test_catalog_models.py", "the Models page, a page per model, the arms badge, evh model-list"),
+        ("test_catalog_models.py", "the Models page, a page per model, the arms badge, evh model list"),
         (
             "test_site_releases.py",
             "the site's release notes: nested bullets, bold holding code and italics, code never emphasis",
@@ -1044,7 +1048,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_licences.py",
-            "a dataset's licence: evh licences, dataset-create --licence, dataset-describe, V22",
+            "a dataset's licence: evh dataset licences, dataset-create --licence, dataset-describe, V22",
         ),
         (
             "test_source.py",
@@ -1140,11 +1144,11 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_actor_wording.py",
-            "who acted, in words, wherever an actor is shown: a migrated record names nobody (the fleet's G6)",
+            "who acted, in words, wherever an actor is shown: an agent with whom it acted for, alike everywhere (the fleet's G6)",
         ),
         (
             "test_baselines.py",
-            "baselines per goal, in versions (RFC-027): the evidence frozen in, rollback, the migration, evh baselines",
+            "baselines per goal, in versions (RFC-027): the evidence frozen in, rollback, the migration, evh baseline list",
         ),
         (
             "test_write_order.py",
@@ -1167,12 +1171,28 @@ def test_example_scorer_suites_pass() -> None:
             "what a decision or a work operation declares (RFC-032 step 9 P3): locks, route, why, a word on every file input, no two routes alike, each rule failing on its planted defect; the command line made from the schema, a positional refused, the old parsers' parity",
         ),
         (
+            "test_grammar.py",
+            "the command line's grammar as data (RFC-043 step 1): every command in the map once, as a root verb or <domain> <verb>; standard verbs of their kinds; each rule failing on its planted defect",
+        ),
+        (
+            "test_cli_grammar.py",
+            "evh reads RFC-043's grammar (step 2): domains under contexts, a domain's verbs, a command's help as typed, a shared verb handed its domain, check --env, did you mean",
+        ),
+        (
+            "test_surface_ids.py",
+            "every surface names a command by its RFC-043 id (step 3): the MCP tools, the API's operationIds, a job's operation; no name of 0.9.0 left",
+        ),
+        (
             "test_job_operations.py",
             "a job names an operation and its typed inputs (P3): the record, locks, files, resume; cost-report and round-close through their routes, POST /jobs and jobs-start, refusals before a job exists, the OpenAPI document",
         ),
         (
+            "test_job_run.py",
+            "a converted job's runtime (core-not-cli P1): events to the sink the surface sets, the command's text and --json, the worker's envelope, refusal.json, traceback and exit codes, the generic entry op_worker, the real data-delete in its own process",
+        ),
+        (
             "test_jobs_start_warns.py",
-            "evh jobs-start run warns as the job starts when its dataset has no reference set or it names no goal, and stays quiet when it has both",
+            "evh job start run-create warns as the job starts when its dataset has no reference set or it names no goal, and stays quiet when it has both",
         ),
         (
             "test_job_routes.py",
@@ -1232,7 +1252,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_repeat_dry_run.py",
-            "evh run --purpose repeat --dry-run says where the repeat is read, and what differs with its value then and now; a dry run refuses an unmaterialized dataset; --items is a subset",
+            "evh run create --purpose repeat --dry-run says where the repeat is read, and what differs with its value then and now; a dry run refuses an unmaterialized dataset; --items is a subset",
         ),
         (
             "test_store_matrix_shard.py",
@@ -1248,7 +1268,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_dry_run_label.py",
-            "evh run --dry-run says what runs: the project's adapter, or the provider the system names",
+            "evh run create --dry-run says what runs: the project's adapter, or the provider the system names",
         ),
         (
             "test_deciding_metric.py",
@@ -1340,7 +1360,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_leaderboard_prose_measure.py",
-            "a goal whose measure no arm records does not stop a dataset being ranked: evh leaderboard reads each arm on its own headline and says so; --goal refuses, saying what the arms record; the goal's own views say why they are empty",
+            "a goal whose measure no arm records does not stop a dataset being ranked: evh dataset leaderboard reads each arm on its own headline and says so; --goal refuses, saying what the arms record; the goal's own views say why they are empty",
         ),
         (
             "test_public_gate.py",
@@ -1356,7 +1376,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_settings_save.py",
-            "a setting's save on a running server: one write at a time, a delete never between a save's checks, one evh validate a save",
+            "a setting's save on a running server: one write at a time, a delete never between a save's checks, one evh check a save",
         ),
         (
             "test_data_page.py",
@@ -1391,10 +1411,6 @@ def test_example_scorer_suites_pass() -> None:
             "systems and prompt versions through the model: a system's own file with no dataset, run on any dataset, refusals, the API alike",
         ),
         (
-            "test_model_runs.py",
-            "runs and scores: format 3's folders migrated to one runs/ collection, every record read back as it was, a copy kept once, refusals",
-        ),
-        (
             "test_goal_views.py",
             "the goal's decision, made once: one leader rule for rounds and goals, the leader against the baseline corrected, goal-leaderboard",
         ),
@@ -1405,6 +1421,10 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_view_ops.py",
             "the catalog's views as API resources: overview, arms, metrics, activity, a comparison, label coverage; each the command's text and JSON",
+        ),
+        (
+            "test_op_notes.py",
+            "every answer's notes: what the operation said, what its scores left out, each its own; the text ends with them",
         ),
         (
             "test_data_root_reads.py",
@@ -1448,12 +1468,8 @@ def test_example_scorer_suites_pass() -> None:
             "the API's OpenAPI description, made from the operations: every route, its inputs and refusals, the token; the removed read routes answer 404",
         ),
         (
-            "test_model_system_id.py",
-            "a run's config_id is its system_id: format 6 renames every stored record that is not hashed, keeps the hashed keys and their hashes, refuses both keys and a value that is no system",
-        ),
-        (
-            "test_model_rounds.py",
-            "rounds store their arms: format 4's rounds migrated, each arm's label, runs, entry and retirement, a baseline's round, refusals",
+            "test_op_outputs.py",
+            "every operation that declares a result schema answers with it, on a project with rounds, a study and prompt versions, a read through its call and a converted job through its worker's answer; the ones not yet typed counted",
         ),
         (
             "test_model_scorers.py",
@@ -1491,10 +1507,6 @@ def test_example_scorer_suites_pass() -> None:
         ("test_p_cache_serve.py", "catalog-serve keeps the paired tests' p cache"),
         ("test_view_bench.py", "tools/view_bench.py: what a view costs in both stores"),
         (
-            "test_as_judged.py",
-            "a judging set's stored arm ids: live arms re-keyed to them, on a fixture and this repository's three sets",
-        ),
-        (
             "test_cost_judging.py",
             "cost-report counts judging spend from the verdicts: per scorer, set and judge; the dataset filter; --json",
         ),
@@ -1504,7 +1516,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_model_faithfulness.py",
-            "faithfulness records through the model: the newest record answers for a version, the data root, the Models page and evh periods on a copy",
+            "faithfulness records through the model: the newest record answers for a version, the data root, the Models page and evh period list on a copy",
         ),
         (
             "test_model_datasets.py",
@@ -1536,23 +1548,11 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_format.py",
-            "the data's format: init stamps it, migrate --check refuses old and newer, steps stamp it, a SQLite backup, the deploy's gate, 0.7.2's frozen project keeps its numbers",
+            "the data's format: init stamps it, migrate --check refuses old and newer, the deploy's gate, the steps numbered on from the oldest format migrated",
         ),
         (
-            "test_m0002.py",
-            "evh migrate's format 2 step finds a config in a folder config.yaml's `configs:` names, so its smoke becomes a check of the deployment the config names; a smoke whose config names none is still refused",
-        ),
-        (
-            "test_m0003.py",
-            "evh migrate's format 3 step: configs only in a config.yaml folder and no validate.json: validate.json is written with the `systems` globs of the folders they moved to, the later steps find them; an existing validate.json keeps its keys",
-        ),
-        (
-            "test_migrate_dry_run.py",
-            "evh migrate --dry-run of a format-0 project runs the real steps on a scratch copy: every step's counts are the real migration's, the project byte-identical after it (no .build/ left), a refusal is the migration's",
-        ),
-        (
-            "test_run_migrate.py",
-            "evh migrate's runs steps: outputs/ to outputs.jsonl byte for byte, then every run and score into data/runs, an orphan refused, idempotent, non-UTF-8 refused",
+            "test_m0008.py",
+            "migrate's format 8 step: every record by system_id and current ids, the hashes moved with it, in either store",
         ),
         (
             "test_results.py",
@@ -1563,12 +1563,8 @@ def test_example_scorer_suites_pass() -> None:
             "format 7 end to end, both stores: a run that died and was resumed (and a finished one resumed) gives an uninterrupted run's rows and `call`; rescore, judge-score and sheet-import add score sets without the run's settings, 'already scored' on a second run",
         ),
         (
-            "test_m0007.py",
-            "evh migrate's format 7 step: settings hoisted to run.json `call`, usage slimmed, rows canonical, an interrupted run resumed, refusals; a SQLite project of format 6 (or of an early format 7, table `rows`) moved into the results tables in one transaction, equal to what data-migrate makes",
-        ),
-        (
             "test_tags.py",
-            "failure modes: a tag sheet from sheet-export, its import as a tag set, evh tag-set-list counts per arm; refusals",
+            "failure modes: a tag sheet from sheet-export, its import as a tag set, evh tag list counts per arm; refusals",
         ),
         (
             "test_picks.py",
@@ -1580,7 +1576,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_inspect_crosstab.py",
-            "evh comparison-crosstab (two per-item scores by a recorded field, the off-diagonal items named) and comparison-items (each run's whole output beside the reference), on the triage runs",
+            "evh comparison crosstab (two per-item scores by a recorded field, the off-diagonal items named) and comparison-items (each run's whole output beside the reference), on the triage runs",
         ),
         (
             "test_sheet_import.py",
@@ -1596,7 +1592,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_model_onboard.py",
-            "evh model-onboard: reasoning, format, determinism and the build, against a fake server",
+            "evh model onboard: reasoning, format, determinism and the build, against a fake server",
         ),
         (
             "../examples/signal-fleet-dedup/test_dedup.py",
@@ -1608,7 +1604,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_judge_validate.py",
-            "evh judge-validate: the core adapter's message and scores, the runs, the block --fill writes and the gate's answer",
+            "evh scorer validate: the core adapter's message and scores, the runs, the block --fill writes and the gate's answer",
         ),
         (
             "../examples/judge-validation-goyal/test_goyal.py",
@@ -1664,7 +1660,7 @@ def test_example_scorer_suites_pass() -> None:
         ),
         (
             "test_run_progress.py",
-            "evh run: the dry run's wording and measured cost, one progress line per item on a pipe",
+            "evh run create: the dry run's wording and measured cost, one progress line per item on a pipe",
         ),
         (
             "test_label_from_run.py",
@@ -1974,13 +1970,13 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
     r = run(
         "scripts/cli.py",
         "run",
+        "create",
+        src,
         "--system",
         "arm_b_v1",
         "--dataset",
         "smoke_v1",
         *scratch,
-        "--run-id",
-        src,
         env=env,
     )
     if r.returncode != 0:
@@ -1997,8 +1993,8 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
     _outputs.write_all(runs / src, {outs[0]: kept[outs[0]]}, outs[:1])
     res = "selftest_resume_res"
     r2 = run(
-        "scripts/cli.py", "run", "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
-        "--resume", src, "--run-id", res, env=env,
+        "scripts/cli.py", "run", "create", res, "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
+        "--resume", src, env=env,
     )  # fmt: skip
     check("resume: the resumed pass exits 0", r2.returncode == 0, (r2.stderr or "")[-160:])
     newest = runs / res
@@ -2074,8 +2070,8 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
     )
 
     r3 = run(
-        "scripts/cli.py", "run", "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
-        "--resume", crash.name, "--run-id", "selftest_resume_crash_res", env=env,
+        "scripts/cli.py", "run", "create", "selftest_resume_crash_res", "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
+        "--resume", crash.name, env=env,
     )  # fmt: skip
     check(
         "resume: an outputs-only crashed run resumes",
@@ -2143,9 +2139,9 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
         rf = run(
             "scripts/cli.py",
             "run",
-            *fx_arm,
-            "--run-id",
+            "create",
             "selftest_resume_fx_src",
+            *fx_arm,
             env={**env, "FX_PASS": "1"},
         )
         if rf.returncode != 0:
@@ -2167,9 +2163,9 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
             rr = run(
                 "scripts/cli.py",
                 "run",
-                *fx_arm,
-                "--run-id",
+                "create",
                 "selftest_resume_fx_res",
+                *fx_arm,
                 "--resume",
                 "selftest_resume_fx_src",
                 env={**env, "FX_PASS": "2"},
@@ -2211,6 +2207,7 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
     other = run(
         "scripts/cli.py",
         "run",
+        "create",
         "--system",
         "arm_a_v1",
         "--dataset",
@@ -2234,7 +2231,7 @@ def _resume_scores_and_persists(runs: Path, fixture: Path) -> None:
     shutil.rmtree(anon, ignore_errors=True)
     _outputs.writer(anon).add("item_01", "from who knows where")
     r4 = run(
-        "scripts/cli.py", "run", "--system", "arm_a_v1", "--dataset", "smoke_v1", *scratch,
+        "scripts/cli.py", "run", "create", "--system", "arm_a_v1", "--dataset", "smoke_v1", *scratch,
         "--resume", anon.name, env=env,
     )  # fmt: skip
     m4 = (r4.stderr or "") + (r4.stdout or "")
@@ -2369,8 +2366,9 @@ def test_rescore_rehashes_the_references_it_actually_read() -> None:
         before = {p.name for p in model_runs.scores_of(dst)}
         r = run(
             "scripts/cli.py",
+            "run",
             "rescore",
-            "--dataset-id",
+            "--dataset",
             str(j.get("dataset_id")),
             "--match",
             j["system_id"],
@@ -2447,8 +2445,9 @@ def test_rescore_takes_source_path_from_the_dataset() -> None:
         env = {"EVAL_DATA_DIR": str(data)}
         args = (
             "scripts/cli.py",
+            "run",
             "rescore",
-            "--dataset-id",
+            "--dataset",
             "cnn_dailymail_200",
             "--match",
             src.name.split("_n200")[0],
@@ -2551,13 +2550,13 @@ def _nothing_measured(names) -> None:
     r2 = run(
         "scripts/cli.py",
         "run",
+        "create",
+        names[0],
         "--system",
         "arm_b_v1",
         "--dataset",
         "smoke_v1",
         *scratch,
-        "--run-id",
-        names[0],
     )
     out2 = (r2.stdout or "") + (r2.stderr or "")
     if r2.returncode != 0 and "is not materialized" in out2:
@@ -2575,8 +2574,7 @@ def _nothing_measured(names) -> None:
 
     # A cap of 0 means spend nothing: a system known to be free (provider echo) runs under it ...
     r = run(
-        "scripts/cli.py", "run", "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch,
-        "--run-id", names[1], env={"EVAL_MAX_COST_USD": "0"},
+        "scripts/cli.py", "run", "create", names[1], "--system", "arm_b_v1", "--dataset", "smoke_v1", *scratch, env={"EVAL_MAX_COST_USD": "0"},
     )  # fmt: skip
     out = (r.stdout or "") + (r.stderr or "")
     check(
@@ -2595,8 +2593,7 @@ def _nothing_measured(names) -> None:
             encoding="utf-8",
         )
         r = run(
-            "scripts/cli.py", "run", "--system", "selftest_cap_unknown_v1", "--dataset", "smoke_v1", *scratch,
-            "--run-id", names[2], env={"EVAL_MAX_COST_USD": "0", "EVAL_DATA_DIR": str(data)},
+            "scripts/cli.py", "run", "create", names[2], "--system", "selftest_cap_unknown_v1", "--dataset", "smoke_v1", *scratch, env={"EVAL_MAX_COST_USD": "0", "EVAL_DATA_DIR": str(data)},
         )  # fmt: skip
     out = (r.stdout or "") + (r.stderr or "")
     check(
@@ -2659,6 +2656,7 @@ def test_adapter_declaration_beats_a_stale_run() -> None:
         # --wide: every metric column, so the order of the kinds is what is read, not the terminal's width.
         r = run(
             "scripts/cli.py",
+            "dataset",
             "leaderboard",
             str(dataset_id),
             "--wide",
@@ -3048,7 +3046,8 @@ def test_the_reports_significance_counts_are_real() -> None:
             add_run(data, d)
         r = run(
             "scripts/cli.py",
-            "family-test",
+            "stats",
+            "family",
             "scifact_200",
             "--a",
             "sf_glm_s_v1",
@@ -3117,16 +3116,14 @@ def test_the_reports_significance_counts_are_real() -> None:
 
 
 def test_promote_refuses_a_missing_reason() -> None:
-    """`evh run-promote` needs a reason, and a blank one is refused, not crashed.
+    """`evh run promote` needs a reason, and a blank one is refused, not crashed.
 
     The reason was once read from the environment (`--reason-from-env`, to keep a backtick in it from the shell) and
     shipped broken, a NameError on every call. The reason is an input now, required, and `make run-promote` passes
     `"$$EVAL_PROMOTE_REASON"` as one word. A `--help` test proves a file parses; these reach the check a person
     meets, and neither writes a baseline.
     """
-    r = run(
-        "scripts/cli.py", "run-promote", "--run", "nope", "--reason", " ", env={"EVH_ACTOR": "person:test"}
-    )
+    r = run("scripts/cli.py", "run", "promote", "nope", "--reason", " ", env={"EVH_ACTOR": "person:test"})
     out = (r.stderr or "") + (r.stdout or "")
     check(
         "promote: a blank reason is refused, not crashed",
@@ -3142,8 +3139,8 @@ def test_promote_refuses_a_missing_reason() -> None:
 
     r = run(
         "scripts/cli.py",
-        "run-promote",
-        "--run",
+        "run",
+        "promote",
         "_no_such_run_selftest_",
         "--reason",
         "a reason",
@@ -3200,8 +3197,9 @@ def test_rescore_refuses_a_missing_reference_set() -> None:
         before = {p.name for p in model_runs.scores_of(dst)}
         r = run(
             "scripts/cli.py",
+            "run",
             "rescore",
-            "--dataset-id",
+            "--dataset",
             str(m.get("dataset_id")),
             "--match",
             m["system_id"],
@@ -3295,7 +3293,7 @@ def test_rank_stability_ranks_the_right_way_up() -> None:
                 ],
             )
         r = subprocess.run(
-            [PY, str(HERE / "cli.py"), "rank-stability", "rd_v1", "--draws", "20"],
+            [PY, str(HERE / "cli.py"), "stats", "rank-stability", "rd_v1", "--draws", "20"],
             capture_output=True,
             text=True,
             env={**os.environ, "EVAL_HOME": str(tmp), "EVAL_DATA_DIR": "data"},
@@ -3417,7 +3415,7 @@ def test_v5_tells_a_tie_from_a_copy() -> None:
 
 
 def test_rescore_can_move_runs_onto_a_new_reference_set() -> None:
-    """Gold that arrives after the runs: `rescore --reference-id` re-scores stored outputs
+    """Gold that arrives after the runs: `run rescore --reference` re-scores stored outputs
     against it, and the run says which set it was measured on and which it is scored on.
 
     Fixture: a committed demo run scored against silver/smoke_v1, re-scored against a
@@ -3454,13 +3452,12 @@ def test_rescore_can_move_runs_onto_a_new_reference_set() -> None:
                 (as_labels / f"{item}.txt").write_text(text, encoding="utf-8")
             made = run(
                 "scripts/cli.py",
-                "label-import",
+                "label",
+                "import",
+                "smoke_v1",
+                "selftest_refid",
                 "--sheet",
                 str(as_labels),
-                "--dataset-id",
-                "smoke_v1",
-                "--set",
-                "selftest_refid",
                 "--by",
                 "self-test",
                 env=env,
@@ -3470,8 +3467,8 @@ def test_rescore_can_move_runs_onto_a_new_reference_set() -> None:
                 if made.returncode
                 else run(
                     "scripts/cli.py",
-                    "reference-promote",
-                    "--dataset-id",
+                    "reference",
+                    "promote",
                     "smoke_v1",
                     "--labels",
                     "selftest_refid",
@@ -3494,10 +3491,11 @@ def test_rescore_can_move_runs_onto_a_new_reference_set() -> None:
             before = {p.name for p in model_runs.scores_of(dst)}
             r = run(
                 "scripts/cli.py",
+                "run",
                 "rescore",
-                "--dataset-id",
+                "--dataset",
                 "smoke_v1",
-                "--reference-id",
+                "--reference",
                 "gold/selftest_refid",
                 env=env,
             )
@@ -3525,10 +3523,11 @@ def test_rescore_can_move_runs_onto_a_new_reference_set() -> None:
             )
             bad = run(
                 "scripts/cli.py",
+                "run",
                 "rescore",
-                "--dataset-id",
+                "--dataset",
                 "smoke_v1",
-                "--reference-id",
+                "--reference",
                 "gold/no_such_set",
                 env=env,
             )
@@ -3741,29 +3740,32 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
     be the recomputed one, not the replay."""
     import tempfile as _tf  # noqa: PLC0415
 
-    def write(runs: Path, cid: str, scores: list[float], **extra) -> None:
-        _runstore.make_run(
-            runs,
-            f"{cid}_20260101T000000Z",
-            {"system_id": cid, "dataset_id": "tds", **extra},
-            scores=[
-                {
-                    "scorer": "s",
-                    "first": True,
-                    "rows": [{"item_id": f"i{i}", "m": v} for i, v in enumerate(scores)],
-                }
-            ],
-        )
+    def write(proj: Path, cid: str, scores: list[float], **extra) -> None:
+        with _runstore._InProject(proj) as data:
+            _runstore.make_run(
+                data / "runs",
+                f"{cid}_20260101T000000Z",
+                {"system_id": cid, "dataset_id": "tds", **extra},
+                scores=[
+                    {
+                        "scorer": "s",
+                        "first": True,
+                        "rows": [{"item_id": f"i{i}", "m": v} for i, v in enumerate(scores)],
+                    }
+                ],
+            )
 
     with _tf.TemporaryDirectory() as td:
-        root = Path(td) / "data" / "runs"
+        root = Path(td)
+        (root / "data").mkdir()
         write(root, "a_x", [1, 1, 1, 1, 1, 1, 1, 1])
         write(root, "b_x", [0, 0, 0, 0, 0, 0, 0, 0])
         write(root, "c_x", [1, 1, 1, 1, 0, 1, 1, 1])
         env = {"EVAL_HOME": td}
         argv = (
             "scripts/cli.py",
-            "family-test",
+            "stats",
+            "family",
             "tds",
             "--a",
             "a_x",
@@ -3786,22 +3788,22 @@ def test_family_test_cache_never_serves_a_stale_answer() -> None:
     # A goal sets a metric's direction, so flipping it moves the wins: the cache must miss.
     with _tf.TemporaryDirectory() as td:
         proj = Path(td)
-        runs = proj / "data" / "runs"
+        (proj / "data").mkdir()
         for cid, scores in (("a_x", [1.0] * 6 + [0.0] * 2), ("b_x", [0.0] * 6 + [1.0] * 2)):
-            write(runs, cid, scores, goal="g")
-        goal = proj / "data" / "goals" / "g.yaml"
-        goal.parent.mkdir(parents=True)
+            write(proj, cid, scores, goal="g")
 
         def say(direction: str) -> None:
-            goal.write_text(
+            _runstore.write_text(
+                proj,
+                "goals/g.yaml",
                 f"goal_id: g\nsuccess_criteria:\n  primary: {{measure: m, direction: {direction}}}\n",
-                encoding="utf-8",
             )
 
         env = {"EVAL_HOME": str(proj), "EVAL_DATA_DIR": ""}
         gargv = (
             "scripts/cli.py",
-            "family-test",
+            "stats",
+            "family",
             "tds",
             "--a",
             "a_x",
@@ -3844,8 +3846,8 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
     env = {"EVAL_HOME": str(proj), "EVAL_DATA_DIR": "data/eval/stats"}
     made = run(
         "scripts/cli.py",
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "proj_v1",
         "--source-dir",
         str(data / "sources"),
@@ -3872,13 +3874,12 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
         (answers / f"{i}.txt").write_text(f"reference {i}\n", encoding="utf-8")
     made = run(
         "scripts/cli.py",
-        "label-import",
+        "label",
+        "import",
+        "proj_v1",
+        "owner",
         "--sheet",
         str(answers),
-        "--dataset-id",
-        "proj_v1",
-        "--set",
-        "owner",
         "--by",
         "t",
         env=env,
@@ -3888,8 +3889,9 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
         if made.returncode
         else run(
             "scripts/cli.py",
-            "reference-promote",
-            *("--dataset-id", "proj_v1", "--labels", "owner", "--tier", "gold"),
+            "reference",
+            "promote",
+            *("proj_v1", "--labels", "owner", "--tier", "gold"),
             *("--reason", "the owner's answers decide", "--by", "t"),
             env=env,
         )
@@ -3915,10 +3917,11 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
     def imp(arm: str, f: Path, *extra: str):
         return run(
             "scripts/cli.py",
-            "import-run",
-            "--dataset-id",
+            "run",
+            "import",
+            "--dataset",
             "proj_v1",
-            "--system-id",
+            "--system",
             arm,
             "--scores",
             str(f),
@@ -3929,7 +3932,7 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
             "test",
             "--source",
             "selftest",
-            "--scorer-id",
+            "--scored-by",
             "wer",
             *extra,
             env=env,
@@ -3945,7 +3948,7 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
         "import-run: nothing written beside the code",
         not list((HERE.parent / "data" / "runs").glob("arm_lo_*")),
     )
-    ref = imp("arm_ref", scores("ref", 0.2), "--reference-id", "gold/proj_v1", "--reference-tier", "gold")
+    ref = imp("arm_ref", scores("ref", 0.2), "--reference", "gold/proj_v1", "--reference-tier", "gold")
     fp_ref: dict = {}
     for rd in (data / "runs").glob("arm_ref_*"):
         first = model_runs.first_score(rd)
@@ -4001,7 +4004,7 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
         scorer_files[arm] = sf
     for arm, sf in scorer_files.items():
         # The same arm and scores each time; only the scoring code differs.
-        imp("arm_s", scores("s", 0.2), "--scorer-file", str(sf), "--run-id", arm)
+        imp("arm_s", scores("s", 0.2), "--scorer-file", str(sf), arm)
         srun = data / "runs" / arm
         srun_first = model_runs.first_score(srun) if srun.is_dir() else None
         fp_s = (model_runs.record(srun_first) or {}).get("fingerprint") or {} if srun_first else {}
@@ -4021,7 +4024,8 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
 
     pt = run(
         "scripts/cli.py",
-        "pair-test",
+        "stats",
+        "pair",
         "proj_v1",
         "--a",
         "arm_lo",
@@ -4039,7 +4043,8 @@ def test_a_project_elsewhere_imports_runs_and_tests_them() -> None:
     )
     ft = run(
         "scripts/cli.py",
-        "family-test",
+        "stats",
+        "family",
         "proj_v1",
         "--a",
         "arm_lo",
@@ -4105,14 +4110,14 @@ def test_hints_name_the_command_the_user_has() -> None:
             )
             return r.stdout + r.stderr
 
-        created = evh("dataset-create", "--dataset-id", "h_v1", "--source-dir", "data/sources/h_v1")
-        base = evh("baselines")
-        none = evh("runs-list")
-        missing = evh("leaderboard", "nope_v1")
+        created = evh("dataset", "create", "h_v1", "--source-dir", "data/sources/h_v1")
+        base = evh("baseline", "list")
+        none = evh("run", "list")
+        missing = evh("dataset", "leaderboard", "nope_v1")
         outs = (created, base, none, missing)
         check(
             "hints: through evh, the next step is an evh command",
-            "Next: evh dataset-materialize --dataset-id h_v1" in created,
+            "Next: evh dataset materialize h_v1" in created,
             created[-300:],
         )
         check(
@@ -4121,7 +4126,9 @@ def test_hints_name_the_command_the_user_has() -> None:
             "\n---\n".join(o[-200:] for o in outs),
         )
         check(
-            "hints: promoting a baseline is `evh run-promote`", "evh run-promote --run" in base, base[-200:]
+            "hints: promoting a baseline is `evh run promote`",
+            "evh run promote <id> --reason" in base,
+            base[-200:],
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -4187,17 +4194,17 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             )
 
         steps = [
-            evh("dataset-create", "--dataset-id", "rs_v1", "--source-dir", str(data / "sources" / "rs_v1")),
-            evh("dataset-materialize", "--dataset-id", "rs_v1"),
-            evh("run", "--system", "arm_echo4_v1", "--dataset", "rs_v1", "--run-id", "author"),
+            evh("dataset", "create", "rs_v1", "--source-dir", str(data / "sources" / "rs_v1")),
+            evh("dataset", "materialize", "rs_v1"),
+            evh("run", "create", "author", "--system", "arm_echo4_v1", "--dataset", "rs_v1"),
         ]
         # silver first, so the runs are scored against it and rescore moves them to gold: arm_echo4's outputs as
         # a model's labels, promoted (RFC-023)
         steps += [
-            evh("label-from-run", "--run", "author", "--set", "echo4_v1", "--allow-unknown-build"),
+            evh("label", "from-run", "echo4_v1", "--run", "author", "--allow-unknown-build"),
             evh(
-                "reference-promote",
-                "--dataset-id",
+                "reference",
+                "promote",
                 "rs_v1",
                 "--labels",
                 "echo4_v1",
@@ -4209,7 +4216,7 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
                 "self-test",
             ),
             *(
-                evh("run", "--system", c.stem, "--dataset", "rs_v1")
+                evh("run", "create", "--system", c.stem, "--dataset", "rs_v1")
                 for c in sorted((data / "systems").glob("*.yaml"))
             ),
         ]
@@ -4245,13 +4252,12 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
         for i in ("t1", "t2", "t3"):
             (answers / f"{i}.txt").write_text(f"Ticket {i}: cannot log in.\n", encoding="utf-8")
         r = evh(
-            "label-import",
+            "label",
+            "import",
+            "rs_v1",
+            "owner_gold",
             "--sheet",
             str(answers),
-            "--dataset-id",
-            "rs_v1",
-            "--set",
-            "owner_gold",
             "--by",
             "self-test",
         )
@@ -4259,8 +4265,8 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             r
             if r.returncode
             else evh(
-                "reference-promote",
-                "--dataset-id",
+                "reference",
+                "promote",
                 "rs_v1",
                 "--labels",
                 "owner_gold",
@@ -4276,7 +4282,7 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             "installed rescore: gold, imported and promoted", r.returncode == 0, (r.stdout + r.stderr)[-300:]
         )
         gold = data / "references" / "gold" / "rs_v1"
-        r = evh("rescore", "--dataset-id", "rs_v1", "--reference-id", "gold/rs_v1")
+        r = evh("run", "rescore", "--dataset", "rs_v1", "--reference", "gold/rs_v1")
         out = r.stdout + r.stderr
         check(
             "installed rescore: it finds the bundled adapter inside the package",
@@ -4311,7 +4317,7 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
         # not written over with other rows, and the refusal says why.
         kept = echo_scores("gold/rs_v1")
         (gold / "t1.txt").write_text("Ticket t1: login fails twice.\n", encoding="utf-8")
-        again = evh("rescore", "--dataset-id", "rs_v1", "--reference-id", "gold/rs_v1")
+        again = evh("run", "rescore", "--dataset", "rs_v1", "--reference", "gold/rs_v1")
         check(
             "rescore against the same reference after its files changed: refused, the stored score kept",
             again.returncode != 0
@@ -4320,7 +4326,7 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             and echo_scores("gold/rs_v1") == kept,
             (again.stdout + again.stderr)[-300:],
         )
-        sc = evh("silver-calibrate", "--dataset-id", "rs_v1")
+        sc = evh("reference", "calibrate", "rs_v1")
         check(
             "installed silver-calibrate: it finds the bundled adapter inside the package",
             sc.returncode == 0
@@ -4339,7 +4345,7 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
 
 
 def test_judge_score_runs_from_an_installed_package() -> None:
-    """`evh judge-score` in a project that has only the package, its own data, scorer, prompt
+    """`evh scorer judge` in a project that has only the package, its own data, scorer, prompt
     and runs. The package is laid out as pip lays it out (scripts/ as evaluation_harness,
     schemas/ inside it, per pyproject.toml) in a directory with no checkout beside it, and run
     with `python -m evaluation_harness` from the project (the wheel built from pyproject.toml,
@@ -4406,10 +4412,8 @@ def test_judge_score_runs_from_an_installed_package() -> None:
                 encoding="utf-8",
             )
 
-        made = evh(
-            "dataset-create", "--dataset-id", "jds_v1", "--source-dir", str(data / "sources" / "jds_v1")
-        )
-        mat = evh("dataset-materialize", "--dataset-id", "jds_v1")
+        made = evh("dataset", "create", "jds_v1", "--source-dir", str(data / "sources" / "jds_v1"))
+        mat = evh("dataset", "materialize", "jds_v1")
         check(
             "installed judge-score: the project's dataset is frozen and materialized by the package",
             made.returncode == 0 and mat.returncode == 0,
@@ -4481,14 +4485,20 @@ def test_judge_score_runs_from_an_installed_package() -> None:
                 if sd.name.startswith(f"{scorer}@")
             )
 
-        refused = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1")
+        refused = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1")
         check(
             "installed judge-score: a fake-judge scorer is refused without --unvalidated",
             refused.returncode == 3 and "REFUSED" in refused.stderr and not judged_scores("judge-fake-v1"),
             refused.stderr[-300:],
         )
         dry = evh(
-            "judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated", "--dry-run"
+            "scorer",
+            "judge",
+            "judge-fake-v1",
+            "--dataset",
+            "jds_v1",
+            "--unvalidated",
+            "--dry-run",
         )
         check(
             "installed judge-score: --dry-run counts the calls and writes nothing",
@@ -4498,7 +4508,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
             and not (data / "judge-verdicts").exists(),
             (dry.stderr + dry.stdout)[-300:],
         )
-        ran = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated")
+        ran = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1", "--unvalidated")
         runs = judged_scores("judge-fake-v1")
         m = (model_runs.record(runs[0]) or {}) if runs else {}
         check(
@@ -4526,6 +4536,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
                 ipy,
                 "-m",
                 "evaluation_harness",
+                "dataset",
                 "leaderboard",
                 "jds_v1",
                 "--label",
@@ -4558,11 +4569,11 @@ def test_judge_score_runs_from_an_installed_package() -> None:
         check(
             "installed judge-score: the leaderboard names the unvalidated scorer's validation command, and the "
             "direction NOTE is said once",
-            "To validate judge-fake-v1: evh judge-validate --scorer judge-fake-v1 --dataset <" in board.stdout
+            "To validate judge-fake-v1: evh scorer validate judge-fake-v1 --dataset <" in board.stdout
             and board.stdout.count("no goal or adapter says which way is better") <= 1,
             board.stdout[-600:],
         )
-        again = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-fake-v1", "--unvalidated")
+        again = evh("scorer", "judge", "judge-fake-v1", "--dataset", "jds_v1", "--unvalidated")
         check(
             "installed judge-score: a rerun resumes from the stored verdicts (no new calls)",
             again.returncode == 0 and "calls 0," in again.stdout,
@@ -4604,7 +4615,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
             ),
             encoding="utf-8",
         )
-        task_ran = evh("judge-score", "--dataset-id", "jds_v1", "--scorer", "judge-task-v1", "--unvalidated")
+        task_ran = evh("scorer", "judge", "judge-task-v1", "--dataset", "jds_v1", "--unvalidated")
         tvals = [
             r["judge_score_unvalidated"]
             for d in judged_scores("judge-task-v1")

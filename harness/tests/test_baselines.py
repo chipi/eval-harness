@@ -7,7 +7,7 @@ In a throwaway project ($0, offline), the tutorial's tickets and gold under two 
 writes version n + 1 and never touches n; each goal keeps its own line; a run with no goal goes to the dataset's
 own and no goal reads it; the evidence is what `pair-test` answers for the two arms at promotion, and stays when
 new runs arrive; another run of the same arm records no test; a rollback restores an earlier version as a new one;
-version 10 comes after 9; a version taken by another writer first is written as the next; `evh baselines --json`
+version 10 comes after 9; a version taken by another writer first is written as the next; `evh baseline list --json`
 is the same bytes twice; validate holds the chain.
 """
 
@@ -69,20 +69,27 @@ try:
                 title, f"title: {name} goal"
             ),
         )
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "ana"
+            "label",
+            "import",
+            "tk_v1",
+            "g",
+            "--sheet",
+            str(KIT / "gold"),
+            "--by",
+            "ana",
         )
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's hand-written summaries", "--by", "ana",
         )
     )  # fmt: skip
@@ -93,10 +100,10 @@ try:
             f"systems/{cid}.yaml",
             f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n",
         )
-        r = evh("run", "--system", cid, "--dataset", "tk_v1", *(["--goal", g] if g else []))
+        r = evh("run", "create", "--system", cid, "--dataset", "tk_v1", *(["--goal", g] if g else []))
         check(f"setup: {cid} runs", r.returncode == 0, out(r)[-300:])
 
-    r = evh("run-promote", "--run", run_of("one_v1"), "--reason", "the first arm, to start the line")
+    r = evh("run", "promote", run_of("one_v1"), "--reason", "the first arm, to start the line")
     v1 = version("g_one", 1)
     check(
         "the first promotion is version 1 of the goal's line, with no comparison",
@@ -108,12 +115,12 @@ try:
         out(r)[-400:],
     )
     before = _runstore.read_text(proj, "baselines/g_one/tk_v1/1.json")
-    r = evh("run-promote", "--run", run_of("two_v1"), "--reason", "two sentences, against one")
+    r = evh("run", "promote", run_of("two_v1"), "--reason", "two sentences, against one")
     v2 = version("g_one", 2)
     pt = evh(
-        "pair-test", "tk_v1", "--a", "two_v1", "--b", "one_v1", "--metric", "overlap_f1", "--desc", "--json"
+        "stats", "pair", "tk_v1", "--a", "two_v1", "--b", "one_v1", "--metric", "overlap_f1", "--desc", "--json"
     )  # fmt: skip
-    want = (json.loads(pt.stdout).get("result") or {}).get("values") or {} if pt.returncode == 0 else {}
+    want = (json.loads(pt.stdout).get("result") or {}) if pt.returncode == 0 else {}
     ev = v2.get("evidence") or {}
     check(
         "version 2 replaces 1 and never touches it",
@@ -134,8 +141,8 @@ try:
         (ev, {k: want.get(k) for k in ("p", "delta", "n")}),
     )
     r = evh(
-        "run-promote",
-        "--run",
+        "run",
+        "promote",
         run_of("one_v1"),
         "--reason",
         "the first arm, for the second goal",
@@ -149,14 +156,14 @@ try:
         and version("g_one", 2).get("version") == 2,
         out(r)[-300:],
     )
-    r = evh("run-promote", "--run", run_of("free_v1"), "--reason", "an ad-hoc experiment with no goal")
+    r = evh("run", "promote", run_of("free_v1"), "--reason", "an ad-hoc experiment with no goal")
     own = version("_dataset", 1)
     check(
         "a run with no goal goes to the dataset's own baselines, goal null",
         r.returncode == 0 and own.get("goal") is None and own.get("promoted_from") == run_of("free_v1"),
         out(r)[-300:],
     )
-    evh("catalog")
+    evh("catalog", "build")
     page = (
         (proj / ".build/catalog/g/g_one.html").read_text(encoding="utf-8")
         if (proj / ".build/catalog/g/g_one.html").exists()
@@ -181,7 +188,8 @@ try:
         page[page.find("version 2") - 200 :][:800] if "version 2" in page else page[-500:],
     )
     r = evh(
-        "baseline-rollback",
+        "baseline",
+        "rollback",
         "--goal",
         "g_one",
         "--dataset",
@@ -202,7 +210,8 @@ try:
         out(r)[-400:],
     )
     r = evh(
-        "baseline-rollback",
+        "baseline",
+        "rollback",
         "--goal",
         "g_one",
         "--dataset",
@@ -217,7 +226,7 @@ try:
         r.returncode != 0 and "current one" in out(r),
         out(r)[-300:],
     )
-    r = evh("run-promote", "--run", run_of("one_v1"), "--reason", "the same arm again, another of its runs")
+    r = evh("run", "promote", run_of("one_v1"), "--reason", "the same arm again, another of its runs")
     v4 = version("g_one", 4)
     check(
         "the same arm promoted again records no test, and why",
@@ -225,12 +234,12 @@ try:
         and (v4.get("evidence") or {}).get("not_comparable") == ["the same arm (another run of it)"],
         (out(r)[-300:], v4.get("evidence")),
     )
-    a = evh("baselines", "--json").stdout
-    b = evh("baselines", "--json").stdout
+    a = evh("baseline", "list", "--json").stdout
+    b = evh("baseline", "list", "--json").stdout
     doc = json.loads(a)["result"] if a.strip() else {}
     lines = {(x["goal"], x["dataset"]): x for x in doc.get("baselines") or []}
     check(
-        "evh baselines --json: the same bytes twice (the export is its result); one entry per line with its current version and history",
+        "evh baseline list --json: the same bytes twice (the export is its result); one entry per line with its current version and history",
         a == b
         and set(lines) == {("g_one", "tk_v1"), ("g_two", "tk_v1"), (None, "tk_v1")}
         and lines[("g_one", "tk_v1")]["current"] == 4
@@ -238,29 +247,15 @@ try:
         and lines[("g_one", "tk_v1")]["reproduce"]["run_id"] == run_of("one_v1"),
         a[:600],
     )
-    r = evh("baselines", "--goal", "g_one")
+    r = evh("baseline", "list", "--goal", "g_one")
     check(
-        "evh baselines: the line, who promoted it and why, the evidence, the history",
+        "evh baseline list: the line, who promoted it and why, the evidence, the history",
         "g_one's baseline on tk_v1: version 4" in r.stdout
         and "by ana" in r.stdout
         and "restores 1" in r.stdout,
         r.stdout[-800:],
     )
-    # G6 (fleet, 2026-11-18): a baseline `evh migrate` filled in printed "promoted 2026-10-31 by before 0.8.0"
-    from evaluation_harness._actor import said
-    from evaluation_harness.baselines_migrate import BEFORE
-    from evaluation_harness.ops.records import say_baselines
-
-    migrated = [dict(x, actor=BEFORE) for x in doc.get("baselines") or []][:1]
-    text = say_baselines({"baselines": migrated}) if migrated else ""
-    check(
-        "a migrated baseline names nobody, in the CLI's text and the shared wording, not 'by before 0.8.0'",
-        "by nobody recorded (before 0.8.0)" in text
-        and "by before 0.8.0" not in text
-        and said({"type": "person", "name": "ana", "from": "flag"}) == "ana",
-        text[-400:],
-    )
-    r = evh("validate")
+    r = evh("check")
     v6 = [ln for ln in r.stdout.splitlines() if "V6" in ln]
     check(
         "validate V6: the chain holds",
@@ -313,7 +308,7 @@ try:
         )
     )
     check(
-        "run-promote's repeats note prints every score in fixed decimals, as `evh baselines` does",
+        "run-promote's repeats note prints every score in fixed decimals, as `evh baseline list` does",
         "e-0" not in note
         and re.search(r"cost_usd\s+0\.000019\s+\(mean of 3: 0\.000019\)", note) is not None
         and re.search(r"rouge_l\s+0\.4313\s+\(mean of 3: 0\.4330\)", note) is not None,

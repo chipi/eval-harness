@@ -1,12 +1,12 @@
 """The model's and its deployments' operations (RFC-032 step 2): `evh model-*`, `evh deployment-*`, and the resources
-under /api/v1/models. Onboarding a deployment is `evh model-onboard`, a job of its own until work moves onto the model
+under /api/v1/models. Onboarding a deployment is `evh model onboard`, a job of its own until work moves onto the model
 (step 4)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness.ops.registry import Op
+from evaluation_harness.ops.registry import SAVED, Op
 
 _SET = {
     "type": "object",
@@ -15,6 +15,148 @@ _SET = {
 }
 _UNSET = {"type": "array", "items": {"type": "string"}, "description": "fields to remove, by dotted key"}
 _M = "evaluation_harness.ops.models"
+_STR = {"type": "string"}
+_NSTR = {"type": ["string", "null"]}
+_STRS = {"type": "array", "items": _STR}
+#: What the catalog says of a model; a model with no catalog row has none of it.
+_CATALOG_OF = {
+    "licence": _NSTR,
+    "deployment_ids": _STRS,
+    "versions": {
+        "type": ["object", "null"],
+        "description": "a code model's versions and how many a replay checked; null for any other kind",
+        "required": ["n", "checked"],
+        "properties": {"n": {"type": "integer"}, "checked": {"type": "integer"}},
+    },
+    "hosting": {
+        "type": ["string", "null"],
+        "description": "self-hosted or hosted; null when no deployment says",
+    },
+    "status": {"type": "string", "description": "vetted, onboarded, check or none"},
+    "onboarded": {"type": ["string", "null"], "description": "the day of the latest onboarding"},
+    "flags": {"type": "array", "items": _STR, "description": "what the onboardings flagged"},
+    "build": {
+        "type": "array",
+        "items": _STR,
+        "description": "each deployment's build, or a code model's commit",
+    },
+    "differs": {"type": "boolean", "description": "a deployment's build differs from the record's"},
+    "settings": {"type": "string", "description": "the chosen settings in a line"},
+    "arms": {"type": "integer", "description": "how many arms name the model"},
+    "goals": {"type": "array", "items": _STR, "description": "the goals its arms are on"},
+    "best": {
+        "type": "array",
+        "description": "its best place on each goal",
+        "items": {
+            "type": "object",
+            "required": ["goal", "dataset", "rank", "of"],
+            "properties": {
+                "goal": _STR,
+                "dataset": _STR,
+                "rank": {"type": "integer"},
+                "of": {"type": "integer", "description": "how many arms the goal ranks there"},
+            },
+        },
+    },
+}
+_MODEL_LIST = {
+    "type": "object",
+    "required": ["models", "records"],
+    "properties": {
+        "models": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["model", "name", "kind", "weights", "deployments", "state"],
+                "properties": {
+                    "model": _STR,
+                    "name": _NSTR,
+                    "kind": _NSTR,
+                    "weights": _NSTR,
+                    "deployments": {"type": "integer", "description": "how many deployments it has"},
+                    "state": {"type": "string", "description": "vetted, onboarded, check or none"},
+                    **_CATALOG_OF,
+                },
+            },
+        },
+        "records": {"type": "integer", "description": "how many model records exist, before the filters"},
+    },
+}
+_DEPLOYMENT_STATE = {
+    "type": "object",
+    "required": ["onboarding", "smokes", "accepted", "checks"],
+    "properties": {
+        "onboarding": {
+            "type": ["object", "null"],
+            "description": "the latest onboarding check; null when none",
+        },
+        "smokes": {"type": "object", "description": "each arm's latest smoke check, by system id"},
+        "accepted": {"type": "object", "description": "the flag kinds accepted, with why"},
+        "checks": {"type": "integer", "description": "how many checks it has"},
+    },
+}
+_MODEL_SHOW = {
+    "type": "object",
+    "required": ["model", "record", "state", "deployments", "catalog"],
+    "properties": {
+        "model": _STR,
+        "record": {"type": "object"},
+        "state": {"type": "string", "description": "vetted, onboarded, check or none"},
+        "deployments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["deployment", "record", "state"],
+                "properties": {"deployment": _STR, "record": {"type": "object"}, "state": _DEPLOYMENT_STATE},
+            },
+        },
+        "catalog": {
+            "type": ["object", "null"],
+            "description": "the catalog's view; null when the model has no catalog row",
+            "required": [*_CATALOG_OF, "diffs", "deployment_rows", "version_rows", "history", "arm_rows"],
+            "properties": {
+                **_CATALOG_OF,
+                "diffs": {
+                    "type": "object",
+                    "description": "per deployment id, how its build differs from the record's; empty when it does not",
+                    "additionalProperties": _STR,
+                },
+                "deployment_rows": {"type": "array", "items": {"type": "object"}},
+                "version_rows": {
+                    "type": ["array", "null"],
+                    "description": "a code model's versions, newest first, as text cells; null for any other kind",
+                    "items": _STRS,
+                },
+                "history": {"type": "array", "items": {"type": "object"}, "description": "newest first"},
+                "arm_rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["arm", "goal", "settings", "smoke", "measure", "value"],
+                        "properties": {
+                            "arm": _STR,
+                            "goal": _NSTR,
+                            "settings": {**_STRS, "description": "what the arm sets beyond the record"},
+                            "smoke": {"type": "string", "description": "smoked, smoke: check or not smoked"},
+                            "measure": _NSTR,
+                            "value": {"type": ["number", "null"]},
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+_DEPLOYMENT_SHOW = {
+    "type": "object",
+    "required": ["model", "deployment", "record", "state"],
+    "properties": {
+        "model": _STR,
+        "deployment": _STR,
+        "record": {"type": "object"},
+        "state": _DEPLOYMENT_STATE,
+    },
+}
 
 OPS = (
     Op("model-list", "read", "every model: its kind, weights, where it runs, deployments and state (vetted, onboarded, check, none), its build and settings, the goals its arms are on and its best place on each",
@@ -23,28 +165,26 @@ OPS = (
            "kind": {"type": "string", "enum": ["llm", "ml", "baseline", "code"], "description": "only models of this kind"},
            "where": {"type": "string", "enum": ["self-hosted", "hosted"], "description": "only models that run on our machines (a deployment with a server or device, no provider id), or only hosted ones"},
            "status": {"type": "string", "enum": ["vetted", "onboarded", "check", "none"], "description": "only models whose onboarding passed and an arm passed its smoke (vetted), whose onboarding passed with no arm smoked (onboarded), any flagged something (check), or none ran (none)"},
-       }),
+       }, output=_MODEL_LIST),
     Op("model-show", "read", "one model and its deployments, each with its state; its settings history, whether each deployment's build matches the record, and its arms: the goal, the settings, the smoke and the result of each", "GET", "/models/{model}",
-       f"{_M}:show_model", f"{_M}:say_model"),
-    Op("model-new", "edit", "make a model record, checked against its schema", "POST", "/models/{model}",
-       f"{_M}:new_model", f"{_M}:say_saved", inputs={"set": _SET}, required=("set",)),
+       f"{_M}:show_model", f"{_M}:say_model", output=_MODEL_SHOW),
+    Op("model-create", "edit", "make a model record, checked against its schema", "POST", "/models/{model}",
+       f"{_M}:new_model", f"{_M}:say_saved", inputs={"set": _SET}, required=("set",), output=SAVED),
     Op("model-set", "edit", "change a model's fields, checked; its comments kept", "PATCH", "/models/{model}",
-       f"{_M}:set_model", f"{_M}:say_saved", inputs={"set": _SET, "unset": _UNSET}),
+       f"{_M}:set_model", f"{_M}:say_saved", inputs={"set": _SET, "unset": _UNSET}, output=SAVED),
     Op("deployment-show", "read", "one deployment: where it runs, its checks and its state", "GET",
-       "/models/{model}/deployments/{deployment}", f"{_M}:show_deployment", f"{_M}:say_deployment"),
-    Op("deployment-history", "read", "a deployment's saves, newest first: when, by whom, what it was", "GET",
-       "/models/{model}/deployments/{deployment}/history", f"{_M}:deployment_history", f"{_M}:say_history"),
-    Op("deployment-new", "edit", "make a deployment of a model (where it runs, its endpoint), checked", "POST",
+       "/models/{model}/deployments/{deployment}", f"{_M}:show_deployment", f"{_M}:say_deployment", output=_DEPLOYMENT_SHOW),
+    Op("deployment-create", "edit", "make a deployment of a model (where it runs, its endpoint), checked", "POST",
        "/models/{model}/deployments/{deployment}", f"{_M}:new_deployment", f"{_M}:say_saved",
-       inputs={"set": _SET}, required=("set",)),
+       inputs={"set": _SET}, required=("set",), output=SAVED),
     Op("deployment-set", "edit", "change a deployment's fields (not its checks: they are its history)", "PATCH",
        "/models/{model}/deployments/{deployment}", f"{_M}:set_deployment", f"{_M}:say_saved",
-       inputs={"set": _SET, "unset": _UNSET}),
+       inputs={"set": _SET, "unset": _UNSET}, output=SAVED),
     Op("deployment-accept", "decision", "accept a flag kind as this deployment's own nature, with why: kept in its checks",
        "POST", "/models/{model}/deployments/{deployment}/accept", f"{_M}:accept", f"{_M}:say_saved",
        inputs={"flag": {"type": "string", "description": "the flag, or its kind (the words before its colon)"},
                "why": {"type": "string", "description": "why it is this deployment's nature, a sentence"}},
-       required=("flag", "why"), in_process=True),
+       required=("flag", "why"), in_process=True, output=SAVED),
 )  # fmt: skip
 
 
@@ -133,9 +273,9 @@ def list_models(
 def show_model(model: str) -> dict[str, Any]:
     """The model's record and each deployment's record with its state, and the catalog's view of it: whether each
     deployment's build matches the record, and its arms (the goal, the settings, the smoke and the result of each)."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import catalog_models as cm  # noqa: PLC0415
     from evaluation_harness.model.models import DEPLOYMENT, MODEL, deployment_state, status  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
     rec = MODEL.get(model)
     deps = [d for d in DEPLOYMENT.ids() if d.split("/")[0] == model]
@@ -172,7 +312,7 @@ def show_model(model: str) -> dict[str, Any]:
             {"deployment": d.split("/")[1], "record": DEPLOYMENT.get(d), "state": deployment_state(d)}
             for d in deps
         ],
-        "catalog": _jsonout.plain(catalog),
+        "catalog": _plain(catalog),
     }
 
 
@@ -203,15 +343,6 @@ def show_deployment(model: str, deployment: str) -> dict[str, Any]:
         "record": DEPLOYMENT.get(rid),
         "state": deployment_state(rid),
     }
-
-
-def deployment_history(model: str, deployment: str) -> dict[str, Any]:
-    """The deployment's saves."""
-    from evaluation_harness.model.models import DEPLOYMENT  # noqa: PLC0415
-
-    rid = f"{model}/{deployment}"
-    DEPLOYMENT.get(rid)
-    return {"model": model, "deployment": deployment, "saves": DEPLOYMENT.history(rid)}
 
 
 def new_deployment(model: str, deployment: str, set: dict[str, Any], by: str) -> dict[str, Any]:
@@ -264,7 +395,7 @@ def say_model(r: dict[str, Any]) -> str:
             f"  {d['deployment']:<14} {d['record'].get('where', '')}: onboarding {on}, {d['state']['checks']} check(s)"
         )
     if not r["deployments"]:
-        lines.append("  no deployments: evh deployment-new <model> <id> --set where=...")
+        lines.append("  no deployments: evh deployment create <model> <id> --set where=...")
     return "\n".join(lines)
 
 
@@ -274,20 +405,13 @@ def say_deployment(r: dict[str, Any]) -> str:
     on = st["onboarding"]
     lines = [f"{r['model']}/{r['deployment']}: {rec.get('where', '')}"]
     lines.append(
-        f"  onboarding  {on['status']} at {on['at']}" if on else "  onboarding  none yet: evh model-onboard"
+        f"  onboarding  {on['status']} at {on['at']}" if on else "  onboarding  none yet: evh model onboard"
     )
     for cid, s in st["smokes"].items():
         lines.append(f"  smoke       {cid}: {s['status']} at {s['at']}")
     for kind, why in st["accepted"].items():
         lines.append(f"  accepted    {kind}: {why}")
     return "\n".join(lines)
-
-
-def say_history(r: dict[str, Any]) -> str:
-    """deployment-history's answer as text."""
-    if not r["saves"]:
-        return f"{r['model']}/{r['deployment']}: no saves recorded (made by evh migrate or by hand)"
-    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
 
 
 def say_saved(r: dict[str, Any]) -> str:

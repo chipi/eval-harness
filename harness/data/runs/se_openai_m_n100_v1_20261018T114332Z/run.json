@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/summeval-judging/adapter.py",
   "build": {
     "dirty": true,
@@ -15,7 +10,7 @@
   "dataset_id": "summeval_100",
   "fingerprint": {
     "arm": {
-      "config_id": "se_openai_m_n100_v1",
+      "system_id": "se_openai_m_n100_v1",
       "labels": {
         "family": "openai",
         "price_tier": "mid",

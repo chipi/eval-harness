@@ -118,7 +118,7 @@ try:
         "fields/c.yaml",
         "fieldset_id: c\nfields:\n  - {name: label, type: choice, values: [pos, neg]}\n",
     )
-    r = evh("dataset-create", "--dataset-id", "z_v1", "--source", "zenodo", "--fieldset", "c",
+    r = evh("dataset", "create", "z_v1", "--source", "zenodo", "--fieldset", "c",
             "--query", json.dumps({"record": 42, "text": "comment", "fields": ["label"]}))  # fmt: skip
     d = ds("z_v1") if r.returncode == 0 else {}
     check(
@@ -133,8 +133,8 @@ try:
     )
     STATE["md5"] = "0" * 32
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "z_v2",
         "--source",
         "zenodo",
@@ -148,8 +148,8 @@ try:
     )
     STATE["two"] = True
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "z_v3",
         "--source",
         "zenodo",
@@ -162,8 +162,8 @@ try:
         r.stderr[-300:],
     )
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "o_v1",
         "--source",
         "openml",
@@ -181,13 +181,13 @@ try:
         (r.stdout + r.stderr)[-400:],
     )
     r = evh(
-        "fieldset-propose",
+        "fieldset",
+        "propose",
+        "iris",
         "--source",
         "openml",
         "--query",
         json.dumps({"dataset": 61, "text": "class"}),
-        "--fieldset-id",
-        "iris",
     )
     check(
         "fieldset-propose reads OpenML's features: a numeric one is a number",

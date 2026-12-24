@@ -1,16 +1,16 @@
 """Eval rounds (ADR-0004), optional: open, retire, close, and the status with suggestions.
 
-    evh round-open   --goal G --dataset D [--from rN] [--hypothesis "..."] [--change "..."]...
+    evh round open G --dataset D [--from rN] [--hypothesis "..."] [--change "..."]...
                      [--keep cfg,...] [--retire cfg,... --reason "..."] [--budget-usd N] [--baseline cfg|run]
-    evh round-carry  --goal G --round rN --arm cfg [--from rM]
-    evh round-retire --goal G --round rN --arm cfg --reason "..."
-    evh round-close  --goal G --round rN --conclusion "..." [--promote <run_id>]   (an operation: ops/rounds.py)
-    evh round-show G rN
+    evh round carry G rN --arm cfg [--from rM]
+    evh round retire G rN --arm cfg --reason "..."
+    evh round close G rN --conclusion "..." [--promote <run_id>]   (an operation: ops/rounds.py)
+    evh round show G rN
 
 A round is a record beside the goal, data/rounds/<goal>/<round>.yaml: what it sets out to learn,
 what changed, its arms, the baseline it starts from, its conclusion. It stores its arms: each a system, the label it is
-read under, the runs it is read through, how it entered (ran in the round, with `--round rN` on `evh run`; or carried
-in unchanged: --keep, round-carry) and its retirement. `evh round-list` reads the evidence the way the inspector does and
+read under, the runs it is read through, how it entered (ran in the round, with `--round rN` on `evh run create`; or carried
+in unchanged: --keep, round-carry) and its retirement. `evh round list` reads the evidence the way the inspector does and
 suggests the next decision, each as the command that makes it; the commands are the only writers. A project that
 never opens a round loses nothing.
 """
@@ -20,7 +20,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from evaluation_harness import _common, _rounds, _store
+from evaluation_harness import _common, _events, _rounds, _store
 from evaluation_harness._actor import actor, require_named
 from evaluation_harness._common import die, load_goals, now
 from evaluation_harness.model import guards as model_guards
@@ -35,7 +35,6 @@ from evaluation_harness.model.rounds import (  # noqa: F401  (rounds' evidence l
     _silver_authors,
     evidence,
 )
-from evaluation_harness.ops import legacy
 
 
 def _goal(goal: str) -> dict:
@@ -60,57 +59,77 @@ def _ids(spec: str | None) -> list[str]:
     return [t.strip() for t in (spec or "").split(",") if t.strip()]
 
 
-def open_body(**inputs: Any) -> int:
-    """evh round-open: start a round of a goal, optionally continuing one."""
-    args = legacy.namespace(inputs, "round-open", {"from": "from_"})
-    _goal(args.goal)
-    if not _store.is_file(_common.DATASETS / f"{args.dataset}.json"):
-        die(f"no dataset {args.dataset!r} (evh dataset-create first)", "not-found")
-    if args.from_:
-        _round(args.goal, args.from_)
-    from evaluation_harness import rescore as rs  # noqa: PLC0415
-
-    carried = _ids(args.keep)
-    from_rnd = _round(args.goal, args.from_) if args.from_ else None
-    if args.adopt:
-        if args.from_ or _rounds.load_rounds(args.goal):
+def _carried_in(
+    *, goal: str, dataset: str, from_: str | None, keep: str | None, adopt: bool, rs
+) -> tuple[list[str], dict | None]:
+    """The systems the new round carries in, and the round they come from: `--adopt` reads the goal's measured
+    runs on the dataset, `--keep all` takes the arms of the round `--from` names, and any other list names them
+    itself; a missing goal, dataset or round ends the command."""
+    _goal(goal)
+    if not _store.is_file(_common.DATASETS / f"{dataset}.json"):
+        die(f"no dataset {dataset!r} (evh dataset create first)", "not-found")
+    if from_:
+        _round(goal, from_)
+    carried = _ids(keep)
+    from_rnd = _round(goal, from_) if from_ else None
+    if adopt:
+        if from_ or _rounds.load_rounds(goal):
             die(
-                f"--adopt records a goal's first round; {args.goal} has rounds already (use --from)",
+                f"--adopt records a goal's first round; {goal} has rounds already (use --from)",
                 "bad-argument",
             )
-        carried = sorted(
-            {m["system_id"] for _d, m in rs.measured_runs(args.dataset) if m.get("goal") == args.goal}
-        )
+        carried = sorted({m["system_id"] for _d, m in rs.measured_runs(dataset) if m.get("goal") == goal})
         if not carried:
-            die(f"--adopt: no run on {args.dataset} names goal {args.goal}", "not-found")
+            die(f"--adopt: no run on {dataset} names goal {goal}", "not-found")
     elif carried == ["all"]:
         if from_rnd is None:
             die("--keep all needs --from: the round whose arms are carried", "bad-argument")
         carried = _rounds.arms_of(from_rnd)
-    if args.scoring and len(args.scoring.split()) < 3:
+    return carried, from_rnd
+
+
+def open_body(
+    *,
+    goal: str,
+    dataset: str,
+    from_: str | None,
+    hypothesis: str,
+    change: list[Any],
+    keep: str | None,
+    adopt: bool,
+    scoring: str,
+    retire: str | None,
+    reason: str,
+    budget_usd: float | None,
+    reference: str | None,
+    baseline: str | None,
+) -> dict[str, Any]:
+    """evh round open: start a round of a goal, optionally continuing one; the opened round as a typed result."""
+    from evaluation_harness import rescore as rs  # noqa: PLC0415
+
+    carried, from_rnd = _carried_in(goal=goal, dataset=dataset, from_=from_, keep=keep, adopt=adopt, rs=rs)
+    if scoring and len(scoring.split()) < 3:
         die("--scoring needs a sentence: what changed in the scoring, and why?", "bad-argument")
     # A study's round (RFC-029) opens and closes with its study: it holds no other round back.
     open_ones = [
-        r["round_id"]
-        for r in _rounds.load_rounds(args.goal)
-        if r.get("status") == "open" and not r.get("study")
+        r["round_id"] for r in _rounds.load_rounds(goal) if r.get("status") == "open" and not r.get("study")
     ]
     if open_ones:
         die(
-            f'round {open_ones[0]} of {args.goal} is still open: close it first (evh round-close --goal {args.goal} --round {open_ones[0]} --conclusion "...")',
+            f'round {open_ones[0]} of {goal} is still open: close it first (evh round close {goal} {open_ones[0]} --conclusion "...")',
             "not-allowed",
         )
-    if args.retire and len(args.reason.split()) < 3:
+    if retire and len(reason.split()) < 3:
         die("--retire needs --reason, a sentence: why are these arms dropped?", "bad-argument")
     from evaluation_harness import _baselines  # noqa: PLC0415
 
     # The goal's own baseline on the dataset (RFC-027): one per reference (ADR-0031), --reference names which.
-    per_ref = _baselines.current_per_reference(args.goal, args.dataset)
-    if args.reference is not None:
-        cur = next((b for b in per_ref if b["reference"] == args.reference), None)
+    per_ref = _baselines.current_per_reference(goal, dataset)
+    if reference is not None:
+        cur = next((b for b in per_ref if b["reference"] == reference), None)
         if cur is None:
             die(
-                f"--reference {args.reference or '(none)'}: {args.goal} has no baseline on {args.dataset} against it"
+                f"--reference {reference or '(none)'}: {goal} has no baseline on {dataset} against it"
                 + (
                     f" (it has one against {', '.join(b['reference'] or '(none)' for b in per_ref)})"
                     if per_ref
@@ -119,79 +138,94 @@ def open_body(**inputs: Any) -> int:
                 "not-found",
             )
     else:
-        cur = _baselines.current(args.goal, args.dataset)
-        if cur is not None and len(per_ref) > 1 and not args.baseline:
-            print(
-                f"  note: {args.goal} has a baseline on {args.dataset} against each of "
+        cur = _baselines.current(goal, dataset)
+        if cur is not None and len(per_ref) > 1 and not baseline:
+            _events.say(
+                f"  note: {goal} has a baseline on {dataset} against each of "
                 f"{', '.join(b['reference'] or '(none)' for b in per_ref)}; the round starts from the latest promoted "
                 f"({cur['promoted_from']}): --reference names another"
             )
     start = cur.get("promoted_from") if cur else None
-    if args.baseline:
+    if baseline:
         # Fleet feedback 22: a round opened with --keep carried its baseline arm in but recorded no baseline, and
         # `pair-test --round` then refused ("records no other baseline run").
-        runs = rs.measured_runs(args.dataset)
-        named = [m["run_id"] for _d, m in runs if m["run_id"] == args.baseline] or sorted(
-            m["run_id"] for _d, m in runs if m.get("system_id") == args.baseline
+        runs = rs.measured_runs(dataset)
+        named = [m["run_id"] for _d, m in runs if m["run_id"] == baseline] or sorted(
+            m["run_id"] for _d, m in runs if m.get("system_id") == baseline
         )
         if not named:
             die(
-                f"--baseline {args.baseline}: no measured run of that system or with that run id on {args.dataset}",
+                f"--baseline {baseline}: no measured run of that system or with that run id on {dataset}",
                 "not-found",
             )
         start = named[-1]
-    rid = _rounds.next_id(args.goal)
-    doc = {
+    rid = _rounds.next_id(goal)
+    doc: dict[str, Any] = {
         "round_id": rid,
-        "goal": args.goal,
-        "dataset_id": args.dataset,
-        "from": args.from_,
-        "hypothesis": args.hypothesis,
-        "changes": args.change,
+        "goal": goal,
+        "dataset_id": dataset,
+        "from": from_,
+        "hypothesis": hypothesis,
+        "changes": change,
         "baseline": start,
-        **({"reference": args.reference} if args.reference is not None else {}),
-        "budget_usd": args.budget_usd,
+        **({"reference": reference} if reference is not None else {}),
+        "budget_usd": budget_usd,
         "harness": _rounds.harness_now(),
         "arms": [],
         "status": "open",
         "opened_at": now(),
         "actor": actor(),
     }
-    dropped = _ids(args.retire)
-    _carry_in(doc, list(dict.fromkeys([*carried, *dropped])), from_rnd, args.reference or None)
+    dropped = _ids(retire)
+    _carry_in(doc, list(dict.fromkeys([*carried, *dropped])), from_rnd, reference or None)
     for c in dropped:
-        model_rounds.retire(doc, c, args.reason, actor())
-    if args.scoring:
-        _adopt_scoring(doc, args.scoring, rs)
+        model_rounds.retire(doc, c, reason, actor())
+    if scoring:
+        _adopt_scoring(doc, scoring, rs)
     p = _rounds.save(doc)
-    print(
-        f"{p.relative_to(_common.ROOT) if p.is_relative_to(_common.ROOT) else p}: round {rid} of {args.goal}, open"
-    )
-    print(
+    return {
+        "round_id": rid,
+        "goal": goal,
+        "dataset_id": dataset,
+        "path": str(p.relative_to(_common.ROOT) if p.is_relative_to(_common.ROOT) else p),
+        "starts_from": start,
+        "harness": doc["harness"],
+        "carried": carried,
+        "dropped": dropped,
+        "reason": reason,
+    }
+
+
+def say_open(result: dict[str, Any]) -> str:
+    """What `evh round open` prints: the round opened, what it starts from, and how a new system joins it."""
+    rid, goal, dataset = result["round_id"], result["goal"], result["dataset_id"]
+    start = result["starts_from"]
+    lines = [f"{result['path']}: round {rid} of {goal}, open"]
+    lines.append(
         f"  It starts from {start}."
         if start
         else "  It starts from no baseline run (none promoted; --baseline names one)."
     )
-    h = doc["harness"]
-    print(
+    h = result["harness"]
+    lines.append(
         f"  On harness {h['version']}"
         + (f" at {h['commit']}" if h.get("commit") and not h.get("installed") else "")
         + f" (code {str(h['code_sha256'])[:12]}, a hash of the harness code that can change a measurement, not your"
-        " project's commit): a run of the round on other harness code is named in evh round-evidence."
+        " project's commit): a run of the round on other harness code is named in evh round evidence."
     )
-    if carried:
-        print(
-            f"  Carried in as they are, their runs already count: {', '.join(carried)} "
+    if result["carried"]:
+        lines.append(
+            f"  Carried in as they are, their runs already count: {', '.join(result['carried'])} "
             "(they need not run again)."
         )
-    if dropped:
-        print(f"  Dropped here: {', '.join(dropped)} ({args.reason})")
-    print(
-        f"  A NEW system joins it by running in it: evh run --system <id> --dataset {args.dataset} "
-        f"--goal {args.goal} --round {rid}; then: evh round-evidence {args.goal} {rid}"
+    if result["dropped"]:
+        lines.append(f"  Dropped here: {', '.join(result['dropped'])} ({result['reason']})")
+    lines.append(
+        f"  A NEW system joins it by running in it: evh run create --system <id> --dataset {dataset} "
+        f"--goal {goal} --round {rid}; then: evh round evidence {goal} {rid}"
     )
-    print("  Commit the round file before the runs: an uncommitted file makes them dirty.")
-    return 0
+    lines.append("  Commit the round file before the runs: an uncommitted file makes them dirty.")
+    return "\n".join(lines)
 
 
 def _carry_in(doc: dict, systems: list[str], frm: dict | None, reference: str | None = None) -> None:
@@ -251,7 +285,7 @@ def _adopt_scoring(doc: dict, why: str, rs) -> None:
     scorer = max(now_by, key=lambda k: now_by[k]) if now_by else ""
     doc["scorer"] = scorer
     doc["changes"] = [*doc.get("changes", []), f"scoring: {why}"]
-    print(
+    _events.say(
         f"  scoring: judged by {scorer or '(no adapter found)'}; {len(todo)} of {len(runs)} carried run(s) re-scored"
     )
     done = rs.rescore_runs([(d, m) for d, m, _r in todo], quiet=True)
@@ -260,31 +294,28 @@ def _adopt_scoring(doc: dict, why: str, rs) -> None:
         before = (old.get("scores") or {}).get(measure)
         after = (new.get("scores") or {}).get(measure)
         fmt = lambda v: "—" if v is None else f"{v:.4g}"  # noqa: E731
-        print(f"    {m['system_id']:52} {measure} {fmt(before)} -> {fmt(after)}  ({m['run_id']})")
+        _events.say(f"    {m['system_id']:52} {measure} {fmt(before)} -> {fmt(after)}  ({m['run_id']})")
     written = sorted({str(model_runs.meta(x).get("label") or "") for x, _ in done})
     _rounds.read_under_rescore(doc, done)
     doc["scoring"] = [{"at": now(), "scorer": scorer, "why": why, "written": written, "runs": len(done)}]
 
 
-def carry_body(**inputs: Any) -> int:
-    """evh round-carry: bring an arm of an earlier round (or a system already measured on the dataset) into the open
-    round, unchanged."""
-    args = legacy.namespace(inputs, "round-carry", {"from": "from_"})
-    rnd = _round(args.goal, args.round)
+def carry_body(*, goal: str, round_: str, arm: str, from_: str | None) -> dict[str, Any]:
+    """evh round carry: bring an arm of an earlier round (or a system already measured on the dataset) into the open
+    round, unchanged; what was carried in as a typed result."""
+    rnd = _round(goal, round_)
     if rnd.get("status") == "closed":
-        die(f"round {args.round} is closed", "not-allowed")
+        die(f"round {round_} is closed", "not-allowed")
     who = require_named("round-carry")
-    if args.arm in {a["system"] for a in model_rounds.in_play(rnd)}:
-        die(f"{args.arm!r} is in play in {args.round} already", "not-allowed")
+    if arm in {a["system"] for a in model_rounds.in_play(rnd)}:
+        die(f"{arm!r} is in play in {round_} already", "not-allowed")
     earlier = [
-        r
-        for r in _rounds.load_rounds(args.goal)
-        if _rounds._num(r["round_id"]) < _rounds._num(rnd["round_id"])
+        r for r in _rounds.load_rounds(goal) if _rounds._num(r["round_id"]) < _rounds._num(rnd["round_id"])
     ]
-    if args.from_:
-        src = _round(args.goal, args.from_)
+    if from_:
+        src = _round(goal, from_)
         if src not in earlier:
-            die(f"--from {args.from_}: not an earlier round than {args.round}", "bad-argument")
+            die(f"--from {from_}: not an earlier round than {round_}", "bad-argument")
         frm = [src]
     else:
         frm = sorted(earlier, key=lambda r: -_rounds._num(r["round_id"]))
@@ -292,88 +323,132 @@ def carry_body(**inputs: Any) -> int:
         (
             (r, a)
             for r in frm
-            if r["dataset_id"] == rnd["dataset_id"] and (a := model_rounds.find_arm(r, args.arm))
+            if r["dataset_id"] == rnd["dataset_id"] and (a := model_rounds.find_arm(r, arm))
         ),
         None,
     )
     if found is not None:
-        src, arm = found
+        src, found_arm = found
         model_rounds.carry(
-            rnd, args.arm, arm.get("label") or "", list(arm.get("runs") or []), src["round_id"], who
+            rnd, arm, found_arm.get("label") or "", list(found_arm.get("runs") or []), src["round_id"], who
         )
         _rounds.save(rnd)
-        print(
-            f"{args.arm} carried from {src['round_id']} into {args.round}: {len(arm.get('runs') or [])} run(s), "
-            "unchanged"
-        )
-        return 0
+        return {
+            "arm": arm,
+            "round_id": round_,
+            "how": "earlier-round",
+            "from_round": src["round_id"],
+            "runs": list(found_arm.get("runs") or []),
+            "dataset_id": rnd["dataset_id"],
+            "reference": rnd.get("reference"),
+        }
     # A system measured outside the rounds on this dataset (or in a round on another one) is read through its plain
     # runs here, as round-open --keep reads it: the Workbench offers a measured system to carry in, never to run again.
     # A round that reads a reference (round-open --reference) reads it through its scores against that (ADR-0031).
     if rnd.get("reference"):
-        _carry_in(rnd, [args.arm], None, rnd["reference"])
+        _carry_in(rnd, [arm], None, rnd["reference"])
         _rounds.save(rnd)
-        print(
-            f"{args.arm} carried into {args.round}: its runs on {rnd['dataset_id']} against {rnd['reference']}"
-        )
-        return 0
+        return {
+            "arm": arm,
+            "round_id": round_,
+            "how": "reference",
+            "from_round": None,
+            "runs": [],
+            "dataset_id": rnd["dataset_id"],
+            "reference": rnd["reference"],
+        }
     from evaluation_harness._runs import runs_on  # noqa: PLC0415
 
     ds = rnd["dataset_id"]
-    runs = sorted(m["run_id"] for _d, m in runs_on(ds, label="", system_id=args.arm))
+    runs = sorted(m["run_id"] for _d, m in runs_on(ds, label="", system_id=arm))
     if not runs:
-        where = args.from_ or "an earlier round"
+        where = from_ or "an earlier round"
         have = ", ".join(sorted({a["system"] for r in frm for a in model_rounds.arms(r)})) or "no arms"
         die(
-            f"{where} of {args.goal} has no arm {args.arm!r} on {ds} (it has: {have}), and {args.arm} has no run on "
+            f"{where} of {goal} has no arm {arm!r} on {ds} (it has: {have}), and {arm} has no run on "
             f"{ds} to carry in",
             "not-found",
         )
-    model_rounds.carry(rnd, args.arm, "", runs, None, who)
+    model_rounds.carry(rnd, arm, "", runs, None, who)
     _rounds.save(rnd)
-    print(f"{args.arm} carried into {args.round}: its {len(runs)} run(s) on {ds}, unchanged")
-    return 0
+    return {
+        "arm": arm,
+        "round_id": round_,
+        "how": "plain-runs",
+        "from_round": None,
+        "runs": runs,
+        "dataset_id": ds,
+        "reference": rnd.get("reference"),
+    }
 
 
-def retire_body(**inputs: Any) -> int:
-    """evh round-retire: drop an arm from a round, with the reason."""
-    args = legacy.namespace(inputs, "round-retire")
-    rnd = _round(args.goal, args.round)
+def say_carry(result: dict[str, Any]) -> str:
+    """What `evh round carry` prints: the arm carried in, and how its runs are read."""
+    arm, round_ = result["arm"], result["round_id"]
+    if result["how"] == "earlier-round":
+        return (
+            f"{arm} carried from {result['from_round']} into {round_}: {len(result['runs'])} run(s), "
+            "unchanged"
+        )
+    if result["how"] == "reference":
+        return (
+            f"{arm} carried into {round_}: its runs on {result['dataset_id']} against {result['reference']}"
+        )
+    return (
+        f"{arm} carried into {round_}: its {len(result['runs'])} run(s) on {result['dataset_id']}, unchanged"
+    )
+
+
+def retire_body(
+    *,
+    goal: str,
+    round_: str,
+    arm: str,
+    label: str | None,
+    reason: str,
+) -> dict[str, Any]:
+    """evh round retire: drop an arm from a round, with the reason; what was dropped as a typed result."""
+    rnd = _round(goal, round_)
     if rnd.get("status") == "closed":
-        die(f"round {args.round} is closed", "not-allowed")
-    if len(args.reason.split()) < 3:
+        die(f"round {round_} is closed", "not-allowed")
+    if len(reason.split()) < 3:
         die("--reason must be a sentence: what did the tests show?", "bad-argument")
     require_named("round-retire")
     gone = 0
-    while model_rounds.retire(rnd, args.arm, args.reason, actor(), args.label) is not None:
+    while model_rounds.retire(rnd, arm, reason, actor(), label) is not None:
         gone += 1  # every arm of the system in play (or the one under --label)
     if not gone:
         die(
-            f"{args.arm!r}{'' if args.label is None else f' read under {args.label!r}'} is not in play in "
-            f"{args.round}: {', '.join(_rounds.arms_of(rnd)) or '(no arms yet)'}",
+            f"{arm!r}{'' if label is None else f' read under {label!r}'} is not in play in "
+            f"{round_}: {', '.join(_rounds.arms_of(rnd)) or '(no arms yet)'}",
             "not-found",
         )
     _rounds.save(rnd)
-    print(f"{args.arm} retired from {args.round}: {args.reason}")
-    return 0
+    return {"arm": arm, "round_id": round_, "reason": reason, "gone": gone}
+
+
+def say_retire(result: dict[str, Any]) -> str:
+    """What `evh round retire` prints."""
+    return f"{result['arm']} retired from {result['round_id']}: {result['reason']}"
 
 
 def close_body(
     goal: str,
-    round: str,
+    round_: str,
     conclusion: str,
     promote: str | None = None,
     confirm_extra_look: bool = False,
     override_no_evidence: bool = False,
     override_guard: bool = False,
-) -> int:
-    """evh round-close: record the round's conclusion, and promote the run it chose."""
-    rnd = _round(goal, round)
+) -> dict[str, Any]:
+    """evh round close: record the round's conclusion, and promote the run it chose; the closed round as a typed
+    result. A refusal is `die`."""
+    rnd = _round(goal, round_)
     if rnd.get("status") == "closed":
-        die(f"round {round} is already closed", "not-allowed")
+        die(f"round {round_} is already closed", "not-allowed")
     if rnd.get("study"):
         die(
-            f"round {round} is study {rnd['study']}'s: it closes when the study ends (evh study-stop "
+            f"round {round_} is study {rnd['study']}'s: it closes when the study ends (evh study stop "
             f"{goal}/{rnd['study']})",
             "not-allowed",
         )
@@ -384,30 +459,40 @@ def close_body(
     # and never the live arm (RFC-042 B4).
     read = model_rounds.evidence(goal, rnd).get("guards") if model_guards.dataset_axes(_goal(goal)) else None
     if promote:
-        from evaluation_harness import promote_baseline  # noqa: PLC0415
+        from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+        from evaluation_harness.ops import OPS  # noqa: PLC0415
 
         try:
-            refused = promote_baseline.body(
-                run=promote,
-                reason=conclusion,
-                goal=goal,
-                round=round,
-                confirm_extra_look=confirm_extra_look,
-                override_no_evidence=override_no_evidence,
-                override_guard=override_guard,
-                # The round's reference (round-open --reference): the run's score against it is what is promoted.
-                reference=rnd.get("reference"),
+            promoted_doc = OPS["run-promote"].run_job(
+                {
+                    "run": promote,
+                    "reason": conclusion,
+                    "goal": goal,
+                    "round": round_,
+                    "confirm_extra_look": confirm_extra_look,
+                    "override_no_evidence": override_no_evidence,
+                    "override_guard": override_guard,
+                    # The round's reference (round-open --reference): the run's score against it is what is promoted.
+                    "reference": rnd.get("reference"),
+                }
             )
-        except SystemExit as exc:  # the promotion's own refusal, said as it said it
-            print(exc.code, file=sys.stderr)
-            refused = 1
-        if refused:
+        except Problem as exc:  # the promotion's own refusal, said as it said it
+            print(f"ERROR ({exc.kind}): {exc}", file=sys.stderr)
             die("the round stays open: promotion was refused (above)", "not-allowed")
+        # The promotion's own report, as the child CLI used to print it (it is a call now, not a process).
+        _events.say(OPS["run-promote"].say(promoted_doc))
     rnd["status"] = "closed"
     rnd["closed_at"] = now()
     if read:
         rnd["guards"] = read
     rnd["conclusion"] = {"text": conclusion, "promoted_run": promote, "actor": who}
     _rounds.save(rnd)
-    print(f"round {round} of {goal} closed" + (f"; {promote} promoted" if promote else ""))
-    return 0
+    return {"goal": goal, "round_id": round_, "promoted": promote}
+
+
+def say_close(result: dict[str, Any]) -> str:
+    """What `evh round close` prints."""
+    promoted = result["promoted"]
+    return f"round {result['round_id']} of {result['goal']} closed" + (
+        f"; {promoted} promoted" if promoted else ""
+    )

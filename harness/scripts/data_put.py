@@ -1,11 +1,11 @@
 """Create or change a setting under data/, in either store, checked first (UXS-004: the data page's form).
 
-    evh data-put --path systems/x.yaml --set params.sentences=2      one field, as the form's Save: the file's
-    evh data-put --path goals/g.yaml --set datasets.0.role=test --unset context   comments and the rest are kept
-    evh data-put --path goals/support_triage.yaml --file goal.yaml --check   only check a whole file: it parses,
+    evh data set systems/x.yaml --set params.sentences=2      one field, as the form's Save: the file's
+    evh data set goals/g.yaml --set datasets.0.role=test --unset context   comments and the rest are kept
+    evh data set goals/support_triage.yaml --file goal.yaml --check   only check a whole file: it parses,
                                                                        matches its schema, its id is its file name
-    evh data-put --path goals/support_triage.yaml --file goal.yaml   check it, then save it (nothing saved on a problem)
-    evh data-put --path systems/new_system.yaml --file arm.yaml --new   refuse a name already taken
+    evh data set goals/support_triage.yaml --file goal.yaml   check it, then save it (nothing saved on a problem)
+    evh data set systems/new_system.yaml --file arm.yaml --new   refuse a name already taken
 
 KEY is a dotted path (datasets.0.role: a list's item by its number); VALUE is read as YAML (3, 0.5, true, null, or
 text). A missing group or the next item of a list is made.
@@ -21,82 +21,110 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _data_page, _jsonout, _settings_form, _store
+from evaluation_harness import _data_page, _settings_form, _store
 from evaluation_harness._common import die
-from evaluation_harness.ops import legacy
 
 
-def body(**inputs: Any) -> int:
-    """Check, then save, one setting of the project."""
-    args = legacy.namespace(inputs, "data-put")
-    if (args.file is None) == (not (args.set or args.unset)):
+def body(
+    *,
+    path: str,
+    file: Path | None,
+    set_: dict[str, Any],
+    unset: list[str],
+    check: bool,
+    new: bool,
+) -> dict[str, Any]:
+    """Check, then save, one setting of the project (the command exits 1 on a problem, `put_status`)."""
+    if (file is None) == (not (set_ or unset)):
         die("give a FILE, or fields with --set / --unset (not both)", "bad-argument")
-    if args.file is None:
-        return _fields(args)
-    if str(args.file) == "-":
+    if file is None:
+        return _fields(path=path, set_=set_, unset=unset, check=check, new=new)
+    if str(file) == "-":
         text = sys.stdin.read()
     else:
-        src = Path(args.file)
+        src = Path(file)
         if not _store.is_file(src):
-            die(f"no file {args.file}", "not-found")
+            die(f"no file {file}", "not-found")
         text = _store.read_text(src)
     try:
-        if args.check:
-            problems = _data_page.check(args.path, text)
-            for p in problems:
-                print(f"  {p}")
-            print(
-                f"{args.path}: "
-                + (
-                    f"passes the check: {_data_page.checked(args.path)}"
-                    if not problems
-                    else f"{len(problems)} problem(s)"
-                )
-            )
-            _jsonout.value("problems", problems)
-            return 0 if not problems else 1
-        f = _data_page.put(args.path, text, new=args.new)
-        print(f"saved {f['path']} · {f['size']} bytes · sha256 {f['sha256'][:12]}")
-        _jsonout.value("file", f)
+        if check:
+            problems = _data_page.check(path, text)
+            return {
+                "path": path,
+                "form": "file",
+                "check": True,
+                "problems": problems,
+                "passes": None if problems else _data_page.checked(path),
+                "file": None,
+            }
+        f = _data_page.put(path, text, new=new)
     except _data_page.Refused as exc:
         _data_page.refuse(exc)
-    return 0
+    return {"path": path, "form": "file", "check": False, "problems": [], "passes": None, "file": f}
 
 
-def _fields(args: Any) -> int:
+def _fields(*, path: str, set_: dict[str, Any], unset: list[str], check: bool, new: bool) -> dict[str, Any]:
     """--set / --unset: the form's Save, a field at a time."""
     try:
-        norm, f = _data_page.resolve(args.path)
+        norm, f = _data_page.resolve(path)
         exists = _store.is_file(f)
-        if args.new and exists:
+        if new and exists:
             raise _data_page.Refused(f"{norm} exists: open it to edit it.", "would-overwrite")
-        if not exists and not args.new:
+        if not exists and not new:
             raise _data_page.Refused(f"No file {norm} in the project's data (--new creates it).", "not-found")
         if _data_page.kind_of(norm) != "setting":
             raise _data_page.Refused(_data_page._not_edited(norm), "not-allowed")
         values = _settings_form.set_values(
             _settings_form.values_of(norm) if exists else {},
-            list(args.set.items()),
-            args.unset,
+            list(set_.items()),
+            unset,
             _settings_form.schema_of(_settings_form.folder_of(norm)),
         )
         problems = _settings_form.problems(norm, values)
-        for p in problems:
-            print(f"  {'.'.join(map(str, p['path'])) or '(top)'}: {p['message']}")
-        _jsonout.value("problems", problems)
-        if args.check or problems:
-            print(
-                f"{norm}: "
-                + (f"{len(problems)} problem(s); nothing saved" if problems else "passes the check")
+        out: dict[str, Any] = {
+            "path": norm,
+            "form": "fields",
+            "check": check,
+            "problems": problems,
+            "file": None,
+        }
+        if check or problems:
+            return out
+        saved = _settings_form.save(norm, values, new=new)
+    except _data_page.Refused as exc:
+        _data_page.refuse(exc)
+    return {**out, "file": saved}
+
+
+def say_put(result: dict[str, Any]) -> str:
+    """The problems found, then what became of the setting: it passes, it was saved, or nothing changed."""
+    problems = result["problems"]
+    if result["form"] == "file":
+        lines = [f"  {p}" for p in problems]
+        if result["check"]:
+            lines.append(
+                f"{result['path']}: "
+                + (f"passes the check: {result['passes']}" if not problems else f"{len(problems)} problem(s)")
             )
-            return 1 if problems else 0
-        saved = _settings_form.save(norm, values, new=args.new)
-        print(
-            f"{norm}: nothing changed"
+            return "\n".join(lines)
+        f = result["file"]
+        return f"saved {f['path']} · {f['size']} bytes · sha256 {f['sha256'][:12]}"
+    lines = [f"  {'.'.join(map(str, p['path'])) or '(top)'}: {p['message']}" for p in problems]
+    if result["check"] or problems:
+        lines.append(
+            f"{result['path']}: "
+            + (f"{len(problems)} problem(s); nothing saved" if problems else "passes the check")
+        )
+    else:
+        saved = result["file"]
+        lines.append(
+            f"{result['path']}: nothing changed"
             if saved["unchanged"]
             else f"saved {saved['path']} · {saved['size']} bytes · sha256 {saved['sha256'][:12]}"
         )
-        _jsonout.value("file", saved)
-    except _data_page.Refused as exc:
-        _data_page.refuse(exc)
-    return 0
+    return "\n".join(lines)
+
+
+def put_status(result: dict[str, Any]) -> int:
+    """The command's exit code: 1 when the setting has a problem."""
+    return 1 if result["problems"] else 0

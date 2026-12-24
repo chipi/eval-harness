@@ -17,10 +17,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_deepseek_41flash_v2
   label: rescored 5f2c057c
   runs:
@@ -28,10 +24,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_gpt_6_luna_v2
   label: rescored 5f2c057c
   runs:
@@ -39,10 +31,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_hosted_gemma4_31b_v2
   label: rescored 5f2c057c
   runs:
@@ -50,10 +38,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_hosted_gpt_oss_120b_v2
   label: rescored 5f2c057c
   runs:
@@ -61,10 +45,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_hosted_qwen35_122b_v2
   label: rescored 5f2c057c
   runs:
@@ -72,10 +52,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_kimi_k31_pro_v2
   label: rescored 5f2c057c
   runs:
@@ -83,10 +59,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_gemma4_31b_v2
   label: rescored 5f2c057c
   runs:
@@ -94,10 +66,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_gpt_oss_120b_v2
   label: rescored 5f2c057c
   runs:
@@ -105,10 +73,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_gpt_oss_20b_v2
   label: rescored 5f2c057c
   runs:
@@ -116,10 +80,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_nemotron_35_bolt_e4b_v2
   label: rescored 5f2c057c
   runs:
@@ -127,10 +87,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_nemotron_35_lightning_30b_v2
   label: rescored 5f2c057c
   runs:
@@ -138,10 +94,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_nemotron_35_super_120b_v2
   label: rescored 5f2c057c
   runs:
@@ -149,10 +101,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_qwen35_122b_v2
   label: rescored 5f2c057c
   runs:
@@ -160,10 +108,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_qwen38_27b_v2
   label: rescored 5f2c057c
   runs:
@@ -171,10 +115,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_gemma4_31b_v2
   label: rescored 5f2c057c
   runs:
@@ -182,10 +122,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_gpt_oss_20b_v2
   label: rescored 5f2c057c
   runs:
@@ -193,10 +129,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_nemotron_35_bolt_e4b_v2
   label: rescored 5f2c057c
   runs:
@@ -204,10 +136,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_nemotron_35_lightning_30b_v2
   label: rescored 5f2c057c
   runs:
@@ -215,10 +143,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_qwen38_27b_v2
   label: rescored 5f2c057c
   runs:
@@ -226,10 +150,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_gemma4_31b_v2
   label: rescored 5f2c057c
   runs:
@@ -237,10 +157,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_gpt_oss_20b_v2
   label: rescored 5f2c057c
   runs:
@@ -248,10 +164,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_nemotron_35_bolt_e4b_v2
   label: rescored 5f2c057c
   runs:
@@ -259,10 +171,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_nemotron_35_lightning_30b_v2
   label: rescored 5f2c057c
   runs:
@@ -270,10 +178,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_qwen38_27b_v2
   label: rescored 5f2c057c
   runs:
@@ -281,10 +185,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_mistral_large_4_v2
   label: rescored 5f2c057c
   runs:
@@ -292,10 +192,6 @@ arms:
   entered:
     how: ran
     at: '2026-10-31T14:22:30Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_baseline_pro_v1
   label: rescored 5f2c057c
   runs:
@@ -304,10 +200,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_gemini_35_flash_lite_v1
   label: rescored 5f2c057c
   runs:
@@ -316,10 +208,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_gemini_4_argon_v1
   label: rescored 5f2c057c
   runs:
@@ -328,10 +216,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_gpt_61_sol_v1
   label: rescored 5f2c057c
   runs:
@@ -340,10 +224,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_haiku_55_v1
   label: rescored 5f2c057c
   runs:
@@ -352,10 +232,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_hosted_mistral_medium_35_v1
   label: rescored 5f2c057c
   runs:
@@ -364,10 +240,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_hosted_qwen3_30b_a3b_v1
   label: rescored 5f2c057c
   runs:
@@ -376,10 +248,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_gemma4_12b_noreason_v1
   label: rescored 5f2c057c
   runs:
@@ -388,10 +256,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_llama31_8b_v1
   label: rescored 5f2c057c
   runs:
@@ -400,10 +264,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_llama4_scout_v1
   label: rescored 5f2c057c
   runs:
@@ -412,10 +272,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_ministral_3_14b_v1
   label: rescored 5f2c057c
   runs:
@@ -424,10 +280,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_mistral_medium_35_128b_v1
   label: rescored 5f2c057c
   runs:
@@ -436,10 +288,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_phi4_14b_v1
   label: rescored 5f2c057c
   runs:
@@ -448,10 +296,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_qwen3_30b_a3b_v1
   label: rescored 5f2c057c
   runs:
@@ -460,10 +304,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_dgx_vllm_qwen3_30b_a3b_nvfp4_v1
   label: rescored 5f2c057c
   runs:
@@ -472,10 +312,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_gemma4_12b_noreason_v1
   label: rescored 5f2c057c
   runs:
@@ -484,10 +320,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_llama31_8b_v1
   label: rescored 5f2c057c
   runs:
@@ -496,10 +328,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_ministral_3_14b_v1
   label: rescored 5f2c057c
   runs:
@@ -508,10 +336,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_phi4_14b_v1
   label: rescored 5f2c057c
   runs:
@@ -520,10 +344,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_mac_qwen3_30b_a3b_v1
   label: rescored 5f2c057c
   runs:
@@ -532,10 +352,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_llama31_8b_v1
   label: rescored 5f2c057c
   runs:
@@ -544,10 +360,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_ministral_3_14b_v1
   label: rescored 5f2c057c
   runs:
@@ -556,10 +368,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_phi4_14b_v1
   label: rescored 5f2c057c
   runs:
@@ -568,10 +376,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_local_x3_qwen3_30b_a3b_v1
   label: rescored 5f2c057c
   runs:
@@ -580,10 +384,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_sonnet_55_v1
   label: rescored 5f2c057c
   runs:
@@ -592,10 +392,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_stub_dismiss_v1
   label: rescored 5f2c057c
   runs:
@@ -604,10 +400,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_stub_escalate_v1
   label: rescored 5f2c057c
   runs:
@@ -616,10 +408,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
 - system: triage_deepseek_41flash_v1
   label: rescored 5f2c057c
   runs:
@@ -628,10 +416,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -644,10 +428,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -660,10 +440,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -676,10 +452,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -692,10 +464,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -708,10 +476,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -724,10 +488,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -740,10 +500,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -756,10 +512,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -772,10 +524,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -788,10 +536,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -804,10 +548,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -820,10 +560,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -836,10 +572,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -852,10 +584,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -868,10 +596,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -884,10 +608,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -900,10 +620,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -916,10 +632,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -932,10 +644,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -948,10 +656,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -964,10 +668,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -980,10 +680,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -996,10 +692,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -1012,10 +704,6 @@ arms:
     how: carried
     at: '2026-10-31T14:22:30Z'
     from: r2
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-10-31T14:22:30Z'
     reason: run at the server's default reasoning for a model that reasons by default; re-run in this
@@ -1042,10 +730,6 @@ scoring:
 status: closed
 opened_at: '2026-10-31T14:22:30Z'
 closed_at: '2026-11-01T08:15:46Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: 'Onboarding was the fix round 1 needed, not a winner. The 25 arms re-run with their model records''
     settings (reasoning off, or low where a model cannot stop; a reply cap; gpt-oss on Ollama read through

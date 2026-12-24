@@ -60,8 +60,8 @@ _KEPT = threading.local()
 
 @contextmanager
 def records_kept(memo: dict) -> Iterator[None]:
-    """Within the block, on this thread, `find`, `load` and `deployments` read each record once and keep it in `memo`:
-    for one state of the data only (a new state needs a new memo). Each caller gets its own copy."""
+    """Within the block, on this thread, `find`, `load`, `deployments` and `systems_naming` read each record once and
+    keep it in `memo`: for one state of the data only (a new state needs a new memo). Each caller gets its own copy."""
     prev = getattr(_KEPT, "memo", None)
     _KEPT.memo = memo
     try:
@@ -140,13 +140,13 @@ def by_alias(data_dir: Path) -> dict[str, dict[str, Any]]:
 
 def systems_naming(data_dir: Path) -> dict[str, str]:
     """{system id: the model record it names} for the systems in data_dir/systems that name one. An imported run records
-    no `model_record`, so the system's own file is where its model is found."""
+    no `model_record`, so the system's own file is where its model is found; each is read once within `records_kept`."""
     base = data_dir / "systems"
     if yaml is None or not _store.is_dir(base):
         return {}
     out = {}
     for f in sorted(_store.glob(base, "*.yaml")):
-        doc = _read(f)
+        doc = _record(f)
         if doc and doc.get("model_record"):
             out[f.stem] = str(doc["model_record"])
     return out

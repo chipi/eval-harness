@@ -1,9 +1,9 @@
 """A sheet of a dataset's items to label (RFC-023): what production or an arm decided, a proposal, an empty label.
 
-    evh label-sheet --dataset-id tickets_v1 --out sheet.csv
-    evh label-sheet --dataset-id prod_2026_11 --items disagree --runs production_2026_11,triage_lead_v1 \\
+    evh label sheet tickets_v1 --out sheet.csv
+    evh label sheet prod_2026_11 --items disagree --runs production_2026_11,triage_lead_v1 \\
         --propose issue_verdicts --choices file,dismiss,escalate,cleanup --out sheet.csv
-    evh label-sheet --dataset-id prod_2026_11 --item a1 --item a7 --out sheet.csv
+    evh label sheet prod_2026_11 --item a1 --item a7 --out sheet.csv
 
 One row per item: `item_id`, `item` (the start of the item itself, when it is materialized here), one column per
 run in --runs (what it decided, its output), `proposal` (a label set's label, or a run's output) and the empty
@@ -29,7 +29,6 @@ from evaluation_harness._runs import runs_on
 from evaluation_harness._sheets import ALSO, NOTE, label_header, write_csv
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import runs as _model_runs
-from evaluation_harness.ops import legacy
 
 VIEW = 160
 
@@ -91,31 +90,43 @@ def view(dataset_id: str, item_id: str, limit: int | None = VIEW) -> str:
     return one if limit is None or len(one) <= limit else one[: limit - 1] + "…"
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    dataset_id: str,
+    out: Path,
+    items: str,
+    item: list[str],
+    runs: str,
+    propose: str | None,
+    choices: str | None,
+) -> dict[str, Any]:
     """Write a sheet of items to label."""
-    args = legacy.namespace(inputs, "label-sheet")
-    if _store.exists(args.out):
-        die(f"{args.out} exists: a sheet is not overwritten (you may have filled it)", "would-overwrite")
-    choices = [c.strip() for c in (args.choices or "").split(",") if c.strip()] or None
+    if _store.exists(out):
+        die(f"{out} exists: a sheet is not overwritten (you may have filled it)", "would-overwrite")
+    allowed = [c.strip() for c in (choices or "").split(",") if c.strip()] or None
     from evaluation_harness import _seal  # noqa: PLC0415
 
-    _seal.refuse_if_sealed(args.dataset_id, "a label sheet")
-    header, rows, n = build(args.dataset_id, args.items, args.item, args.runs, args.propose, choices)
-    write_csv(header, rows, args.out)
+    _seal.refuse_if_sealed(dataset_id, "a label sheet")
+    header, rows, n = build(dataset_id, items, item, runs, propose, allowed)
+    write_csv(header, rows, out)
     from evaluation_harness import _exposure  # noqa: PLC0415
 
     at = header.index("item_id")
     _exposure.read_by_harness(
-        args.dataset_id,
+        dataset_id,
         [r[at] if isinstance(r, (list, tuple)) else r["item_id"] for r in rows],
         "a label sheet",
     )
-    print(f"{args.out}: {len(rows)} item(s) of {n} to label")
-    print(
+    return {"dataset_id": dataset_id, "path": str(out), "rows": len(rows), "items": n}
+
+
+def say_sheet(result: dict[str, Any]) -> str:
+    """The sheet written, how many of the dataset's items it holds, and how to bring it back."""
+    return (
+        f"{result['path']}: {result['rows']} item(s) of {result['items']} to label\n"
         "  fill `label` (or `yes` for the proposal; answers just as right in `also right`, separated by |), "
-        f"then: evh label-import --sheet {args.out} --dataset-id {args.dataset_id} --set <name> --by <you>"
+        f"then: evh label import {result['dataset_id']} <name> --sheet {result['path']} --by <you>"
     )
-    return 0
 
 
 def build(

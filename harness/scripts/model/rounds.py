@@ -2,7 +2,7 @@
 
 A round (data/rounds/<goal>/<r>.yaml) keeps its arms: each a system read under one label (the arm's id is
 `<label prefix>/<dataset>/<system>`, model/runs.arm_of), the runs it is read through, how and when it entered, and its
-retirement. `evidence(goal, round)` is what every view of a round reads: `evh round-list`, the goal page, the inspector's
+retirement. `evidence(goal, round)` is what every view of a round reads: `evh round list`, the goal page, the inspector's
 `--round`, pair-test's and family-test's `--round` and the API (owner, 2026-11-13). Its leader is read as a goal
 decides: among the gold-scored arms where there are any, never a judged arm, never the arm that wrote the reference it
 is scored against."""
@@ -143,7 +143,7 @@ def add_run(
     back in play: a run made after the retirement brings the system back. Not a repeat that `joined` its original's
     arm: a repeat of a retired arm's run is refused (`retired_arm`), never a way to revive it. None, and nothing
     changed, when the round reads the system under a re-score and the run is not one yet: it is read in the round once
-    the round's runs are re-scored (`evh rescore --goal G --round R`)."""
+    the round's runs are re-scored (`evh run rescore --goal G --round R`)."""
     same = [a for a in arms(rnd) if a["system"] == system and str(a.get("label") or "") == label]
     rescored = [
         a for a in in_play(rnd) if a["system"] == system and str(a.get("label") or "").startswith("rescored ")
@@ -262,7 +262,7 @@ def _silver_authors(A, ds: str) -> list[tuple[str, str]]:
         if not rid.startswith("silver/"):
             continue
         m = read_json(model_datasets.reference_dir(rid, data) / "manifest.json")
-        cid = _common.system_now((m.get("from_run") or {}).get("config_id") or m.get("authored_by"))
+        cid = (m.get("from_run") or {}).get("system_id") or m.get("authored_by")
         if m.get("dataset_id") == ds and cid and _arm(A, ds, cid) in known:
             out.append((rid, _arm(A, ds, cid)))
     return out
@@ -390,7 +390,7 @@ def _promote_hold(
         shown = ", ".join(tied[:5]) + (f" and {len(tied) - 5} more" if len(tied) > 5 else "")
         return (
             f"not separated from {shown} (not significantly different after Holm): the goal's tie-break picks among "
-            "them, and `evh goal-leaderboard` names the arm it recommends"
+            "them, and `evh goal leaderboard` names the arm it recommends"
         )
     return ""
 
@@ -449,6 +449,34 @@ def since_then(A: Any, rnd: dict[str, Any]) -> list[str]:
     return notes
 
 
+def _spend_note(rnd: dict, data: Path | None, out: dict[str, Any]) -> None:
+    """What the round's budget says, added to its notes: what it spent, what running or stopped commands still
+    hold against it, and what `--allow-unpriced` leaves out of the count."""
+    spent, unpriced = _rounds.spend_of(rnd, data)
+    out["spent"] = spent
+    if rnd.get("budget_usd") is not None:
+        line = f"spent {'unknown' if spent is None else f'${spent:.4f}'} of ${rnd['budget_usd']:.2f}"
+        if unpriced:
+            line += f" ({_rounds.no_cost_words(unpriced)})"
+        spent = spent or 0.0
+        if rnd.get("status") != "closed":
+            # What a spending command would be given now (RFC-026 step 5): running commands' reservations and a
+            # stopped run's paid items counted, as the commands count them.
+            from evaluation_harness import _spend  # noqa: PLC0415
+
+            left = _spend.round_left(rnd, data)
+            out["left"] = None if left is None else round(left, 8)
+            if left is not None and abs(rnd["budget_usd"] - spent - left) > 1e-9:
+                line += f"; ${max(left, 0):.4f} left, counting what running or stopped commands hold"
+        out["notes"].append(line + (" — over budget" if spent > rnd["budget_usd"] else ""))
+        if rnd.get("unpriced_allowed"):
+            out["notes"].append(
+                "the budget leaves out "
+                + ", ".join(f"{e['system']} (model {e['model']})" for e in rnd["unpriced_allowed"])
+                + ": started with --allow-unpriced, no price declared, so what it costs is not counted against it"
+            )
+
+
 def _evidence(
     goal: str, rnd: dict, A: Any, data: Path | None, g: dict, metric: str, lower: bool, reads: Any = None
 ) -> dict:
@@ -502,29 +530,7 @@ def _evidence(
         out["arms"] = arms
         out["reference"] = ref
     round_ref = out.get("reference") or next(iter(set(ref_of.values())), "")
-    spent, unpriced = _rounds.spend_of(rnd, data)
-    out["spent"] = spent
-    if rnd.get("budget_usd") is not None:
-        line = f"spent {'unknown' if spent is None else f'${spent:.4f}'} of ${rnd['budget_usd']:.2f}"
-        if unpriced:
-            line += f" ({_rounds.no_cost_words(unpriced)})"
-        spent = spent or 0.0
-        if rnd.get("status") != "closed":
-            # What a spending command would be given now (RFC-026 step 5): running commands' reservations and a
-            # stopped run's paid items counted, as the commands count them.
-            from evaluation_harness import _spend  # noqa: PLC0415
-
-            left = _spend.round_left(rnd, data)
-            out["left"] = None if left is None else round(left, 8)
-            if left is not None and abs(rnd["budget_usd"] - spent - left) > 1e-9:
-                line += f"; ${max(left, 0):.4f} left, counting what running or stopped commands hold"
-        out["notes"].append(line + (" — over budget" if spent > rnd["budget_usd"] else ""))
-        if rnd.get("unpriced_allowed"):
-            out["notes"].append(
-                "the budget leaves out "
-                + ", ".join(f"{e['system']} (model {e['model']})" for e in rnd["unpriced_allowed"])
-                + ": started with --allow-unpriced, no price declared, so what it costs is not counted against it"
-            )
+    _spend_note(rnd, data, out)
     # The arm the round started from: the goal's promoted baseline, never suggested for retirement.
     base_run = rnd.get("baseline")
     # The baseline run's arms: one per score of it (its first, a re-score, a score imported --onto). The round reads
@@ -573,7 +579,7 @@ def _evidence(
     if not leader:
         out["notes"].append(
             _held_back(A, arms, metric, {**g, "goal_id": goal}, rnd["round_id"])
-            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
+            or f"no arm in {rnd['round_id']} records {metric} yet: run them (evh run create --system <id> --dataset <id> --goal {rnd['goal']} --round {rnd['round_id']})"
         )
         return out
     level: list[str] = []  # the arms the leader is not separated from, after Holm
@@ -621,7 +627,7 @@ def _evidence(
                 out["suggest"].append(
                     (
                         f"retire {cid}",
-                        f'evh round-retire --goal {goal} --round {rnd["round_id"]} --arm {cid} --reason "{reason}"',
+                        f'evh round retire {goal} {rnd["round_id"]} --arm {cid} --reason "{reason}"',
                     )
                 )
         near = [r["arm"].rsplit("/", 1)[-1] for r in out["rows"] if r["verdict"] == "not significant"]
@@ -629,7 +635,7 @@ def _evidence(
             out["suggest"].append(
                 (
                     f"{len(near)} arm(s) not significantly different from the {first} ({', '.join(near)}): more items may tell them apart",
-                    f"evh rank-stability {ds}",
+                    f"evh stats rank-stability {ds}",
                 )
             )
         # Whether the leader is separated from the rest decides a promotion, whatever the rows are read against.
@@ -704,7 +710,7 @@ def _evidence(
                 if promote and guarded
                 else ""
             ),
-            f'evh round-close --goal {goal} --round {rnd["round_id"]} --conclusion "..."'
+            f'evh round close {goal} {rnd["round_id"]} --conclusion "..."'
             + (f" --promote {lead_run}" if promote else ""),
         )
     )

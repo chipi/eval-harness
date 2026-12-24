@@ -1,7 +1,7 @@
 """A dataset's card: the datasheet questions, answered in Croissant's responsible-AI words (PLAN_0.8.0 E4).
 
 A `card` block on the dataset record holds short texts under the property names of Croissant RAI 1.0 (2024-03-06),
-without the `rai:` prefix, so `evh dataset-card --format croissant` (E6) writes them as they are. Each answers one of
+without the `rai:` prefix, so `evh dataset card --format croissant` (E6) writes them as they are. Each answers one of
 the questions Datasheets for Datasets asks. All are optional; the card is what describes a dataset, never what it is,
 so changing it is no new version (E3).
 """
@@ -40,7 +40,7 @@ def problems(card: Any) -> list[str]:
     if not isinstance(card, dict):
         return ["card is not an object"]
     out = [
-        f"card.{k} is not a card key (evh dataset-describe --card-template lists them)"
+        f"card.{k} is not a card key (evh dataset set --card-template lists them)"
         for k in card
         if k not in QUESTIONS
     ]

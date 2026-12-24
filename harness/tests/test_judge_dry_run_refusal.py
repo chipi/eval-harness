@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`evh judge-score --dry-run` says the real run will refuse when a stored verdict is of another judge definition.
+"""`evh scorer judge --dry-run` says the real run will refuse when a stored verdict is of another judge definition.
 
     python tests/test_judge_dry_run_refusal.py
 
@@ -35,11 +35,10 @@ def dry(extra: list[str] | None = None) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         rc = ops_cli.main(
-            ops.OPS["judge-score"],
+            ops.OPS["scorer-judge"],
             [
-                "--dataset-id",
+                "--dataset",
                 "ds",
-                "--scorer",
                 "judge-dry-test-v1",
                 "--unvalidated",
                 "--dry-run",
@@ -83,7 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     "scores": {"coverage": 0.3},
                     "metric_kinds": {"coverage": "quality"},
                     "params": {"family": "x"},
-                    "fingerprint": {"hash": "abc", "arm": {"config_id": name}},
+                    "fingerprint": {"hash": "abc", "arm": {"system_id": name}},
                 },
                 [{"item_id": "itemA", "coverage": 0.3}],
             )
@@ -133,11 +132,10 @@ with tempfile.TemporaryDirectory() as tmp:
             try:
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     rc3 = ops_cli.main(
-                        ops.OPS["judge-score"],
+                        ops.OPS["scorer-judge"],
                         [
-                            "--dataset-id",
+                            "--dataset",
                             "ds",
-                            "--scorer",
                             "judge-dry-test-v1",
                             "--unvalidated",
                             "--no-calls",

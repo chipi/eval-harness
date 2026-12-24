@@ -114,10 +114,10 @@ cd ../../harness
 PY=../examples/classification-ag-news/.venv/bin/python
 ARM="--system ag_deepseek_m_v1 --dataset ag_news_200 --goal news_topic_ag"
 
-$PY scripts/cli.py run $ARM --dry-run
-$PY scripts/cli.py run $ARM
+$PY scripts/cli.py run create $ARM --dry-run
+$PY scripts/cli.py run create $ARM
 
-$PY scripts/cli.py leaderboard ag_news_200
+$PY scripts/cli.py dataset leaderboard ag_news_200
 $PY tools/classification_report.py --dataset-id ag_news_200
 $PY tools/classification_report.py --dataset-id ag_news_200 --arm ag_keyword_v1
 ```
@@ -137,7 +137,7 @@ is where the claim is made, and because the 20 are nested inside the 200, the ho
 is on the 180 it does not contain:
 
 ```bash
-make holdout DATASET_ID=ag_news_200 EXCLUDE=ag_news_20
+make stats-holdout DATASET_ID=ag_news_200 EXCLUDE=ag_news_20
 ```
 
 Tuning on the set you then report is the winner's curse. The summarisation study watched a
@@ -216,7 +216,7 @@ exist.
 **Browse it, or ask it.** Every arm and run below is in the catalog, on the goal's page
 [`news_topic_ag`](https://evals.humancopilot.eu/catalog/g/news_topic_ag.html), with an inspector that tests any arms against the baseline item by
 item. An agent can ask the same over MCP, read-only and without sign-in: connect
-`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp))
+`https://evals.humancopilot.eu/mcp` ([how](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve))
 and ask, say, "what does the `news_topic_ag` goal recommend, and is it significantly different from the baseline?".
 
 ## Results

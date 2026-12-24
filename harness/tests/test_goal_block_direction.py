@@ -65,15 +65,17 @@ def write_goal(gid: str, primary: str, dataset: str) -> None:
 def leaders(goal: str, dataset: str, out: Path) -> dict:
     """The arm each reader names the leader of `goal` on `dataset`, by reader."""
     got: dict = {}
-    g = result(evh("goal-leaderboard", goal, "--json"))
+    g = result(evh("goal", "leaderboard", goal, "--json"))
     grp: dict = next((x for d in g.get("datasets", []) for x in d["groups"] if d["dataset"] == dataset), {})
     got["goal-leaderboard"] = str(grp.get("leader", "")).rpartition("/")[2]
     got["goal-leaderboard direction"] = grp.get("direction")
-    lb = result(evh("leaderboard", dataset, "--goal", goal, "--json"))
-    first = (lb.get("values", {}).get("groups") or [{}])[0]
+    lb = result(evh("dataset", "leaderboard", dataset, "--goal", goal, "--json"))
+    first = (lb.get("groups") or [{}])[0]
     got["leaderboard table"] = (first.get("arms") or [{}])[0].get("system_id")
     got["leaderboard goal block"] = str((first.get("decision") or {}).get("leader", "")).rpartition("/")[2]
-    text = " ".join(ln for b in lb.get("blocks", []) for ln in b.get("lines", []))
+    text = " ".join(
+        evh("dataset", "leaderboard", dataset, "--goal", goal).stdout.split()
+    )  # its text, not its answer
     m = re.search(rf"goal {goal}: leader (\S+?),", text)
     got["leaderboard goal line"] = m.group(1) if m else None
     page = (
@@ -100,21 +102,21 @@ try:
             f"system_id: {name}_v1\nadapter: wer_adapter.py\nparams:\n  v: {v}\n",
         )
     for ds in ("tickets_v1", "tickets_b_v1"):
-        r = evh("dataset-create", "--dataset-id", ds, "--source-dir", "tutorial/tickets")
-        r = r if r.returncode else evh("dataset-materialize", "--dataset-id", ds)
+        r = evh("dataset", "create", ds, "--source-dir", "tutorial/tickets")
+        r = r if r.returncode else evh("dataset", "materialize", ds)
         for name, _v in ARMS:
             r = (
                 r
                 if r.returncode
-                else evh("run", "--system", f"{name}_v1", "--dataset", ds, "--run-id", f"{name}_{ds}")
+                else evh("run", "create", f"{name}_{ds}", "--system", f"{name}_v1", "--dataset", ds)
             )
         check(f"setup: three arms on {ds}", r.returncode == 0, r.stderr[-300:])
     write_goal("g_open", "{measure: wer}", "tickets_v1")
     write_goal("g_higher", "{measure: wer, direction: higher}", "tickets_b_v1")
     out = proj / "catalog"
-    r = evh("catalog", "--out", out)
+    r = evh("catalog", "build", "--out", out)
     check("setup: the catalog builds", r.returncode == 0, r.stderr[-300:])
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate: the goal that leaves `direction` out fails, naming direction; the one that says it does not",
         r.returncode == 6
@@ -196,6 +198,7 @@ READS = {
     ("_study_cmd.py", "_confirm"),  # the same
     ("axes.py", "within"),  # an axis of a decision: already decided (`axes_of` asked `direction_of` for it)
     ("axes.py", "decide"),  # the same
+    ("axes.py", "_vs_leader"),  # the same, in the helper that reads one axis against the leader
     ("axes.py", "test"),  # the same
     ("axes.py", "shared"),  # the same
     ("axes.py", "axis_title"),  # the same
@@ -206,7 +209,7 @@ READS = {
     ("model/goal_views.py", "baseline_gap"),  # a decision's axis: already decided
     (
         "promote_baseline.py",
-        "evidence",
+        "_goal_pair_inputs",
     ),  # passes the goal's declaration on to the pair test; none leaves it to the rule
 }
 PATTERN = re.compile(

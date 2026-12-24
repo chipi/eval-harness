@@ -203,10 +203,12 @@ try:
     )
 
     # -- one process, many calls (the MCP server answers in threads of its own process) -----------------------------
+    import io
     import threading
 
-    from evaluation_harness import _jsonout
+    from evaluation_harness import _events
     from evaluation_harness.catalog_adapter import scores_once
+    from evaluation_harness.ops.notes import own_notes
 
     inside, done = threading.Barrier(2), threading.Barrier(2)
     seen: dict = {}
@@ -234,10 +236,10 @@ try:
     held = scores_once(_exposure.aware(HarnessAdapter()), held=True)
     said = []
     for _ in range(2):
-        with _jsonout.own_notes():
+        with own_notes():
             values = set(held.scores(arm)["acc"]["values"])
             said.append((values, dict(_exposure.left())))
-    with _jsonout.own_notes(), _exposure.including():
+    with own_notes(), _exposure.including():
         including_values = set(held.scores(arm)["acc"]["values"])
     check(
         "held scores are filtered on every call: a cached answer still leaves the read items out and says so, and a "
@@ -251,12 +253,13 @@ try:
     both_in = threading.Barrier(2)
 
     def printing_call(name: str) -> None:
-        with _jsonout.capture() as c:
-            print(f"{name} one")
+        buf = io.StringIO()
+        with _events.to(buf):
+            _events.say(f"{name} one")
             both_in.wait()
-            print(f"{name} two")
+            _events.say(f"{name} two")
             both_in.wait()
-        printed[name] = [ln for b in c.result()["blocks"] for ln in b.get("lines", [])]
+        printed[name] = buf.getvalue().splitlines()
 
     calls = [threading.Thread(target=printing_call, args=(n,)) for n in ("first", "second")]
     for t in calls:
@@ -264,7 +267,7 @@ try:
     for t in calls:
         t.join(30)
     check(
-        "two calls captured at once each answer with their own printing, none of the other's",
+        "two calls at once each say their lines to their own sink, none of the other's",
         printed == {"first": ["first one", "first two"], "second": ["second one", "second two"]},
         printed,
     )
@@ -348,11 +351,10 @@ try:
         (sorted(got), _looks.recorded("ds_v1")),
     )
     check(
-        "a dataset is a test set, and has its digest and its prior use, by the record of the directory asked",
+        "a dataset is a test set, and has its digest, by the record of the directory asked",
         _looks.is_test_set("ds_sealed_here", CD)
         and not _looks.is_test_set("ds_sealed_here")
         and _looks.digest("ds_sealed_here", CD) != _looks.digest("ds_sealed_here")
-        and _looks.prior_use("ds_sealed_here", CD) == 0
         and _looks.double_spent("ds_v1", CD) == [],
     )
     check(

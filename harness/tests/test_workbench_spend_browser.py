@@ -50,7 +50,7 @@ def evh(*args: str) -> subprocess.CompletedProcess:
 try:
     r = evh("init", "--store", "files", "--tutorial")
     r = r if r.returncode else evh(
-        "goal-new", "g", "--set", "title=A goal", "--set", "statement=s.", "--set", "decision=d.",
+        "goal", "create", "g", "--set", "title=A goal", "--set", "statement=s.", "--set", "decision=d.",
         "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher",
         "--set", "datasets=[]",
     )  # fmt: skip
@@ -62,7 +62,7 @@ try:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     lines: list[str] = []
@@ -161,7 +161,7 @@ try:
             # The jobs list and a job's page: what a job recorded as spent, unknown ("—") apart from a known $0.
             page.evaluate(
                 """() => {
-                  const job = (id, spent) => ({id, operation: "run", state: "succeeded", state_label: "succeeded", by: "person:t",
+                  const job = (id, spent) => ({id, operation: "run-create", state: "succeeded", state_label: "succeeded", by: "person:t",
                     created_at: "2026-01-01T00:00:00", progress: null, spent_usd: spent, files: [], inputs: {}});
                   LIVE.cache["jobs:offset=0&limit=50"] = {jobs: [job("j-none", null), job("j-zero", 0), job("j-some", 0.0027)], total: 3};
                   LIVE.cache["goals"] = {goals: []};

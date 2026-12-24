@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from evaluation_harness import judge_score as js
 from evaluation_harness._check import check, summary
+from evaluation_harness._common import sha256_text
 from evaluation_harness.model import runs as model_runs
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -42,7 +43,7 @@ for scorer_id in ("judge-summ-v1", "judge-summ-pick-v1"):
         articles = {i: (mat / f"{i}.txt").read_text(encoding="utf-8", errors="replace") for i in need}
         arms = [{"run": a["run"], "dir": str(model_runs.run_dir(a["run"], data=DATA))} for a in man["arms"]]
         outputs = {
-            a["config_id"]: js.read_outputs(arm, sorted(need))
+            a["system_id"]: js.read_outputs(arm, sorted(need))
             for a, arm in zip(man["arms"], arms, strict=True)
         }
         bad = []
@@ -51,7 +52,7 @@ for scorer_id in ("judge-summ-v1", "judge-summ-pick-v1"):
             msg = js.message_for(
                 man, base, articles, outputs, items[rec["item_id"]], rec["pass"], rec["block"]
             )
-            if js._sha(msg) != rec["prompt_sha256"]:
+            if sha256_text(msg) != rec["prompt_sha256"]:
                 bad.append(v.name)
         check(
             f"{scorer_id} on {set_dir.name}: today's message for {len(sample)} committed verdict(s) (each pass) "

@@ -2,7 +2,7 @@
 table of where each lives. A scorer is data/scorers/<scorer_id>.yaml; the scores it made are under their runs
 (`runs/<run>/scores/<scorer>@<judging set>/`, label `judged/<scorer>`); its verdicts, summaries and judging sets are
 `judge-verdicts/<scorer>/<set>/`, `judge-summaries/<scorer>@<set>.json` and `judging-sets/<set>.json` (written by
-`evh judge-score`); and its judges' validation against people is a part of it:
+`evh scorer judge`); and its judges' validation against people is a part of it:
 
     data/judge-validation/<scorer>/<source>/report.json          one source's numbers, per judge
     data/judge-validation/<scorer>/<source>/<judge>/<record>.json  the judge's reply to each article of the source
@@ -14,7 +14,6 @@ A judge is written with `params`, or names `system: <system_id>` and is read as 
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -152,7 +151,7 @@ def judged_scores(scorer_id: str | None = None, data: Path | None = None) -> lis
 
 
 def validation_runs(scorer_id: str, data: Path | None = None) -> list[dict[str, Any]]:
-    """The runs of the scorer's validation systems, `<scorer>__<judge>__validation` (what `evh judge-validate` writes; its
+    """The runs of the scorer's validation systems, `<scorer>__<judge>__validation` (what `evh scorer validate` writes; its
     floor is the judge `random`): {run, system, judge, dataset, metric, value, n_items}, by run id."""
     prefix, out = f"{scorer_id}__", []
     for rid in _runs.run_ids(data):
@@ -221,14 +220,6 @@ def judging_sets_of(scorer_id: str, data: Path | None = None) -> list[str]:
     return sorted(ids)
 
 
-def _json(path: Path) -> dict[str, Any] | None:
-    try:
-        v = json.loads(_store.read_text(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return v if isinstance(v, dict) else None
-
-
 def checks_of(scorer_id: str, data: Path | None = None) -> list[dict[str, Any]]:
     """The people's checks of the scorer's judges, one per source of human ratings: its report, and for each judge the
     records of its replies counted, with the cost and the unparsed replies the report states. Never the records."""
@@ -240,7 +231,7 @@ def checks_of(scorer_id: str, data: Path | None = None) -> list[dict[str, Any]]:
     for src in sorted(_store.iterdir(base)):
         if not _store.is_dir(src):
             continue
-        report = _json(src / "report.json")
+        report = _common.json_dict(src / "report.json")
         said = (report or {}).get("judges") or {}
         judges: list[dict[str, Any]] = []
         for jd in sorted(_store.iterdir(src)):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SummEval as a rated dataset: the rows of the Hub's conversion in, the rated shape `evh judge-validate` reads out.
+"""SummEval as a rated dataset: the rows of the Hub's conversion in, the rated shape `evh scorer validate` reads out.
 
     python examples/summeval-judging/test_rated_source.py
 

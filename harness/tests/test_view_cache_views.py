@@ -46,10 +46,10 @@ SETS = [
 ]  # fmt: skip
 #: Every read computed from the arms' scores or the data's listings, with what it is asked.
 VIEWS: list[tuple[str, dict]] = [
-    ("overview-show", {}),
+    ("view-overview", {}),
     ("arm-list", {}),
-    ("dataset-arm-list", {"dataset": DS}),
-    ("dataset-arm-list", {"dataset": DS2}),
+    ("arm-list", {"dataset": DS}),
+    ("arm-list", {"dataset": DS2}),
     ("arm-list", {"dataset": DS2, "systems": "1"}),
     ("goal-list", {}),
     ("goal-show", {"goal": GOAL}),
@@ -61,10 +61,10 @@ VIEWS: list[tuple[str, dict]] = [
     ("system-list", {}),
     ("reference-list", {}),
     ("round-list", {"goal": GOAL}),
-    ("activity-show", {}),
+    ("view-activity", {}),
     ("scorer-list", {}),
     ("model-list", {}),
-    ("leaderboard", {"dataset": DS}),
+    ("dataset-leaderboard", {"dataset": DS}),
     ("capture-list", {}),
 ]
 
@@ -107,22 +107,22 @@ try:
     r = evh("init", "--store", store_under_test(), "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", DS, "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", DS),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the view cache's test", "--by", "t"),
+        ("dataset", "create", DS, "--source-dir", "tickets"),
+        ("dataset", "materialize", DS),
+        ("label", "import", DS, "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the view cache's test", "--by", "t"),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
-    r = r if r.returncode else evh("dataset-create", "--dataset-id", DS2, "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", DS2)
+    r = r if r.returncode else evh("dataset", "create", DS2, "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", DS2)
     for cid, n in (("one_v1", 1), ("two_v1", 2)):
         _runstore.write_text(
             proj, f"systems/{cid}.yaml", f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
-    r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", DS)
-    r = r if r.returncode else evh("run", "--system", "two_v1", "--dataset", DS)
-    r = r if r.returncode else evh("run", "--system", "one_v1", "--dataset", DS2)
-    r = r if r.returncode else evh("goal-new", GOAL, *(x for s in SETS for x in ("--set", s)))
+    r = r if r.returncode else evh("run", "create", "--system", "one_v1", "--dataset", DS)
+    r = r if r.returncode else evh("run", "create", "--system", "two_v1", "--dataset", DS)
+    r = r if r.returncode else evh("run", "create", "--system", "one_v1", "--dataset", DS2)
+    r = r if r.returncode else evh("goal", "create", GOAL, *(x for s in SETS for x in ("--set", s)))
     check(
         "setup: a project with a goal, a reference and two runs",
         r.returncode == 0,
@@ -190,7 +190,7 @@ try:
 
     catalog_arms.gv.glance = spy
     try:
-        registry.get("dataset-arm-list").call(dataset=DS2)  # type: ignore[union-attr]
+        registry.get("arm-list").call(dataset=DS2)  # type: ignore[union-attr]
         one = list(seen)
         seen.clear()
         registry.get("arm-list").call()  # type: ignore[union-attr]
@@ -218,10 +218,18 @@ try:
     vc.epoch()  # a look at the data has just been taken: the next one is due only when an operation starts
     # ── another process: a run, a goal ────────────────────────────────────────────────────────────────────────────
     r = evh(
-        "system-new", "three_v1", "--set", "params.provider=echo", "--set", "params.sentences=3", "--by", "t"
+        "system",
+        "create",
+        "three_v1",
+        "--set",
+        "params.provider=echo",
+        "--set",
+        "params.sentences=3",
+        "--by",
+        "t",
     )
-    r = r if r.returncode else evh("run", "--system", "three_v1", "--dataset", DS)
-    r = r if r.returncode else evh("goal-new", "second_goal", "--set", "title=Second", "--set", "statement=Another one.", "--set", "decision=Which one.", "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=test")  # fmt: skip
+    r = r if r.returncode else evh("run", "create", "--system", "three_v1", "--dataset", DS)
+    r = r if r.returncode else evh("goal", "create", "second_goal", "--set", "title=Second", "--set", "statement=Another one.", "--set", "decision=Which one.", "--set", "success_criteria.primary.measure=overlap_f1", "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=test")  # fmt: skip
     check("setup: another process made a run and a goal", r.returncode == 0, (r.stdout + r.stderr)[-400:])
     later = answers()  # each operation looks at the data first (Op.call: begin())
     check(

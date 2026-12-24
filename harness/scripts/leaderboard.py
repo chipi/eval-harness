@@ -12,8 +12,8 @@ against, each arm one row (its runs' repeats collapse into it and their spread i
 exceeds the gap to its neighbour is not distinguishable from it, and the table says so), flagged and led as the
 goal page has it.
 
-    evh leaderboard my_v1
-    evh leaderboard my_v1 --sort overlap_f1
+    evh dataset leaderboard my_v1
+    evh dataset leaderboard my_v1 --sort overlap_f1
 """
 
 from __future__ import annotations
@@ -26,8 +26,9 @@ import statistics
 import textwrap
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _common, _jsonout, _store
+from evaluation_harness import _common, _events, _store
 from evaluation_harness._adapter import recorded_metric_kinds
 from evaluation_harness._common import (
     BOOKKEEPING_PREFIXES,
@@ -112,11 +113,9 @@ NEMENYI_Q05 = {
     # publishes for k = 2..25 to within 0.0007, which is below the precision Demsar
     # prints, and `test_nemenyi_table` asserts that every time.
     #
-    # It used to stop at 25 and this file REFUSED to print a critical difference above
-    # that, rather than reuse a smaller k's value and understate the CD. The refusal
-    # was right; the scope was not. Four of five evals here have 26-28 arms, so
-    # four of five had no pairwise verdict at all -- over roughly thirty lines of
-    # arithmetic. Found by external review.
+    # The table runs past 25: refusing a critical difference above that, rather than reusing a smaller k's value
+    # (which would understate the CD), leaves no pairwise verdict for four of five evals here, which have 26-28
+    # arms -- over roughly thirty lines of arithmetic.
     2: 1.9600,
     3: 2.3437,
     4: 2.5690,
@@ -176,7 +175,7 @@ def significance(
     items = sorted(set.intersection(*(set(matrix[a]) for a in arms))) if arms else []
     k, N = len(arms), len(items)
     if k < 2 or N < 3:
-        print(
+        _events.say(
             f"\n  Not enough paired data for a significance test "
             f"({k} arm(s), {N} shared item(s)). Ordering above is a mean, nothing more."
         )
@@ -213,11 +212,11 @@ def significance(
     raw = raw_values or []
     decimals = _stored_decimals(raw)
     if decimals and decimals < _MIN_TIE_DECIMALS and not _small_fractions(raw):
-        print(
+        _events.say(
             f"\n  NOTE: these scores are rounded to ~{decimals} decimals, so arms that\n"
             f"        genuinely tie on an item can differ by rounding alone and be\n"
             f"        ordered anyway — which inflates the p-value. If the adapter's score()\n"
-            f"        rounds, stop it rounding; then `{how('evh rescore', 'make rescore')}` regenerates them."
+            f"        rounds, stop it rounding; then `{how('evh run rescore', 'make run-rescore')}` regenerates them."
         )
 
     # Friedman, as a permutation test: shuffle which arm got which rank WITHIN each item
@@ -265,13 +264,13 @@ def significance(
     span = max(avg_rank.values()) - min(avg_rank.values())
     pairs = [(a, b) for a in arms for b in arms if avg_rank[b] - avg_rank[a] > cd] if cd is not None else []
 
-    print(f"\n  IS THE ORDERING REAL?   metric={metric}  k={k} arms  N={N} items")
-    print(
+    _events.say(f"\n  IS THE ORDERING REAL?   metric={metric}  k={k} arms  N={N} items")
+    _events.say(
         f"    global test (permutation on within-item ranks): p = {p:.4f}"
         f"  ->  {'an arm effect exists' if p < 0.05 else 'NO detectable arm effect'}"
     )
     if cd is None:
-        print(
+        _events.say(
             f"    Nemenyi critical difference: NOT AVAILABLE for k={k} arms — the\n"
             f"    tabulated studentised range in this file stops at k={max(NEMENYI_Q05)}.\n"
             f"    No pairwise verdict is printed rather than reusing a smaller k's value,\n"
@@ -280,15 +279,15 @@ def significance(
             f"    source you trust.   observed rank span = {span:.2f}"
         )
     else:
-        print(f"    Nemenyi critical difference = {cd:.2f} rank positions; observed span = {span:.2f}")
-        print(f"    pairs distinguishable: {len(pairs)} of {k * (k - 1) // 2}")
+        _events.say(f"    Nemenyi critical difference = {cd:.2f} rank positions; observed span = {span:.2f}")
+        _events.say(f"    pairs distinguishable: {len(pairs)} of {k * (k - 1) // 2}")
     if p >= 0.05:
-        print(
+        _events.say(
             "    The table above is sorted, but these runs do not show the arms differ.\n"
             "    Do not report an ordering from it."
         )
     elif not pairs:
-        print(
+        _events.say(
             "    An effect exists, but NO PAIR is distinguishable once all comparisons\n"
             "    are accounted for. 'Which arm is better than which' has no answer here."
         )
@@ -296,7 +295,7 @@ def significance(
     # Resample ITEMS, re-rank the whole table each time, and report PROBABILITIES rather
     # than an interval.
     #
-    # This used to print a 95% rank interval per arm. Those are MARGINAL: each is correct
+    # Not a 95% rank interval per arm. Those are MARGINAL: each is correct
     # on its own, but jointly they cover only ~57% of resamples, and two non-overlapping
     # intervals read as "this pair differs significantly" when that is exactly the claim they
     # cannot make -- the critical-difference line above is the only thing that can. A
@@ -311,13 +310,11 @@ def significance(
     for _ in range(R):
         idx = [rng.randrange(N) for _ in range(N)]
         mu = {a: statistics.fmean(V[a][j] for j in idx) for a in arms}
-        # MIDRANKS. `sorted` is stable and `arms` is alphabetical, so tied arms used to
+        # MIDRANKS. `sorted` is stable and `arms` is alphabetical, so tied arms would
         # take positions in NAME order -- on a saturated metric where many arms tie,
-        # P(1st) was largely reporting which arm sorts first alphabetically. The same
-        # bug was fixed in rank_stability.py and not looked for here.
-        # ...and honour `asc` here too. The within-item ranks above were fixed for
-        # `--asc` while this bootstrap still sorted descending, so the table said an
-        # arm was rank 1 and P(1st) said 0.00 for the same arm in the same output.
+        # P(1st) would largely report which arm sorts first alphabetically.
+        # ...and honour `asc` here too. A bootstrap that sorts descending under `--asc` makes the table say an
+        # arm is rank 1 and P(1st) say 0.00 for the same arm in the same output.
         order = sorted(arms, key=lambda x: mu[x] if asc else -mu[x])
         i = 0
         while i < len(order):
@@ -345,30 +342,23 @@ def significance(
                 sum(1 for x in t if x > k - top_n) / R,
             )
         )
-    if not _jsonout.table(
-        ["arm", "avg_rank", "p_first", f"p_top_{top_n}", f"p_bottom_{top_n}"],
-        by_rank,
-    ):
-        print(
-            f"\n    {'arm':{width}} {'avg rank':>9} {'P(1st)':>8}"
-            + (f" {f'P(top {top_n})':>10}" if top_col else "")
-            + f" {f'P(bot {top_n})':>10}"
+    _events.say(
+        f"\n    {'arm':{width}} {'avg rank':>9} {'P(1st)':>8}"
+        + (f" {f'P(top {top_n})':>10}" if top_col else "")
+        + f" {f'P(bot {top_n})':>10}"
+    )
+    for a, rank, p1, pt, pb in by_rank:
+        _events.say(
+            f"    {a:{width}} {rank:9.2f} {p1:8.2f}" + (f" {pt:10.2f}" if top_col else "") + f" {pb:10.2f}"
         )
-        for a, rank, p1, pt, pb in by_rank:
-            print(
-                f"    {a:{width}} {rank:9.2f} {p1:8.2f}"
-                + (f" {pt:10.2f}" if top_col else "")
-                + f" {pb:10.2f}"
-            )
-    print(
+    _events.say(
         "    Probabilities over resampled items: how often this arm lands 1st"
         + (f", in the top {top_n}" if top_col else "")
         + f", in the bottom {top_n}.\n    NOT a pairwise claim -- the critical-difference line above is the only\n"
         f"    pairwise verdict here."
     )
-    # Ties used to be broken by arm NAME, which on a saturated metric made P(1st) a measure of
-    # the alphabet; tied arms now share a midrank.
-    print(
+    # Tied arms share a midrank: broken by arm name, P(1st) on a saturated metric would measure the alphabet.
+    _events.say(
         "    P(1st) means UNIQUELY first: tied arms share a midrank, so a draw counts\n"
         "    for nobody and the column can sum to less than 1."
     )
@@ -390,6 +380,8 @@ def significance(
         "distinguishable_pairs": [list(x) for x in pairs] if p < 0.05 else [],
         "top_n": top_n,
         "avg_rank": {a: avg_rank[a] for a in sorted(arms, key=lambda x: avg_rank[x])},
+        # how often each arm lands 1st, in the top and in the bottom top_n over the resampled items
+        "rank_probabilities": {a: {"first": p1, "top": pt, "bottom": pb} for a, _r, p1, pt, pb in by_rank},
         "resamples": R,
     }
 
@@ -508,7 +500,7 @@ def _frontier(rows: list[dict], quality: str, kinds: dict[str, str], asc: bool =
     cost = cost or next((k for k in sorted(seen) if kinds.get(k) == "cost"), None)
     speed = next((k for k in sorted(seen) if kinds.get(k) == "speed"), None)
     if not (cost and speed):
-        print("\n  No frontier: needs a cost and a speed metric alongside quality.")
+        _events.say("\n  No frontier: needs a cost and a speed metric alongside quality.")
         return None
     pts: dict[str, tuple] = {r["system_id"]: (r.get(quality), r.get(cost), r.get(speed)) for r in rows}
     pts = {a: v for a, v in pts.items() if None not in v}
@@ -534,14 +526,13 @@ def _frontier(rows: list[dict], quality: str, kinds: dict[str, str], asc: bool =
     # Dominance is transitive, so every dominated arm has a dominator on the frontier: name the best of them.
     by = {a: next(b for b in front if b in dominators(a)) for a in beaten}
     w = max(len(a) for a in pts) + 2
-    print(f"\n  FRONTIER on {quality} / {cost} / {speed} — {len(front)} of {len(pts)} arms")
-    if not _jsonout.table(["arm", "quality", "cost", "speed"], [[a, *pts[a]] for a in front]):
-        print(f"    {'arm':{w}} {quality:>12} {cost:>12} {speed:>12}")
-        for a in front:
-            q, c, lat = pts[a]
-            print(f"    {a:{w}} {q:12.6f} {c:12.6f} {lat:12.1f}")
+    _events.say(f"\n  FRONTIER on {quality} / {cost} / {speed} — {len(front)} of {len(pts)} arms")
+    _events.say(f"    {'arm':{w}} {quality:>12} {cost:>12} {speed:>12}")
+    for a in front:
+        q, c, lat = pts[a]
+        _events.say(f"    {a:{w}} {q:12.6f} {c:12.6f} {lat:12.1f}")
     if beaten:
-        print(
+        _events.say(
             _wrap(
                 "dominated (another arm is as good on all three and better on at least one): "
                 + ", ".join(f"{a} (by {by[a]})" for a in beaten),
@@ -580,8 +571,8 @@ def _metric_kinds(by_config: dict[str, list[dict]]) -> dict[str, str]:
     # leaderboard built from runs that predate the fix. `llm_named_unknown` counts
     # document ids a reranker INVENTED; undeclared, it landed in the quality columns
     # where higher reads as better, so an arm that hallucinated more looked improved.
-    # It was corrected in the adapter and kept showing as quality here, because the runs
-    # measured before the fix carry the old declaration.
+    # A correction in the adapter would keep showing as quality here, because the runs
+    # measured before it carry the old declaration.
     #
     # The runs remain the fallback for an adapter that cannot be imported (a missing
     # dependency, a moved file), which is why they are read first and overridden second
@@ -594,11 +585,10 @@ def _metric_kinds(by_config: dict[str, list[dict]]) -> dict[str, str]:
                     disagree.pop(k, None)  # the adapter settles it; not a conflict
                 declared[k] = v
 
-    # Two runs of the same metric declaring different kinds is a real disagreement and
-    # used to be resolved by dict ordering -- silently, by whichever run happened to be
-    # read last. Say so instead.
+    # Two runs of the same metric declaring different kinds is a real disagreement; dict
+    # ordering would settle it silently, by whichever run happened to be read last. Say so instead.
     for k, vs in sorted(disagree.items()):
-        print(
+        _events.say(
             f"  WARNING: runs disagree on metric kind for {k!r}: {sorted(vs)} — "
             f"no adapter could be imported to settle it"
         )
@@ -615,7 +605,7 @@ def body(
     round: str | None = None,
     goal: str | None = None,
     wide: bool = False,
-) -> int:
+) -> dict[str, Any]:
     """Generate a leaderboard from run results."""
     # A dataset accumulates arms across system VERSIONS -- v1 and v2 of the same arm are
     # different measurements and must not share a row, but they do share a dataset. Without
@@ -661,7 +651,7 @@ def _goal_read(args: argparse.Namespace, A) -> tuple[dict | None, set[str] | Non
             die(f"goal {args.goal} does not name dataset {args.dataset_id!r}", "bad-argument")
         return goal, None
     if len(named) > 1:
-        print(
+        _events.say(
             f"  NOTE: {len(named)} goals name this dataset; read as {named[0]['goal_id']} "
             f"(--goal: {', '.join(g['goal_id'] for g in named)})."
         )
@@ -684,7 +674,7 @@ def _runs_of(A, row: dict, dataset: str) -> list:
     return runs_on(dataset, label=row["read_as"], system_id=row["arm"].rsplit("/", 1)[-1])
 
 
-def _run(args: argparse.Namespace) -> int:
+def _run(args: argparse.Namespace) -> dict[str, Any]:
     # The goal view says which arms are in which table, what flags them and which leads; each arm's runs, with their
     # directories, stay what the significance test reads its per-item scores from (a PAIRED comparison throws away
     # nothing: every arm was graded on the same items).
@@ -694,7 +684,7 @@ def _run(args: argparse.Namespace) -> int:
     ds = args.dataset_id
     selection = model_datasets.selection_only(ds)
     if selection:
-        print(model_datasets.SELECTION_NOTE)
+        _events.say(model_datasets.SELECTION_NOTE)
     A = scores_once(load_catalog_adapter(None))
     goal, keep = _goal_read(args, A)
     by_ds = goal_views.by_dataset(A, {ds})
@@ -706,9 +696,9 @@ def _run(args: argparse.Namespace) -> int:
         measure = goal["success_criteria"]["primary"]["measure"]
         note = (
             f"goal {goal['goal_id']} reads {measure!r} on {ds}, which no arm here records (the arms record "
-            f"{', '.join(seen)}); each arm is read on its own headline. `evh validate` warns about it (V14)."
+            f"{', '.join(seen)}); each arm is read on its own headline. `evh check` warns about it (V14)."
         )
-        print(f"  NOTE: {note}")
+        _events.say(f"  NOTE: {note}")
         goal, seen = None, None
     # ONE TABLE PER REFERENCE. Runs scored against silver and against gold were averaged into
     # one row and one ranking (0.90 silver beside 0.24 gold, the table labelled silver): two
@@ -732,8 +722,8 @@ def _run(args: argparse.Namespace) -> int:
             die(
                 f"no arm on dataset {ds!r} records {measure}, which goal {goal['goal_id']} reads"
                 + (
-                    f"; the arms record {', '.join(seen)}.\n  Read the dataset without the goal: evh leaderboard {ds} "
-                    "(no --goal or --round); `evh validate` warns about the goal's measure (V14)"
+                    f"; the arms record {', '.join(seen)}.\n  Read the dataset without the goal: evh dataset leaderboard {ds} "
+                    "(no --goal or --round); `evh check` warns about the goal's measure (V14)"
                     if seen is not None
                     else ""
                 ),
@@ -745,7 +735,7 @@ def _run(args: argparse.Namespace) -> int:
             + (f" read as {args.label!r}" if args.label else "")
             + (f" in round {args.round}" if args.round else "")
             + ".\n  "
-            + how("evh runs-list", "make runs-list")
+            + how("evh run list", "make run-list")
             + "   to see what exists",
             "not-found",
         )
@@ -755,14 +745,14 @@ def _run(args: argparse.Namespace) -> int:
     )
     if len(order) > 1:
         what = ", ".join(_heading(r) for r in order)
-        print(
+        _events.say(
             f"  NOTE: these runs are scored {len(order)} different ways ({what});\n"
             "        one table for each, never averaged across them.\n"
         )
     out = []
     for n, key in enumerate(order):
         if len(order) > 1:
-            print(("\n" if n else "") + f"=== {_heading(key)} ===")
+            _events.say(("\n" if n else "") + f"=== {_heading(key)} ===")
         out.append(
             {
                 "reference": None if key == "no reference" else key,
@@ -770,11 +760,9 @@ def _run(args: argparse.Namespace) -> int:
                 **_table(args, A, groups[key], goal),
             }
         )
-    _jsonout.values(
-        {"dataset_id": ds, "goal": goal["goal_id"] if goal else None, "note": note, "groups": out}
-        | ({"selection_only": True} if selection else {})
+    return {"dataset_id": ds, "goal": goal["goal_id"] if goal else None, "note": note, "groups": out} | (
+        {"selection_only": True} if selection else {}
     )
-    return 0
 
 
 def _judging_summary(found: list, data=None) -> None:
@@ -789,7 +777,7 @@ def _judging_summary(found: list, data=None) -> None:
             continue
         seen.add(f)
         s = read_json(f)
-        print(
+        _events.say(
             f"\n  The judging pass ({d.name.split('@', 1)[0]}, {s.get('items_scored')}/{s.get('items_total')} items, "
             f"{s.get('label', '')}), from data/judge-summaries:"
         )
@@ -799,13 +787,13 @@ def _judging_summary(found: list, data=None) -> None:
             return f"{v:.3f}" if isinstance(v, (int, float)) else "—"
 
         for pair, a in (s.get("judge_agreement") or {}).items():
-            print(
+            _events.say(
                 f"    judges {pair.replace('~', ' and ')} agree: item tau {num(a.get('mean_item_tau'))}, "
                 f"arm order spearman {num(a.get('arm_mean_spearman'))}"
             )
         for j, c in (s.get("controls") or {}).items():
             pos, noi = c.get("position") or {}, c.get("noise") or {}
-            print(
+            _events.say(
                 f"    {j}: reshuffled outputs tau {num(pos.get('mean_tau'))} (position), "
                 f"the same call repeated tau {num(noi.get('mean_tau'))} (noise)"
             )
@@ -823,8 +811,8 @@ def _warn_ambiguous(arm_runs: dict[str, list[tuple[Path, dict]]]) -> None:
     for name, runs in arm_runs.items():
         ids = sorted(m["run_id"] for _d, m in runs)
         if len(ids) > 1 and not is_set(runs):
-            print(f"  WARNING: {len(ids)} runs claim system_id {name!r} — {', '.join(ids)}.")
-            print(AMBIGUOUS_HOW)
+            _events.say(f"  WARNING: {len(ids)} runs claim system_id {name!r} — {', '.join(ids)}.")
+            _events.say(AMBIGUOUS_HOW)
 
 
 def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
@@ -843,7 +831,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             f"no runs on dataset {args.dataset_id!r}"
             + (f" matching {args.match!r}" if args.match else "")
             + ".\n  "
-            + how("evh runs-list", "make runs-list")
+            + how("evh run list", "make run-list")
             + "   to see what exists",
             "not-found",
         )
@@ -884,7 +872,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
     # quality metric sorts first by name -- for one set of runs here that is `grounding`,
     # an extractiveness measure, silently promoted to the ranking metric.
     if not args.sort and not primary and measure not in all_keys:
-        print(
+        _events.say(
             f"  NOTE: no goal reads a measure a run records and no run declares a primary metric, so {sort_key!r} was chosen by\n"
             f"        sort order, not by meaning. Pass --sort explicitly, or re-run with\n"
             f"        an adapter that sets PRIMARY_METRIC."
@@ -896,7 +884,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
     # A round that holds two versions of an arm exists to compare them: no warning there.
     mixed = {} if args.round else mixed_versions({r["arm"].rsplit("/", 1)[-1] for r in view.values()})
     if mixed:
-        print(
+        _events.say(
             "  NOTE: this table has more than one version of "
             + ", ".join(f"{b} ({' and '.join(v)})" for b, v in mixed.items())
             + ".\n        Those are different measurements, not repeats. Scope with --match <version>."
@@ -943,62 +931,53 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
     own = {n: view[n]["reference"] for n in by_config if view[n]["wrote"]}
     w = max(len(r["system_id"]) + (2 if r["system_id"] in own else 0) for r in rows) + 2
     better = better_word(which) if which == "neutral" else f"{which} is better"
-    print(f"dataset: {args.dataset_id}   ranked by: {sort_key} ({better})\n")
-    if not _jsonout.table(
-        ["system_id", "n_runs", "tier", *show],
-        [[r["system_id"], r["n_runs"], r["tier"], *[r.get(k) for k in show]] for r in rows],
-    ):
-        cells = {k: [_cell(r.get(k), kinds.get(k)) for r in rows] for k in text_cols}
-        cw = {k: max(*map(len, _head(k, split)), *(len(c) for c in cells[k])) for k in text_cols}
-        judged_table = any((v["read_as"] or "").startswith("judged/") for v in view.values())
-        shown_runs = [
-            runs_cell(
-                r["n_runs"],
-                len(
-                    runs_on(
-                        args.dataset_id, label="", system_id=view[r["system_id"]]["arm"].rsplit("/", 1)[-1]
-                    )
-                ),
-            )
-            if judged_table
-            else str(r["n_runs"])
-            for r in rows
-        ]
-        rw = max(4, *map(len, shown_runs))
-        header = f"  {'arm':{w}} {'runs':>{rw}}  " + "  ".join(
-            f"{_head(k, split)[0]:>{cw[k]}}" for k in text_cols
+    _events.say(f"dataset: {args.dataset_id}   ranked by: {sort_key} ({better})\n")
+    cells = {k: [_cell(r.get(k), kinds.get(k)) for r in rows] for k in text_cols}
+    cw = {k: max(*map(len, _head(k, split)), *(len(c) for c in cells[k])) for k in text_cols}
+    judged_table = any((v["read_as"] or "").startswith("judged/") for v in view.values())
+    shown_runs = [
+        runs_cell(
+            r["n_runs"],
+            len(runs_on(args.dataset_id, label="", system_id=view[r["system_id"]]["arm"].rsplit("/", 1)[-1])),
         )
-        print(header)
-        if split:
-            print(
-                (
-                    f"  {'':{w}} {'':>{rw}}  "
-                    + "  ".join(f"{_head(k, split)[1]:>{cw[k]}}" for k in text_cols)
-                ).rstrip()
+        if judged_table
+        else str(r["n_runs"])
+        for r in rows
+    ]
+    rw = max(4, *map(len, shown_runs))
+    header = f"  {'arm':{w}} {'runs':>{rw}}  " + "  ".join(
+        f"{_head(k, split)[0]:>{cw[k]}}" for k in text_cols
+    )
+    _events.say(header)
+    if split:
+        _events.say(
+            (
+                f"  {'':{w}} {'':>{rw}}  " + "  ".join(f"{_head(k, split)[1]:>{cw[k]}}" for k in text_cols)
+            ).rstrip()
+        )
+    _events.say("  " + "-" * (len(header) - 2))
+    for i, r in enumerate(rows):
+        line = "  ".join(f"{cells[k][i]:>{cw[k]}}" for k in text_cols)
+        name = r["system_id"] + (" *" if r["system_id"] in own else "")
+        _events.say(f"  {name:{w}} {shown_runs[i]:>{rw}}  {line}")
+    note = runs_note(r["read_as"] for r in view.values())
+    if note:
+        _events.say("\n" + _wrap(note, 2))
+    if len(text_cols) < len(show):
+        left = [k for k in show if k not in text_cols]
+        _events.say(
+            "\n"
+            + _wrap(
+                f"Not shown ({len(left)}, the terminal is {_terminal_width()} wide): {', '.join(left)}.",
+                2,
             )
-        print("  " + "-" * (len(header) - 2))
-        for i, r in enumerate(rows):
-            line = "  ".join(f"{cells[k][i]:>{cw[k]}}" for k in text_cols)
-            name = r["system_id"] + (" *" if r["system_id"] in own else "")
-            print(f"  {name:{w}} {shown_runs[i]:>{rw}}  {line}")
-        note = runs_note(r["read_as"] for r in view.values())
-        if note:
-            print("\n" + _wrap(note, 2))
-        if len(text_cols) < len(show):
-            left = [k for k in show if k not in text_cols]
-            print(
-                "\n"
-                + _wrap(
-                    f"Not shown ({len(left)}, the terminal is {_terminal_width()} wide): {', '.join(left)}.",
-                    2,
-                )
-                + "\n  All of them: --wide, or --json."
-            )
+            + "\n  All of them: --wide, or --json."
+        )
     if dec:
         nm = {r["arm"]: n for n, r in view.items()}
         lead, rec = dec["leader"], dec["recommended"]
         say = lambda a: nm.get(a) or a.rsplit("/", 1)[-1]  # noqa: E731
-        print(
+        _events.say(
             "\n"
             + _wrap(
                 f"goal {goal_id}: leader {say(lead) if lead else 'none'}"
@@ -1013,9 +992,9 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
             )
         )
         # Why, as the goal page says it: a recommendation printed under "NO detectable arm effect" read as a
-        # contradiction (the 0.8.0 newcomer run) until the reasons said no contender was shown within the margin.
+        # contradiction until the reasons said no contender was shown within the margin.
         for w in dec.get("why") or []:
-            print(_wrap(w, 4))
+            _events.say(_wrap(w, 4))
     # A run scored against references for only some of its items: its quality mean is over those.
     partial = {
         cid: (r["reference_coverage"]["items_with_reference"], r["reference_coverage"]["items"])
@@ -1024,7 +1003,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         if r.get("reference_coverage")
     }
     for cid, (k, n) in sorted(partial.items()):
-        print(
+        _events.say(
             f"\n  NOTE: {cid} had a reference for {k} of {n} items: its quality columns are means over {k}."
         )
     # A run that recorded a cost for only some of its items (`cost_coverage`, RFC-041 F3): its cost is of those.
@@ -1035,18 +1014,18 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         if r.get("cost_coverage")
     }
     for cid, (k, n) in sorted(priced.items()):
-        print(f"\n  NOTE: {cid} recorded a cost for {k} of {n} items: its cost columns are of those.")
+        _events.say(f"\n  NOTE: {cid} recorded a cost for {k} of {n} items: its cost columns are of those.")
     for system_id, ref in sorted(own.items()):
-        print(
+        _events.say(
             f"\n  * {system_id} wrote the reference {ref}: it is graded against its own outputs,\n"
             "    so its row measures agreement with itself, not quality. Compare the others to it."
         )
 
     if ranking_on_descriptive:
-        print(
+        _events.say(
             f"\n  RANKED ON A DESCRIPTIVE METRIC ({sort_key}) — it measures what the output\n"
             "  WAS, not whether it was good, so this ordering rewards verbosity. Author\n"
-            f"  references (labels you promote: evh reference-promote) so runs carry a quality score, or pass\n"
+            f"  references (labels you promote: evh reference promote) so runs carry a quality score, or pass\n"
             "  --sort <metric> explicitly."
         )
 
@@ -1054,7 +1033,7 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
     # is not a contender, so the ordering test and the frontier are over the others.
     contenders = {n: rs for n, rs in arm_runs.items() if n in by_config and n not in own}
     if own:
-        print(
+        _events.say(
             f"\n  The ordering test and the frontier leave out {', '.join(sorted(own))} (it wrote the reference)."
         )
     raw: list[float] = []
@@ -1070,24 +1049,24 @@ def _table(args: argparse.Namespace, A, group: dict, goal: dict | None) -> dict:
         }
     )
     if judged:
-        print(
+        _events.say(
             f"\n  Scored by an LLM judge, not against references: {'; '.join(judged)}.\n"
             "  A judge's score is only as good as its validation; an unvalidated one is a\n"
             "  trial run, not a measurement."
         )
         for scorer in sorted({j.split(",")[0] for j in judged if j.endswith("unvalidated judge")}):
-            print(
-                f"  To validate {scorer}: evh judge-validate --scorer {scorer} --dataset <a dataset people rated> "
+            _events.say(
+                f"  To validate {scorer}: evh scorer validate {scorer} --dataset <a dataset people rated> "
                 "(--dry-run costs it first; RUNBOOK §12)"
             )
         _judging_summary(found, getattr(A, "data_dir", None))
     if any("silver" in r["tiers"] for r in rows):
-        print(
+        _events.say(
             "\n  Scored against SILVER references (consistent, not correct). Good for ranking\n"
             "  these arms against each other; not a claim that any of them is correct."
         )
     if not any(kinds.get(k) == "cost" for k in show):
-        print(
+        _events.say(
             "\n  No cost recorded. Add usd_per_mtok_in / usd_per_mtok_out to the systems\n"
             "  so the ranking can weigh quality against price."
         )

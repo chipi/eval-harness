@@ -10,9 +10,9 @@
 ## Abstract
 
 A run is a directory; its record is `metrics.json`. 0.4.0 gives the record one format with two
-constructors: `run_record` for a **measured** run (`evh run`, `import-run`) and
+constructors: `run_record` for a **measured** run (`evh run create`, `run-import`) and
 `derived_record` for a **derived** run, computed from another run's stored outputs (`rescore`,
-`judge-score`, and the SciFact example's re-parse). A derived run says what derived it, from
+`scorer-judge`, and the SciFact example's re-parse). A derived run says what derived it, from
 which run, when and with what, in one block, `derived`. Every field the harness writes is
 declared in the schema, and `validate` V1 fails a record with any other.
 
@@ -35,7 +35,7 @@ nothing.
 | `outputs.jsonl` | one line per item, as it is produced | what the arm wrote for each item (RFC-024: one file; a derived run has none of its own and reads its source's) |
 | `metrics.json` | only on a clean exit | the run record |
 
-`evh run --resume` continues a stopped run from its rows; it refuses rows written before
+`evh run create --resume` continues a stopped run from its rows; it refuses rows written before
 0.4.0 (no `_extra`). A run that stops mid-pass prints which run, after how many items, and the
 exact `--resume` command.
 
@@ -48,7 +48,7 @@ exact `--resume` command.
   `primary_metric`, `metric_kinds`, `metric_directions` (read by every command's direction rule),
   `metric_descriptions` (the adapter's `METRIC_DESCRIPTIONS`, refreshed by `rescore`),
   `reference_tier`, `goal`, `format`, `round`, `repeat_index`, `resume`, `providers_seen`,
-  `warmup_ms`, `imported` (for `import-run`), `reference_coverage` (when only some items have a
+  `warmup_ms`, `imported` (for `run-import`), `reference_coverage` (when only some items have a
   reference: `{items_with_reference, items}`), and for derived runs `derived` and
   `source_created_at`.
 - `validate` V1 fails a record carrying any field not declared.
@@ -65,20 +65,20 @@ exact `--resume` command.
   when the source was itself derived.
 - A derived run has its own `created_at`, and keeps the source's as `source_created_at`.
 - Derived runs are written to another directory than the source's: `rescore --out DIR`
-  (refused when `DIR` is one it reads runs from), `judge-score` into
+  (refused when `DIR` is one it reads runs from), `scorer-judge` into
   `data/runs-judged/<scorer_id>/`. The originals are never touched.
 - Rescoring onto another reference records the reference first measured against
   (`reference_id_at_measurement`); the "references changed" flag is kept for the same reference's
   files changing, not for a move from silver to gold.
 - A 0.3.0 derived run, carrying the old fields, is read as a measured run; UPGRADING says to
-  re-run `rescore` / `judge-score` on the runs a project keeps.
+  re-run `rescore` / `scorer-judge` on the runs a project keeps.
 
 ### Reading runs back
 
-The tests, the leaderboard, `rescore`, `judge-score`, `validate` and the catalog read runs through
+The tests, the leaderboard, `rescore`, `scorer-judge`, `validate` and the catalog read runs through
 `harness/scripts/_runs.py`. The catalog's `HarnessAdapter` treats
 `<runs dir>/<dataset_id>/<config_id>` as one arm: every repeat of a config on a dataset, averaged
-per item, exactly as `pair-test` and `family-test` read them. `EVAL_RUNS_DIR` points any command at
+per item, exactly as `stats-pair` and `stats-family` read them. `EVAL_RUNS_DIR` points any command at
 another runs directory (e.g. `data/runs-judged/<scorer>`).
 
 ## Alternatives Considered
@@ -92,7 +92,7 @@ another runs directory (e.g. `data/runs-judged/<scorer>`).
 
 ## Testing
 
-- `evh validate` V1 (record schema), V7 (a committed run with no `metrics.json`), V8 (two run
+- `evh check` V1 (record schema), V7 (a committed run with no `metrics.json`), V8 (two run
   directories claiming one dataset and config), V10 (a derived run naming a scorer that is not
   the code in this tree).
 - `harness/tests/test_run_reports.py`: a run with a project adapter, latency, cut-off outputs, a

@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _catalog_fixture as fx  # noqa: E402
 
 _pf = cb.promoted_from_html(
-    {"promoted_from": {"labels": None, "source": {"kind": "model", "config_id": "arm_x_v1"}}}
+    {"promoted_from": {"labels": None, "source": {"kind": "model", "system_id": "arm_x_v1"}}}
 )
 check(
     "promoted from a run (no label set): the arm named once, as the arm",
@@ -71,7 +71,7 @@ def run(label, run_id, dataset, config, scores, text=SECRET, kinds=None, ref=Non
 
 
 def promoted(ref_dir, tier, dataset, source, labels, **authorship):
-    """The manifest `evh reference-promote` writes for a label set promoted to `ref_dir` (RFC-023); the catalog
+    """The manifest `evh reference promote` writes for a label set promoted to `ref_dir` (RFC-023); the catalog
     reads no dataset here, which promoting through the command needs."""
     from evaluation_harness._common import now  # noqa: PLC0415
     from evaluation_harness._label_sets import source_line  # noqa: PLC0415
@@ -232,23 +232,6 @@ try:
         and gv.retired_round({"runs/ds_v1/arm_v1": "r3"}, "runs/ds_v1/other_v1") is None
         and gv.retired_round({"arm_v1": "r3"}, "runs/ds_v1/arm_v1") == "r3",
     )
-    # An arm whose id changed when the runs folders became labels (data/renames.json "arms"): its old page redirects.
-    (data8 / "renames.json").write_text(
-        json.dumps(
-            {"arms": {"runs-rescored/3d3a6afdb978/runs/ds_v1/arm_v1": "rescored-3d3a6afd/ds_v1/arm_v1"}}
-        ),
-        encoding="utf-8",
-    )
-    out8 = tmp / ".build" / "catalog8"
-    cb.build(HarnessAdapter(data8), out8)
-    old_page = out8 / "a" / "runs-rescored-3d3a6afdb978-runs-ds_v1-arm_v1.html"
-    check(
-        "an arm renamed by the migration: its old page redirects to the new one",
-        old_page.is_file()
-        and 'content="0; url=rescored-3d3a6afd-ds_v1-arm_v1.html"' in old_page.read_text(encoding="utf-8")
-        and (out8 / "a" / "rescored-3d3a6afd-ds_v1-arm_v1.html").is_file(),
-        old_page.read_text(encoding="utf-8")[:300] if old_page.is_file() else "no redirect page",
-    )
     check(
         "overview tiles: a long count also in short form for a phone, a short one as it is",
         cb.tile_value("19,534,609") == '<span class="full">19,534,609</span><span class="short">19.5M</span>'
@@ -291,10 +274,10 @@ try:
         silver,
         "silver",
         "ds3",
-        {"kind": "model", "run_id": "s_1", "config_id": "arm_s", "model": "m-1"},
+        {"kind": "model", "run_id": "s_1", "system_id": "arm_s", "model": "m-1"},
         "arm_s_v1",
         authored_by="arm_s",
-        from_run={"run_id": "s_1", "config_id": "arm_s"},
+        from_run={"run_id": "s_1", "system_id": "arm_s"},
         model="m-1",
     )
     out3 = tmp / ".build" / "catalog3"
@@ -416,7 +399,7 @@ try:
     def _view(name, **kw):
         return _ops.view(name, HarnessAdapter(data3), **kw)
 
-    ov = _view("overview-show", period="all")
+    ov = _view("view-overview", period="all")
     tiles = cb.home_counts(
         HarnessAdapter(data3), cb.collect(HarnessAdapter(data3)), HarnessAdapter(data3).spend()
     )
@@ -426,7 +409,7 @@ try:
         if ln.startswith("  ")
     }
     check(
-        "evh overview-show --period all: every stock tile is the page's count, then the sections",
+        "evh view overview --period all: every stock tile is the page's count, then the sections",
         all(lines.get(cb.TILE_LABEL.get(k, k)) == str(n) for k, n, _ in tiles[:7])
         and all(x in ov for x in ("goals at a glance", "activity", "coverage:")),
         ov[:600],
@@ -472,6 +455,17 @@ try:
         and cp.cell(0, 0) == "0"
         and cp.cell(3, None) == "3",
     )
+    from evaluation_harness import catalog_views as cvw
+
+    day = _date.today().isoformat()
+    spent = cp.in_period(
+        {"free": {"usd": [[day, 0.0]]}, "none": {"runs": [[day, "a"]]}}, "all", _date.today()
+    )
+    check(
+        "a period's spend: $0 when its runs recorded a cost of 0, '—' when none recorded a cost (RFC-041 F3)",
+        cvw._pcells(spent["free"], ("usd",))[1] == "$0" and cvw._pcells(spent["none"], ("usd",))[1] == "—",
+        (cvw._pcells(spent["free"], ("usd",)), cvw._pcells(spent["none"], ("usd",))),
+    )
 
     # The period on the other pages: one builder per page, read by the page and by evh.
     from evaluation_harness import catalog_arms as ca
@@ -492,7 +486,7 @@ try:
     )
     dl = next(ln for ln in _view("dataset-list", period="all").splitlines() if ln.strip().startswith("ds3"))
     check(
-        "evh dataset-list --period all: the builder's runs for the dataset (all time: no trend)",
+        "evh dataset list --period all: the builder's runs for the dataset (all time: no trend)",
         re.split(r"\s{2,}", dl.strip())[-2] == str(per["ds3"]["runs"])
         and per["ds3"]["runs"]
         == sum(
@@ -519,12 +513,12 @@ try:
         and "judged by sc1" in arms_html,
     )
     check(
-        "evh arm-list --systems: one row per system across its datasets",
+        "evh arm list --systems: one row per system across its datasets",
         all(x in _view("arm-list", systems="1") for x in ("arm_s", "arm_t", "rank on each goal")),
     )
-    act = _view("activity-show", period="all")
+    act = _view("view-activity", period="all")
     check(
-        "evh activity-show: by dataset, by arm, by kind, from the activity page's builder",
+        "evh view activity: by dataset, by arm, by kind, from the activity page's builder",
         all(x in act for x in ("by dataset:", "by arm (", "by kind:", "ds3")),
         act[:400],
     )
@@ -533,7 +527,7 @@ try:
         "arm-show", label=arm_id.split("/")[0], dataset=arm_id.split("/")[1], system=arm_id.split("/")[2]
     )
     check(
-        "evh arm-show: the arm page's facts, its metrics and the note that it wrote its reference",
+        "evh arm show: the arm page's facts, its metrics and the note that it wrote its reference",
         "scored against  silver/ds3" in ar and "metrics:" in ar and "wrote the reference" in ar,
         ar[:500],
     )
@@ -546,7 +540,7 @@ try:
     )
     mt = _view("metric-show", metric="acc")
     check(
-        "evh metric-list --metric: the metric page's description and the arms recording it",
+        "evh metric list --metric: the metric page's description and the arms recording it",
         "share of items right" in mt and "on ds3:" in mt,
         mt[:400],
     )
@@ -624,9 +618,9 @@ try:
         c4,
     )
     check(
-        "compare: a different scorer is named as making the numbers different measurements; the harness scored the runs, so it says evh rescore",
+        "compare: a different scorer is named as making the numbers different measurements; the harness scored the runs, so it says evh run rescore",
         any(
-            "different scorers" in w and "evh rescore" in w and "import-run" not in w
+            "different scorers" in w and "evh run rescore" in w and "run import" not in w
             for w in c4.get("warnings", [])
         ),
         c4.get("warnings"),
@@ -816,11 +810,11 @@ try:
             "behind a proxy: a write (PUT, DELETE) to the data page is refused", writes == [404, 404], writes
         )
         both = subprocess.run(
-            [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--public", "a.example", "--behind-proxy", prox],
+            [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--public", "a.example", "--behind-proxy", prox],
             cwd=tmp, capture_output=True, text=True, timeout=120, encoding="utf-8",
         )  # fmt: skip
         wide = subprocess.run(
-            [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--bind", "0.0.0.0"],  # noqa: S104 - the refusal under test  # nosec B104
+            [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--bind", "0.0.0.0"],  # noqa: S104 - the refusal under test  # nosec B104
             cwd=tmp, capture_output=True, text=True, timeout=120, encoding="utf-8",
         )  # fmt: skip
         check(
@@ -1055,7 +1049,7 @@ try:
 
     txt = _ops.view("dataset-show", AF, dataset="ds1")
     check(
-        "evh dataset-show: the fields block, with no value of a field not marked public",
+        "evh dataset show: the fields block, with no value of a field not marked public",
         "fields (field set" in txt and "product" in txt and HIDDEN not in txt and "not public" in txt,
         txt[-600:],
     )
@@ -1220,12 +1214,12 @@ try:
     )
     cs.set_adapter(A)
 
-    # the command line: evh catalog builds into the project
+    # the command line: evh catalog build builds into the project
     env_root = tmp / "proj"
     shutil.copytree(data, env_root / "data")
     (env_root / "config.yaml").write_text("store: files\n", encoding="utf-8")
     proc = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "catalog"],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "build"],
         cwd=env_root,
         capture_output=True,
         text=True,
@@ -1233,7 +1227,7 @@ try:
         encoding="utf-8",
     )
     check(
-        "evh catalog: builds into <project>/.build/catalog",
+        "evh catalog build: builds into <project>/.build/catalog",
         proc.returncode == 0 and (env_root / ".build/catalog/index.html").is_file(),
         proc.stderr[-300:],
     )
@@ -1244,7 +1238,7 @@ try:
     for seed in seeds:
         out_s = env_root / f".build/catalog-seed{seed}"
         subprocess.run(
-            [sys.executable, str(HERE / "cli.py"), "catalog", "--out", str(out_s)],
+            [sys.executable, str(HERE / "cli.py"), "catalog", "build", "--out", str(out_s)],
             cwd=env_root,
             capture_output=True,
             text=True,
@@ -1268,7 +1262,7 @@ try:
     )
     systems = seeded["1"].get("arms-rows.js", b"").count(b'"c:')
     check(
-        f"evh catalog: the same pages byte for byte under {len(seeds)} hash seeds (only the build minute differs; "
+        f"evh catalog build: the same pages byte for byte under {len(seeds)} hash seeds (only the build minute differs; "
         f"{systems} systems on the arms page, so their order shows)",
         len(seeded["1"]) > 10 and systems >= 3 and not seed_differ,
         (systems, seed_differ[:5]),
@@ -1283,6 +1277,7 @@ try:
             sys.executable,
             str(HERE / "cli.py"),
             "catalog",
+            "build",
             "--out",
             str(env_root / ".build/catalog-opts"),
             "--link",
@@ -1321,7 +1316,7 @@ try:
         )
     ]
     check(
-        "evh catalog --link/--brand/--head/--api: every page carries them, arms.html included",
+        "evh catalog build --link/--brand/--head/--api: every page carries them, arms.html included",
         proc.returncode == 0 and "arms.html" in {p.name for p in opt_pages} and not missing,
         missing or proc.stderr[-300:],
     )
@@ -1334,7 +1329,7 @@ try:
         if 'href="https://s.example/workbench/"' not in p.read_text(encoding="utf-8")
     ]
     check(
-        "evh catalog --link Workbench=URL: every page's switcher links to the Workbench",
+        "evh catalog build --link Workbench=URL: every page's switcher links to the Workbench",
         proc.returncode == 0 and bool(opt_pages) and not no_wb,
         no_wb[:5],
     )
@@ -1344,7 +1339,7 @@ try:
         if "workbench" in p.read_text(encoding="utf-8").lower()
     ]
     check(
-        "evh catalog with no --link: no page mentions a Workbench (an export opened from disk has none to link to)",
+        "evh catalog build with no --link: no page mentions a Workbench (an export opened from disk has none to link to)",
         not unlinked_wb,
         unlinked_wb[:5],
     )
@@ -1357,7 +1352,7 @@ try:
         held.listen(1)
         busy = held.getsockname()[1]
         proc = subprocess.run(
-            [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(busy)],
+            [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(busy)],
             cwd=env_root,
             capture_output=True,
             text=True,
@@ -1368,7 +1363,7 @@ try:
     elsewhere = Path(tempfile.mkdtemp(prefix="evh-elsewhere-"))
     shutil.copytree(env_root / ".build/catalog", elsewhere / "catalog")
     r2 = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--build-dir", str(elsewhere / "catalog")],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--build-dir", str(elsewhere / "catalog")],
         cwd=env_root,
         capture_output=True,
         text=True,
@@ -1378,12 +1373,12 @@ try:
     )
     shutil.rmtree(elsewhere, ignore_errors=True)
     check(
-        "evh catalog-serve: a build dir outside the project is refused in words, not a traceback",
+        "evh catalog serve: a build dir outside the project is refused in words, not a traceback",
         r2.returncode != 0 and "inside the project" in r2.stderr and "Traceback" not in r2.stderr,
         r2.stderr[-300:],
     )
     check(
-        "evh catalog-serve: a port in use is named, with --port as the way out",
+        "evh catalog serve: a port in use is named, with --port as the way out",
         proc.returncode != 0
         and f"port {busy} is in use" in proc.stderr
         and "--port" in proc.stderr
@@ -1413,7 +1408,7 @@ try:
     A6 = HarnessAdapter(data6)
     txt = _ops.view("comparison-show", A6, runs="arm_p,arm_q,arm_z", rescore="0")
     check(
-        "evh comparison-show: the Average only table lists an arm with no per-item scores (and --no-rescore runs)",
+        "evh comparison show: the Average only table lists an arm with no per-item scores (and --no-rescore runs)",
         "Average only · 1" in txt and "arm_z" in txt and "+0.400" in txt,
         txt[-700:],
     )
@@ -1424,7 +1419,7 @@ try:
         HarnessAdapter(data6).arm_of("ds", "c") == "runs/ds/c",
         HarnessAdapter(data6).arm_of("ds", "c"),
     )
-    # `evh comparison-show --label`: a system id is looked up among the arms read under that label (data2: arm_g plain,
+    # `evh comparison show --label`: a system id is looked up among the arms read under that label (data2: arm_g plain,
     # arm_s read as silver).
     A2 = HarnessAdapter(data2)
     refused_plain = ""

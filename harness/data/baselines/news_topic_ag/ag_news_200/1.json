@@ -1,8 +1,8 @@
 {
   "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
+    "type": "person",
+    "name": "marko",
+    "from": "flag"
   },
   "adapter": "examples/classification-ag-news/adapter.py",
   "build": {
@@ -11,10 +11,11 @@
     "source": "git"
   },
   "dataset_id": "ag_news_200",
-  "evidence": null,
+  "evidence": {
+    "compared_to": null
+  },
   "fingerprint_hash": "8fc1d11d314ea2ea2505d680848c9ba18e857628b571b3ae13523b1a0a0d874e",
   "goal": "news_topic_ag",
-  "migrated": true,
   "promoted_at": "2026-10-25T14:08:24Z",
   "promoted_from": "ag_bert_mini_n200_v1_20260927T090317Z",
   "reason": "bert_mini (44 MB, $0 marginal), for labels that follow AG News's house convention: 0.9450, not significantly different from bert_base_ta (0.9600, p = 0.55), and 11× faster on one Linux machine (4.3 vs 49 ms median). REPORT_CLASSIFICATION, executive summary and §3.1.",

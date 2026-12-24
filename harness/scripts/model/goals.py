@@ -1,13 +1,13 @@
 """The goal (RFC-032's first entity): the decision an evaluation helps make, `data/goals/<goal_id>.yaml`, and the view of
-where it stands, which every surface reads (the Workbench's home and hub, `evh goal-status`)."""
+where it stands, which every surface reads (the Workbench's home and hub, `evh goal status`)."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _store
+from evaluation_harness._number import is_number
 from evaluation_harness.model import datasets as _datasets
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Entity, Problem
@@ -116,7 +116,7 @@ def recorded_on(datasets: list[str], data: Path | None = None) -> set[str]:
         for ds in datasets
         for _sd, rec in _model_runs.scored(ds, label_is=None, data=data)
         for k, v in (rec.get("scores") or {}).items()
-        if isinstance(v, (int, float))
+        if is_number(v)
     }
 
 
@@ -210,14 +210,14 @@ def _standing(
     datasets: list[dict[str, Any]], round_docs: list[dict[str, Any]], data: Path | None = None
 ) -> str:
     """Where the goal stands, as the baseline of the first deciding dataset that has one: `baseline <system> (v1, since
-    r2)`, or that none was ever promoted."""
+    r2)`, `baseline from run <run> (...)` when the run's record is not here (its system is not read off its id, RFC-041
+    F2), or that none was ever promoted."""
     for d in (x for x in datasets if x["decides"] and x["baseline"]):
         run = d["baseline"]["run"] or ""
-        system = (
-            (_model_runs.run(run, data) or {}).get("system_id") or re.sub(r"_\d{8}T\d{6}Z$", "", run) or run
-        )
+        system = (_model_runs.run(run, data) or {}).get("system_id") if run else None
         since = _since(round_docs, run)
-        return f"baseline {system} (v{d['baseline']['version']}{f', since {since}' if since else ''})"
+        what = system or f"from run {run or 'not named'}"
+        return f"baseline {what} (v{d['baseline']['version']}{f', since {since}' if since else ''})"
     return "no baseline promoted yet"
 
 
@@ -230,41 +230,41 @@ def _next(
     for d in (x for x in datasets if x["decides"]):
         ds = d["dataset"]
         if not d["made"]:
-            return {"what": f"make the dataset {ds}", "command": f"evh dataset-create --dataset-id {ds} ..."}
+            return {"what": f"make the dataset {ds}", "command": f"evh dataset create {ds} ..."}
         # With a round opened the dataset's first steps are behind the goal: its arms ran, or were imported (their scores
         # need no items fetched on this machine).
         if not rounds:
             if not d["materialized"]:
                 return {
                     "what": f"fetch {ds}'s items",
-                    "command": f"evh dataset-materialize --dataset-id {ds}",
+                    "command": f"evh dataset materialize {ds}",
                 }
             if not d["references"]:
                 return {
                     "what": f"promote a reference for {ds}",
-                    "command": f"evh reference-promote --dataset-id {ds} ...",
+                    "command": f"evh reference promote {ds} ...",
                 }
             if not d["runs"]:
                 return {
                     "what": f"run an arm on {ds}",
-                    "command": f"evh run --system <a system> --dataset {ds} --goal {goal_id}",
+                    "command": f"evh run create --system <a system> --dataset {ds} --goal {goal_id}",
                 }
         # A study never promotes (RFC-029): a validation or test side is read, never given a baseline.
         if not d["baseline"] and d["role"] not in ("validation", "test"):
             return {
                 "what": f"promote a baseline on {ds}",
-                "command": 'evh run-promote --run <run id> --reason "..."',
+                "command": 'evh run promote <run id> --reason "..."',
             }
     open_ = [r for r in rounds if r["status"] == "open"]
     if open_:
         r = open_[-1]["round"]
         return {
             "what": f"read round {r}'s evidence, then close it",
-            "command": f"evh round-show {goal_id} {r}",
+            "command": f"evh round show {goal_id} {r}",
         }
     return {
         "what": f"{standing}; to test a change, open a round with a question"
         if standing
         else "open a round with a question",
-        "command": f'evh round-open --goal {goal_id} --hypothesis "..." ...',
+        "command": f'evh round open {goal_id} --hypothesis "..." ...',
     }

@@ -259,7 +259,12 @@ ms.state = lambda goal, sid, data=None: {
 ms.spec = lambda goal, sid, data=None: {"dataset": "d", "measure": "m2"}
 for a in arms.values():
     a["m2"] = a.pop("m")
-_study.lower_is_better = lambda goal, metric, dataset=None: (
+check(
+    "a study's own declared direction decides its measure, either way (RFC-041 F1): never only when it says lower",
+    _study.lower_is_better("g", "cost_usd", "d", "higher") is False
+    and _study.lower_is_better("g", "accuracy", "d", "lower") is True,
+)
+_study.lower_is_better = lambda goal, metric, dataset=None, declared=None: (
     metric == "m"
 )  # the goal's primary m is lower; the study's m2 is not
 with charts.using(Stub("lower", arms)):

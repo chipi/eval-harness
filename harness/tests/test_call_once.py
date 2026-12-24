@@ -9,7 +9,7 @@ item keeps the `meta` and cost its exception carried; the same adapter without t
 is retried either way. `--resume` calls an item with no row and no start mark, and never one with an output, a failed
 row or a start mark (a kill during its call); `--recall-failed` calls exactly those, records them (`recalled`), and is
 refused on a run that is not call-once. The start mark is read from both stores. `arm-smoke` calls item 1 once, `--dry-run`
-and the first line say so, and `evh env-check` names the knob the adapter does not use.
+and the first line say so, and `evh check --env` names the knob the adapter does not use.
 """
 
 import os
@@ -145,25 +145,24 @@ try:
     if not _runstore.sqlite():
         (proj / "data" / "systems").mkdir(parents=True)
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "owner",
         )
     )
     r = r if r.returncode else evh(
-        "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+        "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
         "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
     )  # fmt: skip
     check("setup: the tutorial dataset and its gold", r.returncode == 0, (r.stdout + r.stderr)[-300:])
@@ -185,7 +184,16 @@ try:
 
     # --- the adapter says it: one call, a failure is a failed item, whatever the failure ---
     reset()
-    r = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "A1", FAIL_ON="t02_invoice")
+    r = evh(
+        "run",
+        "create",
+        "A1",
+        "--system",
+        "once_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     out = r.stdout + r.stderr
     m = record("A1")
     check(
@@ -211,7 +219,16 @@ try:
     )
 
     reset()
-    r = evh("run", "--system", "plain_v1", "--dataset", "tickets_v1", "--run-id", "P1", FAIL_ON="t02_invoice")
+    r = evh(
+        "run",
+        "create",
+        "P1",
+        "--system",
+        "plain_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     check(
         "without the constant, the same adapter is retried EVAL_MAX_RETRIES times, then stops with 75 (unchanged)",
         r.returncode == 75 and calls("t02_invoice") == 3,
@@ -224,14 +241,32 @@ try:
     )
 
     reset()
-    r = evh("run", "--system", "on_v1", "--dataset", "tickets_v1", "--run-id", "C1", FAIL_ON="t02_invoice")
+    r = evh(
+        "run",
+        "create",
+        "C1",
+        "--system",
+        "on_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     check(
         "call_once(params) true for this system: called once, exit 0",
         r.returncode == 0 and calls("t02_invoice") == 1,
         (calls("t02_invoice"), (r.stdout + r.stderr)[-300:]),
     )
     reset()
-    r = evh("run", "--system", "off_v1", "--dataset", "tickets_v1", "--run-id", "C2", FAIL_ON="t02_invoice")
+    r = evh(
+        "run",
+        "create",
+        "C2",
+        "--system",
+        "off_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     check(
         "call_once(params) false wins over CALL_ONCE = False's absence: this system retries",
         r.returncode == 75 and calls("t02_invoice") == 3,
@@ -242,12 +277,12 @@ try:
     reset()
     r = evh(
         "run",
+        "create",
+        "M1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "M1",
         FAIL_ON="t02_invoice",
         FAIL_KIND="meta",
     )
@@ -269,7 +304,7 @@ try:
     # --- the warm-up is retried ---
     reset()
     (proj / "warm.log").unlink(missing_ok=True)
-    r = evh("run", "--system", "warm_v1", "--dataset", "tickets_v1", "--run-id", "W1")
+    r = evh("run", "create", "W1", "--system", "warm_v1", "--dataset", "tickets_v1")
     check(
         "the warm-up of a call-once adapter is retried (a transient failure there does not end the run)",
         r.returncode == 0 and (proj / "warm.log").read_text(encoding="utf-8").count("w") == 2,
@@ -281,9 +316,18 @@ try:
 
     # --- resume: never again what may have happened ---
     reset()
-    r1 = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "R1", FAIL_ON="t02_invoice")
+    r1 = evh(
+        "run",
+        "create",
+        "R1",
+        "--system",
+        "once_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     reset()
-    r2 = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "R2", "--resume", "R1")
+    r2 = evh("run", "create", "R2", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "R1")
     out = r2.stdout + r2.stderr
     check(
         "--resume of a call-once run: the failed item is not called again, and nothing else is",
@@ -310,12 +354,12 @@ try:
     reset()
     r3 = evh(
         "run",
+        "create",
+        "R3",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "R3",
         "--resume",
         "R2",
         "--recall-failed",
@@ -333,7 +377,15 @@ try:
     check(
         "... the recalled item now has an output, so one more resume calls nothing and recalls nothing",
         evh(
-            "run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "R3b", "--resume", "R3"
+            "run",
+            "create",
+            "R3b",
+            "--system",
+            "once_v1",
+            "--dataset",
+            "tickets_v1",
+            "--resume",
+            "R3",
         ).returncode
         == 0
         and calls() == ["t02_invoice"]
@@ -343,9 +395,10 @@ try:
 
     # --- the dry run of a resume says what it would call ---
     reset()
-    d1 = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "R2", "--dry-run")
+    d1 = evh("run", "create", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "R2", "--dry-run")
     d2 = evh(
         "run",
+        "create",
         "--system",
         "once_v1",
         "--dataset",
@@ -370,7 +423,16 @@ try:
 
     # --- a kill during a call: the start mark ---
     reset()
-    r = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "K1", KILL_ON="t03_export")
+    r = evh(
+        "run",
+        "create",
+        "K1",
+        "--system",
+        "once_v1",
+        "--dataset",
+        "tickets_v1",
+        KILL_ON="t03_export",
+    )
     marks = [x.get("_started") for x in checkpoint_of("K1") if "_started" in x]
     done = [x.get("item_id") for x in checkpoint_of("K1") if x.get("item_id")]
     check(
@@ -381,7 +443,7 @@ try:
         (r.returncode, marks, done),
     )
     reset()
-    r = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "K2", "--resume", "K1")
+    r = evh("run", "create", "K2", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "K1")
     out = r.stdout + r.stderr
     check(
         "--resume: the in-doubt item (a start mark, no row) is not called; the items never started are",
@@ -399,7 +461,15 @@ try:
         [f["item_id"] for f in k2.get("failed_items") or []] == ["t03_export"]
         and (
             evh(
-                "run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "K2b", "--resume", "K2"
+                "run",
+                "create",
+                "K2b",
+                "--system",
+                "once_v1",
+                "--dataset",
+                "tickets_v1",
+                "--resume",
+                "K2",
             ).returncode
             == 0
         )
@@ -409,12 +479,12 @@ try:
     reset()
     r = evh(
         "run",
+        "create",
+        "K3",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "K3",
         "--resume",
         "K2",
         "--recall-failed",
@@ -429,17 +499,17 @@ try:
     reset()
     r = evh(
         "run",
+        "create",
+        "X1",
         "--system",
         "once_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "X1",
         FAIL_ON="t03_export",
         FAIL_KIND="cap",
     )
     reset()
-    r2 = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "X2", "--resume", "X1")
+    r2 = evh("run", "create", "X2", "--system", "once_v1", "--dataset", "tickets_v1", "--resume", "X1")
     check(
         "the provider's cap raised inside a call-once item stops the run (exit 4) and the item is not called by --resume",
         r.returncode == 4 and "t03_export" not in calls() and "t03_export" in (r2.stdout + r2.stderr),
@@ -449,12 +519,12 @@ try:
     # --- refusals ---
     r = evh(
         "run",
+        "create",
+        "Z1",
         "--system",
         "plain_v1",
         "--dataset",
         "tickets_v1",
-        "--run-id",
-        "Z1",
         "--resume",
         "P1",
         "--recall-failed",
@@ -464,7 +534,7 @@ try:
         r.returncode != 0 and "ERROR (bad-argument)" in r.stderr,
         (r.stdout + r.stderr)[-300:],
     )
-    r = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--run-id", "Z2", "--recall-failed")
+    r = evh("run", "create", "Z2", "--system", "once_v1", "--dataset", "tickets_v1", "--recall-failed")
     check(
         "--recall-failed without --resume: ERROR (bad-argument)",
         r.returncode != 0 and "ERROR (bad-argument)" in r.stderr,
@@ -477,21 +547,39 @@ try:
     _runstore.write_text(proj, "systems/flip_v1.yaml", "system_id: flip_v1\nadapter: flip.py\nparams: {}\n")
     flip.write_text(ADAPTERS["plain"], encoding="utf-8")
     reset()
-    evh("run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F1", FAIL_ON="t02_invoice")
+    evh(
+        "run",
+        "create",
+        "F1",
+        "--system",
+        "flip_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     flip.write_text(ADAPTERS["once"], encoding="utf-8")
     reset()
-    r = evh("run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F2", "--resume", "F1")
+    r = evh("run", "create", "F2", "--system", "flip_v1", "--dataset", "tickets_v1", "--resume", "F1")
     check(
         "an adapter that became call-once after a run: --resume retries the run's failed item, as that run would have",
         r.returncode == 0 and calls("t02_invoice") == 1 and "called once already" not in r.stdout,
         (r.returncode, calls(), (r.stdout + r.stderr)[-300:]),
     )
     reset()
-    evh("run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F3", FAIL_ON="t02_invoice")
+    evh(
+        "run",
+        "create",
+        "F3",
+        "--system",
+        "flip_v1",
+        "--dataset",
+        "tickets_v1",
+        FAIL_ON="t02_invoice",
+    )
     flip.write_text(ADAPTERS["plain"], encoding="utf-8")
     reset()
     r = evh(
-        "run", "--system", "flip_v1", "--dataset", "tickets_v1", "--run-id", "F4", "--resume", "F3", "--recall-failed"
+        "run", "create", "F4", "--system", "flip_v1", "--dataset", "tickets_v1", "--resume", "F3", "--recall-failed"
     )  # fmt: skip
     check(
         "an adapter that stopped being call-once after a call-once run: --recall-failed still calls its failed item",
@@ -501,21 +589,21 @@ try:
 
     # --- repeats, the dry run, the smoke, env-check ---
     reset()
-    r = evh("run", "--system", "rep_v1", "--dataset", "tickets_v1", "--repeat", "2")
+    r = evh("run", "create", "--system", "rep_v1", "--dataset", "tickets_v1", "--repeat", "2")
     check(
         "--repeat 2 is allowed on a call-once arm: 12 real calls",
         r.returncode == 0 and len(calls()) == 12,
         (len(calls()), (r.stdout + r.stderr)[-300:]),
     )
     reset()
-    r = evh("run", "--system", "once_v1", "--dataset", "tickets_v1", "--dry-run")
+    r = evh("run", "create", "--system", "once_v1", "--dataset", "tickets_v1", "--dry-run")
     check(
         "--dry-run says the arm calls each item once, and calls nothing",
         r.returncode == 0 and "calls each item once" in r.stdout and calls() == [],
         r.stdout[-500:],
     )
     reset()
-    r = evh("arm-smoke", "--system", "smoke_once_v1", "--dataset", "tickets_v1", "--items", "2")
+    r = evh("arm", "smoke", "--system", "smoke_once_v1", "--dataset", "tickets_v1", "--items", "2")
     check(
         "arm-smoke of a call-once arm: one call per item, item 1 not called twice, and it says so",
         calls() == ["t01_login", "t02_invoice"]
@@ -524,19 +612,19 @@ try:
         (calls(), r.stdout[-600:]),
     )
     reset()
-    r = evh("arm-smoke", "--system", "smoke_plain_v1", "--dataset", "tickets_v1", "--items", "2")
+    r = evh("arm", "smoke", "--system", "smoke_plain_v1", "--dataset", "tickets_v1", "--items", "2")
     check(
         "arm-smoke of an arm that is not: item 1 is called twice, as before",
         calls() == ["t01_login", "t01_login", "t02_invoice"] and "call once" not in r.stdout,
         (calls(), r.stdout[-300:]),
     )
-    r = evh("env-check")
+    r = evh("check", "--env")
     check(
         "env-check says EVAL_MAX_RETRIES is not used by an adapter that declares CALL_ONCE",
         "CALL_ONCE" in r.stdout and "EVAL_MAX_RETRIES" in r.stdout,
         r.stdout[-800:],
     )
-    r = evh("validate")
+    r = evh("check")
     out = r.stdout + r.stderr
     check(
         "validate reads the records of call-once runs, `call_once` and `recalled` among them, with no schema complaint",

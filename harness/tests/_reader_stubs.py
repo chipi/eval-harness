@@ -65,7 +65,7 @@ def progression_marks_every_arm() -> None:
 
 
 def lineage_changed_typed() -> None:
-    """`evh lineage` says every step changed the settings and the data, as an author would type it, and not the parts
+    """`evh system lineage` says every step changed the settings and the data, as an author would type it, and not the parts
     `run-compare` names between the two systems' latest runs (what a step's `changed` was before RFC-042 D read them)."""
     from evaluation_harness.ops import systems  # noqa: PLC0415
 
@@ -82,7 +82,7 @@ def lineage_changed_typed() -> None:
 
 
 def added_metrics_unmarked() -> None:
-    """A reader that shows the metrics `evh metrics-add` put on a run as the run's own, with no mark (the arm page and
+    """A reader that shows the metrics `evh run add-metrics` put on a run as the run's own, with no mark (the arm page and
     `arm-show` before RFC-042 E marked them "added"): the adapter says no arm has one."""
     from evaluation_harness import catalog_adapter  # noqa: PLC0415
 

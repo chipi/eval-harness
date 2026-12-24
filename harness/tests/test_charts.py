@@ -76,7 +76,7 @@ def result(r: subprocess.CompletedProcess) -> dict:
 
 
 def chart(*args: str) -> dict:
-    r = evh("chart", *args, "--json")
+    r = evh("view", "chart", *args, "--json")
     return result(r) or {"error": (r.stderr or r.stdout)[-300:], "rows": []}
 
 
@@ -90,11 +90,7 @@ def well_formed(svg: str) -> bool:
 
 
 def run_of(system: str) -> str:
-    rows = (
-        result(evh("runs-list", "--json")).get("values", {}).get("runs")
-        or result(evh("runs-list", "--json")).get("runs")
-        or []
-    )
+    rows = result(evh("run", "list", "--json")).get("runs") or []
     return next((r["run_id"] for r in rows if r.get("system_id") == system), "")
 
 
@@ -124,10 +120,10 @@ try:
     r: subprocess.CompletedProcess = subprocess.CompletedProcess([], 0)
     for ds, side in (("tk_val", "val"), ("tk_test", "test")):
         for argv in (
-            ("dataset-create", "--dataset-id", ds, "--source-dir", f"src_{side}"),
-            ("dataset-materialize", "--dataset-id", ds),
-            ("label-import", "--sheet", f"gold_{side}", "--dataset-id", ds, "--set", "g", "--by", "t"),
-            ("reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold", "--reason", "the first two sentences", "--by", "t"),
+            ("dataset", "create", ds, "--source-dir", f"src_{side}"),
+            ("dataset", "materialize", ds),
+            ("label", "import", ds, "g", "--sheet", f"gold_{side}", "--by", "t"),
+            ("reference", "promote", ds, "--labels", "g", "--tier", "gold", "--reason", "the first two sentences", "--by", "t"),
         ):  # fmt: skip
             r = r if r.returncode else evh(*argv)
     for name in ("cat_a", "cat_b"):
@@ -135,7 +131,14 @@ try:
             r
             if r.returncode
             else evh(
-                "label-import", "--sheet", f"{name}.csv", "--dataset-id", "tk_val", "--set", name, "--by", "t"
+                "label",
+                "import",
+                "tk_val",
+                name,
+                "--sheet",
+                f"{name}.csv",
+                "--by",
+                "t",
             )
         )
     _runstore.write_text(
@@ -162,13 +165,17 @@ try:
         _runstore.write_text(
             proj, f"systems/{name}.yaml", f"system_id: {name}\nparams:\n  provider: echo\n  sentences: {n}\n"
         )
-        r = r if r.returncode else evh("run", "--system", name, "--dataset", "tk_val", "--goal", "g")
+        r = (
+            r
+            if r.returncode
+            else evh("run", "create", "--system", name, "--dataset", "tk_val", "--goal", "g")
+        )
     r = (
         r
         if r.returncode
         else evh(
-            "run-promote",
-            "--run",
+            "run",
+            "promote",
             run_of("s1_v1"),
             "--goal",
             "g",
@@ -180,8 +187,8 @@ try:
         r
         if r.returncode
         else evh(
-            "run-promote",
-            "--run",
+            "run",
+            "promote",
             run_of("s2_v1"),
             "--goal",
             "g",
@@ -189,13 +196,13 @@ try:
             "two sentences cover more of the gold",
         )
     )
-    r = r if r.returncode else evh("round-open", "--goal", "g", "--dataset", "tk_val", "--keep", "s1_v1,s2_v1,s3_v1,s1b_v1",
+    r = r if r.returncode else evh("round", "open", "g", "--dataset", "tk_val", "--keep", "s1_v1,s2_v1,s3_v1,s1b_v1",
                                    "--baseline", "s1_v1", "--hypothesis", "longer summaries cover more")  # fmt: skip
     spec = proj / "grid.yaml"
     spec.write_text("dataset: tk_val\nbaseline: {system: s1_v1}\nmeasure: overlap_f1\nsampler: grid\n"
                     "accept: {point: {min_gain: 0}}\nstop: {trials: 3}\n"
                     "space:\n  groups:\n    - {name: length, reason: how much to keep, params: {sentences: [2, 4]}}\n", encoding="utf-8")  # fmt: skip
-    st = r if r.returncode else evh("study-run", "--study", "g/s1", "--spec", str(spec))
+    st = r if r.returncode else evh("study", "run", "g/s1", "--spec", str(spec))
     (proj / "tutorial").mkdir(exist_ok=True)
     shutil.copy2(KIT / "judge_prompt.txt", proj / "tutorial" / "judge_prompt.txt")
     sc = yaml.safe_load((KIT / "scorers" / "tickets-judge-v1.yaml").read_text(encoding="utf-8")) | {
@@ -204,7 +211,7 @@ try:
     _runstore.write_text(
         proj, "scorers/judge-v1.yaml", yaml.safe_dump(sc | {"scorer_id": "judge-v1"}, sort_keys=False)
     )
-    jd = evh("judge-score", "--dataset-id", "tk_val", "--scorer", "judge-v1", "--unvalidated")
+    jd = evh("scorer", "judge", "judge-v1", "--dataset", "tk_val", "--unvalidated")
     check(
         "setup: 24 items, four arms, two baseline versions, a round, a grid study, two label sets, a judge pass",
         r.returncode == 0 and st.returncode == 0 and jd.returncode == 0,
@@ -275,7 +282,7 @@ try:
         and any(x["claim"] == "not separated" for x in gr["rows"]) and any(x["claim"] in NAMED for x in gr["rows"]),
         gr["rows"],
     )  # fmt: skip
-    shown = result(evh("study-show", "g", "s1", "--json"))
+    shown = result(evh("study", "show", "g", "s1", "--json"))
     outs = {f"t{t['k']}": t.get("outcome") for t in shown.get("trials", [])}
     gs, sp = got["gain-cost study"] or {"rows": []}, got["study-progress"] or {"rows": []}
     check(
@@ -296,7 +303,7 @@ try:
         "study-progress goal/study": chart("study-progress", "--goal", "g", "--study", "g/s1"),
         "gain-cost goal/study": chart("gain-cost", "--goal", "g", "--study", "g/s1"),
     }
-    sh = result(evh("study-show", "g", "g/s1", "--json"))
+    sh = result(evh("study", "show", "g", "g/s1", "--json"))
     check(
         "a study named <goal>/<id> with --goal gives what its bare id gives (study-progress, gain-cost, study-show)",
         both["study-progress goal/study"].get("rows") == sp["rows"]
@@ -306,14 +313,16 @@ try:
         (both["study-progress goal/study"].get("error"), both["gain-cost goal/study"].get("error"), sh),
     )
     gone = {
-        "chart study-progress missing": evh("chart", "study-progress", "--goal", "g", "--study", "nope"),
-        "chart study-progress missing goal/study": evh(
-            "chart", "study-progress", "--goal", "g", "--study", "g/nope"
+        "chart study-progress missing": evh(
+            "view", "chart", "study-progress", "--goal", "g", "--study", "nope"
         ),
-        "chart gain-cost missing": evh("chart", "gain-cost", "--goal", "g", "--study", "nope"),
-        "chart other goal's study": evh("chart", "study-progress", "--goal", "g", "--study", "h/s1"),
-        "study-show missing": evh("study-show", "g", "nope"),
-        "study-show missing goal/study": evh("study-show", "g", "g/nope"),
+        "chart study-progress missing goal/study": evh(
+            "view", "chart", "study-progress", "--goal", "g", "--study", "g/nope"
+        ),
+        "chart gain-cost missing": evh("view", "chart", "gain-cost", "--goal", "g", "--study", "nope"),
+        "chart other goal's study": evh("view", "chart", "study-progress", "--goal", "g", "--study", "h/s1"),
+        "study-show missing": evh("study", "show", "g", "nope"),
+        "study-show missing goal/study": evh("study", "show", "g", "g/nope"),
     }
     check(
         "a study that is not there is a not-found refusal (exit 1), never a traceback",
@@ -398,7 +407,7 @@ try:
     # A closed round that promoted a run joins the same time line, its point named by the round, never by a version
     # (review, 2026-11-19: a round's point sat under "v1" and its title read "· v1").
     rc = evh(
-        "round-close", "--goal", "g", "--round", "r1", "--conclusion", "Two sentences cover more of the gold than one.", "--promote",
+        "round", "close", "g", "r1", "--conclusion", "Two sentences cover more of the gold than one.", "--promote",
         run_of("s2_v1"), "--by", "t",
     )  # fmt: skip
     t2 = chart("trend", "--goal", "g")
@@ -431,20 +440,22 @@ try:
 
     # ── refusals, words, the file, the API ─────────────────────────────────────
     refused = {
-        "an unknown kind": evh("chart", "nope", "--goal", "g"),
-        "gain-cost with neither a round nor a study": evh("chart", "gain-cost", "--goal", "g"),
-        "rank-stability where fewer than 3 arms ran": evh("chart", "rank-stability", "--dataset", "tk_test"),
-        "a goal that does not exist": evh("chart", "intervals", "--goal", "nope"),
+        "an unknown kind": evh("view", "chart", "nope", "--goal", "g"),
+        "gain-cost with neither a round nor a study": evh("view", "chart", "gain-cost", "--goal", "g"),
+        "rank-stability where fewer than 3 arms ran": evh(
+            "view", "chart", "rank-stability", "--dataset", "tk_test"
+        ),
+        "a goal that does not exist": evh("view", "chart", "intervals", "--goal", "nope"),
     }
     check(
         "a chart with too little to draw, or asked wrongly, is refused in words, never drawn empty",
         all(x.returncode == 1 and "ERROR (" in x.stderr for x in refused.values()),
         {k: (x.returncode, x.stderr[-160:]) for k, x in refused.items()},
     )
-    words = evh("chart", "intervals", "--goal", "g", "--svg", str(proj / "iv.svg"))
+    words = evh("view", "chart", "intervals", "--goal", "g", "--out", str(proj / "iv.svg"))
     drawn = (proj / "iv.svg").read_text(encoding="utf-8") if (proj / "iv.svg").is_file() else ""
     check(
-        "in words: the title, the table, the caption; --svg writes the drawing as a file an SVG reader opens",
+        "in words: the title, the table, the caption; --out writes the drawing as a file an SVG reader opens",
         words.returncode == 0 and got["intervals"]["title"] in words.stdout and "95% interval" in words.stdout
         and well_formed(drawn) and 'xmlns="http://www.w3.org/2000/svg"' in drawn,
         (words.stdout[-500:], drawn[:200]),
@@ -474,9 +485,9 @@ try:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    evh("catalog")
+    evh("catalog", "build")
     srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     try:
@@ -572,11 +583,39 @@ try:
         labels == [("end", "p50"), ("start", "p95")],
         labels,
     )
+    # Every item's dot per arm: 29 arms of 300 items is 8,700 dots, most under another (a dot is 9 px wide). Points
+    # within cc.DOT_BIN px are one dot, titled with how many and their range: the answer under the 1 MB an MCP answer
+    # may be (the six evals' latency charts were 1.0-1.25 MB).
+    many = {
+        f"arm_{a:02d}": [(100.0 + (i * 37 % 1000) / 10, f"arm_{a:02d} · item_{i:04d}") for i in range(300)]
+        for a in range(29)
+    }
+    big = cc.strip(many, "latency", lower=True, width=cc.NARROW, fmt=lambda v: f"{v:.0f} ms")
+    dots = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)"[^>]*><title>([^<]*)</title>', big)
+    per_row: dict[str, list[float]] = {}
+    for x, y, _t in dots:
+        per_row.setdefault(y, []).append(float(x))
+    few = cc.strip({"a": [(1.0, "a · i1"), (50.0, "a · i2"), (100.0, "a · i3")]}, "m", width=cc.NARROW)
+    check(
+        "a strip of many items draws a dot every few pixels a row at most (under 1 MB), a shared dot's title saying how "
+        "many items it holds and their range; points far apart are each their own dot, titled as before",
+        len(big) < 400_000
+        and len(per_row) == 29
+        and all(len(xs) <= (cc.NARROW / cc.DOT_BIN) + 1 for xs in per_row.values())
+        and any(re.fullmatch(r"\d+ items, \d+ ms–\d+ ms", t) for _x, _y, t in dots)
+        and re.findall(r"<title>([^<]*)</title></circle>", few) == ["a · i1: 1", "a · i2: 50", "a · i3: 100"],
+        (
+            len(big),
+            len(dots),
+            [t for _x, _y, t in dots[:3]],
+            re.findall(r"<title>([^<]*)</title></circle>", few),
+        ),
+    )
     # An arm a round retired has no interval against the leader (it is outside the family the decision tests): the chart
     # names it, with the round, where it would have been drawn (ADR-0006: a retired arm is shown, never recommended).
     opened = evh(
-        "round-open",
-        "--goal",
+        "round",
+        "open",
         "g",
         "--dataset",
         "tk_val",
@@ -589,10 +628,9 @@ try:
         opened
         if opened.returncode
         else evh(
-            "round-retire",
-            "--goal",
+            "round",
+            "retire",
             "g",
-            "--round",
             "r3",
             "--arm",
             "s3_v1",

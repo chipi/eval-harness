@@ -11,10 +11,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T14:41:34Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T15:48:17Z'
     reason: a re-timing of the record's config on one Linux machine; data/runs is the record
@@ -25,10 +21,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T14:41:34Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T15:48:17Z'
     reason: a re-timing of the record's config on one Linux machine; data/runs is the record
@@ -39,10 +31,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T14:41:34Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T15:48:17Z'
     reason: a re-timing of the record's config on one Linux machine; data/runs is the record
@@ -53,10 +41,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T14:41:34Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T15:48:17Z'
     reason: a re-timing of the record's config on one Linux machine; data/runs is the record
@@ -67,20 +51,12 @@ arms:
   entered:
     how: ran
     at: '2026-09-30T14:41:34Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-30T15:48:17Z'
     reason: a re-timing of the record's config on one Linux machine; data/runs is the record
 status: closed
 opened_at: '2026-09-30T14:41:34Z'
 closed_at: '2026-09-30T15:48:17Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: 'All five local arms reproduced 200 of 200 outputs byte-identically (bart_m, bart_s and bart_l_xsum
     on the same Linux machine; bart_l and lead3 on a different one): their run-to-run variance is zero.

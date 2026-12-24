@@ -2,7 +2,7 @@
 with a record: read, check, save (an edit: only changed values written, a file keeping its comments), and its history.
 
 An edit is checked against the entity's schema and its links (every id it names exists) and written at once, under the
-entity's lock; the project's full check (`evh validate`) is a job, not part of a save (owner, 2026-11-13). Every save
+entity's lock; the project's full check (`evh check`) is a job, not part of a save (owner, 2026-11-13). Every save
 records who made it and when, with the record as it was, so a change can be seen and undone.
 """
 
@@ -201,7 +201,7 @@ class Entity:
             raise Problem(f"a {self.name} is written by its own commands, not edited", "not-allowed")
         f = self.path(rid)
         try:
-            with _jobs.holding([(f"{self.name}:{rid}", True)], f"{self.name}-save"):
+            with _jobs.holding_briefly([(f"{self.name}:{rid}", True)], f"{self.name}-save"):
                 exists = _store.is_file(f)
                 if new and exists:
                     raise Problem(

@@ -29,7 +29,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Literal, overload
 
-from evaluation_harness import _common, _metrics_added, _outputs
+from evaluation_harness import _common, _events, _metrics_added, _outputs
 from evaluation_harness._common import is_descriptive, lower_is_better
 from evaluation_harness._number import counted, is_scored
 from evaluation_harness.axes import BUILTIN, axes_of
@@ -115,7 +115,7 @@ _ABSENT = object()
 def score_of(row: dict, metric: str) -> float | None:
     """The row's value for `metric`, None where the row holds none (the item was not scored for it: no field, or a boolean
     or text in it). A value that is not a number (a NaN, an infinity or a None, as a run recorded before RFC-041 F7 can
-    hold) is a failed item's score, 0 (`_number.counted`), as `evh run` records one now. The item id and the `_` fields
+    hold) is a failed item's score, 0 (`_number.counted`), as `evh run create` records one now. The item id and the `_` fields
     are no scores."""
     if metric == "item_id" or metric.startswith("_"):
         return None
@@ -133,7 +133,7 @@ def score_of(row: dict, metric: str) -> float | None:
 
 # The call's, not the process's (the MCP server answers calls at once, in threads): `not_scorable()`, `confound()`.
 #: Items each arm's runs left unscored in this call: its action differed from production's, under which their labels
-#: hold (RFC-031 L3). {system_id: item ids}; the command says it (`_jsonout`).
+#: hold (RFC-031 L3). {system_id: item ids}; the answer's notes say it (`ops.notes.answered`).
 _NOT_SCORABLE: contextvars.ContextVar[dict[str, set[str]] | None] = contextvars.ContextVar(
     "evh_not_scorable", default=None
 )
@@ -181,7 +181,7 @@ def per_item(
     datasets: set[str] = set()
     for d, m in runs:
         datasets.add(str((m or {}).get("dataset_id") or ""))
-        if (m or {}).get("not_scorable"):  # RFC-031 L3: said by the command (_jsonout)
+        if (m or {}).get("not_scorable"):  # RFC-031 L3: said in the answer's notes
             not_scorable().setdefault(str(m.get("system_id")), set()).update(m["not_scorable"])
         # RFC-031 P1, said by the command: counted over the items this command reads (a period's, under `keep`), not
         # the whole run's (the fleet's beta: "5 of 287" beside a comparison of 52).
@@ -346,15 +346,35 @@ def assumed_note(metric: str, source: str, covers: Iterable[str] = ()) -> str | 
     return line
 
 
-#: The (measure, datasets) pairs `note_assumed` has already said in this process: a reader that ranks several groups
-#: says each once.
-_NOTED: set[tuple[str, tuple[str, ...]]] = set()
+#: The (measure, datasets) pairs `note_assumed` has already said in this call: a reader that ranks several groups says
+#: each once.
+_NOTED: contextvars.ContextVar[set[tuple[str, tuple[str, ...]]] | None] = contextvars.ContextVar(
+    "evh_noted", default=None
+)  # the call's, as the notes are: a server answers calls at once, and each says its own (notes.answered resets it)
+
+
+def _noted() -> set[tuple[str, tuple[str, ...]]]:
+    said = _NOTED.get()
+    if said is None:
+        said = set()
+        _NOTED.set(said)
+    return said
 
 
 def note_assumed(metric: str, **ask: Any) -> None:
-    """Print `assumed_note` for `metric` as a reader's NOTE line when `direction(metric, **ask)` is the bare default.
-    `ask` is what the reader asked `direction` with, so the line is true of the direction it used, and it names the
-    dataset, or the datasets of the runs, it asked about."""
+    """Say `assumed` for `metric` as a reader's NOTE line, and keep it in the answer's notes."""
+    if line := assumed(metric, **ask):
+        from evaluation_harness import _events  # noqa: PLC0415
+        from evaluation_harness.ops import notes  # noqa: PLC0415
+
+        _events.say(f"  NOTE: {line}")
+        notes.keep(line)
+
+
+def assumed(metric: str, **ask: Any) -> str | None:
+    """`assumed_note` for `metric` when `direction(metric, **ask)` is the bare default and this process has not said it
+    yet, else None. `ask` is what the reader asked `direction` with, so the line is true of the direction it used, and
+    it names the dataset, or the datasets of the runs, it asked about."""
     ds = ask.get("dataset")
     covers = (
         [str(ds)]
@@ -362,9 +382,10 @@ def note_assumed(metric: str, **ask: Any) -> None:
         else sorted({str(m["dataset_id"]) for _d, m in ask.get("runs") or () if m.get("dataset_id")})
     )
     key = (metric, tuple(covers))
-    if key not in _NOTED and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
-        _NOTED.add(key)
-        print(f"  NOTE: {line}")
+    if key not in _noted() and (line := assumed_note(metric, direction_source(metric, **ask)[1], covers)):
+        _noted().add(key)
+        return line
+    return None
 
 
 def direction_source(
@@ -492,14 +513,14 @@ def mixed_versions(system_ids: Iterable[str]) -> dict[str, list[str]]:
     return {base: sorted(v) for base, v in sorted(seen.items()) if len(v) > 1}
 
 
-#: What to do about runs averaged into one row that nothing tells apart: said with the commands that do it (the 0.8.0
-#: newcomer run was told to edit run.json by hand). A second plain run of a system is refused (evh run); these are
+#: What to do about runs averaged into one row that nothing tells apart: said with the commands that do it (otherwise a person
+#: is told to edit run.json by hand). A second plain run of a system is refused (evh run create); these are
 #: runs made before that, or copied in.
 AMBIGUOUS_HOW = (
     "           They are averaged together below, and validate fails V8 once they are committed. Keep one measurement:\n"
-    "           delete the others (evh data-rm --path runs/<run_id>), or allow the pair in validate.json's duplicate_ok\n"
+    "           delete the others (evh data delete runs/<run_id>), or allow the pair in validate.json's duplicate_ok\n"
     "           when they are one on purpose. To measure an arm again, repeat its run as it was run:\n"
-    "           evh run ... --purpose repeat --of <run_id> joins the arm when nothing it measures differs; a repeat that\n"
+    "           evh run create ... --purpose repeat --of <run_id> joins the arm when nothing it measures differs; a repeat that\n"
     "           differs in its data, deployment, settings or adapter is read under `repeats`, as another measurement."
 )
 
@@ -552,7 +573,7 @@ def deciding_metric(
          when False).
 
     `runs` is what is read (the dataset's under `label` and `match` by default); `goals` {goal_id: goal} the project's.
-    It used to be `default_metric`, the runs' primary alone: `pair-test` refused where `leaderboard` read the goal."""
+    Not `default_metric`, the runs' primary alone: that made `pair-test` refuse where `leaderboard` read the goal."""
     from collections import Counter  # noqa: PLC0415
 
     runs = list(runs_on(dataset_id, label=label, match=match) if runs is None else runs)
@@ -644,7 +665,7 @@ def warn_on_ambiguous_runs(read_as: str = "", dataset_id: str | None = None, lab
     """Say loudly when two runs share a system_id for reasons other than --repeat.
 
     Every loader in this repo groups runs by `system_id` and then averages or picks --
-    `leaderboard` printed `sf_llama_l_n200_v1 runs=2 0.683350`, the mean of 0.7281 and
+    `leaderboard` printed `sf_llama_l_v1 runs=2 0.683350`, the mean of 0.7281 and
     0.6386, a number in no run and no report; `pair_test`, `family_test`,
     `rank_stability` and `holdout_significance` averaged per item across both; the
     report scripts silently took whichever the filesystem returned last. None of it
@@ -657,23 +678,39 @@ def warn_on_ambiguous_runs(read_as: str = "", dataset_id: str | None = None, lab
     A repeat set (`--repeat N`, and repeats joined to the run they repeat) is one arm
     measured N times and is not ambiguous; averaging those is the point.
     """
+    bad, left_out = _ambiguous(read_as, dataset_id)
+    # said, not printed: a typed job's command sends what it says to stderr under --json, so stdout is the answer alone
+    for cid, names in bad:
+        _events.say(
+            f"  WARNING: {len(names)} runs claim system_id {cid!r}"
+            f"{' in ' + label if label else ''} — {', '.join(names)}."
+        )
+        _events.say(AMBIGUOUS_HOW)
+    for line in left_out:
+        _events.say(f"  WARNING: {line}.")
+    return len(bad)
+
+
+def ambiguous_runs(read_as: str = "", dataset_id: str | None = None, label: str = "") -> list[str]:
+    """What `warn_on_ambiguous_runs` says, as an operation's notes: one per system_id two runs claim, with how to keep
+    one measurement, and one per run left out."""
+    bad, left_out = _ambiguous(read_as, dataset_id)
+    how = " ".join(AMBIGUOUS_HOW.split())
+    return [
+        f"{len(names)} runs claim system_id {cid!r}{' in ' + label if label else ''} — {', '.join(names)}. {how}"
+        for cid, names in bad
+    ] + [f"{line}." for line in left_out]
+
+
+def _ambiguous(read_as: str, dataset_id: str | None) -> tuple[list[tuple[str, list[str]]], list[str]]:
+    """(each system_id two runs claim that are not one repeat set, with their run ids; the runs left out, in words)."""
     groups: dict[str, list[Run]] = {}
     scores = _model_runs.scored(dataset_id or None, label_is=read_as)
     for d, m in _model_runs.read_arms(scores)[0]:
         groups.setdefault(m["system_id"], []).append((d, m))
-    bad = []
-    for cid, found in sorted(groups.items()):
-        if len(found) < 2:
-            continue
-        if _model_runs.is_set(found):
-            continue
-        bad.append((cid, sorted(m["run_id"] for _d, m in found)))
-    for cid, names in bad:
-        print(
-            f"  WARNING: {len(names)} runs claim system_id {cid!r}"
-            f"{' in ' + label if label else ''} — {', '.join(names)}."
-        )
-        print(AMBIGUOUS_HOW)
-    for line in left_out_of(scores):
-        print(f"  WARNING: {line}.")
-    return len(bad)
+    bad = [
+        (cid, sorted(m["run_id"] for _d, m in found))
+        for cid, found in sorted(groups.items())
+        if len(found) >= 2 and not _model_runs.is_set(found)
+    ]
+    return bad, left_out_of(scores)

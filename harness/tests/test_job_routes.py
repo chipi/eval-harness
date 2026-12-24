@@ -3,7 +3,7 @@
 
     python tests/test_job_routes.py
 
-In a throwaway tutorial project ($0, offline) behind a real `evh catalog-serve`: a route that creates (`POST
+In a throwaway tutorial project ($0, offline) behind a real `evh catalog serve`: a route that creates (`POST
 /goals/{goal}/rounds`, `POST /datasets/{dataset}`), one that acts on a part (`POST /runs/{run}/promote`, `POST
 /datasets/{dataset}/materialize`), one with no part (`POST /baselines/rollback`), one that takes a file the call carries
 (an upload: `POST /datasets/{dataset}/label-sets/{set}`) and one that writes a file the job keeps (an artifact: `POST
@@ -55,7 +55,7 @@ def serve():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)],
         cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
     )  # fmt: skip
     SERVERS.append(p)
@@ -129,19 +129,18 @@ try:
         "goals/tickets_summary.yaml",
         (KIT / "goals" / "tickets_summary.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import",
+            "label",
+            "import",
+            "tickets_v1",
+            "g",
             "--sheet",
             str(KIT / "gold"),
-            "--dataset-id",
-            "tickets_v1",
-            "--set",
-            "g",
             "--by",
             "o",
         )
@@ -150,7 +149,7 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tickets_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tickets_v1", "--labels", "g", "--tier", "gold",
             "--reason", "The kit's hand-written summaries decide.", "--by", "owner",
         )
     )  # fmt: skip
@@ -160,8 +159,12 @@ try:
             f"systems/tickets_{arm}_v1.yaml",
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
-        r = r if r.returncode else evh("run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
-    r = r if r.returncode else evh("catalog")
+        r = (
+            r
+            if r.returncode
+            else evh("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1")
+        )
+    r = r if r.returncode else evh("catalog", "build")
     check(
         "setup: the tutorial dataset, gold, two arms run, the catalog",
         r.returncode == 0,
@@ -270,12 +273,37 @@ try:
         {"dataset": "tickets_v1", "by": "person:ana", "max_cost_usd": 1},
     )
     check("a run of a system that does not exist is refused (404)", st == 404, (st, e))
+    unknown = {
+        route: call("POST", f"/api/v1{route}", {**body, "by": "person:ana"})
+        for route, body in (
+            ("/datasets/no_such_v1/materialize", {}),
+            ("/runs/no_such_run/promote", {"reason": "a b c d"}),
+            ("/goals/no_such_goal/rounds", {"dataset": "tickets_v1"}),
+        )
+    }
+    check(
+        "work under a dataset, run or goal that does not exist is refused (404, naming it) before a job exists",
+        all(st == 404 and "no_such" in e.get("error", "") and "id" not in e for st, e in unknown.values()),
+        unknown,
+    )
+    st, e = call("POST", "/api/v1/jobs", {"operation": "dataset-profile", "inputs": {"dataset_id": "no_such_v1"},
+                                           "by": "person:ana"})  # fmt: skip
+    check("POST /jobs of work on a dataset that does not exist: refused (404)", st == 404, (st, e))
+    st, e = call("GET", "/api/v1/jobs?limit=abc")
+    check(
+        "GET /jobs?limit=abc: refused (400) in the harness's words, not Python's",
+        st == 400 and "invalid literal" not in e.get("error", "") and "limit" in e.get("error", ""),
+        (st, e),
+    )
+    st, e = call("GET", "/api/v1/datasets/no_such_v1/items")
+    check("the items of a dataset that does not exist: 404 not-found", st == 404 and e.get("kind") == "not-found",
+          (st, e))  # fmt: skip
     st, rec, done = post("/systems/tickets_lead1_v1/runs", {"dataset": "tickets_v1", "max_cost_usd": 1})
     check(
         "POST /systems/{system}/runs starts a run job: the system from the path, the run id the job's own, "
         "the cap in its environment, and the run ends succeeded ($0, an offline arm)",
         st == 202
-        and rec.get("operation") == "run"
+        and rec.get("operation") == "run-create"
         and rec.get("inputs", {}).get("system") == "tickets_lead1_v1"
         and str(rec.get("run_id", "")).startswith("tickets_lead1_v1_")
         and rec.get("env", {}).get("EVAL_MAX_COST_USD") == "1"
@@ -325,11 +353,10 @@ try:
     st, rec, done = post("/datasets/routes_v1/profile", {})
     pj = (done or {}).get("result") or {}
     check(
-        "POST .../profile: the profile written, and the answer is the profile (result.values.profile)",
+        "POST .../profile: the profile written, and the answer is the profile (result.profile: a typed job)",
         st == 202
         and done.get("state") == "succeeded"
-        and ((pj.get("result") or {}).get("values") or {}).get("profile", {}).get("dataset_id")
-        == "routes_v1",
+        and ((pj.get("result") or {}).get("profile") or {}).get("dataset_id") == "routes_v1",
         (st, done.get("state"), done.get("refusal")),
     )
     st, rec, done = post("/datasets/routes_v1/split", {"test": 0.4, "seed": 1})
@@ -407,7 +434,7 @@ try:
         "a decision on a part: POST .../sealed-counts/allow (dataset-seal-counts) is a job that the harness refuses (not a "
         "sealed side), never the route; the reason is an input",
         st == 202
-        and rec["operation"] == "dataset-seal-counts"
+        and rec["operation"] == "heldout-allow-counts"
         and done.get("state") == "failed"
         and rec["inputs"]["reason"],
         (st, done.get("state"), done.get("refusal")),
@@ -423,7 +450,7 @@ try:
     check(
         "create: POST /captures/{capture} keeps a production system's records (capture): the captures' lock, exclusive",
         st == 202
-        and rec["operation"] == "capture"
+        and rec["operation"] == "capture-create"
         and locks_of(rec) == [("captures", True), ("project", False)]
         and done.get("state") == "succeeded"
         and _runstore.exists(proj, "captures/rc1/capture.json"),
@@ -594,7 +621,7 @@ try:
         "/source-previews", {"source": "folder", "query": json.dumps({"path": "tutorial/tickets"}), "rows": 2}
     )
     _st, shown = call("GET", f"/api/v1/jobs/{rec.get('id', 'none')}") if st == 202 else (0, {})
-    seen = ((shown.get("result") or {}).get("result") or {}).get("values") or {}
+    seen = (shown.get("result") or {}).get("result") or {}
     data_after = sorted(str(p.relative_to(proj)) for p in (proj / "data").rglob("*") if p.is_file())
     check(
         "POST /source-previews (source-preview): a job giving the source's description and its first items, each with "
@@ -660,13 +687,11 @@ try:
         (page.get("total"), st_b, bad, st_n, neg),
     )
     r = evh(
-        "jobs-status", "--state", "failed", "--state", "cancelled", "--operation", "sheet-import", "--json"
+        "job", "list", "--state", "failed", "--state", "cancelled", "--operation", "sheet-import", "--json"
     )
-    cli = (
-        json.loads(r.stdout).get("result", {}).get("values", {}).get("jobs", []) if r.returncode == 0 else []
-    )
+    cli = json.loads(r.stdout).get("result", {}).get("jobs", []) if r.returncode == 0 else []
     check(
-        "evh jobs-status --state a --state b --operation X: the same filter on the command line, a succeeded sheet-import left out",
+        "evh job list --state a --state b --operation X: the same filter on the command line, a succeeded sheet-import left out",
         r.returncode == 0
         and cli
         and all(j["operation"] == "sheet-import" and j["state"] in ("failed", "cancelled") for j in cli)
@@ -715,7 +740,9 @@ try:
         "POST /scorers/{scorer}/judge (judge-score, a dry run): the job succeeds and answers its plan",
         st == 202
         and done.get("state") == "succeeded"
-        and bool(((done.get("result") or {}).get("result") or {}).get("blocks")),
+        and bool(
+            ((done.get("result") or {}).get("result") or {}).get("dry_run")
+        ),  # a typed job: its estimate
         (
             st,
             rec if st != 202 else done.get("state"),
@@ -724,18 +751,18 @@ try:
         ),
     )
     r = evh(
-        "judge-score",
-        "--dataset-id",
-        "tickets_v1",
-        "--scorer",
+        "scorer",
+        "judge",
         "tickets-judge-v1",
+        "--dataset",
+        "tickets_v1",
         "--unvalidated",
         "--dry-run",
         "--json",
     )
     check(
-        "evh judge-score --json answers its envelope (exit 0)",
-        r.returncode == 0 and json.loads(r.stdout or "{}").get("command") == "judge-score",
+        "evh scorer judge --json answers its envelope (exit 0)",
+        r.returncode == 0 and json.loads(r.stdout or "{}").get("command") == "scorer-judge",
         (r.returncode, r.stderr[-400:]),
     )
     ids = sorted(p.stem for p in (proj / "tutorial" / "tickets").glob("*.txt"))

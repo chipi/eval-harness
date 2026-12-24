@@ -30,7 +30,8 @@ HARNESS = Path(__file__).resolve().parents[1]
 #: self-test (it runs every file here, and checks this repository's own committed data, which is files), the
 #: inspector's budget and the catalog's pages rendered against their export (this repository's runs, files; the budget its own
 #: CI job, sharing .build/budget-catalog between runs), and
-#: the judges' frozen messages (they need the materialized articles: CI runs them in rerun.yml's summarization job).
+#: the judges' frozen messages (they need the materialized articles: CI runs them in rerun.yml's summarization job),
+#: and the complexity gate's own test (it runs ruff, a development tool: `make complexity` runs it, in the quality job).
 SKIP = (
     "test_*_browser.py",
     "self_test.py",
@@ -38,6 +39,7 @@ SKIP = (
     "test_inspector_budget.py",
     "test_catalog_render_real.py",
     "test_judge_message_frozen.py",
+    "test_complexity_check.py",
 )
 
 

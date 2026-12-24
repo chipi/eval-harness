@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Items that flipped between two arms (RFC-042 part F): `comparison-crosstab --runs A,B --crosstab METRIC`.
+"""Items that flipped between two arms (RFC-042 part F): `evh comparison crosstab --runs A,B --crosstab METRIC`.
 
   EVAL_STORE=files python tests/test_crosstab_flips.py        (and EVAL_STORE=sqlite)
 
@@ -89,7 +89,7 @@ def arm(system):
 
 
 def crosstab(*extra, runs=None):
-    return evh("comparison-crosstab", "--runs", runs or f"{arm(PARENT)},{arm(CHILD)}", *extra)
+    return evh("comparison", "crosstab", "--runs", runs or f"{arm(PARENT)},{arm(CHILD)}", *extra)
 
 
 try:
@@ -118,14 +118,14 @@ try:
                 f = _walls.scores_file(
                     proj, f"collision_{run_id}", {i: table[i][k] for i in ITEMS}, "collision"
                 )
-                r = evh("metrics-add", "--run", run_id, "--scores", f, "--why", WHY)
+                r = evh("run", "add-metrics", run_id, "--scores", f, "--reason", WHY)
                 check(f"metrics-add collision to {run_id}", r.returncode == 0, said(r)[-300:])
 
     # -- the flips -----------------------------------------------------------------------------------------------------
     @part
     def a_flip_is_the_majority_of_the_repeats_moving():
         r = crosstab("--crosstab", "collision", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         (g,) = got.get("groups") or [{}]
         cells = {(c["a"], c["b"]): c["item_ids"] for c in g.get("cells") or []}
         check(
@@ -154,7 +154,7 @@ try:
     @part
     def the_output_says_the_repeats_and_what_was_left_out():
         r = crosstab("--crosstab", "collision", "--json")
-        flips = result(r)["values"]["crosstab"].get("flips") or {}
+        flips = result(r)["crosstab"].get("flips") or {}
         check(
             "the JSON says each side's repeats (3 and 3) and the rows left out, per side, as a failed call",
             flips.get("sides", [{}, {}])[0].get("repeats") == 3
@@ -186,7 +186,7 @@ try:
     @part
     def a_metric_nothing_moved_on_names_no_flip():
         r = crosstab("--crosstab", "success", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         cells = [c for g in got.get("groups", []) for c in g["cells"] if not c["diagonal"]]
         text = said(crosstab("--crosstab", "success"))
         check(
@@ -201,7 +201,7 @@ try:
     @part
     def where_metric_and_where_field_narrow_the_flips():
         r = crosstab("--crosstab", "collision", "--where", "metric.collision:0.5..", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         shown = sorted(i for g in got.get("groups", []) for c in g["cells"] for i in c["item_ids"])
         # an arm's value is the mean over its repeats (failed rows out): at least half of them collided on either side
         want = sorted(
@@ -220,7 +220,7 @@ try:
             (shown, want, said(r)[-300:] if r.returncode else ""),
         )
         r = crosstab("--crosstab", "collision", "--where", "room:lab", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         shown = sorted(i for g in got.get("groups", []) for c in g["cells"] for i in c["item_ids"])
         check(
             "--where room:lab (an item field) still narrows it",
@@ -231,8 +231,8 @@ try:
     # -- what stays as it was ----------------------------------------------------------------------------------------
     @part
     def the_two_metrics_of_one_arm_form_is_unchanged():
-        r = evh("comparison-crosstab", "--runs", arm(PARENT), "--crosstab", "success,collision", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        r = evh("comparison", "crosstab", "--runs", arm(PARENT), "--crosstab", "success,collision", "--json")
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         check(
             "success,collision of one arm: a table per arm, as before, with no flips block",
             r.returncode == 0
@@ -244,7 +244,7 @@ try:
 
     @part
     def refusals():
-        one = evh("comparison-crosstab", "--runs", arm(PARENT), "--crosstab", "collision")
+        one = evh("comparison", "crosstab", "--runs", arm(PARENT), "--crosstab", "collision")
         check(
             "one metric with one arm is refused: two arms to compare, or two metrics of one",
             one.returncode != 0 and "ERROR (bad-argument)" in said(one),
@@ -261,7 +261,7 @@ try:
                 f = _walls.scores_file(
                     proj, f"speed_{run_id}", {i: 0.5 + n / 10 + k / 100 for n, i in enumerate(ITEMS)}, "speed"
                 )
-                b.must("metrics-add", "--run", run_id, "--scores", f, "--why", WHY)
+                b.must("run", "add-metrics", run_id, "--scores", f, "--reason", WHY)
         speed = crosstab("--crosstab", "speed")
         check(
             "a metric that is not 0/1, over repeats, is refused: the majority is for 0/1 scores",
@@ -272,17 +272,19 @@ try:
     # -- the inspector's comparison page -----------------------------------------------------------------------------
     @part
     def the_comparison_links_its_disagree_view_to_the_crosstab_for_a_01_metric():
-        c = evh("comparison-show", "--runs", f"{arm(PARENT)},{arm(CHILD)}", "--metric", "collision", "--json")
+        c = evh(
+            "comparison", "show", "--runs", f"{arm(PARENT)},{arm(CHILD)}", "--metric", "collision", "--json"
+        )
         got = result(c)
         link = got.get("flips") or {}
         check(
             "comparison-show on a 0/1 metric names the crosstab that lists its flips: the command's own arguments",
             link.get("command")
-            == f"evh comparison-crosstab --runs {arm(PARENT)},{arm(CHILD)} --crosstab collision",
+            == f"evh comparison crosstab --runs {arm(PARENT)},{arm(CHILD)} --crosstab collision",
             link,
         )
         other = result(
-            evh("comparison-show", "--runs", f"{arm(PARENT)},{arm(CHILD)}", "--metric", "speed", "--json")
+            evh("comparison", "show", "--runs", f"{arm(PARENT)},{arm(CHILD)}", "--metric", "speed", "--json")
         )
         check("and none for a metric that is not 0/1", not other.get("flips"), other.get("flips"))
 finally:

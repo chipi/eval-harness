@@ -373,7 +373,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     _runstore.migrate_in(tmp)
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "validate"],
+        [sys.executable, str(HERE / "cli.py"), "check"],
         cwd=tmp,
         env={**os.environ, "EVAL_HOME": tmp, "EVAL_DATA_DIR": ""},
         capture_output=True,
@@ -397,7 +397,7 @@ with tempfile.TemporaryDirectory() as tmp:
     verdict.write_text(json.dumps({"set_id": "set", "judge": "j", "pass": "first"}), encoding="utf-8")
     _runstore.migrate_in(tmp)
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "validate"],
+        [sys.executable, str(HERE / "cli.py"), "check"],
         cwd=tmp,
         env={**os.environ, "EVAL_HOME": tmp, "EVAL_DATA_DIR": ""},
         capture_output=True,
@@ -471,8 +471,8 @@ with tempfile.TemporaryDirectory() as tmp:
         [
             sys.executable,
             str(HERE / "cli.py"),
-            "run-promote",
-            "--run",
+            "run",
+            "promote",
             "r1",
             "--reason",
             "the test's own baseline",
@@ -494,7 +494,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def _v6() -> str:
         r = subprocess.run(
-            [sys.executable, str(HERE / "cli.py"), "validate"],
+            [sys.executable, str(HERE / "cli.py"), "check"],
             env=env,
             capture_output=True,
             text=True,
@@ -522,8 +522,9 @@ with tempfile.TemporaryDirectory() as tmp:
         [
             sys.executable,
             str(HERE / "cli.py"),
+            "run",
             "rescore",
-            "--dataset-id",
+            "--dataset",
             "d",
             "--out",
             str(Path(tmp) / "elsewhere"),
@@ -571,7 +572,7 @@ def _stats_project(tmp: str, rec: dict) -> None:
         env = {**os.environ, "EVAL_HOME": tmp, "EVAL_DATA_DIR": "data/eval/stats"}
         env.pop("EVAL_GOALS_DIR", None)
         moved = subprocess.run(
-            [sys.executable, "-m", "evaluation_harness", "data-migrate", "--to", "sqlite"],
+            [sys.executable, "-m", "evaluation_harness", "data", "move", "--to", "sqlite"],
             env=env,
             capture_output=True,
             text=True,
@@ -584,7 +585,7 @@ def _stats_project(tmp: str, rec: dict) -> None:
 
 def _validate(tmp: str, extra: dict) -> str:
     r = subprocess.run(
-        [sys.executable, str(HERE / "cli.py"), "validate"],
+        [sys.executable, str(HERE / "cli.py"), "check"],
         env={
             **os.environ,
             "EVAL_HOME": tmp,

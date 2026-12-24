@@ -12,13 +12,13 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "ag_deepseek_s_v1",
       "labels": {
         "family": "deepseek",
         "price_tier": "small",
         "usd_per_mtok_in": 0.1,
         "usd_per_mtok_out": 0.4
-      }
+      },
+      "system_id": "ag_deepseek_s_v1"
     },
     "data": {
       "dataset_id": "ag_news_200",

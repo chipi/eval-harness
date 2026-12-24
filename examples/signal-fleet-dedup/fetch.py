@@ -31,7 +31,7 @@ REPO, REVISION, PATH = "chipi-nbgd/signal-fleet-dedup", "v1", "data/signals.json
 SHA256 = "0f21cea78cae61faffaae1988d1389dbc5fb0f3b97b292e40bd0c3e2ad7ba8cd"
 OUT = ROOT / "data" / "sources" / "fleet_dedup_v1.hf"
 CAPTURE, DATASET = "fleet_dedup_2026_08", "fleet_dedup_v1"
-#: The capture's query, as `evh capture` recorded it (each signal's fingerprint is its id, the whole row its body).
+#: The capture's query, as `evh capture create` recorded it (each signal's fingerprint is its id, the whole row its body).
 QUERY = {"path": "data/sources/fleet_dedup_v1.hf/signals.jsonl", "id": "fingerprint", "body": "row"}
 
 
@@ -53,7 +53,7 @@ def main() -> int:
     print(f"{REPO} @ {REVISION}: {PATH}, {len(data):,} bytes, sha256 ok")
     cap = ROOT / "data" / "captures" / CAPTURE
     if not _store.is_file(cap / "capture.json"):
-        print(f"next: evh capture --importer jsonl --query '{json.dumps(QUERY)}' --capture {CAPTURE}")
+        print(f"next: evh capture create --importer jsonl --query '{json.dumps(QUERY)}' --capture {CAPTURE}")
         return 0
     query = {**QUERY, "path": str(OUT / "signals.jsonl")}
     recs = {r["id"]: _importers.normalise(r) for r in Importer({}).records(query)}

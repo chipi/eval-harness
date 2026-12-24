@@ -20,7 +20,7 @@
 
   // A server that restarted has a new token: every call of a page left open answers 401 with the server's own words
   // ("no valid token"). The page says what happened and what to do, wherever the answer is shown.
-  const RESTARTED = "The server was restarted, so this page's sign-in no longer works: open the Workbench link evh catalog-serve printed (it carries the new token).";
+  const RESTARTED = "The server was restarted, so this page's sign-in no longer works: open the Workbench link evh catalog serve printed (it carries the new token).";
   const realFetch = window.fetch.bind(window);
   // The pause between two asks of a job being followed: a hidden tab asks nothing, and asks again when it shows.
   const nap = async (ms) => {
@@ -42,7 +42,7 @@
   // The reads a public server refuses (RFC-039): the routes of the operations it leaves out (`public_dropped`, with the
   // registry's own words) and the jobs, the estimate and the session. A viewer's page does not ask for them: it says so
   // where the read would have shown. tests/test_workbench_viewer.py compares this list with the registry and the server.
-  const NOT_PUBLIC = [["/compare/item", "an item's text and each arm's output are not served publicly"], ["/compare/items", "it shows recorded texts: the outputs, the references and the labels"], ["/datasets/{dataset}/sheet", "the sheet shows the items' outputs and labels"], ["/scorers/{scorer}/verdicts", "the judges' reasons describe the outputs they judged"], ["/datasets/{dataset}/label-coverage", "it reads a rules file by path and the captures, which are this machine's"], ["/exposure", "a held-out side's reads are the project's own"], ["/datasets/{dataset}/sealed-counts", "a held-out side's counts are for the project's own safety watch"], ["/datasets/{dataset}/label-mutants", "it reads a rules file by path and the captures, which are this machine's"], ["/validate", "a public copy is not a whole project: validate fails by design"], ["/data", "the project's files are this machine's (the data page, UXS-004)"], ["/data/file", "a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"], ["/jobs", "a viewer runs and starts nothing"], ["/jobs/{id}", "a viewer runs and starts nothing"], ["/jobs/{id}/log", "a viewer runs and starts nothing"], ["/jobs/{id}/files/{name}", "a viewer runs and starts nothing"], ["/jobs/{id}/stop", "a viewer runs and starts nothing"], ["/jobs/{id}/resume", "a viewer runs and starts nothing"], ["/estimate", "a viewer runs and starts nothing"], ["/session", "a viewer runs and starts nothing"]];
+  const NOT_PUBLIC = [["/compare/items", "it shows recorded texts: the outputs, the references and the labels"], ["/datasets/{dataset}/sheet", "the sheet shows the items' outputs and labels"], ["/scorers/{scorer}/verdicts", "the judges' reasons describe the outputs they judged"], ["/datasets/{dataset}/label-coverage", "it reads a rules file by path and the captures, which are this machine's"], ["/exposure", "a held-out side's reads are the project's own"], ["/datasets/{dataset}/sealed-counts", "a held-out side's counts are for the project's own safety watch"], ["/datasets/{dataset}/label-mutants", "it reads a rules file by path and the captures, which are this machine's"], ["/validate", "a public copy is not a whole project: validate fails by design"], ["/data", "the project's files are this machine's (the data page, UXS-004)"], ["/data/file", "a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"], ["/jobs", "a viewer runs and starts nothing"], ["/jobs/{id}", "a viewer runs and starts nothing"], ["/jobs/{id}/log", "a viewer runs and starts nothing"], ["/jobs/{id}/files/{name}", "a viewer runs and starts nothing"], ["/jobs/{id}/stop", "a viewer runs and starts nothing"], ["/jobs/{id}/resume", "a viewer runs and starts nothing"], ["/estimate", "a viewer runs and starts nothing"], ["/session", "a viewer runs and starts nothing"]];
   const NOT_PUBLIC_RE = NOT_PUBLIC.map(([t, why]) => [new RegExp(`^${t.replace(/\{[^}]+\}/g, "[^/]+")}$`), why]);
   // Why a viewer's page does not ask for this path (a /api/v1 path with its query), or "" when it may. Anything that is not a read is refused here too.
   const notPublic = (url, method) => {
@@ -152,7 +152,7 @@
       <div class="part"><div class="parthead"><h2>Running now</h2><span class="grow"></span><a href="#jobs">Every job</a></div><div class="body">${running}</div></div>
       ${goals.goals.length ? `<div class="tablewrap" style="margin-top:18px"><table><thead><tr><th>goal</th><th>decides</th><th>datasets</th><th class="num">rounds</th><th>next</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`
         : `<div class="answer" style="margin-top:18px"><p><b>What should this project help you decide?</b></p><p>An evaluation starts with a goal: the decision you need to make, and how you will know which system is better for it.</p></div>`}
-      ${WB.cmd("evh goal-list\nevh goal-status <goal>\nevh jobs-status --state queued,running", "the commands that show this")}
+      ${WB.cmd("evh goal list\nevh goal status <goal>\nevh job list --state queued,running", "the commands that show this")}
       <div class="actions"><a class="btn primary" href="#goal-new">${goals.goals.length ? "New goal" : "Start with a goal"}</a><a class="btn" href="#models">Models</a><a class="btn" href="#prompts">Prompts</a><a class="btn" href="#settings">Settings</a><a class="btn" href="${esc(catalogAt())}">The catalog ↗</a></div></div>`;
   }
 
@@ -184,7 +184,7 @@
       ${rounds ? `<h2 style="margin-top:22px">Rounds ${qh("goal.progression")}</h2><ul>${rounds}</ul>` : ""}
       ${st.running.length ? `<h2 style="margin-top:22px">Running now</h2><ul>${st.running.map((j) => `<li>${esc(j.operation)} · ${esc(j.state)}</li>`).join("")}</ul>` : ""}
       ${armed ? chartBox("progression", { goal: id }, true, { cmd: false }) : chartBox("trend", { goal: id }, true, { cmd: false, minPoints: 2 })}
-      ${WB.cmd(`evh goal-status ${id}\nevh chart ${armed ? "progression" : "trend"} --goal ${id}`)}
+      ${WB.cmd(`evh goal status ${id}\nevh view chart ${armed ? "progression" : "trend"} --goal ${id}`)}
       <div class="actions">${actions}<a class="btn" href="#review/${encodeURIComponent(id)}">Review the outputs</a><a class="btn" href="#production/${encodeURIComponent(id)}">Production</a><a class="btn" href="#heldout/${encodeURIComponent(id)}">The held-out test</a><a class="btn" href="#study/${encodeURIComponent(id)}">Studies</a><a class="btn" href="#goal-edit/${encodeURIComponent(id)}">Edit the goal</a><a class="btn" href="#home">Back to your goals</a></div></div>`;
   }
 
@@ -241,8 +241,8 @@
   }
   const sent = (form) => UNSENT.delete(form);
   const enc = encodeURIComponent;
-  // A recorded actor in words, as the CLI's `_actor.said`: a record `evh migrate` filled in names nobody.
-  const actorSaid = (a) => !a || !a.name ? "?" : a.from === "migration" ? `nobody recorded (${a.name})` : a.name + (a.for ? ` for ${a.for}` : "");
+  // A recorded actor in words, as the CLI's `_actor.said`.
+  const actorSaid = (a) => !a || !a.name ? "?" : a.name + (a.for ? ` for ${a.for}` : "");
   const STATE_TAG ={ vetted: "pass", onboarded: "pass", check: "check", none: "none" };
   const stateTag = (s) => `<span class="tag onb-${STATE_TAG[s] || "none"}">${esc(s)}</span>`;
 
@@ -266,7 +266,7 @@
       ${ms.models.length ? `<div class="tablewrap"><table><thead><tr><th>model</th><th>kind</th><th>weights</th><th class="num">deployments</th><th>state</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : none}
       <div class="actions"><a class="btn primary" href="#model-new">Bring in a model</a></div>
-      ${WB.cmd("evh model-list")}</div>`;
+      ${WB.cmd("evh model list")}</div>`;
   }
 
   // ── a model: its facts, and each deployment with its checks; onboard one, accept what it raises ─────
@@ -276,7 +276,7 @@
     if (["queued", "running", "running (unsupervised)"].includes(j.state)) return "The probes are running…";
     if (j.state === "succeeded") return "The probes passed.";
     if (j.state === "failed" && j.exit === 6) return "The probes found something to read: it is listed above.";
-    return `The probes did not finish: ${j.state}${j.exit != null ? ` (exit ${j.exit})` : ""}; <code>evh jobs-logs ${esc(j.id || "")}</code> shows why.`;
+    return `The probes did not finish: ${j.state}${j.exit != null ? ` (exit ${j.exit})` : ""}; <code>evh job logs ${esc(j.id || "")}</code> shows why.`;
   };
   function deploymentPart(model, d) {
     const r = d.record, st = d.state, on = st.onboarding;
@@ -325,7 +325,7 @@
         <div class="field"><label class="name" for="dep-url">Its address</label><div><input type="text" id="dep-url" placeholder="http://host:11434/v1" inputmode="url"></div></div>
         ${byField("dep-by")}
         <div class="actions" style="margin-top:0"><button class="btn" type="button" id="dep-add" data-send>Add it</button>${mark}</div><div id="dep-out" data-out></div></div></section>
-      ${WB.cmd(`evh model-show ${id}\nevh model-onboard --model-id ${id} --deployment <deployment>\nevh deployment-accept ${id} <deployment> --flag "<kind>" --why "<a sentence>"`)}
+      ${WB.cmd(`evh model show ${id}\nevh model onboard ${id} --deployment <deployment>\nevh deployment accept ${id} <deployment> --flag "<kind>" --reason "<a sentence>"`)}
       <div class="actions"><a class="btn" href="#models">The models</a></div></div>`;
   }
   async function follow(model, dep, jobId) {
@@ -404,7 +404,7 @@
       ${byField("nm-by")}
       <div class="actions"><button class="btn primary" type="button" id="nm-save" data-send>Make it</button>${mark}<a class="btn" href="#models">The models</a></div>
       <div id="nm-out" data-out></div>
-      ${WB.cmd("evh model-new <id> --set kind=llm --set aliases.0=<the id runs record>")}</div>`;
+      ${WB.cmd("evh model create <id> --set kind=llm --set aliases.0=<the id runs record>")}</div>`;
   }
   function wireModelNew() {
     holds("model-new", () => { const id = (document.getElementById("nm-id")?.value || "").trim(); return id ? `Make model ${id}` : "Make the model"; });
@@ -463,7 +463,7 @@
       <div class="actions"><button class="btn primary" type="button" id="gf-save" data-send>${editing ? "Save the goal" : "Make the goal"}</button>${mark}
         <a class="btn" href="${editing ? `#goal/${enc(goal)}` : "#home"}">Cancel</a></div>
       <div id="gf-out" data-out></div>
-      ${WB.cmd(editing ? `evh goal-set ${goal} --set KEY=VALUE` : "evh goal-new <id> --set title=... --set statement=... --set decision=... --set success_criteria.primary.measure=... --set success_criteria.primary.direction=higher --set 'datasets=[]'")}</div>`;
+      ${WB.cmd(editing ? `evh goal set ${goal} --set KEY=VALUE` : "evh goal create <id> --set title=... --set statement=... --set decision=... --set success_criteria.primary.measure=... --set success_criteria.primary.direction=higher --set 'datasets=[]'")}</div>`;
   }
   function wireGoalForm() {
     const goal = WB.param || "", editing = !!goal;
@@ -529,7 +529,7 @@
     for (const [k, v] of Object.entries(d.q || {})) if (String(v).trim()) q[k] = NUMBERS.has(k) && /^\d+$/.test(String(v).trim()) ? Number(v) : String(v).trim();
     return q;
   };
-  // What the API said as the job started (the same lines `evh jobs-start` prints): the job runs all the same.
+  // What the API said as the job started (the same lines `evh job start` prints): the job runs all the same.
   const startWarnings = (j) => ((j && j.warnings) || []).map((w) => `<p class="note" role="status" data-start-warning>${esc(w)}</p>`).join("");
   async function watchJob(id, box, what, extra = "") {
     for (;;) {
@@ -546,6 +546,14 @@
     }
   }
   const jobRefusal = async (j) => {
+    // A job that refused writes refusal.json, and the job's state carries its kind; the file holds the message, so read
+    // it instead of scraping the log. The log is read for a refusal before the body ran (an inputs file that does not
+    // read), which leaves no refusal.json, and for a crash: its last lines.
+    if (j.refusal) {
+      const rf = await fetch(`/api/v1/jobs/${enc(j.id)}/files/refusal.json`, { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (rf && rf.kind) return `<p class="note" role="alert"><b>${esc(j.state)}.</b> ERROR (${esc(rf.kind)}): ${esc(rf.message || "")}</p>`;
+    }
     const r = await fetch(`/api/v1/jobs/${enc(j.id)}/log`, { credentials: "same-origin" });
     const lines = ((await r.json().catch(() => ({}))).log || "").trim().split("\n").filter((x) => x.trim());
     const err = lines.filter((x) => x.startsWith("ERROR")).pop();
@@ -593,7 +601,7 @@
         ${byField("ds-by")}
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="ds-make" data-send>Make the dataset</button><span class="unsent" data-unsent-mark hidden>not saved yet · kept in this browser until it is made</span></div>` : ""}
         <div id="ds-make-out" data-out></div></div></section>
-      ${WB.cmd(`evh source-preview --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'\nevh dataset-create --dataset-id ${d.id || "<id>"} --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'`)}
+      ${WB.cmd(`evh dataset preview --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'\nevh dataset create ${d.id || "<id>"} --source ${src || "<source>"} --query '${JSON.stringify(queryOf(d))}'`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireDatasetNew() {
@@ -641,7 +649,8 @@
         const j = await send("POST", "/source-previews", { source: d.source, query: JSON.stringify(queryOf(d)), rows: 5, by });
         const done = await watchJob(j.id, out, "reading the source");
         if (done.state !== "succeeded") { out.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
-        previews[goal] = (done.result || {}).result?.values || {};
+        const pvres = (done.result || {}).result || {};
+        previews[goal] = pvres;
         const pv = previews[goal], said = pv.described || {};
         out.innerHTML = `<p class="note">${esc(JSON.stringify(said.source || {}))}${said.licence ? ` · licence ${esc(said.licence)}` : ""}</p>
           <div class="tablewrap"><table><thead><tr><th>item</th><th>text</th><th>answer</th></tr></thead><tbody>${(pv.items || []).map((it) => `<tr><td class="mono">${esc(it.item_id)}</td><td class="clip"><div>${esc(it.text || it.file || it.source_url || "")}</div></td><td class="clip"><div>${esc(it.answer ?? "—")}</div></td></tr>`).join("")}</tbody></table></div>`;
@@ -656,7 +665,8 @@
         const j = await send("POST", "/fieldset-proposals", { source: d.source, query: JSON.stringify(queryOf(d)), fieldset_id: (d.id || "proposed").trim() || "proposed", by });
         const done = await watchJob(j.id, out, "proposing fields");
         if (done.state !== "succeeded") { out.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
-        d.fields = ((done.result || {}).result?.values?.fieldset?.fields || []).map((f) => ({ ...f, keep: true }));
+        const ans = (done.result || {}).result || {};  // fieldset-propose's answer
+        d.fields = (ans.fieldset?.fields || []).map((f) => ({ ...f, keep: true }));
         keepDraft(goal, d);
         out.innerHTML = fieldRows(d.fields) || '<p class="muted">The source proposes no field.</p>';
       } catch (e) { out.innerHTML = refusal(e); }
@@ -723,7 +733,7 @@
   };
   async function recordPrompt(name, text, parent, note, by, box) {
     const done = await runJob("/prompts/versions", { name, text, note, ...(parent ? { parent } : {}), by }, box, "recording the prompt");
-    return done ? (((done.result || {}).result || {}).values || {}).version : null;
+    return done ? ((done.result || {}).result || {}).version : null;  // prompt-create is a typed job: no {values}
   }
   // What an item left to open (RFC-038): a link only from a url that is one path on this origin (one leading slash), the path
   // escaped; a path that is not served, or not on this machine, is said as text.
@@ -736,7 +746,8 @@
   const smokeView = (r, sysRec) => {
     if (!r) return "";
     if (r.error) return r.error;
-    const v = r.values || {}, pj = v.projection || {};
+    // arm-smoke is converted (B1): its typed result is the fields, read flat -- no {values} wrapper to undo.
+    const v = r, pj = v.projection || {};
     // A check is kept on a model's deployment (RFC-032): a system naming no model record has none to keep it on.
     const unkept = sysRec && !sysRec.error && sysRec.record && !sysRec.record.model_record;
     return `<p><span class="status ${v.status === "pass" ? "ok" : "warn"}">${esc(v.status || "?")}</span> · ${v.calls ?? 0} call(s) · spent ${usd(v.spent_usd)}
@@ -796,7 +807,7 @@
         ${byField("sn-by")}
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="sn-make" data-send>Make the system</button><span class="unsent" data-unsent-mark hidden>not saved yet · kept in this browser until it is made</span></div>` : ""}
         <div id="sn-out" data-out></div></div></section>
-      ${WB.cmd(`evh prompt-version --name ${promptName(goal)} --text "..." --note "..."\nevh system-new <id> --set model_record=<model> --set deployment=<where> --set 'prompts={"${promptName(goal)}": {"version": "<id>"}}'\nevh arm-smoke --system <id> --dataset ${datasets[0] || "<dataset>"}`)}
+      ${WB.cmd(`evh prompt create --name ${promptName(goal)} --text "..." --note "..."\nevh system create <id> --set model_record=<model> --set deployment=<where> --set 'prompts={"${promptName(goal)}": {"version": "<id>"}}'\nevh arm smoke --system <id> --dataset ${datasets[0] || "<dataset>"}`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireSystems() {
@@ -811,9 +822,9 @@
       try {
         const j = await send("POST", `/systems/${enc(id)}/smoke`, { dataset: v("sm-ds"), by, max_cost_usd: cap });
         const done = await watchJob(j.id, box, "checking on three items");
-        // arm-smoke ends 6 when it flags something: its answer, shown as one
+        // arm-smoke ends 6 when it flags something: its answer, shown as one.
         const res = (done.result || {}).result;
-        smokes[`${goal}/${id}`] = res ? { values: res.values } : { error: await jobRefusal(done) };
+        smokes[`${goal}/${id}`] = res || { error: await jobRefusal(done) };
         box.innerHTML = smokeView(smokes[`${goal}/${id}`], LIVE.cache[`sysrec:${id}`]);
       } catch (e) { box.innerHTML = refusal(e); }
       b.disabled = false;
@@ -905,7 +916,7 @@
   const short = (arm) => String(arm || "").split("/").pop();
   const pfmt = (p) => (p == null ? "—" : p < 0.0001 ? "<0.0001" : Number(p).toFixed(4));
   const num = (x, d = 4) => (x == null ? "—" : Number(x).toFixed(d));
-  // An evidence chart (RFC-034), drawn by the server as the catalog and `evh chart` draw it: the drawing, its numbers
+  // An evidence chart (RFC-034), drawn by the server as the catalog and `evh view chart` draw it: the drawing, its numbers
   // folded under it, and its command. `quiet`: a chart with too little to draw yet leaves no note behind.
   const chartArgs = (p) => Object.entries(p).filter(([, v]) => v).map(([k, v]) => `--${k} ${v}`).join(" ");
   // `opts.cmd: false` leaves its command to the screen (which shows it once); `opts.minPoints`: a chart of fewer points
@@ -934,7 +945,7 @@
     }
     const cell = (v) => (v == null ? "—" : typeof v === "number" ? num(v, 4) : typeof v === "object" ? esc(JSON.stringify(v)) : esc(v));
     const box = `<div class="chart-box" data-chart="${esc(kind)}">${r.svg}<details class="table"><summary>The numbers</summary><div class="tablewrap"><table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
-      <tbody>${(r.rows || []).map((x) => `<tr>${cols.map((c) => `<td>${cell(x[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>${opts.cmd === false ? "" : WB.cmd(`evh chart ${kind} ${chartArgs(params)}`)}</div>`;
+      <tbody>${(r.rows || []).map((x) => `<tr>${cols.map((c) => `<td>${cell(x[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>${opts.cmd === false ? "" : WB.cmd(`evh view chart ${kind} ${chartArgs(params)}`)}</div>`;
     return opts.part ? `<section class="part"><div class="parthead"><h2>${esc(r.title || kind)}</h2></div><div class="body">${box}</div></section>` : box;
   }
   function screenEval(param) {
@@ -950,13 +961,13 @@
     const tabs = rounds.length ? `<div class="tabs" role="tablist">${rounds.map((r) => `<a role="tab" class="tab" aria-selected="${r.round_id === cur}" href="#eval/${enc(goal)}/${enc(r.round_id)}">${esc(r.round_id)} · ${esc(r.status)}</a>`).join("")}</div>` : "";
     const datasets = (rec.record.datasets || []).map((x) => x.dataset_id);
     const last = rounds[rounds.length - 1];
-    // Each arm still in play in the last round, chosen one by one (all by default): the newcomer run could carry every
-    // arm or none, so a round of two of them meant running one again.
+    // Each arm still in play in the last round, chosen one by one (all by default): carrying every
+    // arm or none would make a round of two of them mean running one again.
     const lastRec = last && !open && cur === last.round_id ? load(`round:${goal}/${last.round_id}`, `/goals/${enc(goal)}/rounds/${enc(last.round_id)}`) : null;
     const inPlayLast = lastRec && !lastRec.error ? lastRec.round.arms.filter((a) => !a.retired).map((a) => a.system) : [];
     // An arm carried from a round on another dataset is read through its runs on this one (PRD-017): only an arm with
     // plain runs on the chosen "On" dataset is offered; each other is named, with why.
-    const onArms = lastRec && !lastRec.error && inPlayLast.length ? datasets.map((d) => [d, load(`arms:${d}`, `/datasets/${enc(d)}/arms`)]) : [];
+    const onArms = lastRec && !lastRec.error && inPlayLast.length ? datasets.map((d) => [d, load(`arms:${d}`, `/arms?dataset=${enc(d)}`)]) : [];
     const carryFor = (ds) => {
       const got = (onArms.find(([d]) => d === ds) || [])[1];
       if (got === undefined) return loading("its arms");
@@ -964,7 +975,7 @@
       const has = new Set((got.arms || []).filter((a) => String(a.arm || "").startsWith(`runs/${ds}/`)).map((a) => a.system));
       const offer = inPlayLast.filter((s) => has.has(s)), omit = inPlayLast.filter((s) => !has.has(s));
       // A study's round runs on the validation side of its dataset: its arms have no run on the dataset itself, and a run
-      // is never carried to another dataset (`round-open --keep` refuses it), so say where they did run and the ways on.
+      // is never carried to another dataset (`evh round open --keep` refuses it), so say where they did run and the ways on.
       const ranOn = lastRec.round.dataset_id;
       const why = ranOn && ranOn !== ds ? ` (${esc(last.round_id)} ran it on ${esc(ranOn)}, and a run is not carried to another dataset: ${datasets.includes(ranOn) ? `choose ${esc(ranOn)} in On, or ` : ""}run it on ${esc(ds)} first)` : "";
       return (offer.length ? `<div class="choices" role="group" aria-labelledby="ro-keep-l">${offer.map((s) => `<label class="choice"><input type="checkbox" name="ro-keep" value="${esc(s)}" checked> <span class="mono">${esc(s)}</span></label>`).join("")}</div>` : '<p class="muted" style="margin:0">None is offered.</p>')
@@ -1003,8 +1014,8 @@
       ${a.retired ? ` · <span class="status warn">retired</span> <small>${esc(a.retired.reason || "")}</small>` : isOpen ? ` <button class="btn" type="button" data-retire="${esc(a.system)}">Retire</button>` : ""}</li>`).join("");
     const have = new Set(r.arms.map((a) => a.system));
     // A system already measured on the round's dataset is carried in, never run again (a second measurement of it is
-    // refused: `evh run`); only the others are offered to run.
-    const dsArms = isOpen ? load(`arms:${r.dataset_id}`, `/datasets/${enc(r.dataset_id)}/arms`) : { arms: [] };
+    // refused: `evh run create`); only the others are offered to run.
+    const dsArms = isOpen ? load(`arms:${r.dataset_id}`, `/arms?dataset=${enc(r.dataset_id)}`) : { arms: [] };
     if (dsArms === undefined) return `<div class="screen wide">${head}${tabs}${loading("the round")}</div>`;
     const measured = new Set((dsArms.arms || []).filter((a) => String(a.arm || "").startsWith(`runs/${r.dataset_id}/`)).map((a) => a.system));
     // A study's trial systems (their files are the study's) are its own to run, never a round's to pick.
@@ -1047,7 +1058,7 @@
           <div class="field"><label class="name" for="rc-text">Its conclusion</label><div><textarea id="rc-text" rows="3" placeholder="What the round showed, and what it decided, in a sentence or more."></textarea></div></div>
           ${leaderRun ? `<label class="choice"><input type="checkbox" id="rc-promote" value="${esc(leaderRun)}"> promote the leader's run (<span class="mono">${esc(leaderRun)}</span>) to the goal's baseline, the conclusion as its reason</label>` : ""}
           <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="rc-close" data-send>Close the round</button>${mark}</div><div id="rc-out" data-out></div></div></section>` : openForm}
-      ${WB.cmd(`evh round-list ${goal}\nevh round-evidence ${goal} ${r.round_id}`)}
+      ${WB.cmd(`evh round list ${goal}\nevh round evidence ${goal} ${r.round_id}`)}
       <div class="actions"><a class="btn" href="#judge/${enc(goal)}">A judge for this goal</a><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireEval() {
@@ -1101,24 +1112,23 @@
       const out = document.getElementById("rn-out");
       if (!picked().length) { out.innerHTML = '<p class="note" role="alert">Pick the systems to run first.</p>'; return; }
       out.innerHTML = '<p class="muted">estimating…</p>';
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "sweep", inputs: sweepInputs() }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-sweep", inputs: sweepInputs() }) });
       const b = await r.json().catch(() => ({}));
-      const fromBlocks = ((b.result || {}).blocks || []).flatMap((x) => x.lines || []);
-      const all = [...fromBlocks, ...String(b.text || "").split("\n")];
+      const all = String(b.text || "").split("\n");
       // The figure a person decides on is the per-arm ESTIMATE and the cap, and the dry run is long (the .reply box scrolls at 252px and they
-      // sit below its fold): each arm's ESTIMATE line and the cap are lifted out above it, the whole dry run kept under a fold. A sweep's
-      // own blocks hold only its header and trailer, each arm's text is its child's, on stderr: so the lines are read from both, in order.
+      // sit below its fold): each arm's ESTIMATE line and the cap are lifted out above it, the whole dry run kept under a fold. A sweep is
+      // a typed job: its lines and each arm's (its child's) are the estimate's text, on stderr, in order.
       // The cap shown is the field's, the one Run them sends: the dry run's own "cap" line is the estimate's, which runs with none.
       let arm = "";
       const figures = [];
-      for (const l of [...new Set(fromBlocks), ...String(b.text || "").split("\n")]) {
+      for (const l of all) {
         const h = /^── \[\d+\/\d+\] (\S+)/.exec(l);
         if (h) arm = h[1];
         else if (/^\s*ESTIMATE\s/.test(l)) figures.push(`${arm ? arm + ": " : ""}${l.trim().replace(/\s{2,}\(.*$/, "")}`);
       }
       const typed = Number(v("rn-cap"));
       const capLine = typed > 0 ? `spend at most $${typed}: Run them stops there, or sooner if the round's budget runs out` : "no cap set: Run them needs one";
-      const whole = b.text || fromBlocks.join("\n") || "no cost to estimate";
+      const whole = b.text || "no cost to estimate";
       const summary = figures.length ? `<div class="mono" id="rn-figures">${[...figures, capLine].map((l) => `<p>${esc(l)}</p>`).join("")}</div><details><summary>the whole dry run</summary><pre class="reply">${esc(whole)}</pre></details>` : `<pre class="reply">${esc(whole)}</pre>`;
       // An arm never smoked has no measured cost to cap from: the check on three items is on "Choose the systems". A system that names no
       // model record has nowhere to keep a check (RFC-032: a smoke is kept on a model's deployment), so it is never "recorded": its note says so.
@@ -1126,8 +1136,8 @@
       const names = (xs) => xs.map((x) => `<span class="mono">${esc(x)}</span>`).join(", ");
       const link = '<a href="#systems/' + enc(goal) + '">Choose the systems</a>, "Check it on three items"';
       const kept = [...unsmoked].filter(([, noRecord]) => !noRecord).map(([n]) => n), unkept = [...unsmoked].filter(([, noRecord]) => noRecord).map(([n]) => n);
-      const smoke = (kept.length ? `<p class="note">No arm-smoke is recorded for ${names(kept)}: check it on three items first (<code>evh arm-smoke</code>), on ${link}.</p>` : "")
-        + (unkept.length ? `<p class="note">${names(unkept)} ${unkept.length > 1 ? "name" : "names"} no model record, so a check on three items (<code>evh arm-smoke</code>) is not kept and its cost stays unmeasured here: run it on ${link}, and set the cap from the "all N items ≈" line it shows.</p>` : "");
+      const smoke = (kept.length ? `<p class="note">No arm-smoke is recorded for ${names(kept)}: check it on three items first (<code>evh arm smoke</code>), on ${link}.</p>` : "")
+        + (unkept.length ? `<p class="note">${names(unkept)} ${unkept.length > 1 ? "name" : "names"} no model record, so a check on three items (<code>evh arm smoke</code>) is not kept and its cost stays unmeasured here: run it on ${link}, and set the cap from the "all N items ≈" line it shows.</p>` : "");
       out.innerHTML = r.ok ? `${summary}${smoke}` : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rn-go")?.addEventListener("click", async (ev) => {
@@ -1229,7 +1239,7 @@
       if (rec === undefined || fm === undefined) return `<div class="screen wide">${head}${loading("the goal")}</div>`;
       if (rec.error || fm.error) return `<div class="screen wide">${head}${failed(rec.error ? rec : fm)}</div>`;
       const datasets = (rec.record.datasets || []).map((x) => x.dataset_id), pickDs = (d && d.dataset) || datasets[0];
-      const arms = pickDs ? load(`arms:${pickDs}`, `/datasets/${enc(pickDs)}/arms`) : { arms: [] };
+      const arms = pickDs ? load(`arms:${pickDs}`, `/arms?dataset=${enc(pickDs)}`) : { arms: [] };
       if (arms === undefined) return `<div class="screen wide">${head}${loading("the arms")}</div>`;
       const systems = [...new Set((arms.arms || []).map((a) => a.system))];
       const lists = (fm.failure_modes || []).map((x) => x.failure_modes).filter(Boolean);
@@ -1246,7 +1256,7 @@
         ${byField("rv-by")}
         <div class="actions"><button class="btn primary" type="button" id="rv-make">Make the sheet</button><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div><div id="rv-out" data-out></div>
         <p class="muted">The expected answers are labelled on their own screen: <a href="#label/${enc(pickDs || "")}">label ${esc(pickDs || "")}'s items</a>.</p>
-        ${WB.cmd(`evh sheet-export --dataset-id ${pickDs || "<dataset>"} --runs A,B --csv review.csv --fill pick`)}</div>`;
+        ${WB.cmd(`evh sheet export ${pickDs || "<dataset>"} --runs A,B --out review.csv --fill pick`)}</div>`;
     }
     const n = revDone(d);
     if (n) UNSENT.set("review-sheet", `${n} answer(s) on the review of ${goal}`);
@@ -1373,7 +1383,46 @@
   // ── W3 production (UXS-005 W3): what the deployed system decided, scored against labels, the rows to keep, the next
   // version of the dataset made from them ────────────────────────────────────────────────────────────────────────────
   const IMPORTERS = ["jsonl", "tsv", "github", "langfuse"];
-  const blocksView = (res) => `<pre class="reply">${esc((((res || {}).blocks) || []).flatMap((b) => b.lines || []).join("\n"))}</pre>`;
+  // One shared renderer for every op answer: its fields read flat -- scalars in a field/value table, uniform row arrays
+  // as a table, nested objects kept as JSON.
+  const fieldsView = (res) => {
+    const cell = (v) => v == null ? "—" : typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "number" ? String(v) : esc(String(v));
+    const rows = Object.entries(res), parts = [];
+    const scalars = rows.filter(([, v]) => v == null || typeof v !== "object");
+    if (scalars.length) parts.push(`<div class="tablewrap"><table><thead><tr><th>field</th><th>value</th></tr></thead><tbody>${scalars.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td>${cell(v)}</td></tr>`).join("")}</tbody></table></div>`);
+    for (const [k, v] of rows) {
+      if (v == null || typeof v !== "object") continue;
+      if (Array.isArray(v) && v.length && v.every((x) => x && typeof x === "object" && !Array.isArray(x))) {
+        const cols = [...new Set(v.flatMap((x) => Object.keys(x)))];
+        parts.push(`<h3>${esc(k)}</h3><div class="tablewrap"><table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${v.map((x) => `<tr>${cols.map((c) => `<td>${cell(x[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      } else parts.push(`<h3>${esc(k)}</h3><pre class="reply">${esc(JSON.stringify(v, null, 2))}</pre>`);
+    }
+    return parts.join("");
+  };
+  // A typed job's dry run through POST /estimate: what it says (the estimate's text, its stderr) and, under a fold, the
+  // answer's field that holds the projection
+  const estimateView = (b, field, summary) => `<pre class="reply">${esc(String(b.text || "").trim())}</pre>`
+    + `<details><summary>${esc(summary)}</summary>${answerView((b.result || {})[field])}</details>`;
+  // A typed job that says what it does as it goes (its log: its worker's stderr, as a terminal shows it) and answers its
+  // fields: what it said, and its answer under a fold; a job that said nothing, its answer open
+  const saidView = async (done) => {
+    const log = ((await fetch(`/api/v1/jobs/${enc(done.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "").trim();
+    const answer = answerView((done.result || {}).result);
+    return log ? `<pre class="reply">${esc(log)}</pre><details><summary>Its answer</summary>${answer}</details>` : answer;
+  };
+  // An answer's fields, as a table (every operation answers its own typed result, ADR-0033)
+  const answerView = (res) => (res ? fieldsView(res) : "");
+  // period-list's answer: each deployed period, how it was dated, its items and its version's faithfulness
+  const periodsView = (r) => `<div class="tablewrap"><table><thead><tr><th class="num">period</th><th>from</th><th>to</th><th>commit</th><th>dated by</th><th class="num">items</th><th>faithful</th></tr></thead><tbody>${(r.periods || []).map((p) => `<tr><td class="num">${p.period}</td><td class="mono">${esc(p.from)}</td><td class="mono">${esc(p.to || "now")}</td><td class="mono">${esc((p.commit || "").slice(0, 12))}</td><td>${esc(p.dated_by || "")}${p.dated_by === "commit" ? " (approximate)" : ""}</td><td class="num">${p.items ?? ""}</td><td>${p.faithfulness && p.faithfulness.items != null ? `${p.faithfulness.agreed} of ${p.faithfulness.items}` : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  // faithfulness-show's answer: the record's counts, each disagreement and who named it
+  const faithView = (r) => {
+    const rec = r.record || {}, c = rec.counts || {}, named = Object.fromEntries((rec.exceptions || []).map((e) => [e.item_id, e]));
+    const unnamed = (rec.disagreements || []).filter((d) => !named[d.item_id]).length;
+    return `<p>${esc(r.model)}/${r.n}: replay of <b>${esc(rec.system_id)}</b> on ${esc(rec.dataset_id)} against ${esc(rec.production_run)}, ${esc(rec.at)}</p>
+    <p>${c.agree} of ${c.items} agree; ${c.differ} differ, ${c.replay_errors} replay error(s), ${c.production_missing} without a production output; ${Object.keys(named).length} named, ${unnamed} unnamed</p>
+    ${(rec.disagreements || []).length ? `<div class="tablewrap"><table><thead><tr><th>kind</th><th>item</th><th>named</th></tr></thead><tbody>${rec.disagreements.map((d) => `<tr><td>${esc(d.kind)}</td><td class="mono">${esc(d.item_id)}</td><td>${named[d.item_id] ? `by ${esc((named[d.item_id].actor || {}).name || "?")}: ${esc(named[d.item_id].cause)}` : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  };
+  const replayRead = (rp) => `<h3>Its periods</h3>${rp.periods ? periodsView(rp.periods) : `<p class="note">${esc(rp.periods_error)}</p>`}<h3>Its newest faithfulness record</h3>${rp.faith ? faithView(rp.faith) : `<p class="note">${esc(rp.faith_error)}</p>`}`;
   // label-coverage-show answers values (label_coverage.show prints them): the classes counted, each rule's reach
   const coverageView = (c) => `<p class="muted">${esc(c.dataset_id)}: ${c.items} item(s) over capture ${esc(c.capture)}</p>
     <div class="tablewrap"><table><thead><tr><th>class</th><th class="num">items</th></tr></thead><tbody>${Object.entries(c.counts || {}).map(([k, n]) => `<tr><td>${esc(k.replace(/_/g, " "))}</td><td class="num">${n}</td></tr>`).join("")}</tbody></table></div>
@@ -1436,12 +1485,12 @@
       <section class="part"><div class="parthead"><span class="letter">6</span><h2>Replay the code that ran</h2></div><div class="body">
         <p class="muted">A code record's periods, each at the commit production ran; a replay of a system at those commits compared with production's arm, item by item.</p>
         ${codeIds.length ? `<div class="inline"><select id="rp-model" aria-label="the code record">${opt(codeIds, rp.model)}</select><button class="btn" type="button" id="rp-read">Show its periods and faithfulness</button></div>
-          <div id="rp-out" data-out>${rp.periods ? `<h3>Its periods</h3>${blocksView(rp.periods)}` : ""}${rp.faith ? `<h3>Its newest faithfulness record</h3>${blocksView(rp.faith)}` : ""}</div>
+          <div id="rp-out" data-out>${rp.model ? replayRead(rp) : ""}</div>
           <h3>Replay a system</h3><div class="inline" data-form="replay"><select id="rf-sys" aria-label="the replay system">${opt(sysIds)}</select><select id="rf-ds" aria-label="the dataset">${opt(dsIds)}</select>
             <input type="text" id="rf-prod" placeholder="production's run id" autocapitalize="off" spellcheck="false">
             <input type="number" id="rf-cap" min="0.01" step="0.01" value="1" inputmode="decimal" style="width:6rem" aria-label="spend at most (USD)">
             <button class="btn" type="button" id="rf-est">See the plan first</button><button class="btn primary" type="button" id="rf-go" data-send>Replay it</button>${mark}</div><div id="rf-out" data-out></div>` : '<p class="muted">No code record in this project (a model record of kind: code).</p>'}</div></section>
-      ${WB.cmd("evh capture --importer jsonl --query '{...}' --capture <id>\nevh arm-from-capture --capture <id> --dataset-id <d> --as <system>\nevh sheet-show <d> --runs <production> --wrong-against <set>\nevh pick --dataset-id <d> --item ... --note \"...\"\nevh dataset-extend --dataset <v1> --dataset-id <v2> --picks")}
+      ${WB.cmd("evh capture create <id> --importer jsonl --query '{...}'\nevh arm from-capture --capture <id> --dataset <d> --as <system>\nevh sheet show <d> --runs <production> --wrong-against <set>\nevh dataset pick <d> --item ... --note \"...\"\nevh dataset extend <v1> --as <v2> --picks")}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireProduction() {
@@ -1478,7 +1527,7 @@
       const r = await fetch(`/api/v1/datasets/${enc(dsId)}/sheet?runs=${enc(run)}&wrong_against=${enc(against)}`, { credentials: "same-origin" });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { out.innerHTML = `<p class="note" role="alert">${esc(b.error || r.status)}</p>`; return; }
-      WB._prod = { dataset: dsId, run, against, rows: ((b.result || {}).values || {}).rows || [] };
+      WB._prod = { dataset: dsId, run, against, rows: (b.result || {}).rows || [] };  // sheet-show answers its rows itself (typed)
       WB.render(true);
     });
     holds("pick", () => `Pick ${document.querySelectorAll("[data-keep-item]:checked:not([disabled])").length} row(s)`);
@@ -1513,17 +1562,17 @@
       box.innerHTML = '<p class="muted">reading…</p>';
       const get = (path) => fetch(`/api/v1${path}`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}));
       const [per, fa] = await Promise.all([get(`/models/${enc(m)}/periods`), get(`/models/${enc(m)}/faithfulness`)]);
-      WB._replay = { model: m, periods: per.result || { blocks: [{ lines: [per.error || "no periods"] }] }, faith: fa.result || { blocks: [{ lines: [fa.error || "no faithfulness record yet"] }] } };
-      box.innerHTML = `<h3>Its periods</h3>${blocksView(WB._replay.periods)}<h3>Its newest faithfulness record</h3>${blocksView(WB._replay.faith)}`;
+      WB._replay = { model: m, periods: per.result, faith: fa.result, periods_error: per.error || "no periods", faith_error: fa.error || "no faithfulness record yet" };
+      box.innerHTML = replayRead(WB._replay);
     });
     holds("replay", () => `Replay ${v("rf-sys") || "…"}`);
     const replayInputs = () => ({ dataset: v("rf-ds"), production: v("rf-prod") });
     document.getElementById("rf-est")?.addEventListener("click", async () => {
       const box = document.getElementById("rf-out");
       box.innerHTML = '<p class="muted">planning…</p>';
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "faithfulness", inputs: { system: v("rf-sys"), ...replayInputs() } }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "faithfulness-measure", inputs: { system: v("rf-sys"), ...replayInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      box.innerHTML = r.ok ? estimateView(b, "plan", "The plan") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rf-go")?.addEventListener("click", async (ev) => {
       const box = document.getElementById("rf-out"), who_ = by(), cap = Number(v("rf-cap"));
@@ -1532,7 +1581,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/systems/${enc(v("rf-sys"))}/faithfulness`, { ...replayInputs(), by: who_, max_cost_usd: cap }, box, "replaying");
-        if (done) { sent("replay"); box.innerHTML = `<p class="note">Replayed.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("replay"); box.innerHTML = `<p class="note">Replayed.</p>${await saidView(done)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1576,7 +1625,7 @@
         <h3>Or label it</h3><div class="actions" style="margin-top:0"><a class="btn" href="#label/${enc(ds)}">Label it here</a></div>
         ${byField("pp-by")}</div></section>
       ${chartBox("rank-stability", { dataset: ds }, true, { part: true })}${chartBox("agreement", { dataset: ds }, true, { part: true })}
-      ${WB.cmd(`evh dataset-materialize --dataset-id ${ds}\nevh dataset-profile --dataset-id ${ds}\nevh reference-promote --dataset-id ${ds} --labels <set> --tier gold --reason "..."`)}
+      ${WB.cmd(`evh dataset materialize ${ds}\nevh dataset profile ${ds}\nevh reference promote ${ds} --labels <set> --tier gold --reason "..."`)}
       <div class="actions"><a class="btn" href="#home">Your goals</a></div></div>`;
   }
   function wirePrepare() {
@@ -1618,7 +1667,7 @@
     return `${lead ? `leader <b class="mono">${esc(lead)}</b>; ` : ""}${o.arm_effect ? `the arms differ (${p})` : o.enough_data === false ? "too few items to test an order" : `no detectable difference between the arms${p ? ` (${p})` : ""}: do not report an order`}`;
   };
   function movesView(lb, newRef, oldRef) {
-    const groups = ((lb && lb.values) || {}).groups || [], nw = groups.find((g) => g.reference === newRef), od = groups.find((g) => g.reference === oldRef);
+    const groups = (lb || {}).groups || [], nw = groups.find((g) => g.reference === newRef), od = groups.find((g) => g.reference === oldRef);
     if (!nw) return `<p class="note" role="alert">No arm is scored against ${esc(newRef)} yet.</p>`;
     const m = nw.sort_by, rankOld = Object.fromEntries(((od || {}).arms || []).map((a) => [a.system_id, a]));
     const rows = nw.arms.map((a) => {
@@ -1639,7 +1688,7 @@
     const bad = [refs, ls, goals].find((x) => x.error);
     if (bad) return `<div class="screen wide">${head}${failed(bad)}</div>`;
     const mine = refs.references.filter((r) => r.dataset === ds), sets = ls.label_sets.map((x) => String(x.set).split("/").pop());
-    const scored = lb.error ? [] : ((lb.values || {}).groups || []).map((g) => g.reference);
+    const scored = lb.error ? [] : (lb.groups || []).map((g) => g.reference);
     const st = WB._ref && WB._ref.ds === ds ? WB._ref : {};
     const against = st.against || (mine.find((r) => r.tier === "gold") || mine[0] || {}).reference || scored[0];
     const opt = (xs, sel) => xs.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
@@ -1679,7 +1728,7 @@
           ${roundIds.length ? `<div data-form="rescore-round"><h3>Apply it to a round</h3><div class="inline"><select id="rr-round" aria-label="the round">${opt(roundIds, sp.round)}</select>
             <input type="text" id="rr-why" placeholder="why the scoring changed" aria-label="why the scoring changed, recorded on the round" style="min-width:20rem"><button class="btn primary" type="button" id="rr-go" data-send>Re-score the round</button>${mark}</div><div id="rr-out" data-out></div></div>` : ""}`
           : '<p class="muted">No goal reads this dataset.</p>'}</div></section>
-      ${WB.cmd(`evh rescore --dataset-id ${ds} --labels <set>\nevh leaderboard ${ds}\nevh reference-promote --dataset-id ${ds} --labels <set> --tier gold --reason "..."\nevh rescore --dataset-id ${ds} --reference-id gold/${ds}\nevh score-preview --goal <goal>\nevh rescore --goal <goal> --round rN --why "..."`)}
+      ${WB.cmd(`evh run rescore --dataset ${ds} --labels <set>\nevh dataset leaderboard ${ds}\nevh reference promote ${ds} --labels <set> --tier gold --reason "..."\nevh run rescore --dataset ${ds} --reference gold/${ds}\nevh goal score-preview <goal>\nevh run rescore --goal <goal> --round rN --reason "..."`)}
       <div class="actions"><a class="btn" href="#prepare/${enc(ds)}">Back to prepare</a></div></div>`;
   }
   function wireReference() {
@@ -1696,7 +1745,8 @@
       try {
         const done = await runJob("/runs/rescore", { dataset_id: ds, labels: set, by: who_ }, box, "scoring the arms against it");
         if (done) {
-          const label = ((((done.result || {}).result || {}).values || {}).labels || [])[0];
+          const rr = (done.result || {}).result || {};  // rescore's answer
+          const label = (rr.labels || [])[0];
           WB._ref = { ds, set, label, against: v("mv-against") };
           forget(`leaderboard:${ds}`);
           WB.render(true);
@@ -1717,7 +1767,7 @@
           const done = await runJob("/runs/rescore", { dataset_id: ds, reference_id: `${tier}/${name}`, by: who_ }, box, "re-scoring the arms against it");
           if (done) {
             reread();
-            box.innerHTML = `<p class="note">Promoted <b>${esc(tier)}/${esc(name)}</b>; the arms re-scored against it.</p>${blocksView((done.result || {}).result)}`;
+            box.innerHTML = `<p class="note">Promoted <b>${esc(tier)}/${esc(name)}</b>; the arms re-scored against it.</p>${answerView((done.result || {}).result)}`;
             const k = document.createElement("p");
             k.innerHTML = '<button class="btn" type="button">Show the reference sets</button>';
             k.querySelector("button").addEventListener("click", () => WB.render(true));
@@ -1734,7 +1784,8 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/goals/${enc(goal)}/score-preview`, { ...(round ? { round } : {}), by: who_ }, box, "previewing the scoring");
-        if (done) { WB._sp = { ds, goal, round, values: ((done.result || {}).result || {}).values }; WB.render(true); }
+        // goal-score-preview is a typed job: its answer is the result itself
+        if (done) { WB._sp = { ds, goal, round, values: (done.result || {}).result }; WB.render(true); }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1745,7 +1796,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob("/runs/rescore", { goal, round: v("rr-round"), why: v("rr-why"), by: who_ }, box, "re-scoring the round");
-        if (done) { sent("rescore-round"); reread(); forget(`round:${goal}`); forget(`evidence:${goal}`); box.innerHTML = `<p class="note">Re-scored; the reason is kept on the round.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("rescore-round"); reread(); forget(`round:${goal}`); forget(`evidence:${goal}`); box.innerHTML = `<p class="note">Re-scored; the reason is kept on the round.</p>${answerView((done.result || {}).result)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1847,7 +1898,7 @@
       <section class="part"><div class="parthead"><span class="letter">f</span><h2>What it cost</h2></div><div class="body">
         <p class="muted">The billed cost of each arm, and what judging cost, from the runs and the judges' verdicts.</p>
         <div class="inline"><select id="cr-ds" aria-label="the dataset">${opt(dss)}</select><button class="btn" type="button" id="cr-go">Show the costs</button></div><div id="cr-out" data-out></div></div></section>
-      ${WB.cmd(`evh scorer-list\nevh scorer-new <id> --set dataset_id=... --set judges.0.system=... --set prompt.file=...\nevh judge-validate --scorer ${cur || "<id>"} --dataset <rated> --dry-run\nevh judge-validate --scorer ${cur || "<id>"} --dataset <rated>\nevh judge-validate --scorer ${cur || "<id>"} --dataset <rated> --fill --reason "..."\nevh judge-score --dataset-id <d> --scorer ${cur || "<id>"} --dry-run\nevh judge-score --dataset-id <d> --scorer ${cur || "<id>"}\nevh cost-report --dataset-id <d>`)}
+      ${WB.cmd(`evh scorer list\nevh scorer create <id> --set dataset_id=... --set judges.0.system=... --set prompt.file=...\nevh scorer validate ${cur || "<id>"} --dataset <rated> --dry-run\nevh scorer validate ${cur || "<id>"} --dataset <rated>\nevh scorer validate ${cur || "<id>"} --dataset <rated> --fill --reason "..."\nevh scorer judge ${cur || "<id>"} --dataset <d> --dry-run\nevh scorer judge ${cur || "<id>"} --dataset <d>\nevh run cost --dataset <d>`)}
       <div class="actions"><a class="btn" href="#eval/${enc(goal)}">The eval</a><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   // What the judges said and why (RFC-034 §5), the lowest scores first: what failed, and the judge's reason for it.
@@ -1858,7 +1909,7 @@
         <div class="tablewrap"><table class="why"><thead><tr><th>item</th><th>arm</th><th>judge</th><th class="num">said</th><th>why</th></tr></thead><tbody>${r.rows.map((x) => `<tr><td class="mono">${idw(x.item)}</td><td class="mono">${idw(x.arm)}</td><td class="mono">${idw(x.judge)}</td><td class="num">${typeof x.said === "number" ? fx(x.said) : esc(x.said ?? "—")}</td><td>${x.why ? esc(x.why) : `<span class="muted">${esc(x.why_status === "withheld" ? "withheld: it repeated the source" : x.why_status === "missing" ? "missing" : "not asked")}</span>`}</td></tr>`).join("")}</tbody></table></div>
         <div class="actions" style="margin-top:0">${r.offset > 0 ? '<button class="btn" type="button" id="why-prev">Lower scores</button>' : ""}${r.offset + r.rows.length < r.total ? '<button class="btn" type="button" id="why-next">Higher scores</button>' : ""}</div>`;
     return `<section class="part" id="why"><div class="parthead"><span class="letter">e</span><h2>What it said, and why</h2></div><div class="body">${body}
-      ${WB.cmd(`evh judge-verdicts ${cur}`)}</div></section>`;
+      ${WB.cmd(`evh scorer verdicts ${cur}`)}</div></section>`;
   }
   function wireJudge() {
     const goal = WB.param || "";
@@ -1917,9 +1968,9 @@
       const box = document.getElementById("js-out");
       box.innerHTML = '<p class="muted">costing it…</p>';
       ev.target.disabled = true;
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "judge-score", inputs: { scorer: cur(), ...judgeInputs() } }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "scorer-judge", inputs: { scorer: cur(), ...judgeInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      box.innerHTML = r.ok ? estimateView(b, "dry_run", "The estimate") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
       ev.target.disabled = false;
     });
     holds("judge-run", () => `Judge with ${cur()}`);
@@ -1930,7 +1981,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/scorers/${enc(cur())}/judge`, { ...judgeInputs(), by: who_, max_cost_usd: cap }, box, "judging");
-        if (done) { sent("judge-run"); forget(`scorer:${cur()}`); forget("scorers"); forget(`verdicts:${cur()}:`); forget("chart:"); box.innerHTML = `<p class="note">Judged.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("judge-run"); forget(`scorer:${cur()}`); forget("scorers"); forget(`verdicts:${cur()}:`); forget("chart:"); box.innerHTML = `<p class="note">Judged.</p>${await saidView(done)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1943,9 +1994,9 @@
       const box = document.getElementById("jv-out");
       box.innerHTML = '<p class="muted">costing it…</p>';
       ev.target.disabled = true;
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "judge-validate", inputs: { scorer: cur(), ...validateInputs() } }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "scorer-validate", inputs: { scorer: cur(), ...validateInputs() } }) });
       const b = await r.json().catch(() => ({}));
-      box.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      box.innerHTML = r.ok ? estimateView(b, "dry_run", "The estimate") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
       ev.target.disabled = false;
     });
     holds("judge-validate", () => `Validate ${cur()}`);
@@ -1956,7 +2007,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(`/scorers/${enc(cur())}/validation`, { ...validateInputs(), ...extra, by: who_, max_cost_usd: cap }, box, what);
-        if (done) { sent("judge-validate"); forget(`scorer:${cur()}`); forget("scorers"); box.innerHTML = `<p class="note">Done.</p>${blocksView((done.result || {}).result)}`; }
+        if (done) { sent("judge-validate"); forget(`scorer:${cur()}`); forget("scorers"); box.innerHTML = `<p class="note">Done.</p>${await saidView(done)}`; }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     };
@@ -1972,7 +2023,7 @@
       ev.target.disabled = true;
       try {
         const done = await runJob("/reports/cost", { dataset_id: v("cr-ds"), by: who_ }, box, "reading the costs");
-        if (done) box.innerHTML = blocksView((done.result || {}).result);
+        if (done) box.innerHTML = answerView((done.result || {}).result);
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
@@ -1999,25 +2050,25 @@
       ${byField("st-by")}
       ${row(1, "Where the project keeps its data", `config.yaml names <b>${esc(o.store || "?")}</b>: ${where}. The data moves into the store config.yaml names, keeping everything; while it moves the server answers every call with “wait” (503). To move it to ${other}, set <code>store: ${other}</code> in config.yaml first (it is not edited here), then come back.`,
         `<div class="actions" style="margin-top:0"><button class="btn" type="button" id="mv-dry">Count what would move into ${esc(o.store)}</button><button class="btn primary" type="button" id="mv-run" disabled>Move it</button></div><div id="mv-st-out" data-out></div>`,
-        `evh data-migrate --to ${o.store} --dry-run\nevh data-migrate --to ${o.store}`)}
+        `evh data move --to ${o.store} --dry-run\nevh data move --to ${o.store}`)}
       ${row(2, "Bring the data to this release's formats", "After upgrading the harness: runs, datasets, records and fingerprints, once; a second run changes nothing.",
         `<div class="actions" style="margin-top:0"><button class="btn" type="button" id="mg-check">Compare the formats</button><button class="btn" type="button" id="mg-dry">What it would change</button><button class="btn primary" type="button" id="mg-run">Migrate</button></div><div id="mg-out" data-out></div>`,
         "evh migrate --check\nevh migrate --dry-run\nevh migrate")}
       ${row(3, "Check the project", "The integrity checks over every dataset, run, reference and scorer; each exists because its absence let a real defect through. It reads everything: about half a minute on a large project.",
         `<div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="vd-go">Check it</button></div><div id="vd-out" data-out></div>`,
-        "evh validate")}
+        "evh check")}
       ${row(4, "Its policies", "Two settings files under data/, checked before they are saved.",
         `<div class="inline"><select id="sf-path" aria-label="the setting">${SETTING_FILES.map(([f, t]) => `<option value="${esc(f)}" ${f === path ? "selected" : ""}>${esc(t)} · ${esc(f)}</option>`).join("")}</select></div>
           <p class="muted">${esc((SETTING_FILES.find(([f]) => f === path) || [])[2] || "")}${file && file.error ? " · not made yet: saving makes it" : ""}</p>
           ${text === null ? loading("the file") : `<div data-form="setting-file"><textarea id="sf-text" rows="8" style="width:100%" class="mono" aria-label="its text" spellcheck="false">${esc(text)}</textarea>
           <div class="actions" style="margin-top:0"><button class="btn" type="button" id="sf-check">Check it</button><button class="btn primary" type="button" id="sf-save" data-send>Save</button>${mark}</div></div><div id="sf-out" data-out></div>`}`,
-        `evh data-show ${path}\nevh data-put --path ${path} --file - --check\nevh data-put --path ${path} --file -`)}
+        `evh data show ${path}\nevh data set ${path} --file - --check\nevh data set ${path} --file -`)}
       ${row(5, "Budgets", "A round's spending cap is set when the round opens, and checked before a run starts; a job that spends carries its own cap.",
-        '<p class="muted" style="margin:0">Open a round from a goal\'s eval.</p>', "evh round-open --goal <goal> --dataset <dataset> --budget-usd 5 ...")}
+        '<p class="muted" style="margin:0">Open a round from a goal\'s eval.</p>', "evh round open <goal> --dataset <dataset> --budget-usd 5 ...")}
       ${row(6, "Publish a dataset", "To a new Hugging Face repo: private first, read back and checked by sha256. Needs a token with write access on this machine.",
         ds.error ? failed(ds) : `<div class="inline" data-form="publish"><select id="pb-ds" aria-label="the dataset">${opt(ds.datasets.map((x) => x.dataset))}</select>
           <input type="text" id="pb-repo" placeholder="owner/name" autocapitalize="off" spellcheck="false" aria-label="the repo"><button class="btn" type="button" id="pb-go" data-send>Publish</button>${mark}</div><div id="pb-out" data-out></div>`,
-        `evh dataset-publish --dataset-id <id> --to huggingface --query '{"repo": "owner/name"}'`)}
+        `evh dataset publish <id> --to huggingface --query '{"repo": "owner/name"}'`)}
       <div class="actions"><a class="btn" href="#home">Your goals</a></div></div>`;
   }
   function wireSettings() {
@@ -2030,15 +2081,16 @@
       ev.target.disabled = true;
       try {
         const done = await runJob(typeof path === "function" ? path() : path, { ...body(), by: who_ }, box, what);
-        if (done) { box.innerHTML = blocksView((done.result || {}).result); if (after) after(box, done); }
+        if (done) { box.innerHTML = answerView((done.result || {}).result); if (after) after(box, done); }
       } catch (e) { box.innerHTML = refusal(e); }
       ev.target.disabled = false;
     });
     // the move goes into the store config.yaml names; it is offered once its dry run has counted something to move
     const to = ((LIVE.cache["data-ls"] || {}).overview || {}).store;
     job("mv-dry", "mv-st-out", "/project/store/move", () => ({ to, dry_run: true }), "counting", (box, done) => {
-      const n = (((done.result || {}).result || {}).values) || {};
+      const n = ((done.result || {}).result) || {};  // data-move is a typed job: its counts are the result
       const some = (n.files || 0) + (n.rows || 0) + (n.outputs || 0) > 0;
+      box.insertAdjacentHTML("beforeend", `<p class="note">${n.files || 0} file(s) (${(n.bytes || 0).toLocaleString("en-US")} bytes) and ${n.runs || 0} run(s)' ${n.outputs || 0} output(s) and ${n.rows || 0} row(s) would move into the ${esc(to)} store.</p>`);
       document.getElementById("mv-run").disabled = !some;
       if (!some) box.insertAdjacentHTML("beforeend", `<p class="muted">Nothing to move: the data is in ${esc(to)} already.</p>`);
     });
@@ -2047,18 +2099,25 @@
       box.insertAdjacentHTML("beforeend", '<p class="note">Moved. <button class="btn" type="button" data-again>Read it again</button></p>');
       box.querySelector("[data-again]").addEventListener("click", () => WB.render(true));
     });
-    job("mg-check", "mg-out", "/project/migrate", () => ({ check: true }), "comparing");
-    job("mg-dry", "mg-out", "/project/migrate", () => ({ dry_run: true }), "looking");
-    job("mg-run", "mg-out", "/project/migrate", () => ({}), "migrating");
+    // migrate is a typed job: its format and steps are the result, said here in the words the command prints
+    const mgSaid = (box, done) => {
+      const r = ((done.result || {}).result) || {}, steps = r.steps || [];
+      const end = r.check ? "" : !steps.length ? "nothing to do" : `${r.dry_run ? "would bring" : "brought"} the data to format ${steps[steps.length - 1]}`;
+      box.insertAdjacentHTML("afterbegin", `<pre class="reply">${esc(`data format ${r.format}; this release reads ${r.release_format}${end ? `\n${end}` : ""}`)}</pre>`);
+    };
+    job("mg-check", "mg-out", "/project/migrate", () => ({ check: true }), "comparing", mgSaid);
+    job("mg-dry", "mg-out", "/project/migrate", () => ({ dry_run: true }), "looking", mgSaid);
+    job("mg-run", "mg-out", "/project/migrate", () => ({}), "migrating", mgSaid);
     document.getElementById("vd-go")?.addEventListener("click", async (ev) => {
       const box = document.getElementById("vd-out");
       ev.target.disabled = true;
       box.innerHTML = '<p class="muted" aria-live="polite">checking… (it reads everything)</p>';
       const r = await fetch("/api/v1/validate", { credentials: "same-origin" }).catch(() => null);
       const b = r ? await r.json().catch(() => ({})) : {};
-      const lines = (((b.result || {}).blocks) || []).flatMap((x) => x.lines || []);
-      const bad = lines.filter((x) => /^\s*FAIL\b/.test(x));
-      box.innerHTML = r && r.ok ? `<p class="${bad.length ? "note" : "muted"}" ${bad.length ? 'role="alert"' : ""}>${bad.length ? `${bad.length} check(s) failed:` : "Every check passed."}</p>${bad.length ? `<ul>${bad.map((x) => `<li class="mono">${esc(x.trim())}</li>`).join("")}</ul>` : ""}<details><summary>Every check</summary>${blocksView(b.result)}</details>`
+      // check is typed: each check with whether it passed and a failure's detail
+      const checks = (b.result || {}).checks || [];
+      const bad = checks.filter((c) => !c.ok).map((c) => `FAIL ${c.check}${c.detail ? ` — ${c.detail}` : ""}`);
+      box.innerHTML = r && r.ok ? `<p class="${bad.length ? "note" : "muted"}" ${bad.length ? 'role="alert"' : ""}>${bad.length ? `${bad.length} check(s) failed:` : "Every check passed."}</p>${bad.length ? `<ul>${bad.map((x) => `<li class="mono">${esc(x.trim())}</li>`).join("")}</ul>` : ""}<details><summary>Every check</summary>${answerView(b.result)}</details>`
         : `<p class="note" role="alert">${esc(b.error || (r ? r.status : "no answer"))}</p>`;
       ev.target.disabled = false;
     });
@@ -2077,11 +2136,16 @@
         const j = await send("POST", "/data/file", body);
         const done = await watchJob(j.id, box, check ? "checking" : "saving");
         if (done.state === "succeeded") {
-          box.innerHTML = `<p class="note">${check ? "It passes the check" : "Saved"}.</p>${blocksView((done.result || {}).result)}`;
+          box.innerHTML = `<p class="note">${check ? "It passes the check" : "Saved"}.</p>${answerView((done.result || {}).result)}`;
           if (!check) { sent("setting-file"); forget(`data-file:${path()}`); }
         } else {
-          const log = ((await fetch(`/api/v1/jobs/${enc(j.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "");
-          const said = log.split("\n").filter((x) => x.trim() && !x.startsWith("[")).slice(-12).join("\n");
+          // data-set is a typed job: a file with problems answers them (exit 1); a refusal answers nothing, and its
+          // ERROR line is in the log
+          const problems = (((done.result || {}).result || {}).problems) || [];
+          const said = problems.length
+            ? problems.map((p) => (typeof p === "string" ? p : `${(p.path || []).join(".") || "(top)"}: ${p.message}`)).join("\n")
+            : ((await fetch(`/api/v1/jobs/${enc(j.id)}/log`, { credentials: "same-origin" }).then((x) => x.json()).catch(() => ({}))).log || "")
+                .split("\n").filter((x) => x.trim() && !x.startsWith("[")).slice(-12).join("\n");
           box.innerHTML = `<p class="note" role="alert"><b>${check ? "It does not pass" : "Not saved"}.</b></p><pre class="reply">${esc(said)}</pre>`;
         }
       } catch (e) { box.innerHTML = refusal(e); }
@@ -2101,11 +2165,8 @@
   // The label is the server's (`state_label`: exit 6 is "checked, flagged", the command's answer, not a failure): one definition.
   const stateTagOf = (st, label) => `<span class="verdict ${st === "succeeded" ? "v-lead" : RUNNING.includes(st) ? "v-ns" : label && label !== st ? "v-ns" : "v-worse"}">${esc(label || st)}</span>`;
   const progressOf = (p) => (p ? `${p.done ?? p.n ?? "?"} / ${p.total ?? "?"}${p.unit ? ` ${esc(p.unit)}` : ""}` : "—");
-  // What a job spent, one way on the list and on its page. A catalog job nobody asked for is the server's own, from before
-  // 0.8.1: it rebuilt the pages when the data changed; since RFC-040 it renders them on request and starts none.
-  const SERVER_JOBS = ["catalog"];
   const sameLines = (a, b) => { const n = (t) => String(t).split("\n").map((x) => x.trim()).filter(Boolean).join("\n"); return n(a) === n(b); };
-  const askedBy = (j) => (j.by ? `asked by <span class="mono">${esc(j.by)}</span>` : SERVER_JOBS.includes(j.operation) ? "started by the server, which rebuilt the catalog when the data changed (before 0.8.1)" : "asked by nobody recorded");
+  const askedBy = (j) => `asked by <span class="mono">${esc(j.by)}</span>`;
   function screenJobs(param) {
     const id = String(param || "");
     if (id) return screenJob(id);
@@ -2126,22 +2187,22 @@
     const opt = (xs, sel, none) => `<option value="">${esc(none)}</option>` + xs.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
     const from = (f.offset || 0) + 1, to = (f.offset || 0) + js.jobs.length;
     const rows = js.jobs.map((j) => `<tr><td class="mono"><a href="#jobs/${enc(j.id)}">${esc(j.id)}</a></td><td class="mono">${esc(j.operation)}</td><td>${stateTagOf(j.state, j.state_label)}${j.waiting_for ? ` <small class="muted">waits for ${esc(j.waiting_for)}</small>` : ""}</td>
-      <td class="mono">${esc(j.by || (SERVER_JOBS.includes(j.operation) ? "the server" : "—"))}</td><td class="num">${esc((j.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="num">${progressOf(j.progress)}</td><td class="num">${usd(j.spent_usd)}</td></tr>`).join("");
+      <td class="mono">${esc(j.by)}</td><td class="num">${esc((j.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="num">${progressOf(j.progress)}</td><td class="num">${usd(j.spent_usd)}</td></tr>`).join("");
     return `<div class="screen wide">${head}
       <div class="inline"><select id="jf-state" aria-label="state">${STATE_SETS.map(([v, t]) => `<option value="${esc(v)}" ${v === f.state ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
         <select id="jf-op" aria-label="operation">${opt(ops, f.operation, "every operation")}</select><select id="jf-goal" aria-label="goal">${opt(goalIds, f.goal, "every goal")}</select></div>
       ${js.jobs.length ? `<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>job</th><th>operation</th><th>state</th><th>who</th><th class="num">made</th><th class="num">progress</th><th class="num">spent</th></tr></thead><tbody>${rows}</tbody></table></div>
         <p class="muted">${from}–${to} of ${js.total}</p>` : '<p class="muted">No job like that.</p>'}
       <div class="actions">${f.offset ? '<button class="btn" type="button" id="jf-prev">Newer</button>' : ""}${to < js.total ? '<button class="btn" type="button" id="jf-next">Older</button>' : ""}<a class="btn" href="#home">Your goals</a></div>
-      ${WB.cmd("evh jobs-status [--state running] [--operation run] [--goal <goal>]\nevh jobs-status <job>\nevh jobs-logs <job> --follow\nevh jobs-stop <job>\nevh jobs-resume <job>")}</div>`;
+      ${WB.cmd("evh job list [--state running] [--operation run] [--goal <goal>]\nevh job list <job>\nevh job logs <job> --follow\nevh job stop <job>\nevh job resume <job>")}</div>`;
   }
   // A call-once run (its adapter declares CALL_ONCE, RFC-038) that left items called once and not finished: a resume does not
   // call them, because their effect may have happened. The decision to call them again is a person's, cost first.
   function recallPart(j) {
-    const runs = ((((j.result || {}).result || {}).values || {}).runs) || [];
+    const runs = (((j.result || {}).result || {}).runs) || [];
     const r = runs.find((x) => x.run_id === j.run_id) || runs[0];
     if (!r || !r.call_once || !(r.failed_items || []).length || RUNNING.includes(j.state)) return "";
-    const inp = j.inputs || {}, base = `evh run --system ${inp.system} --dataset ${inp.dataset} --resume ${j.run_id} --recall-failed`;
+    const inp = j.inputs || {}, base = `evh run create --system ${inp.system} --dataset ${inp.dataset} --resume ${j.run_id} --recall-failed`;
     return `<h2>Called once and not finished</h2>
       <p class="note">This run's adapter calls each item once. ${r.failed_items.length} item(s) were called and did not finish; a resume does not call them again, because what the call did may have happened. Calling them again repeats it, once each.</p>
       <div class="tablewrap"><table><thead><tr><th>item</th><th>what happened</th></tr></thead><tbody>${r.failed_items.map((x) => `<tr><td class="mono">${esc(x.item_id)}</td><td>${esc(x.error)}</td></tr>`).join("")}</tbody></table></div>
@@ -2167,11 +2228,11 @@
         <tr><th>inputs</th><td><pre class="reply">${esc(JSON.stringify(j.inputs || {}, null, 2))}</pre></td></tr>
       </tbody></table></div>
       <div class="actions">${running ? '<button class="btn" type="button" id="jb-stop">Stop it</button>' : ""}${j.run_id && !running && j.state !== "succeeded" ? '<button class="btn primary" type="button" id="jb-resume">Resume the run</button>' : ""}</div><div id="jb-out" data-out></div>
-      ${res ? `<h2>Its result</h2><div id="jb-result">${blocksView(res)}</div>` : ""}
+      ${res ? `<h2>Its result</h2><div id="jb-result">${answerView(res)}</div>` : ""}
       ${recallPart(j)}
       ${(j.files || []).length ? `<h2>Its files</h2><ul>${j.files.map((n) => `<li><a class="mono" href="/api/v1/jobs/${enc(id)}/files/${enc(n)}" download="${esc(n)}">${esc(n)}</a></li>`).join("")}</ul>` : ""}
       <h2>Its log</h2><pre class="reply" id="jb-log">reading…</pre>
-      ${WB.cmd(`evh jobs-status ${id}\nevh jobs-logs ${id}${running ? " --follow" : ""}${running ? `\nevh jobs-stop ${id}` : ""}`)}
+      ${WB.cmd(`evh job list ${id}\nevh job logs ${id}${running ? " --follow" : ""}${running ? `\nevh job stop ${id}` : ""}`)}
       <div class="actions"><a class="btn" href="#jobs">Every job</a></div></div>`;
   }
   function wireJobs() {
@@ -2216,9 +2277,9 @@
     document.getElementById("rc-est")?.addEventListener("click", async () => {
       const out = document.getElementById("rc-out");
       out.innerHTML = '<p class="muted">planning…</p>';
-      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run", inputs: recall() }) });
+      const r = await fetch("/api/v1/estimate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-EVH-Data": "1" }, body: JSON.stringify({ operation: "run-create", inputs: recall() }) });
       const b = await r.json().catch(() => ({}));
-      out.innerHTML = r.ok ? blocksView(b.result) : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
+      out.innerHTML = r.ok ? estimateView(b, "dry_run", "The projection") : `<p class="note" role="alert">${esc(b.error || b.text || r.status)}</p>`;
     });
     document.getElementById("rc-go")?.addEventListener("click", async (ev) => {
       const out = document.getElementById("rc-out"), by = byOf("rc-by") || (who() ? `person:${who()}` : null), cap = Number(document.getElementById("rc-cap").value);
@@ -2258,7 +2319,7 @@
     const bad = [rec, ds, sys].find((x) => x.error);
     if (bad) return `<div class="screen wide">${head}${failed(bad)}</div>`;
     const mine = (rec.record.datasets || []).map((x) => x.dataset_id), byId = Object.fromEntries(ds.datasets.map((x) => [x.dataset, x]));
-    // A test set is `role: test` or sealed (RFC-029), as `evh looks` and the studies read it.
+    // A test set is `role: test` or sealed (RFC-029), as `evh heldout looks` and the studies read it.
     const roleOf = Object.fromEntries((rec.record.datasets || []).map((x) => [x.dataset_id, x.role]));
     const sides = ds.datasets.filter((x) => (x.sealed && (mine.includes(x.dataset) || mine.includes(x.parent))) || (mine.includes(x.dataset) && roleOf[x.dataset] === "test"))
       .sort((a, b) => Number(!!b.sealed) - Number(!!a.sealed)).map((x) => x.dataset);
@@ -2277,7 +2338,7 @@
         <label class="choice"><input type="checkbox" id="sp-seal" checked> seal the test side</label>
         <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="sp-go" data-send>Split it</button>${mark}</div><div id="sp-out" data-out></div></div></details>`;
     if (!side) return `<div class="screen wide">${head}${byField("ho-by")}<p class="muted">None of this goal's datasets is held out yet.</p>${splitForm}
-      ${WB.cmd("evh dataset-split --dataset-id <dataset> --split-by time --key opened --at <T> --seal --count-by kind")}<div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
+      ${WB.cmd("evh dataset split <dataset> --split-by time --key opened --at <T> --seal --count-by kind")}<div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
     // The register is a sealed side's (the API refuses a side with no seal): a `role: test` side with none is not asked for it.
     const d = load(`dataset:${side}`, `/datasets/${enc(side)}`), ex = (byId[side] || {}).sealed ? load(`exposure:${side}`, `/exposure?dataset=${enc(side)}`) : {};
     const counts = (byId[side] || {}).sealed ? load(`sealedcounts:${side}`, `/datasets/${enc(side)}/sealed-counts`) : {}, lk = load(`looks:${side}`, `/looks?dataset=${enc(side)}`);
@@ -2285,15 +2346,15 @@
     const r = (d.record || {}), seal = r.sealed || {}, split = r.split || {}, opened = r.unsealed || [];
     const exs = ((ex.sides || []).find((x) => x.dataset_id === side)) || { items: d.n_items, exposed: 0, reads: 0, by: {}, what: {} };
     const look = ((lk.sets || []).find((x) => x.dataset_id === side)) || {};
-    const cnt = ((((counts || {}).values || {}).counts) || {})["held-out items"] || {};
+    const cnt = (((counts || {}).counts) || {})["held-out items"] || {};
     const days = Object.keys(cnt).sort(), keys = [...new Set(days.flatMap((x) => Object.keys(cnt[x]).filter((k) => k !== "n")))].sort();
     const last = opened[opened.length - 1];
     const cand = st.cand || (last || {}).system_id, against = st.against || ((last || {}).hypothesis || {}).against, measure = ((last || {}).hypothesis || {}).measure;
     // The paired test needs both on this side (`pair-test` refuses "only 0 shared items"): it is not asked for before they have runs here.
-    const armsOn = cand && against ? load(`arms:${side}`, `/datasets/${enc(side)}/arms`) : null;
+    const armsOn = cand && against ? load(`arms:${side}`, `/arms?dataset=${enc(side)}`) : null;
     const noRun = armsOn && !armsOn.error ? [cand, against].filter((x) => !(armsOn.arms || []).some((a) => a.system === x)) : [];
     const pt = cand && against && armsOn !== undefined && !noRun.length ? load(`pairtest:${side}:${cand}:${against}`, `/datasets/${enc(side)}/pair-test?a=${enc(cand)}&b=${enc(against)}${measure ? `&metric=${enc(measure)}` : ""}&include_exposed=true`) : null;
-    const pv = pt && !pt.error ? pt.values || {} : null;
+    const pv = pt && !pt.error ? pt : null;  // stats-pair answers its test itself (typed)
     const tbl = (h, rows) => `<div class="tablewrap"><table><thead><tr>${h.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     const part = (n, title, body, tag = "") => `<section class="part"><div class="parthead"><span class="letter">${n}</span><h2>${esc(title)}</h2><span class="grow"></span>${tag}</div><div class="body">${body}</div></section>`;
     // two significant digits: a look's level is 1.5%, then 0.38%, not 1.5198% (the numbers differ by a factor, not by digits)
@@ -2302,14 +2363,14 @@
     const lookGroups = (() => { const m = new Map(); for (const x of look.looks || []) m.set(x.key ?? `${x.number}/${x.at}`, [...(m.get(x.key ?? `${x.number}/${x.at}`) || []), x]); return [...m.values()]; })();
     // Not sealed (a `role: test` side, or a split made without --seal): its state, its looks, and sealing it by the split's own rule.
     const rule = split.from ? split : null;
-    const sealCmd = rule ? `evh dataset-split --dataset-id ${rule.from} --split-by ${rule.split_by}${rule.key ? ` --key ${rule.key}` : ""}${rule.split_by === "time" && rule.at ? ` --at ${rule.at}` : ` --test ${rule.test}`}${rule.split_by === "hash" ? ` --seed ${rule.seed ?? 0}` : ""} --seal --force` : "";
+    const sealCmd = rule ? `evh dataset split ${rule.from} --split-by ${rule.split_by}${rule.key ? ` --key ${rule.key}` : ""}${rule.split_by === "time" && rule.at ? ` --at ${rule.at}` : ` --test ${rule.test}`}${rule.split_by === "hash" ? ` --seed ${rule.seed ?? 0}` : ""} --seal --force` : "";
     const unsealedPart = part(1, "The seal", `<div class="stats"><div><b>${d.n_items}</b><span>test items</span></div><div><b>not sealed</b><span>sealed</span></div><div><b>${lookGroups.length}</b><span>${lookGroups.length === 1 ? "look" : "looks"} so far</span></div></div>
         <p class="note">not sealed: role ${esc(roleOf[side] || "test")}. A run or a label on it is not stopped; it counts as a test set for its looks (each at a stricter level), not for a seal.</p>
         ${lookGroups.length ? tbl(["look", "level", "what", "by", "at"], lookGroups.map((g) => { const x = g[0]; return `<tr><td class="num">${x.number}</td><td class="num">${pct(x.level)}</td><td>${esc(x.what || "")}${x.verdict ? ` · ${esc(x.verdict)}` : ""}${g.length > 1 ? ` <span class="muted">(${g.length} records of this look, the last ${esc(g[g.length - 1].at || "")})</span>` : ""}</td><td>${esc(x.actor && x.actor.name ? actorSaid(x.actor) : "")}</td><td class="mono">${esc(x.at || "")}</td></tr>`; })) : '<p class="muted">No look yet.</p>'}
         <p class="muted">Next: look ${look.next ?? "?"}, one-sided at ${pct(look.next_level)}${look.limit != null ? `; at most ${look.limit} looks` : ""}.</p>
         ${rule ? `<div data-form="seal"><p class="muted">Sealing makes the split again by its own rule (the same items), with the test side sealed: no run, score or label on it until a candidate is named in advance.</p>
           <div class="actions" style="margin-top:0"><button class="btn primary" type="button" id="ho-seal">Seal it</button></div><div id="ho-seal-out" data-out></div>${WB.cmd(sealCmd)}</div>`
-          : '<p class="muted">It was not made by a split, so the harness has no rule to seal it by: a held-out side is sealed when it is made (<code>evh dataset-split --seal</code>).</p>'}`, '<span class="status">open</span>');
+          : '<p class="muted">It was not made by a split, so the harness has no rule to seal it by: a held-out side is sealed when it is made (<code>evh dataset split --seal</code>).</p>'}`, '<span class="status">open</span>');
     return `<div class="screen wide">${head}<span id="ho-cur" data-side="${esc(side)}" hidden></span>
       ${sides.length > 1 ? `<div class="inline"><span class="muted">the held-out side</span><select id="ho-side" aria-label="the held-out side">${opt(sides, side)}</select></div>` : ""}
       ${byField("ho-by")}
@@ -2340,9 +2401,9 @@
       ${last ? part(6, "The confirmation", armsOn === undefined ? loading("its runs here") : noRun.length ? `<p class="muted">Nothing to test yet: ${noRun.map((x) => `<span class="mono">${esc(x)}</span>`).join(" and ")} ${noRun.length > 1 ? "have" : "has"} no run on ${esc(side)}. Run them above first: the paired test needs both on the same items.</p>` : pt === undefined ? loading("the paired test") : pt && pt.error ? failed(pt) : pv ? `${tbl(["", "items", "delta (A − B)", "p", "verdict"], [
           `<tr><td><b>the number that counts</b>${Object.values(pv.left_out_exposed || {})[0] ? ` <span class="muted">(${Object.values(pv.left_out_exposed)[0]} read item(s) left out)</span>` : ""}</td><td class="num">${pv.n}</td><td class="num">${pv.delta >= 0 ? "+" : ""}${fx(pv.delta)}</td><td class="num">${fx(pv.p)}</td><td><span class="verdict ${pv.verdict === "SIGNIFICANT" ? "v-lead" : "v-ns"}">${esc(String(pv.verdict || "").toLowerCase())}</span></td></tr>`,
           pv.with_exposed ? `<tr class="muted"><td>with the read items kept (not the one that counts)</td><td class="num">${pv.with_exposed.n}</td><td class="num">${pv.with_exposed.delta >= 0 ? "+" : ""}${fx(pv.with_exposed.delta)}</td><td class="num">—</td><td></td></tr>` : "",
-        ])}<details><summary>As the harness says it</summary>${blocksView(pt)}</details>` : "") : ""}
+        ])}<details><summary>Its whole answer</summary>${answerView(pt)}</details>` : "") : ""}
       ${splitForm}
-      ${WB.cmd(`evh exposure --dataset ${side}\nevh exposure-add --dataset-id ${side} --item <id> --what "…" --read-by agent:<name>\nevh exposure-check --dataset-id ${side} --out leaks.tsv\nevh sealed-counts ${side}\nevh dataset-unseal --dataset-id ${side} --system <candidate> --reason "…"\nevh pair-test ${side} --a <candidate> --b <against> --include-exposed`)}
+      ${WB.cmd(`evh heldout list --dataset ${side}\nevh heldout add ${side} --item <id> --what "…" --read-by agent:<name>\nevh heldout check --dataset ${side} --out leaks.tsv\nevh heldout counts ${side}\nevh heldout unseal ${side} --system <candidate> --reason "…"\nevh stats pair ${side} --a <candidate> --b <against> --include-exposed`)}
       <div class="actions"><a class="btn" href="#goal/${enc(goal)}">Back to the goal</a></div></div>`;
   }
   function wireHeldout() {
@@ -2354,7 +2415,7 @@
     const theSide = () => document.getElementById("ho-cur")?.dataset.side || "";
     const again = (box, done, keys) => {
       keys.forEach((k) => forget(k));
-      box.innerHTML = `<p class="note">Done.</p>${blocksView((done.result || {}).result)}`;
+      box.innerHTML = `<p class="note">Done.</p>${answerView((done.result || {}).result)}`;
       const k = document.createElement("p");
       k.innerHTML = '<button class="btn" type="button">Read it again</button>';
       k.querySelector("button").addEventListener("click", () => WB.render(true));
@@ -2423,7 +2484,7 @@
         // a split makes its sides unfetched: the runs read the side's items, so they are fetched first
         if (!((((LIVE.cache[`dataset:${theSide()}`] || {}).parts || {}).materialized || {}).present) && !(await runJob(`/datasets/${enc(theSide())}/materialize`, { by: who_ }, box, "fetching its items"))) { ev.target.disabled = false; return; }
         for (const s of [u.system_id, (u.hypothesis || {}).against].filter(Boolean)) {
-          const j = await send("POST", "/jobs", { operation: "run", inputs: { system: s, dataset: theSide() }, by: who_, max_cost_usd: cap });
+          const j = await send("POST", "/jobs", { operation: "run-create", inputs: { system: s, dataset: theSide() }, by: who_, max_cost_usd: cap });
           const done = await watchJob(j.id, box, `running ${s}`, startWarnings(j));
           if (done.state !== "succeeded") { box.innerHTML = await jobRefusal(done); ev.target.disabled = false; return; }
         }
@@ -2486,7 +2547,7 @@
     const opt = (xs, sel) => xs.map((x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
     const tbl = (h, rows) => `<div class="tablewrap"><table><thead><tr>${h.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     const part = (n, title, body, tag = "") => `<section class="part"><div class="parthead"><span class="letter">${n}</span><h2>${esc(title)}</h2><span class="grow"></span>${tag}</div><div class="body">${body}</div></section>`;
-    const cmd = WB.cmd(`evh study-run --study ${goal}/<id> --spec study.yaml --dry-run\nevh study-run --study ${goal}/<id> --spec study.yaml\nevh study-list ${goal}\nevh study-ask --study ${goal}/<id>\nevh study-tell --study ${goal}/<id> --ask <id> --proposal-json '{...}'\nevh study-stop --study ${goal}/<id>\nevh study-confirm --study ${goal}/<id> --test <test set> --rule superiority`);
+    const cmd = WB.cmd(`evh study run ${goal}/<id> --spec study.yaml --dry-run\nevh study run ${goal}/<id> --spec study.yaml\nevh study list ${goal}\nevh study ask ${goal}/<id>\nevh study tell ${goal}/<id> --ask <id> --proposal-json '{...}'\nevh study stop ${goal}/<id>\nevh study confirm ${goal}/<id> --test <test set> --rule superiority`);
     if (!sid) {
       const draft = (WB._study || {})[goal] || specOf(vals[0] || "<dataset>", blSys || "<system>", measure, "grid");
       return `<div class="screen wide">${head}${byField("st6-by")}
@@ -2552,7 +2613,7 @@
         const done = await runJob(typeof path === "function" ? path() : path, { ...b, by: who_ }, box, what);
         if (done) {
           if (form) sent(form);
-          box.innerHTML = blocksView((done.result || {}).result);
+          box.innerHTML = await saidView(done);
           if (after) after(box, done);
         }
       } catch (e) { box.innerHTML = refusal(e); }
@@ -2596,7 +2657,7 @@
         try {
           const text = await f.text();
           const done = await runJob(`/goals/${enc(goal)}/study-imports`, { study: v("si-id"), file: { name: f.name, content_base64: b64(text) }, by: who_ }, box, "importing");
-          if (done) { sent("study-import"); box.innerHTML = blocksView((done.result || {}).result); reread(box); }
+          if (done) { sent("study-import"); box.innerHTML = answerView((done.result || {}).result); reread(box); }
         } catch (e) { box.innerHTML = refusal(e); }
         ev.target.disabled = false;
       });
@@ -2606,7 +2667,7 @@
     job("so-stop", "so-out", null, `${base}/stop`, () => ({}), "stopping", (box) => reread(box));
     job("so-resume", "so-out", null, base, () => ({ resume: true, max_cost_usd: cap("so-cap") }), "continuing", (box) => reread(box));
     job("sa-go", "sa-out", null, `${base}/ask`, () => ({}), "asking", (box, done) => {
-      const vals = ((done.result || {}).result || {}).values || {};
+      const vals = (done.result || {}).result || {};
       WB._studyOne = { ...(WB._studyOne || {}), [`${goal}/${sid}`]: { ask: vals.ask_id, state: vals.state } };
       WB.render();
     });
@@ -2641,7 +2702,7 @@
     const tbl = (h, rows) => `<div class="tablewrap"><table><thead><tr>${h.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     const names = list.prompts.map((x) => x.name);
     const listView = list.prompts.length ? tbl(["prompt", "versions", "runs", "latest"], list.prompts.map((x) => `<tr><td class="mono"><a href="#prompts/${enc(x.name)}">${esc(x.name)}</a>${x.name === name ? ' <span class="tag new">shown</span>' : ""}</td><td class="num">${x.versions}</td><td class="num">${x.runs}</td><td class="mono">${esc(x.latest || "")}</td></tr>`)) : '<p class="muted">No prompt versions yet: a system made in step 4 records its prompt, and a study\'s trials record theirs.</p>';
-    if (!name || !names.includes(name)) return `<div class="screen wide">${head}${listView}${WB.cmd("evh prompt-list\nevh prompt-show --name <name> --text")}<div class="actions"><a class="btn" href="#home">Your goals</a></div></div>`;
+    if (!name || !names.includes(name)) return `<div class="screen wide">${head}${listView}${WB.cmd("evh prompt list\nevh prompt show --name <name> --text")}<div class="actions"><a class="btn" href="#home">Your goals</a></div></div>`;
     const pv = load(`prompt:${name}`, `/prompts/versions?name=${enc(name)}&text=true`);
     if (pv === undefined) return `<div class="screen wide">${head}${loading("its versions")}</div>`;
     if (pv.error) return `<div class="screen wide">${head}${failed(pv)}</div>`;
@@ -2664,7 +2725,7 @@
       <section class="part"><div class="parthead"><span class="letter">4</span><h2>Write one out</h2></div><div class="body">
         <p class="muted">A version as a file, for a project that keeps its prompts in its own repository to commit.</p>
         <div class="inline"><select id="px-id" aria-label="the version">${opt(last.id)}</select><input type="text" id="px-to" value="${esc(name.split("/").pop())}.txt" aria-label="its file name" autocapitalize="off" spellcheck="false"><button class="btn" type="button" id="px-go">Write it out</button></div><div id="px-out" data-out></div></div></section>
-      ${WB.cmd(`evh prompt-show --name ${name} --text\nevh prompt-diff <id> <id>\nevh prompt-version --name ${name} --text "..." --parent ${last.id} --note "..."\nevh prompt-export --id <id> --to <file>`)}
+      ${WB.cmd(`evh prompt show --name ${name} --text\nevh prompt diff <id> <id>\nevh prompt create --name ${name} --text "..." --parent ${last.id} --note "..."\nevh prompt export --id <id> --out <file>`)}
       <div class="actions"><a class="btn" href="#prompts">Every prompt</a><a class="btn" href="#home">Your goals</a></div></div>`;
   }
   function wirePrompts() {
@@ -2741,7 +2802,7 @@
           <label class="choice"><input type="radio" name="lb-items" value="unlabelled" checked> not labelled yet</label><label class="choice"><input type="radio" name="lb-items" value="all"> all</label></div></div>
         ${byField("lb-by")}
         <div class="actions"><button class="btn primary" type="button" id="lb-make">Make the sheet</button><a class="btn" href="#prepare/${enc(ds)}">Back</a></div><div id="lb-make-out" data-out></div>
-        ${WB.cmd(`evh label-sheet --dataset-id ${ds} --out sheet.csv`)}</div>`;
+        ${WB.cmd(`evh label sheet ${ds} --out sheet.csv`)}</div>`;
     }
     if (answered(d)) UNSENT.set("label-sheet", `${answered(d)} answer(s) for ${ds}`);
     const [header, ...rows] = d.sheet, at = (n) => header.findIndex((h) => h === n || h.startsWith(`${n} [`));
@@ -2758,7 +2819,7 @@
       ${byField("lb-by")}
       <div class="actions"><button class="btn primary" type="button" id="lb-submit" data-send>Submit</button><span class="unsent" data-unsent-mark hidden><span id="lb-count">${n}</span> answer(s) not submitted · kept in this browser</span>
         <button class="btn" type="button" id="lb-drop">Throw the sheet away</button></div><div id="lb-out" data-out></div>
-      ${WB.cmd(`evh label-import --sheet sheet.csv --dataset-id ${ds} --set <name> --by <you>`)}</div>`;
+      ${WB.cmd(`evh label import ${ds} <name> --sheet sheet.csv --by <you>`)}</div>`;
   }
   function wireLabel() {
     const ds = WB.param || "";
@@ -2966,18 +3027,18 @@
   // A public server answers the reads and nothing else, and says so in a header of every /api/v1 answer: that is how this
   // page knows it is a viewer, with no sign-in call and no setting. What is shown is the same screens over the same reads;
   // what acts is not drawn. This is a courtesy to the reader: the server refuses every write whatever this page sends.
-  const VIEWER_NOTE = `This is a read-only view of a published project. To run your own: <code>pip install evaluation-harness</code>, <code>evh init</code>, <code>evh catalog-serve</code> (<a href="${(window.DOCS_BASE || "https://evals.humancopilot.eu/docs/")}GUIDE/" target="_blank" rel="noopener">getting started ↗</a>).`;
+  const VIEWER_NOTE = `This is a read-only view of a published project. To run your own: <code>pip install evaluation-harness</code>, <code>evh init</code>, <code>evh catalog serve</code> (<a href="${(window.DOCS_BASE || "https://evals.humancopilot.eu/docs/")}GUIDE/" target="_blank" rel="noopener">getting started ↗</a>).`;
   // The screens whose only job is to act: the menu leaves them out and their address says so, with the command.
   const ACTION_ONLY = {
-    jobs: ["Jobs", "The jobs this machine runs: started, followed and stopped from the page.", "evh jobs-status\nevh jobs-logs <job>"],
-    settings: ["Settings", "Moving the project's data, checking it and editing its settings files.", "evh validate\nevh data-migrate --to sqlite"],
-    "model-new": ["Bring in a model", "Making a model's record and its first deployment.", "evh model-new <id> --set name=... --set kind=llm\nevh deployment-new <model> <deployment> --set where=..."],
-    "goal-new": ["Set the goal", "The form that makes a goal.", "evh goal-new <id> --set title=... --set statement=... --set decision=..."],
-    "goal-edit": ["The goal", "The form that edits a goal.", "evh goal-set <goal> --set KEY=VALUE"],
-    dataset: ["Add a dataset", "Choosing or making the examples a goal is tested on.", "evh dataset-create --dataset-id <id> --source-dir <dir>\nevh goal-set <goal> --set 'datasets.0.dataset_id=<id>'"],
-    label: ["Label it here", "Labelling a dataset's items by hand.", "evh label-sheet --dataset-id <dataset>\nevh label-import --sheet <dir> --dataset-id <dataset> --set <set>"],
-    reference: ["Change the reference set", "Seeing what another reference set moves, and promoting one.", "evh reference-promote --dataset-id <dataset> --labels <set> --tier gold --reason \"...\""],
-    review: ["Review the outputs", "The sheet puts each item's output and label side by side: outputs and labels are not shown publicly.", "evh sheet-show <dataset> --runs <arm>,<arm>"],
+    jobs: ["Jobs", "The jobs this machine runs: started, followed and stopped from the page.", "evh job list\nevh job logs <job>"],
+    settings: ["Settings", "Moving the project's data, checking it and editing its settings files.", "evh check\nevh data move --to sqlite"],
+    "model-new": ["Bring in a model", "Making a model's record and its first deployment.", "evh model create <id> --set name=... --set kind=llm\nevh deployment create <model> <deployment> --set where=..."],
+    "goal-new": ["Set the goal", "The form that makes a goal.", "evh goal create <id> --set title=... --set statement=... --set decision=..."],
+    "goal-edit": ["The goal", "The form that edits a goal.", "evh goal set <goal> --set KEY=VALUE"],
+    dataset: ["Add a dataset", "Choosing or making the examples a goal is tested on.", "evh dataset create <id> --source-dir <dir>\nevh goal set <goal> --set 'datasets.0.dataset_id=<id>'"],
+    label: ["Label it here", "Labelling a dataset's items by hand.", "evh label sheet <dataset>\nevh label import <dataset> <set> --sheet <dir>"],
+    reference: ["Change the reference set", "Seeing what another reference set moves, and promoting one.", "evh reference promote <dataset> --labels <set> --tier gold --reason \"...\""],
+    review: ["Review the outputs", "The sheet puts each item's output and label side by side: outputs and labels are not shown publicly.", "evh sheet show <dataset> --runs <arm>,<arm>"],
   };
   const screenViewerOnly = (route) => () => {
     const [title, what, command] = ACTION_ONLY[route];
@@ -3068,7 +3129,7 @@
   for (const k of Object.keys(WB.routes)) WB.routes[k] = [() => opening("Workbench", "Opening this project…")];
   WB.render(true);
   const noProject = () => {
-    for (const k of Object.keys(WB.routes)) WB.routes[k] = [() => opening("Open it from your project", `The Workbench reads a project through <code>evh catalog-serve</code>: run it in the project and open the Workbench link it prints.`)];
+    for (const k of Object.keys(WB.routes)) WB.routes[k] = [() => opening("Open it from your project", `The Workbench reads a project through <code>evh catalog serve</code>: run it in the project and open the Workbench link it prints.`)];
     WB.render(true);
   };
   if (!location.pathname.startsWith("/workbench")) noProject();
@@ -3087,7 +3148,7 @@
       else {
         // A route, not a write into #main: workbench.js draws the routes again when the page finishes loading, and on a slow
         // machine that came after this answer and put "Opening this project…" back over the sign-in screen.
-        for (const k of Object.keys(WB.routes)) WB.routes[k] = [() => opening("Sign in", `Open the Workbench through the link <code>evh catalog-serve</code> printed: it carries this server's token once and leaves a cookie.`)];
+        for (const k of Object.keys(WB.routes)) WB.routes[k] = [() => opening("Sign in", `Open the Workbench through the link <code>evh catalog serve</code> printed: it carries this server's token once and leaves a cookie.`)];
         WB.render(true);
       }
     }).catch(noProject);

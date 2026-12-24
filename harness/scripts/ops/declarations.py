@@ -34,6 +34,20 @@ def _dotted(value: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", value or ""))
 
 
+def _core_and_answer(op: Op) -> list[str]:
+    """A job's core, the renderer of its answer and its answer's schema, each declared (ADR-0033)."""
+    out = []
+    if not _dotted(op.run):
+        out.append(f"run {op.run!r}: a dotted module:function, the job's core")
+    if not _dotted(op.text):
+        out.append(
+            f"text {op.text!r}: a dotted module:function, how the command prints the job's answer (ADR-0033)"
+        )
+    if not op.output:
+        out.append("output: not declared (the job's answer's schema, ADR-0033)")
+    return out
+
+
 def problems(op: Op) -> list[str]:
     """What is wrong with this operation's declaration as a job: empty for a read or an edit, and for a good one."""
     if not op.is_job():
@@ -44,8 +58,7 @@ def problems(op: Op) -> list[str]:
         say(f"method {op.method}: a job is started by POST")
     if not op.route.startswith("/") or not op.route.strip("/"):
         say(f"route {op.route!r}: a job needs a resource route")
-    if not _dotted(op.run):
-        say(f"run {op.run!r}: a dotted module:function, the job's body")
+    out += _core_and_answer(op)
     if op.positional:
         say(f"positional {op.positional}: a job takes named options only")
     if op.locks is None and not op.locks_fn:
@@ -94,7 +107,7 @@ def problems(op: Op) -> list[str]:
     for n in (*op.tool_hidden, *op.one_of, *(m for g in op.exclusive for m in g)):
         if n not in op.inputs:
             say(f"{n!r}: named but not an input")
-    for n in ("by", "for", "json", "inputs_file", "max_cost_usd"):
+    for n in ("by", "for", "json", "max_cost_usd"):
         if n in op.inputs:
             say(f"input {n!r}: never an input (the call's own)")
     if op.resume and not (len(op.resume) == 2 and all(n in op.inputs for n in op.resume)):

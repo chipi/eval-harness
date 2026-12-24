@@ -21,16 +21,16 @@ from evaluation_harness import _common
 #: operations).
 NOT_SERVED = {
     "catalog-serve": "it is the server",
-    "mcp": "the agents' server",
+    "mcp-serve": "the agents' server",
     "init": "makes a project; the Workbench opens one",
-    "skills-install": "writes the agents' skills into a project",
-    "env-check": "the server's own environment",
+    "skills": "writes the agents' skills into a project",
+    "check-env": "the server's own environment",
     "docs": "points at the package's own docs",
     "self-test": "checks the installed package",
     "capture-scrub": "runs a program it is given",
     "openapi": "the API's own description: GET /api/v1/openapi.json",
     **dict.fromkeys(
-        ("jobs-start", "jobs-status", "jobs-logs", "jobs-stop", "jobs-resume"),
+        ("job-start", "job-list", "job-logs", "job-stop", "job-resume"),
         "the terminal's jobs; the API has its own job routes",
     ),
 }
@@ -52,7 +52,45 @@ def _systems_exist(ids: list[str]) -> None:
     known = system_ids()
     missing = [i for i in ids if i not in known]
     if missing:
-        raise Refused(f"no system {', '.join(repr(i) for i in missing)} (evh system-list)", 404)
+        raise Refused(f"no system {', '.join(repr(i) for i in missing)} (evh system list)", 404)
+
+
+#: A job posted under a record's own path (POST /datasets/{dataset}/materialize, /runs/{run}/promote) works on that record:
+#: it exists, else the call is refused (404) before a job is made, not answered 202 with a job that fails. A create's route
+#: ends at the part (POST /datasets/{dataset}), so it is not one. Captures, models and scorers are left out: a capture is
+#: restored when its folder is gone, a model onboarded before it has a record, a judge may be a built-in scorer's.
+_PARENTS = ("datasets", "runs", "goals")
+
+
+def _parent_exists(kind: str, rid: str) -> bool:
+    from evaluation_harness import _store  # noqa: PLC0415
+    from evaluation_harness.model import runs  # noqa: PLC0415
+    from evaluation_harness.model.datasets import DATASET  # noqa: PLC0415
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+    from evaluation_harness.model.goals import GOAL  # noqa: PLC0415
+
+    if kind == "runs":
+        return _store.is_file(runs.run_dir(rid) / runs.RUN)
+    try:
+        return _store.is_file((DATASET if kind == "datasets" else GOAL).path(rid))
+    except Problem:
+        return False
+
+
+def _parents_exist(op: Any, inputs: dict[str, Any]) -> None:
+    """Each record a job's route is under exists, else refused (404) before a job is made. A route whose parts make
+    one input (a study's `<goal>/<id>`) is the job's to check."""
+    if op.parts_fn:
+        return
+    segs = op.route.strip("/").split("/")
+    for i in range(len(segs) - 2):
+        part = segs[i + 1]
+        if segs[i] not in _PARENTS or not (part.startswith("{") and part.endswith("}")):
+            continue
+        v = inputs.get((op.parts or {}).get(part[1:-1], part[1:-1]))
+        if isinstance(v, str) and not _parent_exists(segs[i], v):
+            kind = segs[i][:-1]
+            raise Refused(f"{op.name}: no {kind} {v!r} (evh {kind} list)", 404)
 
 
 def token_path() -> Path:
@@ -187,6 +225,7 @@ def operation_inputs(op: Any, inputs: Any, job_id: str) -> dict[str, Any]:
         for v in given if isinstance(given, list) else [given]:
             if isinstance(v, str) and id_problem(v):
                 raise Refused(f"{op.name}: {name} {v!r}: {id_problem(v)}")
+    _parents_exist(op, inputs)
     out = op.with_defaults(inputs)
     budget = [0]
     for name, spec in op.inputs.items():
@@ -309,6 +348,6 @@ def resume_job(job_id: str) -> dict[str, Any]:
     inputs.pop(
         "recall_failed", None
     )  # the items it recalled were called by that job: a person names them again
-    _jobs.create(op.name, inputs, j.get("by"), [(k, bool(x)) for k, x in j["locks"]], env, new_run, new_id)
+    _jobs.create(op.name, inputs, j["by"], [(k, bool(x)) for k, x in j["locks"]], env, new_run, new_id)
     _jobs.start(new_id)
     return _jobs.read(new_id)

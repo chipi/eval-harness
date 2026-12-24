@@ -10,9 +10,8 @@ dataset, each score of it under it.
 A score's key is `<scorer>@<reference>`: the scorer an adapter's 12 characters of sha256 or a judge scorer's id, the
 reference `gold.<dataset>`, `silver.<dataset>`, `labels.<dataset>.<set>` or, for a judge, its judging set.
 
-`record(score)` is what one record of a scored run says, the run's facts with the score's over them, as a run's
-metrics.json said before this step: every reader takes `(score directory, record)` pairs. The run's first score reads its
-run's `metrics-added.json` too (`_metrics_added`, RFC-042 E): the metrics added to a frozen run, as descriptive ones. What a folder used to mean
+`record(score)` is what one record of a scored run says, the run's facts with the score's over them: every reader takes `(score directory, record)` pairs. The run's first score reads its
+run's `metrics-added.json` too (`_metrics_added`, RFC-042 E): the metrics added to a frozen run, as descriptive ones. What a folder would mean
 is a field: the run's `purpose` (run, repeat, pair, retime) and `machine`, the score's `label` ("silver",
 "rescored cd35dc1f", "judged/judge-summ-v1"). The arm a view reads is a system on a dataset under one label, the
 score's and the run's purpose's joined ("rescored cd35dc1f, repeats")."""
@@ -27,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _common, _metrics_added, _store
-from evaluation_harness._number import counted, is_number, is_scored
 
 RUN = "run.json"
 SCORE = "score.json"
@@ -56,7 +54,7 @@ SCORE_KEYS = (
 
 
 def root(scratch: bool = False, data: Path | None = None) -> Path:
-    """data/runs; .build/scratch/runs for a throwaway pass (`evh run --scratch`), which nothing that reads runs sees.
+    """data/runs; .build/scratch/runs for a throwaway pass (`evh run create --scratch`), which nothing that reads runs sees.
     `data`: another data directory than the project's (a deployment's copy of it, which the catalog reads)."""
     if scratch:
         return _common.SCRATCH_RUNS
@@ -106,23 +104,15 @@ def machine_of(fingerprint: dict | None) -> str:
     return plat.split("/", 1)[0].lower()
 
 
-def _json(path: Path) -> dict[str, Any] | None:
-    try:
-        v = json.loads(_store.read_text(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return v if isinstance(v, dict) else None
-
-
 def run(run_id_or_dir: str | Path, data: Path | None = None) -> dict[str, Any] | None:
     """A run's run.json, or None."""
     d = run_id_or_dir if isinstance(run_id_or_dir, Path) else run_dir(run_id_or_dir, data=data)
-    return _json(Path(d) / RUN)
+    return _common.json_dict(Path(d) / RUN)
 
 
 def meta(score_dir: Path) -> dict[str, Any]:
     """A score's score.json: {scorer, reference, label}."""
-    return _json(Path(score_dir) / SCORE) or {}
+    return _common.json_dict(Path(score_dir) / SCORE) or {}
 
 
 def measured(m: dict[str, Any], first: bool) -> tuple[bool, str]:
@@ -145,7 +135,7 @@ def record(score_dir: Path) -> dict[str, Any] | None:
     removed). None when either is missing or unreadable."""
     sd = Path(score_dir)
     r = run(run_of(sd)) if is_score(sd) else None
-    s = _json(sd / METRICS)
+    s = _common.json_dict(sd / METRICS)
     if r is None or s is None:
         return None
     m = meta(sd)
@@ -156,29 +146,8 @@ def record(score_dir: Path) -> dict[str, Any] | None:
         "created_at"
     ):  # when it was measured, whatever a re-score or a migration wrote over it (`measured`)
         out["created_at"] = measured(out, bool(m.get("first")))[1]
-    scores = out.get("scores")
-    if isinstance(scores, dict) and any(not is_number(v) for v in scores.values()):
-        out["scores"] = _means_counted(sd, scores)
     if (added := _metrics_added.of_score(sd, bool(m.get("first")))) is not None:
         out = _metrics_added.merge_record(out, added)
-    return out
-
-
-def _means_counted(score_dir: Path, scores: dict[str, Any]) -> dict[str, Any]:
-    """A run's means with every one that is not a number (a run recorded before RFC-041 F7, whose mean over an item with
-    no number in it is NaN) worked again over its items, each item's score as `_number.counted` reads it (a failed
-    item's 0), as `evh run` records the mean now. A mean that no item row carries (a run-level metric, `score_run`,
-    whose mean is NaN) is left out and read as unknown: there are no items to count as failed, and `aggregate_scores`
-    refuses such a mean at write time. No "nan" in a table."""
-    from evaluation_harness import _outputs  # noqa: PLC0415
-
-    rows = _outputs.rows(Path(score_dir), errors="replace", meta=False) or []
-    out: dict[str, Any] = {}
-    for k, v in scores.items():
-        if is_number(v):
-            out[k] = v
-        elif held := [counted(r[k]) for r in rows if "item_id" in r and k in r and is_scored(r[k])]:
-            out[k] = round(sum(held) / len(held), 6)
     return out
 
 
@@ -466,14 +435,14 @@ def pooled_mean(values: Iterable[float]) -> float | None:
     """An arm's value on a metric: the mean over its items of each item's score, where an item's score is already the
     mean of its repeats' (`HarnessAdapter.scores`); None for no item. The one place that says it: `arm-show`,
     `metric-show`, the goal views and the leaderboard read it, so runs that score different item counts give one number
-    (a mean of the runs' means is another). Rounded to 6 places, as `evh run` records a mean and `record` recomputes one,
+    (a mean of the runs' means is another). Rounded to 6 places, as `evh run create` records a mean and `record` recomputes one,
     so an arm of one run reads the number its run recorded."""
     xs = list(values)
     return round(statistics.fmean(xs), 6) if xs else None
 
 
 def latest_key(rec: dict[str, Any]) -> tuple[str, str]:
-    """What orders runs by how late they were measured: (created_at, run_id). A run id can be anything (`--run-id`), so
+    """What orders runs by how late they were measured: (created_at, run_id). A run id can be anything (`run create RUN`), so
     it only breaks a tie."""
     return str(rec.get("created_at") or ""), str(rec.get("run_id") or "")
 
@@ -516,9 +485,9 @@ def read_arms(
 
 
 def set_of(runs: Iterable[tuple[Path, dict[str, Any]]]) -> list[tuple[Path, dict[str, Any]]]:
-    """The runs of one arm that make up its repeat set: those whose record has `repeat_index` (`evh run --repeat N`),
+    """The runs of one arm that make up its repeat set: those whose record has `repeat_index` (`evh run create --repeat N`),
     those that join the run they repeat (`joins`), and the runs those name. What the run is called says nothing: a
-    user's `--run-id foo_r1` and `foo_r2` are two plain runs. A `repeat_index` that two runs of the arm both carry
+    user's `run create foo_r1` and `foo_r2` are two plain runs. A `repeat_index` that two runs of the arm both carry
     (two `r1`) comes from two `--repeat` invocations, which are two sets and not one: none of the arm's `repeat_index`
     runs is then a member by it (a run that joins the run it repeats still is)."""
     runs = list(runs)
@@ -545,7 +514,7 @@ def is_set(runs: Iterable[tuple[Path, dict[str, Any]]]) -> bool:
 
 
 def run_ids(data: Path | None = None, base: Path | None = None) -> list[str]:
-    """Every run's id, sorted. `base`: a directory of runs beside the project's data (`evh score-preview` reads the
+    """Every run's id, sorted. `base`: a directory of runs beside the project's data (`evh goal score-preview` reads the
     re-scores it made in a temporary one)."""
     base = Path(base) if base else root(data=data)
     if not _store.is_dir(base):
@@ -655,8 +624,3 @@ def write_run(run_id: str, rec: dict[str, Any], scratch: bool = False) -> Path:
     _store.mkdir(d, parents=True, exist_ok=True)
     _store.write_text(d / RUN, json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
     return d
-
-
-def iter_records(data: Path | None = None) -> Iterator[tuple[Path, dict[str, Any]]]:
-    """Every score with its record, any label (for checks that read them all)."""
-    yield from scored(label_is=None, data=data)

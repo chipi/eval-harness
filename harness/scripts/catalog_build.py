@@ -1,11 +1,11 @@
 """Build the catalog: static pages over a project's runs, plus the run inspector's shell.
 
-    evh catalog [--out .build/catalog] [--adapter path/to/file.py:Class]
-    make catalog
+    evh catalog build [--out .build/catalog] [--adapter path/to/file.py:Class]
+    make catalog-build
 
 Pages: the catalog's home (every dataset, with its arms and references), one page per dataset
 (every arm on it, with its headline number, and an "inspect" link per arm and for all of
-them), and the inspector shell, which `evh catalog-serve` fills from the adapter.
+them), and the inspector shell, which `evh catalog serve` fills from the adapter.
 
 The output embeds counts and means only, never an item's text (but what the repository already
 publishes: a profile written --with-text, refused unless git has committed every item's file):
@@ -15,11 +15,14 @@ outputs and references leave the data tree only through the inspector server (AD
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import re
 import statistics
 import threading
+from collections import OrderedDict
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -31,7 +34,6 @@ from evaluation_harness import (  # noqa: E402
     _common,
     _exposure,
     _fields,
-    _jsonout,
     _looks,
     _models,
     _store,
@@ -167,12 +169,12 @@ BUILTIN_METRICS = {
     "latency_ms": "Wall-clock time of one call, in milliseconds.",
     "latency_s": "Wall-clock time of one call, in seconds.",
     "judge_score": "The judges' mean score for the output on the scorer's scale, over its "
-    "dimensions and judges (evh judge-score). The judges were validated against human ratings.",
+    "dimensions and judges (evh scorer judge). The judges were validated against human ratings.",
     "judge_score_unvalidated": "The judges' mean score for the output on the scorer's scale, over "
-    "its dimensions and judges (evh judge-score). The judges were not validated against human "
+    "its dimensions and judges (evh scorer judge). The judges were not validated against human "
     "ratings: a trial, not a measurement.",
     "judge_won": "The share of the item the arm won, by judges who picked the best output (1, or 1/k when k "
-    "share the best) or compared outputs two at a time (the share of its pairs won): evh judge-score, "
+    "share the best) or compared outputs two at a time (the share of its pairs won): evh scorer judge, "
     "mode pick or pairwise. The judges were validated in that mode against human preferences.",
     "judge_won_unvalidated": "Computed as judge_won is, by judges not validated against human preferences "
     "in this mode (or filled in a sheet elsewhere): a trial, not a measurement.",
@@ -195,7 +197,7 @@ BUILTIN_DETAILS = {
     "endpoint that returns it), that bill is the cost. Otherwise it is tokens_in × usd_per_mtok_in "
     "plus tokens_out × usd_per_mtok_out from the arm's system, per million tokens. With neither the "
     "cost is unknown and left empty, never 0. Lower is better, and it needs no reference, so arms "
-    "scored against different references can still be compared on it. evh cost-report shows how "
+    "scored against different references can still be compared on it. evh run cost shows how "
     "far the bills and the price tables differ.",
     "total_cost_usd": "The run's cost: the sum of cost_usd over its items, not a mean. An arm's "
     "repeats are separate runs, each with its own total.",
@@ -208,7 +210,7 @@ BUILTIN_DETAILS = {
     "on the machine, the provider's load and the network: compare it between arms measured under "
     "the same conditions, which the inspector's conditions line checks. Lower is better, and it "
     "needs no reference.",
-    "judge_score": "evh judge-score shows each item and the outputs of several arms to two or more "
+    "judge_score": "evh scorer judge shows each item and the outputs of several arms to two or more "
     "judges from different vendor families, blinded and in a seeded order, in blocks. Each judge "
     "scores every output on each of the scorer's dimensions; an arm's judge_score for an item is "
     "the mean over the dimensions and the judges. The scorer's validation names the committed runs "
@@ -217,13 +219,13 @@ BUILTIN_DETAILS = {
     "judge_score_unvalidated": "Computed as judge_score is, by judges that were never compared "
     "with human ratings for this use. It ranks arms by what the judges prefer, which may not be "
     "what people prefer: read it as a trial. A validated scorer turns it into judge_score.",
-    "judge_won": "evh judge-score in pick mode shows every arm's output for an item at once, blind and "
+    "judge_won": "evh scorer judge in pick mode shows every arm's output for an item at once, blind and "
     "shuffled, and each judge names the best; in pairwise mode it shows two at a time and the judge says "
     "which is better, for every pair. An arm's judge_won for an item is its share of that item (1 alone "
     "best, 1/k shared; its share of the pairs won), the mean over judges. Its mean over items is the arm's "
     "win rate; the summary adds Bradley-Terry strengths with intervals, and the position and noise checks.",
     "judge_won_unvalidated": "Computed as judge_won is, by judges never compared with human preferences in "
-    "this mode, or filled in a sheet outside the harness (evh sheet-import): it ranks arms by what the "
+    "this mode, or filled in a sheet outside the harness (evh sheet import): it ranks arms by what the "
     "judges prefer, which may not be what people prefer.",
     "overlap_f1": "The bundled adapter's score: the output and the reference as sets of lowercased "
     "words, precision is the share of the output's words in the reference, recall the share of the "
@@ -397,12 +399,12 @@ def promoted_from_html(r: dict, up: str = "", arm: str = "") -> str:
         out = label_set_html(f"{pf.get('dataset_id')}/{pf['labels']}", kind, up)
     elif kind:
         # A model's run is named once, below, as the arm.
-        who = src.get("by") or ("" if kind == "model" else src.get("config_id")) or ""
+        who = src.get("by") or ("" if kind == "model" else src.get("system_id")) or ""
         out = source_chip(kind) + (f" <small>{e(who)}</small>" if who else "")
     else:
         return "—"
-    if kind == "model" and src.get("config_id"):
-        named = arm or f"<code>{e(src['config_id'])}</code>"
+    if kind == "model" and src.get("system_id"):
+        named = arm or f"<code>{e(src['system_id'])}</code>"
         out += f" <small>the arm: {named}</small>"
     return out
 
@@ -523,7 +525,7 @@ def page(
     nav: list = NAV,
     brand: str = "",
     item: str = "item",
-    serve: str = "evh catalog-serve",
+    serve: str = "evh catalog serve",
     footer: str = "",
     elsewhere: tuple = (),
 ) -> str:
@@ -589,7 +591,7 @@ def page(
     # The model's time, so a page the server renders later says what the export would have (RFC-040).
     built = getattr(_RENDER, "built", None) or _now()
     foot = footer or (
-        f"Built {built} by <code>evh catalog</code>. The pages carry counts and means only, "
+        f"Built {built} by <code>evh catalog build</code>. The pages carry counts and means only, "
         f"and an {e(item)}'s text only where the project publishes it; the inspector shows the rest "
         f"where its server allows."
     )
@@ -727,53 +729,6 @@ def write(out: Path, rel: str, content: str) -> None:
     p = out / rel
     _store.mkdir(p.parent, parents=True, exist_ok=True)
     _store.write_text(p, content, encoding="utf-8")
-
-
-def _redirect(out: Path, rel: str, to: str, was: str, now: str) -> None:
-    """A page at `rel` that sends the reader to `to`; nothing is written over a page that exists (inside a Site's
-    render: a page its model names, or one this render already kept)."""
-    pages = getattr(_RENDER, "pages", None)
-    if pages is not None:
-        if rel in pages or rel in _RENDER.taken:
-            return
-    elif _store.exists(out / rel):
-        return
-    write(
-        out,
-        rel,
-        '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">'
-        f'<link rel="canonical" href="{e(to)}"><meta http-equiv="refresh" content="0; url={e(to)}">'
-        f"<title>{e(was)} is now {e(now)}</title>"
-        f'<p>{e(was)} is now <a href="{e(to)}">{e(now)}</a>.</p>\n',
-    )
-
-
-def write_redirects(A: Adapter, by_ds: dict, out: Path) -> None:
-    """An arm page under an old id sends the reader to the page under its new id, so a link someone kept still
-    arrives: a system a migration renamed (RFC-032 step 3), and an arm whose id changed when the runs folders became
-    labels (RFC-032 step 4, `renamed_arms`: the copies kept once go to the run's own arm)."""
-    fn = getattr(A, "renamed_systems", None)
-    renamed = fn() if callable(fn) else {}
-    olds: dict[str, list[str]] = {}
-    for old, new in renamed.items():
-        olds.setdefault(new, []).append(old)
-    fn = getattr(A, "renamed_arms", None)
-    moved = fn() if callable(fn) else {}
-    for v in by_ds.values():
-        for a in v["arms"]:
-            prefix, _, cid = a["arm"].rpartition("/")
-            to = arm_page(a["arm"]).split("/", 1)[1]
-            for old in olds.get(cid, []):
-                _redirect(out, arm_page(f"{prefix}/{old}"), to, old, cid)
-    here = {a["arm"]: a for v in by_ds.values() for a in v["arms"]}
-    for old, new in moved.items():
-        if new in here:
-            to = arm_page(new).split("/", 1)[1]
-            _redirect(out, arm_page(old), to, old, here[new]["label"])
-            # A page under both old names (the old folder, the system's id before step 3) arrives too.
-            old_prefix, _, cid = old.rpartition("/")
-            for o in olds.get(cid, []):
-                _redirect(out, arm_page(f"{old_prefix}/{o}"), to, f"{old_prefix}/{o}", here[new]["label"])
 
 
 def write_periods(A: Adapter, by_ds: dict, out: Path) -> None:
@@ -1603,7 +1558,7 @@ def _entries(counts: list[tuple]) -> str:
 def render_home(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
     """The home page: the whole catalog at a glance. Counts with their trends, then what each goal
     concludes, when work happened and what it cost, what each dataset covers, and everything
-    recorded, for the period picked (from today, in the browser; `evh overview-show --period` prints
+    recorded, for the period picked (from today, in the browser; `evh view overview --period` prints
     the same)."""
 
     from evaluation_harness import catalog_periods as cp  # noqa: PLC0415
@@ -1696,7 +1651,7 @@ def render_home(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             (*PERIOD_SCRIPTS(), "home.js", "assets/overview.js"),
             nav=nav,
             item=A.item_word,
-            elsewhere=(("overview-show", {}),),
+            elsewhere=(("view-overview", {}),),
         ),
     )
 
@@ -1808,7 +1763,7 @@ def render_activity(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             (*PERIOD_SCRIPTS("activity"), "home.js", "assets/overview.js"),
             nav=nav,
             item=A.item_word,
-            elsewhere=(("activity-show", {}),),
+            elsewhere=(("view-activity", {}),),
         ),
     )
 
@@ -2075,9 +2030,9 @@ def render_labels_of(A: Adapter, ds: str, v: dict) -> str:
     n = v.get("items") or 0
     if not cov["sets"]:
         return (
-            '<p class="muted">No labels yet. A sheet to fill: <code>evh label-sheet --dataset-id '
-            f"{e(ds)} --out sheet.csv</code>; a run's outputs as a model set: <code>evh label-from-run --run R "
-            "--set S</code>.</p>"
+            '<p class="muted">No labels yet. A sheet to fill: <code>evh label sheet '
+            f"{e(ds)} --out sheet.csv</code>; a run's outputs as a model set: <code>evh label from-run S --run R"
+            "</code>.</p>"
         )
     rows = [
         {
@@ -2257,7 +2212,7 @@ def render_picks_waiting(A: Adapter, ds: str) -> str:
         rows,
     )
     return cmdpick(
-        f"evh dataset-extend --dataset {ds} --dataset-id <next>",
+        f"evh dataset extend {ds} --as <next>",
         "--pick",
         "tick the picks to add: the command to make the next version shows here",
         f'<p class="small muted">{len(picks)} pick(s) name this dataset as a target. The page writes nothing: '
@@ -2338,7 +2293,7 @@ def render_inside(
 ) -> tuple[str, list[tuple[str, str]]]:
     """What is inside the dataset (data/profiles/<ds>.json): how many items and how long, the gold's
     shape, then one row per item with its length, its gold and where it can be read at its source.
-    No item text unless the profile carries it, which `evh dataset-profile --with-text` allows only
+    No item text unless the profile carries it, which `evh dataset profile --with-text` allows only
     for text git already tracks. More than ITEMS_PER_PAGE items: the first on the dataset's page, the rest on
     pages of their own, returned as (path under the catalog, the body) for the caller to write."""
     from evaluation_harness import catalog_charts as ch  # noqa: PLC0415
@@ -2348,7 +2303,7 @@ def render_inside(
     if not p:
         return (
             f'<p class="muted">A profile is optional. Where the dataset is materialized, '
-            f"<code>evh dataset-profile --dataset-id {e(ds)}</code> adds one: its {e(A.item_word)}s, how long "
+            f"<code>evh dataset profile {e(ds)}</code> adds one: its {e(A.item_word)}s, how long "
             f"they are, the gold's shape and where each can be read.</p>"
         ), []
     hide = _visibility.hidden(ds)
@@ -2385,7 +2340,7 @@ def render_inside(
     if p.get("stale"):
         lines.append(
             f'<span class="note">The items changed since this profile was written: run '
-            f"<code>evh dataset-profile --dataset-id {e(ds)}</code> again.</span>"
+            f"<code>evh dataset profile {e(ds)}</code> again.</span>"
         )
     if hide:
         lines.append(
@@ -2424,7 +2379,7 @@ def render_inside(
         rows.append(cells)
     heads = [f"{e(A.item_word)}", *(["text"] if has_text else []), "words", "gold", "open"]
     foot = (
-        '<p class="small muted">Each row is the profile <code>evh dataset-items '
+        '<p class="small muted">Each row is the profile <code>evh dataset items '
         f"{e(ds)}</code> prints; <b>inspect</b> opens the {e(A.item_word)} in the inspector with the dataset's "
         "largest group of comparable arms, and its text where the inspector runs on a machine that has it.</p>"
     )
@@ -2444,7 +2399,7 @@ def render_inside(
         )
         return (
             f'<p class="small">{e(A.item_word)}s {lo}–{hi} of {len(rows)}, {per} a page: {links}. The filter reads '
-            f"this page's {e(A.item_word)}s; <code>evh dataset-items {e(ds)}</code> lists them all.</p>"
+            f"this page's {e(A.item_word)}s; <code>evh dataset items {e(ds)}</code> lists them all.</p>"
         )
 
     first = (
@@ -2755,7 +2710,7 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
             parts.append(
                 f'<div class="answer"><p class="small muted">{head}</p><p>No decision yet. When the tests '
                 "separate an arm worth keeping, promote its run with the reason they give: "
-                '<code>evh run-promote --run &lt;run_id&gt; --reason "…"</code></p></div>'
+                '<code>evh run promote &lt;run_id&gt; --reason "…"</code></p></div>'
             )
     return "".join(parts) or '<p class="muted">The goal names no dataset.</p>'
 
@@ -2768,9 +2723,7 @@ def _baseline_facts(A: Adapter, b: dict) -> str:
     by = e(actor_said(b.get("actor"))) if b.get("actor") else ""
     ev = b.get("evidence") or {}
     vd = ev.get("verdict")
-    if b.get("migrated"):
-        said = "promoted before 0.8.0: its evidence was not recorded"
-    elif ev.get("compared_to") is None:
+    if ev.get("compared_to") is None:
         said = "the first version: nothing to compare with"
     elif vd:
         said = (
@@ -2881,9 +2834,9 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
                     # the conclusion needs (owner, 2026-10-31).
                     # The arms in play, as the round stores them; the retired count is said once, in the line under the row.
                     f'<div class="armsbest"><span data-v="{n_cfg}">{n_cfg} arm{"" if n_cfg == 1 else "s"} in play</span>'
-                    # The round's arms in the inspector, against its leader: `evh comparison-show --round`.
+                    # The round's arms in the inspector, against its leader: `evh comparison show --round`.
                     + (
-                        f' <a class="btn small" title="evh comparison-show --round {e(r["round_id"])} --goal {e(g["goal_id"])}" '
+                        f' <a class="btn small" title="evh comparison show --round {e(r["round_id"])} --goal {e(g["goal_id"])}" '
                         f'href="{inspect_url((r.get("arms") or [])[:INSPECT_MAX], "../", baseline=arm, metric=measure)}">inspect</a>'
                         if arm and len(r.get("arms") or []) > 1
                         else ""
@@ -2928,7 +2881,7 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
             if carried
             else []
         )
-        # The scorer it is judged by, and each change of it (RFC-022): `evh round-list` prints the same lines.
+        # The scorer it is judged by, and each change of it (RFC-022): `evh round list` prints the same lines.
         scoring_li = ([f"<li>judged by <code>{e(r['scorer'])}</code></li>"] if r.get("scorer") else []) + [
             f"<li>{e(str(sc.get('at', ''))[:10])}: {e(sc.get('why', ''))} (<code>{e(sc.get('scorer', ''))}</code>, "
             f"{int(sc.get('runs') or 0)} run(s) re-scored into {e(', '.join(sc.get('written') or []) or '—')})</li>"
@@ -3005,9 +2958,9 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
     return (
         '<p class="small muted">Rounds are optional: each one sets out to learn something, changes a few '
         "arms, drops what lost and says why, and ends in a conclusion. Decisions are made with "
-        "<code>evh round-open</code>, <code>round-retire</code> and <code>round-close</code>; "
-        "<code>evh round-list</code> lists the rounds a line each; "
-        "<code>evh round-evidence &lt;goal&gt; &lt;round&gt;</code> prints a round's evidence and suggestions. "
+        "<code>evh round open</code>, <code>round-retire</code> and <code>round-close</code>; "
+        "<code>evh round list</code> lists the rounds a line each; "
+        "<code>evh round evidence &lt;goal&gt; &lt;round&gt;</code> prints a round's evidence and suggestions. "
         "Open a round for what changed, what was "
         "retired and why, and what to do next.</p>"
         '<div class="roundcards"><div class="rc-head" aria-hidden="true"><div>round</div>'
@@ -3235,7 +3188,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                     else "verdict: the inspector tests each arm against its group's leader (Holm across them). "
                 )
                 + "Flagged arms are never the leader. <b>filed</b>: the arm's runs were made for this goal "
-                "(<code>evh run --goal</code>); an arm without it is listed because it records the measure.</p>"
+                "(<code>evh run create --goal</code>); an arm without it is listed because it records the measure.</p>"
                 if not explained
                 else ""
             )
@@ -3284,7 +3237,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                         else (zero_word if zero and r is zero else "")
                     )
                     tag = (
-                        ' <small class="filed" title="its runs were made for this goal (evh run --goal)">filed</small>'
+                        ' <small class="filed" title="its runs were made for this goal (evh run create --goal)">filed</small>'
                         if r["filed"]
                         else ""
                     ) + (' <span class="tag-base">baseline</span>' if r.get("baseline") else "")
@@ -3326,8 +3279,8 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                     )
                 # Retired arms stay in the table (history) but are not tested again: the link names the leader's
                 # live rivals, and says how many it leaves out. The arm that wrote the reference is left out too: it
-                # is scored against its own outputs, so against the leader it is always "better" (the 0.8.0 newcomer
-                # run's silver group tested it, p <0.0001), as the leaderboard leaves it out of its ordering test.
+                # is scored against its own outputs, so against the leader it is always "better" (a silver group
+                # tested it, p <0.0001), as the leaderboard leaves it out of its ordering test.
                 author = [r for r in rows if r.get("wrote") and r is not leader]
                 live = [
                     r["arm"]
@@ -3410,7 +3363,7 @@ def chart_html(c: dict, tid: str) -> str:
             return f"{v:.4g}"
         return e(v if isinstance(v, str) else json.dumps(v))
 
-    command = c.get("command") or f"evh chart {c['kind']}"
+    command = c.get("command") or f"evh view chart {c['kind']}"
     return (
         c["svg"]
         + f'<details class="small"><summary>its numbers <small class="muted">({e(command)})</small></summary>'
@@ -3458,7 +3411,7 @@ def _failure_modes_html(A: Adapter, ds: str, rows: list) -> str:
     )
     return (
         '<p class="small"><b>failure modes</b> <small class="muted">(tagged by hand on outputs read; '
-        f'<code>evh tag-set-list {e(ds)}</code>)</small></p><ul class="small">{lis}</ul>'
+        f'<code>evh tag list {e(ds)}</code>)</small></p><ul class="small">{lis}</ul>'
     )
 
 
@@ -3477,7 +3430,7 @@ def baseline_gap(A: Adapter, dec: dict, rows: list, gm: str) -> str:
         f"{gap['delta']:+.3f} on {gm} against it, {gap['verdict']} (p {fmt_p(gap['p'])}, one comparison, not "
         "corrected). "
         "The rule recommends by the goal's strategy; the baseline is a person's decision "
-        "(evh run-promote)."
+        "(evh run promote)."
     )
 
 
@@ -3530,7 +3483,7 @@ def shown_labels(labels: dict) -> tuple[dict, str]:
 def why_lines(dec: dict, labels: dict) -> list[str]:
     """The decision's reasons as HTML, for a page: the scorer every arm is read through named once, not after each
     arm, and a list of more than LONG_LIST arms (the triage goal's 50 contenders, then the same 50 undecided) given
-    as a count with the names folded under it. `evh goal-list` prints them whole."""
+    as a count with the names folded under it. `evh goal list` prints them whole."""
     shown, common = shown_labels({a: labels[a] for a in dec["rows"] if a in labels})
     drop = bool(common)
     # Label by label, longest first, so a list's commas are never touched.
@@ -3598,7 +3551,7 @@ def decision_html(dec: dict, labels: dict, g: dict, up: str, gap: str = "", said
         f'<p class="small muted">Strategy <b>{e(strategy_of(dec["goal"]))}</b> '
         f"({e(strategy_text(dec['goal']))}). Weighs {e(weighs)}. Among the contenders on quality, "
         f"the tie-break is {e(', '.join(tie_break_of(dec['goal'])))}. The rule recommends; promoting "
-        "is <code>evh run-promote</code>; the goal chooses its strategy (<code>strategy:</code>).</p>"
+        "is <code>evh run promote</code>; the goal chooses its strategy (<code>strategy:</code>).</p>"
     )
     # The strategy and tie-break are the goal's: once per page. A judged group's own quality measure is in its
     # reasons ("Read on judge_score: the goal decides on coverage").
@@ -4073,7 +4026,7 @@ def deploy_sheet_html(sh: dict, up: str) -> str:
         else '<p class="small muted">No capture here says what production ran (the adapter\'s production_ran).</p>'
     )
     return (
-        f'<dl class="kv">{dl}</dl>{caps}<p class="small">Command: <code>evh deploy-sheet '
+        f'<dl class="kv">{dl}</dl>{caps}<p class="small">Command: <code>evh system deploy-sheet '
         f"{e(sh['system_id'])} [--capture C]</code></p>"
     )
 
@@ -4240,7 +4193,7 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
             f'<span data-v="{k}">{k}</span>',
             better_word(direction_on(A, m, ds))
             + (
-                ' <span class="muted small" title="put on the run after it was measured (evh metrics-add); descriptive, it decides nothing">· added</span>'
+                ' <span class="muted small" title="put on the run after it was measured (evh run add-metrics); descriptive, it decides nothing">· added</span>'
                 if m in added
                 else ""
             ),
@@ -4550,7 +4503,7 @@ def render_reference_index(A: Adapter, by_ds: dict, out: Path, nav: list) -> Non
                         (
                             promoted_from_html(r, arm=_author_link(r, v, ""))
                             if r.get("author")
-                            and ((r.get("promoted_from") or {}).get("source") or {}).get("config_id")
+                            and ((r.get("promoted_from") or {}).get("source") or {}).get("system_id")
                             == r["author"]
                             else promoted_from_html(r)
                             + (f" <small>{_author_link(r, v, '')}</small>" if r.get("author") else "")
@@ -4594,7 +4547,7 @@ def render_reference_index(A: Adapter, by_ds: dict, out: Path, nav: list) -> Non
         )
         if rows
         else '<p class="muted">No reference sets yet: a reference set is a label set promoted on purpose, '
-        '<code>evh reference-promote --dataset-id D --labels SET --tier gold|silver --reason "…" --by WHO</code>; '
+        '<code>evh reference promote D --labels SET --tier gold|silver --reason "…" --by WHO</code>; '
         'the label sets are on the <a class="cell-link" href="labels.html">labels page</a>.</p>',
     )
     write(
@@ -4682,7 +4635,7 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
         "captures",
         "Captures",
         "What a system did in production, kept as records, each hashed: the source of the datasets frozen from them. "
-        "What happened next becomes labels through rules you can read (<code>evh label-from-capture</code>): a "
+        "What happened next becomes labels through rules you can read (<code>evh label from-capture</code>): a "
         "<code>rule</code> label set, promoted like any.",
     )
     body += block(
@@ -4704,8 +4657,8 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             "filter captures",
         )
         if rows
-        else '<p class="muted">No captures yet: <code>evh capture --importer jsonl --query \'{"path": "…"}\' '
-        "--capture &lt;id&gt;</code> keeps what a system did, then <code>evh dataset-from-capture</code> freezes a "
+        else '<p class="muted">No captures yet: <code>evh capture create &lt;id&gt; --importer jsonl --query \'{"path": "…"}\''
+        "</code> keeps what a system did, then <code>evh dataset from-capture</code> freezes a "
         "dataset from it.</p>",
     )
     write(
@@ -4718,7 +4671,7 @@ def render_captures(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
 def render_prompts(A: Adapter, out: Path, nav: list) -> None:
     """prompts.html (RFC-028): every prompt name with its versions (lineage, notes, who made each) and the runs that
     used each, with their score. The text and the diffs only when the project publishes them
-    (`catalog: {publish: [prompts]}`); otherwise hashes and sizes, and `evh prompt-diff` shows the text."""
+    (`catalog: {publish: [prompts]}`); otherwise hashes and sizes, and `evh prompt diff` shows the text."""
     import difflib  # noqa: PLC0415
 
     from evaluation_harness import _prompt_cmd, _prompts  # noqa: PLC0415
@@ -4776,7 +4729,7 @@ def render_prompts(A: Adapter, out: Path, nav: list) -> None:
         "Prompts",
         "The prompt files the arms declare, each version kept by its content, with who made it, from which, and the runs "
         "that used it. "
-        + ("" if show else "The text is not published here: <code>evh prompt-diff</code> shows it, and "
+        + ("" if show else "The text is not published here: <code>evh prompt diff</code> shows it, and "
            "<code>catalog: {publish: [prompts]}</code> in config.yaml puts it on these pages."),
     )  # fmt: skip
     body += block(
@@ -4785,7 +4738,7 @@ def render_prompts(A: Adapter, out: Path, nav: list) -> None:
         (table("prompts", ["prompt", "versions", "runs"], rows, "filter prompts") + "".join(sections))
         if rows
         else '<p class="muted">No prompt versions yet: declare <code>prompts:</code> in a system and its next run '
-        "records them (<code>evh prompt-list</code>).</p>",
+        "records them (<code>evh prompt list</code>).</p>",
     )
     write(
         out,
@@ -4851,9 +4804,9 @@ def render_labels(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
             "filter label sets",
         )
         if rows
-        else '<p class="muted">No labels yet: <code>evh label-sheet --dataset-id D --out sheet.csv</code>, filled '
-        "and read back with <code>evh label-import --sheet sheet.csv --dataset-id D --set S --by WHO</code>; a run's outputs "
-        "with <code>evh label-from-run --run R --set S</code>.</p>",
+        else '<p class="muted">No labels yet: <code>evh label sheet D --out sheet.csv</code>, filled '
+        "and read back with <code>evh label import D S --sheet sheet.csv --by WHO</code>; a run's outputs "
+        "with <code>evh label from-run S --run R</code>.</p>",
     )
     write(
         out,
@@ -4910,7 +4863,7 @@ def render_inspect(
     A: Adapter,
     out: Path,
     page_fn=page,
-    serve: str = "evh catalog-serve",
+    serve: str = "evh catalog serve",
     *,
     pages: bool = False,
     pick: bool = False,
@@ -4983,11 +4936,12 @@ def elsewhere_line(cmds: tuple) -> str:
 
     def term(cmd: str, args: dict) -> str:
         from evaluation_harness import ops  # noqa: PLC0415
+        from evaluation_harness.ops.grammar import argv_for  # noqa: PLC0415
 
         op = ops.get(cmd)
         parts = op.path_params() if op else []  # the parts of an operation's route are the command's words
         return " ".join(
-            ["evh", cmd, *(str(args[k]) for k in parts if k in args)]
+            ["evh", *argv_for(cmd, [str(args[k]) for k in parts if k in args])]
             + [f"--{k.replace('_', '-')} {v}" for k, v in args.items() if k not in parts]
         )
 
@@ -5064,8 +5018,9 @@ def search_index(A: Adapter, by_ds: dict) -> list[dict]:
     return idx
 
 
-#: One page rendered at a time in a process (RFC-040): the renders share module caches (the p-values' `stats._KEPT`)
-#: that take no lock of their own. A goal page is the longest, 1.4-4 s; every other page under 0.1 s.
+#: One page rendered, or one model's decisions made, at a time in a process (RFC-040): they share what takes no lock of
+#: its own (the p-values' worker processes, `stats.prefetch`, and their disk cache, `stats._DISK`; the adapter). The
+#: p-values' in-process caches have their own (`stats._CACHES_LOCK`). A goal page is the longest, 0.25-0.84 s here.
 _RENDER_LOCK = threading.RLock()
 #: The pages at the top of the catalog, by the group that writes them. Every other page is named from the model (a
 #: goal's, an arm's, a metric's) or by its folder; test_catalog_render.py checks each against the group that wrote it.
@@ -5103,8 +5058,12 @@ _FOLDERS = ("a/", "g/", "m/", "d/", "r/", "models/", "scorers/", "assets/")
 class Site:
     """The catalog of one state of the data, rendered a group of pages at a time (RFC-040). A group is what one render
     call writes: a goal's page, an arm's, a dataset's (with its item pages), the home page and home.js. `export` writes
-    every group to a folder (`evh catalog`); `page` renders the group a path belongs to when it is first asked for and
+    every group to a folder (`evh catalog build`); `page` renders the group a path belongs to when it is first asked for and
     keeps its pages (catalog-serve). Both run the same render calls, so a page served is the page exported."""
+
+    #: The most bytes of pages a model keeps (catalog-serve): past it, the groups asked for longest ago are let go, and
+    #: rendered again when asked for. The group just rendered is always kept, even alone past it.
+    PAGES_BYTES = 64 * 1024 * 1024
 
     def __init__(self, A: Adapter, built: str | None = None, once: bool = True) -> None:
         from evaluation_harness.catalog_arms import arm_rows  # noqa: PLC0415
@@ -5114,13 +5073,19 @@ class Site:
         self.A = scores_once(A) if once else A
         self.built = built or _now()
         self.scorer_pages = set(page_ids(self.A))
-        self.by_ds = collect(self.A)
-        self.recorded = {
-            a["arm"]: a["recorded"] for v in self.by_ds.values() for a in v["arms"] if a["recorded"]
-        }
-        for ds, v in self.by_ds.items():
-            v["versions"] = _version_links(self.by_ds, ds, "../")
-        self.arms_rows = arm_rows(self.A, self.by_ds)
+        self._decisions: dict = {}  # this state's group decisions, made once for every page that shows them
+        self._records: dict = {}  # this state's model records, read once for every page that shows them
+        # one read of the data: what every page needs is gathered under the same kept block the arms' rows are, so the
+        # systems a row's arm names are the files those rows read, not a second read of each of them
+        with _RENDER_LOCK, goal_views.decisions_kept(self._decisions), _models.records_kept(self._records):
+            self.by_ds = collect(self.A)
+            self.recorded = {
+                a["arm"]: a["recorded"] for v in self.by_ds.values() for a in v["arms"] if a["recorded"]
+            }
+            for ds, v in self.by_ds.items():
+                v["versions"] = _version_links(self.by_ds, ds, "../")
+            # the arms' rows make the glance's decisions: the same ones the goal pages show, under the lock renders take
+            self.arms_rows = arm_rows(self.A, self.by_ds)
         self.goals = {g["goal_id"]: g for g in self.A.goals()}
         fn = getattr(self.A, "metric_descriptions", None)
         self.project = fn() if callable(fn) else {}
@@ -5136,15 +5101,22 @@ class Site:
         self._arm_pages = {arm_page(arm) for arm in self.arms}
         self._pages: dict[str, str] = {}
         self._rendered: set[str] = set()
-        self._decisions: dict = {}  # this state's group decisions, made once for every page that shows them
-        self._records: dict = {}  # this state's model records, read once for every page that shows them
+        self.pages_bytes = self.PAGES_BYTES
+        #: The data's state this model was prepared from, when its server knows it: a page is kept only if the data is
+        #: still in it after the render. None: the state before the render is taken instead.
+        self.state: object = None
+        # group -> its pages kept, the one asked for last at the end
+        self._kept: OrderedDict[str, set[str]] = OrderedDict()
+        self._kept_by: dict[str, str] = {}  # path -> the group that kept it
+        self._sizes: dict[str, int] = {}
+        self._kept_bytes = 0
 
     def groups(self) -> list[str]:
         """Every group, in the order a build has always written them."""
         return [
             "periods", "home", "activity", "arms", "models", "scorers", "datasets",
             *(g for ds, v in self.by_ds.items() for g in (f"dataset:{ds}", *(f"arm:{a['arm']}" for a in v["arms"]))),
-            "redirects", "goals", *(f"goal:{gid}" for gid in self.goals), "metrics",
+            "goals", *(f"goal:{gid}" for gid in self.goals), "metrics",
             *(f"metric:{m}" for m in self.metrics),
             "references", "captures", "prompts", "labels", "reference-index", "search", "pick", "inspect",
         ]  # fmt: skip
@@ -5158,8 +5130,6 @@ class Site:
         if m := _DATASET_PAGE.fullmatch(path):
             ds = self._datasets.get(m.group(1))
             return None if ds is None else f"dataset:{ds}"
-        if path.startswith("a/") and path.endswith(".html"):
-            return "redirects"
         for folder, group in (("models/", "models"), ("scorers/", "scorers"), ("r/", "references")):
             if path.startswith(folder):
                 return group
@@ -5187,14 +5157,41 @@ class Site:
                 for k in ("pages", "taken", "built", "recorded", "scorer_pages"):
                     delattr(_RENDER, k)
             if keep:
-                self._pages.update(pages)
-                self._rendered.add(group)
+                self._keep(group, pages)
             return pages
 
-    def page(self, path: str) -> str | None:
-        """The page at `path`, rendered with its group the first time it is asked for; None when there is none."""
-        if path in self._pages:
-            return self._pages[path]
+    def _keep(self, group: str, pages: dict[str, str]) -> None:
+        """Keep a group's pages (under _RENDER_LOCK), letting go of the groups asked for longest ago past the bound."""
+        self._let_go(group, self._kept.pop(group, set()))
+        for p, text in pages.items():
+            if (other := self._kept_by.get(p)) is not None:
+                self._kept.get(other, set()).discard(p)
+                self._kept_bytes -= self._sizes[p]
+            size = len(text.encode("utf-8"))
+            self._pages[p], self._sizes[p], self._kept_by[p] = text, size, group
+            self._kept_bytes += size
+        self._kept[group] = set(pages)
+        self._rendered.add(group)
+        while self._kept_bytes > self.pages_bytes and len(self._kept) > 1:
+            self._let_go(*self._kept.popitem(last=False))
+
+    def _let_go(self, group: str, paths: set[str]) -> None:
+        for p in paths:
+            self._pages.pop(p, None)
+            self._kept_by.pop(p, None)
+            self._kept_bytes -= self._sizes.pop(p, 0)
+        self._rendered.discard(group)
+
+    def page(self, path: str, fingerprint: Callable[[], object] | None = None) -> str | None:
+        """The page at `path`, rendered with its group when it is not kept; None when there is none. `fingerprint`: the
+        data's state, taken after the render and compared with the state the model was prepared from (`state`), or, when
+        that is not known, with the state taken before the render; the pages are kept only if the two agree (a page
+        rendered from data the model does not describe is answered once, never kept)."""
+        if (got := self._pages.get(path)) is not None:
+            if (group := self._kept_by.get(path)) is not None:
+                with contextlib.suppress(KeyError):  # let go of meanwhile
+                    self._kept.move_to_end(group)
+            return got
         group = self.owner(path)
         if group == "assets":
             name = path.removeprefix("assets/")
@@ -5204,18 +5201,20 @@ class Site:
         if group is None:
             return None
         with _RENDER_LOCK:
-            if group not in self._rendered:
-                self.render(group)
-        return self._pages.get(path)
+            if (got := self._pages.get(path)) is not None or group in self._rendered:
+                return got
+            before = self.state if self.state is not None or fingerprint is None else fingerprint()
+            pages = self.render(group, keep=False)
+            if fingerprint is None or fingerprint() == before:
+                self._keep(group, pages)
+            return pages.get(path)
 
     @property
     def addresses(self) -> dict[str, str]:
-        """{path: group} of every page this model has, the assets included: every group rendered (and kept)."""
-        for group in self.groups():
-            if group not in self._rendered:
-                self.render(group)
+        """{path: group} of every page this model has, the assets included: every group rendered (none kept)."""
+        paths = [p for group in self.groups() for p in self.render(group, keep=False)]
         return {
-            **{p: self.owner(p) or "" for p in self._pages},
+            **{p: self.owner(p) or "" for p in paths},
             **{f"assets/{a}": "assets" for a in (*ASSETS, "head.js")},
         }
 
@@ -5230,7 +5229,7 @@ class Site:
         return wrote
 
     def counts(self) -> dict:
-        """What `evh catalog` says it built."""
+        """What `evh catalog build` says it built."""
         return {
             "goals": len(self.goals),
             "datasets": len(self.by_ds),
@@ -5255,7 +5254,6 @@ class Site:
             "models": lambda: render_models(A, by_ds, out, nav, self.arms_rows),
             "scorers": lambda: render_scorers(A, by_ds, out, nav),
             "datasets": lambda: render_datasets(A, by_ds, out, nav),
-            "redirects": lambda: write_redirects(A, by_ds, out),
             "goals": lambda: render_goals(A, by_ds, out, nav, pages=False),
             "metrics": lambda: render_metrics(A, by_ds, out, nav),
             "references": lambda: render_references(A, by_ds, out, nav),
@@ -5304,7 +5302,7 @@ def build(A: Adapter, out: Path, sections: tuple = (), built: str | None = None)
 
 
 #: Where the run inspector's API answers, written into every page (data-api) for its scripts:
-#: /api/ under `evh catalog-serve`; a deployment that serves the catalog under a path says so
+#: /api/ under `evh catalog serve`; a deployment that serves the catalog under a path says so
 #: with --api (this repository's: /catalog/api/ on evals.humancopilot.eu).
 API = "/api/"
 #: HTML a deployment adds to every page's <head> (--head FILE): its analytics, a verification
@@ -5329,7 +5327,9 @@ MCP = ""
 #: and then the card is title and description only.
 CARD = ""
 #: How to connect an agent to it: the harness's own guide (the package's docs, not a deployment's).
-MCP_HOWTO = "https://github.com/chipi/eval-harness/blob/main/harness/docs/INTEGRATION.md#for-an-agent-evh-mcp"
+MCP_HOWTO = (
+    "https://github.com/chipi/eval-harness/blob/main/harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve"
+)
 #: A project path at the start of a guardrail's source ("research/REPORT.md, §3.4").
 _PATH_HEAD = re.compile(r"^((?:[\w.-]+/)+[\w.-]+\.\w+|[\w.-]+\.(?:md|json|yaml|yml|csv|txt))(.*)$", re.S)
 
@@ -5384,55 +5384,92 @@ def build_beside(A: Adapter, out: Path, sections: tuple = ()) -> dict:
     return counts
 
 
-def body(**inputs: Any) -> int:
-    """Build the catalog and write static pages to output directory."""
-    from evaluation_harness.ops import legacy  # noqa: PLC0415
+def body(
+    *,
+    out: Path | None,
+    adapter: str | None,
+    link: list[str],
+    brand: str,
+    api: str,
+    head: Path | None,
+    about: Path | None,
+    repo: str | None,
+    mcp: str | None,
+    card: str | None,
+    mcp_howto: str | None,
+) -> dict[str, Any]:
+    """Build the catalog and write static pages to output directory: where, and how many of each page."""
+    dest = out or ROOT / ".build" / "catalog"
+    sections = configure(
+        api=api,
+        brand=brand,
+        head=head,
+        about=about,
+        repo=repo,
+        mcp=mcp,
+        mcp_howto=mcp_howto,
+        card=card,
+        link=link,
+    )
+    counts = build_beside(load_catalog_adapter(adapter), dest, sections)
+    return {"out": str(dest), "counts": counts}
 
-    args = legacy.namespace(inputs, "catalog")
-    out = Path(args.out) if args.out else ROOT / ".build" / "catalog"
-    sections = configure(args)
-    counts = build_beside(load_catalog_adapter(args.adapter), out, sections)
-    print(f"catalog: {out} — " + ", ".join(f"{v} {k}" for k, v in counts.items()))
-    _jsonout.values({"out": str(out), "counts": counts})
-    print("inspect: evh catalog-serve, then open the address it prints")
-    return 0
+
+def say_build(r: dict[str, Any]) -> str:
+    """Where the catalog was written, how many of each, and how to look at it."""
+    return (
+        f"catalog: {r['out']} — "
+        + ", ".join(f"{v} {k}" for k, v in r["counts"].items())
+        + "\ninspect: evh catalog serve, then open the address it prints"
+    )
 
 
-def configure(args: Any) -> tuple:
-    """The deployment's options for every page, set for this process: `evh catalog`'s and `evh catalog-serve`'s flags
+def configure(
+    *,
+    api: str,
+    brand: str,
+    head: Path | None,
+    about: Path | None,
+    repo: str | None,
+    mcp: str | None,
+    mcp_howto: str | None,
+    card: str | None,
+    link: list[str],
+) -> tuple:
+    """The deployment's options for every page, set for this process: `evh catalog build`'s and `evh catalog serve`'s flags
     (--api, --brand, --head, --about, --repo, --mcp, --mcp-howto, --card, --link), checked; so a page the server renders
     is the page the export writes (RFC-040). Returns the header's sections, (label, url) each."""
     global API, HEAD, BRAND, ABOUT, REPO, MCP, MCP_HOWTO, CARD
-    for flag, url in (("--mcp", args.mcp), ("--mcp-howto", args.mcp_howto), ("--card", args.card)):
+    for flag, url in (("--mcp", mcp), ("--mcp-howto", mcp_howto), ("--card", card)):
         if url and not url.startswith(("https://", "http://")):
             die(f"{flag} {url!r}: expected https://...", "bad-argument")
-    MCP = args.mcp or ""
-    CARD = args.card or ""
-    MCP_HOWTO = args.mcp_howto or MCP_HOWTO
-    if not args.api.startswith("/") or not args.api.endswith("/"):
+    MCP = mcp or ""
+    CARD = card or ""
+    MCP_HOWTO = mcp_howto or MCP_HOWTO
+    if not api.startswith("/") or not api.endswith("/"):
         die(
-            f"--api {args.api!r}: expected a path that starts and ends with /, e.g. /catalog/api/",
+            f"--api {api!r}: expected a path that starts and ends with /, e.g. /catalog/api/",
             "bad-argument",
         )
-    API = args.api
-    BRAND = args.brand
-    if args.head:
-        if not _store.is_file(args.head):
-            die(f"--head {args.head}: no such file", "not-found")
-        HEAD = _store.read_text(args.head, encoding="utf-8").strip() + "\n"
-    if args.repo:
-        if not args.repo.startswith(("https://", "http://")):
+    API = api
+    BRAND = brand
+    if head:
+        if not _store.is_file(head):
+            die(f"--head {head}: no such file", "not-found")
+        HEAD = _store.read_text(head, encoding="utf-8").strip() + "\n"
+    if repo:
+        if not repo.startswith(("https://", "http://")):
             die(
-                f"--repo {args.repo!r}: expected https://..., where the project's files can be read",
+                f"--repo {repo!r}: expected https://..., where the project's files can be read",
                 "bad-argument",
             )
-        REPO = args.repo if args.repo.endswith("/") else args.repo + "/"
-    if args.about:
-        if not _store.is_file(args.about):
-            die(f"--about {args.about}: no such file", "not-found")
-        ABOUT = _store.read_text(args.about, encoding="utf-8").strip()
+        REPO = repo if repo.endswith("/") else repo + "/"
+    if about:
+        if not _store.is_file(about):
+            die(f"--about {about}: no such file", "not-found")
+        ABOUT = _store.read_text(about, encoding="utf-8").strip()
     sections = []
-    for spec in args.link:
+    for spec in link:
         label, _, url = spec.partition("=")
         if not label or not (url == "." or url.startswith(("https://", "http://"))):
             die(f"--link {spec!r}: expected LABEL=https://... or LABEL=. for the catalog", "bad-argument")

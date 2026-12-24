@@ -17,6 +17,7 @@ import os
 import sys
 import time
 import tokenize
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -51,14 +52,16 @@ check(
 )
 
 # ── the server renders its pages again when the day turns, by the same day ──────────────────────────────────────────
-real_prepare, saved = catalog_build.prepare, dict(cs.SITE)
-catalog_build.prepare = lambda *a, **k: object()  # type: ignore[assignment]
+real_prepare, real_fingerprint, saved = catalog_build.prepare, cs._fingerprint, dict(cs.SITE)
+catalog_build.prepare = lambda *a, **k: types.SimpleNamespace()  # type: ignore[assignment]
+cs._fingerprint = lambda: ()  # no adapter here: the data's state is not what this asks
 cs.SITE.update(site=None, site_gen=-1, gen=0, day="", prepared=0, failed=None)
 try:
     cs.current_site()
     kept_for = cs.SITE["day"]
 finally:
     catalog_build.prepare = real_prepare
+    cs._fingerprint = real_fingerprint
     cs.SITE.clear()
     cs.SITE.update(saved)
 check(

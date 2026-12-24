@@ -36,21 +36,21 @@ GOAL_POLICY = "goals/policy.yaml"
 WRITERS: dict[str, tuple[str, str]] = {
     "datasets": ("datasets", "the dataset-* commands (dataset-create, dataset-extend, dataset-split, ...)"),
     "sources": ("dataset sources", "the harness's commands and the examples' fetch.py"),
-    "materialized": ("materialized items", "evh dataset-materialize"),
-    "references": ("reference sets", "evh reference-promote"),
-    "labels": ("label sets", "the label-* commands and evh sheet-import"),
-    "judging-sets": ("judging sets", "evh judge-score"),
-    "judge-verdicts": ("judge verdicts", "evh judge-score"),
-    "judge-summaries": ("judge summaries", "evh judge-score"),
+    "materialized": ("materialized items", "evh dataset materialize"),
+    "references": ("reference sets", "evh reference promote"),
+    "labels": ("label sets", "the label-* commands and evh sheet import"),
+    "judging-sets": ("judging sets", "evh scorer judge"),
+    "judge-verdicts": ("judge verdicts", "evh scorer judge"),
+    "judge-summaries": ("judge summaries", "evh scorer judge"),
     "judge-validation": (
         "judge validations",
-        "a validation of the judges: evh run of each judge against the people's labels (the news-summary judge's own scripts stay in the harness repository)",
+        "a validation of the judges: evh run create of each judge against the people's labels (the news-summary judge's own scripts stay in the harness repository)",
     ),
-    "captures": ("captures", "evh capture"),
-    "profiles": ("dataset profiles", "evh dataset-profile"),
+    "captures": ("captures", "evh capture create"),
+    "profiles": ("dataset profiles", "evh dataset profile"),
     "rounds": ("rounds", "the round-* commands (round-open, round-retire, round-close)"),
-    "baselines": ("baselines", "evh run-promote, evh baseline-rollback"),
-    "tags": ("tag sets", "evh sheet-import"),
+    "baselines": ("baselines", "evh run promote, evh baseline rollback"),
+    "tags": ("tag sets", "evh sheet import"),
     "corpora": ("corpora", "the example's fetch.py"),
 }
 PAGE = 500
@@ -170,7 +170,9 @@ def writer_of(rel: str) -> str:
     """The command that writes a harness-written file."""
     top = rel.split("/")[0]
     if top == "runs":
-        return "evh run and the commands that score runs (rescore, judge-score, sheet-import, import-run)"
+        return (
+            "evh run create and the commands that score runs (rescore, judge-score, sheet-import, import-run)"
+        )
     return WRITERS.get(top, ("", "the harness's commands"))[1]
 
 

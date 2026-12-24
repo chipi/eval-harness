@@ -1,7 +1,7 @@
 """What production must match to run what was measured (RFC-023, PRD-005 FR3), and whether a capture says it did.
 
-    evh deploy-sheet triage_baseline_pro_v1
-    evh deploy-sheet triage_baseline_pro_v1 --capture orrery_2026_11
+    evh system deploy-sheet triage_baseline_pro_v1
+    evh system deploy-sheet triage_baseline_pro_v1 --capture orrery_2026_11
 
 The sheet is read from the run the arm was promoted with (the latest baseline whose run is the arm's), else the
 arm's latest run: the model, its record and the deployment (tag, endpoint, server, build), every setting the arm
@@ -64,7 +64,7 @@ def promoted_run(
         if rec.get("system_id") == system_id and _model_runs.label(first, rec) == "":
             found.append(first)
     if not found:
-        die(f"--system {system_id}: no run of that system (evh runs-list)", "not-found")
+        die(f"--system {system_id}: no run of that system (evh run list)", "not-found")
     return found[-1], None
 
 

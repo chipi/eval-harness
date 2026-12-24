@@ -32,7 +32,7 @@ that answers ([RUNBOOK](../harness/docs/RUNBOOK.md#7-compare-with-the-noise-floo
 1. a `--asc`/`--desc` flag;
 2. a goal that declares the measure (`success_criteria.primary.direction`, or an axis's): for a dataset, a goal that
    lists it first, then a goal the runs name;
-3. what the runs record: the adapter's `METRIC_DIRECTIONS` (`{"wer": "lower"}`), `import-run --asc`, then the
+3. what the runs record: the adapter's `METRIC_DIRECTIONS` (`{"wer": "lower"}`), `evh run import --asc`, then the
    declared `METRIC_KINDS` (descriptive is neutral);
 4. the name. **Lower is better:** `cost_usd`, `total_cost_usd`, `tokens_in`, `tokens_out`, `total_tokens_in`,
    `total_tokens_out`, `latency_ms`, `latency_s`, `wer`, `cer`, `der`. **Neutral** (descriptive: what the output was,
@@ -125,7 +125,7 @@ Calibration: ROUGE-1 against these experts, ρ 0.192 / τ 0.150 in [G-Eval](http
 | metric | kind | what it is |
 |---|---|---|
 | `cost_usd` | descriptive | **What the provider billed** (`usage.cost`), not a price table. See [REPORT_RETRIEVAL §7](../research/REPORT_RETRIEVAL.md) for why that distinction matters. |
-| `latency_ms` | descriptive | Per item, **excluding** warm-up. Index builds and model loads are reported separately as `warmup_ms`. A local arm's first one to three items still pay a one-off initialisation cost the load does not cover, so prefer the median for local arms ([`KNOWN_ISSUES.md`](../research/internal/KNOWN_ISSUES.md)). Figures from different machines are not comparable: see the re-timing runs read under the label `linux` (`evh leaderboard cnn_dailymail_200 --label linux`). |
+| `latency_ms` | descriptive | Per item, **excluding** warm-up. Index builds and model loads are reported separately as `warmup_ms`. A local arm's first one to three items still pay a one-off initialisation cost the load does not cover, so prefer the median for local arms ([`KNOWN_ISSUES.md`](../research/internal/KNOWN_ISSUES.md)). Figures from different machines are not comparable: see the re-timing runs read under the label `linux` (`evh dataset leaderboard cnn_dailymail_200 --label linux`). |
 | `truncated` | descriptive | The provider stopped at `max_tokens`. Distinguishes "the model is bad" from "the budget was too small". |
 | `reasoning_tokens` | descriptive | Tokens spent on hidden reasoning. All examples run `reasoning: {enabled: false}`; this verifies it took. |
 
@@ -333,8 +333,8 @@ Ranking arms by a mean is not a result until you know which gaps survive noise.
 **When items are not independent:** comments of one thread, questions about one document, decisions on
 one incident share a cause, and testing them one by one counts that cause several times: p and the interval
 come out too small ([Miller 2024](https://arxiv.org/abs/2411.00640) measured clustered errors 1.1 to 3 times
-the naive ones). Name the item field that groups them, `--cluster FIELD` on `pair-test`, `family-test` and
-`bootstrap-test`, or `cluster:` on a goal's dataset: the sign-flip test then flips one sign per cluster on the
+the naive ones). Name the item field that groups them, `--cluster FIELD` on `stats-pair`, `stats-family` and
+`stats-bootstrap`, or `cluster:` on a goal's dataset: the sign-flip test then flips one sign per cluster on the
 cluster's summed difference, the interval is the cluster-robust one above 30 clusters, and the bootstrap
 draws whole clusters. With one item per cluster it is the item test exactly. Fewer clusters mean fewer sign
 patterns: below 6 clusters nothing can be significant at 0.05.
@@ -379,10 +379,10 @@ the dataset is never optional in these labels.
 |---|---|---|
 | **arm** | one configuration under test — a model *plus* its prompt, parameters and parsing | "model", which is only part of an arm |
 | **eval** | one task on one dataset, with its own report section — OpenAI's "eval", inspect_ai's "task" | "experiment", which Braintrust and LangSmith use for one run; "dataset" or "task" alone |
-| **run** | one arm over one dataset: `evh run`; Braintrust and LangSmith call it an experiment | "experiment" |
-| **comparison** | several runs of one eval side by side, in the inspector or `evh comparison-show` | "experiment" |
+| **run** | one arm over one dataset: `evh run create`; Braintrust and LangSmith call it an experiment | "experiment" |
+| **comparison** | several runs of one eval side by side, in the inspector or `evh comparison show` | "experiment" |
 | **pilot slice / test slice** | a small slice INSIDE the test slice, where prompts and parsers were tuned and a pilot ranking was read (not a validation split: its items are also measured) / the frozen set results are reported on | "dev slice / measurement slice"; "train/test", which implies we trained something |
-| **validation / test** | a goal's dataset roles: the set an arm is tuned on, and the set it is reported on (`evh dataset-split` writes `<D>_validation` and `<D>_test`) | "dev / heldout" |
+| **validation / test** | a goal's dataset roles: the set an arm is tuned on, and the set it is reported on (`evh dataset split` writes `<D>_validation` and `<D>_test`) | "dev / heldout" |
 | **floor** | a non-model arm (rule, constant or random: `lead3`, `keyword`, `constant`, `nothing`, `capitalized`, `random`, `first_k`); those with a score predictable in advance double as scorer calibration checks | "baseline" — the predictable ones are scorer checks first |
 | **significant** | the difference survives Holm step-down at α = 0.05 (the verdicts: significant: better / worse, not significant) | "separated"; "better", which only needs a point estimate |
 | **contenders** | the arms a goal's strategy lets the tie-break choose among: the leader, and those shown no worse than it by more than the margin, a non-inferiority test (`balanced` 5% of the leader by default, `frugal` 10%), or of the same quality (`quality_first`); ADR-0026 | "tied" — a tie is per item, in a paired test (wins, losses, ties) |
@@ -433,7 +433,7 @@ Where the same word means something else:
 - **cluster** is the statistician's word (clustered standard errors), as Miller (2024) uses it for
   evals: items that share a source count as one when a difference is tested.
 - **derived_from** (a dataset made from another) is PROV-O's `prov:wasDerivedFrom`, the word Croissant 1.1
-  uses for provenance; `dataset-card --format croissant` writes it so. The **card**'s keys are Croissant
+  uses for provenance; `evh dataset card --format croissant` writes it so. The **card**'s keys are Croissant
   RAI 1.0's property names, without the `rai:` prefix.
 
 Read in: [inspect_ai](https://inspect.aisi.org.uk/), [lm-evaluation-harness task guide](https://github.com/EleutherAI/lm-evaluation-harness/blob/main/docs/task_guide.md),

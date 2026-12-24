@@ -1,8 +1,8 @@
-"""What is inside a dataset, without its text: `evh dataset-profile` writes it, `evh dataset-items` reads it.
+"""What is inside a dataset, without its text: `evh dataset profile` writes it, `evh dataset items` reads it.
 
-    evh dataset-profile --dataset-id ag_news_200          # data/profiles/ag_news_200.json
-    evh dataset-items ag_news_200            # its shape, then one row per item
-    evh dataset-items ag_news_200 --item 00ea08cd9ddbc99f   # one item (its text when it is here)
+    evh dataset profile ag_news_200          # data/profiles/ag_news_200.json
+    evh dataset items ag_news_200            # its shape, then one row per item
+    evh dataset items ag_news_200 --item 00ea08cd9ddbc99f   # one item (its text when it is here)
 
 A dataset's text often cannot be redistributed (docs/DATA.md), so the published catalog never
 had it, and a reader could not see what an item looks like. A profile is what can be published:
@@ -27,13 +27,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _jsonout, _store
+from evaluation_harness import _common, _store
 from evaluation_harness._common import die, read_json, write_json
 from evaluation_harness._fingerprint import items_digest
 from evaluation_harness._version import __version__
 from evaluation_harness.catalog_adapter import HarnessAdapter
 from evaluation_harness.model import datasets as _datasets
-from evaluation_harness.ops import legacy
 
 #: A gold reference reads as labels when it takes at most this many distinct values, each short.
 MAX_LABELS = 30
@@ -174,7 +173,7 @@ def profile(dataset_id: str, with_text: bool) -> dict:
         if not _store.is_file(p):
             die(
                 f"{dataset_id} is not materialized here ({p} is missing): a profile is computed from the items. "
-                f"Fetch and materialize it first (`evh dataset-materialize --dataset-id {dataset_id}`, or in "
+                f"Fetch and materialize it first (`evh dataset materialize {dataset_id}`, or in "
                 "this repository `make data EXP=<eval>`).",
                 "not-materialized",
             )
@@ -250,7 +249,7 @@ def _shape_line(r: dict) -> str:
 
 
 def render(p: dict, item: str | None) -> str:
-    """The profile as `evh dataset-items` prints it; with `item`, that item and its text when here."""
+    """The profile as `evh dataset items` prints it; with `item`, that item and its text when here."""
     w = p["items"]["words"]
     out = [
         (
@@ -286,20 +285,28 @@ def load_profile(dataset_id: str) -> dict:
     """data/profiles/<dataset_id>.json, or a refusal saying how to write it."""
     f = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
+        if not _store.is_file(_datasets.record_file(dataset_id)):
+            die(f"no dataset {dataset_id!r} (evh dataset list)", "not-found")
         die(
-            f"no profile for {dataset_id} ({f}): write one with `evh dataset-profile --dataset-id {dataset_id}` "
+            f"no profile for {dataset_id} ({f}): write one with `evh dataset profile {dataset_id}` "
             "where the dataset is materialized.",
             "not-materialized",
         )
     return read_json(f)
 
 
-def body(**inputs: Any) -> int:
-    """evh dataset-profile: write the profile, say what is inside; its answer is the profile (`values.profile`)."""
-    args = legacy.namespace(inputs, "dataset-profile")
-    p = profile(args.dataset_id, args.with_text)
-    out = _common.DATA / "profiles" / f"{_common.dataset_id_ok(args.dataset_id)}.json"
+def body(
+    *,
+    dataset_id: str,
+    with_text: bool,
+) -> dict[str, Any]:
+    """evh dataset profile: write the profile; its answer is where it is written and the profile."""
+    p = profile(dataset_id, with_text)
+    out = _common.DATA / "profiles" / f"{_common.dataset_id_ok(dataset_id)}.json"
     write_json(out, p)
-    print(f"wrote {out}\n" + render(p, None).split("\n\n")[0])
-    _jsonout.value("profile", p)
-    return 0
+    return {"path": str(out), "profile": p}
+
+
+def say_profile(r: dict[str, Any]) -> str:
+    """Where the profile is written, and its first block: what is inside the dataset."""
+    return f"wrote {r['path']}\n" + render(r["profile"], None).split("\n\n")[0]

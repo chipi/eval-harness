@@ -5,18 +5,18 @@
     evh migrate --dry-run     what each step would change; nothing written to the project
     evh migrate               write it
 
-The project's format is one number, `data/project.yaml`'s `format` (0 when it has none: the data releases before
-0.8.0 wrote). Each step in `evaluation_harness.migrations` brings it one format on, and the format is recorded after
+The project's format is one number, `data/project.yaml`'s `format` (0 when it has none). This release migrates from format `_format.OLDEST` (older data is brought there by
+`_format.OLDEST_BY` first). Each step in `evaluation_harness.migrations` brings it one format on, and the format is recorded after
 each, so a step that fails leaves the project at the last one that held. Before the first change a SQLite project's
 database is copied beside it (the undo); a files project's undo is git, and uncommitted changes under data/ are named
 first. There is no way back down: a rollback restores that copy, or git.
 
-A dry run runs the real steps on a scratch copy of the project's data (and of config.yaml and the config folders it
+A dry run runs the real steps on a scratch copy of the project's data (and of config.yaml and the files validate.json
 names) in the project's own ignored `.build/`, prints each step's counts from that, and deletes the copy: a later step
 reads what an earlier one wrote, so no step can be run on the untouched data. The copy is as large as the data, on the
 project's disk, for the duration. The project itself is not written.
 
-Moving the data between files and the SQLite database is `evh data-migrate`, not a format step.
+Moving the data between files and the SQLite database is `evh data move`, not a format step.
 """
 
 from __future__ import annotations
@@ -36,8 +36,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _format, _jsonout, _store, migrations
-from evaluation_harness.ops import legacy
+from evaluation_harness import _common, _events, _format, _store, migrations
 
 #: Set by a dry run to its scratch copy (EVAL_HOME of the child): what lets this file run the steps there.
 SCRATCH_MARK = "EVH_MIGRATE_SCRATCH_COPY"
@@ -55,7 +54,7 @@ def _backup(have: int) -> None:
                 f"{db.name}-before-format-{have}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
             )
             shutil.copy2(db, copy)
-            print(f"backup: {copy} (restore it to undo)")
+            _events.say(f"backup: {copy} (restore it to undo)")
         return
     try:
         out = subprocess.run(  # nosec B603 B607 - git, fixed arguments
@@ -92,13 +91,11 @@ def _todo(have: int) -> list[Any]:
 
 
 def _extras(root: Path, data: Path) -> list[Path]:
-    """What the steps read or write outside data/: the folders config.yaml's `configs:` lists and the files
-    validate.json's `configs` / `systems` globs name (both inside the project)."""
+    """What the steps read or write outside data/: the files validate.json's `configs` / `systems` globs name (inside
+    the project)."""
     import json  # noqa: PLC0415
 
-    from evaluation_harness.migrations import m0003_systems  # noqa: PLC0415
-
-    found = list(m0003_systems._config_dirs())
+    found: list[Path] = []
     policy = data / "validate.json"
     if _store.is_file(policy):
         doc = json.loads(_store.read_text(policy, encoding="utf-8"))
@@ -126,6 +123,10 @@ def _scratch_copy(scratch: Path, root: Path, data: Path) -> Path:
         else:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+    for rec in (root / ".build" / "jobs").glob("*/job.json"):
+        dst = scratch / rec.relative_to(root)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rec, dst)
     return rel
 
 
@@ -137,7 +138,7 @@ def _dry_run(todo: list[Any]) -> None:
     build.mkdir(exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="migrate-dry-run-", dir=build)).resolve()
     try:
-        print(
+        _events.say(
             f"dry run on a copy of the data in {scratch}, as large as the data until it is deleted; "
             "the project is not written"
         )
@@ -164,12 +165,12 @@ def _dry_run(todo: list[Any]) -> None:
             errors="replace",
         )
         out, err = (t.replace(str(scratch), str(root)) for t in (done.stdout, done.stderr))
-        sys.stdout.write(out)
+        for line in out.splitlines():  # the copy's steps, said as this run's
+            _events.say(line)
         if done.returncode:
             raise SystemExit(err.strip() or f"the dry run's steps failed (exit {done.returncode})")
         if err.strip():
             print(err.rstrip(), file=sys.stderr)
-        print(f"would bring the data to format {todo[-1].NUMBER}")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         if made_build:
@@ -179,42 +180,60 @@ def _dry_run(todo: list[Any]) -> None:
                 pass
 
 
-def body(**inputs: Any) -> int:
-    """Check the format, or run the steps the data needs."""
-    args = legacy.namespace(inputs, "migrate")
+def body(
+    *,
+    check: bool,
+    dry_run: bool,
+) -> dict[str, Any]:
+    """Check the format, or run the steps the data needs. What it does is said as it goes (the format first, then each
+    step); the answer is the format and the steps, and its text the closing line."""
     have = _format.data_format()
-    _jsonout.values({"format": have, "release_format": _format.FORMAT})
-    print(f"data format {have}; this release reads {_format.FORMAT}")
+    _events.say(f"data format {have}; this release reads {_format.FORMAT}")
     todo = _todo(have)
-    if args.check or have > _format.FORMAT:
+    out: dict[str, Any] = {
+        "format": have,
+        "release_format": _format.FORMAT,
+        "check": check,
+        "dry_run": dry_run,
+        "steps": [m.NUMBER for m in todo],
+        "done": False,
+    }
+    if check or have > _format.FORMAT or have < _format.OLDEST:
         _format.require()
-        if args.check and todo:
+        if check and todo:
             _common.die(
                 f"step {todo[0].NUMBER} is not finished for this project ({todo[0].ABOUT}): run evh migrate",
                 "old-format",
             )
-        return 0
-    if not todo:
-        print("nothing to do")
-        return 0
-    if args.dry_run:
-        _dry_run(todo)
-        return 0
+        return {**out, "steps": []}
+    if not todo or dry_run:
+        if todo:
+            _dry_run(todo)
+        return out
     # The steps rewrite the database (the last drops a table and VACUUMs): a server or a run that has it open would
     # go on with what it read before, or be cut off mid-write. As a job the server lets go when it sees the migration.
     if _common.store() == "sqlite" and _store.held_after(30 if os.environ.get("EVH_JOB") else 0):
         _common.die(
             f"{_store.db_path().name} is open in another process (a catalog-serve, a run): stop it first, or run "
-            "the migration as a job (evh jobs-start migrate), which the server lets go of the database for",
+            "the migration as a job (evh job start migrate), which the server lets go of the database for",
             "not-allowed",
         )
     _backup(have)
     for m in todo:
-        print(f"{m.NUMBER}: {m.ABOUT}")
+        _events.say(f"{m.NUMBER}: {m.ABOUT}")
         m.run(False)
         _format.stamp(m.NUMBER)
-    print(f"brought the data to format {todo[-1].NUMBER}")
-    return 0
+    return {**out, "done": True}
+
+
+def say_migrate(r: dict[str, Any]) -> str:
+    """The closing line: nothing to do, the format a dry run would bring the data to, or the one it was brought to;
+    nothing for a check that passed (the format line said it)."""
+    if r["check"]:
+        return ""
+    if not r["steps"]:
+        return "nothing to do"
+    return f"{'would bring' if r['dry_run'] else 'brought'} the data to format {r['steps'][-1]}"
 
 
 def _steps_on_copy() -> int:

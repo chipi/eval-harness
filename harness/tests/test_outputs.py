@@ -107,11 +107,15 @@ def body(store: str) -> None:
         _store.mkdir(proj / "data" / "systems", parents=True)
         _format.stamp(data=proj / "data")
         shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
-        r1 = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-        r1 = r1 if r1.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+        r1 = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+        r1 = r1 if r1.returncode else evh("dataset", "materialize", "tickets_v1")
         cfg = proj / "data" / "systems" / "tickets_lead1_v1.yaml"
         _store.write_text(cfg, _store.read_text(KIT / "systems" / "tickets_lead1_v1.yaml"))
-        r1 = r1 if r1.returncode else evh("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1")
+        r1 = (
+            r1
+            if r1.returncode
+            else evh("run", "create", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1")
+        )
         run = next(_store.glob(proj / "data" / "runs", "tickets_lead1_v1_*"), proj / "missing")
         check(
             f"{store}: a run writes its outputs, every item, and no outputs/ folder or row checkpoint",
@@ -139,6 +143,7 @@ def body(store: str) -> None:
         )
         r2 = evh(
             "run",
+            "create",
             "--system",
             "tickets_lead1_v1",
             "--dataset",
@@ -166,12 +171,12 @@ try:
 finally:
     _store.rmtree(proj, ignore_errors=True)
 
-# No module but _outputs builds an outputs/ path (RFC-024: one reader); run_migrate reads the old one to move it.
+# No module but _outputs builds an outputs/ path (RFC-024: one reader).
 pat = re.compile(r'"outputs"\s*\)|/ "outputs"|"outputs/')
 stray = [
     f"{p.name}:{n}"
     for p in sorted(_store.glob(HERE, "*.py"))
-    if p.name not in ("_outputs.py", "run_migrate.py")  # the migration reads the old layout, by design
+    if p.name != "_outputs.py"
     for n, line in enumerate(_store.read_text(p).splitlines(), 1)
     if pat.search(line) and not line.lstrip().startswith("#")
 ]

@@ -111,7 +111,7 @@ def stray_home() -> str:
 
 def imported_scorer_key(scorer_id: str) -> str:
     """The key of the score of an import made without a scorer file, which has no instrument hash: the scorer's id,
-    hashed, stands in (`evh import-run`, and `evh migrate` for an import made before it did)."""
+    hashed, stands in (`evh run import`, and `evh migrate` for an import made before it did)."""
     return hashlib.sha256(f"imported:{scorer_id}".encode()).hexdigest()[:12]
 
 
@@ -127,10 +127,10 @@ def load_dotenv(path: Path | None = None) -> int:
 
     Loaded when a harness command starts (below), so keys are never exported by hand and
     never pasted into a command that lands in shell history. An already-exported variable
-    WINS — so `ANTHROPIC_API_KEY=... make run` overrides the file for one call
+    WINS — so `ANTHROPIC_API_KEY=... make run-create` overrides the file for one call
     without editing it.
 
-    Create `.env` in the project with the keys your providers read (`evh env-check` lists
+    Create `.env` in the project with the keys your providers read (`evh check --env` lists
     them). `evh init` gitignores it.
     """
     env_path = path or (project_root() / ".env")
@@ -144,7 +144,7 @@ def load_dotenv(path: Path | None = None) -> int:
 
 
 #: The variables `.env` set when this command started (one already exported was left as it was): env-check says which
-#: came from where (the 0.8.0 newcomer run could not tell its shell's keys from its .env's).
+#: came from where, so a person can tell their shell's keys from their .env's.
 DOTENV_SET: set[str] = set()
 
 
@@ -166,7 +166,7 @@ def dotenv_pairs(path: Path) -> list[tuple[str, str]]:
 
 def env_origin(var: str) -> str:
     """Where a set variable came from: the project's .env, the shell, or the shell over a .env value (an exported
-    variable wins, so the file's is not used: the 0.8.0 newcomer run could not tell which keys were its .env's)."""
+    variable wins, so the file's is not used)."""
     if var in DOTENV_SET:
         return ".env"
     return "shell, over .env" if var in {k for k, _v in dotenv_pairs(project_root() / ".env")} else "shell"
@@ -259,7 +259,7 @@ def _paths() -> dict[str, Path]:
         "SYSTEMS": data / "systems",
         # Every run, each score of it under it (RFC-032 step 4: model/runs).
         "RUNS": data / "runs",
-        # A throwaway pass (`evh run --scratch`): the same layout, outside the data, read by nothing that reads runs.
+        # A throwaway pass (`evh run create --scratch`): the same layout, outside the data, read by nothing that reads runs.
         "SCRATCH_RUNS": root / ".build" / "scratch" / "runs",
         "BASELINES": data / "baselines",
         "REFERENCES": data / "references",
@@ -418,9 +418,11 @@ def warn_if_ignored(run_dir: Path) -> None:
     """Say, loudly, when a run is about to land where git will not keep it (the project ignores data/runs)."""
     if not ignored_by_git(Path(run_dir)):
         return
-    print(
+    from evaluation_harness import _events  # noqa: PLC0415
+
+    _events.say(
         f"  WARNING: {run_dir} is ignored by git: its runs are not committed, so no clone, CI run or catalog (this one "
-        "included) has them. A throwaway pass is `evh run --scratch`, which writes under .build/."
+        "included) has them. A throwaway pass is `evh run create --scratch`, which writes under .build/."
     )
 
 
@@ -453,11 +455,44 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def sha256_text(text: str) -> str:
+    """The SHA-256 digest of a text's UTF-8 bytes."""
+    return sha256_bytes(text.encode("utf-8"))
+
+
+def sha256_bytes(data: bytes) -> str:
+    """The SHA-256 digest of bytes."""
+    return hashlib.sha256(data).hexdigest()
+
+
 def read_json(path: Path) -> Any:
     """Parse and return the JSON object from a file."""
     from evaluation_harness import _store  # noqa: PLC0415
 
     return json.loads(_store.read_text(path, encoding="utf-8"))
+
+
+def json_dict(path: Path | None) -> dict[str, Any] | None:
+    """The JSON object in a file, or None when there is no file, it is unreadable, not JSON or not an object."""
+    from evaluation_harness import _store  # noqa: PLC0415
+
+    if path is None:
+        return None
+    try:
+        v = json.loads(_store.read_text(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def dig(d: Any, dotted: str | tuple[str, ...]) -> Any:
+    """A value by a dotted path (or the keys as a tuple, when a key may hold a dot) through nested objects; None where
+    the path stops."""
+    for part in dotted.split(".") if isinstance(dotted, str) else dotted:
+        if not isinstance(d, dict):
+            return None
+        d = d.get(part)
+    return d
 
 
 def jsonl_lines(text: str) -> list[str]:
@@ -592,21 +627,6 @@ def tree_state(build: dict[str, Any]) -> bool | None:
     return bool(dirty)
 
 
-def system_now(system_id: Any) -> Any:
-    """The id a system has now, for an id a frozen record keeps (a reference's author, a judging set's arm): the
-    systems a migration renamed (data/renames.json, RFC-032 step 3) by their new id, any other as it is."""
-    from evaluation_harness import _store  # noqa: PLC0415
-
-    if not isinstance(system_id, str):
-        return system_id
-    f = _paths()["DATA"] / "renames.json"
-    try:
-        renamed = (read_json(f).get("systems") or {}) if _store.is_file(f) else {}
-    except (OSError, ValueError):
-        renamed = {}
-    return renamed.get(system_id, system_id)
-
-
 def system_files() -> list[Path]:
     """Every system of the project (RFC-032): data/systems, a study's trials, and the globs `systems` in
     <data>/validate.json names (relative to the project root), for a project that keeps its systems elsewhere (this
@@ -709,7 +729,7 @@ def load_dataset(dataset_id: str) -> dict[str, Any]:
             f"  expected {path}\n"
             f"  create one with: "
             + how(
-                f"evh dataset-create --dataset-id {dataset_id} --source-dir …",
+                f"evh dataset create {dataset_id} --source-dir …",
                 f"make dataset-create DATASET_ID={dataset_id}",
             ),
             "not-found",
@@ -734,7 +754,7 @@ def item_clusters(dataset_id: str, field: str) -> dict:
     keys = {i: v for i, v in keys.items() if v not in (None, "")}
     if not keys:
         die(
-            f"--cluster {field}: no item of {dataset_id} carries that field (evh dataset-profile lists them)",
+            f"--cluster {field}: no item of {dataset_id} carries that field (evh dataset profile lists them)",
             "not-found",
         )
     return keys
@@ -829,14 +849,14 @@ def refuse_unknown_reference(reference_id: str) -> None:
         return
     if reference_id.startswith(LABELS_PREFIX):
         die(
-            f"--reference-id {reference_id}: not found in data/labels (no label set "
+            f"--reference {reference_id}: not found in data/labels (no label set "
             f"{reference_id[len(LABELS_PREFIX) :]}; the project declares references.roots in config.yaml, so an "
-            "unknown id is refused). Name a label set that is there (evh label-set-list), or make it first",
+            "unknown id is refused). Name a label set that is there (evh label list), or make it first",
             "not-found",
         )
     searched = ["data/references", *(data_rel(r) for r in roots)]
     die(
-        f"--reference-id {reference_id}: not found in {', '.join(searched)} (the project's references.roots in "
+        f"--reference {reference_id}: not found in {', '.join(searched)} (the project's references.roots in "
         "config.yaml). Name a reference that is there, or add the folder that holds it to references.roots",
         "not-found",
     )
@@ -867,7 +887,7 @@ def missing_reference_note(ref: str, runs: set[str]) -> str:
         f"V16 references: {len(runs)} run(s) scored against {ref}, which is not under {where} "
         f"({', '.join(shown[:3])}{', ...' if len(shown) > 3 else ''}): the harness cannot find it, so it cannot re-check "
         "what they measured; the import named it, and it may be kept elsewhere. To make it checkable here, promote it "
-        "(evh reference-promote)."
+        "(evh reference promote)."
     )
 
 
@@ -881,14 +901,14 @@ def labels_reference(spec: str, dataset_id: str) -> str:
     if set_ds != dataset_id:
         die(
             f"--labels {spec}: a set on {set_ds}, not {dataset_id}. Scoring reads labels by this dataset's item ids: "
-            f"promote them (evh reference-promote --dataset-id {dataset_id} --labels {spec} …) or label this dataset",
+            f"promote them (evh reference promote {dataset_id} --labels {spec} …) or label this dataset",
             "mismatch",
         )
     rid = f"{LABELS_PREFIX}{dataset_id}/{name}"
     d = scored_against_dir(rid)
     if d is None or not _store.is_file(d / "labels.json"):
         die(
-            f"--labels {spec}: no label set at data/labels/{dataset_id}/{name} (evh label-set-list {dataset_id})",
+            f"--labels {spec}: no label set at data/labels/{dataset_id}/{name} (evh label list {dataset_id})",
             "not-found",
         )
     return rid
@@ -944,7 +964,7 @@ def item_path(dataset_id: str, item_id: str) -> Path | None:
 #: The id a run records when it used the adapter bundled with the harness.
 BUNDLED_ADAPTER_ID = "scripts/adapter.py"
 #: The adapters that are the package's own, named by the id a system writes under `adapter:` and a run records: the
-#: bundled one and the judge validation's (`evh judge-validate`). A project that pins the package has no such file
+#: bundled one and the judge validation's (`evh scorer validate`). A project that pins the package has no such file
 #: under its root, and the package's copy is the one that ran.
 CORE_ADAPTER_IDS = (BUNDLED_ADAPTER_ID, "scripts/judge_validation.py")
 
@@ -1066,7 +1086,7 @@ a project keeps its data in one of two stores, and has to name one:
   sqlite  the project's data is in one database file, data/project.sqlite.
           .gitignore leaves it out of git: one file to copy and deploy.
 Name it with `evh init --store files|sqlite` for a new project, or `store: files` / `store: sqlite` in the project's
-config.yaml. `evh data-migrate` moves a project's data from one to the other later."""
+config.yaml. `evh data move` moves a project's data from one to the other later."""
 _STORE_SEEN: list[Any] = []
 
 
@@ -1145,10 +1165,14 @@ def evh_prog() -> str | None:
 
     try:
         from evaluation_harness.cli import COMMANDS  # noqa: PLC0415
+        from evaluation_harness.ops.grammar import line_of  # noqa: PLC0415
     except ImportError:
         return None
     me = os.path.basename(sys.argv[0] if sys.argv else "")
-    return next((f"evh {name}" for name, (script, *_r) in COMMANDS.items() if script == me), None)
+    typed, command = os.environ.get("EVH_LINE"), os.environ.get("EVH_COMMAND", "")
+    if typed and command in COMMANDS and COMMANDS[command][0] == me:  # the line as evh was given it (RFC-043)
+        return f"evh {typed}"
+    return next((f"evh {line_of(name)}" for name, (script, *_r) in COMMANDS.items() if script == me), None)
 
 
 def no_options(doc: str | None, *flags: str) -> Any:
@@ -1204,7 +1228,7 @@ DESCRIPTIVE_KEYS = ("output_words", "output_chars", "lines", "chars", "n_items",
 
 #: Per-item columns a run records that are bookkeeping, not a measurement: judge_score marks
 #: whether each judge shares the judged arm's model family (`self_family_<judge>`), and
-#: evh run whether an item was replayed by --resume (`resumed`, whose mean is the share
+#: evh run create whether an item was replayed by --resume (`resumed`, whose mean is the share
 #: replayed). They stay in the record; no table, menu or spread lists them as metrics.
 BOOKKEEPING_PREFIXES = ("self_family_", "resumed", "failed")
 

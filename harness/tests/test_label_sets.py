@@ -6,7 +6,7 @@
 In a throwaway project built from the tutorial ($0, offline): a run's outputs become a `model` set, with the
 refusals of a reference's provenance (a clean, finished run); a sheet of the items to label (unlabelled, all, where two runs disagree, chosen
 ones, with a proposal) and its import as a `person` set (`yes` takes the proposal, notes kept); a set is never
-edited; a capture's outcomes become a `rule` set by the mapping; `evh dataset-list` lists the sets, their coverage and
+edited; a capture's outcomes become a `rule` set by the mapping; `evh dataset list` lists the sets, their coverage and
 how often two agree; and labels follow an item by its sha256 into another dataset holding it.
 """
 
@@ -84,8 +84,8 @@ try:
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tutorial" / "tickets")
     shutil.copytree(KIT / "production", proj / "tutorial" / "production")
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, out(r)[-300:])
     (data / "goals").mkdir()
     _runstore.write_text(
@@ -100,7 +100,14 @@ try:
             (KIT / "systems" / f"tickets_{arm}_v1.yaml").read_text(encoding="utf-8"),
         )
         r = evh(
-            "run", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary"
+            "run",
+            "create",
+            "--system",
+            f"tickets_{arm}_v1",
+            "--dataset",
+            "tickets_v1",
+            "--goal",
+            "tickets_summary",
         )
         check(f"setup: the {arm} arm runs", r.returncode == 0, out(r)[-300:])
 
@@ -112,7 +119,7 @@ try:
 
     # ── label-from-run ──────────────────────────────────────────────────────────────────────
     (proj / "author_prompt.txt").write_text("Summarise the ticket for the support lead.\n", encoding="utf-8")
-    r = evh("label-from-run", "--run", author, "--set", "author_v1", "--guideline", "author_prompt.txt")
+    r = evh("label", "from-run", "author_v1", "--run", author, "--guideline", "author_prompt.txt")
     doc = lab_doc("tickets_v1/author_v1/labels.json") if r.returncode == 0 else {}
     with _runstore._InProject(proj):
         author_t01 = _outputs.output(data / "runs" / author, "t01_login")
@@ -127,17 +134,17 @@ try:
         and lab_text("tickets_v1/author_v1/t01_login.txt") == (author_t01 or "").strip() + "\n",
         out(r)[-300:],
     )
-    r = evh("label-from-run", "--run", author, "--set", "author_v1")
+    r = evh("label", "from-run", "author_v1", "--run", author)
     check("a set is never edited: the same name again is refused", refused(r, "never edited"), out(r)[-300:])
-    r = evh("label-from-run", "--run", author, "--set", "../escape")
+    r = evh("label", "from-run", "../escape", "--run", author)
     check("a set's name cannot leave data/labels/", refused(r, "lowercase"), out(r)[-200:])
-    r = evh("label-from-run", "--run", "no_such_run", "--set", "x")
+    r = evh("label", "from-run", "x", "--run", "no_such_run")
     check("label-from-run: an unknown run is refused", refused(r, "no finished run"), out(r)[-200:])
 
     # ── label-sheet ───────────────────────────────────────────────────────────────────────
     def sheet(name, *args):
         p = proj / name
-        r = evh("label-sheet", "--dataset-id", "tickets_v1", "--out", name, *args)
+        r = evh("label", "sheet", "tickets_v1", "--out", name, *args)
         rows = list(csv.DictReader(p.open(encoding="utf-8-sig"))) if r.returncode == 0 else []
         return r, rows
 
@@ -190,13 +197,12 @@ try:
         w.writeheader()
         w.writerows(rows)
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "owner_v1",
         "--sheet",
         "filled.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_v1",
         "--by",
         "owner",
     )
@@ -220,13 +226,12 @@ try:
     (answers / "t01_login.txt").write_text("Login fails after SSO change.\n", encoding="utf-8")
     (answers / "t04_api.txt").write_text("Rate limit lower than documented.\n", encoding="utf-8")
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "owner_files",
         "--sheet",
         "answers",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_files",
         "--by",
         "owner",
     )
@@ -243,7 +248,7 @@ try:
     # 2026-11-04 (a beta agent): a refusal found late (a --guideline file that does not exist) left the set's
     # .txt files written and no labels.json, and the half set then blocked its own name.
     r = evh(
-        "label-import", "--sheet", "answers", "--dataset-id", "tickets_v1", "--set", "half_set", "--by", "owner",
+        "label", "import", "tickets_v1", "half_set", "--sheet", "answers", "--by", "owner",
         "--guideline", "no_such_guideline.md",
     )  # fmt: skip
     half = f"{LABELS}/tickets_v1/half_set"
@@ -257,7 +262,7 @@ try:
     )
     (proj / "guide.md").write_text("Summarise the ticket's problem in one sentence.\n", encoding="utf-8")
     r = evh(
-        "label-import", "--sheet", "answers", "--dataset-id", "tickets_v1", "--set", "half_set", "--by", "owner",
+        "label", "import", "tickets_v1", "half_set", "--sheet", "answers", "--by", "owner",
         "--guideline", "guide.md",
     )  # fmt: skip
     check(
@@ -270,13 +275,20 @@ try:
     _runstore.rmtree(proj, half)  # this throwaway set is not one the checks below count
     (proj / "empty").mkdir()
     r = evh(
-        "label-import", "--sheet", "empty", "--dataset-id", "tickets_v1", "--set", "none_v1", "--by", "owner"
+        "label",
+        "import",
+        "tickets_v1",
+        "none_v1",
+        "--sheet",
+        "empty",
+        "--by",
+        "owner",
     )
     check("label-import: an empty folder is refused", refused(r, "no <item_id>.txt"), out(r)[-200:])
     # ── a sheet opened in Excel and saved back (owner, 2026-11-02: CSV only, Excel-friendly) ──────────────────────
     r = evh(
-        "label-sheet",
-        "--dataset-id",
+        "label",
+        "sheet",
         "tickets_v1",
         "--items",
         "all",
@@ -299,13 +311,12 @@ try:
         "t01_login;Login fails;;file;escalate;\r\nt02_invoice;Invoice wrong;;dismiss;;\r\n".encode()
     )
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "excel_v1",
         "--sheet",
         "excel_saved.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "excel_v1",
         "--by",
         "owner",
     )
@@ -320,13 +331,12 @@ try:
         "\ufeffitem_id;label [file|dismiss|escalate]\r\nt01_login;dismis\r\nt02_invoice;file\r\n".encode()
     )
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "typo_v1",
         "--sheet",
         "excel_typo.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "typo_v1",
         "--by",
         "owner",
     )
@@ -337,13 +347,12 @@ try:
     )
     (proj / "book.xlsx").write_bytes(b"PK\x03\x04 a workbook")
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "book_v1",
         "--sheet",
         "book.xlsx",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "book_v1",
         "--by",
         "owner",
     )
@@ -361,13 +370,12 @@ try:
         encoding="utf-8",
     )
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "several_v1",
         "--sheet",
         "several.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "several_v1",
         "--by",
         "owner",
     )
@@ -382,13 +390,12 @@ try:
     (answers / "t01_login.txt").write_text('{"accept": ["file", "escalate", "file"]}\n', encoding="utf-8")
     (answers / "t04_api.txt").unlink()
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "several_files",
         "--sheet",
         "answers",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "several_files",
         "--by",
         "owner",
     )
@@ -402,13 +409,12 @@ try:
         'item_id,label\nt01_login,"{""accept"": ""file""}"\n', encoding="utf-8"
     )
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "bad_accept",
         "--sheet",
         "notalist.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "bad_accept",
         "--by",
         "owner",
     )
@@ -419,9 +425,16 @@ try:
     )
     (proj / "one.csv").write_text("item_id,label\nt01_login,escalate\nt02_invoice,file\n", encoding="utf-8")
     evh(
-        "label-import", "--sheet", "one.csv", "--dataset-id", "tickets_v1", "--set", "one_v1", "--by", "owner"
+        "label",
+        "import",
+        "tickets_v1",
+        "one_v1",
+        "--sheet",
+        "one.csv",
+        "--by",
+        "owner",
     )
-    r = evh("label-set-list", "tickets_v1", "--json")
+    r = evh("label", "list", "tickets_v1", "--json")
     pairs = {
         frozenset((p["a"], p["b"])): p
         for p in (json.loads(r.stdout)["result"] if r.returncode == 0 else {}).get("agreement", [])
@@ -432,7 +445,7 @@ try:
         p.get("both") == 2 and p.get("same") == 0 and p.get("share") == 1 and "agree" not in p,
         str(p) + r.stdout[-300:],
     )
-    r = evh("label-set-list", "tickets_v1")
+    r = evh("label", "list", "tickets_v1")
     check(
         "label-set-list: each pair's matrix, the first set's labels down",
         r.returncode == 0 and "escalate or file" in r.stdout and "Cohen's kappa" in r.stdout,
@@ -488,8 +501,8 @@ try:
         and default_score("nothing alike", both)["overlap_f1"] == 0.0,
     )
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "several_v1",
@@ -516,7 +529,14 @@ try:
     )  # the later checks count the sets on tickets_v1
     (proj / "bad.csv").write_text("id,answer\nt01_login,x\n", encoding="utf-8")
     r = evh(
-        "label-import", "--sheet", "bad.csv", "--dataset-id", "tickets_v1", "--set", "bad_v1", "--by", "owner"
+        "label",
+        "import",
+        "tickets_v1",
+        "bad_v1",
+        "--sheet",
+        "bad.csv",
+        "--by",
+        "owner",
     )
     check(
         "label-import: a file without item_id and label is refused",
@@ -525,13 +545,12 @@ try:
     )
     (proj / "ghost.csv").write_text("item_id,label\nno_such_item,x\n", encoding="utf-8")
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "ghost_v1",
         "--sheet",
         "ghost.csv",
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "ghost_v1",
         "--by",
         "owner",
     )
@@ -540,7 +559,7 @@ try:
     )
 
     # ── labels ───────────────────────────────────────────────────────────────────────────
-    r = evh("label-set-list", "tickets_v1", "--json")
+    r = evh("label", "list", "tickets_v1", "--json")
     v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     pair: dict = next(
         (
@@ -557,7 +576,7 @@ try:
         and pair == {"a": pair.get("a"), "b": pair.get("b"), "both": 3, "kind": "free text"},
         r.stdout[-400:],
     )
-    r = evh("label-set-list", "tickets_v1")
+    r = evh("label", "list", "tickets_v1")
     check(
         "label-set-list: every set, with its source",
         "tickets_v1/owner_v1: person · owner" in r.stdout and "model · " in r.stdout,
@@ -566,15 +585,15 @@ try:
 
     # ── labels follow the item ─────────────────────────────────────────────────────────────
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "tickets_v2",
         "--source-dir",
         "tutorial/tickets",
         "--from",
         "tickets_v1",
     )
-    r2 = evh("label-set-list", "tickets_v2", "--json")
+    r2 = evh("label", "list", "tickets_v2", "--json")
     v2 = json.loads(r2.stdout)["result"] if r2.returncode == 0 else {}
     check(
         "labels follow the item: a new version with the same items has v1's labels",
@@ -588,15 +607,15 @@ try:
     first = sorted(edited.iterdir())[0]
     first.write_text(first.read_text(encoding="utf-8") + "\nEdited.\n", encoding="utf-8")
     evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "tickets_v3",
         "--source-dir",
         "tutorial/tickets_edited",
         "--from",
         "tickets_v1",
     )
-    r = evh("label-set-list", "tickets_v3", "--json")
+    r = evh("label", "list", "tickets_v3", "--json")
     v3 = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     cover = {s["set"]: s["items"] for s in v3.get("coverage", [])}
     check(
@@ -608,27 +627,27 @@ try:
     # ── label-from-capture ─────────────────────────────────────────────────────────────────
     r = evh(
         "capture",
+        "create",
+        "desk_c1",
         "--importer",
         "jsonl",
         "--query",
         json.dumps({"path": "tutorial/production/desk_export.jsonl"}),
-        "--capture",
-        "desk_c1",
     )
-    r = r if r.returncode else evh("dataset-from-capture", "--capture", "desk_c1", "--dataset-id", "desk_v1")
+    r = r if r.returncode else evh("dataset", "from-capture", "desk_v1", "--capture", "desk_c1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-from-capture",
-            "--dataset-id",
+            "label",
+            "from-capture",
+            "outcomes_c1",
+            "--dataset",
             "desk_v1",
             "--capture",
             "desk_c1",
             "--map",
             "tutorial/production/outcomes.yaml",
-            "--set",
-            "outcomes_c1",
         )
     )
     doc = lab_doc("desk_v1/outcomes_c1/labels.json") if r.returncode == 0 else {}
@@ -653,8 +672,8 @@ try:
 
     reason = "the owner's labels of three tickets, for this test"
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "owner_v1",
@@ -681,8 +700,8 @@ try:
         out(r)[-300:],
     )
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "owner_v1",
@@ -695,8 +714,8 @@ try:
     )
     check("reference-promote: never overwrites a reference", refused(r, "never overwritten"), out(r)[-200:])
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "owner_v1",
@@ -711,8 +730,8 @@ try:
     )
     check("reference-promote: a reason is a sentence", refused(r, "a sentence"), out(r)[-200:])
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "no_such_set",
@@ -732,8 +751,8 @@ try:
     )
     unlabelled = next(i for i in au if i not in owner_ids)
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "owner_v1",
@@ -754,8 +773,8 @@ try:
         out(r)[-200:],
     )
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v1",
         "--labels",
         "author_v1",
@@ -779,13 +798,14 @@ try:
         out(r)[-300:] + json.dumps(m)[:300],
     )
     r = evh(
+        "run",
         "rescore",
-        "--dataset-id",
+        "--dataset",
         "tickets_v1",
-        "--reference-id",
+        "--reference",
         "silver/tickets_v1_author",
     )
-    r = r if r.returncode else evh("leaderboard", "tickets_v1", "--label", "silver")
+    r = r if r.returncode else evh("dataset", "leaderboard", "tickets_v1", "--label", "silver")
     check(
         "scored against it, the author arm is marked as graded against its own answers",
         r.returncode == 0
@@ -795,8 +815,8 @@ try:
         out(r)[-500:],
     )
     r = evh(
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "tickets_v2",
         "--labels",
         "tickets_v1/owner_v1",
@@ -814,10 +834,11 @@ try:
     )
 
     # ── production's recorded decisions as an arm (step 5) ─────────────────────────────────────
-    evh("dataset-materialize", "--dataset-id", "desk_v1")
+    evh("dataset", "materialize", "desk_v1")
     r = evh(
-        "arm-from-capture",
-        "--dataset-id",
+        "arm",
+        "from-capture",
+        "--dataset",
         "desk_v1",
         "--capture",
         "desk_c1",
@@ -847,8 +868,9 @@ try:
         out(r)[-400:],
     )
     r = evh(
-        "arm-from-capture",
-        "--dataset-id",
+        "arm",
+        "from-capture",
+        "--dataset",
         "desk_v1",
         "--capture",
         "desk_c1",
@@ -862,7 +884,7 @@ try:
         refused(r, "not overwritten"),
         out(r)[-200:],
     )
-    r = evh("arm-from-capture", "--dataset-id", "desk_v1", "--capture", "desk_c1", "--as", "desk_nofield_v1")
+    r = evh("arm", "from-capture", "--dataset", "desk_v1", "--capture", "desk_c1", "--as", "desk_nofield_v1")
     check(
         "a recorded arm needs the adapter's recorded_output or a --field; refused before anything is written",
         r.returncode != 0
@@ -872,14 +894,23 @@ try:
     )
 
     # ── agreement: --disagree keeps the items the arms decided differently (step 5) ──────────────
-    # the same run once more, as `evh run --purpose repeat --of` of it with a setting changed (a temperature the echo
+    # the same run once more, as `evh run create --purpose repeat --of` of it with a setting changed (a temperature the echo
     # provider ignores: the fingerprint's settings hash differs, so it is read under `repeats`, its own arm; a repeat
     # of the same measurement joins its original's arm, test_arm_membership): two of one system that decided differently
     lead_yaml = _runstore.read_text(proj, "systems/tickets_lead1_v1.yaml")
     before_ids = set(runs_named("tickets_lead1_v1_"))
     _runstore.write_text(proj, "systems/tickets_lead1_v1.yaml", lead_yaml + "  temperature: 0.7\n")
     r = evh(
-        "run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--purpose", "repeat", "--of", lead
+        "run",
+        "create",
+        "--system",
+        "tickets_lead1_v1",
+        "--dataset",
+        "tickets_v1",
+        "--purpose",
+        "repeat",
+        "--of",
+        lead,
     )
     _runstore.write_text(proj, "systems/tickets_lead1_v1.yaml", lead_yaml)
     made = sorted(set(runs_named("tickets_lead1_v1_")) - before_ids)
@@ -901,7 +932,8 @@ try:
 
     def inspected(*extra):
         r = evh(
-            "comparison-show",
+            "comparison",
+            "show",
             "--runs",
             "tickets_lead1_v1,repeats/tickets_v1/tickets_lead1_v1",
             "--metric",
@@ -933,7 +965,7 @@ try:
     _runstore.rmtree(proj, f"runs/{alt_id}")
 
     # ── scoring against labels (step 4) ───────────────────────────────────────────────────
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--labels", "author_v1")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--labels", "author_v1")
     lab_label = "labels-tickets_v1-author_v1"
 
     def lab_scores():
@@ -962,13 +994,13 @@ try:
         ),
         out(r)[-300:],
     )
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--labels", "tickets_v2/owner_v1")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--labels", "tickets_v2/owner_v1")
     check(
         "rescore --labels: a set on another dataset is refused (promote it, or label this one)",
         refused(r, "a set on tickets_v2"),
         out(r)[-300:],
     )
-    r = evh("rescore", "--dataset-id", "tickets_v1", "--labels", "no_such_set")
+    r = evh("run", "rescore", "--dataset", "tickets_v1", "--labels", "no_such_set")
     check("rescore --labels: an unknown set is refused", refused(r, "no label set at"), out(r)[-200:])
 
     def plain_runs():
@@ -989,6 +1021,7 @@ try:
             sys.executable,
             str(HERE / "cli.py"),
             "run",
+            "create",
             "--system",
             "tickets_lead1_v1",
             "--dataset",
@@ -1007,7 +1040,7 @@ try:
     made = sorted(lab_runs() - before_lab)
     run_m: dict = _runview.record_of(proj, made[-1])[1] if made else {}
     check(
-        "evh run --labels: an arm of its own (labels-<dataset>-<set>), never one more run of the config's plain arm;"
+        "evh run create --labels: an arm of its own (labels-<dataset>-<set>), never one more run of the config's plain arm;"
         " the run records the set",
         r.returncode == 0
         and "the label set labels/tickets_v1/author_v1" in out(r)
@@ -1019,7 +1052,7 @@ try:
     )
     for d in made:
         _runstore.rmtree(proj, f"runs/{d}")
-    r = evh("goal-leaderboard", "tickets_summary")
+    r = evh("goal", "leaderboard", "tickets_summary")
     group = (
         out(r).split("labels/tickets_v1/author_v1", 1)[1] if "labels/tickets_v1/author_v1" in out(r) else ""
     )
@@ -1043,7 +1076,7 @@ try:
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "t"],
     ):
         subprocess.run(cmd, cwd=proj, env=env, capture_output=True)
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V19: every label set matches its hashes",
         "V19 label sets" in out(r) and "FAIL V19" not in out(r),
@@ -1055,7 +1088,7 @@ try:
         out(r)[-600:],
     )
     _runstore.write_text(proj, f"{LABELS}/tickets_v1/owner_v1/{rows[0]['item_id']}.txt", "edited by hand\n")
-    r = evh("validate")
+    r = evh("check")
     check(
         "validate V19: an edited label fails",
         r.returncode != 0 and "FAIL V19" in out(r) and "never edited" in out(r),
@@ -1073,14 +1106,14 @@ try:
     for name, text in (("a", "create\n"), ("b", "comment\n"), ("c", "none\n")):
         (proj / "twin_labels" / f"{name}.txt").write_text(text, encoding="utf-8")
     steps = [
-        ("dataset-create", "--dataset-id", "twins_v1", "--source-dir", "twins"),
-        ("dataset-materialize", "--dataset-id", "twins_v1"),
-        ("dataset-create", "--dataset-id", "twins_v2", "--source-dir", "twins2"),
-        ("dataset-materialize", "--dataset-id", "twins_v2"),
-        ("label-import", "--sheet", "twin_labels", "--dataset-id", "twins_v1", "--set", "s", "--by", "person:t"),
-        ("reference-promote", "--dataset-id", "twins_v1", "--labels", "s", "--tier", "gold",
+        ("dataset", "create", "twins_v1", "--source-dir", "twins"),
+        ("dataset", "materialize", "twins_v1"),
+        ("dataset", "create", "twins_v2", "--source-dir", "twins2"),
+        ("dataset", "materialize", "twins_v2"),
+        ("label", "import", "twins_v1", "s", "--sheet", "twin_labels", "--by", "person:t"),
+        ("reference", "promote", "twins_v1", "--labels", "s", "--tier", "gold",
          "--reason", "each twin has its own answer", "--by", "person:t"),
-        ("reference-promote", "--dataset-id", "twins_v2", "--labels", "twins_v1/s", "--tier", "gold",
+        ("reference", "promote", "twins_v2", "--labels", "twins_v1/s", "--tier", "gold",
          "--reason", "carried by the items' text", "--by", "person:t"),
     ]  # fmt: skip
     got = [evh(*argv) for argv in steps]

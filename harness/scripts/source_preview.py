@@ -1,10 +1,10 @@
 """What a dataset source holds, before a dataset is made from it (the Workbench's step 2a/2b; owner, 2026-11-17).
 
-    evh source-preview --source huggingface --query '{"ref": "abisee/cnn_dailymail", "config": "3.0.0", "split": "test"}'
+    evh dataset preview --source huggingface --query '{"ref": "abisee/cnn_dailymail", "config": "3.0.0", "split": "test"}'
 
 The source's own description (`describe`: where it is pinned, its licence, card, features) and its first items as the
 source gives them (`items`: the id, the text cut to a few hundred characters, or the file or URL it points at, the
-row and the fields), the same reading `evh dataset-create --source` does, with nothing written under data/. An
+row and the fields), the same reading `evh dataset create --source` does, with nothing written under data/. An
 operation run as a job (`POST /api/v1/source-previews`): a public source is read over the network.
 """
 
@@ -15,30 +15,28 @@ import json
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _jsonout, _sources, _store
+from evaluation_harness import _sources, _store
 from evaluation_harness._common import die
-from evaluation_harness.ops import legacy
 
 #: How much of an item's text a preview shows.
 TEXT_CHARS = 600
 
 
-def body(**inputs: Any) -> int:
-    """Read the source's description and its first items; print them and give them as values."""
-    args = legacy.namespace(inputs, "source-preview")
+def body(*, source: str, query: str | None, rows: int) -> dict[str, Any]:
+    """Read the source's description and its first items; nothing is written under data/."""
     try:
-        query = json.loads(args.query or "{}")
+        query_doc = json.loads(query or "{}")
     except ValueError as e:
         die(f"--query is not JSON: {e}", "bad-argument")
-    if not isinstance(query, dict):
+    if not isinstance(query_doc, dict):
         die("--query is a JSON object", "bad-argument")
-    cls, _path = _sources.resolve(args.source)
+    cls, _path = _sources.resolve(source)
     src = cls({})
     try:
-        said = src.describe(query) or {}
-        items = src.items(query)
+        said = src.describe(query_doc) or {}
+        items = src.items(query_doc)
         try:
-            first = list(itertools.islice(items, args.rows))
+            first = list(itertools.islice(items, rows))
         finally:
             # A source read only in part is closed here: a generator left suspended was finalized at the interpreter's
             # exit, after pyarrow's runtime, and the process aborted (CI on e02a0989e: the first preview of a Hub split).
@@ -46,19 +44,25 @@ def body(**inputs: Any) -> int:
             if close:
                 close()
     except (ValueError, OSError) as e:
-        die(f"--source {args.source}: {e}", "invalid-file")
-    rows = [_row(it) for it in first]
-    print(f"{args.source}: {json.dumps(said.get('source') or {}, sort_keys=True)}")
+        die(f"--source {source}: {e}", "invalid-file")
+    return {"source": source, "described": said, "items": [_row(it) for it in first], "written": False}
+
+
+def say_preview(result: dict[str, Any]) -> str:
+    """The preview as it reads on the terminal: where the source is, its licence and columns, its first items."""
+    said = result["described"]
+    out = [f"{result['source']}: {json.dumps(said.get('source') or {}, sort_keys=True)}"]
     if said.get("licence"):
-        print(f"  licence {said['licence']}")
+        out.append(f"  licence {said['licence']}")
     if said.get("features"):
-        print("  columns " + ", ".join(f"{k} ({v})" for k, v in said["features"].items()))
-    for r in rows:
+        out.append("  columns " + ", ".join(f"{k} ({v})" for k, v in said["features"].items()))
+    for r in result["items"]:
         shown = r.get("text") or r.get("file") or r.get("source_url") or ""
-        print(f"  {r['item_id']}: {shown[:120]!r}" + (f"  fields {r['fields']}" if r.get("fields") else ""))
-    print(f"  {len(rows)} item(s) shown; nothing written")
-    _jsonout.values({"source": args.source, "described": said, "items": rows, "written": False})
-    return 0
+        out.append(
+            f"  {r['item_id']}: {shown[:120]!r}" + (f"  fields {r['fields']}" if r.get("fields") else "")
+        )
+    out.append(f"  {len(result['items'])} item(s) shown; nothing written")
+    return "\n".join(out)
 
 
 def _row(it: dict[str, Any]) -> dict[str, Any]:

@@ -131,7 +131,7 @@ def viewer_reads(c: Client) -> list:
             by_ds.setdefault(a["dataset"], []).append(a["system"])
     for d in (x["dataset"] for x in lists["/datasets"].get("datasets", [])):
         read(f"/datasets/{d}")
-        read(f"/datasets/{d}/arms")
+        read(f"/arms?dataset={d}")
         read(f"/datasets/{d}/label-sets")
         if by_ds.get(d):  # the leaderboard of a dataset with no run answers 404, and the screens do not ask
             read(f"/datasets/{d}/leaderboard")
@@ -169,7 +169,7 @@ def main() -> int:
         cat = HARNESS / ".build" / "budget-catalog"
         t0 = time.monotonic()
         subprocess.run(
-            [sys.executable, str(HARNESS / "scripts" / "cli.py"), "catalog", "--out", str(cat)],
+            [sys.executable, str(HARNESS / "scripts" / "cli.py"), "catalog", "build", "--out", str(cat)],
             check=True,
             capture_output=True,
         )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Zhang source: the file's format in, the rated shape `evh judge-validate` reads out.
+"""The Zhang source: the file's format in, the rated shape `evh scorer validate` reads out.
 
     python examples/judge-validation-zhang/test_zhang.py
 
@@ -102,8 +102,8 @@ r = (
     else _cli.run(
         proj,
         os.environ,
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "zhang_t",
         "--source",
         str(HERE / "source.py") + ":Source",
@@ -111,15 +111,15 @@ r = (
         json.dumps({"file": str(fpath), "answer": "ratings"}),
     )
 )
-r = r if r.returncode else _cli.run(proj, os.environ, "dataset-materialize", "--dataset-id", "zhang_t")
+r = r if r.returncode else _cli.run(proj, os.environ, "dataset", "materialize", "zhang_t")
 r = (
     r
     if r.returncode
     else _cli.run(
         proj,
         os.environ,
-        "reference-promote",
-        "--dataset-id",
+        "reference",
+        "promote",
         "zhang_t",
         "--labels",
         "answers",

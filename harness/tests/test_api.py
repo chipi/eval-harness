@@ -33,6 +33,7 @@ KIT = HERE.parent / "tutorial"
 from evaluation_harness import _api, ops  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness.cli import COMMANDS  # noqa: E402
+from evaluation_harness.ops.grammar import argv_for  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore, _serve
 import _runstore  # noqa: E402
@@ -62,9 +63,9 @@ def takes(command: str, name: str) -> str | None:
 
 
 hidden = [
-    ("catalog", "adapter"),
-    ("catalog", "out"),
-    ("catalog", "head"),
+    ("catalog-build", "adapter"),
+    ("catalog-build", "out"),
+    ("catalog-build", "head"),
     ("dataset-create", "source-dir"),
     ("study-tell", "proposal"),
 ]
@@ -78,12 +79,12 @@ check(
 )
 check(
     "kinds: run's system is a plain value (found by id, not a path), a dataset's fields file an upload, exposure-check's out an artifact; spenders marked",
-    takes("run", "system") == "value"
+    takes("run-create", "system") == "value"
     and takes("dataset-create", "fields") == "upload"
-    and takes("exposure-check", "out") == "artifact"
-    and OPS["run"].spends
-    and not OPS["leaderboard"].is_job()  # a read answers in its own resource, never as a job
-    and OPS["run"].is_job(),
+    and takes("heldout-check", "out") == "artifact"
+    and OPS["run-create"].spends
+    and not OPS["dataset-leaderboard"].is_job()  # a read answers in its own resource, never as a job
+    and OPS["run-create"].is_job(),
 )
 
 proj = Path(tempfile.mkdtemp(prefix="evh-api-"))
@@ -127,20 +128,27 @@ try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
     shutil.copytree(KIT / "tickets", proj / "tickets")
-    r = evh("dataset-create", "--dataset-id", "tk_v1", "--source-dir", "tickets")
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tk_v1")
+    r = evh("dataset", "create", "tk_v1", "--source-dir", "tickets")
+    r = r if r.returncode else evh("dataset", "materialize", "tk_v1")
     r = (
         r
         if r.returncode
         else evh(
-            "label-import", "--sheet", str(KIT / "gold"), "--dataset-id", "tk_v1", "--set", "g", "--by", "t"
+            "label",
+            "import",
+            "tk_v1",
+            "g",
+            "--sheet",
+            str(KIT / "gold"),
+            "--by",
+            "t",
         )
     )
     r = (
         r
         if r.returncode
         else evh(
-            "reference-promote", "--dataset-id", "tk_v1", "--labels", "g", "--tier", "gold",
+            "reference", "promote", "tk_v1", "--labels", "g", "--tier", "gold",
             "--reason", "the kit's summaries, for the API test", "--by", "t",
         )
     )  # fmt: skip
@@ -150,8 +158,8 @@ try:
             f"systems/{cid}.yaml",
             f"system_id: {cid}\nparams:\n  provider: echo\n  sentences: {n}\n",
         )
-        r = r if r.returncode else evh("run", "--system", cid, "--dataset", "tk_v1")
-    r = r if r.returncode else evh("catalog")
+        r = r if r.returncode else evh("run", "create", "--system", cid, "--dataset", "tk_v1")
+    r = r if r.returncode else evh("catalog", "build")
     check("setup: a project with two arms and its catalog", r.returncode == 0, (r.stdout + r.stderr)[-300:])
 
     srv, port, srv_out = serve()
@@ -195,7 +203,7 @@ try:
                 for v in node:
                     yield from arm_ids(v)
 
-        arms = sorted(set(arm_ids(json.loads(evh("arm-list", "--json").stdout))))
+        arms = sorted(set(arm_ids(json.loads(evh("arm", "list", "--json").stdout))))
         parity = {"two arms to compare": len(arms) == 2}
         for op, route, argv in (
             ("dataset-list", "/api/v1/datasets", []),
@@ -208,7 +216,7 @@ try:
             ),
         ):
             st, body, _h = call(port, "GET", route, headers=bearer)
-            cli = evh(op, *argv, "--json")
+            cli = evh(*argv_for(op, argv), "--json")
             parity[route] = (st, cli.returncode) == (200, 0) and json.loads(body) == json.loads(cli.stdout)
         check(
             "parity: an operation through the API answers exactly the command's --json (dataset-list, arm-list, comparison-show)",
@@ -217,7 +225,7 @@ try:
         )
         try:
             _api.operation_inputs(
-                OPS["run"], {"system": "nope_v1", "dataset": "tk_v1"}, "20261116T000000-000000"
+                OPS["run-create"], {"system": "nope_v1", "dataset": "tk_v1"}, "20261116T000000-000000"
             )
             ok = False
         except _api.Refused as exc:
@@ -239,25 +247,25 @@ try:
         # "No argument is a free path"): each was passed to its command as a plain value until 2026-11-13.
         never = {
             "capture --importer path.py:Class (code)": refused(
-                "capture", {"importer": "importers/x.py:Importer", "query": "{}", "capture": "c1"}
+                "capture-create", {"importer": "importers/x.py:Importer", "query": "{}", "capture": "c1"}
             ),
             "importer-check importer path.py:Class (code)": refused(
-                "importer-check", {"importer": "x.py:Importer"}
+                "capture-check-importer", {"importer": "x.py:Importer"}
             ),
             "dataset-create --source path.py:Class (code)": refused(
                 "dataset-create", {"source": "sources/x.py:Source", "dataset-id": "d1"}
             ),
             "capture --query @file (a server file)": refused(
-                "capture", {"importer": "jsonl", "query": "@/etc/hostname", "capture": "c1"}
+                "capture-create", {"importer": "jsonl", "query": "@/etc/hostname", "capture": "c1"}
             ),
             "importer-check --query @file (a server file)": refused(
-                "importer-check", {"importer": "jsonl", "query": "@/etc/hostname"}
+                "capture-check-importer", {"importer": "jsonl", "query": "@/etc/hostname"}
             ),
             "capture's query path outside the project (a server file)": refused(
-                "capture", {"importer": "jsonl", "query": '{"path": "/etc/hostname"}', "capture": "c1"}
+                "capture-create", {"importer": "jsonl", "query": '{"path": "/etc/hostname"}', "capture": "c1"}
             ),
             "a query path that climbs out of the project": refused(
-                "importer-check", {"importer": "jsonl", "query": '{"path": "../../outside.jsonl"}'}
+                "capture-check-importer", {"importer": "jsonl", "query": '{"path": "../../outside.jsonl"}'}
             ),
             "capture-restore's path override outside the project": refused(
                 "capture-restore", {"capture": "c1", "query": ["path=/etc/hostname"]}
@@ -311,19 +319,20 @@ try:
             and _models.find(proj / "data", "../" + outside.name + "/m") is None,
         )
         shutil.rmtree(outside, ignore_errors=True)
-        put_file = ops.OPS["data-put"].inputs["file"]
+        put_file = ops.OPS["data-set"].inputs["file"]
         check(
-            "data-put's file is an upload, never a path on the server",
+            "data-set's file is an upload, never a path on the server",
             put_file.get("x-file") == "upload",
             put_file,
         )
         check(
             "a name is still taken (capture --importer jsonl, dataset-create --source folder), and a query path "
             "inside the project",
-            not refused("capture", {"importer": "jsonl", "query": "{}", "capture": "c1"})
+            not refused("capture-create", {"importer": "jsonl", "query": "{}", "capture": "c1"})
             and not refused("dataset-create", {"source": "folder", "dataset-id": "d1"})
             and not refused(
-                "capture", {"importer": "jsonl", "query": '{"path": "exports/x.jsonl"}', "capture": "c1"}
+                "capture-create",
+                {"importer": "jsonl", "query": '{"path": "exports/x.jsonl"}', "capture": "c1"},
             )
             and not refused("capture-restore", {"capture": "c1", "query": ["path=exports/x.jsonl"]}),
         )
@@ -351,7 +360,7 @@ try:
     port_t = free_port()
     master, slave = pty.openpty()
     tty_srv = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port_t)],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port_t)],
         cwd=proj,
         env=env,
         stdout=slave,
@@ -393,7 +402,7 @@ try:
                     st == 200,
                     st,
                 )
-                st, _b, _h = call(port, "POST", "/api/v1/estimate", {"operation": "run"}, host=host)
+                st, _b, _h = call(port, "POST", "/api/v1/estimate", {"operation": "run-create"}, host=host)
                 check("a server started --public refuses POST /estimate", st == 403, st)
             else:
                 check(f"a server started {mode[0]} answers no /api/v1/ call", st == 404, st)
@@ -406,7 +415,7 @@ try:
     import re
 
     any_port = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", "0"],
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", "0"],
         cwd=proj, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     try:

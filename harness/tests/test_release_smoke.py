@@ -36,8 +36,8 @@ def run(*args: str) -> tuple[int, str]:
 PHRASES = {
     "1": ("version agreement", "CHANGELOG", "UPGRADING", "pin"),
     "2": ("build and install", "wheel", "fresh venv", "evh docs"),
-    "3": ("newcomer path", "files then sqlite", "run --dry-run", "leaderboard", "validate"),
-    "4": ("servers", "catalog-serve", "/api/v1/goals", "/workbench/", "mcp --http", "--no-agent-tools"),
+    "3": ("newcomer path", "files then sqlite", "run create --dry-run", "dataset leaderboard", "check"),
+    "4": ("servers", "catalog serve", "/api/v1/goals", "/workbench/", "mcp serve --http", "--no-agent-tools"),
     "5": ("the deployment", "render.sh", "smoke_release.py", "headers_check.py"),
 }
 

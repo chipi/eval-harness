@@ -2,7 +2,7 @@
 project's .build/jobs/.
 
     .build/jobs/<id>/job.json         the operation and its inputs, who asked, its locks, when, the harness version
-    .build/jobs/<id>/inputs.json      an operation's inputs, which its command reads (`--inputs-file`)
+    .build/jobs/<id>/inputs.json      an operation's inputs, which its worker reads
     .build/jobs/<id>/state.json       queued | running | succeeded | failed | cancelled, rewritten whole
     .build/jobs/<id>/log              what the command printed (its stderr, and its stdout when it prints no envelope)
     .build/jobs/<id>/stdout           what the command printed on stdout, read for its envelope when it ends
@@ -26,6 +26,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
@@ -52,8 +53,8 @@ def locks_dir() -> Path:
 
 #: The job's own files, beside what its command wrote: never listed as the job's files.
 OWN = frozenset({
-    "job.json", "inputs.json", "state.json", "log", "stdout", "result.json", "progress.json", "stop", "supervisor.lock",
-    "supervisor.pid", "supervisor.log",
+    "job.json", "inputs.json", "state.json", "log", "stdout", "result.json", "refusal.json", "progress.json", "stop",
+    "supervisor.lock", "supervisor.pid", "supervisor.log",
 })  # fmt: skip
 
 
@@ -165,6 +166,29 @@ def holding(locks: list[tuple[str, bool]], who: str, waiting: Callable[[str, str
             os.close(fd)
 
 
+@contextlib.contextmanager
+def holding_briefly(locks: list[tuple[str, bool]], who: str, seconds: float = 3.0):
+    """`holding`, waiting up to `seconds` for a lock held a moment (a job that has just ended, another call's write),
+    then `Busy` as `holding` raises it: a server's save is refused for a job that holds its lock, not for a lock that
+    was about to be let go (a save refused so on a slow CI runner, the Workbench's browser test)."""
+    keys = dict(locks)
+    keys["project"] = keys.get("project", False)
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            fds = take_locks(sorted(keys.items()), who)
+            break
+        except Busy:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
 def migration_mark() -> int | None:
     """When a migration last took the whole project (the `project` holder file is written at each exclusive take):
     a server that polls sees a migration that began and ended between two looks."""
@@ -211,7 +235,7 @@ def spent(job_id: str) -> float | None:
 def create(
     operation: str,
     inputs: dict[str, Any],
-    by: str | None,
+    by: str,
     locks: list[tuple[str, bool]],
     env: dict[str, str] | None = None,
     run_id: str | None = None,
@@ -219,7 +243,7 @@ def create(
 ) -> str:
     """Write the record of a job of an operation (queued) and return its id; `start` runs it. A job names an operation
     and its typed inputs, never a command line: the inputs are kept in the record and in inputs.json, which the command
-    reads (`cli.py <operation> --json --inputs-file`). `run_id` only for an operation that can be resumed."""
+    reads (`job_run`). `run_id` only for an operation that can be resumed."""
     from evaluation_harness._version import __version__  # noqa: PLC0415
 
     job_id = job_id or new_id()
@@ -336,8 +360,7 @@ def read(job_id: str) -> dict[str, Any]:
     """A job: its record and its state, with what the files cannot say by themselves: a `running` or `queued` job
     whose supervisor is gone reads `running (unsupervised)` while its command lives, else `lost`. How far it has got
     (`progress`: {done, total, at}, or None when its command reports none) and what it has spent so far (`spent_usd`)
-    are as the command last wrote them. A record without an `operation` (one from before jobs were operations, left in
-    .build/jobs) reads as a job of the operation `unknown`, its state as recorded; `create` always writes one."""
+    are as the command last wrote them."""
     d = job_dir(job_id)
     job = _read_json(d / "job.json")
     if not job:
@@ -351,7 +374,6 @@ def read(job_id: str) -> dict[str, Any]:
         **job,
         **st,
         "state_label": state_label(st),
-        "operation": job.get("operation") or "unknown",
         "progress": progress,
         "spent_usd": spent(job_id),
         "result": res,
@@ -403,6 +425,19 @@ def list_jobs(
                 continue
             out.append({k: v for k, v in j.items() if k not in ("env", "result")})
     return out
+
+
+def records() -> dict[str, dict[str, Any]]:
+    """Every job's record (its job.json) as written, by its id."""
+    root = jobs_dir()
+    if not root.is_dir():
+        return {}
+    return {d.name: _read_json(d / "job.json") for d in sorted(root.iterdir()) if (d / "job.json").is_file()}
+
+
+def remove(job_id: str) -> None:
+    """A job's folder removed: its record, log and result."""
+    shutil.rmtree(job_dir(job_id))
 
 
 def log_from(job_id: str, offset: int = 0) -> tuple[bytes, int]:

@@ -13,7 +13,7 @@ round reads it.
 - today an axis cannot name a dataset (the goal schema refuses it); `goal-set` takes it, and refuses a dataset that does not
   exist or the goal's own primary one;
 - the guard reads the same system's arm on the guard dataset: an arm with no run there is "not measured on the guard", out of
-  the goal page, `round-evidence` and the progression chart's panel, and refused by `round-close --promote` and `run-promote`
+  the goal page, `round-evidence` and the progression chart's panel, and refused by `evh round close --promote` and `run-promote`
   unless `--override-guard`;
 - `round-evidence` says "beats the baseline on the primary and passes every guard" when the leader does, or names the guard;
 - an open round reads the live arm on the guard and says so: a run made there changes it;
@@ -91,7 +91,7 @@ def part(fn):
 
 
 def evidence(rnd="r1"):
-    return result(evh("round-evidence", GOAL, rnd, "--json"))
+    return result(evh("round", "evidence", GOAL, rnd, "--json"))
 
 
 def round_doc(rnd="r1"):
@@ -104,7 +104,7 @@ def out_of(ev):
 
 def run_on_guard(system):
     RUN[(GD, system)] = f"{system}_20261112T100000Z"
-    b.must("run", "--system", system, "--dataset", GD, "--goal", GOAL, "--run-id", RUN[(GD, system)])
+    b.must("run", "create", RUN[(GD, system)], "--system", system, "--dataset", GD, "--goal", GOAL)
 
 
 def changed(was, now):
@@ -115,7 +115,7 @@ def changed(was, now):
 
 
 def goal_page():
-    r = result(evh("goal-leaderboard", GOAL, "--json"))
+    r = result(evh("goal", "leaderboard", GOAL, "--json"))
     return " ".join(w for d in r["datasets"] for g in d["groups"] for w in g["why"])
 
 
@@ -128,21 +128,20 @@ try:
         subprocess.run(["git", *git], cwd=proj, check=True, capture_output=True, stdin=subprocess.DEVNULL)  # nosec B603 B607
     shutil.copytree(_foreign.KIT / "tickets", proj / "tickets")
     for ds in (EV, GD):
-        b.must("dataset-create", "--dataset-id", ds, "--source-dir", "tickets")
-        b.must("dataset-materialize", "--dataset-id", ds)
+        b.must("dataset", "create", ds, "--source-dir", "tickets")
+        b.must("dataset", "materialize", ds)
         b.must(
-            "label-import",
+            "label",
+            "import",
+            ds,
+            "g",
             "--sheet",
             str(_foreign.KIT / "gold"),
-            "--dataset-id",
-            ds,
-            "--set",
-            "g",
             "--by",
             "ana",
         )
         b.must(
-            "reference-promote", "--dataset-id", ds, "--labels", "g", "--tier", "gold",
+            "reference", "promote", ds, "--labels", "g", "--tier", "gold",
             "--reason", "The hand-written summaries decide this queue.", "--by", "ana",
         )  # fmt: skip
     b.put(f"goals/{GOAL}.yaml", goal_text(COLLISIONS % ""))
@@ -150,7 +149,7 @@ try:
     # -- today: an axis cannot name a dataset ---------------------------------------------------------------------------
     @part
     def goal_set_takes_a_dataset():
-        r = evh("goal-set", GOAL, "--by", "ana", "--set", f"success_criteria.axes.detail.dataset={GD}")
+        r = evh("goal", "set", GOAL, "--by", "ana", "--set", f"success_criteria.axes.detail.dataset={GD}")
         check(
             "goal-set: an axis names the dataset its guard reads (today the goal schema refuses `dataset`)",
             r.returncode == 0,
@@ -163,14 +162,14 @@ try:
             doc["success_criteria"]["axes"]["detail"],
         )
         r = evh(
-            "goal-set", GOAL, "--by", "ana", "--set", "success_criteria.axes.detail.dataset=no_such_ds_v9"
+            "goal", "set", GOAL, "--by", "ana", "--set", "success_criteria.axes.detail.dataset=no_such_ds_v9"
         )
         check(
             "goal-set refuses a dataset that does not exist, naming it",
             r.returncode != 0 and "no_such_ds_v9" in said(r),
             said(r)[-300:],
         )
-        r = evh("goal-set", GOAL, "--by", "ana", "--set", f"success_criteria.axes.detail.dataset={EV}")
+        r = evh("goal", "set", GOAL, "--by", "ana", "--set", f"success_criteria.axes.detail.dataset={EV}")
         check(
             "goal-set refuses the goal's own primary dataset: a guard on it is the axis's own",
             r.returncode != 0 and "primary" in said(r),
@@ -182,7 +181,7 @@ try:
             doc["success_criteria"]["axes"]["detail"].get("dataset") == GD,
             doc["success_criteria"]["axes"]["detail"],
         )
-        v = evh("validate")
+        v = evh("check")
         check(
             "validate (V14): the goal with a guard dataset is fine",
             "V14" in v.stdout and "problem" not in "".join(x for x in v.stdout.splitlines() if "V14" in x),
@@ -190,7 +189,7 @@ try:
         )
         bad = _runstore.read_text(proj, f"goals/{GOAL}.yaml").replace(f"dataset: {GD}", f"dataset: {EV}")
         b.put(f"goals/{GOAL}.yaml", bad)
-        v = evh("validate")
+        v = evh("check")
         lines = [x for x in (v.stdout + v.stderr).splitlines() if "V14" in x or "primary" in x]
         check(
             "validate (V14): an axis naming the goal's primary dataset is a problem",
@@ -202,11 +201,11 @@ try:
     for name, n in SYSTEMS.items():
         b.put(f"systems/{name}.yaml", f"system_id: {name}\nparams:\n  provider: echo\n  sentences: {n}\n")
         RUN[(EV, name)] = f"{name}_20261111T100000Z"
-        b.must("run", "--system", name, "--dataset", EV, "--goal", GOAL, "--run-id", RUN[(EV, name)])
+        b.must("run", "create", RUN[(EV, name)], "--system", name, "--dataset", EV, "--goal", GOAL)
     for name in ON_GUARD:
         run_on_guard(name)
     b.must(
-        "round-open", "--goal", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat three on overlap",
+        "round", "open", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat three on overlap",
         "--keep", "arm_s0_v1,arm_y_v1,arm_x_v1,arm_n_v1,arm_m_v1", "--baseline", RUN[(EV, "arm_s0_v1")],
     )  # fmt: skip
 
@@ -231,16 +230,14 @@ try:
             f"arm_n_v1 is out: detail not measured on the guard {GD}" in page,
             page[:600],
         )
-        sheet = evh("sheet-show", EV, "--runs", f"runs/{EV}/arm_n_v1,runs/{EV}/arm_x_v1", "--json")
+        sheet = evh("sheet", "show", EV, "--runs", f"runs/{EV}/arm_n_v1,runs/{EV}/arm_x_v1", "--json")
         check(
             "the sheet's footer reads the guard on the other dataset as the goal page does: arm_n is out on it",
             sheet.returncode == 0 and f"out: detail not measured on the guard {GD}" in sheet.stdout,
             said(sheet)[-600:],
         )
         csv_path = proj / "guard_sheet.csv"
-        export = evh(
-            "sheet-export", "--dataset-id", EV, "--runs", "arm_n_v1,arm_x_v1", "--csv", str(csv_path)
-        )
+        export = evh("sheet", "export", EV, "--runs", "arm_n_v1,arm_x_v1", "--out", str(csv_path))
         verdict = (
             next(
                 (
@@ -290,7 +287,7 @@ try:
     @part
     def promotion_of_an_unmeasured_arm_is_refused():
         r = evh(
-            "round-close", "--goal", GOAL, "--round", "r1", "--conclusion", "Arm m leads on nothing measured",
+            "round", "close", GOAL, "r1", "--conclusion", "Arm m leads on nothing measured",
             "--promote", RUN[(EV, "arm_m_v1")],
         )  # fmt: skip
         out = said(r)
@@ -304,7 +301,7 @@ try:
             out[-500:],
         )
         r = evh(
-            "run-promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         check(
@@ -313,7 +310,7 @@ try:
             said(r)[-400:],
         )
         r = evh(
-            "run-promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         check(
@@ -327,7 +324,7 @@ try:
     def close_records_the_guard_runs():
         before = evidence()
         r = evh(
-            "round-close", "--goal", GOAL, "--round", "r1", "--conclusion", "Two sentences beat the baseline",
+            "round", "close", GOAL, "r1", "--conclusion", "Two sentences beat the baseline",
             "--promote", RUN[(EV, "arm_x_v1")],
         )  # fmt: skip
         check(
@@ -360,15 +357,15 @@ try:
 
     def snapshot():
         refusal = evh(
-            "run-promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana",
         )  # fmt: skip
         baselines = sorted(_runstore.listdir(proj, f"baselines/{GOAL}/{EV}"))
         return {
-            "evidence": evh("round-evidence", GOAL, "r1", "--json").stdout,
-            "evidence text": evh("round-evidence", GOAL, "r1").stdout,
+            "evidence": evh("round", "evidence", GOAL, "r1", "--json").stdout,
+            "evidence text": evh("round", "evidence", GOAL, "r1").stdout,
             "round": _runstore.read_text(proj, f"rounds/{GOAL}/r1.yaml"),
-            "progression": evh("chart", "progression", "--goal", GOAL, "--json").stdout,
+            "progression": evh("view", "chart", "progression", "--goal", GOAL, "--json").stdout,
             "promotion refusal": said(refusal),
             "baselines": baselines,
         }
@@ -381,7 +378,7 @@ try:
         # and a later run of an arm that has one recorded, writing fewer words: the live arm now averages the two
         b.put("systems/arm_y_v1.yaml", "system_id: arm_y_v1\nparams:\n  provider: echo\n  sentences: 0\n")
         late = "arm_y_v1_20261113T100000Z"
-        b.must("run", "--system", "arm_y_v1", "--dataset", GD, "--goal", GOAL, "--run-id", late)
+        b.must("run", "create", late, "--system", "arm_y_v1", "--dataset", GD, "--goal", GOAL)
         after = snapshot()
         page_after = goal_page()
         for k in before:
@@ -414,7 +411,7 @@ try:
     def override_guard_promotes_a_closed_rounds_unmeasured_arm():
         had = _runstore.listdir(proj, f"baselines/{GOAL}/{EV}")
         r = evh(
-            "run-promote", "--run", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
+            "run", "promote", RUN[(EV, "arm_m_v1")], "--goal", GOAL, "--round", "r1", "--reason",
             "Arm m is the baseline of this fixture, so it says.", "--allow-dirty", "--by", "ana", "--override-guard",
         )  # fmt: skip
         new = sorted(set(_runstore.listdir(proj, f"baselines/{GOAL}/{EV}")) - set(had))
@@ -429,11 +426,11 @@ try:
     @part
     def evidence_says_it_passes():
         b.must(
-            "round-open", "--goal", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat the rules",
+            "round", "open", GOAL, "--dataset", EV, "--hypothesis", "two sentences beat the rules",
             "--keep", "arm_x_v1", "--baseline", RUN[(EV, "arm_s0_v1")], "--from", "r1",
         )  # fmt: skip
         ev = evidence("r2")
-        cmd = next((s for s in ev["suggest"] if "round-close" in (s["command"] or "")), {})
+        cmd = next((s for s in ev["suggest"] if "round close" in (s["command"] or "")), {})
         check(
             "round-evidence: the leader's close is said to beat the baseline on the primary and pass every guard, with --promote",
             ev["leader"].endswith("arm_x_v1")
@@ -449,10 +446,9 @@ try:
             ev.get("guards"),
         )
         b.must(
-            "round-close",
-            "--goal",
+            "round",
+            "close",
             GOAL,
-            "--round",
             "r2",
             "--conclusion",
             "Nothing promoted, two sentences lead",
@@ -467,11 +463,11 @@ try:
     def evidence_names_the_guard_that_fails():
         # arm_x (28.5 words) is the baseline: arm_y (16 words) leads the round and writes fewer words than it
         b.must(
-            "round-open", "--goal", GOAL, "--dataset", EV, "--hypothesis", "one sentence against two",
+            "round", "open", GOAL, "--dataset", EV, "--hypothesis", "one sentence against two",
             "--keep", "arm_y_v1", "--baseline", RUN[(EV, "arm_x_v1")], "--from", "r2",
         )  # fmt: skip
         ev = evidence("r3")
-        cmd = next((s for s in ev["suggest"] if "round-close" in (s["command"] or "")), {})
+        cmd = next((s for s in ev["suggest"] if "round close" in (s["command"] or "")), {})
         check(
             "round-evidence: a leader out on the guard is not promoted, and the close names the guard that fails",
             ev["leader"].endswith("arm_y_v1")
@@ -485,7 +481,7 @@ try:
     # -- the progression chart's guard panel names the dataset -------------------------------------------------------------
     @part
     def progression_panel_is_headed_with_the_dataset():
-        c = result(evh("chart", "progression", "--goal", GOAL, "--json"))
+        c = result(evh("view", "chart", "progression", "--goal", GOAL, "--json"))
         check(
             "the guard panel is headed with the guard dataset's name",
             f"detail on {GD}" in c["svg"],

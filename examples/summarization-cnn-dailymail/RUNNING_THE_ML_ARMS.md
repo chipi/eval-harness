@@ -113,13 +113,13 @@ whatever you just downloaded, which destroys the check you just ran.
 ```bash
 PY=../examples/summarization-cnn-dailymail/.venv/bin/python
 for c in bart_m bart_s bart_l_xsum; do
-  $PY -u scripts/cli.py run \
+  $PY -u scripts/cli.py run create \
      --system cnn_${c}_v1 --dataset cnn_dailymail_200 --goal news_summary_cnn
 done
 ```
 
 Dry-run one first if you want the shape without the wait:
-`$PY scripts/cli.py run --system cnn_bart_m_v1 --dataset cnn_dailymail_200 --dry-run`
+`$PY scripts/cli.py run create --system cnn_bart_m_v1 --dataset cnn_dailymail_200 --dry-run`
 
 **Commit before you run**, or every run records `harness.dirty: true` and cannot be
 reproduced from its own fingerprint. The runner warns when the tree is dirty; the warning
@@ -162,8 +162,8 @@ Unpack into `harness/data/runs/` on the other side. Each directory carries its o
 ## What to check when they arrive
 
 ```bash
-make leaderboard DATASET_ID=cnn_dailymail_200
-make family-test DATASET_ID=cnn_dailymail_200 A=cnn_bart_l_v1 AGAINST=cnn_
+make dataset-leaderboard DATASET_ID=cnn_dailymail_200
+make stats-family DATASET_ID=cnn_dailymail_200 A=cnn_bart_l_v1 AGAINST=cnn_
 ```
 
 Three things are worth looking at before any ranking:
@@ -184,7 +184,7 @@ Three things are worth looking at before any ranking:
 Re-run `bart_l` there too:
 
 ```bash
-$PY scripts/cli.py run --system cnn_bart_l_v1 --dataset cnn_dailymail_200 --goal news_summary_cnn
+$PY scripts/cli.py run create --system cnn_bart_l_v1 --dataset cnn_dailymail_200 --goal news_summary_cnn
 ```
 
 Its numbers are already known from the Intel Mac (`coverage` 0.346121, `grounding`

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for `evh mcp` (RFC-018), through the official SDK's own stdio client.
+"""Assertions for `evh mcp serve` (RFC-018), through the official SDK's own stdio client.
 
     python tests/test_mcp_server.py
 
@@ -75,8 +75,8 @@ try:
     for f in sorted((KIT / "fields").iterdir()):
         _runstore.write_text(proj, f"fields/{f.name}", f.read_text(encoding="utf-8"))
     r = evh(
-        "dataset-create",
-        "--dataset-id",
+        "dataset",
+        "create",
         "tickets_v1",
         "--source-dir",
         "tutorial/tickets",
@@ -85,16 +85,15 @@ try:
         "--fields",
         str(KIT / "ticket_fields.csv"),
     )
-    r = r if r.returncode else evh("dataset-materialize", "--dataset-id", "tickets_v1")
+    r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, r.stderr[-300:])
     r = evh(
-        "label-import",
+        "label",
+        "import",
+        "tickets_v1",
+        "owner_gold",
         "--sheet",
         str(KIT / "gold"),
-        "--dataset-id",
-        "tickets_v1",
-        "--set",
-        "owner_gold",
         "--by",
         "owner",
     )
@@ -102,8 +101,8 @@ try:
         r
         if r.returncode
         else evh(
-            "reference-promote",
-            "--dataset-id",
+            "reference",
+            "promote",
             "tickets_v1",
             "--labels",
             "owner_gold",
@@ -126,7 +125,16 @@ try:
         "systems/tickets_lead2_v1.yaml",
         (KIT / "systems" / "tickets_lead2_v1.yaml").read_text(encoding="utf-8"),
     )
-    r = evh("run", "--system", "tickets_lead2_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "tickets_lead2_v1",
+        "--dataset",
+        "tickets_v1",
+        "--goal",
+        "tickets_summary",
+    )
     check("setup: one run", r.returncode == 0, r.stderr[-300:])
     said = r.stdout.splitlines()
     wrote = next((n for n, ln in enumerate(said) if ln.startswith("wrote 1 run(s) to ")), -1)
@@ -141,24 +149,29 @@ try:
         "systems/tickets_lead1_v1.yaml",
         (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8"),
     )
-    lead1 = ("run", "--system", "tickets_lead1_v1", "--dataset", "tickets_v1", "--goal", "tickets_summary")
+    lead1 = (
+        "run",
+        "create",
+        "--system",
+        "tickets_lead1_v1",
+        "--dataset",
+        "tickets_v1",
+        "--goal",
+        "tickets_summary",
+    )
     dry = evh(*lead1, "--dry-run", "--json")
-    dry_values = json.loads(dry.stdout)["result"]["values"] if dry.returncode == 0 else {}
+    dry_values = json.loads(dry.stdout)["result"] if dry.returncode == 0 else {}
     check(
-        "run --dry-run --json: the projection as values, nothing written",
+        "run --dry-run --json: the projection in its answer, no run, nothing written",
         (dry_values.get("dry_run") or {}).get("items") == 6
         and dry_values["dry_run"]["api_calls"] == 6
         and dry_values["dry_run"]["system_id"] == "tickets_lead1_v1"
-        and "runs" not in dry_values
+        and dry_values.get("runs") == []
         and not any(n.startswith("tickets_lead1_v1_") for n in _runstore.listdir(proj, "runs")),
         dry.stdout[-300:] + dry.stderr[-300:],
     )
     r = evh(*lead1, "--json")
-    made = (
-        json.loads(r.stdout)["result"]["values"]["runs"]
-        if r.returncode == 0 and r.stdout.count("\n") == 1
-        else []
-    )
+    made = json.loads(r.stdout)["result"]["runs"] if r.returncode == 0 and r.stdout.count("\n") == 1 else []
     check(
         "run --json: stdout is one envelope with the run (id, system, dataset, dir, items, cost, cap); progress is on stderr",
         len(made) == 1
@@ -214,7 +227,7 @@ try:
 
     async def session():
         params = StdioServerParameters(
-            command=sys.executable, args=[str(HERE / "cli.py"), "mcp"], cwd=str(proj), env=env
+            command=sys.executable, args=[str(HERE / "cli.py"), "mcp", "serve"], cwd=str(proj), env=env
         )
         async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
             await s.initialize()
@@ -244,7 +257,7 @@ try:
                 by["dataset-list"].input_schema,
             )
             res = await s.call_tool("dataset-list", {})
-            want = evh("dataset-list", "--json").stdout
+            want = evh("dataset", "list", "--json").stdout
             check(
                 "dataset-list: the operation's own result, the envelope the command line and the API give, as structured content",
                 not res.is_error
@@ -292,11 +305,11 @@ try:
                 and {"runs", "disagree", "max_chars"}
                 <= set(by["comparison-items"].input_schema["properties"]),
             )
-            res = await s.call_tool("label-set-list", {"dataset": "tickets_v1"})
-            want = evh("label-set-list", "tickets_v1", "--json").stdout
+            res = await s.call_tool("label-list", {"dataset": "tickets_v1"})
+            want = evh("label", "list", "tickets_v1", "--json").stdout
             check(
                 "label-set-list: a read tool, its schema the operation's inputs, its answer the command's JSON",
-                {"contested"} == set(by["label-set-list"].input_schema["properties"]) - {"dataset"}
+                {"contested"} == set(by["label-list"].input_schema["properties"]) - {"dataset"}
                 and not res.is_error
                 and json.loads(res.content[0].text) == json.loads(want)
                 and res.structured_content == json.loads(want),
@@ -305,30 +318,31 @@ try:
             # The statistics and the runs: tools that answer with the command's own --json.
             ids = {
                 r_["system_id"]: r_["run_id"]
-                for r_ in json.loads(evh("runs-list", "--json").stdout)["result"]["runs"]
+                for r_ in json.loads(evh("run", "list", "--json").stdout)["result"]["runs"]
             }
             asked = {
-                "runs-list": ({}, ["runs-list"]),
-                "leaderboard": ({"dataset": "tickets_v1"}, ["leaderboard", "tickets_v1"]),
-                "pair-test": (
+                "run-list": ({}, ["run", "list"]),
+                "dataset-leaderboard": ({"dataset": "tickets_v1"}, ["dataset", "leaderboard", "tickets_v1"]),
+                "stats-pair": (
                     {"dataset": "tickets_v1", "a": "tickets_lead2_v1", "b": "tickets_lead1_v1"},
-                    ["pair-test", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1"],
+                    ["stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1"],
                 ),
-                "family-test": (
+                "stats-family": (
                     {"dataset": "tickets_v1", "a": "tickets_lead2_v1", "against": "tickets_lead"},
-                    ["family-test", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_lead"],
+                    ["stats", "family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_lead"],
                 ),
                 "run-compare": (
                     {"baseline": ids["tickets_lead1_v1"], "candidate": ids["tickets_lead2_v1"]},
                     [
-                        "run-compare",
+                        "run",
+                        "compare",
                         "--baseline",
                         ids["tickets_lead1_v1"],
                         "--candidate",
                         ids["tickets_lead2_v1"],
                     ],
                 ),
-                "round-list": ({"goal": "tickets_summary"}, ["round-list", "tickets_summary"]),
+                "round-list": ({"goal": "tickets_summary"}, ["round", "list", "tickets_summary"]),
             }
             for tool, (arguments, argv) in asked.items():
                 res = await s.call_tool(tool, arguments)
@@ -340,12 +354,12 @@ try:
                     and got == want
                     and res.structured_content == want
                     and want["command"] == tool
-                    and ("values" in want["result"] or tool in ("runs-list", "round-list")),
+                    and "blocks" not in want["result"],  # every answer is typed (ADR-0033)
                     res.content[0].text[:300],
                 )
-            pv = json.loads((await s.call_tool("pair-test", asked["pair-test"][0])).content[0].text)[
+            pv = json.loads((await s.call_tool("stats-pair", asked["stats-pair"][0])).content[0].text)[
                 "result"
-            ]["values"]
+            ]
             check(
                 "pair-test: the pair's numbers by name (exact over 6 items, 3 differ in lead2's favour)",
                 (pv["a"], pv["b"], pv["n"], pv["method"])
@@ -354,7 +368,7 @@ try:
                 and pv["verdict"] == "NOT-SIGNIFICANT",
                 pv,
             )
-            for tool in ("pair-test", "family-test"):
+            for tool in ("stats-pair", "stats-family"):
                 props = set(by[tool].input_schema["properties"])
                 check(
                     f"{tool}: its schema has no input naming a path of the server's (items)",
@@ -363,18 +377,18 @@ try:
                 )
             check(
                 "pair-test: b_dataset (a dataset id) is offered, for two versions of one dataset",
-                "b_dataset" in by["pair-test"].input_schema["properties"]
-                and "b_dataset" not in by["family-test"].input_schema["properties"],
-                sorted(by["pair-test"].input_schema["properties"]),
+                "b_dataset" in by["stats-pair"].input_schema["properties"]
+                and "b_dataset" not in by["stats-family"].input_schema["properties"],
+                sorted(by["stats-pair"].input_schema["properties"]),
             )
             for bad, want in (("../outside", "not a dataset id"), ("tickets_v1", "itself")):
-                res = await s.call_tool("pair-test", {**asked["pair-test"][0], "b_dataset": bad})
+                res = await s.call_tool("stats-pair", {**asked["stats-pair"][0], "b_dataset": bad})
                 check(
                     f"pair-test b_dataset={bad}: refused with the command's message, nothing as an answer",
                     res.is_error and want in res.content[0].text,
                     res.content[0].text[:300],
                 )
-            res = await s.call_tool("rank-stability", {"dataset": "tickets_v1"})
+            res = await s.call_tool("stats-rank-stability", {"dataset": "tickets_v1"})
             check(
                 "rank-stability: two arms cannot be ranked: an error with the message, nothing as an answer",
                 res.is_error and "need at least 3 to rank" in res.content[0].text,
@@ -415,11 +429,11 @@ try:
                 and "ERROR (not-found)" in res.content[0].text,
                 res.content[0].text[:300],
             )
-            res = await s.call_tool("validate", {})
+            res = await s.call_tool("check", {})
             check(
                 "validate: answers, the verdict as data (its checks passed or named)",
                 not res.is_error
-                and "passed" in res.structured_content["result"]["values"]
+                and "passed" in res.structured_content["result"]
                 and "V1" in res.content[0].text,
                 res.content[0].text[:200],
             )
@@ -452,7 +466,7 @@ try:
                 res.is_error and "is not of type 'string'" in res.content[0].text,
                 res.content[0].text[:200],
             )
-            res = await s.call_tool("leaderboard", {"dataset": "tickets_v1", "asc": "false"})
+            res = await s.call_tool("dataset-leaderboard", {"dataset": "tickets_v1", "asc": "false"})
             check(
                 "a flag given as the string 'false' is refused, not read as on",
                 res.is_error and "is not of type 'boolean'" in res.content[0].text,
@@ -481,26 +495,35 @@ try:
 
     async def public_session():
         params = StdioServerParameters(
-            command=sys.executable, args=[str(HERE / "cli.py"), "mcp", "--public"], cwd=str(proj), env=env
+            command=sys.executable,
+            args=[str(HERE / "cli.py"), "mcp", "serve", "--public"],
+            cwd=str(proj),
+            env=env,
         )
         async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as s:
             await s.initialize()
             by = {t.name: t for t in (await s.list_tools()).tools}
             check(
                 "--public: the statistics are tools; validate, and every tool that shows a file, an item's text or an output, are not",
-                {"leaderboard", "pair-test", "family-test", "rank-stability", "run-compare", "round-list"}
+                {
+                    "dataset-leaderboard",
+                    "stats-pair",
+                    "stats-family",
+                    "stats-rank-stability",
+                    "run-compare",
+                    "round-list",
+                }
                 <= set(by)
                 and not {
-                    "validate",
-                    "data-ls",
+                    "check",
+                    "data-list",
                     "data-show",
                     "sheet-show",
-                    "comparison-item",
                     "comparison-items",
-                    "exposure",
-                    "sealed-counts",
+                    "heldout-list",
+                    "heldout-counts",
                     "label-mutants",
-                    "label-coverage-show",
+                    "label-coverage",
                 }
                 & set(by)
                 and sorted(by) == sorted(tools_for(True)),
@@ -517,9 +540,9 @@ try:
                 "item" not in by["dataset-items"].input_schema["properties"],
             )
             held = {
-                "pair-test": {"permutations", "items"},
-                "family-test": {"permutations", "items"},
-                "rank-stability": {"draws"},
+                "stats-pair": {"permutations", "items"},
+                "stats-family": {"permutations", "items"},
+                "stats-rank-stability": {"draws"},
             }
             check(
                 "--public: how long a statistic runs (permutations, draws) is not the caller's to set",
@@ -527,7 +550,7 @@ try:
                 {t: sorted(by[t].input_schema["properties"]) for t in held},
             )
             res = await s.call_tool(
-                "pair-test", {"dataset": "tickets_v1", "a": "tickets_lead2_v1", "b": "tickets_lead1_v1"}
+                "stats-pair", {"dataset": "tickets_v1", "a": "tickets_lead2_v1", "b": "tickets_lead1_v1"}
             )
             check(
                 "--public pair-test: numbers and ids only (no item text, no output)",

@@ -11,10 +11,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-29T17:27:43Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-29T18:04:00Z'
     reason: a second run of the record's config; data/runs is the record
@@ -25,10 +21,6 @@ arms:
   entered:
     how: ran
     at: '2026-09-29T17:27:43Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-29T18:04:00Z'
     reason: a second run of the record's config; data/runs is the record
@@ -39,20 +31,12 @@ arms:
   entered:
     how: ran
     at: '2026-09-29T17:27:43Z'
-    actor:
-      type: unknown
-      name: before 0.8.0
-      from: migration
   retired:
     at: '2026-09-29T18:04:00Z'
     reason: a second run of the record's config; data/runs is the record
 status: closed
 opened_at: '2026-09-29T17:27:43Z'
 closed_at: '2026-09-29T18:04:00Z'
-actor:
-  type: unknown
-  name: before 0.8.0
-  from: migration
 conclusion:
   text: 'Second runs moved nDCG@10 by −0.0126 (llama_l), −0.0047 (llama_s) and +0.0004 (qwen_s), each
     mixed with an adapter difference: between-run variance is still unmeasured. (REPORT_RETRIEVAL, between-run

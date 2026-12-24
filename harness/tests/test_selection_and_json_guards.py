@@ -21,7 +21,7 @@ from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HARNESS))  # the evaluation_harness package
-from evaluation_harness import _jsonout  # noqa: E402
+from evaluation_harness.ops.notes import plain  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
@@ -47,16 +47,13 @@ def run_of(system_id: str) -> Path:
 
 def main() -> int:
     # L6: a NaN inside a cell (a dict of scores) must not reach the envelope as the literal NaN.
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), _jsonout.collect("probe"):
-        _jsonout.table(["run", "scores"], [["r1", {"a": math.nan, "b": [1.0, math.inf]}]])
+    text = json.dumps(plain({"run": "r1", "scores": {"a": math.nan, "b": [1.0, math.inf]}}))
     try:
-        cell = json.loads(buf.getvalue(), parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
-        cell = cell["result"]["blocks"][0]["rows"][0]["scores"]
+        cell = json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))["scores"]
     except ValueError as e:
         cell = f"not strict JSON: {e}"
     check(
-        "json: a NaN or infinity inside a table cell is null, strict JSON",
+        "json: a NaN or infinity inside an answer is null, strict JSON (notes.plain, which every answer passes)",
         cell == {"a": None, "b": [1.0, None]},
         cell,
     )
@@ -77,13 +74,13 @@ def main() -> int:
 
     # M1: --against as a comma-separated list names the family exactly; one value stays a substring.
     a, b, c = "ag_anthropic_l_v1", "ag_anthropic_m_v1", "ag_anthropic_s_v1"
-    # a run's directory keeps the id it was made under (data/renames.json: systems)
+    # each run's folder is named by its run id
     dirs = {x: x.replace("_v1", "_n200_v1") for x in (a, b, c)}
-    r = evh("family-test", "ag_news_200", "--a", a, "--against", f"{b},{c}", "--json")
-    v = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    r = evh("stats", "family", "ag_news_200", "--a", a, "--against", f"{b},{c}", "--json")
+    v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     check("family-test: --against B,C is the family {B, C}", v.get("family_size") == 2, r.stderr[-300:] or v)
-    r = evh("family-test", "ag_news_200", "--a", a, "--against", "ag_anthropic_", "--json")
-    v1 = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+    r = evh("stats", "family", "ag_news_200", "--a", a, "--against", "ag_anthropic_", "--json")
+    v1 = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
     check("family-test: one value is still a substring", v1.get("family_size") == 2, r.stderr[-300:] or v1)
 
     # L5: opponents sharing different numbers of items: no single n is the family's.
@@ -95,7 +92,8 @@ def main() -> int:
         assert short is not None, "the copied run has no first score"
         _runstore.put_rows(short, _runstore.rows(short)[:40])
         r = evh(
-            "family-test",
+            "stats",
+            "family",
             "ag_news_200",
             "--a",
             a,
@@ -104,9 +102,10 @@ def main() -> int:
             "--json",
             EVAL_DATA_DIR=str(tmp),
         )
-        v = json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {}
+        v = json.loads(r.stdout)["result"] if r.returncode == 0 else {}
         t = evh(
-            "family-test",
+            "stats",
+            "family",
             "ag_news_200",
             "--a",
             a,

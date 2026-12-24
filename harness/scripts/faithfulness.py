@@ -1,19 +1,18 @@
 """Replay a system at the commits production ran and compare it with production's arm, item by item (RFC-030).
 
-    evh faithfulness --system filing_replay_v1 --dataset filing_history_v1 --production production_v1_20261105T120000
-    evh faithfulness --system filing_replay_v1 --dataset filing_history_v1 --production <run> --dry-run
+    evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production production_v1_20261105T120000
+    evh faithfulness measure --system filing_replay_v1 --dataset filing_history_v1 --production <run> --dry-run
 
 Every item of the dataset runs, in the replay's order, at the commit its code record says ran it then; each output is
 compared with production's (a recorded arm's run on the same dataset) by the adapter's `same(a, b)`, else as text.
 The result is written once, data/faithfulness/<model_id>/<n>.json: the counts, every disagreement with both sides, the
 hashes the gate checks (items, the record's deployed versions, adapter and its support modules), and the coverage:
 per commit, the functions of the system's code the replay entered and those it never did. The Models page and
-`evh model-list` read each version's summary from the records. It measures: exit 0 whatever it found. A disagreement whose cause is outside the system is named with `evh faithfulness-name`.
+`evh model list` read each version's summary from the records. It measures: exit 0 whatever it found. A disagreement whose cause is outside the system is named with `evh faithfulness name`.
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import shutil
 from pathlib import Path
@@ -23,8 +22,8 @@ from evaluation_harness import (
     _codeload,
     _coderec,
     _coverage,
+    _events,
     _faith,
-    _jsonout,
     _outputs,
     _replay,
 )
@@ -37,16 +36,14 @@ from evaluation_harness._common import (
     now,
 )
 from evaluation_harness.model import faithfulness as model_faithfulness
-from evaluation_harness.ops import legacy
 
 #: Disagreements printed; the record keeps every one.
 SHOWN = 30
 
 
-def body(**inputs: Any) -> int:
+def body(*, system: str, dataset: str, production: str, dry_run: bool) -> dict[str, Any]:
     """Replay at the recorded commits and compare with production."""
-    args = legacy.namespace(inputs, "faithfulness")
-    return _faithfulness(args)
+    return _faithfulness(system=system, dataset=dataset, production=production, dry_run=dry_run)
 
 
 def _production(run_id: str, ds: dict[str, Any]) -> dict[str, str]:
@@ -74,7 +71,7 @@ def _production(run_id: str, ds: dict[str, Any]) -> dict[str, str]:
     return out
 
 
-def _faithfulness(args: argparse.Namespace) -> int:
+def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) -> dict[str, Any]:
     from evaluation_harness import _models, _prompts, _seal  # noqa: PLC0415
     from evaluation_harness import run as _run  # noqa: PLC0415
     from evaluation_harness._actor import actor  # noqa: PLC0415
@@ -82,48 +79,46 @@ def _faithfulness(args: argparse.Namespace) -> int:
     from evaluation_harness._fingerprint import items_digest  # noqa: PLC0415
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
-    cfg, args.config = arm_of(args.system, args.dataset)
+    cfg, config = arm_of(system, dataset)
     try:
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
-        die(f"{args.config}: {exc}", "invalid-file")
+        die(f"{config}: {exc}", "invalid-file")
     if not _replay.is_replay(cfg):
-        die(f"{args.system} is not a replay system (it has no replay:)", "invalid-file")
-    call_system, score, adapter_id, adapter_path, warmup, _hook = load_adapter(
-        cfg.get("adapter"), args.config
-    )
+        die(f"{system} is not a replay system (it has no replay:)", "invalid-file")
+    call_system, score, adapter_id, adapter_path, warmup, _hook = load_adapter(cfg.get("adapter"), config)
     ds = load_dataset(cfg["dataset_id"])
-    plan = _replay.prepare(cfg, args.config, ds, adapter_path)
+    plan = _replay.prepare(cfg, config, ds, adapter_path)
     assert plan is not None
     if plan.candidate:
         die(
-            f"{args.config} runs every item at the candidate {plan.candidate[:12]}: faithfulness replays the commits "
+            f"{config} runs every item at the candidate {plan.candidate[:12]}: faithfulness replays the commits "
             "production ran. Use the replay system the candidate was made from.",
             "bad-argument",
         )
-    production = _production(args.production, ds)
+    production_out = _production(production, ds)
     commits = plan.commits()
-    print(
+    _events.say(
         f"faithfulness of {plan.model_id} on {ds['dataset_id']}: {len(plan.items)} items at {len(commits)} commit(s)"
     )
     for c, k in commits.items():
         have = (_coderec.copies_dir(plan.model_id) / c / ".evh-commit").is_file()
-        print(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
-    if args.dry_run:
-        print("DRY RUN: nothing was called")
-        _jsonout.value(
-            "plan",
-            {
+        _events.say(f"  {c[:12]}  {k} item(s)" + ("" if have else "  (to unpack)"))
+    if dry_run:
+        _events.say("DRY RUN: nothing was called")
+        return {
+            "exit": 0,
+            "plan": {
                 "model_id": plan.model_id,
                 "dataset_id": ds["dataset_id"],
                 "items": len(plan.items),
                 "commits": commits,
             },
-        )
-        return 0
+            "faithfulness": None,
+        }
     _seal.refuse_if_sealed(cfg["dataset_id"], "a faithfulness replay", cfg["system_id"])
     _replay.environment()
-    resolved = _prompts.resolve(cfg, args.config, cfg["system_id"])
+    resolved = _prompts.resolve(cfg, config, cfg["system_id"])
     if resolved is not None:
         import atexit  # noqa: PLC0415
 
@@ -150,14 +145,16 @@ def _faithfulness(args: argparse.Namespace) -> int:
     finally:
         shutil.rmtree(live, ignore_errors=True)
     if result["capped_at"]:
-        print(f"STOPPED by the cost cap at item {result['capped_at']}: a partial replay is not recorded")
-        return EXIT_STOPPED
+        _events.say(
+            f"STOPPED by the cost cap at item {result['capped_at']}: a partial replay is not recorded"
+        )
+        return {"exit": EXIT_STOPPED, "plan": None, "faithfulness": None}
     failed = {f["item_id"]: f["error"] for f in result.get("failed_items") or []}
     counts, disagreements = _faith.compare(
         [it["item_id"] for it in plan.items],
         result["outputs"],
         failed,
-        production,
+        production_out,
         same_at(adapter_path),
         plan.commit_of,
     )
@@ -177,7 +174,7 @@ def _faithfulness(args: argparse.Namespace) -> int:
         "versions_sha256": _coderec.versions_sha256(plan.record),
         "adapter_sha256": adapter_identity(adapter_id, adapter_path, plan)["sha256"],
         "commits": commits,
-        "production_run": args.production,
+        "production_run": production,
         "counts": counts,
         "disagreements": disagreements,
         "coverage": coverage,
@@ -186,30 +183,39 @@ def _faithfulness(args: argparse.Namespace) -> int:
     }
     n = model_faithfulness.write(rec)
     agree = counts["agree"]
-    print(
+    _events.say(
         f"\nrecord {plan.model_id}/{n}: {agree} of {counts['items']} agree with production"
         f" ({counts['differ']} differ, {counts['replay_errors']} replay error(s), "
         f"{counts['production_missing']} without a production output)"
     )
     for d in disagreements[:SHOWN]:
-        print(
+        _events.say(
             f"  {d['kind']:18} {d['item_id']}  at {str(d.get('commit') or '')[:12]}"
             f"\n      production: {str(d.get('production'))[:120]!r}\n      replay:     "
             + (d.get("error") or repr(str(d.get("replay"))[:120]))
         )
     if len(disagreements) > SHOWN:
-        print(f"  … {len(disagreements) - SHOWN} more in the record")
-    print("coverage (functions of the system's code the replay entered):")
+        _events.say(f"  … {len(disagreements) - SHOWN} more in the record")
+    _events.say("coverage (functions of the system's code the replay entered):")
     for c, v in coverage.items():
-        print(
+        _events.say(
             f"  {c[:12]}  {v['entered']} of {v['defined']} in {v['files']} file(s); never entered: {v['never_count']}"
         )
         for name in v["never"][:8]:
-            print(f"      {name}")
+            _events.say(f"      {name}")
     if disagreements:
-        print(
+        _events.say(
             "A replay is scored against a reference only once every disagreement is fixed or named (evh "
             f"faithfulness-name --model {plan.model_id} --item ITEM --cause ...)."
         )
-    _jsonout.value("faithfulness", {**rec, "n": n})
-    return 0
+    return {"exit": 0, "plan": None, "faithfulness": {**rec, "n": n}}
+
+
+def say_measure(r: dict[str, Any]) -> str:
+    """Nothing of its own: a replay says its plan, its record and its coverage as it goes."""
+    return ""
+
+
+def measure_status(r: dict[str, Any]) -> int:
+    """The command's exit code: 0 whatever it found, EXIT_STOPPED when the cost cap stopped the replay."""
+    return int(r["exit"])

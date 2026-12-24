@@ -1,6 +1,6 @@
 """What each arm actually cost, from the provider's bill rather than a price table. $0.
 
-    evh cost-report --dataset-id few_nerd_280
+    evh run cost --dataset few_nerd_280
 
 WHY THIS EXISTS
 
@@ -27,7 +27,7 @@ JUDGING
   A judge's calls are not in any run: each verdict stored under data/judge-verdicts/ records its own cost_usd. So the
   report ends with what judging cost, per scorer and judging set and per judge, summed from the verdicts: `billed` where
   the provider reported the cost, `estimated` (the scorer's price table on the token counts) where it did not.
-  --dataset-id keeps the judging sets of that dataset; --match, which names arms, leaves judging out.
+  --dataset keeps the judging sets of that dataset; --match, which names arms, leaves judging out.
 
 WHAT IT CANNOT TELL YOU
 
@@ -39,8 +39,9 @@ WHAT IT CANNOT TELL YOU
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
-from evaluation_harness import _jsonout, _runs
+from evaluation_harness import _events, _runs
 from evaluation_harness._common import die
 from evaluation_harness._runs import left_out, runs_on
 from evaluation_harness.axes import with_coverage
@@ -75,31 +76,36 @@ def _ratio(r: float | None) -> str:
     return f"{r:>8.2f}x" if r is not None else f"{'—':>8} "
 
 
-def _print_judging(rows: list[dict]) -> None:
+def _judging_lines(rows: list[dict[str, Any]]) -> list[str]:
     """The judging table: a line per scorer and judging set, its judges under it, and the total."""
-    sets: dict[tuple[str, str], list[dict]] = {}
+    sets: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
         sets.setdefault((r["scorer"], r["set"]), []).append(r)
     w = max(len(f"{s}@{k}") for s, k in sets) + 2
-    print("\n  what judging cost, from the verdicts in data/judge-verdicts/")
-    print(f"  {'scorer@judging set':{w}}{'verdicts':>10}{'billed':>11}{'estimated':>11}")
-    print("  " + "-" * (w + 32))
+    out = ["\n  what judging cost, from the verdicts in data/judge-verdicts/"]
+    out.append(f"  {'scorer@judging set':{w}}{'verdicts':>10}{'billed':>11}{'estimated':>11}")
+    out.append("  " + "-" * (w + 32))
     for (scorer, set_id), rs in sets.items():
         ds = next((r["dataset"] for r in rs if r["dataset"]), "")
         line = [sum(r["verdicts"] for r in rs), sum(r["billed"] for r in rs), sum(r["estimated"] for r in rs)]
-        print(
+        out.append(
             f"  {scorer + '@' + set_id:{w}}{line[0]:>10}{line[1]:>11.4f}{line[2]:>11.4f}  ({ds or 'no such judging set'})"
         )
         for r in rs:
-            print(f"    {r['judge']:{w - 2}}{r['verdicts']:>10}{r['billed']:>11.4f}{r['estimated']:>11.4f}")
-    print("  " + "-" * (w + 32))
-    print(
+            out.append(
+                f"    {r['judge']:{w - 2}}{r['verdicts']:>10}{r['billed']:>11.4f}{r['estimated']:>11.4f}"
+            )
+    out.append("  " + "-" * (w + 32))
+    out.append(
         f"  {'TOTAL':{w}}{sum(r['verdicts'] for r in rows):>10}{sum(r['billed'] for r in rows):>11.4f}"
         f"{sum(r['estimated'] for r in rows):>11.4f}"
     )
     n = sum(r["estimated_verdicts"] for r in rows)
     if n:
-        print(f"\n  {n} verdict(s) had no provider bill: 'estimated' prices them from the scorer's table.")
+        out.append(
+            f"\n  {n} verdict(s) had no provider bill: 'estimated' prices them from the scorer's table."
+        )
+    return out
 
 
 def _repeat_names(runs: list) -> dict[Path, str]:
@@ -123,13 +129,13 @@ def _repeat_names(runs: list) -> dict[Path, str]:
     return out
 
 
-def body(dataset_id: str | None = None, match: str | None = None) -> int:
+def body(dataset_id: str | None = None, match: str | None = None) -> dict[str, Any]:
     """Report cost metrics for runs: what the provider billed against what the run recorded, and what judging cost."""
-    rows = []
-    no_bill = []
+    rows: list[dict[str, Any]] = []
+    no_bill: list[dict[str, Any]] = []
     runs = runs_on(dataset_id or None, match=match)
     for line in left_out(dataset_id or None, match=match):
-        print(f"  WARNING: {line}: its cost is not in this report.")
+        _events.say(f"  WARNING: {line}: its cost is not in this report.")
     names = _repeat_names(runs)
     for d, m in runs:
         cid = names[d]
@@ -137,64 +143,85 @@ def body(dataset_id: str | None = None, match: str | None = None) -> int:
         if total == 0:
             continue
         if with_bill == 0:
-            no_bill.append((cid, recorded, m.get("dataset_id"), m.get("cost_coverage")))
+            no_bill.append(
+                {
+                    "arm": cid,
+                    "recorded": recorded,
+                    "dataset": m.get("dataset_id"),
+                    "coverage": m.get("cost_coverage"),
+                }
+            )
             continue
         if with_bill != total:
             # Half a bill is not a bill. Say so rather than summing a mixture.
             no_bill.append(
-                (
-                    f"{cid} (only {with_bill}/{total} items billed)",
-                    recorded,
-                    m.get("dataset_id"),
-                    m.get("cost_coverage"),
-                )
+                {
+                    "arm": f"{cid} (only {with_bill}/{total} items billed)",
+                    "recorded": recorded,
+                    "dataset": m.get("dataset_id"),
+                    "coverage": m.get("cost_coverage"),
+                }
             )
             continue
-        rows.append((billed, recorded, cid, m.get("dataset_id")))
+        rows.append({"arm": cid, "billed": billed, "recorded": recorded, "dataset": m.get("dataset_id")})
 
     judging = [] if match else judge_costs(dataset_id or None)
     if not rows and not no_bill and not judging:
         die("no runs matched", "not-found")
 
-    rows.sort(key=lambda r: -r[0])
+    rows.sort(key=lambda r: -r["billed"])
+    known = [r["recorded"] for r in rows if r["recorded"] is not None]
+    return {
+        "rows": rows,
+        "no_bill": no_bill,
+        "judging": judging,
+        "total_billed": sum((r["billed"] for r in rows), 0.0),
+        # The recorded total is of the runs that recorded one, and says how many did not: an unknown is not $0.
+        "total_recorded": sum(known) if known else None,
+        "unrecorded": len(rows) - len(known),
+    }
+
+
+def say_cost(result: dict[str, Any]) -> str:
+    """The report as it reads on the terminal: the arms' bills, the runs with no bill, what judging cost."""
+    rows = result["rows"]
+    no_bill = result["no_bill"]
+    out: list[str] = []
     if rows or no_bill:
-        w = max((len(r[2]) for r in rows), default=20) + 2
-        print(f"  {'arm':{w}}{'billed':>11}{'recorded':>11}{'ratio':>9}")
-        print("  " + "-" * (w + 31))
-        tb, known = 0.0, []
-        for billed, recorded, cid, _ds in rows:
+        w = max((len(r["arm"]) for r in rows), default=20) + 2
+        out.append(f"  {'arm':{w}}{'billed':>11}{'recorded':>11}{'ratio':>9}")
+        out.append("  " + "-" * (w + 31))
+        for r in rows:
+            billed, recorded = r["billed"], r["recorded"]
             ratio = (billed / recorded) if recorded else None
             differs = recorded is not None and (billed > 0 if ratio is None else abs(ratio - 1) > 0.01)
             flag = "  <-- recorded is the price table" if differs else ""
-            print(f"  {cid:{w}}{billed:>11.4f}{_usd(recorded):>11}{_ratio(ratio)}{flag}")
-            tb += billed
-            if recorded is not None:
-                known.append(recorded)
-        print("  " + "-" * (w + 31))
-        # The recorded total is of the runs that recorded one, and says how many did not: an unknown is not $0.
-        tr = sum(known) if known else None
-        unrecorded = len(rows) - len(known)
-        print(
+            out.append(f"  {r['arm']:{w}}{billed:>11.4f}{_usd(recorded):>11}{_ratio(ratio)}{flag}")
+        out.append("  " + "-" * (w + 31))
+        tb, tr = result["total_billed"], result["total_recorded"]
+        unrecorded = result["unrecorded"]
+        out.append(
             f"  {'TOTAL':{w}}{tb:>11.4f}{_usd(tr):>11}{_ratio((tb / tr) if tr else None)}"
             + (f"  ({unrecorded} run{'s' if unrecorded != 1 else ''} recorded no cost)" if unrecorded else "")
         )
 
     if no_bill:
-        print(
+        out.append(
             f"\n  {len(no_bill)} run(s) with NO provider bill — the price table is all "
             f"there is, and they are NOT in the total above:"
         )
-        for cid, recorded, ds, coverage in no_bill:
-            print(
-                f"    {cid}  {'—' if recorded is None else with_coverage(f'${recorded:.4f}', coverage)}  ({ds})"
+        for r in no_bill:
+            recorded = r["recorded"]
+            out.append(
+                f"    {r['arm']}  {'—' if recorded is None else with_coverage(f'${recorded:.4f}', r['coverage'])}"
+                f"  ({r['dataset']})"
             )
 
     if rows or no_bill:
-        print("\n  'billed' is the sum of _meta.usage.cost over every item: what the provider")
-        print("  charged. 'recorded' is the run's own cost_usd, which for runs measured")
-        print("  before 2026-09-29 is tokens x the rate in the arm's yaml. Where they differ,")
-        print("  the bill is the measurement and the price table was the guess.")
-    if judging:
-        _print_judging(judging)
-        _jsonout.value("judging", judging)
-    return 0
+        out.append("\n  'billed' is the sum of _meta.usage.cost over every item: what the provider")
+        out.append("  charged. 'recorded' is the run's own cost_usd, which for runs measured")
+        out.append("  before 2026-09-29 is tokens x the rate in the arm's yaml. Where they differ,")
+        out.append("  the bill is the measurement and the price table was the guess.")
+    if result["judging"]:
+        out.extend(_judging_lines(result["judging"]))
+    return "\n".join(out)

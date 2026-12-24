@@ -5,9 +5,9 @@
 
 A git project with a goal and priced systems pointing at a fake OpenAI-shaped server that reports usage tokens, so
 each call is billed. A round is opened on the page with a budget lower than the cap the page then sends. Checked:
-the estimate on the page is the one `evh run --dry-run` prints; the cap the page typed is the job's EVAL_MAX_COST_USD;
+the estimate on the page is the one `evh run create --dry-run` prints; the cap the page typed is the job's EVAL_MAX_COST_USD;
 the round's ledger holds the run to the lesser of its cap and the round's budget; a run made with an uncommitted system
-file is recorded dirty and one made after a commit is not; `evh runs-list` stars the first and prints the legend; the
+file is recorded dirty and one made after a commit is not; `evh run list` stars the first and prints the legend; the
 job's spent is the run's and the ledger's; at 390 px the commit notice sits above the button and nothing scrolls sideways.
 No real provider is called: the base_url of every system is this process's fake.
 """
@@ -115,7 +115,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     for _ in range(300):
@@ -188,14 +188,14 @@ try:
     r = evh("init", "--store", "files", "--tutorial")
     shutil.copytree(KIT / "tickets", proj / "tickets")
     for step in (
-        ("dataset-create", "--dataset-id", DS, "--source-dir", "tickets"),
-        ("dataset-materialize", "--dataset-id", DS),
-        ("label-import", "--sheet", str(KIT / "gold"), "--dataset-id", DS, "--set", "g", "--by", "t"),
-        ("reference-promote", "--dataset-id", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
-        ("goal-new", GOAL, "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
+        ("dataset", "create", DS, "--source-dir", "tickets"),
+        ("dataset", "materialize", DS),
+        ("label", "import", DS, "g", "--sheet", str(KIT / "gold"), "--by", "t"),
+        ("reference", "promote", DS, "--labels", "g", "--tier", "gold", "--reason", "the kit's summaries, for the test", "--by", "t"),
+        ("goal", "create", GOAL, "--set", "title=Ticket summaries", "--set", "statement=A one-line summary of a ticket.",
          "--set", "decision=Which system writes it.", "--set", "success_criteria.primary.measure=overlap_f1",
          "--set", "success_criteria.primary.direction=higher", "--set", f"datasets.0.dataset_id={DS}", "--set", "datasets.0.role=pilot"),
-        ("catalog",),
+        ("catalog", "build",),
     ):  # fmt: skip
         r = r if r.returncode else evh(*step)
     git("init", "-q")
@@ -240,7 +240,7 @@ try:
                 page.wait_for_selector("#rn-out pre, #rn-out [role=alert]", state="attached", timeout=60000)
                 shown = page.locator("#rn-out").inner_text()
                 api_est = page.evaluate(
-                    "(i) => fetch('/api/v1/estimate', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-EVH-Data': '1'}, body: JSON.stringify({operation: 'sweep', inputs: i})}).then((r) => r.json())",
+                    "(i) => fetch('/api/v1/estimate', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-EVH-Data': '1'}, body: JSON.stringify({operation: 'run-sweep', inputs: i})}).then((r) => r.json())",
                     {"systems": [system], "dataset": DS, "goal": GOAL, "round": "r1"},
                 )
                 evidence(
@@ -264,7 +264,7 @@ try:
                 page.fill("#ev-by", "tester")
                 page.click("#rn-go")
                 page.wait_for_selector(f"#arms li:has-text('{system}')", timeout=180000)
-                jd, job = last_job("sweep")
+                jd, job = last_job("run-sweep")
                 return {
                     "shown": shown,
                     "reach": reach,
@@ -278,11 +278,11 @@ try:
             system_yaml("paid_a")
             a = run_one("paid_a", CAP1)
             ma = metrics_of("paid_a")
-            cli = evh("run", "--system", "paid_a", "--dataset", DS, "--dry-run")
+            cli = evh("run", "create", "--system", "paid_a", "--dataset", DS, "--dry-run")
             page_est, cli_est = dollars(a["shown"]), dollars(cli.stdout)
             evidence("1", f"page={page_est!r} cli={cli_est!r}")
             check(
-                "1 estimate: the page shows a positive dollar figure, equal to `evh run --dry-run`'s for the arm",
+                "1 estimate: the page shows a positive dollar figure, equal to `evh run create --dry-run`'s for the arm",
                 page_est is not None and float(page_est) > 0 and page_est == cli_est,
                 (a["shown"], cli.stdout[-600:], cli.stderr[-300:]),
             )
@@ -358,7 +358,7 @@ try:
                 (ma.get("build"), mb.get("build"), git("status", "--short").stdout),
             )
 
-            rl = evh("runs-list")
+            rl = evh("run", "list")
             rows = {
                 s: [ln for ln in rl.stdout.splitlines() if ln.startswith(f"{s}_")]
                 for s in ("paid_a", "paid_b")

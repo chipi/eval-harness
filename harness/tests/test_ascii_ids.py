@@ -149,14 +149,14 @@ try:
     )
 
     # Writers refuse a non-ASCII id, naming the rule, and write nothing.
-    r = evh("dataset-create", "--dataset-id", DS, "--source-dir", "data/sources/tickets_v1")
+    r = evh("dataset", "create", DS, "--source-dir", "data/sources/tickets_v1")
     check(
         "dataset-create refuses a non-ASCII id, naming ASCII",
         r.returncode != 0 and "ASCII" in r.stderr and "Traceback" not in r.stderr,
         r.stdout + r.stderr,
     )
     check("it wrote no record", not _runstore.exists(proj, f"datasets/{DS}.json"))
-    r = evh("system-new", SYS, "--set", "params.provider=echo")
+    r = evh("system", "create", SYS, "--set", "params.provider=echo")
     check(
         "system-new refuses a non-ASCII id, naming ASCII",
         r.returncode != 0 and "ASCII" in r.stderr and "Traceback" not in r.stderr,
@@ -164,17 +164,17 @@ try:
     )
     check("it wrote no record either", not _runstore.exists(proj, f"systems/{SYS}.yaml"))
 
-    r = evh("dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "data/sources/tickets_v1")
+    r = evh("dataset", "create", "tickets_v1", "--source-dir", "data/sources/tickets_v1")
     check("an ASCII dataset is made", r.returncode == 0, r.stdout + r.stderr)
-    r = evh("system-new", "echo_v1", "--set", "params.provider=echo")
+    r = evh("system", "create", "echo_v1", "--set", "params.provider=echo")
     check("an ASCII system is made", r.returncode == 0, r.stdout + r.stderr)
     r = evh(
-        "import-run", "--dataset-id", "tickets_v1", "--system-id", "echo_v1", "--run-id", "série_1",
+        "run", "import", "série_1", "--dataset", "tickets_v1", "--system", "echo_v1",
         "--scores", "scores.jsonl", "--primary-metric", "wer", "--asc", "--build-ref", "t", "--source", "test",
-        "--scorer-id", "wer",
+        "--scored-by", "wer",
     )  # fmt: skip
     check(
-        "import-run refuses a non-ASCII --run-id, naming ASCII",
+        "run import refuses a non-ASCII RUN, naming ASCII",
         r.returncode != 0 and "ASCII" in r.stderr and "Traceback" not in r.stderr,
         r.stdout + r.stderr,
     )
@@ -192,9 +192,9 @@ try:
         f"system_id: {SYS}\nparams:\n  provider: echo\n  sentences: 1\n",
     )
     for what, args in (
-        ("dataset-show", ("dataset-show", DS)),
-        ("system-show", ("system-show", SYS)),
-        ("system-set", ("system-set", SYS, "--set", "params.sentences=2")),
+        ("dataset show", ("dataset", "show", DS)),
+        ("system show", ("system", "show", SYS)),
+        ("system set", ("system", "set", SYS, "--set", "params.sentences=2")),
     ):
         r = evh(*args)
         check(
@@ -202,7 +202,7 @@ try:
             r.returncode != 0 and "ASCII" in r.stderr and "Traceback" not in r.stderr,
             r.stdout[-300:] + r.stderr[-300:],
         )
-    r = evh("validate")
+    r = evh("check")
     out = r.stdout + r.stderr
     check(
         "validate fails V1 (the schema pattern) and does not crash",

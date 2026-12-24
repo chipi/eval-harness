@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assertions for `evh mcp --http` (RFC-018), through the official SDK's streamable HTTP client.
+"""Assertions for `evh mcp serve --http` (RFC-018), through the official SDK's streamable HTTP client.
 
     python tests/test_mcp_http.py
 
@@ -64,7 +64,18 @@ with socket.socket() as s:
     port = s.getsockname()[1]
 env = dict(os.environ, EVAL_HOME=str(tmp))
 env.pop("EVAL_DATA_DIR", None)
-cmd = [sys.executable, str(HERE / "cli.py"), "mcp", "--http", "--port", str(port), "--public", "--rate", "6"]
+cmd = [
+    sys.executable,
+    str(HERE / "cli.py"),
+    "mcp",
+    "serve",
+    "--http",
+    "--port",
+    str(port),
+    "--public",
+    "--rate",
+    "6",
+]
 # The hooks file named relative to where the server starts (the project's parent): read there, before the server
 # moves into the project.
 cmd += ["--allowed-host", "evals.example.test", "--project", tmp.name, "--hooks", f"{tmp.name}/hooks.py"]
@@ -118,7 +129,7 @@ try:
             tools = {t.name: t for t in (await s.list_tools()).tools}
             check(
                 "--public: no tool answers with an item's text, an output or a label (the sheet, an item, the items' outputs), and no input of one that remains does",
-                not {"sheet-show", "comparison-item", "comparison-items"} & set(tools)
+                not {"sheet-show", "comparison-items"} & set(tools)
                 and not {"group", "group_match"}
                 & set(tools["comparison-crosstab"].input_schema["properties"])
                 and "item" not in tools["dataset-items"].input_schema["properties"],
@@ -206,6 +217,7 @@ cmd2 = [
     sys.executable,
     str(HERE / "cli.py"),
     "mcp",
+    "serve",
     "--http",
     "--port",
     str(port2),
@@ -329,7 +341,7 @@ finally:
     srv2.wait(timeout=10)
 
 r = subprocess.run(
-    [sys.executable, str(HERE / "cli.py"), "mcp", "--http", "--bind", "0.0.0.0"],  # noqa: S104  # nosec B104 -- refused, never bound
+    [sys.executable, str(HERE / "cli.py"), "mcp", "serve", "--http", "--bind", "0.0.0.0"],  # noqa: S104  # nosec B104 -- refused, never bound
     cwd=tmp,
     env=env,
     capture_output=True,

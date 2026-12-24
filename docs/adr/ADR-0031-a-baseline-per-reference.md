@@ -9,7 +9,7 @@
 A project relabelled a dataset: the same items, new labels (eval, 2026-12-16: about 20 runs imported with `import-run`
 against the first labels, each to be scored again against the second). Two things stood in the way.
 
-- **A run could hold one imported score.** `import-run` refused a run that was already there, and `evh rescore`, which
+- **A run could hold one imported score.** `run import` refused a run that was already there, and `evh run rescore`, which
   adds a score to a run, needs the run's stored outputs; an imported run has only per-item metrics. A second run of the
   same system on the same dataset fails V8.
 - **A goal had one baseline per dataset.** The goal page groups arms by the reference they are scored against, but a
@@ -21,8 +21,8 @@ against the first labels, each to be scored again against the second). Two thing
 
 **`import-run --onto RUN --reference-id REF`** writes the imported scores as another score of an imported run, beside
 its others (`scores/<scorer>@<reference>/`), read under REF's id as its own arm (`silver-naming-v2/<dataset>/<system>`).
-The run stays one run. Refused: a run that was not imported (its outputs are stored; `evh rescore` scores them again),
-another dataset or system than the run's, no `--reference-id`, and a reference the run is already scored against.
+The run stays one run. Refused: a run that was not imported (its outputs are stored; `evh run rescore` scores them
+again), another dataset or system than the run's, no `--reference-id`, and a reference the run is already scored against.
 (As first built it was read under a re-score's label, which names every silver reference `silver`: a run's scores
 against two silver references were one arm, and the newer reference's baseline shadowed the older's (eval,
 2026-12-16). Every score added to an imported run is read under its reference's id, those written as `silver` too.)

@@ -19,6 +19,15 @@ def body(**inputs) -> int:
     return 0
 
 
+def say_body(r) -> str:
+    """The fixture jobs' text: nothing of their own (their body printed its inputs)."""
+    return ""
+
+
+#: The fixture jobs' answer: whatever their body gives back (a test of the declarations, not of the answer).
+ANY: dict = {"type": "object"}
+
+
 def extra_locks(inputs) -> list[tuple[str, bool]]:
     """A lock the inputs name by a rule a template cannot say."""
     return [(f"extra:{inputs.get('system')}", True)]
@@ -26,7 +35,7 @@ def extra_locks(inputs) -> list[tuple[str, bool]]:
 
 SPEND = Op(
     "t-spend", "work", "synthetic: a work operation that spends, names a system, takes files and can be resumed",
-    "POST", "/t/{system}/spend", f"{_S}:body", "",
+    "POST", "/t/{system}/spend", f"{_S}:body", f"{_S}:say_body", output=ANY,
     locks=(("system:{system}", True), ("dataset:{dataset}", False)), locks_fn=f"{_S}:extra_locks", spends=True,
     required=("system",), resume=("resume", "run_id"), exclusive=(("name", "kind"),),
     inputs={
@@ -45,12 +54,12 @@ SPEND = Op(
 
 PLAIN = Op(
     "t-plain", "work", "synthetic: a work operation that writes nothing another job writes",
-    "POST", "/t/plain", f"{_S}:body", "", locks=(), inputs={"note": {"type": "string"}},
+    "POST", "/t/plain", f"{_S}:body", f"{_S}:say_body", output=ANY, locks=(), inputs={"note": {"type": "string"}},
 )  # fmt: skip
 
 DECIDE = Op(
     "t-decide", "decision", "synthetic: a decision with its reason as an input and a composite part",
-    "POST", "/t/{goal}/{study}/decide", f"{_S}:body", "",
+    "POST", "/t/{goal}/{study}/decide", f"{_S}:body", f"{_S}:say_body", output=ANY,
     locks=(("study:{study}", True),), why="reason", required=("study", "reason"),
     parts={"goal": "study", "study": "study"}, parts_fn=f"{_S}:study_of",
     inputs={"study": {"type": "string", "description": "goal/study"}, "reason": {"type": "string"}},
@@ -63,21 +72,60 @@ def study_of(goal: str, study: str) -> dict[str, str]:
 
 
 MIGRATE = Op(
-    "t-migrate", "work", "synthetic: a migration holds the whole project", "POST", "/t/migrate", f"{_S}:body", "",
+    "t-migrate", "work", "synthetic: a migration holds the whole project", "POST", "/t/migrate", f"{_S}:body", f"{_S}:say_body", output=ANY,
     locks="project", inputs={},
 )  # fmt: skip
 
 
-def slow_body(**inputs) -> int:
-    """Prints a line, takes a while, prints another: a log that is live shows the first while the job still runs."""
-    print("first", flush=True)
+def slow_core(**inputs) -> dict:
+    """Says a line, takes a while, says another: a log that is live shows the first while the job still runs."""
+    from evaluation_harness import _events  # noqa: PLC0415
+
+    _events.say("first")
     time.sleep(1.5)
-    print("second")
-    return 0
+    _events.say("second")
+    return {"said": 2}
+
+
+def say_live(r: dict) -> str:
+    """Nothing of its own: its lines were said as it ran."""
+    return ""
 
 
 LIVE = Op(
-    "t-live", "work", "synthetic: prints, waits, prints", "POST", "/t/live", f"{_S}:slow_body", "", locks=(), inputs={},
+    "t-live", "work", "synthetic: says, waits, says", "POST", "/t/live", f"{_S}:slow_core", f"{_S}:say_live", locks=(),
+    inputs={}, output={"type": "object", "properties": {"said": {"type": "integer"}}},
 )  # fmt: skip
 
 ALL = (SPEND, PLAIN, DECIDE, MIGRATE, LIVE)
+
+
+def core(*, note: str | None = None, mode: str | None = None) -> dict:
+    """A converted job's core: says a line, answers a dict; `mode` refuses, crashes or asks for the exit code 6."""
+    from evaluation_harness import _common, _events  # noqa: PLC0415
+
+    _events.say("working")
+    if mode == "refuse":
+        _common.die("nothing like it", "not-found")
+    if mode == "crash":
+        raise RuntimeError("boom")
+    _events.say("done")
+    return {"echo": note, "mode": mode}
+
+
+def say_core(result: dict) -> str:
+    """What the command prints of the core's answer."""
+    return f"echo: {result['echo']}"
+
+
+def flagged(result: dict) -> int:
+    """The exit code the answer asks for."""
+    return 6 if result["mode"] == "flag" else 0
+
+
+#: A converted job: not in ALL, which holds the unconverted ones the declaration checks go over.
+CORE = Op(
+    "t-core", "work", "synthetic: a converted job that says two lines", "POST", "/t/core", f"{_S}:core", f"{_S}:say_core",
+    locks=(), status=f"{_S}:flagged", inputs={"note": {"type": "string"}, "mode": {"type": "string"}},
+    output={"type": "object", "properties": {"echo": {"type": ["string", "null"]}, "mode": {"type": ["string", "null"]}}},
+)  # fmt: skip

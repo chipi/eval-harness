@@ -1,7 +1,7 @@
 """A field set proposed from a dataset source's features, for a person to read and accept (PLAN_0.8.0 E8).
 
-    evh fieldset-propose --source croissant --query '{"path": "croissant.json", "text": "text"}' --fieldset-id notes
-    evh fieldset-propose … --write          write data/fields/<id>.yaml (never over one that exists)
+    evh fieldset propose notes --source croissant --query '{"path": "croissant.json", "text": "text"}'
+    evh fieldset propose … --write          write data/fields/<id>.yaml (never over one that exists)
 
 Each feature the source describes (`describe(query)["features"]`, {name: type}) becomes a field: its type mapped to
 the field set's (schema.org's sc:Integer is integer, sc:Text text, …); a text feature whose sampled values are few
@@ -18,9 +18,8 @@ import sys
 from typing import Any
 
 import yaml
-from evaluation_harness import _fields, _ids, _jsonout, _sources, _store
+from evaluation_harness import _fields, _ids, _sources, _store
 from evaluation_harness._common import FIELDS, die, write_text_atomic
-from evaluation_harness.ops import legacy
 
 #: A source's feature types (schema.org's, Hugging Face's and Python's spellings) as the field set's types.
 TYPES = {
@@ -67,33 +66,40 @@ def propose(
     return out
 
 
-def body(**inputs: Any) -> int:
+def body(
+    *,
+    source: str,
+    query: str,
+    fieldset_id: str,
+    sample: int,
+    max_choices: int,
+    write: bool,
+) -> dict[str, Any]:
     """Print (or write) a field set proposed from a source's features."""
-    args = legacy.namespace(inputs, "fieldset-propose")
-    if not _ids.SNAKE.ok(args.fieldset_id):
+    if not _ids.SNAKE.ok(fieldset_id):
         die(
-            f"--fieldset-id {args.fieldset_id!r}: {_ids.SNAKE.problem(args.fieldset_id)} ({_ids.SNAKE.says()})",
+            f"{fieldset_id!r}: {_ids.SNAKE.problem(fieldset_id)} ({_ids.SNAKE.says()})",
             "bad-argument",
         )
     try:
-        query = json.loads(args.query)
+        query_doc = json.loads(query)
     except ValueError as e:
         die(f"--query is not JSON: {e}", "bad-argument")
     # The text is the item, the id its identity and the answer its reference (dataset-create's label set): none is a
     # field of it.
-    skip = {query.get("text"), query.get("id"), query.get("answer")} - {None}
-    cls, _path = _sources.resolve(args.source)
+    skip = {query_doc.get("text"), query_doc.get("id"), query_doc.get("answer")} - {None}
+    cls, _path = _sources.resolve(source)
     src = cls({})
     try:
-        features = (src.describe(query) or {}).get("features") or {}
+        features = (src.describe(query_doc) or {}).get("features") or {}
         samples = []
         if features:
             names = {NAME.sub("_", str(k).rsplit("/", 1)[-1].lower()).strip("_") for k in features}
             keep = sorted(names - skip)
-            items = src.items({**query, "fields": keep})
+            items = src.items({**query_doc, "fields": keep})
             try:
                 for n, it in enumerate(items):
-                    if n >= args.sample:
+                    if n >= sample:
                         break
                     samples.append(it.get("fields") or {})
             finally:
@@ -102,34 +108,49 @@ def body(**inputs: Any) -> int:
                 if close:
                     close()
     except (ValueError, OSError) as e:
-        die(f"--source {args.source}: {e}", "invalid-file")
+        die(f"--source {source}: {e}", "invalid-file")
     if not features:
-        die(f"--source {args.source}: it describes no features to propose fields from", "not-enough")
-    fields = propose(features, samples, skip, args.max_choices)
+        die(f"--source {source}: it describes no features to propose fields from", "not-enough")
+    fields = propose(features, samples, skip, max_choices)
     doc = {
-        "fieldset_id": args.fieldset_id,
-        "description": f"proposed from source {args.source}; read before accepting",
+        "fieldset_id": fieldset_id,
+        "description": f"proposed from source {source}; read before accepting",
         "fields": fields,
     }
-    problems = _fields.fieldset_problems(args.fieldset_id, doc)
+    problems = _fields.fieldset_problems(fieldset_id, doc)
     if problems:
         die("the proposal is not a valid field set: " + "; ".join(problems[:5]), "invalid-file")
     text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
-    _jsonout.values({"fieldset": doc, "written": bool(args.write)})
-    if not args.write:
-        print(text, end="")
+    # The YAML is the thing to read, so it is part of the answer either way: the terminal shows it, a job's result.json
+    # carries it.
+    if not write:
         print(
             f"# {len(fields)} field(s). Read it; to accept: the same command with --write",
             file=sys.stderr,
         )
-        return 0
-    out = FIELDS / f"{args.fieldset_id}.yaml"
-    if _store.exists(out):
+        return {"fieldset": doc, "written": False, "path": None, "n_fields": len(fields), "text": text}
+    path = FIELDS / f"{fieldset_id}.yaml"
+    if _store.exists(path):
         die(
-            f"{out} exists: a field set is not overwritten (name another --fieldset-id)",
+            f"{path} exists: a field set is not overwritten (name another field set)",
             "would-overwrite",
         )
-    _store.mkdir(out.parent, parents=True, exist_ok=True)
-    write_text_atomic(out, text)
-    print(f"wrote {out}: {len(fields)} field(s); use it: dataset-create … --fieldset {args.fieldset_id}")
-    return 0
+    _store.mkdir(path.parent, parents=True, exist_ok=True)
+    write_text_atomic(path, text)
+    return {
+        "fieldset": doc,
+        "written": True,
+        "path": str(path),
+        "n_fields": len(fields),
+        "text": text,
+    }
+
+
+def say_propose(result: dict[str, Any]) -> str:
+    """The proposal's YAML to read before accepting it, or the file it was written to and how to use it."""
+    if not result["written"]:
+        return result["text"].removesuffix("\n")  # print adds the newline the old `end=""` left to the YAML
+    return (
+        f"wrote {result['path']}: {result['n_fields']} field(s); use it: "
+        f"dataset-create … --fieldset {result['fieldset']['fieldset_id']}"
+    )

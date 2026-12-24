@@ -1,15 +1,15 @@
 """Change what describes a dataset, never its items: its licence, description, use or card (PLAN_0.8.0 E2, E3, E4;
 RFC-042 A).
 
-    evh dataset-describe --dataset-id D --licence CC-BY-SA-4.0
-    evh dataset-describe --dataset-id D --use selection       # for choosing, never evidence (evidence: take it off)
-    evh dataset-describe --dataset-id D --description "200 news articles, four topics, stratified"
-    evh dataset-describe --dataset-id D --licence none        # take the licence off
-    evh dataset-describe --card-template > card.yaml          # the card's questions, to fill
-    evh dataset-describe --dataset-id D --card card.yaml      # the filled card (it replaces the one there)
+    evh dataset set D --licence CC-BY-SA-4.0
+    evh dataset set D --use selection       # for choosing, never evidence (evidence: take it off)
+    evh dataset set D --description "200 news articles, four topics, stratified"
+    evh dataset set D --licence none        # take the licence off
+    evh dataset set --card-template > card.yaml          # the card's questions, to fill
+    evh dataset set D --card card.yaml      # the filled card (it replaces the one there)
 
 The items, their hashes, the id and the version stay: a dataset described differently is the same dataset, so no
-run measured on it changes and no version is spent (E3). `evh licences` lists the ids; `unknown` when the source
+run measured on it changes and no version is spent (E3). `evh dataset licences` lists the ids; `unknown` when the source
 states none, `LicenseRef-<name>` for a licence of its own. The card answers the datasheet questions under Croissant
 RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); an empty answer is left out.
 """
@@ -21,7 +21,6 @@ from typing import Any
 
 from evaluation_harness import _card, _licences, _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, read_json, write_json
-from evaluation_harness.ops import legacy
 
 
 def _read_card(path: Path) -> dict:
@@ -43,60 +42,92 @@ def _read_card(path: Path) -> dict:
     return {k: card[k] for k in _card.QUESTIONS if card.get(k)}
 
 
-def body(**inputs: Any) -> int:
-    """Set or clear a dataset's licence or use, or set its description or card."""
-    args = legacy.namespace(inputs, "dataset-describe")
-    if args.card_template:
-        print(_card.template(), end="")
-        return 0
-    if not args.dataset_id:
-        die("name the dataset: --dataset-id", "bad-argument")
-    if args.licence is None and args.description is None and args.card is None and args.use is None:
+def body(
+    *,
+    dataset_id: str | None,
+    licence: str | None,
+    description: str | None,
+    use: str | None,
+    card: Path | None,
+    card_template: bool,
+) -> dict[str, Any]:
+    """Set or clear a dataset's licence or use, or set its description or card_doc."""
+    if card_template:
+        return {"template": _card.template()}
+    if not dataset_id:
+        die("name the dataset: evh dataset set D", "bad-argument")
+    if licence is None and description is None and card is None and use is None:
         die("nothing to change: name --licence, --description, --use or --card", "bad-argument")
-    card = _read_card(args.card) if args.card is not None else None
-    f = DATASETS / f"{dataset_id_ok(args.dataset_id)}.json"
+    card_doc = _read_card(card) if card is not None else None
+    f = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
-        die(f"no dataset {args.dataset_id!r} (evh dataset-list lists them)", "not-found")
+        die(f"no dataset {dataset_id!r} (evh dataset list lists them)", "not-found")
     doc = read_json(f)
     said = []
-    if args.licence is not None:
-        if args.licence.strip().lower() == "none":
+    if licence is not None:
+        if licence.strip().lower() == "none":
             if "licence" in doc:
                 said.append(f"licence {doc.pop('licence')} taken off")
         else:
-            why = _licences.problem(args.licence)
+            why = _licences.problem(licence)
             if why:
                 die(why, "bad-argument")
-            lic = _licences.canonical(args.licence)
+            lic = _licences.canonical(licence)
             if doc.get("licence") != lic:
                 said.append(f"licence {doc.get('licence') or '(none)'} -> {lic}")
                 doc["licence"] = lic
-    if args.description is not None and doc.get("description") != args.description:
+    if description is not None and doc.get("description") != description:
         said.append("description changed")
-        doc["description"] = args.description
+        doc["description"] = description
     note = None
-    if args.use is not None:
+    if use is not None:
         was = doc.get("use") or "evidence"
-        if was != args.use:
-            said.append(f"use {was} -> {args.use}")
-            if args.use == "evidence":
+        if was != use:
+            said.append(f"use {was} -> {use}")
+            if use == "evidence":
                 doc.pop("use")
             else:
-                doc["use"] = args.use
-        if args.use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
-            note = f"{args.dataset_id} stays selection only: it is the validation side of a split"
-    if card is not None and doc.get("card") != card:
-        said.append(f"card: {len(card)} of {len(_card.QUESTIONS)} questions answered")
-        doc["card"] = card
-        if not card:
+                doc["use"] = use
+        if use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
+            note = f"{dataset_id} stays selection only: it is the validation side of a split"
+    if card_doc is not None and doc.get("card") != card_doc:
+        said.append(f"card: {len(card_doc)} of {len(_card.QUESTIONS)} questions answered")
+        doc["card"] = card_doc
+        if not card_doc:
             doc.pop("card")
     if not said:
-        print(f"{args.dataset_id}: already so, nothing written")
+        return {
+            "dataset_id": dataset_id,
+            "said": [],
+            "written": False,
+            "note": note,
+            "version": doc.get("version"),
+        }
+    write_json(f, doc)
+    return {
+        "dataset_id": dataset_id,
+        "said": said,
+        "written": True,
+        "note": note,
+        "version": doc.get("version"),
+    }
+
+
+def say_set(result: dict[str, Any]) -> str:
+    """What changed (or that nothing did), with the card's questions when that is what was asked for."""
+    if result.get("template") is not None:
+        return result["template"].removesuffix(
+            "\n"
+        )  # print adds the newline the old `end=""` left to the template
+    ds = result["dataset_id"]
+    if not result["said"]:
+        line = f"{ds}: already so, nothing written"
     else:
-        write_json(f, doc)
-        print(
-            f"data/datasets/{args.dataset_id}.json: {'; '.join(said)}; the items and version {doc.get('version')} unchanged"
+        line = (
+            f"data/datasets/{ds}.json: {'; '.join(result['said'])}; "
+            f"the items and version {result['version']} unchanged"
         )
-    if note:
-        print(note)
-    return 0
+    out = [line]
+    if result.get("note"):
+        out.append(result["note"])
+    return "\n".join(out)

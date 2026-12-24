@@ -1,4 +1,4 @@
-"""The reads of the project's records and reports as operations (RFC-032 step 9): what `evh licences`, `looks`, `picks`,
+"""The reads of the project's records and reports as operations (RFC-032 step 9): what `evh dataset licences`, `looks`, `picks`,
 `exposure` and the rest of the older view commands answered, each now one operation with its inputs, its resource and its
 structured answer; the command prints the answer as it always printed it (`say`). Nothing here writes."""
 
@@ -9,7 +9,9 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
-from evaluation_harness.ops import legacy
+from evaluation_harness import _console
+from evaluation_harness.ops import outcomes, said
+from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
 
@@ -22,148 +24,988 @@ def _num(v: Any) -> Any:
 
 _R = "evaluation_harness.ops.records"
 _STR = {"type": "string"}
+#: setting-history's kinds: each the module and the entity whose saves it reads.
+#: period-list's answer.
+_PERIODS = {
+    "type": "object",
+    "required": ["model", "periods"],
+    "properties": {
+        "model": _STR,
+        "periods": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["period", "from", "to", "commit", "dated_by", "items", "faithfulness"],
+                "properties": {
+                    "period": {
+                        "type": "integer",
+                        "description": "its number, for `evh period compare --period`",
+                    },
+                    "from": {"type": "string", "description": "its start (ISO)"},
+                    "to": {"type": ["string", "null"], "description": "its end (ISO); null: it runs now"},
+                    "commit": _STR,
+                    "dated_by": {
+                        "type": ["string", "null"],
+                        "description": "pull: the host's pull time; commit: the commit's time, approximate (RFC-031 X2)",
+                    },
+                    "items": {
+                        "type": ["integer", "null"],
+                        "description": "the dataset's items in the period (with system and dataset)",
+                    },
+                    "faithfulness": {
+                        "type": ["object", "null"],
+                        "description": "its version's faithfulness summary",
+                    },
+                },
+            },
+        },
+    },
+}
+#: faithfulness-show's answer: the record as written (RFC-030).
+_FAITHFULNESS = {
+    "type": "object",
+    "required": ["model", "n", "record"],
+    "properties": {
+        "model": _STR,
+        "n": {"type": "integer", "description": "the record's number"},
+        "record": {
+            "type": "object",
+            "description": "the faithfulness record: counts, disagreements, the exceptions that name them, coverage",
+        },
+    },
+}
+#: heldout-counts' answer: counts, never an item (RFC-031 H2).
+#: The integrity checks over the data tree: each check's label, whether it passed and a failure's detail, the verdict.
+_CHECK = {
+    "type": "object",
+    "required": ["passed", "failed", "checks"],
+    "properties": {
+        "passed": {
+            "type": "boolean",
+            "description": "every check passed (the command exits 6 when one did not)",
+        },
+        "failed": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "the labels of the checks that failed",
+        },
+        "checks": {
+            "type": "array",
+            "description": "each check as it ran: {check, ok, detail}",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "check": {"type": "string"},
+                    "ok": {"type": "boolean"},
+                    "detail": {"type": ["string", "null"]},
+                },
+            },
+        },
+    },
+}
+
+_COUNTS = {
+    "type": "object",
+    "required": ["dataset", "said", "fields", "counts"],
+    "properties": {
+        "dataset": _STR,
+        "said": {"type": "string", "description": "what the counts are for: safety, never effect"},
+        "fields": {"type": "array", "items": _STR, "description": "the allowed fields counted by"},
+        "counts": {
+            "type": "object",
+            "description": "by group (held-out items; a capture since the boundary; project: the project's own counts), "
+            "then by day (all: totals only), then n and field=value counts",
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {"type": "object", "additionalProperties": {"type": "integer"}},
+            },
+        },
+    },
+}
+_MUTANTS = {
+    "type": "object",
+    "required": ["dataset", "capture", "joined", "labelled", "mutants", "survived"],
+    "properties": {
+        "dataset": _STR,
+        "capture": _STR,
+        "joined": {"type": ["string", "null"], "description": "the outside captures joined, if any"},
+        "labelled": {"type": "integer", "description": "the items the unchanged labeller labels"},
+        "mutants": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["mutant", "moved"],
+                "properties": {
+                    "mutant": _STR,
+                    "moved": {"type": "integer", "description": "the items whose class or label it moved"},
+                },
+            },
+        },
+        "survived": {
+            "type": "array",
+            "items": _STR,
+            "description": "the mutants that moved no label: a finding",
+        },
+    },
+}
+_MEAN = {"type": ["number", "null"]}
+_PERIOD_COMPARE = {
+    "type": "object",
+    "required": [
+        "dataset",
+        "period",
+        "from",
+        "to",
+        "time_field",
+        "items",
+        "metric",
+        "arms",
+        "production",
+        "as_run",
+        "candidate",
+        "counts",
+        "disagree",
+        "disagreeing",
+        "paired",
+        "delta",
+        "p",
+    ],
+    "properties": {
+        "dataset": _STR,
+        "period": {"type": "string", "description": "the period, as named: its number and dates, or from-to"},
+        "from": _STR,
+        "to": {"type": ["string", "null"], "description": "its end; null: up to now"},
+        "time_field": {"type": "string", "description": "the item field that dates an item"},
+        "items": {"type": "integer", "description": "the dataset's items in the period"},
+        "metric": _STR,
+        "arms": {
+            "type": "object",
+            "description": "the system or run compared on each side; production null when not given",
+            "properties": {"production": {"type": ["string", "null"]}, "as_run": _STR, "candidate": _STR},
+        },
+        "production": {**_MEAN, "description": "production's mean on the period's items"},
+        "as_run": {**_MEAN, "description": "the code that ran then (the replay): its mean"},
+        "candidate": {**_MEAN, "description": "the candidate's mean"},
+        "counts": {
+            "type": "boolean",
+            "description": "the replay agrees with production there (or is faithful): it counts",
+        },
+        "disagree": {"type": "integer", "description": "the items where the replay and production differ"},
+        "disagreeing": {"type": "array", "items": _STR, "description": "those items"},
+        "paired": {"type": "integer", "description": "the items both the replay and the candidate scored"},
+        "delta": {**_MEAN, "description": "candidate minus the code that ran, over the paired items"},
+        "p": {**_MEAN, "description": "its sign-flip p"},
+    },
+}
+_NUM = {"type": ["number", "null"]}
+_RUN_COMPARE = {
+    "type": "object",
+    "required": [
+        "dataset_id",
+        "baseline",
+        "candidate",
+        "baseline_build",
+        "candidate_build",
+        "same_build",
+        "dirty_build",
+        "fingerprint",
+        "metrics",
+        "noise",
+        "moved_beyond_noise",
+    ],
+    "properties": {
+        "dataset_id": _STR,
+        "baseline": _STR,
+        "candidate": _STR,
+        "baseline_build": _STR,
+        "candidate_build": _STR,
+        "same_build": {
+            "type": "boolean",
+            "description": "one build on both sides: a delta is the instrument or noise",
+        },
+        "dirty_build": {
+            "type": ["boolean", "null"],
+            "description": "a build was dirty; null: git could not say",
+        },
+        "fingerprint": {
+            "type": "object",
+            "description": "what moved between the runs' fingerprints",
+            "required": ["comparable", "match"],
+            "properties": {
+                "comparable": {"type": "boolean"},
+                "reason": {"type": "string", "description": "why the parts cannot be compared"},
+                "match": {"type": ["boolean", "null"]},
+                "moved": {"type": "array", "items": _STR, "description": "the parts that moved, in order"},
+                "detail": {"type": "array", "items": _STR, "description": "a line for each"},
+                "confounds": {
+                    "type": "array",
+                    "items": _STR,
+                    "description": "the moved parts that are not the arm",
+                },
+                "runner_differs": {"type": "boolean"},
+                "runner": {
+                    "type": ["string", "null"],
+                    "description": "how the runners differ (outside the hash)",
+                },
+                "commit": {
+                    "type": ["object", "null"],
+                    "description": "the project's commit moved under one installed harness",
+                    "properties": {"then": _STR, "now": _STR, "version": _STR},
+                },
+            },
+        },
+        "metrics": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["metric", "baseline", "candidate", "delta", "verdict"],
+                "properties": {
+                    "metric": _STR,
+                    "baseline": _NUM,
+                    "candidate": _NUM,
+                    "delta": {**_NUM, "description": "null: the metric is on one side only"},
+                    "verdict": _STR,
+                },
+            },
+        },
+        "noise": {**_NUM, "description": "the noise floor given"},
+        "moved_beyond_noise": {"type": "integer", "description": "the metrics judged better or worse"},
+    },
+}
+_HISTORY = {
+    "goal": ("goals", "GOAL"),
+    "model": ("models", "MODEL"),
+    "deployment": ("models", "DEPLOYMENT"),
+    "system": ("systems", "SYSTEM"),
+    "scorer": ("scorers", "SCORER"),
+    "fieldset": ("datasets", "FIELDSET"),
+    "failure-modes": ("datasets", "FAILURE_MODES"),
+}
+
+_OBJ = {"type": "object"}
+_INT = {"type": "integer"}
+_NSTR = {"type": ["string", "null"]}
+_LICENCES = {
+    "type": "object",
+    "required": ["search", "licences"],
+    "properties": {
+        "search": {"type": "string", "description": "the text asked for; empty when none"},
+        "licences": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "allows", "url"],
+                "properties": {
+                    "id": {"type": "string", "description": "the SPDX id"},
+                    "allows": {"type": "string", "description": "what the licence allows, in a line"},
+                    "url": {"type": ["string", "null"], "description": "where its text is"},
+                },
+            },
+        },
+    },
+}
+_LOOKS = {
+    "type": "object",
+    "required": ["sets"],
+    "properties": {
+        "sets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["dataset_id", "test_set", "looks", "next", "next_level", "limit"],
+                "properties": {
+                    "dataset_id": _STR,
+                    "test_set": {"type": "boolean"},
+                    "looks": {
+                        "type": "array",
+                        "items": _OBJ,
+                        "description": "each look recorded, oldest first",
+                    },
+                    "next": {"type": "integer", "description": "the number the next look takes"},
+                    "next_level": {"type": "number", "description": "the next look's one-sided level"},
+                    "limit": {"type": "integer", "description": "the protective limit of looks"},
+                },
+            },
+        }
+    },
+}
+_PICKS = {
+    "type": "object",
+    "required": ["for", "picks"],
+    "properties": {
+        "for": {"type": "string", "description": "the target dataset asked for; empty when none"},
+        "picks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["action", "from", "item", "labels"],
+                "properties": {
+                    "action": {"type": "string", "description": "always pick here"},
+                    "from": {"type": "string", "description": "the dataset the item is picked from"},
+                    "item": _STR,
+                    "for": {"type": "array", "items": _STR, "description": "the datasets it is picked for"},
+                    "tags": {"type": "object", "additionalProperties": _STR},
+                    "note": _NSTR,
+                    "capture": _NSTR,
+                    "at": _STR,
+                    "by": _STR,
+                    "actor": {"type": "object", "description": "who picked it"},
+                    "sha256": {
+                        "type": ["string", "null"],
+                        "description": "the item's source hash; null when it has none",
+                    },
+                    "labels": {
+                        "type": "array",
+                        "description": "the labels the item already has",
+                        "items": {
+                            "type": "object",
+                            "required": ["set", "source", "label"],
+                            "properties": {
+                                "set": {"type": "string", "description": "<dataset>/<label set>"},
+                                "source": _STR,
+                                "label": _STR,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+_COUNT_MAP = {"type": "object", "additionalProperties": _INT}
+_EXPOSURE = {
+    "type": "object",
+    "required": ["sides"],
+    "properties": {
+        "sides": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["dataset_id", "items", "exposed", "reads", "by", "what"],
+                "properties": {
+                    "dataset_id": _STR,
+                    "items": {"type": "integer", "description": "the side's items"},
+                    "exposed": {"type": "integer", "description": "how many items were read"},
+                    "reads": {"type": "integer", "description": "how many reads in all"},
+                    "by": {**_COUNT_MAP, "description": "reads per reader"},
+                    "what": {**_COUNT_MAP, "description": "reads per purpose"},
+                    "rows": {
+                        "type": "array",
+                        "items": _OBJ,
+                        "description": "each read with its item id; only with ids, for a person",
+                    },
+                },
+            },
+        }
+    },
+}
+_BASELINE_VERSION: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "version": _INT,
+        "promoted_from": {"type": "string", "description": "the run promoted"},
+        "promoted_at": _STR,
+        "actor": {"type": "object", "description": "who promoted it"},
+        "reason": _STR,
+        "replaces": {"type": "integer", "description": "the version it replaced"},
+        "restores": {"description": "the version it restores, when it is a restore"},
+        "evidence": {"type": "object", "description": "what the promotion rested on"},
+    },
+}
+_BASELINES = {
+    "type": "object",
+    "required": ["schema", "baselines"],
+    "properties": {
+        "schema": {"type": "string", "description": "the export's schema id"},
+        "baselines": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "goal",
+                    "dataset",
+                    "current",
+                    "scores",
+                    "repeats",
+                    "reference_tier",
+                    "goal_reads",
+                    "reproduce",
+                    "intended_use",
+                    "history",
+                ],
+                "properties": {
+                    **_BASELINE_VERSION["properties"],
+                    "goal": {"type": ["string", "null"], "description": "null for a dataset's own baseline"},
+                    "dataset": _STR,
+                    "current": {"type": "integer", "description": "the current version's number"},
+                    "scores": {"type": "object", "description": "the scores it is read by"},
+                    "repeats": {"type": ["integer", "null"], "description": "the repeats the scores average"},
+                    "reference_tier": _NSTR,
+                    "goal_reads": {
+                        "type": ["string", "null"],
+                        "description": "the arm the goal reads as baseline",
+                    },
+                    "reproduce": {
+                        "type": ["object", "null"],
+                        "description": "the deploy sheet of the run; null when it cannot be read",
+                    },
+                    "intended_use": {
+                        "type": ["object", "null"],
+                        "description": "the goal's context and decision",
+                    },
+                    "history": {
+                        "type": "array",
+                        "description": "earlier versions (every one with all_versions)",
+                        "items": _BASELINE_VERSION,
+                    },
+                },
+            },
+        },
+    },
+}
+_DEPLOY_SHEET = {
+    "type": "object",
+    "required": [
+        "system_id",
+        "run_id",
+        "promoted",
+        "dataset_id",
+        "reference",
+        "model",
+        "sent",
+        "not_sent",
+        "record_settings_not_sent",
+        "declared",
+        "reported",
+        "adapter",
+        "harness",
+    ],
+    "properties": {
+        "system_id": _STR,
+        "run_id": {"type": ["string", "null"], "description": "the promoted run, else the latest"},
+        "promoted": {
+            "type": ["object", "null"],
+            "description": "the promotion: goal, version, dataset, date, reason",
+        },
+        "dataset_id": _NSTR,
+        "reference": {"type": "object", "description": "the reference's id and tier"},
+        "model": {
+            "type": "object",
+            "description": "what the arm sent, the record and deployment, server, build, provider",
+        },
+        "sent": {"type": "object", "description": "every setting the arm sent"},
+        "not_sent": {
+            "type": "array",
+            "items": _STR,
+            "description": "settings the arm labels but did not send",
+        },
+        "record_settings_not_sent": {
+            "type": "object",
+            "description": "the model record's settings the arm did not send",
+        },
+        "declared": {"type": "object", "description": "the settings and deployment the run declared"},
+        "reported": {
+            "type": "object",
+            "description": "per key, the few values the system reported per item",
+            "additionalProperties": {"type": "array", "items": _STR},
+        },
+        "adapter": {"type": "object", "description": "the adapter's id and sha256"},
+        "harness": {"type": "object", "description": "the harness version and commit it ran on"},
+        "capture_check": {
+            "type": "object",
+            "description": "with capture: whether the capture says production ran it",
+            "required": ["capture", "records", "keys", "ok"],
+            "properties": {
+                "capture": _STR,
+                "records": _INT,
+                "keys": {"type": "object", "description": "per key: expected, match, differ, missing"},
+                "ok": {"type": "boolean", "description": "every key matched, none differing or missing"},
+            },
+        },
+    },
+}
+_RUNS = {
+    "type": "object",
+    "required": ["label", "labels", "count", "runs"],
+    "properties": {
+        "label": {"type": "string", "description": "the arm label listed"},
+        "labels": {"type": "array", "items": _STR, "description": "the other labels present"},
+        "left_out": {"type": "array", "items": _STR, "description": "runs left out of an arm, each with why"},
+        "count": {"type": "integer"},
+        "runs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "run_id",
+                    "system_id",
+                    "dataset_id",
+                    "arm",
+                    "created_at",
+                    "build_ref",
+                    "dirty",
+                    "directory",
+                    "scores",
+                ],
+                "properties": {
+                    "run_id": _STR,
+                    "system_id": _NSTR,
+                    "dataset_id": _STR,
+                    "arm": _STR,
+                    "created_at": _NSTR,
+                    "build_ref": {"type": ["string", "null"], "description": "the harness build it ran on"},
+                    "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
+                    "directory": _STR,
+                    "scores": {"type": "object", "description": "its scores by metric"},
+                    "coverage": {
+                        "type": "object",
+                        "description": "per metric held on some items only: how many of how many",
+                    },
+                    "joined": {
+                        "type": "object",
+                        "description": "a repeat read with the run it repeats, on a different harness build",
+                    },
+                },
+            },
+        },
+    },
+}
+_FOLDER_COUNT = {
+    "type": "object",
+    "required": ["folder", "kind", "files"],
+    "properties": {"folder": _STR, "kind": _STR, "files": _INT},
+}
+_DATA_LIST = {
+    "type": "object",
+    "description": "one of overview, listing or search, by what was asked",
+    "properties": {
+        "overview": {
+            "type": "object",
+            "required": ["store", "database", "database_bytes", "settings", "data"],
+            "properties": {
+                "store": {"type": "string", "description": "files or sqlite"},
+                "database": _NSTR,
+                "database_bytes": {"type": ["integer", "null"]},
+                "settings": {"type": "array", "items": _FOLDER_COUNT},
+                "data": {"type": "array", "items": _FOLDER_COUNT},
+            },
+        },
+        "listing": {
+            "type": "object",
+            "required": ["path", "settings_folder", "kind", "also_new", "total", "offset", "entries"],
+            "properties": {
+                "path": _STR,
+                "settings_folder": _NSTR,
+                "kind": {"type": ["string", "null"], "description": "what a settings folder holds"},
+                "also_new": {"type": ["string", "null"], "description": "a file the folder can make"},
+                "total": {"type": "integer", "description": "the entries in the folder"},
+                "offset": _INT,
+                "entries": {
+                    "type": "array",
+                    "description": "one page: folders and runs first, then files",
+                    "items": {
+                        "type": "object",
+                        "required": ["name", "path", "type"],
+                        "properties": {
+                            "name": _STR,
+                            "path": _STR,
+                            "type": {"type": "string", "description": "folder, run or file"},
+                            "files": {"type": "integer", "description": "a folder's file count"},
+                            "dataset": {"type": ["string", "null"], "description": "a run's dataset"},
+                            "items": {"type": ["integer", "null"], "description": "a run's item count"},
+                            "made": _NSTR,
+                            "finished": {"type": "boolean", "description": "a run: whether it has scores"},
+                            "kind": {"type": "string", "description": "a file's kind"},
+                            "size": {"type": "integer", "description": "a file's bytes"},
+                            "modified": _NSTR,
+                        },
+                    },
+                },
+            },
+        },
+        "search": {
+            "type": "object",
+            "required": ["query", "total", "paths"],
+            "properties": {
+                "query": _STR,
+                "total": {"type": "integer", "description": "the files that match"},
+                "paths": {"type": "array", "items": _STR, "description": "the first of them"},
+            },
+        },
+        "find": {"type": "string", "description": "the text searched for; with search"},
+    },
+}
+_DATA_FILE = {
+    "type": "object",
+    "required": ["path", "kind", "size", "modified", "sha256", "text", "editable"],
+    "properties": {
+        "path": _STR,
+        "kind": {"type": "string", "description": "what the file is: setting, run-file, code ..."},
+        "size": {"type": "integer", "description": "bytes"},
+        "modified": _NSTR,
+        "sha256": _STR,
+        "text": {"type": ["string", "null"], "description": "null when the file is binary"},
+        "editable": {"type": "boolean", "description": "whether it is a setting"},
+        "written_by": {"type": "string", "description": "the command that writes it; not on a setting"},
+        "run": {"type": "string", "description": "the run folder, on a run's file"},
+        "setting_kind": {"type": "string", "description": "what the setting is, on a setting"},
+        "runs_made": {"type": "integer", "description": "the runs made with a system, on a system's file"},
+    },
+}
+_DATA_SHOW = {
+    "type": "object",
+    "required": ["file"],
+    "properties": {
+        "file": _DATA_FILE,
+        "values": {"type": "object", "description": "a setting's fields; with fields"},
+        "text_only": {"type": "boolean", "description": "whether text was asked for; without fields"},
+    },
+}
+_SAVE = {
+    "type": "object",
+    "required": ["at", "by", "was"],
+    "properties": {
+        "at": _STR,
+        "by": {"type": "string", "description": "who saved it"},
+        "was": {
+            "type": ["object", "null"],
+            "description": "the setting before the save; null when it was made then",
+        },
+    },
+}
+_SETTING_HISTORY = {
+    "type": "object",
+    "required": ["kind", "id", "saves"],
+    "properties": {
+        "kind": _STR,
+        "id": _STR,
+        "saves": {"type": "array", "items": _SAVE, "description": "newest first"},
+    },
+}
+_DATASET_CARD = {
+    "type": "object",
+    "required": ["dataset_id", "format", "card", "missing"],
+    "properties": {
+        "dataset_id": _STR,
+        "format": {"type": "string", "enum": ["text", "croissant", "hf-readme"]},
+        "card": {
+            "type": ["string", "object"],
+            "description": "text or a Hugging Face README as a string; Croissant as a JSON document",
+        },
+        "missing": {
+            "type": "array",
+            "items": _STR,
+            "description": "Croissant's required fields the record lacks",
+        },
+    },
+}
+_DATASET_ITEMS = {
+    "type": "object",
+    "required": ["dataset_id", "items_sha256", "made_at", "harness", "items", "references", "rows"],
+    "properties": {
+        "dataset_id": _STR,
+        "items_sha256": _STR,
+        "made_at": _STR,
+        "harness": {"type": "string", "description": "the harness version that wrote the profile"},
+        "source": {"type": ["object", "array", "string", "null"], "description": "where the items came from"},
+        "items": {"type": "object", "description": "the item count, kind (text or json) and word statistics"},
+        "references": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "items", "shape"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "items": {"type": "integer"},
+                    "shape": {"type": "string"},
+                    "words": {"type": "object"},
+                },
+            },
+            "description": "each reference's id and shape",
+        },
+        "rows": {
+            "type": "array",
+            "description": "one per item (only the one asked for, with its text when here, given item)",
+            "items": {
+                "type": "object",
+                "required": ["item_id", "words", "reference"],
+                "properties": {
+                    "item_id": _STR,
+                    "words": {"type": ["integer", "null"]},
+                    "reference": {"type": "object", "description": "per reference id, how it reads"},
+                    "source_url": _STR,
+                    "text": {"type": "string", "description": "the item's text, when it is here"},
+                },
+            },
+        },
+        "text_hidden": {"type": "boolean", "description": "a public answer for a hidden dataset: no text"},
+        "item": {"type": "string", "description": "the item asked for"},
+    },
+}
+_SEARCH = {
+    "type": "object",
+    "required": ["words", "hits"],
+    "properties": {
+        "words": {"type": "array", "items": _STR, "description": "the words searched, lowercased"},
+        "hits": {
+            "type": "array",
+            "description": "the best 40, as the page ranks them",
+            "items": {
+                "type": "object",
+                "required": ["k", "t", "d"],
+                "properties": {
+                    "k": {
+                        "type": "string",
+                        "description": "what it is: dataset, arm, reference, metric or goal",
+                    },
+                    "t": {"type": "string", "description": "its title"},
+                    "d": {"type": "string", "description": "its description"},
+                    "id": {"type": "string", "description": "its id, for an arm or a goal"},
+                },
+            },
+        },
+    },
+}
 
 OPS = (
-    Op("licences", "read", "the licences a dataset can name (SPDX ids), a line each: pick one for `--licence`",
-       "GET", "/licences", f"{_R}:licences", f"{_R}:say_licences",
+    Op("dataset-licences", "read", "the licences a dataset can name (SPDX ids), a line each: pick one for `--licence`",
+       "GET", "/licences", f"{_R}:licences", f"{_R}:say_licences", output=_LICENCES,
        inputs={"search": {"type": "string", "description": "keep the licences whose id or line contains this (any case)"}}),
-    Op("looks", "read", "the looks each test set allows: its looks so far, the next one's level, its limit and its prior use",
-       "GET", "/looks", f"{_R}:looks", f"{_R}:say_looks",
+    Op("heldout-looks", "read", "the looks each test set allows: its looks so far, the next one's level and its limit",
+       "GET", "/looks", f"{_R}:looks", f"{_R}:say_looks", output=_LOOKS,
        inputs={"dataset": {"type": "string", "description": "one test set (default: every one)"}}),
-    Op("picks", "read", "the picks waiting for the next version of governed datasets: per target, where each came from, its labels, tags and note",
-       "GET", "/picks", f"{_R}:picks", f"{_R}:say_picks",
+    Op("dataset-picks", "read", "the picks waiting for the next version of governed datasets: per target, where each came from, its labels, tags and note",
+       "GET", "/picks", f"{_R}:picks", f"{_R}:say_picks", output=_PICKS,
        inputs={
            "for": {"type": "string", "description": "only the picks for this dataset"},
            "tag": {"type": "array", "items": _STR, "description": "KEY=VALUE: only picks with this tag"},
        }),
-    Op("exposure", "read", "a held-out side's exposure register, in counts: who read how many of its items, and what for",
-       "GET", "/exposure", f"{_R}:exposure", f"{_R}:say_exposure",
+    Op("heldout-list", "read", "a held-out side's exposure register, in counts: who read how many of its items, and what for",
+       "GET", "/exposure", f"{_R}:exposure", f"{_R}:say_exposure", output=_EXPOSURE,
        inputs={
            "dataset": {"type": "string", "description": "the held-out side (default: every one)"},
            "ids": {"type": "boolean", "description": "each read with its item id (a person only)"},
        },
        tool_hidden=("ids",), public_dropped="a held-out side's reads are the project's own"),
-    Op("sealed-counts", "read", "counts over a held-out side by the fields it was sealed with: for safety, never to judge effect (RFC-031)",
-       "GET", "/datasets/{dataset}/sealed-counts", f"{_R}:sealed_counts", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_sealed_counts", inputs={
+    Op("heldout-counts", "read", "counts over a held-out side by the fields it was sealed with: for safety, never to judge effect (RFC-031)",
+       "GET", "/datasets/{dataset}/sealed-counts", f"{_R}:sealed_counts", f"{_R}:say_sealed_counts", output=_COUNTS,
+       inputs={
            "by": {"type": "string", "description": "the allowed fields to group by, comma-separated (default: every allowed one)"},
            "capture": {"type": "string", "description": "also count this capture's records on the held-out side of the boundary"},
            "no_day": {"type": "boolean", "description": "totals only, not per day"},
        }, public_dropped="a held-out side's counts are for the project's own safety watch"),
-    Op("periods", "read", "a code record's deployed periods, numbered, dated, with their faithfulness (RFC-031)",
-       "GET", "/models/{model}/periods", f"{_R}:periods", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_periods", inputs={
+    Op("period-list", "read", "a code record's deployed periods, numbered, dated, with their faithfulness (RFC-031)",
+       "GET", "/models/{model}/periods", f"{_R}:periods", f"{_R}:say_periods", output=_PERIODS, inputs={
            "system": {"type": "string", "description": "a replay system: count the dataset's items per period by its time field"},
            "dataset": {"type": "string", "description": "the dataset whose items are counted (with system)"},
        }),
     Op("period-compare", "read", "a past period at its own code, beside a candidate on the same items: production, the as-run replay and the candidate, with the paired test (RFC-031)",
-       "GET", "/systems/{system}/period-compare", f"{_R}:period_compare", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_period_compare", inputs={
+       "GET", "/systems/{system}/period-compare", f"{_R}:period_compare", f"{_R}:say_period_compare", output=_PERIOD_COMPARE,
+       inputs={
            "dataset": {"type": "string", "description": "the dataset the three runs are on"},
            "candidate": {"type": "string", "description": "the candidate: a run id, or a system id (its latest run on the dataset)"},
            "production": {"type": "string", "description": "production's recorded arm (arm-from-capture): a run id, as faithfulness takes, or a system id"},
-           "period": {"type": "integer", "description": "the code record's deployed period, by number (evh periods)"},
+           "period": {"type": "integer", "description": "the code record's deployed period, by number (evh period list)"},
            "from": {"type": "string", "description": "the period's start (ISO, with an offset)"},
            "to": {"type": "string", "description": "its end (default: now)"},
            "metric": {"type": "string", "description": "the measure (default: the metric that decides on the dataset: its goal's measure, else the replay run's primary metric)"},
        }, required=("dataset", "candidate")),
     Op("faithfulness-show", "read", "a faithfulness record of a code record: its counts, every disagreement and who named which, and its coverage (RFC-030)",
-       "GET", "/models/{model}/faithfulness", f"{_R}:faithfulness_show", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_faithfulness_show",
+       "GET", "/models/{model}/faithfulness", f"{_R}:faithfulness_show", f"{_R}:say_faithfulness_show",
+       output=_FAITHFULNESS,
        inputs={"n": {"type": "integer", "description": "the faithfulness record's number (default: the newest)"}}),
     Op("label-mutants", "read", "mutation-test a labeller: each named change to the rules or the join must move some labels (RFC-031)",
-       "GET", "/datasets/{dataset}/label-mutants", f"{_R}:label_mutants", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_label_mutants", inputs={
+       "GET", "/datasets/{dataset}/label-mutants", f"{_R}:label_mutants", f"{_R}:say_label_mutants", output=_MUTANTS,
+       inputs={
            "capture": {"type": "string", "description": "the capture whose records hold the decisions"},
            "map": {"type": "string", "description": "the rules"},
-           "outcomes": legacy.OUTCOMES,
+           "outcomes": outcomes.OUTCOMES,
            "mutants": {"type": "string", "description": "a project's own mutants (FILE.py: mutants(rules), join_mutants(join))"},
        }, required=("capture", "map"), tool_hidden=("mutants",), status=f"{_R}:label_mutants_status",
        public_dropped="it reads a rules file by path and the captures, which are this machine's"),
-    Op("validate", "read", "schema and integrity checks over the data tree: each check exists because its absence let a real defect through; run it before you trust any number",
-       "GET", "/validate", f"{_R}:validate", f"{_R}:say_blocks", output=legacy.BLOCKS, printer=f"{_R}:print_validate",
+    Op("check", "read", "schema and integrity checks over the data tree: each check exists because its absence let a real defect through; run it before you trust any number",
+       "GET", "/validate", f"{_R}:validate", f"{_R}:say_validate", output=_CHECK, printer=f"{_R}:print_validate",
        status=f"{_R}:validate_status", public_dropped="a public copy is not a whole project: validate fails by design"),
     Op("run-compare", "read", "diff two runs, fingerprint first; refused when the comparison would be meaningless",
-       "GET", "/run-compare", f"{_R}:run_compare", f"{_R}:say_blocks", output=legacy.BLOCKS,
-       printer=f"{_R}:print_run_compare", inputs={
+       "GET", "/run-compare", f"{_R}:run_compare", f"{_R}:say_run_compare", output=_RUN_COMPARE,
+       inputs={
            "baseline": {"type": "string", "description": "the baseline run's id"},
            "candidate": {"type": "string", "description": "the candidate run's id"},
            "noise": {"type": "number", "description": "the arm's own spread; deltas at or below it are reported as noise (0 means the arm is deterministic)"},
        }, required=("baseline", "candidate")),
-    Op("baselines", "read", "the baselines: each goal's on each dataset, and each dataset's own, with their evidence and history (RFC-027); the export a production system reads",
-       "GET", "/baselines", f"{_R}:baselines", f"{_R}:say_baselines", status="",
+    Op("baseline-list", "read", "the baselines: each goal's on each dataset, and each dataset's own, with their evidence and history (RFC-027); the export a production system reads",
+       "GET", "/baselines", f"{_R}:baselines", f"{_R}:say_baselines", output=_BASELINES, status="",
        inputs={
            "goal": {"type": "string", "description": "only this goal's baselines"},
            "no_goal": {"type": "boolean", "description": "only the datasets' own baselines (runs with no goal)"},
            "dataset": {"type": "string", "description": "only this dataset's"},
            "all_versions": {"type": "boolean", "description": "every version in the history, the current included"},
        }),
-    Op("deploy-sheet", "read", "what production must match to run what was measured (RFC-023): the model, its record and deployment, every setting the arm sent, what it reported per item; and whether a capture says production ran it",
-       "GET", "/systems/{system}/deploy-sheet", f"{_R}:deploy_sheet", f"{_R}:say_deploy_sheet", status=f"{_R}:deploy_sheet_status",
+    Op("system-deploy-sheet", "read", "what production must match to run what was measured (RFC-023): the model, its record and deployment, every setting the arm sent, what it reported per item; and whether a capture says production ran it",
+       "GET", "/systems/{system}/deploy-sheet", f"{_R}:deploy_sheet", f"{_R}:say_deploy_sheet", output=_DEPLOY_SHEET, status=f"{_R}:deploy_sheet_status",
        inputs={"capture": {"type": "string", "description": "a capture whose records say what production ran (the adapter's production_ran)"}}),
-    Op("runs-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baselines)",
-       "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list",
+    Op("run-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baseline list)",
+       "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list", output=_RUNS,
        inputs={"label": {"type": "string", "description": 'the arm label to list (default: "", the plain runs; the labels present are named in the answer)'}}),
-    Op("data-ls", "read", "what the project keeps under data/, in either store: the overview, one folder, or the files a name matches (UXS-004)",
-       "GET", "/data", f"{_R}:data_ls", f"{_R}:say_data_ls",
+    Op("data-list", "read", "what the project keeps under data/, in either store: the overview, one folder, or the files a name matches (UXS-004)",
+       "GET", "/data", f"{_R}:data_ls", f"{_R}:say_data_ls", output=_DATA_LIST,
        inputs={
            "path": {"type": "string", "description": "a folder under data/ (default: the overview)"},
            "find": {"type": "string", "description": "every file whose path holds TEXT"},
            "offset": {"type": "integer", "description": "the first entry of a long folder to list"},
        }, positional=("path",), public_dropped="the project's files are this machine's (the data page, UXS-004)"),
     Op("data-show", "read", "one file the project keeps under data/, in either store: its text, size, date and sha256, or a setting's fields (UXS-004)",
-       "GET", "/data/file", f"{_R}:data_show", f"{_R}:say_data_show",
+       "GET", "/data/file", f"{_R}:data_show", f"{_R}:say_data_show", output=_DATA_SHOW,
        inputs={
            "path": {"type": "string", "description": "the file, relative to data/"},
            "text": {"type": "boolean", "description": "its text only, nothing else"},
            "fields": {"type": "boolean", "description": "a setting's fields, one KEY: value a line"},
        }, required=("path",), positional=("path",), public_dropped="a file's text is this machine's: a hidden dataset's items too (the data page, UXS-004)"),
+    Op("history", "read", "a setting's saves, newest first: when, by whom, what it was (a goal, model, deployment, system, scorer, fieldset or failure-mode list)",
+       "GET", "/history", f"{_R}:setting_history", f"{_R}:say_setting_history", output=_SETTING_HISTORY,
+       inputs={
+           "kind": {"type": "string", "enum": list(_HISTORY), "description": "what the setting is"},
+           "id": {"type": "string", "description": "its id (a deployment's: MODEL/DEPLOYMENT)"},
+       }, required=("kind", "id"), positional=("kind", "id")),
     Op("dataset-card", "read", "a dataset's card: what it is, where it came from and the datasheet's answers; or the same as Croissant 1.1 or a Hugging Face README",
-       "GET", "/datasets/{dataset}/card", f"{_R}:dataset_card", f"{_R}:say_dataset_card", printer=f"{_R}:print_dataset_card",
+       "GET", "/datasets/{dataset}/card", f"{_R}:dataset_card", f"{_R}:say_dataset_card", output=_DATASET_CARD, printer=f"{_R}:print_dataset_card",
        inputs={
            "format": {"type": "string", "enum": ["text", "croissant", "hf-readme"], "description": "how the card is written (default text)"},
            "creator": {"type": "string", "description": "with format croissant: who made the dataset (a record has no creator)"},
        }),
-    Op("dataset-items", "read", "what is inside a dataset, without its text: its shape, then one row per item, or one item and its text when it is here (`evh dataset-profile` writes the profile)",
-       "GET", "/datasets/{dataset}/items", f"{_R}:dataset_items", f"{_R}:say_dataset_items",
+    Op("dataset-items", "read", "what is inside a dataset, without its text: its shape, then one row per item, or one item and its text when it is here (`evh dataset profile` writes the profile)",
+       "GET", "/datasets/{dataset}/items", f"{_R}:dataset_items", f"{_R}:say_dataset_items", output=_DATASET_ITEMS,
        inputs={"item": {"type": "string", "description": "one item: its id, or the start of it; its text when it is here"}},
        public_hidden=("item",)),
     Op("search", "read", "the catalog's search: datasets, arms, reference sets, metrics and goals, with the command that shows each hit",
-       "GET", "/search", f"{_R}:search", f"{_R}:say_search", status=f"{_R}:search_status",
+       "GET", "/search", f"{_R}:search", f"{_R}:say_search", output=_SEARCH, status=f"{_R}:search_status",
        inputs={"text": {"type": "array", "items": _STR, "minItems": 1, "description": "the words to look for"}},
        required=("text",), positional=("text",)),
 )  # fmt: skip
 
-sealed_counts, print_sealed_counts = legacy.of("evaluation_harness.sealed_counts")
-periods, print_periods = legacy.of("evaluation_harness.view_periods")
-period_compare, print_period_compare = legacy.of("evaluation_harness.period_compare")
-faithfulness_show, print_faithfulness_show = legacy.of("evaluation_harness.faithfulness_show")
-label_mutants, print_label_mutants = legacy.of("evaluation_harness.label_mutants")
-say_blocks = legacy.say_blocks
-validate, print_validate = legacy.of("evaluation_harness.validate_tree")
+
+def sealed_counts(
+    dataset: str, by: str | None = None, capture: str | None = None, no_day: bool = False
+) -> dict[str, Any]:
+    """heldout-counts' answer."""
+    from evaluation_harness import sealed_counts as sc  # noqa: PLC0415
+
+    with refusing():
+        return sc.counts(dataset, by, capture, no_day)
+
+
+def say_sealed_counts(r: dict[str, Any]) -> str:
+    """heldout-counts' answer as text."""
+    from evaluation_harness import sealed_counts as sc  # noqa: PLC0415
+
+    return sc.say(r)
+
+
+def periods(model: str, system: str | None = None, dataset: str | None = None) -> dict[str, Any]:
+    """period-list's answer (`view_periods`)."""
+    from evaluation_harness import view_periods  # noqa: PLC0415
+
+    with refusing():
+        return view_periods.periods(model, system, dataset)
+
+
+def say_periods(r: dict[str, Any]) -> str:
+    """period-list's answer as text."""
+    from evaluation_harness import view_periods  # noqa: PLC0415
+
+    return view_periods.say(r)
+
+
+def period_compare(system: str, dataset: str, candidate: str, **given: Any) -> dict[str, Any]:
+    """period-compare's answer (`period_compare`)."""
+    from evaluation_harness import period_compare as pc  # noqa: PLC0415
+
+    with refusing():
+        return pc.compare(system, dataset, candidate, **given)
+
+
+def say_period_compare(r: dict[str, Any]) -> str:
+    """period-compare's answer as text."""
+    from evaluation_harness import period_compare as pc  # noqa: PLC0415
+
+    return pc.say(r)
+
+
+def faithfulness_show(model: str, n: int | None = None) -> dict[str, Any]:
+    """faithfulness-show's answer."""
+    from evaluation_harness import faithfulness_show as fs  # noqa: PLC0415
+
+    with refusing():
+        return fs.show(model, n)
+
+
+def say_faithfulness_show(r: dict[str, Any]) -> str:
+    """faithfulness-show's answer as text."""
+    from evaluation_harness import faithfulness_show as fs  # noqa: PLC0415
+
+    return fs.say(r)
+
+
+def label_mutants(
+    dataset: str,
+    capture: str,
+    map: str,
+    mutants: str | None = None,
+    outcomes: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """label-mutants' answer (`label_mutants`)."""
+    from evaluation_harness import label_mutants as lm  # noqa: PLC0415
+
+    with refusing():
+        return lm.mutate(dataset, capture, map, mutants, outcomes)
+
+
+def say_label_mutants(r: dict[str, Any]) -> str:
+    """label-mutants' answer as text."""
+    from evaluation_harness import label_mutants as lm  # noqa: PLC0415
+
+    return lm.say(r)
+
+
+def say_validate(r: dict[str, Any]) -> str:
+    """check's answer as lines: each check, and the verdict (the command prints the checks as they run)."""
+    out = [
+        f"  {'ok  ' if c['ok'] else 'FAIL'} {c['check']}" + (f" — {c['detail']}" if c.get("detail") else "")
+        for c in r["checks"]
+    ]
+    return "\n".join(
+        [*out, "VALIDATION PASSED" if r["passed"] else f"VALIDATION FAILED — {len(r['failed'])} check(s)"]
+    )
 
 
 def label_mutants_status(r: dict[str, Any]) -> int:
     """6 when a mutant survived: the labeller does not feel that change."""
-    return 6 if (r.get("values") or {}).get("survived") else 0
+    return 6 if r.get("survived") else 0
 
 
 def validate_status(r: dict[str, Any]) -> int:
     """1 when a check failed."""
     from evaluation_harness._common import EXIT_PROBLEMS  # noqa: PLC0415
 
-    return 0 if (r.get("values") or {}).get("passed") else EXIT_PROBLEMS
+    return 0 if r.get("passed") else EXIT_PROBLEMS
 
 
-def _run_compare_body(baseline: str, candidate: str, noise: float | None = None) -> int:
-    import argparse  # noqa: PLC0415
+validate, print_validate = said.of("evaluation_harness.validate_tree", status=validate_status)
 
+
+def run_compare(baseline: str, candidate: str, noise: float | None = None) -> dict[str, Any]:
+    """run-compare's answer (`compare_runs`)."""
     from evaluation_harness import compare_runs  # noqa: PLC0415
 
-    return compare_runs._run(argparse.Namespace(baseline=baseline, candidate=candidate, noise=noise))
+    with refusing():
+        return compare_runs.compare(baseline, candidate, noise)
 
 
-run_compare, print_run_compare = legacy.pair(_run_compare_body)
+def say_run_compare(r: dict[str, Any]) -> str:
+    """run-compare's answer as text."""
+    from evaluation_harness import compare_runs  # noqa: PLC0415
+
+    return compare_runs.say(r)
 
 
 def licences(search: str | None = None) -> dict[str, Any]:
@@ -198,7 +1040,7 @@ def say_licences(r: dict[str, Any]) -> str:
         f"{UNKNOWN:<{width}}  the source states no licence",
         f"{'LicenseRef-<name>':<{width}}  a licence of its own, described in the dataset's card",
         "",
-        "Set it: evh dataset-create … --licence ID, or on a dataset: evh dataset-describe --dataset-id D --licence ID",
+        "Set it: evh dataset create D … --licence ID, or on a dataset: evh dataset set --licence ID",
     ]
     return "\n".join(out)
 
@@ -228,7 +1070,6 @@ def say_looks(r: dict[str, Any]) -> str:
         out.append(
             f"{s['dataset_id']}: {len({x.get('key') for x in s['looks']})} look(s) of {s['limit']}; the next is look "
             f"{s['next']}, one-sided at {s['next_level']:.4%}"
-            + (f"; used {s['prior_use']} time(s) before looks were counted (0.8.0)" if s["prior_use"] else "")
         )
         # One question is one look (_looks module doc): a decision may write several records of it, as study-confirm
         # does (the look named before its runs, the verdict after), so a look is one row.
@@ -288,7 +1129,7 @@ def say_picks(r: dict[str, Any]) -> str:
     """picks' answer as text: per target, a line a pick."""
     rows = r["picks"]
     if not rows:
-        return "No picks waiting (evh pick --dataset-id D --item X --for V)."
+        return "No picks waiting (evh dataset pick D --item X --for V)."
     groups: dict[str, list] = {}
     for p in rows:
         for t in p.get("for") or [""]:
@@ -387,7 +1228,7 @@ def baselines(**inputs: Any) -> dict[str, Any]:
     goal, no_goal = inputs.get("goal"), bool(inputs.get("no_goal"))
     if goal and no_goal:
         raise Problem("goal and no_goal: one or the other", "bad-argument")
-    with legacy.refusing():
+    with refusing():
         rows = lines(goal, no_goal, inputs.get("dataset"), bool(inputs.get("all_versions")))
     return {"schema": SCHEMA, "baselines": rows}
 
@@ -399,7 +1240,7 @@ def say_baselines(r: dict[str, Any]) -> str:
     rows = r["baselines"]
     if not rows:
         return "no baselines yet: promote a run:  " + how(
-            'evh run-promote --run <id> --reason "..."', 'make run-promote RUN=<id> REASON="..."'
+            'evh run promote <id> --reason "..."', 'make run-promote RUN=<id> REASON="..."'
         )
     out = []
     for b in rows:
@@ -421,9 +1262,7 @@ def say_baselines(r: dict[str, Any]) -> str:
         )
         ev = b.get("evidence") or {}
         vd = ev.get("verdict")
-        if b.get("migrated"):
-            out.append("    evidence promoted before 0.8.0: not recorded")
-        elif ev.get("compared_to") is None:
+        if ev.get("compared_to") is None:
             out.append("    evidence the first version: nothing to compare with")
         elif vd:
             out.append(
@@ -449,17 +1288,17 @@ def say_baselines(r: dict[str, Any]) -> str:
 def deploy_sheet(system: str, capture: str | None = None) -> dict[str, Any]:
     """The deploy sheet of a system's promoted run (else its latest), and with `capture` whether the capture says
     production ran it."""
-    from evaluation_harness import _jsonout  # noqa: PLC0415
     from evaluation_harness import deploy_sheet as ds  # noqa: PLC0415
+    from evaluation_harness.ops.notes import plain as _plain  # noqa: PLC0415
 
-    with legacy.refusing():
+    with refusing():
         s = ds.sheet(system)
         c = ds.check(s, capture) if capture else None
     out = {k: v for k, v in s.items() if not k.startswith("_")}
     if c is not None:
         ok = bool(c["keys"]) and all(not k["differ"] and not k["missing"] for k in c["keys"].values())
         out["capture_check"] = {**c, "ok": ok}
-    return _jsonout.plain(out)
+    return _plain(out)
 
 
 def deploy_sheet_status(r: dict[str, Any]) -> int:
@@ -614,7 +1453,7 @@ def say_runs_list(r: dict[str, Any]) -> str:
 
     if not r["runs"]:
         return "no runs yet — " + how(
-            "start with `evh run --system <id> --dataset <id>` (docs/GUIDE.md)", "try:  make demo"
+            "start with `evh run create --system <id> --dataset <id>` (docs/GUIDE.md)", "try:  make demo"
         )
     out = [f"{'run_id':44} {'dataset_id':18} {'build':14} scores"]
     for m in r["runs"]:
@@ -690,7 +1529,7 @@ def say_data_ls(r: dict[str, Any]) -> str:
         o = r["overview"]
         where = f" · {o['database']} ({_size(o['database_bytes'])})" if o["database"] else ""
         out.append(f"store: {o['store']}{where}")
-        out.append("\nsettings (edit them with evh data-put; delete with evh data-rm)")
+        out.append("\nsettings (edit them with evh data set; delete with evh data delete)")
         out += [f"  {s['folder']:<16} {s['files']:>6}  {s['kind']}" for s in o["settings"]]
         out.append("\ndata (written by evh commands; read-only here)")
         out += [f"  {d['folder']:<16} {d['files']:>6}  {d['kind']}" for d in o["data"]]
@@ -733,6 +1572,27 @@ def data_show(path: str, text: bool = False, fields: bool = False) -> dict[str, 
     return {"file": f, "text_only": bool(text)}
 
 
+def setting_history(kind: str, id: str) -> dict[str, Any]:
+    """The setting's saves, newest first."""
+    import importlib  # noqa: PLC0415
+
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    if kind not in _HISTORY:
+        raise Problem(f"no setting kind {kind!r}: one of {', '.join(_HISTORY)}", "bad-argument")
+    mod, name = _HISTORY[kind]
+    entity = getattr(importlib.import_module(f"evaluation_harness.model.{mod}"), name)
+    entity.get(id)
+    return {"kind": kind, "id": id, "saves": entity.history(id)}
+
+
+def say_setting_history(r: dict[str, Any]) -> str:
+    """setting-history's answer as text: one save a line."""
+    if not r["saves"]:
+        return f"{r['kind']} {r['id']}: no saves recorded"
+    return "\n".join(f"{s['at']}  {s['by']}  {'made' if s['was'] is None else 'changed'}" for s in r["saves"])
+
+
 def say_data_show(r: dict[str, Any]) -> str:
     """data-show's answer as text."""
     from evaluation_harness import _settings_form  # noqa: PLC0415
@@ -744,7 +1604,7 @@ def say_data_show(r: dict[str, Any]) -> str:
             for key, value in _settings_form.flat(r["values"])
         ]
         out.append(
-            f"\n{f['path']} · {f['setting_kind']} · change a field with evh data-put {f['path']} --set KEY=VALUE"
+            f"\n{f['path']} · {f['setting_kind']} · change a field with evh data set {f['path']} --set KEY=VALUE"
         )
         return "\n".join(out)
     if r.get("text_only"):
@@ -754,7 +1614,7 @@ def say_data_show(r: dict[str, Any]) -> str:
     if f["editable"]:
         note = f" · {f['runs_made']} run(s) were made with this system" if "runs_made" in f else ""
         out.append(
-            f"a setting: its fields with --fields; change one with evh data-put {f['path']} --set KEY=VALUE{note}"
+            f"a setting: its fields with --fields; change one with evh data set {f['path']} --set KEY=VALUE{note}"
         )
     else:
         out.append(f"written by {f['written_by']}; not edited here")
@@ -784,7 +1644,7 @@ def _card_text(record: dict) -> str:
         if k in card:
             lines.append(f"  {q}\n    {card[k]}")
     if len(card) < len(_card.QUESTIONS):
-        lines.append("  answer the rest: evh dataset-describe --card-template, then --card FILE")
+        lines.append("  answer the rest: evh dataset set --card-template, then --card FILE")
     return "\n".join(lines) + "\n"
 
 
@@ -796,10 +1656,10 @@ def dataset_card(dataset: str, format: str = "text", creator: str | None = None)
 
     if format not in ("text", "croissant", "hf-readme"):
         raise Problem(f"format: one of text, croissant, hf-readme; got {format!r}", "bad-argument")
-    with legacy.refusing():
+    with refusing():
         f = DATASETS / f"{dataset_id_ok(dataset)}.json"
         if not _store.is_file(f):
-            raise Problem(f"no dataset {dataset!r} (evh dataset-list lists them)", "not-found")
+            raise Problem(f"no dataset {dataset!r} (evh dataset list lists them)", "not-found")
         record = read_json(f)
     missing: list[str] = []
     if format == "text":
@@ -848,7 +1708,7 @@ def dataset_items(dataset: str, item: str | None = None) -> dict[str, Any]:
     from evaluation_harness.dataset_profile import load_profile  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
-    with legacy.refusing():
+    with refusing():
         p = load_profile(dataset)
     if _visibility.public() and _visibility.hidden(dataset):
         if item:
@@ -879,7 +1739,7 @@ def say_dataset_items(p: dict[str, Any]) -> str:
     """dataset-items' answer as text: the profile, and with an item its text."""
     from evaluation_harness.dataset_profile import render  # noqa: PLC0415
 
-    with legacy.refusing():
+    with refusing():
         return render(p, p.get("item"))
 
 
@@ -905,11 +1765,11 @@ def search(text: list[str]) -> dict[str, Any]:
 
 
 _SEE = {
-    "dataset": lambda x: f"evh dataset-show {x['t']}",
-    "arm": lambda x: f"evh comparison-show --runs {x.get('id', x['t'])}",
-    "reference": lambda x: "evh reference-show " + " ".join(x["t"].split("/", 1)),
-    "metric": lambda x: f"evh metric-show {x['t']}",
-    "goal": lambda x: f"evh goal-show {x.get('id', x['t'])}",
+    "dataset": lambda x: f"evh dataset show {x['t']}",
+    "arm": lambda x: f"evh comparison show --runs {x.get('id', x['t'])}",
+    "reference": lambda x: "evh reference show " + " ".join(x["t"].split("/", 1)),
+    "metric": lambda x: f"evh metric show {x['t']}",
+    "goal": lambda x: f"evh goal show {x.get('id', x['t'])}",
 }
 
 
@@ -918,7 +1778,7 @@ def say_search(r: dict[str, Any]) -> str:
     if not r["hits"]:
         return "No match."
     return "\n".join(
-        legacy.table_text(
+        _console.table_text(
             ["kind", "name", "about", "see it with"],
             [[x["k"], x["t"], x["d"], _SEE[x["k"]](x)] for x in r["hits"]],
         )

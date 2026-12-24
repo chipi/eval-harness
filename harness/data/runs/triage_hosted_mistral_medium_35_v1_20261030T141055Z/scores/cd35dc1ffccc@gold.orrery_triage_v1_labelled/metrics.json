@@ -12,11 +12,11 @@
   },
   "fingerprint": {
     "arm": {
-      "config_id": "triage_hosted_mistral_medium_35_v1",
       "labels": {
         "usd_per_mtok_in": 1.5,
         "usd_per_mtok_out": 7.5
-      }
+      },
+      "system_id": "triage_hosted_mistral_medium_35_v1"
     },
     "data": {
       "dataset_id": "orrery_triage_v1_labelled",

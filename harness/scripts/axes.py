@@ -179,13 +179,6 @@ def is_control(goal: dict, arm: str) -> bool:
     return arm.rsplit("/", 1)[-1] in controls_of(goal)
 
 
-def main_vs(dec: dict, arm: str, axis: str = "quality") -> dict:
-    """The arm's first comparison on an axis, as the goal reads it: against the baseline when the decision was made
-    with `compare_to: baseline` and a baseline, else against the leader."""
-    cell = (dec.get("rows") or {}).get(arm, {}).get(axis) or {}
-    return cell.get("vs_baseline" if dec.get("compared_to") == "baseline" else "vs_leader") or {}
-
-
 def tie_break_of(goal: dict) -> list[str]:
     """The goal's tie-break order, or cost then speed."""
     tb = (goal.get("success_criteria") or {}).get("tie_break")
@@ -276,6 +269,78 @@ def _reduced(arm: dict, measure: str, how: str) -> dict:
     return {**arm, "scores": {**(arm.get("scores") or {}), measure: {**sc, "values": values}}}
 
 
+def _rows_of(
+    arms: dict[str, dict],
+    axes: list[dict],
+    scored: dict[tuple[str, str], dict],
+    read: dict[tuple[str, str], GuardRead],
+    rows: dict[str, dict],
+    out: dict[str, list[str]],
+    guards: dict[str, list[str]],
+) -> None:
+    """Each arm's row of axis cells, recording in `out` and `guards` every limit it breaks."""
+    for arm in arms:
+        row: dict[str, dict] = {}
+        for ax in axes:
+            cell = cell_of(ax, scored[(ax["name"], arm)])
+            value = cell["value"]
+            row[ax["name"]] = cell
+            if ax.get("dataset"):
+                got = read[(ax["name"], arm)]
+                cell["guard"] = {"dataset": ax["dataset"], "arm": got.arm, "measured": got.scores is not None}
+                if got.scores is None and ax["limit"] is not None:
+                    reason = f"{ax['name']} not measured on the guard {ax['dataset']} ({got.why or 'no run there'})"
+                    out.setdefault(arm, []).append(reason)
+                    guards.setdefault(arm, []).append(reason)
+                    continue
+            if cell["within"] is False:
+                which = f"{ax['stat']} " if ax["stat"] != "mean" else ""
+                reason = (
+                    f"{ax['name']} {which}{value_text(ax, value)} {'>' if ax['direction'] == 'lower' else '<'} "
+                    f"limit {value_text(ax, float(ax['limit']))}"
+                )
+                out.setdefault(arm, []).append(reason)
+                guards.setdefault(arm, []).append(reason)
+        rows[arm] = row
+
+
+def _vs_leader(
+    axes: list[dict],
+    eligible: list[str],
+    quality: dict,
+    arms: dict[str, dict],
+    scored: dict[tuple[str, str], dict],
+    leader: str,
+    family: int,
+    clusters: dict | None,
+    one_machine: bool,
+    rows: dict[str, dict],
+    shared_of: dict,
+) -> None:
+    """Each axis against the leader, paired per item, written into the arms' rows as `vs_leader`."""
+    for ax in axes:
+        # Quality decides the contenders, so only the eligible arms are its family; every other axis is
+        # shown for every arm.
+        among = eligible if ax is quality else list(arms)
+        series = {x: (scored[(ax["name"], x)].get(ax["measure"]) or {}).get("values") or {} for x in among}
+        if not series.get(leader):
+            continue
+        cmp = stats.compare(
+            series, leader, higher_is_better=ax["direction"] == "higher", family=family, clusters=clusters
+        )
+        for r in cmp.get("rows") or []:
+            if ax is quality:
+                shared_of[r["arm"]] = (r["n"], r.get("clusters"))
+            note = "" if ax["name"] != "speed" or one_machine else "different machines: not compared"
+            rows[r["arm"]][ax["name"]]["vs_leader"] = {
+                "delta": r.get("delta"),
+                "p": r.get("p"),
+                "verdict": note or r.get("verdict"),
+                # The 95% interval of the paired test before Holm (stats.cluster_ci): what the intervals chart draws.
+                "ci": r.get("ci"),
+            }
+
+
 def decide(
     goal: dict,
     arms: dict[str, dict],
@@ -301,7 +366,7 @@ def decide(
     guard_reads: (axis, arm) -> GuardRead, for an axis that names `dataset` (RFC-042 B4): the arm's scores on that
     dataset. An arm with none there is out of a limited axis, "not measured on the guard"; without it such an axis is not
     read (a view that holds one dataset's rows only).
-    added: the metrics added to the arms' runs after they were measured (`evh metrics-add`, RFC-042 E), beside those a guard
+    added: the metrics added to the arms' runs after they were measured (`evh run add-metrics`, RFC-042 E), beside those a guard
     read names (GuardRead.added). Descriptive, they decide nothing (RFC-042 E): an axis on one is shown with no limit and
     breaks no tie, and a quality measure that is one recommends no arm.
 
@@ -325,7 +390,7 @@ def decide(
         if a["measure"] in added and (k == 0 or a["limit"] is not None or a["name"] in tie_break_of(goal)):
             axes[k] = {**a, "limit": None, "added": True}
             added_first.append(
-                f"{a['name']} is an added metric ({a['measure']}, evh metrics-add): shown, it decides nothing"
+                f"{a['name']} is an added metric ({a['measure']}, evh run add-metrics): shown, it decides nothing"
                 + (" and recommends no arm." if k == 0 else ": no limit, no tie-break.")
             )
     quality = axes[0]
@@ -348,29 +413,7 @@ def decide(
     out: dict[str, list[str]] = {}
     # `out`, the axis limits only: a promotion is refused for these, never for n
     guards: dict[str, list[str]] = {}
-    for arm in arms:
-        row: dict[str, dict] = {}
-        for ax in axes:
-            cell = cell_of(ax, scored[(ax["name"], arm)])
-            value = cell["value"]
-            row[ax["name"]] = cell
-            if ax.get("dataset"):
-                got = read[(ax["name"], arm)]
-                cell["guard"] = {"dataset": ax["dataset"], "arm": got.arm, "measured": got.scores is not None}
-                if got.scores is None and ax["limit"] is not None:
-                    reason = f"{ax['name']} not measured on the guard {ax['dataset']} ({got.why or 'no run there'})"
-                    out.setdefault(arm, []).append(reason)
-                    guards.setdefault(arm, []).append(reason)
-                    continue
-            if cell["within"] is False:
-                which = f"{ax['stat']} " if ax["stat"] != "mean" else ""
-                reason = (
-                    f"{ax['name']} {which}{value_text(ax, value)} {'>' if ax['direction'] == 'lower' else '<'} "
-                    f"limit {value_text(ax, float(ax['limit']))}"
-                )
-                out.setdefault(arm, []).append(reason)
-                guards.setdefault(arm, []).append(reason)
-        rows[arm] = row
+    _rows_of(arms, axes, scored, read, rows, out, guards)
     why_first: list[str] = []
     whose = WHOSE_BASELINE[baseline_kind]
     for ax in axes:
@@ -489,27 +532,19 @@ def decide(
     # Every axis against the leader, paired per item; Holm across the eligible arms on quality.
     family = max(len(eligible) - 1, 1)
     shared_of: dict = {}  # arm -> (items it shares with the leader, the clusters they make) on the quality axis
-    for ax in axes:
-        # Quality decides the contenders, so only the eligible arms are its family; every other axis is
-        # shown for every arm.
-        among = eligible if ax is quality else list(arms)
-        series = {x: (scored[(ax["name"], x)].get(ax["measure"]) or {}).get("values") or {} for x in among}
-        if not series.get(leader):
-            continue
-        cmp = stats.compare(
-            series, leader, higher_is_better=ax["direction"] == "higher", family=family, clusters=clusters
-        )
-        for r in cmp.get("rows") or []:
-            if ax is quality:
-                shared_of[r["arm"]] = (r["n"], r.get("clusters"))
-            note = "" if ax["name"] != "speed" or one_machine else "different machines: not compared"
-            rows[r["arm"]][ax["name"]]["vs_leader"] = {
-                "delta": r.get("delta"),
-                "p": r.get("p"),
-                "verdict": note or r.get("verdict"),
-                # The 95% interval of the paired test before Holm (stats.cluster_ci): what the intervals chart draws.
-                "ci": r.get("ci"),
-            }
+    _vs_leader(
+        axes,
+        eligible,
+        quality,
+        arms,
+        scored,
+        leader,
+        family,
+        clusters,
+        one_machine,
+        rows,
+        shared_of,
+    )
     for x in [
         x for x in eligible if (rows[x]["quality"].get("vs_leader") or {}).get("verdict") == "untestable"
     ]:

@@ -14,7 +14,7 @@ often the real verdict ("Fixed in v0.8.0", "external noise"), and a bot that wri
 token can only be told from the owner by its text. `state_reason` is GitHub's: COMPLETED,
 NOT_PLANNED, DUPLICATE, REOPENED.
 
-evh capture --importer github --query '{"repo": "o/r", "labels": ["triage-fleet/filed"]}' --capture c1
+evh capture create --importer github --query '{"repo": "o/r", "labels": ["triage-fleet/filed"]}' --capture c1
 """
 
 from __future__ import annotations

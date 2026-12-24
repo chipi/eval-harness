@@ -59,7 +59,7 @@ def serve() -> tuple[subprocess.Popen, int, list[str]]:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     p = subprocess.Popen(
-        [sys.executable, str(HERE / "cli.py"), "catalog-serve", "--port", str(port)], cwd=proj, env=env,
+        [sys.executable, str(HERE / "cli.py"), "catalog", "serve", "--port", str(port)], cwd=proj, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, encoding="utf-8",
     )  # fmt: skip
     lines: list[str] = []
@@ -82,12 +82,12 @@ try:
         capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600, encoding="utf-8",
     )  # fmt: skip
     steps = [
-        ("capture", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"}), "--capture", "filing_prod"),
-        ("dataset-from-capture", "--capture", "filing_prod", "--dataset-id", "filing_history_v1", "--fieldset", "filing",
+        ("capture", "create", "filing_prod", "--importer", "jsonl", "--query", json.dumps({"path": "replay-filing/rows.jsonl"})),
+        ("dataset", "from-capture", "filing_history_v1", "--capture", "filing_prod", "--fieldset", "filing",
          "--field", "ts", "--field", "started", "--field", "production_issue"),
-        ("dataset-materialize", "--dataset-id", "filing_history_v1"),
-        ("run", "--system", "filing_production_v1", "--dataset", "filing_history_v1", "--goal", "filing", "--json"),
-        ("catalog",),
+        ("dataset", "materialize", "filing_history_v1"),
+        ("run", "create", "--system", "filing_production_v1", "--dataset", "filing_history_v1", "--goal", "filing", "--json"),
+        ("catalog", "build",),
     ]  # fmt: skip
     r = made
     prod_id = None
@@ -96,11 +96,7 @@ try:
         if r.returncode:
             break
         if argv[0] == "run":
-            prod_id = (
-                ((json.loads(r.stdout).get("result") or {}).get("values") or {})
-                .get("runs", [{}])[0]
-                .get("run_id")
-            )
+            prod_id = ((json.loads(r.stdout).get("result") or {}).get("runs") or [{}])[0].get("run_id")
     check(
         "setup: the replay example's history captured, made a dataset, production's recorded arm run",
         made.returncode == 0 and r.returncode == 0 and bool(prod_id),
@@ -108,7 +104,7 @@ try:
     )
     code = next(
         m["model"]
-        for m in json.loads(evh("model-list", "--json").stdout)["result"]["models"]
+        for m in json.loads(evh("model", "list", "--json").stdout)["result"]["models"]
         if m.get("kind") == "code"
     )
 
@@ -128,7 +124,7 @@ try:
             page.wait_for_selector("#rp-read", timeout=20000)
             page.select_option("#rp-model", code)
             page.click("#rp-read")
-            page.wait_for_selector("#rp-out pre", timeout=60000)
+            page.wait_for_selector("#rp-out h3", timeout=60000)
             periods = page.locator("#rp-out").inner_text()
             check(
                 "the code record's periods and faithfulness are read on the production screen (periods, faithfulness-show)",

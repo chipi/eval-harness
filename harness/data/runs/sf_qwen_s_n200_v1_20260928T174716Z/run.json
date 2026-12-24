@@ -1,9 +1,4 @@
 {
-  "actor": {
-    "from": "migration",
-    "name": "before 0.8.0",
-    "type": "unknown"
-  },
   "adapter": "examples/retrieval-scifact/adapter.py",
   "build": {
     "dirty": false,
@@ -15,7 +10,7 @@
   "dataset_id": "scifact_200",
   "fingerprint": {
     "arm": {
-      "config_id": "sf_qwen_s_v1",
+      "system_id": "sf_qwen_s_v1",
       "labels": {
         "family": "qwen",
         "price_tier": "small",

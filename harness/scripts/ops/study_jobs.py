@@ -8,6 +8,73 @@ from __future__ import annotations
 
 from evaluation_harness.ops.registry import Op
 
+_STUDY_ASK = {
+    "type": "object",
+    "required": ["ask_id", "state"],
+    "properties": {
+        "ask_id": {"type": "string", "description": "the open ask the proposal answers (study-tell)"},
+        "state": {
+            "type": "object",
+            "description": "what the agent sampler proposes from: the trials so far, the space, the weakest items",
+        },
+    },
+}
+_STUDY_TELL = {
+    "type": "object",
+    "required": ["trial"],
+    "properties": {
+        "trial": {
+            "type": "object",
+            "description": "the trial the proposal became: its number, outcome and reason",
+        }
+    },
+}
+_STUDY_STOP = {
+    "type": "object",
+    "required": ["study", "ended", "summary"],
+    "properties": {
+        "study": {"type": "string", "description": "<goal>/<study>"},
+        "ended": {
+            "type": "boolean",
+            "description": "ended now; false: the loop stops after its current trial",
+        },
+        "summary": {
+            "type": ["string", "null"],
+            "description": "the ended study's summary; null when it never started",
+        },
+    },
+}
+_STUDY_IMPORT = {
+    "type": "object",
+    "required": ["study", "trials"],
+    "properties": {
+        "study": {"type": "string"},
+        "trials": {"type": "integer", "description": "the trials imported"},
+    },
+}
+#: A prompt version recorded: the version's record, whether these bytes were new, and the parent it was made from.
+_PROMPT_CREATE = {
+    "type": "object",
+    "required": ["version", "new", "parent"],
+    "properties": {
+        "version": {
+            "type": "object",
+            "description": "the version's record: its id, name, sha256, parent, note, actor",
+        },
+        "new": {"type": "boolean", "description": "false when these bytes were already a version"},
+        "parent": {"type": ["string", "null"]},
+    },
+}
+_PROMPT_EXPORT = {
+    "type": "object",
+    "required": ["id", "to", "bytes"],
+    "properties": {
+        "id": {"type": "string", "description": "the version written"},
+        "to": {"type": "string", "description": "where"},
+        "bytes": {"type": "integer"},
+    },
+}
+
 _C = "evaluation_harness._study_cmd"
 _P = "evaluation_harness._prompt_cmd"
 _PARTS = "evaluation_harness.ops.study_jobs:study_parts"
@@ -21,9 +88,41 @@ def study_parts(goal: str, study: str) -> dict[str, str]:
     return {"study": f"{goal}/{study}"}
 
 
+#: A confirmation on a test set: its dry run's reach, or the verdict it recorded (the study's confirm line).
+_STUDY_CONFIRM = {
+    "type": "object",
+    "required": ["dry_run", "confirm"],
+    "properties": {
+        "dry_run": {
+            "type": ["object", "null"],
+            "description": "with --dry-run: the test items, the look's number and level, and whether they can reach it",
+        },
+        "confirm": {
+            "type": ["object", "null"],
+            "description": "the verdict line recorded: trial, test set, rule, outcome, delta, p (one-sided), runs, look",
+        },
+    },
+}
+
+#: A study run: the study, its sampler, where it stands, how it ended and the trials it holds.
+_STUDY_RUN = {
+    "type": "object",
+    "required": ["study", "sampler", "status", "end", "trials"],
+    "properties": {
+        "study": {"type": "string", "description": "<goal>/<study id>"},
+        "sampler": {"type": "string", "description": "grid, agent, or command"},
+        "status": {"type": "string", "enum": ["dry run", "waiting for the agent", "ended"]},
+        "end": {
+            "type": ["object", "null"],
+            "description": "how it ended (its reason and summary), once it has",
+        },
+        "trials": {"type": "integer", "description": "the trials the study holds"},
+    },
+}
+
 OPS = (
     Op("study-run", "work", "open a study and run it (RFC-029): research on validation items, never evidence",
-       "POST", "/goals/{goal}/studies/{study}", f"{_C}:run_study_body", "",
+       "POST", "/goals/{goal}/studies/{study}", f"{_C}:run_study_body", f"{_C}:say_run", output=_STUDY_RUN,
        locks=(("study-loop:{study}", True),), spends=True, parts=_STUDY_PARTS, parts_fn=_PARTS,
        required=("study",), inputs={
            "study": {**_STUDY, "description": "<goal>/<study_id>"},
@@ -33,10 +132,10 @@ OPS = (
            "dry_run": {"type": "boolean", "description": "check the spec and print the plan; call nothing"},
        }),
     Op("study-ask", "work", "the state of a study for the agent sampler, with an ask id (RFC-029)",
-       "POST", "/goals/{goal}/studies/{study}/ask", f"{_C}:ask_body", "",
+       "POST", "/goals/{goal}/studies/{study}/ask", f"{_C}:ask_body", f"{_C}:say_ask", output=_STUDY_ASK,
        locks=(), parts=_STUDY_PARTS, parts_fn=_PARTS, required=("study",), inputs={"study": _STUDY}),
     Op("study-tell", "work", "run the agent's proposal as a study's next trial (RFC-029)",
-       "POST", "/goals/{goal}/studies/{study}/tell", f"{_C}:tell_body", "",
+       "POST", "/goals/{goal}/studies/{study}/tell", f"{_C}:tell_body", f"{_C}:say_tell", output=_STUDY_TELL,
        locks=(("study-loop:{study}", True),), spends=True, parts=_STUDY_PARTS, parts_fn=_PARTS,
        required=("study", "ask"), exclusive=(("proposal", "proposal_json"),), one_of=("proposal", "proposal_json"),
        tool_hidden=("proposal",), inputs={
@@ -49,11 +148,11 @@ OPS = (
                              "description": "the same proposal as JSON text (an MCP tool call sends this)"},
        }),
     Op("study-stop", "work", "stop a study (RFC-029): the loop stops after its trial; the study ends",
-       "POST", "/goals/{goal}/studies/{study}/stop", f"{_C}:stop_body", "",
+       "POST", "/goals/{goal}/studies/{study}/stop", f"{_C}:stop_body", f"{_C}:say_stop", output=_STUDY_STOP,
        locks=(), parts=_STUDY_PARTS, parts_fn=_PARTS, required=("study",), inputs={"study": _STUDY}),
     Op("study-confirm", "decision",
        "confirm a study's best trial on a test set: one look, one-sided at its level (RFC-029)",
-       "POST", "/goals/{goal}/studies/{study}/confirm", f"{_C}:confirm_body", "",
+       "POST", "/goals/{goal}/studies/{study}/confirm", f"{_C}:confirm_body", f"{_C}:say_confirm", output=_STUDY_CONFIRM,
        locks=(("dataset:{test}", True),), spends=True, parts=_STUDY_PARTS, parts_fn=_PARTS,
        required=("study", "test", "rule"), inputs={
            "study": _STUDY,
@@ -68,14 +167,14 @@ OPS = (
                                     "description": "items that cannot show it: run anyway, inconclusive"},
        }),
     Op("study-import", "work", "import a past loop's results.tsv as a closed study (RFC-029; not confirmable)",
-       "POST", "/goals/{goal}/study-imports", f"{_C}:import_tsv_body", "",
+       "POST", "/goals/{goal}/study-imports", f"{_C}:import_tsv_body", f"{_C}:say_import", output=_STUDY_IMPORT,
        locks=(), required=("file", "goal", "study"), inputs={
            "file": {"type": "string", "format": "path", "x-file": "upload", "description": "the results.tsv"},
            "goal": {"type": "string", "description": "the goal the study belongs to"},
            "study": {"type": "string", "description": "the study id to give it"},
        }),
-    Op("prompt-version", "work", "record a prompt version (RFC-028), from a file or a text, with its parent and a note",
-       "POST", "/prompts/versions", f"{_P}:version_body", "",
+    Op("prompt-create", "work", "record a prompt version (RFC-028), from a file or a text, with its parent and a note",
+       "POST", "/prompts/versions", f"{_P}:version_body", f"{_P}:say_version", output=_PROMPT_CREATE,
        locks=(), required=("name", "note"), exclusive=(("from_file", "text"),), one_of=("from_file", "text"),
        inputs={
            "name": {"type": "string", "description": "the prompt's name, as systems declare it"},
@@ -86,7 +185,7 @@ OPS = (
            "note": {"type": "string", "description": "what changed and why"},
        }),
     Op("prompt-export", "work", "write a prompt version out (RFC-028), for a person to commit",
-       "POST", "/prompts/versions/export", f"{_P}:export_body", "",
+       "POST", "/prompts/versions/export", f"{_P}:export_body", f"{_P}:say_export", output=_PROMPT_EXPORT,
        locks=(), required=("id", "to"), inputs={
            "id": {"type": "string", "description": "the version, <name>/<sha16>"},
            "to": {"type": "string", "format": "path", "x-file": "artifact", "description": "where to write it"},

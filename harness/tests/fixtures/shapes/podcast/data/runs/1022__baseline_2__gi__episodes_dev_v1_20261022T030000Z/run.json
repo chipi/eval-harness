@@ -80,7 +80,7 @@
       "libraries": null
     },
     "arm": {
-      "config_id": "1022__baseline_2__gi",
+      "system_id": "1022__baseline_2__gi",
       "labels": null
     },
     "instrument_sha256": "e01a8b468217ddcb9bd3841cacdae8a9f6b745e27fff6c2a6fa2044f41c0ffd4",
