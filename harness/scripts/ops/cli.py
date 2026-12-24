@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness._console import dump_json
-from evaluation_harness.ops import grammar
+from evaluation_harness.ops import grammar, notes
 from evaluation_harness.ops.registry import Op
 
 
@@ -249,16 +249,13 @@ def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line
 
 def job_envelope(op: Op, result: dict[str, Any]) -> str:
     """A converted job's answer as `--json` prints it, and as its worker hands it to the supervisor for result.json."""
-    from evaluation_harness._version import __version__  # noqa: PLC0415
-
-    return dump_json({"command": op.name, "version": __version__, "result": result}, default=str)
+    return dump_json(notes.envelope(op.name, result))
 
 
 def main(op: Op, argv: list[str] | None = None) -> int:
     """Run the operation as a command."""
 
     from evaluation_harness import _common, _events, _outcome_join  # noqa: PLC0415
-    from evaluation_harness._version import __version__  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     line = _outcome_join.argv(argv)  # a window `--within -1m,+15m` is one value
@@ -289,7 +286,7 @@ def main(op: Op, argv: list[str] | None = None) -> int:
     except Problem as exc:
         _common.die(str(exc), exc.kind)
     if args.json:
-        print(dump_json({"command": op.name, "version": __version__, "result": result}))
+        print(dump_json(notes.envelope(op.name, result)))
     else:
         print(op.say(result))
     return op.exit_code(result)

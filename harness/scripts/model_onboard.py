@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 import time
 import urllib.request
@@ -203,7 +202,9 @@ def _smoke_via_arm(system: str, dataset: str) -> dict[str, Any]:
             )
             + "\n",
         )
-        cmd = [sys.executable, "-m", "evaluation_harness.op_worker", "arm-smoke", str(inputs)]
+        from evaluation_harness import _cmdline  # noqa: PLC0415
+
+        cmd = _cmdline.worker_argv("arm-smoke", inputs)
         # the child is told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
         out, _paid = _spend.run_child(
             cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace"

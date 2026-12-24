@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in test
 HARNESS = HERE.parent
 REPO = HARNESS.parent
 from evaluation_harness.cli import COMMANDS, resolve  # noqa: E402
-from evaluation_harness.ops.grammar import COMMAND_LINES, CONTEXTS, domains, line_of  # noqa: E402
+from evaluation_harness.ops.grammar import CONTEXTS, domains, line_of, lines_of  # noqa: E402
 
 DOMAINS = frozenset(domains())
 
@@ -363,7 +363,7 @@ def unlisted(text: str, commands) -> list:
     def by_line(c: str) -> bool:
         return any(
             re.search(rf"(?<![\w-]){re.escape(line)}(?![\w-])", span)
-            for line in COMMAND_LINES.get(c, ())
+            for line in lines_of(c)
             for span in spans
         )
 

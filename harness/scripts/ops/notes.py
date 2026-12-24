@@ -40,6 +40,12 @@ LEFT_OUT: dict[str, Any] = {
 }
 
 
+def line(text: str) -> str:
+    """A note as the text of an answer ends with it: the one spelling, whoever prints it (an operation's text, a
+    printer read, a family test)."""
+    return f"  NOTE: {text}"
+
+
 def note(text: str) -> None:
     """Say it beside the answer of the operation running now; a script run outside one prints it on stderr."""
     said = _SAID.get()
@@ -107,6 +113,14 @@ def plain(v: Any) -> Any:
         raise TypeError(f"not a JSON value in an answer: {type(v).__name__} {str(v)[:80]!r}")
     # a value JSON cannot carry (a date, a path) as its text, as the print capture's default=str gave it
     return str(v)
+
+
+def envelope(command: str, result: Any) -> dict[str, Any]:
+    """An answer as every surface gives it (the command's --json, a job's result.json, the API, MCP): the operation,
+    the release, and the result as JSON carries it (`plain`). The one place the envelope is built."""
+    from evaluation_harness._version import __version__  # noqa: PLC0415
+
+    return {"command": command, "version": __version__, "result": plain(result)}
 
 
 @contextlib.contextmanager

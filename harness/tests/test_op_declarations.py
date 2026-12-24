@@ -501,4 +501,47 @@ check(
     early_bad,
 )
 
+
+# ── who prints: the command line and the worker alone (ADR-0033) ────────────────────────────────────────────────────
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+PRINTS = __import__("re").compile(r"(?<![\w.])print\(|redirect_stdout|sys\.stdout")
+CALLS = __import__("re").compile(r"\.print_text\(|_events\.aside\(|\baside\(\)")
+PRINTING = {"ops/cli.py", "op_worker.py", "ops/registry.py", "_events.py"}
+
+
+def callers(pattern) -> list[str]:
+    """The modules outside the printing ones that call a printer or move the process's stdout."""
+    return sorted(
+        str(f.relative_to(SCRIPTS))
+        for f in SCRIPTS.rglob("*.py")
+        if str(f.relative_to(SCRIPTS)) not in PRINTING and pattern.search(f.read_text(encoding="utf-8"))
+    )
+
+
+def renderers_that_print(ops) -> list[str]:
+    """Each operation whose text renderer prints, or moves stdout: a renderer builds its text from the answer."""
+    import inspect  # noqa: PLC0415
+
+    from evaluation_harness.ops.registry import _load  # noqa: PLC0415
+
+    return sorted(op.name for op in ops if op.text and PRINTS.search(inspect.getsource(_load(op.text))))
+
+
+check(
+    "only the command line and the worker call a printer or move stdout (`print_text`, `_events.aside`)",
+    callers(CALLS) == [],
+    callers(CALLS),
+)
+check(
+    "no operation's text renderer prints or moves stdout, nor catalog_views' printers it says through",
+    renderers_that_print(OPS.values()) == []
+    and not PRINTS.search((SCRIPTS / "catalog_views.py").read_text(encoding="utf-8")),
+    renderers_that_print(OPS.values()),
+)
+check(
+    "...and the checks bite: a renderer with a print, a module that calls aside",
+    renderers_that_print([replace(_job_ops.PLAIN, text="_job_ops:printing_say")]) == ["t-plain"]
+    and CALLS.search("with _events.aside():") is not None,
+    renderers_that_print([replace(_job_ops.PLAIN, text="_job_ops:printing_say")]),
+)
 sys.exit(summary())

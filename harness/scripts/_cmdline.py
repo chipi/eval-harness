@@ -15,6 +15,14 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
+
+
+def worker_argv(operation: str, inputs_file: Path | str, python: str | None = None) -> list[str]:
+    """How every child process runs one operation: the generic worker by its path (ADR-0033), which finds its package
+    whether the harness is installed or a checkout, with this interpreter unless another is named."""
+    return [python or sys.executable, str(HERE / "op_worker.py"), operation, str(inputs_file)]
+
+
 TIMEOUT_S = 300
 #: A tool argument's bounds: no input takes a longer value (an id, a period, a search's words).
 MAX_VALUE = 512
@@ -55,7 +63,7 @@ def run_operation(
     path = calls / f"{uuid.uuid4().hex}.json"
     _common.write_text_atomic(path, json.dumps(inputs))
     # every operation a child runs is the generic worker's (it runs a read too): no command line runs here
-    cmd = [sys.executable, str(HERE / "op_worker.py"), operation, str(path)]
+    cmd = worker_argv(operation, path)
     try:
         return _run(project, cmd, timeout, started)
     finally:

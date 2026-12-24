@@ -311,7 +311,9 @@ def result_schema(doc: dict[str, Any], op: Any) -> dict[str, Any]:
     if op.is_job():
         return openapi.result_schema(op)
     got = doc["paths"][f"{PREFIX}{op.route}"][op.method.lower()]
-    return got["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["result"]
+    return openapi.envelope_of(got["responses"]["200"]["content"]["application/json"]["schema"])[
+        "properties"
+    ]["result"]
 
 
 def problems(schema: dict[str, Any], answer: Any) -> list[str]:

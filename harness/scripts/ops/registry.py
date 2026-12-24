@@ -196,7 +196,7 @@ class Op:
     def say(self, result: dict[str, Any]) -> str:
         """Its answer as the command prints it: its own text, then its notes, as every operation's end."""
         text = _load(self.text)(result)
-        said = [f"  NOTE: {n}" for n in result.get("notes") or []] if isinstance(result, dict) else []
+        said = [notes.line(n) for n in result.get("notes") or []] if isinstance(result, dict) else []
         return "\n".join([text, *said]) if said else text
 
     def print_text(self, **kwargs: Any) -> int:

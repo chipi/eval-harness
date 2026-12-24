@@ -129,3 +129,20 @@ CORE = Op(
     locks=(), status=f"{_S}:flagged", inputs={"note": {"type": "string"}, "mode": {"type": "string"}},
     output={"type": "object", "properties": {"echo": {"type": ["string", "null"]}, "mode": {"type": ["string", "null"]}}},
 )  # fmt: skip
+
+
+def noting_core() -> dict:
+    """A read's core that says a line, notes a default it took, and leaves a held-out item out."""
+    from evaluation_harness import _events, _exposure  # noqa: PLC0415
+    from evaluation_harness.ops.notes import note  # noqa: PLC0415
+
+    _events.say("the leaderboard")
+    note("metric: acc, the dataset's deciding metric")
+    _exposure.left()["side_v1_test"] = {"i1"}
+    return {"n": 1}
+
+
+def printing_say(result: dict) -> str:
+    """A renderer that prints (a defect the declarations check names)."""
+    print("stray")
+    return "text"

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -81,7 +82,65 @@ def main() -> int:
         q == {"n": 5, "notes": []},
         q,
     )
+    envelopes()
+    printed_notes()
     return summary()
+
+
+def printed_notes() -> None:
+    """A read printed by its printer (`said.of`) ends with its notes as an operation's text does: what its core noted,
+    then what its scores left out, each `  NOTE: `, on stdout."""
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+
+    from evaluation_harness.ops import notes, said  # noqa: PLC0415
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    _run, print_text = said.of("_job_ops", "noting_core")
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        print_text()
+    lines = out.getvalue().splitlines()
+    check(
+        "a printer read's notes are its text's last lines, in the one spelling; nothing on stderr",
+        lines[0] == "the leaderboard"
+        and lines[1] == notes.line("metric: acc, the dataset's deciding metric")
+        and len(lines) == 3
+        and lines[2].startswith("  NOTE: ")
+        and err.getvalue() == "",
+        (lines, err.getvalue()),
+    )
+
+
+#: An envelope built by hand: a dict that names "command" and then "version" (an answer's, not a log line's).
+BUILT = re.compile(r"\{\s*\"command\":[^{}]*?\"version\":", re.S)
+
+
+def envelopes() -> None:
+    """One place builds the envelope every surface answers (`notes.envelope`), and it is JSON's all the way down."""
+    import json  # noqa: PLC0415
+
+    from evaluation_harness.ops.notes import envelope  # noqa: PLC0415
+
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    by_hand = [
+        f"{f.relative_to(scripts)}:{f.read_text(encoding='utf-8')[: m.start()].count(chr(10)) + 1}"
+        for f in sorted(scripts.rglob("*.py"))
+        if f.name != "notes.py"
+        for m in BUILT.finditer(f.read_text(encoding="utf-8"))
+    ]
+    check("no surface builds the answer's envelope by hand: notes.envelope does", by_hand == [], by_hand)
+    check(
+        "...and the check bites on one built by hand",
+        BUILT.search('print(dump_json({"command": op.name, "version": __version__, "result": r}))')
+        is not None,
+    )
+    e = envelope("x-show", {"score": float("nan"), "at": {1: float("inf")}})
+    check(
+        "an envelope is JSON's: a NaN and an infinity are null, a key its text",
+        json.loads(json.dumps(e, allow_nan=False))["result"] == {"score": None, "at": {"1": None}},
+        e,
+    )
 
 
 if __name__ == "__main__":

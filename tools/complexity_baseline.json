@@ -113,7 +113,7 @@
   },
   "harness/scripts/catalog_serve.py::Handler._model_route": {
    "C901": 32,
-   "PLR0915": 81
+   "PLR0915": 80
   },
   "harness/scripts/catalog_serve.py::main": {
    "PLR0915": 94
@@ -171,10 +171,6 @@
   "harness/scripts/dataset_split.py::body": {
    "C901": 23,
    "PLR0915": 69
-  },
-  "harness/scripts/env_check.py::main": {
-   "C901": 17,
-   "PLR0915": 62
   },
   "harness/scripts/faithfulness.py::_faithfulness": {
    "C901": 16,

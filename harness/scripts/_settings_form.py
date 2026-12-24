@@ -499,7 +499,6 @@ def project_check() -> dict[str, list[str]]:
     import json  # noqa: PLC0415
     import os  # noqa: PLC0415
     import subprocess  # noqa: PLC0415  # nosec B404 - the package's own command, no shell
-    import sys  # noqa: PLC0415
     import tempfile  # noqa: PLC0415
 
     with tempfile.TemporaryDirectory(prefix="evh-check-") as td:
@@ -509,8 +508,10 @@ def project_check() -> dict[str, list[str]]:
             # check in a process of its own, the generic worker's (ADR-0033), by its path: a checkout that was never
             # installed has no importable module (CI's stores job), and every save it checked was refused. The child is
             # told to write UTF-8 (PYTHONIOENCODING); replacement keeps a stray byte from crashing here
+            from evaluation_harness import _cmdline  # noqa: PLC0415
+
             r = subprocess.run(  # nosec B603
-                [sys.executable, str(Path(__file__).resolve().with_name("op_worker.py")), "check", str(inputs)],
+                _cmdline.worker_argv("check", inputs),
                 cwd=_common.ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                 check=False, timeout=VALIDATE_TIMEOUT_S, encoding="utf-8", errors="replace",
             )  # fmt: skip

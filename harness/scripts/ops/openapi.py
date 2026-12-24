@@ -242,7 +242,7 @@ def _operation(op: Op) -> dict[str, Any]:
                 "schema": spec,
             }
             for name, spec in op.inputs.items()
-        ]
+        ] + [_OPTIONAL]
         names: tuple[str, ...] = (
             "BadRequest",
             "Unauthorized",
@@ -258,14 +258,50 @@ def _operation(op: Op) -> dict[str, Any]:
         names = (
             "BadRequest", "Unauthorized", "Forbidden", "NotFound", "Conflict", "TooLarge", "Invalid", "Migrating",
         )  # fmt: skip
+    answer = {"oneOf": [envelope, _empty(op)]} if op.kind == "read" else envelope
     out["responses"] = {
         "200": {
-            "description": "the operation's answer",
-            "content": {"application/json": {"schema": envelope}},
+            "description": "the operation's answer (a read asked with `optional=1` that has nothing to show: why)",
+            "content": {"application/json": {"schema": answer}},
         },
         **_errors(*names),
     }
     return out
+
+
+#: A read's `optional=1`: a caller that shows the answer only when there is one (a Workbench chart, a file a project may
+#: not have) is answered 200 with why when there is nothing to show (`not-enough`, `not-found`), not with an error.
+_OPTIONAL: dict[str, Any] = {
+    "name": "optional",
+    "in": "query",
+    "required": False,
+    "description": "1: nothing to show (not-enough, not-found) is answered 200 with why (`empty`), not 404 or 400",
+    "schema": {"type": "string", "enum": ["0", "1"], "default": "0"},
+}
+
+
+def envelope_of(schema: dict[str, Any]) -> dict[str, Any]:
+    """A 200's envelope schema: a read's first answer (beside the empty one `optional=1` allows), else the answer."""
+    return schema["oneOf"][0] if "oneOf" in schema else schema
+
+
+def _empty(op: Op) -> dict[str, Any]:
+    """The answer of a read asked with `optional=1` that has nothing to show."""
+    return {
+        "type": "object",
+        "properties": {
+            "command": {"type": "string", "const": op.name},
+            "version": {"type": "string", "description": "the harness's version"},
+            "result": {"type": "null"},
+            "empty": {
+                "type": "string",
+                "description": "why there is nothing to show, as the refusal says it",
+            },
+            "kind": {"type": "string", "enum": ["not-enough", "not-found"]},
+        },
+        "required": ["command", "version", "result", "empty", "kind"],
+        "additionalProperties": False,
+    }
 
 
 def _job_paths() -> dict[str, Any]:
