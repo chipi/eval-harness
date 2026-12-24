@@ -741,8 +741,7 @@ try:
         (r.returncode, r.stderr[-200:], tcd.get("state")),
     )
 
-    # data-delete, a converted job: its worker (job_run) runs the core, no command line; run-create below is not
-    # converted and still runs through cli.py (its envelope has `blocks`, the collected printing)
+    # data-delete, a converted job: its worker (job_run) runs the core, no command line
     scratch = "systems/zz_scratch_v1.yaml"
     _runstore.write_text(
         proj, scratch, (KIT / "systems" / "tickets_lead1_v1.yaml").read_text(encoding="utf-8")
@@ -752,10 +751,9 @@ try:
     dd = until(dj.get("id"))
     dres = on_disk(dj["id"], "result.json")
     check(
-        "data-delete is converted and run-create is not; --dry-run as a job: its envelope is the typed answer (no blocks, "
+        "data-delete is converted; --dry-run as a job: its envelope is the typed answer (no blocks, "
         "no values), nothing deleted",
         ops.OPS["data-delete"].converted()
-        and not ops.OPS["run-create"].converted()
         and st == 202
         and dd.get("state") == "succeeded"
         and dres["command"] == "data-delete"
