@@ -132,12 +132,10 @@ CORE = Op(
 
 
 def noting_core() -> dict:
-    """A read's core that says a line, notes a default it took, and leaves a held-out item out."""
+    """A read's core that says a line and leaves a held-out item out."""
     from evaluation_harness import _events, _exposure  # noqa: PLC0415
-    from evaluation_harness.ops.notes import note  # noqa: PLC0415
 
     _events.say("the leaderboard")
-    note("metric: acc, the dataset's deciding metric")
     _exposure.left()["side_v1_test"] = {"i1"}
     return {"n": 1}
 

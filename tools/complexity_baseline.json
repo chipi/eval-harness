@@ -58,8 +58,8 @@
    "PLR0915": 159
   },
   "harness/scripts/axes.py::decide": {
-   "C901": 48,
-   "PLR0915": 174
+   "C901": 40,
+   "PLR0915": 146
   },
   "harness/scripts/capture.py::body": {
    "C901": 18,
@@ -280,8 +280,8 @@
    "PLR0915": 72
   },
   "harness/scripts/validate_tree.py::v14_goals": {
-   "C901": 57,
-   "PLR0915": 112
+   "C901": 19,
+   "PLR0915": 57
   },
   "harness/scripts/validate_tree.py::v21_failure_modes": {
    "C901": 21,

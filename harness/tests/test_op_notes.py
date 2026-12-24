@@ -88,8 +88,8 @@ def main() -> int:
 
 
 def printed_notes() -> None:
-    """A read printed by its printer (`said.of`) ends with its notes as an operation's text does: what its core noted,
-    then what its scores left out, each `  NOTE: `, on stdout."""
+    """A read printed by its printer (`said.of`) ends with what its scores left out as an operation's text does: each
+    `  NOTE: `, on stdout."""
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
 
@@ -102,11 +102,11 @@ def printed_notes() -> None:
         print_text()
     lines = out.getvalue().splitlines()
     check(
-        "a printer read's notes are its text's last lines, in the one spelling; nothing on stderr",
+        "what a printer read's scores left out ends its text, in the one spelling; nothing on stderr",
         lines[0] == "the leaderboard"
-        and lines[1] == notes.line("metric: acc, the dataset's deciding metric")
-        and len(lines) == 3
-        and lines[2].startswith("  NOTE: ")
+        and len(lines) == 2
+        and lines[1].startswith(notes.line("")[:8])
+        and "side_v1_test" in lines[1]
         and err.getvalue() == "",
         (lines, err.getvalue()),
     )

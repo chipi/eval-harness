@@ -41,19 +41,14 @@ def of(
 
 
 def told(core: Callable[..., dict[str, Any]], **inputs: Any) -> dict[str, Any]:
-    """The core run with its lines, then its notes (what it noted, what its scores left out), said where its caller's
-    lines go (`_events`): the text the command prints, for a command or a core that says it as its own (a sweep's
-    ranking). Its answer."""
+    """The core run with its lines, then what its scores left out, said where its caller's lines go (`_events`): the
+    text the command prints, for a command or a core that says it as its own (a sweep's ranking). Its answer. A note
+    the core says as a line and keeps for the answer (`_runs.note_assumed`) is among its lines already."""
     from evaluation_harness import _events  # noqa: PLC0415
     from evaluation_harness.ops import notes  # noqa: PLC0415
 
-    said: list[str] = []
-    token = notes._SAID.set(said)  # what the core says with note(), said as every answer's notes are
-    try:
-        with refusing():
-            result = core(**inputs)
-            for n in [*said, *notes.scores_left_out()[0]]:
-                _events.say(notes.line(n))
-    finally:
-        notes._SAID.reset(token)
+    with refusing():
+        result = core(**inputs)
+        for left in notes.scores_left_out()[0]:
+            _events.say(notes.line(left))
     return result

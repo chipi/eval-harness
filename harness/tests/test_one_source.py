@@ -444,7 +444,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F1/declared-direction-read",
         "validate_tree.py",
-        "v14_goals",
+        "_v14_recorded_direction",
     ): "V14 checks what a goal declares against what the runs record, so it reads the declaration",
     (
         "F1/declared-direction-read",
