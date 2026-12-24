@@ -185,8 +185,8 @@ try:
     gl = result(evh("goal", "leaderboard", "headline_short", "--json"))
     read["goal-leaderboard"] = gl.get("measure")
     read["inspector"] = result(evh("comparison", "show", "--runs", "h6_v1,h12_v1", "--json")).get("metric")
-    sh = result(evh("sheet", "show", "headlines_v1", "--runs", "h6_v1,h12_v1", "--json"))
-    read["sheet"] = metric_in(" ".join(ln for b in sh.get("blocks", []) for ln in b.get("lines", [])))
+    sh = evh("sheet", "show", "headlines_v1", "--runs", "h6_v1,h12_v1")  # its text: the metric it reads on
+    read["sheet"] = metric_in(" ".join(sh.stdout.split()))
     check(
         "every reader that picks a metric reads words_out: leaderboard, pair-test, family-test, rank-stability, "
         "goal-leaderboard, the inspector, the sheet",

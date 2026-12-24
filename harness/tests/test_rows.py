@@ -69,7 +69,14 @@ def refused(r, text):
 
 
 def blocks_of(r):
-    return json.loads(r.stdout)["result"]["blocks"] if r.returncode == 0 else []
+    """The sheet's two tables, its rows and its per-arm footer, as {columns, rows} (sheet-show answers them typed)."""
+    if r.returncode != 0:
+        return []
+    res = json.loads(r.stdout)["result"]
+    return [
+        {"columns": list(t[0]) if t else [first], "rows": t}
+        for first, t in (("item_id", res.get("table") or []), ("per arm", res.get("footer") or []))
+    ]
 
 
 def sheet_of(*args, runs=None):

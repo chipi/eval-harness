@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from evaluation_harness import _console
-from evaluation_harness.ops import legacy, outcomes, said
+from evaluation_harness.ops import outcomes, said
 from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
@@ -952,9 +952,6 @@ def say_label_mutants(r: dict[str, Any]) -> str:
     from evaluation_harness import label_mutants as lm  # noqa: PLC0415
 
     return lm.say(r)
-
-
-say_blocks = legacy.say_blocks
 
 
 def say_validate(r: dict[str, Any]) -> str:

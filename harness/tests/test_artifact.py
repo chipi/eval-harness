@@ -107,7 +107,7 @@ def meta_of(rid):
 
 
 def value_of(r, name):
-    return (json.loads(r.stdout).get("result") or {}).get("values", {}).get(name)
+    return (json.loads(r.stdout).get("result") or {}).get(name)
 
 
 try:

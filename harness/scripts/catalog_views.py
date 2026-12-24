@@ -22,7 +22,7 @@ import re
 import statistics
 import textwrap
 
-from evaluation_harness import _common, _fields, _jsonout, _outputs, _runs, _sheet, _visibility, stats
+from evaluation_harness import _common, _events, _fields, _outputs, _runs, _sheet, _visibility, stats
 from evaluation_harness import catalog_arms as ca
 from evaluation_harness import catalog_build as cb
 from evaluation_harness import catalog_models as cm
@@ -51,9 +51,7 @@ def table_lines(heads: list, rows: list) -> list[str]:
 
 
 def _table(heads: list, rows: list) -> None:
-    if _jsonout.table(heads, rows):  # under --json: kept as data, not printed
-        return
-    print("\n".join(table_lines(heads, rows)))
+    _events.say("\n".join(table_lines(heads, rows)))
 
 
 def _condition_value(v, name: str = "") -> str:
@@ -116,7 +114,7 @@ def print_goals(d: dict) -> None:
     per = d.get("period")
     flows = ("runs", "usd", "events")
     if per and per["line"]:
-        print(per["line"])
+        _events.say(per["line"])
     _table(
         ["goal", "decides", "datasets", "systems filed", "recommended", "title"]
         + (["", *(PERIOD_HEADS[f] for f in flows)] if per else []),
@@ -139,11 +137,11 @@ def print_goals(d: dict) -> None:
         ],
     )
     if per:
-        print("\nwhat happened in the period:")
+        _events.say("\nwhat happened in the period:")
         if per["happened"]:
             _table(["when", "goal", "what"], [[x["when"], x["goal"], x["what"]] for x in per["happened"]])
         else:
-            print("  nothing")
+            _events.say("  nothing")
 
 
 def print_goal(r: dict) -> None:
@@ -153,23 +151,23 @@ def print_goal(r: dict) -> None:
     from evaluation_harness import _goal_view  # noqa: PLC0415
     from evaluation_harness.axes import axis_title, cell_text  # noqa: PLC0415
 
-    print(f"{r['title']}\n")
-    print(textwrap.fill(r["statement"], width=96))
+    _events.say(f"{r['title']}\n")
+    _events.say(textwrap.fill(r["statement"], width=96))
     better = (
         f"{r['direction']} is better"
         if r["direction"] != "mixed"
         else _runs.better_word("mixed", r.get("direction_on"))
     )
-    print(f"\n  decision   {r['decision']}\n  decides    {r['measure']}, {better}")
+    _events.say(f"\n  decision   {r['decision']}\n  decides    {r['measure']}, {better}")
     if r["measure"] and (
         own := _common.load_goals().get(r["goal"])
     ):  # the line that printed "higher" is the goal's own
         _runs.note_assumed(r["measure"], goals={r["goal"]: own})
-    print(f"  strategy   {r['strategy']}: {r['strategy_about']}")
-    print(f"  tie-break  {', '.join(r['tie_break'])}")
+    _events.say(f"  strategy   {r['strategy']}: {r['strategy_about']}")
+    _events.say(f"  tie-break  {', '.join(r['tie_break'])}")
     for gr in r["guardrails"]:
         src = f" ({gr['source']})" if gr.get("source") else ""
-        print(
+        _events.say(
             textwrap.fill(
                 f"guardrail  {gr['name']}: {gr['rule']}{src}",
                 width=96,
@@ -178,32 +176,32 @@ def print_goal(r: dict) -> None:
             )
         )
     for x in r["links"]:
-        print(f"  link       {x['note'] + ': ' if x.get('note') else ''}{x['url']}")
+        _events.say(f"  link       {x['note'] + ': ' if x.get('note') else ''}{x['url']}")
     for s in r["studies"]:
-        print(
+        _events.say(
             f"\nstudy {s['study']}: {s['status']}, from {s['baseline']}, ${s['spent_usd']:.4f} spent"
             + (f"; ended: {s['end']}" if s["end"] else "")
         )
         for t in s["rows"]:
-            print(f"  t{t['k']}  {t['outcome']!s:<9} {t['change'] or t['hypothesis']}  — {t['reason']}")
+            _events.say(f"  t{t['k']}  {t['outcome']!s:<9} {t['change'] or t['hypothesis']}  — {t['reason']}")
         for c in s["confirms"]:
-            print(
+            _events.say(
                 f"  confirmed on {c.get('test')}: {c.get('outcome')} (look {(c.get('look') or {}).get('number')})"
             )
-    print("\nthe answer so far:")
+    _events.say("\nthe answer so far:")
     for a in r["answer"]:
         b = a["baseline"]
         if b:
-            print(
+            _events.say(
                 f"  {a['dataset']}: baseline {b.get('arm') or b['run']} (promoted {(b['promoted_at'] or '')[:10]})"
             )
-            print(textwrap.fill(b["reason"], width=92, initial_indent="    ", subsequent_indent="    "))
+            _events.say(textwrap.fill(b["reason"], width=92, initial_indent="    ", subsequent_indent="    "))
         elif a.get("selection"):
-            print(f"  {a['dataset']}: selection only, no decision")
+            _events.say(f"  {a['dataset']}: selection only, no decision")
         else:
-            print(f'  {a["dataset"]}: no decision yet (evh run promote <run_id> --reason "...")')
+            _events.say(f'  {a["dataset"]}: no decision yet (evh run promote <run_id> --reason "...")')
     for d in r["datasets"]:
-        print(
+        _events.say(
             f"\n{d['dataset']}"
             + (f" · {d['role']}" if d["role"] else "")
             + (
@@ -215,15 +213,17 @@ def print_goal(r: dict) -> None:
             )
         )
         if d["notes"]:
-            print(textwrap.fill(d["notes"], width=96, initial_indent="  ", subsequent_indent="  "))
+            _events.say(textwrap.fill(d["notes"], width=96, initial_indent="  ", subsequent_indent="  "))
         for line in (d["looks"], d["exposure"]):
             if line:
-                print(f"  {line}")
+                _events.say(f"  {line}")
         if not d["groups"]:
-            print(f"  no arm records {r['measure']}")
+            _events.say(f"  no arm records {r['measure']}")
         for g in d["groups"]:
             what = g["scored_against"]
-            print(f"\n  {'scored by ' + what if what.startswith('judge ') else 'scored against ' + what}")
+            _events.say(
+                f"\n  {'scored by ' + what if what.startswith('judge ') else 'scored against ' + what}"
+            )
             axes, hyps, arms = (
                 g["axes_shown"],
                 {a["arm"]: a["hypothesis"] for a in g["arms"] if a["hypothesis"]},
@@ -271,7 +271,7 @@ def print_goal(r: dict) -> None:
             )
             if g["arms_left_out"]:
                 f = g["filter"]
-                print(
+                _events.say(
                     f"  {g['arms_shown']} of {g['arms_total']} arms shown, {g['arms_left_out']} left out by "
                     + " ".join(
                         [f"--arms {p}" for p in f["arms"]]
@@ -280,7 +280,7 @@ def print_goal(r: dict) -> None:
                     + " (the baseline, the leader and the recommended arm are always shown)"
                 )
             rec = next((a["label"] for a in arms if a["recommended"]), None)
-            print(
+            _events.say(
                 f"\n  recommended: {rec}"
                 if rec
                 else "\n  shown, not recommended"
@@ -289,7 +289,9 @@ def print_goal(r: dict) -> None:
             )
             for w in [*g["why"], g["baseline_gap_text"]]:
                 if w:
-                    print(textwrap.fill(w, width=96, initial_indent="    - ", subsequent_indent="      "))
+                    _events.say(
+                        textwrap.fill(w, width=96, initial_indent="    - ", subsequent_indent="      ")
+                    )
             t = g["leader_vs_baseline"]
             if t:
                 fam = (
@@ -297,17 +299,17 @@ def print_goal(r: dict) -> None:
                     if t["family"] > 1
                     else ""
                 )
-                print(
+                _events.say(
                     f"    leader against the baseline: {t['verdict']}, delta {t['delta']:+.4f}, p {fmt_p(t['p'])}{fam}"
                 )
     if r.get("left_out_selection"):
         from evaluation_harness.model.datasets import left_out_line  # noqa: PLC0415
 
-        print("\n" + left_out_line(len(r["left_out_selection"])))
+        _events.say("\n" + left_out_line(len(r["left_out_selection"])))
     if r["rounds"]:
-        print("\nrounds (evh round evidence " + r["goal"] + " <round> for a round's evidence):")
+        _events.say("\nrounds (evh round evidence " + r["goal"] + " <round> for a round's evidence):")
         for x in r["rounds"]:
-            print(
+            _events.say(
                 f"  {x['round']:4} {x['status']:7} {x['arms']} arm(s), {x['retired']} retired  {x['conclusion'][:70]}"
             )
 
@@ -315,19 +317,19 @@ def print_goal(r: dict) -> None:
 def print_dataset_catalog(c: dict) -> None:
     """What the catalog adds to a dataset's record: its arms, its tags and origin, the baselines promoted on it and its
     item fields (the values of public fields only)."""
-    print(
+    _events.say(
         f"{c['arms']} arm(s) from {c['systems']} system(s) (a system rescored against silver or by a judge is an arm of its own)"
     )
     if c["tags"]:
-        print("tags: " + ", ".join(f"{k}={t}" for k, t in sorted(c["tags"].items())))
+        _events.say("tags: " + ", ".join(f"{k}={t}" for k, t in sorted(c["tags"].items())))
     if c["origin"]:
-        print(f"made from {c['origin']}")
+        _events.say(f"made from {c['origin']}")
     for b in c["baselines"]:
         of = f"{b['goal']}'s baseline" if b.get("goal") else "the dataset's own baseline"
-        print(
+        _events.say(
             f"{of}, version {b.get('version')}: {b.get('arm') or b['run']} (promoted {(b['promoted_at'] or '')[:10]})"
         )
-        print(textwrap.fill(b["reason"], width=92, initial_indent="  ", subsequent_indent="  "))
+        _events.say(textwrap.fill(b["reason"], width=92, initial_indent="  ", subsequent_indent="  "))
     fs = c["fields"]
     if not fs:
         return
@@ -353,7 +355,7 @@ def print_dataset_catalog(c: dict) -> None:
                 vals,
             ]
         )
-    print(f"\nfields (field set {fs['fieldset']}; values of public fields only):")
+    _events.say(f"\nfields (field set {fs['fieldset']}; values of public fields only):")
     _table(["field", "type", "filled", "values"], rows)
 
 
@@ -371,7 +373,7 @@ def print_models(d: dict) -> None:
     """Every model record, one row each (the `models` page in the terminal)."""
     rows = d["models"]
     if not rows:
-        print("no model matches" if d["records"] else "no model records: data/models/<model_id>.yaml")
+        _events.say("no model matches" if d["records"] else "no model records: data/models/<model_id>.yaml")
         return
     _table(
         [
@@ -411,7 +413,7 @@ def print_model(d: dict) -> None:
     its arms with their smoke (the model's page in the terminal)."""
     rec, c = d["record"], d["catalog"]
     code = rec.get("kind") == "code"
-    print(f"{rec.get('name') or d['model']}  [{rec.get('kind') or ''}]")
+    _events.say(f"{rec.get('name') or d['model']}  [{rec.get('kind') or ''}]")
     onboarding = _onboarding(
         {
             "kind": rec.get("kind"),
@@ -431,21 +433,21 @@ def print_model(d: dict) -> None:
             ("onboarding", onboarding),
         )
     ):
-        print(f"  {k:15} {x}")
+        _events.say(f"  {k:15} {x}")
     why = rec.get("settings_why") or {}
     for k, x in (rec.get("settings") or {}).items():
-        print(f"  setting {k:12} {x}" + (f"  ({why[k]})" if why.get(k) else ""))
+        _events.say(f"  setting {k:12} {x}" + (f"  ({why[k]})" if why.get(k) else ""))
     if code:  # code under test (the fleet's feedback 27): its versions, not deployments
-        print(f"  {'repository':15} {rec.get('repo') or '—'}")
-        print("\nversions:")
+        _events.say(f"  {'repository':15} {rec.get('repo') or '—'}")
+        _events.say("\nversions:")
         vrows = c["version_rows"]
         if vrows:
             _table(["version", "in production", "what changed", "faithfulness"], vrows)
         else:
-            print("  none recorded: list its commits under `versions`")
+            _events.say("  none recorded: list its commits under `versions`")
         return
     deps = c["deployment_rows"]
-    print("\ndeployments:")
+    _events.say("\ndeployments:")
     if deps:
         _table(
             [
@@ -471,27 +473,27 @@ def print_model(d: dict) -> None:
             ],
         )
     else:
-        print("  none recorded")
-    print("\nonboarding:")
+        _events.say("  none recorded")
+    _events.say("\nonboarding:")
     if deps:
         for dep in deps:
             onb = dep.get("onboarding") or {}
             if not onb:
-                print(
+                _events.say(
                     f"  {dep['id']}: not onboarded: evh model onboard {d['model']} --deployment {dep['id']}"
                 )
                 continue
-            print(
+            _events.say(
                 f"  {dep['id']}: {onb.get('status')} {cm.day(onb.get('at'))}"
                 + (f" on {onb['where']}" if onb.get("where") else "")
             )
             for k, v in (onb.get("report") or {}).items():
-                print(f"    {k.replace('_', ' '):16} {cm.kv(v) if isinstance(v, dict) else v}")
+                _events.say(f"    {k.replace('_', ' '):16} {cm.kv(v) if isinstance(v, dict) else v}")
             for f in onb.get("flags") or []:
-                print(f"    flag: {f}")
+                _events.say(f"    flag: {f}")
     else:
-        print(f"  not onboarded: evh model onboard {d['model']}")
-    print("\nsettings history:")
+        _events.say(f"  not onboarded: evh model onboard {d['model']}")
+    _events.say("\nsettings history:")
     if c["history"]:
         _table(
             ["when", "what changed", "why"],
@@ -507,8 +509,8 @@ def print_model(d: dict) -> None:
             ],
         )
     else:
-        print("  none recorded")
-    print("\narms:")
+        _events.say("  none recorded")
+    _events.say("\narms:")
     if c["arm_rows"]:
         _table(
             ["arm id", "goal", "its settings", "arm smoke", "result"],
@@ -524,7 +526,7 @@ def print_model(d: dict) -> None:
             ],
         )
     else:
-        print("  none")
+        _events.say("  none")
 
 
 def print_datasets(d: dict) -> None:
@@ -532,7 +534,7 @@ def print_datasets(d: dict) -> None:
     came from, its tags, its parts; with a period, each one's runs and spend beside the period before."""
     rows, per = d["datasets"], d.get("period")
     if per and per["line"]:
-        print(per["line"])
+        _events.say(per["line"])
     flows = ("runs", "usd")
     heads = [
         "dataset",
@@ -568,14 +570,14 @@ def print_datasets(d: dict) -> None:
 def print_metrics(d: dict) -> None:
     """What each metric measures, one after another (the `metrics` view's data)."""
     if d["period"]:
-        print(d["period"] + "\n")
+        _events.say(d["period"] + "\n")
     for m in d["metrics"]:
-        print(
+        _events.say(
             f"{m['metric']}  ({_runs.better_word(m['better'], m.get('better_on'))})"
             if m["better"] in ("neutral", "mixed")
             else f"{m['metric']}  ({m['better']} is better)"
         )
-        print(
+        _events.say(
             textwrap.fill(
                 m["description"] or mviews.NOT_DESCRIBED,
                 width=96,
@@ -583,14 +585,16 @@ def print_metrics(d: dict) -> None:
                 subsequent_indent="    ",
             )
         )
-        print("    recorded on: " + ", ".join(f"{ds} ({n} arms)" for ds, n in sorted(m["datasets"].items())))
+        _events.say(
+            "    recorded on: " + ", ".join(f"{ds} ({n} arms)" for ds, n in sorted(m["datasets"].items()))
+        )
         if m["decides"]:
-            print("    decides: " + cb.decides_phrase(m["decides"]))
+            _events.say("    decides: " + cb.decides_phrase(m["decides"]))
         if m["weighs"]:
-            print(f"    {cb.WEIGHED_LABEL}: " + ", ".join(m["weighs"]))
+            _events.say(f"    {cb.WEIGHED_LABEL}: " + ", ".join(m["weighs"]))
         if m["period"]:
             p = m["period"]
-            print(
+            _events.say(
                 f"    in the period: {cp.cell(p['arms'], p['arms_prev'])} arms recording it"
                 + ("  [new]" if p["new"] else "")
             )
@@ -598,16 +602,16 @@ def print_metrics(d: dict) -> None:
 
 def print_metric(d: dict) -> None:
     """One metric, as its page shows it (the `metric` view's data)."""
-    print(d["metric"])
+    _events.say(d["metric"])
     for text in (d["description"] or mviews.NOT_DESCRIBED, d["details"]):
         if text:
-            print(textwrap.fill(text, width=96, initial_indent="  ", subsequent_indent="  ") + "\n")
-    print(f"  better       {d['better']}")
-    print(f"  kind         {d['kind']}")
-    print("  decides      " + cb.decides_phrase(d["decides"]))
-    print(f"  {cb.WEIGHED_LABEL}  " + (", ".join(d["weighs"]) or "no goal"))
+            _events.say(textwrap.fill(text, width=96, initial_indent="  ", subsequent_indent="  ") + "\n")
+    _events.say(f"  better       {d['better']}")
+    _events.say(f"  kind         {d['kind']}")
+    _events.say("  decides      " + cb.decides_phrase(d["decides"]))
+    _events.say(f"  {cb.WEIGHED_LABEL}  " + (", ".join(d["weighs"]) or "no goal"))
     for ds in d["datasets"]:
-        print(f"\non {ds['dataset']}:")
+        _events.say(f"\non {ds['dataset']}:")
         _table(
             ["arm", f"mean {d['metric']}", f"{d['item_word']}s", "scored against", "row"],
             [[a["arm"], a["shown"], a["n"], a["scored_against"], a["row"]] for a in ds["arms"]],
@@ -619,7 +623,9 @@ def print_overview(d: dict) -> None:
     p = d["period"]
     since, until, against = p["since"], p["until"], p["against"]
     span = f"{p['label']}, {since} to {until}"
-    print(f"{span}" + (f"; trends against {against}, {p['prev'][0]} to {p['prev'][1]}" if p["prev"] else ""))
+    _events.say(
+        f"{span}" + (f"; trends against {against}, {p['prev'][0]} to {p['prev'][1]}" if p["prev"] else "")
+    )
     for t in d["tiles"]:
         if t["kind"] == "stock":
             line = f"+{t['new']} new" if t["new"] else "none new"
@@ -627,8 +633,8 @@ def print_overview(d: dict) -> None:
         else:
             line = t["trend"]["text"] + (f" vs {against}" if t["trend"]["pct"] is not None else "")
             value = cb.fmt_amount(t["value"], "usd") if t["what"] == "billed" else f"{round(t['value']):,}"
-        print(f"  {cb.TILE_LABEL.get(t['what'], t['what']):15} {value:>16}  {line}".rstrip())
-    print(
+        _events.say(f"  {cb.TILE_LABEL.get(t['what'], t['what']):15} {value:>16}  {line}".rstrip())
+    _events.say(
         "\ngoals at a glance (the leader of the gold group against the baseline, Bonferroni over the arms it was chosen from, threshold 0.05):"
     )
     rows = d["goals"]
@@ -655,18 +661,18 @@ def print_overview(d: dict) -> None:
                 for r in rows
             ],
         )
-        print(
+        _events.say(
             "  recommended: what each goal's strategy picks once its limits and the tie-break (cost, then"
             " speed, by default) are applied; evh goal leaderboard G says why."
         )
     else:
-        print("  no goals yet")
+        _events.say("  no goals yet")
     if d.get("left_out_selection"):
         from evaluation_harness.model.datasets import CATALOG_HOW, left_out_line  # noqa: PLC0415
 
-        print("  " + left_out_line(len(d["left_out_selection"]), CATALOG_HOW))
+        _events.say("  " + left_out_line(len(d["left_out_selection"]), CATALOG_HOW))
     if d["first"]:
-        print(f"\nactivity, {span}: measured runs per day")
+        _events.say(f"\nactivity, {span}: measured runs per day")
         counts = d["activity"]
         days = sorted({day for c in counts.values() for day in c})
         if days:
@@ -682,17 +688,17 @@ def print_overview(d: dict) -> None:
                 ],
             )
         else:
-            print("  none")
+            _events.say("  none")
         for unit, per in d["spend"].items():
-            print(f"\nspend in {'USD' if unit == 'usd' else 'tokens'}, {span}:")
+            _events.say(f"\nspend in {'USD' if unit == 'usd' else 'tokens'}, {span}:")
             if not per:
-                print("  none recorded")
+                _events.say("  none recorded")
                 continue
             for name, days_ in per.items():
-                print(f"  {name:20} {cb.fmt_amount(sum(days_.values()), unit)}")
+                _events.say(f"  {name:20} {cb.fmt_amount(sum(days_.values()), unit)}")
     else:
-        print("\nactivity and spend: nothing is recorded with a date yet")
-    print("\ncoverage:")
+        _events.say("\nactivity and spend: nothing is recorded with a date yet")
+    _events.say("\ncoverage:")
     _table(
         [
             "dataset",
@@ -718,7 +724,7 @@ def print_overview(d: dict) -> None:
     )
     if since:
         ev = d["events"]
-        print(f"\nrecorded, {span}: {len(ev)}")
+        _events.say(f"\nrecorded, {span}: {len(ev)}")
         _table(["when", "what", "kind"], [[x["at"][:16].replace("T", " "), x["what"], x["kind"]] for x in ev])
 
 
@@ -734,12 +740,12 @@ def print_arms(d: dict) -> None:
             )
         if f["quality"]:
             why.append("only arms a goal's decision weighs have a place against its quality leader")
-        print("no arm matches" + (f": {'; '.join(why)}" if why else ""))
+        _events.say("no arm matches" + (f": {'; '.join(why)}" if why else ""))
         return
     per, line = d["period"]["rows"], d["period"]["line"]
     flows = ("runs", "usd")
     if line:
-        print(line)
+        _events.say(line)
     heads_p = ["", *(PERIOD_HEADS[x] for x in flows)] if per else []
     if f["systems"]:
         _table(
@@ -766,7 +772,7 @@ def print_arms(d: dict) -> None:
     for r in sorted(rows, key=ca._reading_order):
         groups.setdefault(ca.set_key(r), []).append(r)
     for name in sorted(groups):
-        print(
+        _events.say(
             f"\n{ca_groups['set']} {name or '—'} ({len(groups[name])} arm{'' if len(groups[name]) == 1 else 's'})"
         )
         _table(
@@ -827,9 +833,9 @@ def print_arms(d: dict) -> None:
                 f"evh arm list --dataset {ds} lists them, with the dataset's other groups "
                 f"({sum(r['dataset'] == ds for r in rows)} arms)"
             )
-            print(f"  … and {len(groups[name]) - fold} more: {more}")
+            _events.say(f"  … and {len(groups[name]) - fold} more: {more}")
     if any(r["roles"] for r in rows):
-        print(
+        _events.say(
             "\nroles: leader, first on the goal's deciding measure among the arms its decision weighs (not "
             "significantly ahead of N: N it cannot be told apart from); recommended, what the goal's rule picks; "
             "baseline, the arm the goal promoted. ×N after an arm: N runs of it, averaged per item."
@@ -838,7 +844,7 @@ def print_arms(d: dict) -> None:
 
 def print_arm(d: dict) -> None:
     """One arm in full, as its page shows it (the `arm` view's data)."""
-    print(d["label"] + ("  [baseline]" if d["baseline"] else ""))
+    _events.say(d["label"] + ("  [baseline]" if d["baseline"] else ""))
     for k, x in (
         ("dataset", d["dataset"]),
         ("scored against", d["scored_against"]),
@@ -847,20 +853,20 @@ def print_arm(d: dict) -> None:
         ("headline", f"{d['headline']['metric']} {_fmt(d['headline']['mean'])}"),
         ("last run", d["last"][:16].replace("T", " ") or "—"),
     ):
-        print(f"  {k:15} {x}")
+        _events.say(f"  {k:15} {x}")
     if d["wrote"]:
-        print(
+        _events.say(
             "  note            wrote the reference it is scored against: its row measures agreement with itself"
         )
     if d["superseded_by"]:
-        print(f"  re-scored       the goals read its re-score, {d['superseded_by']}")
+        _events.say(f"  re-scored       the goals read its re-score, {d['superseded_by']}")
     if d.get("parent"):
-        print(f"  lineage         {d['parent']['text']}")
+        _events.say(f"  lineage         {d['parent']['text']}")
     if d["cost_speed"]:
-        print("\ncost and speed, per " + d["item_word"] + ":")
+        _events.say("\ncost and speed, per " + d["item_word"] + ":")
         for c in d["cost_speed"]:
-            print(f"  {c['axis']:16} {c['text']}")
-    print("\nmetrics:")
+            _events.say(f"  {c['axis']:16} {c['text']}")
+    _events.say("\nmetrics:")
     _table(
         ["metric", "mean", f"{d['item_word']}s", "better"],
         [
@@ -869,11 +875,11 @@ def print_arm(d: dict) -> None:
         ],
     )
     if any(m.get("added") for m in d["metrics"]):
-        print(
+        _events.say(
             "  added: put on the run after it was measured (evh run add-metrics); descriptive, it decides nothing"
         )
     if d["run_list"]:
-        print("\nruns:")
+        _events.say("\nruns:")
         _table(
             ["run", "made", f"{d['item_word']}s", "cost", "how"],
             [
@@ -891,25 +897,27 @@ def print_arm(d: dict) -> None:
         )
     cfg = d["config"]
     if cfg:
-        print(
+        _events.say(
             f"\nsystem {cfg.get('system_id') or ''} (adapter {cfg.get('adapter') or '—'}"
             + (f"; deployment {cfg['deployment']}" if cfg.get("deployment") else "")
             + "; credentials are never shown):"
         )
         for k, x in sorted(cfg["params"].items()):
-            print(f"  {k:20} {x}")
+            _events.say(f"  {k:20} {x}")
     if d["conditions"]:
-        print("\nconditions:")
+        _events.say("\nconditions:")
         for k, x in sorted(d["conditions"].items()):
-            print(f"  {k:28} {x}")
+            _events.say(f"  {k:28} {x}")
     if d["siblings"]:
-        print("\nthe same system, scored other ways:")
+        _events.say("\nthe same system, scored other ways:")
         _table(
             ["arm id", "scored against", "headline", "mean", "row"],
             [[x["arm"], x["scored_against"], x["metric"], _fmt(x["mean"]), x["row"]] for x in d["siblings"]],
         )
     for r in d["rounds"]:
-        print(f"round {r['round']} of {r['goal']}: {'retired' if r['retired'] else 'in play'}, {r['status']}")
+        _events.say(
+            f"round {r['round']} of {r['goal']}: {'retired' if r['retired'] else 'in play'}, {r['status']}"
+        )
 
 
 def _arm_ids(A, tokens: list, label: str) -> list:
@@ -933,7 +941,7 @@ def print_comparison(
                 *(["added to the run"] if mine.get("added") else []),
             ]
         )
-    print(
+    _events.say(
         f"{d['metric']} ({better}) · baseline {label.get(d['baseline'], d['baseline'])}{what}: mean {_fmt(base_mean)} · Holm across {d['family_size']}\n"
     )
     _table(
@@ -955,7 +963,7 @@ def print_comparison(
     )
     avgs = d.get("averages") or {}
     if avgs:
-        print(f"\nAverage only · {len(avgs)}: no per-{item_word} scores, so no test")
+        _events.say(f"\nAverage only · {len(avgs)}: no per-{item_word} scores, so no test")
         _table(
             ["run", "recorded average", "vs the baseline's mean"],
             [
@@ -968,13 +976,13 @@ def print_comparison(
     c = d.get("conditions")
     if c and c.get("fields"):
         if not c["differ"]:
-            print(
+            _events.say(
                 f"\nSame conditions: all {c['fields']} recorded fields match (machine, libraries, harness, scorer, items, reference bytes)."
             )
         else:
-            print(f"\nConditions: {len(c['differ'])} of {c['fields']} fields differ")
+            _events.say(f"\nConditions: {len(c['differ'])} of {c['fields']} fields differ")
             for w in c["warnings"]:
-                print(f"  NOTE: {w}")
+                _events.say(f"  NOTE: {w}")
             order = list(
                 d.get("series") or d.get("labels") or [d["baseline"], *(r["arm"] for r in d["rows"])]
             )
@@ -987,7 +995,9 @@ def print_comparison(
             )
     if c and c.get("varies"):
         order = list(d.get("series") or d.get("labels") or [d["baseline"], *(r["arm"] for r in d["rows"])])
-        print("\nWhat the arms vary (their model and what served it; not counted as conditions that differ):")
+        _events.say(
+            "\nWhat the arms vary (their model and what served it; not counted as conditions that differ):"
+        )
         _table(
             ["field", *[label.get(a, a) for a in order]],
             [
@@ -999,7 +1009,7 @@ def print_comparison(
         _analysis(d, label, xmetric)
     br = d.get("breakdown")
     if br:
-        print(f"\nby {by} (Holm across {br['family_size']}):")
+        _events.say(f"\nby {by} (Holm across {br['family_size']}):")
         _table(
             [by, "run vs baseline", "verdict", "n", "Δ", "p"],
             [
@@ -1017,7 +1027,7 @@ def print_comparison(
         )
 
 
-def item_view(A, args) -> None:
+def item_view(A, args) -> dict:
     """One item of the arms compared: each arm's output beside the reference, the item itself, its fields and labels
     (`args`: runs, baseline, label, item)."""
     arms = _arm_ids(A, [t.strip() for t in args.runs.split(",") if t.strip()], args.label)
@@ -1027,40 +1037,38 @@ def item_view(A, args) -> None:
     got = cs.item({"arms": [",".join(arms)], "item": [args.item], "ref": [ref] if ref else [""]})
     if got.get("error"):
         die(got["error"], "bad-argument")
-    _jsonout.value("item", got)
     # The artifact each arm left for this item (RFC-038): one list, for a screen that draws a link per arm.
-    _jsonout.value(
-        "artifacts",
-        [{"arm": a, **v["artifact"]} for a, v in got["views"].items() if v.get("artifact")],
-    )
+    out = {
+        "item": got,
+        "artifacts": [{"arm": a, **v["artifact"]} for a, v in got["views"].items() if v.get("artifact")],
+    }
     for f in got.get("fields") or []:
-        print(f"  {f.get('label') or f['name']}: {f['value']}")
+        _events.say(f"  {f.get('label') or f['name']}: {f['value']}")
     src = got.get("source") or {}
     if src.get("kind") == "text":
-        print(f"\n== {args.item} (the {A.item_word} itself)\n{src['text'].rstrip()}")
+        _events.say(f"\n== {args.item} (the {A.item_word} itself)\n{src['text'].rstrip()}")
     elif src.get("note"):
-        print(f"\n({src['note']})")
+        _events.say(f"\n({src['note']})")
     if got.get("reference"):
-        print(f"\n== {ref} (reference)\n{(got['reference']['view'] or {}).get('text', '(none)')}")
+        _events.say(f"\n== {ref} (reference)\n{(got['reference']['view'] or {}).get('text', '(none)')}")
     for a, view in got["views"].items():
         # What the page prints above an output: which run it is, and for a repeated arm that
         # it is one repeat beside the mean of all of them.
         info = " · ".join(f"{k} {v}" for k, v in (view.get("info") or {}).items())
-        print(
+        _events.say(
             f"\n== {label[a]}{'  (baseline)' if a == base else ''}"
             + (f"\n({info})" if info else "")
             + f"\n{view.get('text') or view.get('note', '(none)')}"
         )
+    return out
 
 
 def _show(heads: list, rows: list) -> None:
-    """A table of the sheet: under --json its values as they are, in the terminal numbers rounded and gaps a dash."""
-    if _jsonout.table(heads, rows):
-        return
+    """A table of the sheet, numbers rounded and gaps a dash (its values as they are are the answer's rows)."""
     _table(heads, [["—" if v is None else _fmt(v) if isinstance(v, float) else v for v in r] for r in rows])
 
 
-def sheet_view(A, args) -> int:
+def sheet_view(A, args) -> dict:
     """The dataset's items down, a column per run, printed (RFC-023, _sheet); `args`: dataset_id, runs, metric, label, where,
     by, disagree, split, wrong_against, new_vs, unlabelled, judge_disagrees, scores_only."""
     from evaluation_harness import _picks  # noqa: PLC0415
@@ -1109,7 +1117,7 @@ def sheet_view(A, args) -> int:
     way = (
         f"{model['metric']} ({'lower' if model['lower'] else 'higher'} is better)" if model["metric"] else ""
     )
-    print(
+    _events.say(
         f"{args.dataset_id}: {len(shown)} of {len(found)} {A.item_word}(s)"
         + (f" ({', '.join(wanted)})" if wanted else "")
         + "".join(f" · {s} {n}" for s, n in counts.items() if n)
@@ -1127,48 +1135,50 @@ def sheet_view(A, args) -> int:
     head, body, _ = _sheet.flat(model, shown, scores_only=args.scores_only, short=True, picked=picked)
     _show(head, body)
     # The rows as values (the Workbench's W3 picks rows; WORKBENCH_GAPS: sheet-show answered blocks only): what is printed
-    from evaluation_harness import _jsonout  # noqa: PLC0415
-
-    _jsonout.values(
-        {
-            "dataset": args.dataset_id,
-            "metric": model["metric"],
-            "counts": counts,
-            "rows": [
-                {
-                    "item": r["item"],
-                    "text": r["text"],
-                    "fields": r["fields"],
-                    "decisions": r["shown"],
-                    "labels": r["label_text"],
-                    "signals": r["signals"],
-                    "picked": picked(r["item"]),
-                }
-                for r in shown
-            ],
-        }
-    )
+    out = {
+        "dataset": args.dataset_id,
+        "metric": model["metric"],
+        "counts": counts,
+        "rows": [
+            {
+                "item": r["item"],
+                "text": r["text"],
+                "fields": r["fields"],
+                "decisions": r["shown"],
+                "labels": r["label_text"],
+                "signals": r["signals"],
+                "picked": picked(r["item"]),
+            }
+            for r in shown
+        ],
+        # the sheet as the terminal shows it, each row {column: value} with its values as they are
+        "table": [dict(zip(map(str, head), row)) for row in body],
+        "footer": [],
+    }
     if runs and model["metric"]:
         fhead, flines = _sheet.footer_table(model, _sheet.footer(model, shown, guards.sheet_reads(A, model)))
-        print(f"\nper run, over the {len(shown)} row(s) shown:")
+        _events.say(f"\nper run, over the {len(shown)} row(s) shown:")
         _show(fhead, flines)
+        out["footer"] = [dict(zip(map(str, fhead), line)) for line in flines]
     if args.by:
         groups: dict[str, list] = {}
         for r in shown:
             groups.setdefault(str(r["fields"].get(args.by, "—")), []).append(r)
-        print(f"\nby {args.by}:")
+        _events.say(f"\nby {args.by}:")
         _table(
             [args.by, "rows", *_sheet.SIGNALS],
             [[g, len(rs), *_sheet.counts(rs).values()] for g, rs in groups.items()],
         )
     if shown:
         items = " ".join(f"--item {r['item']}" for r in shown)
-        print(f'\npick them:  evh dataset pick {args.dataset_id} {items} [--for V] [--tag k=v] [--note "…"]')
-        print(
+        _events.say(
+            f'\npick them:  evh dataset pick {args.dataset_id} {items} [--for V] [--tag k=v] [--note "…"]'
+        )
+        _events.say(
             f"label them: evh label sheet {args.dataset_id} {items} --out sheet.csv"
             + (f" --runs {','.join(runs)}" if runs else "")
         )
-    return 0
+    return out
 
 
 def _run_of(A, arm: str):
@@ -1217,7 +1227,7 @@ def _order(vals) -> list:
     return sorted(set(vals), key=key)
 
 
-def _crosstab(A, args) -> None:
+def _crosstab(A, args) -> dict:
     """evh comparison crosstab --runs R --crosstab A,B [--group FIELD [--group-match REGEX]] [--where F:V]: per group, the items
     counted by their value of score A (down) and score B (across); the items off the diagonal are named. With one metric and
     two arms (`--runs P,C --crosstab M`): the items that flipped between them (`_flips`)."""
@@ -1287,7 +1297,7 @@ def _crosstab(A, args) -> None:
             head = (f"{A.describe(arm)['label']}: " if len(arms) > 1 else "") + (
                 f"{args.group} = {g}" if args.group else "all items"
             )
-            print(f"\n{head} · {len(items)} {A.item_word}(s)")
+            _events.say(f"\n{head} · {len(items)} {A.item_word}(s)")
             _table(
                 [f"{ma} \\ {mb}", *cb_, "total"],
                 [[a, *[len(n[(a, b)]) for b in cb_], sum(len(n[(a, b)]) for b in cb_)] for a in ra]
@@ -1298,7 +1308,7 @@ def _crosstab(A, args) -> None:
                 ids = n[(a, b)]
                 more = len(ids) - args.max_ids
                 shown = ids if args.max_ids < 0 else ids[: args.max_ids]
-                print(
+                _events.say(
                     f"  {ma}={a}, {mb}={b}: {len(ids)}  "
                     + ", ".join(shown)
                     + (f" … and {more} more" if more > 0 else "")
@@ -1319,17 +1329,15 @@ def _crosstab(A, args) -> None:
                     ],
                 }
             )
-    _jsonout.values(
-        {
-            "crosstab": {
-                "a": ma,
-                "b": mb,
-                "group": args.group,
-                "group_match": args.group_match,
-                "groups": cells_json,
-            }
+    return {
+        "crosstab": {
+            "a": ma,
+            "b": mb,
+            "group": args.group,
+            "group_match": args.group_match,
+            "groups": cells_json,
         }
-    )
+    }
 
 
 def _row_values(rows):
@@ -1436,7 +1444,7 @@ def _k_of_n(vs: list[float] | None) -> str:
     return _label(vs[0] if len(vs) == 1 else statistics.fmean(vs))
 
 
-def _flips(A, args, metric: str) -> None:
+def _flips(A, args, metric: str) -> dict:
     """evh comparison crosstab --runs P,C --crosstab M: the items that flipped between two arms on one metric (RFC-042 F). Each
     side's value of an item is its repeats' majority (`stats.reduce_repeats`, the reduction a goal's `primary.reduce`
     names), over the calls that went through: the rows of a failed call are left out and counted. The table crosses P's
@@ -1495,14 +1503,14 @@ def _flips(A, args, metric: str) -> None:
         {"arm": a, "label": lbl, "repeats": s["runs"], "left_out": n}
         for a, lbl, s, n in zip(arms, labels, scans, left)
     ]
-    print(f"{metric}: {labels[0]} (down) against {labels[1]} (across), the items that flipped")
-    print(
+    _events.say(f"{metric}: {labels[0]} (down) against {labels[1]} (across), the items that flipped")
+    _events.say(
         "  "
         + "; ".join(f"{x['label']}: {x['repeats']} repeat{'' if x['repeats'] == 1 else 's'}" for x in sides)
         + "; an item's value is the majority of its repeats (more than half), over the calls that went through"
     )
     if sum(left):
-        print(
+        _events.say(
             f"  {sum(left)} left out: a failed call ("
             + ", ".join(f"{x['label']} {x['left_out']}" for x in sides if x["left_out"])
             + ")"
@@ -1512,7 +1520,7 @@ def _flips(A, args, metric: str) -> None:
     n: dict[tuple[str, str], list[str]] = {(a, b): [] for a in ra for b in cb_}
     for i, a, b in pairs:
         n[(a, b)].append(i)
-    print(f"\nall items · {len(pairs)} {A.item_word}(s)")
+    _events.say(f"\nall items · {len(pairs)} {A.item_word}(s)")
     _table(
         [f"{labels[0]} \\ {labels[1]}", *cb_, "total"],
         [[a, *[len(n[(a, b)]) for b in cb_], sum(len(n[(a, b)]) for b in cb_)] for a in ra]
@@ -1523,54 +1531,52 @@ def _flips(A, args, metric: str) -> None:
         ids = n[(a, b)]
         shown = ids if args.max_ids < 0 else ids[: args.max_ids]
         more = len(ids) - len(shown)
-        print(
+        _events.say(
             f"  {labels[0]}={a}, {labels[1]}={b}: {len(ids)}  "
             + ", ".join(f"{i} ({detail[i][0]} → {detail[i][1]})" for i in shown)
             + (f" … and {more} more" if more > 0 else "")
         )
     flipped = [i for i, a, b in pairs if a != b and "none" not in (a, b)]
     if not flipped:
-        print("  no item flipped")
-    _jsonout.values(
-        {
-            "crosstab": {
-                "a": metric,
-                "b": metric,
-                "group": None,
-                "group_match": None,
-                "flips": {
-                    "reduce": "majority",
-                    "sides": sides,
-                    "left_out": sum(left),
-                    "left_out_why": "a failed call",
-                    "flipped": flipped,
-                },
-                "groups": [
-                    {
-                        "arm": f"{arms[0]} × {arms[1]}",
-                        "group": None,
-                        "items": len(pairs),
-                        "rows": ra,
-                        "columns": cb_,
-                        "counts": [[len(n[(a, b)]) for b in cb_] for a in ra],
-                        "cells": [
-                            {
-                                "a": a,
-                                "b": b,
-                                "n": len(n[(a, b)]),
-                                "diagonal": a == b,
-                                "item_ids": n[(a, b)],
-                                "k_of_n": {i: {"a": detail[i][0], "b": detail[i][1]} for i in n[(a, b)]},
-                            }
-                            for a in ra
-                            for b in cb_
-                            if n[(a, b)]
-                        ],
-                    }
-                ],
-            }
+        _events.say("  no item flipped")
+    return {
+        "crosstab": {
+            "a": metric,
+            "b": metric,
+            "group": None,
+            "group_match": None,
+            "flips": {
+                "reduce": "majority",
+                "sides": sides,
+                "left_out": sum(left),
+                "left_out_why": "a failed call",
+                "flipped": flipped,
+            },
+            "groups": [
+                {
+                    "arm": f"{arms[0]} × {arms[1]}",
+                    "group": None,
+                    "items": len(pairs),
+                    "rows": ra,
+                    "columns": cb_,
+                    "counts": [[len(n[(a, b)]) for b in cb_] for a in ra],
+                    "cells": [
+                        {
+                            "a": a,
+                            "b": b,
+                            "n": len(n[(a, b)]),
+                            "diagonal": a == b,
+                            "item_ids": n[(a, b)],
+                            "k_of_n": {i: {"a": detail[i][0], "b": detail[i][1]} for i in n[(a, b)]},
+                        }
+                        for a in ra
+                        for b in cb_
+                        if n[(a, b)]
+                    ],
+                }
+            ],
         }
-    )
+    }
 
 
 def _held_numbers(scan: dict, name: str) -> dict[str, list[float]]:
@@ -1585,7 +1591,7 @@ def _held_numbers(scan: dict, name: str) -> dict[str, list[float]]:
     return out
 
 
-def _items_out(A, args) -> None:
+def _items_out(A, args) -> dict:
     """evh comparison items --runs A,B [--disagree] [--where F:V]: each item's output of every run, its scores, the
     recorded facts, beside the reference and the labels (the sheet's model, read as records, the texts whole)."""
 
@@ -1639,29 +1645,30 @@ def _items_out(A, args) -> None:
                 "labels": r["label_text"],
             }
         )
-    _jsonout.values(
-        {"items_out": {"dataset_id": ds, "runs": [a["run"] for a in model["arms"]], "items": records}}
-    )
+    out = {"items_out": {"dataset_id": ds, "runs": [a["run"] for a in model["arms"]], "items": records}}
     from evaluation_harness import _exposure  # noqa: PLC0415
 
     _exposure.read_by_harness(ds, [r["item_id"] for r in records], "comparison-items")
-    print(f"{ds}: {len(shown)} of {len(found)} {A.item_word}(s)" + (" (disagree)" if args.disagree else ""))
+    _events.say(
+        f"{ds}: {len(shown)} of {len(found)} {A.item_word}(s)" + (" (disagree)" if args.disagree else "")
+    )
     cut = args.max_chars
     for rec in records:
-        print(f"\n== {rec['item_id']}" + (f"  {rec['item']}" if rec["item"] else ""))
+        _events.say(f"\n== {rec['item_id']}" + (f"  {rec['item']}" if rec["item"] else ""))
         for k, v in rec["references"].items():
-            print(f"  reference {k}: {_clip(v, cut)}")
+            _events.say(f"  reference {k}: {_clip(v, cut)}")
         for k, v in rec["labels"].items():
-            print(f"  label {k}: {v}")
+            _events.say(f"  label {k}: {v}")
         for t, x in rec["arms"].items():
             sc = " ".join(f"{k}={_label(v)}" for k, v in x["scores"].items())
-            print(
+            _events.say(
                 f"  [{t}] {_clip(x['decision'], 80) if x['decision'] is not None else '(none)'}  {sc}".rstrip()
             )
             if x["meta"]:
-                print(f"    meta: {_clip(json.dumps(x['meta'], ensure_ascii=False), cut)}")
+                _events.say(f"    meta: {_clip(json.dumps(x['meta'], ensure_ascii=False), cut)}")
             if x["output"] is not None:
-                print(f"    output: {_clip(_readable(x['output']), cut)}")
+                _events.say(f"    output: {_clip(_readable(x['output']), cut)}")
+    return out
 
 
 def _readable(output: str) -> str:
@@ -1693,7 +1700,7 @@ def _quantiles(vals: list) -> str:
 def _analysis(d: dict, label: dict, xmetric: str | None) -> None:
     """The inspector's analysis charts as numbers: each arm's spread over the items, each arm's
     per-item difference from the baseline, and (with --x) each arm's mean on a second metric."""
-    print(f"\nspread per run ({d['metric']}, one line per arm):")
+    _events.say(f"\nspread per run ({d['metric']}, one line per arm):")
     _table(
         ["arm", "mean", "spread over the items"],
         [
@@ -1711,12 +1718,12 @@ def _analysis(d: dict, label: dict, xmetric: str | None) -> None:
         if diffs:
             rows.append([label.get(a, a), _fmt(statistics.fmean(diffs)), _quantiles(diffs)])
     if rows:
-        print(f"\ndifference from the baseline ({label.get(d['baseline'], d['baseline'])}), per item:")
+        _events.say(f"\ndifference from the baseline ({label.get(d['baseline'], d['baseline'])}), per item:")
         _table(["arm", "mean Δ", "spread of Δ over the items"], rows)
     shape = d.get("shape") or {}
     xm = xmetric or next(iter(shape), None)
     if xmetric and xmetric not in shape:
-        print(
+        _events.say(
             f"\n(--x {xmetric}: not recorded per item on these arms; recorded: {', '.join(shape) or 'none'})"
         )
     elif xm:
@@ -1734,29 +1741,29 @@ def _analysis(d: dict, label: dict, xmetric: str | None) -> None:
                     ]
                 )
         if rows:
-            print(f"\n{d['metric']} against {xm}, each arm's mean (the scatter's crosses):")
+            _events.say(f"\n{d['metric']} against {xm}, each arm's mean (the scatter's crosses):")
             _table(["arm", d["metric"], xm, "items"], rows)
 
 
 def print_activity(d: dict) -> None:
     """The activity page: the period, then by dataset, by arm and by kind (the `activity` view's data)."""
-    print(d["period"])
+    _events.say(d["period"])
     flows = ("runs", "usd", "tokens")
-    print("\nby dataset:")
+    _events.say("\nby dataset:")
     _table(
         ["dataset", "", *(PERIOD_HEADS[f] for f in flows)],
         [[r["dataset"], *_pcells(r, flows)] for r in d["by_dataset"]],
     )
     arms = d["by_arm"]
-    print(f"\nby arm ({arms['active']} active in the period; the {len(arms['rows'])} that moved most):")
+    _events.say(f"\nby arm ({arms['active']} active in the period; the {len(arms['rows'])} that moved most):")
     if arms["active"]:
         _table(
             ["arm", "", *(PERIOD_HEADS[f] for f in flows)],
             [[r["arm"], *_pcells(r, flows)] for r in arms["rows"]],
         )
     else:
-        print("  none")
-    print("\nby kind:")
+        _events.say("  none")
+    _events.say("\nby kind:")
     _table(
         ["what was billed", "", *(PERIOD_HEADS[f] for f in ("usd", "tokens"))],
         [[r["name"], *_pcells(r, ("usd", "tokens"))] for r in d["by_kind"]],

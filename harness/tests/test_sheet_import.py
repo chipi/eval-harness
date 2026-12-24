@@ -371,11 +371,8 @@ try:
         json.dumps(w)[:400],
     )
     r = evh("sheet", "show", D, "--runs", RUNS, "--json")
-    blocks = json.loads(r.stdout)["result"]["blocks"] if r.returncode == 0 else []
-    table: dict = next(
-        (b for b in blocks if "columns" in b and b["columns"][0] == "item_id"), {"rows": [], "columns": []}
-    )
-    byi = {x["item_id"]: x for x in table["rows"]}
+    rows = json.loads(r.stdout)["result"]["table"] if r.returncode == 0 else []
+    byi = {x["item_id"]: x for x in rows}
     check(
         "the inspector's sheet shows them: the judge's picks in the cells and a winner column for the scorer",
         r.returncode == 0
@@ -384,7 +381,7 @@ try:
         == sorted([ARMS["author"], ARMS["lead1"]])
         and byi[items[2]]["winner: owner_picks"] == ""
         and byi[items[0]][f"{ARMS['author']}: owner_picks/judge_won_unvalidated"] == 1.0,
-        out(r)[-300:] + str(table["columns"]),
+        out(r)[-300:] + str(sorted(rows[0]) if rows else []),
     )
     r = evh(
         "sheet",

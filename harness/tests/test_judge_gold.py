@@ -176,8 +176,8 @@ try:
     )
 
     r = gold.evh(tmp, env, "sheet", "show", ds, "--runs", arm, "--judge-disagrees", "--json")
-    blocks = json.loads(r.stdout)["result"]["blocks"] if r.returncode == 0 else []
-    got = {x["item_id"] for b in blocks for x in b.get("rows", []) if "item_id" in x} or {r.stderr[-200:]}
+    table = json.loads(r.stdout)["result"]["table"] if r.returncode == 0 else []
+    got = {x["item_id"] for x in table if "item_id" in x} or {r.stderr[-200:]}
     check(
         "terminal: `evh sheet show --judge-disagrees` keeps the same items",
         got == want,

@@ -434,7 +434,7 @@ try:
             check(
                 "validate: answers, the verdict as data (its checks passed or named)",
                 not res.is_error
-                and "passed" in res.structured_content["result"]["values"]
+                and "passed" in res.structured_content["result"]
                 and "V1" in res.content[0].text,
                 res.content[0].text[:200],
             )

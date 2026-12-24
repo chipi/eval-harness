@@ -8,8 +8,8 @@ metadata:
 # Compare arms and read the results
 
 Every answer here is a command; add `--json` and stdout is one object,
-`{"command", "version", "result": ...}`. Most reads return the operation's own structured result (`result.datasets`, `result.runs`, ...); `sheet-show` and the comparisons' items return `result.blocks` and `result.values`: tables as columns and
-rows with their raw numbers, the key results as named values. You do not need the catalog or
+`{"command", "version", "result": ...}`. Every read returns the operation's own structured result (`result.datasets`, `result.runs`, `result.groups`
+for a leaderboard, `result.delta` and `result.p` for a pair test, ...), the raw numbers as numbers. You do not need the catalog or
 `evh mcp serve`: they show the same numbers from the same code.
 
 The blocks run as written on the tutorial kit after `evh-evaluate-a-system`.
@@ -62,7 +62,7 @@ evh comparison show --runs tickets_lead1_v1,tickets_lead2_v1 --json
 `evh comparison items --item ID` shows one item. For many, `evh comparison items` gives per item each
 arm's decision, whole output, per-item scores and the facts the adapter recorded (`_meta`), beside the
 reference and the labels; `--disagree` keeps the items the arms decided differently from the first,
-`--where F:V` narrows by an item's field. In `--json` the texts are whole (`result.values.items_out.items`);
+`--where F:V` narrows by an item's field. In `--json` the texts are whole (`result.items_out.items`);
 in text an output is cut at `--max-chars` (default 300). The sheet (`evh sheet show D --runs A,B`) has the
 decisions and labels too, but cut to a cell.
 

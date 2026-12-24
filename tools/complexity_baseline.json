@@ -120,7 +120,7 @@
   },
   "harness/scripts/catalog_views.py::_crosstab": {
    "C901": 19,
-   "PLR0915": 54
+   "PLR0915": 53
   },
   "harness/scripts/catalog_views.py::print_goal": {
    "C901": 23,

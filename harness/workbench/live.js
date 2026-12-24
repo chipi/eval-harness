@@ -1535,7 +1535,7 @@
       const r = await fetch(`/api/v1/datasets/${enc(dsId)}/sheet?runs=${enc(run)}&wrong_against=${enc(against)}`, { credentials: "same-origin" });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { out.innerHTML = `<p class="note" role="alert">${esc(b.error || r.status)}</p>`; return; }
-      WB._prod = { dataset: dsId, run, against, rows: ((b.result || {}).values || {}).rows || [] };
+      WB._prod = { dataset: dsId, run, against, rows: (b.result || {}).rows || [] };  // sheet-show answers its rows itself (typed)
       WB.render(true);
     });
     holds("pick", () => `Pick ${document.querySelectorAll("[data-keep-item]:checked:not([disabled])").length} row(s)`);

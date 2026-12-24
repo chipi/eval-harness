@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness.ops import legacy, said
+from evaluation_harness.ops import said
 from evaluation_harness.ops.refusing import refusing
 from evaluation_harness.ops.registry import Op
 
@@ -279,9 +279,6 @@ def say_rank_stability(r: dict[str, Any]) -> str:
     from evaluation_harness import rank_stability as rs  # noqa: PLC0415
 
     return rs.say(r)
-
-
-say_blocks = legacy.say_blocks
 
 
 def say_leaderboard(r: dict[str, Any]) -> str:

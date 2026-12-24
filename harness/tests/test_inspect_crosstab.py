@@ -51,12 +51,12 @@ def items(*args, public=False):
 
 def js(*args):
     r = evh(*args, "--json")
-    return r, (json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {})
+    return r, (json.loads(r.stdout)["result"] if r.returncode == 0 else {})
 
 
 def js_items(*args):
     r = items(*args, "--json")
-    return r, (json.loads(r.stdout)["result"]["values"] if r.returncode == 0 else {})
+    return r, (json.loads(r.stdout)["result"] if r.returncode == 0 else {})
 
 
 def refused(r, text):

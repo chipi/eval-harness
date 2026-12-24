@@ -125,7 +125,7 @@ try:
     @part
     def a_flip_is_the_majority_of_the_repeats_moving():
         r = crosstab("--crosstab", "collision", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         (g,) = got.get("groups") or [{}]
         cells = {(c["a"], c["b"]): c["item_ids"] for c in g.get("cells") or []}
         check(
@@ -154,7 +154,7 @@ try:
     @part
     def the_output_says_the_repeats_and_what_was_left_out():
         r = crosstab("--crosstab", "collision", "--json")
-        flips = result(r)["values"]["crosstab"].get("flips") or {}
+        flips = result(r)["crosstab"].get("flips") or {}
         check(
             "the JSON says each side's repeats (3 and 3) and the rows left out, per side, as a failed call",
             flips.get("sides", [{}, {}])[0].get("repeats") == 3
@@ -186,7 +186,7 @@ try:
     @part
     def a_metric_nothing_moved_on_names_no_flip():
         r = crosstab("--crosstab", "success", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         cells = [c for g in got.get("groups", []) for c in g["cells"] if not c["diagonal"]]
         text = said(crosstab("--crosstab", "success"))
         check(
@@ -201,7 +201,7 @@ try:
     @part
     def where_metric_and_where_field_narrow_the_flips():
         r = crosstab("--crosstab", "collision", "--where", "metric.collision:0.5..", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         shown = sorted(i for g in got.get("groups", []) for c in g["cells"] for i in c["item_ids"])
         # an arm's value is the mean over its repeats (failed rows out): at least half of them collided on either side
         want = sorted(
@@ -220,7 +220,7 @@ try:
             (shown, want, said(r)[-300:] if r.returncode else ""),
         )
         r = crosstab("--crosstab", "collision", "--where", "room:lab", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         shown = sorted(i for g in got.get("groups", []) for c in g["cells"] for i in c["item_ids"])
         check(
             "--where room:lab (an item field) still narrows it",
@@ -232,7 +232,7 @@ try:
     @part
     def the_two_metrics_of_one_arm_form_is_unchanged():
         r = evh("comparison", "crosstab", "--runs", arm(PARENT), "--crosstab", "success,collision", "--json")
-        got = result(r)["values"]["crosstab"] if r.returncode == 0 else {}
+        got = result(r)["crosstab"] if r.returncode == 0 else {}
         check(
             "success,collision of one arm: a table per arm, as before, with no flips block",
             r.returncode == 0

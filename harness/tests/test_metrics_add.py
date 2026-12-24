@@ -106,7 +106,7 @@ def ids(r):
     """The item ids a comparison-items answer lists, sorted; the refusal's words when it refused."""
     if r.returncode:
         return said(r)[-300:]
-    return sorted(i["item_id"] for i in result(r)["values"]["items_out"]["items"])
+    return sorted(i["item_id"] for i in result(r)["items_out"]["items"])
 
 
 try:
@@ -334,11 +334,7 @@ try:
             got,
         )
         sheet = evh("sheet", "show", DS, "--runs", runs, "--where", "metric.collision:1", "--json")
-        rows = (
-            next((b["rows"] for b in result(sheet)["blocks"] if "rows" in b), [])
-            if sheet.returncode == 0
-            else []
-        )
+        rows = result(sheet)["table"] if sheet.returncode == 0 else []
         check(
             "sheet-show --where metric.collision:1 keeps the same items",
             sorted(r_["item_id"] for r_ in rows)

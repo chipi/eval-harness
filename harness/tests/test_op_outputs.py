@@ -344,9 +344,9 @@ try:
         "prompt-diff": ({"a": "", "b": ""}, ("diff", "runs")),  # the ids are read from prompt-show below
         "study-list": ({"goal": "g"}, ("studies",)),
         "study-show": ({"goal": "g", "study": "s1"}, ("rows", "trials", "spec", "best", "end", "trial_systems")),
-        "comparison-crosstab": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1", "crosstab": "failed"}, ("blocks",)),
-        "comparison-items": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("blocks",)),
-        "sheet-show": ({"dataset": "tk_val", "runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("blocks",)),
+        "comparison-crosstab": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1", "crosstab": "failed"}, ("crosstab",)),
+        "comparison-items": ({"runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("items_out",)),
+        "sheet-show": ({"dataset": "tk_val", "runs": "runs/tk_val/one_v1,runs/tk_val/two_v1"}, ("rows", "table")),
         "dataset-leaderboard": ({"dataset": "tk_val"}, ("dataset_id", "groups")),
         "stats-pair": ({"dataset": "tk_val", "a": "one_v1", "b": "two_v1"}, ("n", "delta", "verdict")),
         "stats-family": ({"dataset": "tk_val", "a": "two_v1", "against": "one_v1"}, ("family_size", "opponents")),
