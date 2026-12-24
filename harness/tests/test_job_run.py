@@ -6,10 +6,10 @@
 $0, offline, no server. A synthetic converted operation (tests/_job_ops.py `CORE`), run:
 
   - `_events.say`: with no sink it prints to the current stdout; inside `to(stream)` to the stream; the sink is restored.
-  - as a command (`ops.cli.main`): the text mode prints the events, then the renderer's text; --json prints the events on
-    stderr and the envelope alone on stdout; a refusal is `ERROR (kind)` and exit 1; the exit code the operation asks for.
+  - as a command (`ops.cli.main`): the text mode prints the events, then the renderer's text; --json prints the events and then
+    the text on stderr and the envelope alone on stdout; a refusal is `ERROR (kind)` and exit 1; the exit code the operation asks for.
   - as a job's worker (`job_run.main`, over a job folder as the supervisor leaves it): one envelope on stdout, the events
-    on stderr; a refusal prints the ERROR line, no envelope, exit 1, and leaves the refusal in the folder's refusal.json
+    and then the text on stderr (the job's log); a refusal prints the ERROR line, no envelope, exit 1, and leaves the refusal in the folder's refusal.json
     (what the supervisor reads, not the log); an uncaught error a traceback and 70; exit 6 as asked; the command's
     environment (EVAL_VIA_EVH, EVH_COMMAND, EVH_LINE) set as the command line sets it.
   - as the generic entry a caller that spends runs as a child (`op_worker.main`, no job folder): the same envelope, exit
@@ -110,7 +110,7 @@ try:
     check(
         "--json: the events on stderr, stdout the one typed envelope (its result, its notes)",
         code == 0
-        and err == "working\ndone\n"
+        and err == "working\ndone\necho: hi\n"
         and out.count("\n") == 1
         and env_doc.get("command") == "t-core"
         and env_doc.get("result") == {"echo": "hi", "mode": None, "notes": []},
@@ -154,7 +154,7 @@ try:
         and envelope.get("command") == "t-core"
         and envelope.get("version")
         and envelope["result"] == {"echo": "hi", "mode": None, "notes": []}
-        and err == "working\ndone\n",
+        and err == "working\ndone\necho: hi\n",
         (code, out, err),
     )
     check(
@@ -228,7 +228,7 @@ try:
             "version": json.loads(out)["version"],
             "result": {"echo": "hi", "mode": None, "notes": []},
         }
-        and err == "working\ndone\n"
+        and err == "working\ndone\necho: hi\n"
         and set_by == {"EVAL_VIA_EVH": "1", "EVH_COMMAND": "t-core", "EVH_LINE": "t-core"},
         (code, out, err, set_by),
     )
@@ -274,7 +274,8 @@ try:
         cwd=proj, env=env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=120, check=False,
     )  # fmt: skip
     check(
-        "python -m evaluation_harness.job_run <id> on data-delete: exit 0, the typed envelope on stdout, a quiet stderr",
+        "python -m evaluation_harness.job_run <id> on data-delete: exit 0, the typed envelope on stdout, its text on stderr (the "
+        "job's log)",
         p.returncode == 0
         and json.loads(p.stdout)["result"]
         == {
@@ -284,7 +285,7 @@ try:
             "deleted": False,
             "notes": [],
         }
-        and p.stderr == "",
+        and p.stderr.strip() == registry.OPS["data-delete"].say(json.loads(p.stdout)["result"]).strip(),
         (p.returncode, p.stdout, p.stderr),
     )
 
@@ -307,7 +308,7 @@ try:
             "deleted": False,
             "notes": [],
         }
-        and p.stderr == ""
+        and p.stderr.strip() == registry.OPS["data-delete"].say(json.loads(p.stdout)["result"]).strip()
         and not (proj / "refusal.json").exists(),
         (p.returncode, p.stdout, p.stderr),
     )

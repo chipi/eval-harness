@@ -52,6 +52,10 @@ def run(op: Op, inputs_file: str, refusal_to: Path | None = None, answer_to: Pat
                 json.dumps({"kind": exc.kind, "message": str(exc)}, indent=2, sort_keys=True) + "\n",
             )
         _common.die(str(exc), exc.kind)
+    # its text where its lines went (the job's log, stderr; stdout for a caller that shows it as it runs), so the log
+    # says what the job did as its command would
+    if text := op.say(result):
+        print(text, file=sys.stdout if answer_to is not None else sys.stderr)
     if answer_to is not None:
         _common.write_text_atomic(answer_to, job_envelope(op, result) + "\n")
     else:

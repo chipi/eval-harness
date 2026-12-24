@@ -234,6 +234,9 @@ def _run_job(op: Op, ap: argparse.ArgumentParser, args: argparse.Namespace, line
         with _events.aside() if args.json else _events.to(sys.stdout):
             result = op.run_job(inputs)
         if args.json:
+            # its text too, where its lines went (stderr): what a person reads, beside the answer on stdout
+            if text := op.say(result):
+                print(text, file=sys.stderr)
             print(job_envelope(op, result))
         elif text := op.say(
             result
