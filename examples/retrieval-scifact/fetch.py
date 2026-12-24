@@ -118,7 +118,8 @@ def corpus_sha256(docs: list[dict]) -> str:
     return h.hexdigest()
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
+    """The command line of this fetcher."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--n", type=int, default=200, help="QUERIES to draw (default: 200)")
     ap.add_argument("--dataset-id", default=None, help="default: scifact_<n>")
@@ -131,18 +132,11 @@ def main() -> int:
         action="store_true",
         help="queries only; the corpus is already downloaded and unchanged",
     )
-    args = ap.parse_args()
+    return ap
 
-    dataset_id = args.dataset_id or f"scifact_{args.n}"
-    sources = ROOT / "data" / "sources" / dataset_id
-    golds = ROOT / "data" / "references" / "gold" / dataset_id
-    corpus_dir = ROOT / "data" / "corpora" / CORPUS_ID
-    if sources.exists() and not args.force:
-        print(f"{sources} already exists — pass --force to refetch")
-        return 0
 
-    # ── the corpus, always in full ───────────────────────────────────────────
-    corpus_file = corpus_dir / "corpus.jsonl"
+def _corpus(args: argparse.Namespace, corpus_dir: Path, corpus_file: Path) -> list[dict]:
+    """Every document of the corpus, reused or downloaded, with its file and manifest written."""
     if args.skip_corpus and corpus_file.is_file():
         docs = [json.loads(ln) for ln in corpus_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
         print(f"corpus: reusing {len(docs)} document(s) already on disk")
@@ -180,7 +174,11 @@ def main() -> int:
         encoding="utf-8",
     )
     print(f"  corpus_sha256 {csha[:16]}  ({len(docs)} docs)")
+    return docs
 
+
+def _judged_queries() -> tuple[dict, dict, dict, list]:
+    """(qrels by query id, query text by id, query row by id, the ids that have both)."""
     # ── qrels define the test set, so they come before the queries ───────────
     print("qrels: downloading the test judgments")
     qrels_rows = _page_all(QRELS, "default", "test", "qrels")
@@ -198,16 +196,13 @@ def main() -> int:
     if missing:
         print(f"  WARNING: {len(missing)} judged query id(s) have no text and are dropped")
     print(f"  {len(test_ids)} test query/queries have both text and judgments")
+    return rel, text_of, row_of, test_ids
 
-    if args.n > len(test_ids):
-        sys.exit(f"--n {args.n} exceeds the {len(test_ids)} available test queries")
 
-    # ONE permutation, seeded independently of --n, so a smaller slice is a strict PREFIX.
-    rng = random.Random(args.seed)
-    permutation = list(test_ids)
-    rng.shuffle(permutation)
-    chosen = permutation[: args.n]
-
+def _write_slice(
+    chosen: list, rel: dict, text_of: dict, row_of: dict, sources: Path, golds: Path, dataset_id: str
+) -> collections.Counter:
+    """Write the chosen queries and their qrels; how many queries have each number of relevant docs."""
     # Clear before writing — a --force that overwrites and leaves orphans re-admits items
     # a later filter removed. The NER fetcher lost a day to exactly that.
     for directory in (sources, golds):
@@ -228,7 +223,21 @@ def main() -> int:
         )
         n_rel[len(judged)] += 1
     where.write(ROOT, dataset_id)
+    return n_rel
 
+
+def _report(
+    args: argparse.Namespace,
+    dataset_id: str,
+    sources: Path,
+    golds: Path,
+    corpus_file: Path,
+    docs: list[dict],
+    rel: dict,
+    chosen: list,
+    n_rel: collections.Counter,
+) -> None:
+    """Print what was written, whether the qrels are all in the corpus, and the next commands."""
     in_corpus = {d["doc_id"] for d in docs}
     dangling = sum(1 for qid in chosen for d in rel[qid] if d["doc_id"] not in in_corpus)
 
@@ -257,6 +266,37 @@ def main() -> int:
     else:
         print(f"  make dataset-create DATASET_ID={dataset_id} ARGS='--source-dir data/sources/{dataset_id}'")
         print(f"  make dataset-materialize DATASET_ID={dataset_id}")
+
+
+def main() -> int:
+    ap = _parser()
+    args = ap.parse_args()
+
+    dataset_id = args.dataset_id or f"scifact_{args.n}"
+    sources = ROOT / "data" / "sources" / dataset_id
+    golds = ROOT / "data" / "references" / "gold" / dataset_id
+    corpus_dir = ROOT / "data" / "corpora" / CORPUS_ID
+    if sources.exists() and not args.force:
+        print(f"{sources} already exists — pass --force to refetch")
+        return 0
+
+    # ── the corpus, always in full ───────────────────────────────────────────
+    corpus_file = corpus_dir / "corpus.jsonl"
+    docs = _corpus(args, corpus_dir, corpus_file)
+
+    rel, text_of, row_of, test_ids = _judged_queries()
+
+    if args.n > len(test_ids):
+        sys.exit(f"--n {args.n} exceeds the {len(test_ids)} available test queries")
+
+    # ONE permutation, seeded independently of --n, so a smaller slice is a strict PREFIX.
+    rng = random.Random(args.seed)
+    permutation = list(test_ids)
+    rng.shuffle(permutation)
+    chosen = permutation[: args.n]
+
+    n_rel = _write_slice(chosen, rel, text_of, row_of, sources, golds, dataset_id)
+    _report(args, dataset_id, sources, golds, corpus_file, docs, rel, chosen, n_rel)
     return 0
 
 

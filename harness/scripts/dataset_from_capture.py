@@ -109,43 +109,19 @@ def select(recs: list, where: list[str], one_per: str | None, dedup: str | None)
     return recs
 
 
-def body(
-    *,
-    capture: str,
-    dataset_id: str,
-    from_: str | None,
-    where: list[str],
-    one_per: str | None,
-    tag: list[str],
-    dedup: str | None,
-    fieldset: str | None,
-    field: list[str],
-    hide_text: bool,
-    description: str,
-    force: bool,
-) -> dict[str, Any]:
-    """Freeze a capture's chosen records as a dataset."""
-    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
-    if _store.exists(out) and not force:
-        die(
-            f"{out} already exists: a dataset is frozen. Make a new version (e.g. _v2), or --force if nothing cites it.",
-            "would-overwrite",
-        )
+def _tag_values(tag: list[str]) -> dict[str, str]:
+    """--tag KEY=VALUE as a mapping."""
     tags = {}
     for t in tag:
         k, sep, v = t.partition("=")
         if not sep or not k.strip():
             die(f"--tag {t!r}: KEY=VALUE", "bad-argument")
         tags[k.strip()] = v.strip()
-    fset = _fieldset(fieldset)
-    if field and not fset:
-        die("--field needs --fieldset: a field set declares what an item may carry", "bad-argument")
-    doc, recs = load_capture(capture)
-    kept = select(recs, where, one_per, dedup)
-    if not kept and not from_:
-        die("no record was kept: nothing to freeze", "not-enough")
+    return tags
 
-    src = SOURCES / dataset_id
+
+def _clear_sources(out: Path, src: Path, dataset_id: str) -> None:
+    """Empty the dataset's source folder, refused when it holds a file the harness did not write."""
     if _store.exists(src):
         # Only what this dataset's record says the harness wrote here goes: anything else in the folder (a
         # capture's own export, say) may be the only copy, so it is refused, never deleted.
@@ -168,21 +144,26 @@ def body(
             )
         _store.rmtree(src)
     _store.mkdir(src, parents=True)
-    items, bad = [], []
-    if from_:
-        prev = load_dataset(from_)
-        prev_src = _datasets.source_dir(prev)
-        for it in prev.get("items") or []:
-            p = prev_src / it.get("source_path", it["item_id"])
-            if not _store.is_file(p):
-                die(
-                    f"--from {from_}: no source file {p} for {it['item_id']}; fetch or materialize it first",
-                    "not-materialized",
-                )
-            _store.copy_file(p, src / it["source_path"])
-            items.append(dict(it))
-    # A field set keeps the fields it declares; --field narrows that to the ones named.
-    keep_fields = list(field) or (list(_fields.declared(fset)) if fset else [])
+
+
+def _copy_previous(from_: str, src: Path, items: list) -> None:
+    """The earlier version's items (--from): their files copied into `src`, their entries added to `items`."""
+    prev = load_dataset(from_)
+    prev_src = _datasets.source_dir(prev)
+    for it in prev.get("items") or []:
+        p = prev_src / it.get("source_path", it["item_id"])
+        if not _store.is_file(p):
+            die(
+                f"--from {from_}: no source file {p} for {it['item_id']}; fetch or materialize it first",
+                "not-materialized",
+            )
+        _store.copy_file(p, src / it["source_path"])
+        items.append(dict(it))
+
+
+def _take_records(kept: list, items: list, src: Path, fset, keep_fields: list) -> list:
+    """Write each kept record's body into `src` and its entry into `items`; the field problems found."""
+    bad: list = []
     # A record in this capture replaces the earlier version's item of the same id: the capture is what
     # the item is now (a corrected body is a change, counted as one), and the earlier items it does not
     # hold stay as they were.
@@ -211,6 +192,48 @@ def body(
         else:
             at[r["id"]] = len(items)
             items.append(item)
+    return bad
+
+
+def body(
+    *,
+    capture: str,
+    dataset_id: str,
+    from_: str | None,
+    where: list[str],
+    one_per: str | None,
+    tag: list[str],
+    dedup: str | None,
+    fieldset: str | None,
+    field: list[str],
+    hide_text: bool,
+    description: str,
+    force: bool,
+) -> dict[str, Any]:
+    """Freeze a capture's chosen records as a dataset."""
+    out = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
+    if _store.exists(out) and not force:
+        die(
+            f"{out} already exists: a dataset is frozen. Make a new version (e.g. _v2), or --force if nothing cites it.",
+            "would-overwrite",
+        )
+    tags = _tag_values(tag)
+    fset = _fieldset(fieldset)
+    if field and not fset:
+        die("--field needs --fieldset: a field set declares what an item may carry", "bad-argument")
+    doc, recs = load_capture(capture)
+    kept = select(recs, where, one_per, dedup)
+    if not kept and not from_:
+        die("no record was kept: nothing to freeze", "not-enough")
+
+    src = SOURCES / dataset_id
+    _clear_sources(out, src, dataset_id)
+    items: list = []
+    if from_:
+        _copy_previous(from_, src, items)
+    # A field set keeps the fields it declares; --field narrows that to the ones named.
+    keep_fields = list(field) or (list(_fields.declared(fset)) if fset else [])
+    bad = _take_records(kept, items, src, fset, keep_fields)
     if bad:
         die(f"{len(bad)} field problem(s)\n  " + "\n  ".join(bad[:15]), "invalid-file")
     lineage = _lineage(from_, dataset_id, items) if from_ else None

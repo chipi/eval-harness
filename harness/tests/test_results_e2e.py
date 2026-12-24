@@ -27,6 +27,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
@@ -325,6 +326,149 @@ def resumed(store: str) -> None:
         p.close()
 
 
+def _later_judge_score(store: str, p: Project, shaped: Callable) -> None:
+    """Score sets added by judge-score with the fake judge; a second pass rewrites nothing."""
+    # (b) judge-score with the fake judge
+    fake = "provider: fake, usd_per_mtok_in: 0, usd_per_mtok_out: 0"
+    judges = f"[{{id: ja, params: {{{fake}, model: fake-a, family: vendor_a}}}}, {{id: jb, params: {{{fake}, model: fake-b, family: vendor_b}}}}]"
+    made = p.evh(
+        "scorer", "create", "judge_v1", "--set", "dataset_id=tickets_v1", "--set", f"judges={judges}",
+        "--set", "prompt.file=judge_prompt.txt", "--set", "protocol.outputs_per_call=2",
+        # the kit's task, which its prompt asks for (judge-score refuses a prompt that does not name the task's
+        # dimensions; with no task the scorer read SummEval's, which this prompt never names)
+        "--set", "task.source_label=TICKET", "--set", "task.output_label=SUMMARIES",
+        "--set", "task.dimensions=[accuracy, usefulness]", "--set", "task.scale=[1, 5]",
+        "--set", "protocol.position_check_fraction=0.5", "--set", "protocol.noise_check_fraction=0.5", "--set", "cost_cap_usd=1",
+    )  # fmt: skip
+    jr = p.evh("scorer", "judge", "judge_v1", "--dataset", "tickets_v1", "--unvalidated")
+
+    def judged(run_id):
+        return [s for s in p.scores(run_id) if s.name.startswith("judge_v1@")]
+
+    ja, jb = judged("arm_a_run"), judged("arm_b_run")
+    check(
+        f"{store}: judge-score: the fake judge scores both arms",
+        made.returncode == 0 and jr.returncode == 0 and len(ja) == 1 and len(jb) == 1,
+        (tail(made), tail(jr)),
+    )
+    if len(ja) == 1 and len(jb) == 1:
+        ok, why = shaped(ja[0], "scorer-judge")
+        check(
+            f"{store}: judge-score: its rows hold no setting equal to the run's `call`, keep the differing one, "
+            "usage slimmed",
+            ok,
+            why,
+        )
+        brows = p.rows_of(jb[0])
+        check(
+            f"{store}: judge-score: an arm whose setting varied keeps it on every row, the settings `call` holds "
+            "on none",
+            all(x["_meta"]["generation_config"] and "encoder_window" not in x["_meta"] for x in brows)
+            and all(x["_meta"]["usage"] == SLIM for x in brows),
+            brows[0]["_meta"],
+        )
+        judged_before = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
+        jr2 = p.evh("scorer", "judge", "judge_v1", "--dataset", "tickets_v1", "--unvalidated")
+        judged_after = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
+        check(
+            f"{store}: judge-score: again, no new calls and nothing rewritten, no other score set",
+            jr2.returncode == 0
+            and "calls 0," in jr2.stdout
+            and judged_before == judged_after
+            and judged("arm_a_run") == ja
+            and judged("arm_b_run") == jb,
+            (tail(jr2), judged_before[0][2], judged_after[0][2]),
+        )
+
+
+def _later_sheet_import(store: str, p: Project) -> None:
+    """Score sets added by sheet-import of a judged sheet, never overwritten."""
+    # (c) sheet-import of a judged sheet
+    (p.dir / "rubric.md").write_text(
+        "Score the summary for what a person triaging needs to know.\n", encoding="utf-8"
+    )
+    runs = ",".join(["arm_a_v1", "arm_b_v1"])
+    sh = p.evh("sheet", "export", "tickets_v1", "--runs", runs, "--out", "sc.csv",
+               "--fill", "scores", "--scale", "1..10", "--rubric", "rubric.md", "--seed", "3")  # fmt: skip
+    key = json.loads((p.dir / "sc.key.json").read_text(encoding="utf-8"))
+    raw = (p.dir / "sc.csv").read_bytes().decode("utf-8-sig")
+    sheet = list(csv.DictReader(io.StringIO(raw, newline="")))
+    head = next(csv.reader(io.StringIO(raw)))
+    value = {"arm_a_v1": "9", "arm_b_v1": "4"}
+    out_rows = []
+    for r_ in sheet:
+        if not r_["item_id"].startswith("#"):
+            for letter, info in key["rows"][r_["item_id"]].items():
+                r_[f"score: {letter}"] = value[key["arms"][info["arm"]]["arm"]]
+        out_rows.append(r_)
+    with (p.dir / "sc_f.csv").open("w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.writer(fh)
+        w.writerow(head)
+        w.writerows([[x.get(h, "") for h in head] for x in out_rows])
+    shutil.copy(p.dir / "sc.key.json", p.dir / "sc_f.key.json")
+    si = p.evh(
+        "sheet",
+        "import",
+        "tickets_v1",
+        "--sheet",
+        "sc_f.csv",
+        "--by",
+        "owner",
+        "--scorer",
+        "sheet_v1",
+    )
+
+    def sheeted(run_id):
+        return [s for s in p.scores(run_id) if s.name.startswith("sheet_v1@")]
+
+    sa, sb = sheeted("arm_a_run"), sheeted("arm_b_run")
+    check(
+        f"{store}: sheet-import: a judged sheet gives a score set under each arm's run",
+        sh.returncode == 0 and si.returncode == 0 and len(sa) == 1 and len(sb) == 1,
+        (tail(sh), tail(si)),
+    )
+    if len(sa) == 1 and len(sb) == 1:
+        got = p.rows_of(sa[0])
+        check(
+            f"{store}: sheet-import: its rows have no `_meta`, in the stored text and read back",
+            len(got) == 6
+            and all("_meta" not in x for x in got)
+            and '"_meta"' not in (p.text_of(sa[0]) or ""),
+            got[:1],
+        )
+        sheet_before = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (sa[0], sb[0])]
+        si2 = p.evh(
+            "sheet",
+            "import",
+            "tickets_v1",
+            "--sheet",
+            "sc_f.csv",
+            "--by",
+            "owner",
+            "--scorer",
+            "sheet_v1",
+        )
+        sheet_after = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (sa[0], sb[0])]
+        check(
+            f"{store}: sheet-import: again, it is refused (a judged score is never overwritten) and the score set "
+            "is as it was",
+            si2.returncode != 0
+            and "never overwritten" in tail(si2)
+            and sheet_before == sheet_after
+            and sheeted("arm_a_run") == sa,
+            (tail(si2), sheet_before[0][2], sheet_after[0][2]),
+        )
+
+    # sheet-import's scores are a person's judgements: no scorer file names them, and V13 does not ask for one
+    bad, out = p.v28()
+    v = p.validate()
+    check(
+        f"{store}: later: V28 and validate (V13 included) pass with every later score set in the project",
+        not bad and "ok   V28" in out and v.returncode == 0 and "FAIL V13" not in v.stdout,
+        (bad, [x for x in v.stdout.splitlines() if "FAIL" in x][:5]),
+    )
+
+
 # ── score sets added to a run later ─────────────────────────────────────────────────────────────────────────────────
 def later(store: str) -> None:
     p = Project(store)
@@ -400,57 +544,7 @@ def later(store: str) -> None:
                 f"{store}: rescore: the first score is as planted, untouched", p.text_of(first_sd) == planted
             )
 
-        # (b) judge-score with the fake judge
-        fake = "provider: fake, usd_per_mtok_in: 0, usd_per_mtok_out: 0"
-        judges = f"[{{id: ja, params: {{{fake}, model: fake-a, family: vendor_a}}}}, {{id: jb, params: {{{fake}, model: fake-b, family: vendor_b}}}}]"
-        made = p.evh(
-            "scorer", "create", "judge_v1", "--set", "dataset_id=tickets_v1", "--set", f"judges={judges}",
-            "--set", "prompt.file=judge_prompt.txt", "--set", "protocol.outputs_per_call=2",
-            # the kit's task, which its prompt asks for (judge-score refuses a prompt that does not name the task's
-            # dimensions; with no task the scorer read SummEval's, which this prompt never names)
-            "--set", "task.source_label=TICKET", "--set", "task.output_label=SUMMARIES",
-            "--set", "task.dimensions=[accuracy, usefulness]", "--set", "task.scale=[1, 5]",
-            "--set", "protocol.position_check_fraction=0.5", "--set", "protocol.noise_check_fraction=0.5", "--set", "cost_cap_usd=1",
-        )  # fmt: skip
-        jr = p.evh("scorer", "judge", "judge_v1", "--dataset", "tickets_v1", "--unvalidated")
-
-        def judged(run_id):
-            return [s for s in p.scores(run_id) if s.name.startswith("judge_v1@")]
-
-        ja, jb = judged("arm_a_run"), judged("arm_b_run")
-        check(
-            f"{store}: judge-score: the fake judge scores both arms",
-            made.returncode == 0 and jr.returncode == 0 and len(ja) == 1 and len(jb) == 1,
-            (tail(made), tail(jr)),
-        )
-        if len(ja) == 1 and len(jb) == 1:
-            ok, why = shaped(ja[0], "scorer-judge")
-            check(
-                f"{store}: judge-score: its rows hold no setting equal to the run's `call`, keep the differing one, "
-                "usage slimmed",
-                ok,
-                why,
-            )
-            brows = p.rows_of(jb[0])
-            check(
-                f"{store}: judge-score: an arm whose setting varied keeps it on every row, the settings `call` holds "
-                "on none",
-                all(x["_meta"]["generation_config"] and "encoder_window" not in x["_meta"] for x in brows)
-                and all(x["_meta"]["usage"] == SLIM for x in brows),
-                brows[0]["_meta"],
-            )
-            judged_before = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
-            jr2 = p.evh("scorer", "judge", "judge_v1", "--dataset", "tickets_v1", "--unvalidated")
-            judged_after = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (ja[0], jb[0])]
-            check(
-                f"{store}: judge-score: again, no new calls and nothing rewritten, no other score set",
-                jr2.returncode == 0
-                and "calls 0," in jr2.stdout
-                and judged_before == judged_after
-                and judged("arm_a_run") == ja
-                and judged("arm_b_run") == jb,
-                (tail(jr2), judged_before[0][2], judged_after[0][2]),
-            )
+        _later_judge_score(store, p, shaped)
 
         # what the planted first score held is put right: the project validates with the rescored and judged sets in it
         p.put_first_rows("arm_a_run", [R.prepare(x, CALL) for x in rows])
@@ -462,90 +556,7 @@ def later(store: str) -> None:
             (bad, v.stdout[-1500:]),
         )
 
-        # (c) sheet-import of a judged sheet
-        (p.dir / "rubric.md").write_text(
-            "Score the summary for what a person triaging needs to know.\n", encoding="utf-8"
-        )
-        runs = ",".join(["arm_a_v1", "arm_b_v1"])
-        sh = p.evh("sheet", "export", "tickets_v1", "--runs", runs, "--out", "sc.csv",
-                   "--fill", "scores", "--scale", "1..10", "--rubric", "rubric.md", "--seed", "3")  # fmt: skip
-        key = json.loads((p.dir / "sc.key.json").read_text(encoding="utf-8"))
-        raw = (p.dir / "sc.csv").read_bytes().decode("utf-8-sig")
-        sheet = list(csv.DictReader(io.StringIO(raw, newline="")))
-        head = next(csv.reader(io.StringIO(raw)))
-        value = {"arm_a_v1": "9", "arm_b_v1": "4"}
-        out_rows = []
-        for r_ in sheet:
-            if not r_["item_id"].startswith("#"):
-                for letter, info in key["rows"][r_["item_id"]].items():
-                    r_[f"score: {letter}"] = value[key["arms"][info["arm"]]["arm"]]
-            out_rows.append(r_)
-        with (p.dir / "sc_f.csv").open("w", newline="", encoding="utf-8-sig") as fh:
-            w = csv.writer(fh)
-            w.writerow(head)
-            w.writerows([[x.get(h, "") for h in head] for x in out_rows])
-        shutil.copy(p.dir / "sc.key.json", p.dir / "sc_f.key.json")
-        si = p.evh(
-            "sheet",
-            "import",
-            "tickets_v1",
-            "--sheet",
-            "sc_f.csv",
-            "--by",
-            "owner",
-            "--scorer",
-            "sheet_v1",
-        )
-
-        def sheeted(run_id):
-            return [s for s in p.scores(run_id) if s.name.startswith("sheet_v1@")]
-
-        sa, sb = sheeted("arm_a_run"), sheeted("arm_b_run")
-        check(
-            f"{store}: sheet-import: a judged sheet gives a score set under each arm's run",
-            sh.returncode == 0 and si.returncode == 0 and len(sa) == 1 and len(sb) == 1,
-            (tail(sh), tail(si)),
-        )
-        if len(sa) == 1 and len(sb) == 1:
-            got = p.rows_of(sa[0])
-            check(
-                f"{store}: sheet-import: its rows have no `_meta`, in the stored text and read back",
-                len(got) == 6
-                and all("_meta" not in x for x in got)
-                and '"_meta"' not in (p.text_of(sa[0]) or ""),
-                got[:1],
-            )
-            sheet_before = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (sa[0], sb[0])]
-            si2 = p.evh(
-                "sheet",
-                "import",
-                "tickets_v1",
-                "--sheet",
-                "sc_f.csv",
-                "--by",
-                "owner",
-                "--scorer",
-                "sheet_v1",
-            )
-            sheet_after = [(p.text_of(s), p.record_text(s), p.stamp(s)) for s in (sa[0], sb[0])]
-            check(
-                f"{store}: sheet-import: again, it is refused (a judged score is never overwritten) and the score set "
-                "is as it was",
-                si2.returncode != 0
-                and "never overwritten" in tail(si2)
-                and sheet_before == sheet_after
-                and sheeted("arm_a_run") == sa,
-                (tail(si2), sheet_before[0][2], sheet_after[0][2]),
-            )
-
-        # sheet-import's scores are a person's judgements: no scorer file names them, and V13 does not ask for one
-        bad, out = p.v28()
-        v = p.validate()
-        check(
-            f"{store}: later: V28 and validate (V13 included) pass with every later score set in the project",
-            not bad and "ok   V28" in out and v.returncode == 0 and "FAIL V13" not in v.stdout,
-            (bad, [x for x in v.stdout.splitlines() if "FAIL" in x][:5]),
-        )
+        _later_sheet_import(store, p)
     finally:
         p.close()
 

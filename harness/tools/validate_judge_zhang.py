@@ -451,55 +451,30 @@ def print_report(report: dict[str, Any]) -> None:
         print(f"{k} vs the reference highlights, non-reference 18: {v}")
 
 
-def main() -> int:
-    """Validate a judge on Zhang 2024 summaries; call or recompute from stored verdicts."""
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--scorer", required=True)
-    ap.add_argument("--dry-run", action="store_true", help="count calls and estimate cost; call nothing")
-    ap.add_argument("--no-calls", action="store_true", help="recompute from stored records only")
-    args = ap.parse_args()
-    sc = js.load_scorer(DATA / "scorers" / f"{args.scorer}.yaml")
-    base = js.prompt_text(sc)
-    per_call = int(sc["protocol"]["outputs_per_call"])
-    data = load()
-    systems = sorted(next(iter(data.values()))["systems"])
-    if any(sorted(a["systems"]) != systems for a in data.values()):
-        die("not every article has the same systems", "invalid-file")
-    vroot = DATA / "judge-validation" / args.scorer / "zhang2023-cnndm"
-    cap = js.effective_cap(sc)
-
-    tasks = []
-    for j in sc["judges"]:
-        for aid in data:
-            for b, ms in enumerate(blocks(aid, systems, per_call)):
-                tasks.append((j, aid, b, ms))
-    missing = [t for t in tasks if not _store.is_file(record_path(vroot / t[0]["id"], t[1], t[2]))]
-    if args.dry_run:
-        est = 0.0
-        for j, aid, _b, ms in missing:
-            msg = js.build_message(
-                base, data[aid]["article"], [data[aid]["systems"][m]["summary"] for m in ms]
-            )
-            tin, tout = (
-                len(msg) / js.CHARS_PER_TOKEN,
-                js.OUT_TOKENS_FIXED + js.OUT_TOKENS_PER_SUMMARY * len(ms),
-            )
-            est += tin / 1e6 * float(j["params"]["usd_per_mtok_in"]) + tout / 1e6 * float(
-                j["params"]["usd_per_mtok_out"]
-            )
-        print(
-            f"{len(data)} articles x {len(systems)} summaries, blocks {js.block_sizes(len(systems), per_call)}; "
-            f"{len(tasks)} calls ({len(missing)} not stored), est ${est:.4f}; cap {cap}"
+def _print_estimate(
+    data: dict, base: str, per_call: int, systems: list, tasks: list, missing: list, cap: float | None
+) -> None:
+    """Print the calls a pass would make and their estimated cost."""
+    est = 0.0
+    for j, aid, _b, ms in missing:
+        msg = js.build_message(base, data[aid]["article"], [data[aid]["systems"][m]["summary"] for m in ms])
+        tin, tout = (
+            len(msg) / js.CHARS_PER_TOKEN,
+            js.OUT_TOKENS_FIXED + js.OUT_TOKENS_PER_SUMMARY * len(ms),
         )
-        return 0
-    if missing and args.no_calls:
-        die(f"--no-calls but {len(missing)} record(s) are missing", "not-found")
-    if missing and cap is None:
-        die("no cost cap: set cost_cap_usd in the scorer or EVAL_MAX_COST_USD", "not-configured")
-
-    spent = sum(
-        float(json.loads(_store.read_text(f)).get("cost_usd") or 0.0) for f in _store.glob(vroot, "*/*.json")
+        est += tin / 1e6 * float(j["params"]["usd_per_mtok_in"]) + tout / 1e6 * float(
+            j["params"]["usd_per_mtok_out"]
+        )
+    print(
+        f"{len(data)} articles x {len(systems)} summaries, blocks {js.block_sizes(len(systems), per_call)}; "
+        f"{len(tasks)} calls ({len(missing)} not stored), est ${est:.4f}; cap {cap}"
     )
+
+
+def _call_missing(
+    missing: list, data: dict, base: str, vroot: Path, cap: float | None, spent: float
+) -> str | None:
+    """Call the judge for each missing block, storing each record; why it stopped, or None."""
     stopped = None
     for j, aid, b, ms in missing:
         if stopped:
@@ -541,6 +516,44 @@ def main() -> int:
         spent += rec["cost_usd"]
         if cost is None:
             stopped = f"{j['id']}: no cost and no token counts; spend unknown"
+    return stopped
+
+
+def main() -> int:
+    """Validate a judge on Zhang 2024 summaries; call or recompute from stored verdicts."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--scorer", required=True)
+    ap.add_argument("--dry-run", action="store_true", help="count calls and estimate cost; call nothing")
+    ap.add_argument("--no-calls", action="store_true", help="recompute from stored records only")
+    args = ap.parse_args()
+    sc = js.load_scorer(DATA / "scorers" / f"{args.scorer}.yaml")
+    base = js.prompt_text(sc)
+    per_call = int(sc["protocol"]["outputs_per_call"])
+    data = load()
+    systems = sorted(next(iter(data.values()))["systems"])
+    if any(sorted(a["systems"]) != systems for a in data.values()):
+        die("not every article has the same systems", "invalid-file")
+    vroot = DATA / "judge-validation" / args.scorer / "zhang2023-cnndm"
+    cap = js.effective_cap(sc)
+
+    tasks = []
+    for j in sc["judges"]:
+        for aid in data:
+            for b, ms in enumerate(blocks(aid, systems, per_call)):
+                tasks.append((j, aid, b, ms))
+    missing = [t for t in tasks if not _store.is_file(record_path(vroot / t[0]["id"], t[1], t[2]))]
+    if args.dry_run:
+        _print_estimate(data, base, per_call, systems, tasks, missing, cap)
+        return 0
+    if missing and args.no_calls:
+        die(f"--no-calls but {len(missing)} record(s) are missing", "not-found")
+    if missing and cap is None:
+        die("no cost cap: set cost_cap_usd in the scorer or EVAL_MAX_COST_USD", "not-configured")
+
+    spent = sum(
+        float(json.loads(_store.read_text(f)).get("cost_usd") or 0.0) for f in _store.glob(vroot, "*/*.json")
+    )
+    stopped = _call_missing(missing, data, base, vroot, cap, spent)
     if stopped:
         print(f"  {stopped}\n  Stopping; every stored record is kept. Run the same command again to resume.")
         return 2

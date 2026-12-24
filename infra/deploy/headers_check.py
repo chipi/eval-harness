@@ -110,6 +110,52 @@ class Server(http.server.ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
+def _check_page(check, s: dict, at: str, width: int, here: str, second: bool) -> None:
+    """The checks of one page's bar at one width."""
+    check(
+        f"{at}: the five pills, in order",
+        [x["t"] for x in s["pills"]] == PILLS,
+        [x["t"] for x in s["pills"]],
+    )
+    check(
+        f"{at}: every pill visible, on the bar's row, inside the screen",
+        len(s["pills"]) == 5
+        and all(x["vis"] and x["x"] >= 0 and x["r"] <= width for x in s["pills"])
+        and len({x["y"] for x in s["pills"]}) == 1,
+        [(x["t"], x["vis"], x["x"], x["r"], x["y"]) for x in s["pills"]],
+    )
+    check(f"{at}: {here} marked", [x["t"] for x in s["pills"] if x["cur"]] == [here], s["pills"])
+    check(f"{at}: the logo shown", s["mark"] is not None)
+    check(f"{at}: the bar's first row 56 px (one row)", s["row1"] == 56, s["row1"])
+    check(f"{at}: no sideways scroll", s["scroll"] <= 0, s["scroll"])
+    check(
+        f"{at}: the first row's items side by side, inside the screen",
+        not s["crowded"],
+        s["crowded"],
+    )
+    if width <= 760:
+        check(f"{at}: theme and search in the menu, not on the bar", not s["themeOnBar"] and not s["searchOnBar"],
+              (s["themeOnBar"], s["searchOnBar"]))  # fmt: skip
+        check(f"{at}: the menu has the theme", s["themeInMenu"])
+    else:
+        check(f"{at}: the theme button on the bar", s["themeOnBar"])
+    if second:
+        check(f"{at}: the second row, the page's sections", s["onpage"] >= 2, s["onpage"])
+
+
+def _check_alignment(check, seen: dict, width: int) -> None:
+    """The logo and the switcher of every surface at this width stand where the site has them."""
+    ref = seen["site"]
+    for name, s in seen.items():
+        if name != "site" and s["mark"] and ref["mark"] and s["sections"] and ref["sections"]:
+            check(
+                f"{name}@{width}: the logo and the switcher where the site has them",
+                abs(s["mark"]["x"] - ref["mark"]["x"]) <= 1 and abs(s["sections"]["x"] - ref["sections"]["x"]) <= 1
+                and abs(s["sections"]["y"] - ref["sections"]["y"]) <= 1,
+                (s["mark"], s["sections"], "site:", ref["mark"], ref["sections"]),
+            )  # fmt: skip
+
+
 def main() -> int:
     args = sys.argv[1:]
     shots = None
@@ -159,46 +205,8 @@ def main() -> int:
                         )
                     seen[name] = s
                     at = f"{name}@{width}"
-                    check(
-                        f"{at}: the five pills, in order",
-                        [x["t"] for x in s["pills"]] == PILLS,
-                        [x["t"] for x in s["pills"]],
-                    )
-                    check(
-                        f"{at}: every pill visible, on the bar's row, inside the screen",
-                        len(s["pills"]) == 5
-                        and all(x["vis"] and x["x"] >= 0 and x["r"] <= width for x in s["pills"])
-                        and len({x["y"] for x in s["pills"]}) == 1,
-                        [(x["t"], x["vis"], x["x"], x["r"], x["y"]) for x in s["pills"]],
-                    )
-                    check(
-                        f"{at}: {here} marked", [x["t"] for x in s["pills"] if x["cur"]] == [here], s["pills"]
-                    )
-                    check(f"{at}: the logo shown", s["mark"] is not None)
-                    check(f"{at}: the bar's first row 56 px (one row)", s["row1"] == 56, s["row1"])
-                    check(f"{at}: no sideways scroll", s["scroll"] <= 0, s["scroll"])
-                    check(
-                        f"{at}: the first row's items side by side, inside the screen",
-                        not s["crowded"],
-                        s["crowded"],
-                    )
-                    if width <= 760:
-                        check(f"{at}: theme and search in the menu, not on the bar", not s["themeOnBar"] and not s["searchOnBar"],
-                              (s["themeOnBar"], s["searchOnBar"]))  # fmt: skip
-                        check(f"{at}: the menu has the theme", s["themeInMenu"])
-                    else:
-                        check(f"{at}: the theme button on the bar", s["themeOnBar"])
-                    if second:
-                        check(f"{at}: the second row, the page's sections", s["onpage"] >= 2, s["onpage"])
-                ref = seen["site"]
-                for name, s in seen.items():
-                    if name != "site" and s["mark"] and ref["mark"] and s["sections"] and ref["sections"]:
-                        check(
-                            f"{name}@{width}: the logo and the switcher where the site has them",
-                            abs(s["mark"]["x"] - ref["mark"]["x"]) <= 1 and abs(s["sections"]["x"] - ref["sections"]["x"]) <= 1
-                            and abs(s["sections"]["y"] - ref["sections"]["y"]) <= 1,
-                            (s["mark"], s["sections"], "site:", ref["mark"], ref["sections"]),
-                        )  # fmt: skip
+                    _check_page(check, s, at, width, here, second)
+                _check_alignment(check, seen, width)
                 ctx.close()
             browser.close()
     finally:

@@ -795,6 +795,41 @@ def v7_committed_runs_are_readable() -> None:
     )
 
 
+def _v9_rows(seen: dict, incomplete: list) -> None:
+    """Adds to `incomplete` each score set whose rows are gone, unreadable, or not as many as its record says."""
+    # PRESENCE IS NOT CONTENT. `: > predictions.jsonl` left the file tracked, present
+    # and zero bytes, and V9 said "every committed run file is present on disk" while
+    # the arm-row scan read `metrics.json` and reported 53/53. The evidence a score IS
+    # is its rows; a score whose rows are gone is deleted whatever the directory listing
+    # says. Found by external review, round 5.
+    from evaluation_harness import _outputs  # noqa: PLC0415
+
+    for key, files in sorted(seen.items()):
+        if _mr.METRICS not in files:
+            continue  # V7's business, not this one
+        if _outputs.PREDICTIONS not in files:
+            incomplete.append(f"{key} has no predictions.jsonl")
+            continue
+        sd = DATA / key
+        try:
+            _held = _outputs.rows(sd)
+        except (OSError, ValueError):
+            incomplete.append(f"{key} predictions.jsonl is unreadable")
+            continue
+        if _held is None or not _store.is_file(sd / _mr.METRICS):
+            continue  # already counted as missing above
+        try:
+            _rows = len(_held)
+            _want = int((_mr.record(sd) or {}).get("n_items") or 0)
+        except (OSError, ValueError, TypeError):
+            incomplete.append(f"{key} predictions.jsonl is unreadable")
+            continue
+        if _rows == 0:
+            incomplete.append(f"{key} predictions.jsonl is empty")
+        elif _want and _rows != _want:
+            incomplete.append(f"{key} has {_rows} prediction rows, its record says n_items={_want}")
+
+
 def v9_no_committed_evidence_is_missing() -> None:
     """Every run git has must still be on disk, with its files. Deleting evidence passed.
 
@@ -871,37 +906,7 @@ def v9_no_committed_evidence_is_missing() -> None:
             seen.setdefault("/".join(parts[:4]), set()).add(parts[4])
         if not _store.exists(ROOT / f):
             missing.append(f)
-    # PRESENCE IS NOT CONTENT. `: > predictions.jsonl` left the file tracked, present
-    # and zero bytes, and V9 said "every committed run file is present on disk" while
-    # the arm-row scan read `metrics.json` and reported 53/53. The evidence a score IS
-    # is its rows; a score whose rows are gone is deleted whatever the directory listing
-    # says. Found by external review, round 5.
-    from evaluation_harness import _outputs  # noqa: PLC0415
-
-    for key, files in sorted(seen.items()):
-        if _mr.METRICS not in files:
-            continue  # V7's business, not this one
-        if _outputs.PREDICTIONS not in files:
-            incomplete.append(f"{key} has no predictions.jsonl")
-            continue
-        sd = DATA / key
-        try:
-            _held = _outputs.rows(sd)
-        except (OSError, ValueError):
-            incomplete.append(f"{key} predictions.jsonl is unreadable")
-            continue
-        if _held is None or not _store.is_file(sd / _mr.METRICS):
-            continue  # already counted as missing above
-        try:
-            _rows = len(_held)
-            _want = int((_mr.record(sd) or {}).get("n_items") or 0)
-        except (OSError, ValueError, TypeError):
-            incomplete.append(f"{key} predictions.jsonl is unreadable")
-            continue
-        if _rows == 0:
-            incomplete.append(f"{key} predictions.jsonl is empty")
-        elif _want and _rows != _want:
-            incomplete.append(f"{key} has {_rows} prediction rows, its record says n_items={_want}")
+    _v9_rows(seen, incomplete)
     for x in missing[:5] + incomplete[:5]:
         _events.say(f"       {x}")
     if len(missing) > 5:
@@ -1552,6 +1557,37 @@ def _v14_clusters(goals: dict) -> list[str]:
     return bad
 
 
+def _v14_notes(goals: dict) -> None:
+    """V14's notes, no failures: a margin left on the strategy's default, a dataset under a goal's min_items."""
+    # The margin decides who is a contender: on the strategy's default it is a choice nobody made for this goal.
+    from evaluation_harness.axes import STRATEGY_MARGINS, strategy_of  # noqa: PLC0415
+
+    for gid, g in goals.items():
+        crit = g.get("success_criteria") or {}
+        strategy = strategy_of(g)
+        if (
+            strategy != "quality_first"
+            and ((crit.get("axes") or {}).get("quality") or {}).get("margin") is None
+        ):
+            notes.append(
+                f"V14 goal {gid}: contenders are decided on {strategy}'s default margin, "
+                f"{STRATEGY_MARGINS.get(strategy, 0):.0%} of the leader: set success_criteria.axes.quality.margin "
+                "(in the measure's units) to choose it"
+            )
+    # min_items: a note, not a failure. A dataset smaller than the goal's minimum can still
+    # be measured; it cannot pick a winner, and the goal page says so.
+    sizes = {p.stem: len((parsed(p) or {}).get("items") or []) for p in _store.glob(DATASETS, "*.json")}
+    for gid, g in goals.items():
+        need = (g.get("success_criteria") or {}).get("min_items")
+        for d in g.get("datasets") or []:
+            n = sizes.get(d.get("dataset_id"))
+            if need and n is not None and n < need:
+                notes.append(
+                    f"V14 goal {gid}: dataset {d['dataset_id']} has {n} items, "
+                    f"under its min_items {need}: it can measure, not pick a winner"
+                )
+
+
 def v14_goals() -> None:
     """Goals are what a number is FOR (ADR-0002). Optional until a project sets
     data/goals/policy.yaml `required_from`; from then on every new run must name one."""
@@ -1603,33 +1639,7 @@ def v14_goals() -> None:
     bad += _v14_clusters(goals)
     for x in bad:
         _events.say(f"       {x}")
-    # The margin decides who is a contender: on the strategy's default it is a choice nobody made for this goal.
-    from evaluation_harness.axes import STRATEGY_MARGINS, strategy_of  # noqa: PLC0415
-
-    for gid, g in goals.items():
-        crit = g.get("success_criteria") or {}
-        strategy = strategy_of(g)
-        if (
-            strategy != "quality_first"
-            and ((crit.get("axes") or {}).get("quality") or {}).get("margin") is None
-        ):
-            notes.append(
-                f"V14 goal {gid}: contenders are decided on {strategy}'s default margin, "
-                f"{STRATEGY_MARGINS.get(strategy, 0):.0%} of the leader: set success_criteria.axes.quality.margin "
-                "(in the measure's units) to choose it"
-            )
-    # min_items: a note, not a failure. A dataset smaller than the goal's minimum can still
-    # be measured; it cannot pick a winner, and the goal page says so.
-    sizes = {p.stem: len((parsed(p) or {}).get("items") or []) for p in _store.glob(DATASETS, "*.json")}
-    for gid, g in goals.items():
-        need = (g.get("success_criteria") or {}).get("min_items")
-        for d in g.get("datasets") or []:
-            n = sizes.get(d.get("dataset_id"))
-            if need and n is not None and n < need:
-                notes.append(
-                    f"V14 goal {gid}: dataset {d['dataset_id']} has {n} items, "
-                    f"under its min_items {need}: it can measure, not pick a winner"
-                )
+    _v14_notes(goals)
     # Rounds (ADR-0004, optional) are part of a goal: their records, and the runs that name one.
     from evaluation_harness._rounds import load_rounds  # noqa: PLC0415
     from evaluation_harness._rounds import problems as round_problems  # noqa: PLC0415
@@ -1968,10 +1978,71 @@ def v31_lineage() -> None:
     )
 
 
+def _v21_mode_list(f: Path, schema: Any, bad: list[str], known: dict[str, set[str]]) -> None:
+    """One failure-mode list checked into `bad`; its mode ids go into `known` where it can be read."""
+    import yaml  # noqa: PLC0415
+    from evaluation_harness import _tags  # noqa: PLC0415
+
+    rel = f"failure-modes/{f.name}"
+    try:
+        doc = yaml.safe_load(_store.read_text(f, encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        bad.append(f"{rel}: does not parse ({str(e).splitlines()[0]})")
+        return
+    if schema is not None:
+        errs = sorted(jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.path))
+        if errs:
+            bad.append(f"{rel}: {errs[0].message[:90]}")
+            return
+    if not isinstance(doc, dict):
+        bad.append(f"{rel}: not a mapping")
+        return
+    if doc.get("failure_modes_id") != f.stem:
+        bad.append(f"{rel}: failure_modes_id {doc.get('failure_modes_id')!r} is not its file name")
+    ids = [str(m.get("id")) for m in doc.get("modes") or [] if isinstance(m, dict)]
+    if len(set(ids)) != len(ids):
+        bad.append(f"{rel}: a mode is named twice")
+    if _tags.OK in ids:
+        bad.append(f"{rel}: a mode named `{_tags.OK}`, which a sheet reads as nothing wrong")
+    known[f.stem] = set(ids)
+
+
+def _v21_tag_set(tj: Path, tag_schema: Any, known: dict[str, set[str]], bad: list[str]) -> int:
+    """One tag set checked into `bad`; gives how many tags it lists (0 where it cannot be checked)."""
+    doc = parsed(tj)
+    rel = f"tags/{tj.parent.parent.name}/{tj.parent.name}"
+    if not isinstance(doc, dict):
+        bad.append(f"{rel}: tags.json does not parse")
+        return 0
+    if tag_schema is not None and (err := next(iter(tag_schema.iter_errors(doc)), None)):
+        bad.append(f"{rel}: {err.message[:90]}")
+        return 0
+    ds = parsed(DATASETS / f"{doc.get('dataset_id')}.json")
+    if not isinstance(ds, dict):
+        bad.append(f"{rel}: its dataset {doc.get('dataset_id')!r} does not exist")
+        return 0
+    modes = known.get(doc.get("failure_modes") or "")
+    if modes is None:
+        bad.append(f"{rel}: its failure modes {doc.get('failure_modes')!r} do not exist")
+        return 0
+    items = {it.get("item_id") for it in ds.get("items") or []}
+    runs = doc.get("runs") or {}
+    tagged = sum(len(v) for v in runs.values())
+    if doc.get("n_tagged") != tagged:
+        bad.append(f"{rel}: n_tagged {doc.get('n_tagged')} but {tagged} listed")
+    for run, by_item in runs.items():
+        for iid, t in by_item.items():
+            if iid not in items:
+                bad.append(f"{rel}/{run}/{iid}: not an item of {doc['dataset_id']}")
+            off = [m for m in t.get("modes") or [] if m not in modes]
+            if off:
+                bad.append(f"{rel}/{run}/{iid}: {', '.join(off)} not a mode of {doc['failure_modes']}")
+    return tagged
+
+
 def v21_failure_modes() -> None:
     """V21: the failure-mode lists are well formed, and every tag set names its dataset's items and its list's modes
     (PLAN_0.8.0 D1). A tag set is never edited, so a mode removed from its list later shows here."""
-    import yaml  # noqa: PLC0415
     from evaluation_harness import _tags  # noqa: PLC0415
 
     lists = sorted(_store.glob(_tags.modes_root(), "*.yaml")) if _store.is_dir(_tags.modes_root()) else []
@@ -1988,61 +2059,10 @@ def v21_failure_modes() -> None:
     bad: list[str] = []
     known: dict[str, set[str]] = {}
     for f in lists:
-        rel = f"failure-modes/{f.name}"
-        try:
-            doc = yaml.safe_load(_store.read_text(f, encoding="utf-8")) or {}
-        except yaml.YAMLError as e:
-            bad.append(f"{rel}: does not parse ({str(e).splitlines()[0]})")
-            continue
-        if schema is not None:
-            errs = sorted(
-                jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.path)
-            )
-            if errs:
-                bad.append(f"{rel}: {errs[0].message[:90]}")
-                continue
-        if not isinstance(doc, dict):
-            bad.append(f"{rel}: not a mapping")
-            continue
-        if doc.get("failure_modes_id") != f.stem:
-            bad.append(f"{rel}: failure_modes_id {doc.get('failure_modes_id')!r} is not its file name")
-        ids = [str(m.get("id")) for m in doc.get("modes") or [] if isinstance(m, dict)]
-        if len(set(ids)) != len(ids):
-            bad.append(f"{rel}: a mode is named twice")
-        if _tags.OK in ids:
-            bad.append(f"{rel}: a mode named `{_tags.OK}`, which a sheet reads as nothing wrong")
-        known[f.stem] = set(ids)
+        _v21_mode_list(f, schema, bad, known)
     n = 0
     for tj in sets:
-        doc = parsed(tj)
-        rel = f"tags/{tj.parent.parent.name}/{tj.parent.name}"
-        if not isinstance(doc, dict):
-            bad.append(f"{rel}: tags.json does not parse")
-            continue
-        if tag_schema is not None and (err := next(iter(tag_schema.iter_errors(doc)), None)):
-            bad.append(f"{rel}: {err.message[:90]}")
-            continue
-        ds = parsed(DATASETS / f"{doc.get('dataset_id')}.json")
-        if not isinstance(ds, dict):
-            bad.append(f"{rel}: its dataset {doc.get('dataset_id')!r} does not exist")
-            continue
-        modes = known.get(doc.get("failure_modes") or "")
-        if modes is None:
-            bad.append(f"{rel}: its failure modes {doc.get('failure_modes')!r} do not exist")
-            continue
-        items = {it.get("item_id") for it in ds.get("items") or []}
-        runs = doc.get("runs") or {}
-        tagged = sum(len(v) for v in runs.values())
-        n += tagged
-        if doc.get("n_tagged") != tagged:
-            bad.append(f"{rel}: n_tagged {doc.get('n_tagged')} but {tagged} listed")
-        for run, by_item in runs.items():
-            for iid, t in by_item.items():
-                if iid not in items:
-                    bad.append(f"{rel}/{run}/{iid}: not an item of {doc['dataset_id']}")
-                off = [m for m in t.get("modes") or [] if m not in modes]
-                if off:
-                    bad.append(f"{rel}/{run}/{iid}: {', '.join(off)} not a mode of {doc['failure_modes']}")
+        n += _v21_tag_set(tj, tag_schema, known, bad)
     for b in bad[:10]:
         _events.say(f"       {b}")
     check(
@@ -2159,14 +2179,10 @@ def v22_dataset_records() -> None:
     )
 
 
-def v24_prompt_versions() -> None:
-    """V24 (RFC-028): every prompt version's bytes hash to its name and its record, its parent exists, and every
-    run's `settings.prompts` names a recorded version; a run's `deployment.code` has its four keys (one checkout,
-    RFC-028), or, for a replay (RFC-030), its code record, the record's versions' hash and the commits it ran."""
-    from evaluation_harness import _prompts, _runs  # noqa: PLC0415
+def _v24_versions(bad: list[str], known: set[tuple[str, str]]) -> int:
+    """Checks every prompt version into `bad` and `known`; gives how many there are."""
+    from evaluation_harness import _prompts  # noqa: PLC0415
 
-    bad: list[str] = []
-    known: set[tuple[str, str]] = set()
     n = 0
     for name in _prompts.names():
         for v in _prompts.versions(name):
@@ -2186,6 +2202,18 @@ def v24_prompt_versions() -> None:
                     _prompts.text_of(parent)
                 except (FileNotFoundError, ValueError):
                     bad.append(f"{v.get('id')}: its parent {parent} is not recorded")
+    return n
+
+
+def v24_prompt_versions() -> None:
+    """V24 (RFC-028): every prompt version's bytes hash to its name and its record, its parent exists, and every
+    run's `settings.prompts` names a recorded version; a run's `deployment.code` has its four keys (one checkout,
+    RFC-028), or, for a replay (RFC-030), its code record, the record's versions' hash and the commits it ran."""
+    from evaluation_harness import _runs  # noqa: PLC0415
+
+    bad: list[str] = []
+    known: set[tuple[str, str]] = set()
+    n = _v24_versions(bad, known)
     runs = 0
     for d, m in _runs.runs_on():
         fp = m.get("fingerprint") or {}
@@ -2242,6 +2270,19 @@ def v25_looks() -> None:
         _events.say("  --   V25 test-set looks (no test sets)")
 
 
+def _v26_summaries(bad: list[str]) -> None:
+    """Adds to `bad` each code record's version that keeps a faithfulness summary of its own."""
+    from evaluation_harness import _models  # noqa: PLC0415
+
+    for rec in _models.load(DATA):
+        for v in rec.get("versions") or []:
+            if isinstance(v, dict) and "faithfulness" in v:
+                bad.append(
+                    f"{rec.get('model_id')}: version {v.get('commit')} keeps a faithfulness summary; the records "
+                    "(data/faithfulness/) say it, delete the copy"
+                )
+
+
 def v26_faithfulness() -> None:
     """V26 (RFC-030, RFC-032 step 7): each faithfulness record is valid against its schema, of a code record (a model
     record of kind: code) that exists, and its exceptions name its own disagreements, once each, with a cause, by a
@@ -2280,13 +2321,7 @@ def v26_faithfulness() -> None:
                 elif not (e.get("cause") and (e.get("actor") or {}).get("type") == "person"):
                     bad.append(f"{mid}/{k}: the exception of {iid} has no cause or was not named by a person")
                 seen.add(iid)
-    for rec in _models.load(DATA):
-        for v in rec.get("versions") or []:
-            if isinstance(v, dict) and "faithfulness" in v:
-                bad.append(
-                    f"{rec.get('model_id')}: version {v.get('commit')} keeps a faithfulness summary; the records "
-                    "(data/faithfulness/) say it, delete the copy"
-                )
+    _v26_summaries(bad)
     if bad:
         problems.append("V26")
         _events.say(f"  FAIL V26 faithfulness records — {len(bad)} problem(s):")

@@ -35,6 +35,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
@@ -159,12 +160,85 @@ class Sampler(threading.Thread):
             self.stop_.wait(0.5)
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--catalog", type=Path, help="a built catalog (default: build one)")
-    ap.add_argument("--hooks", help="a deployment's hooks, to measure their cost")
-    args = ap.parse_args()
-    cat = args.catalog
+def _cold_check(start: Callable, stop: Callable, links: set) -> None:
+    """The largest comparisons asked of a fresh server, within the cold budget."""
+    # Cold: a fresh server, nothing cached, the largest comparisons the catalog links to.
+    largest = sorted(links, key=lambda q: -q.count(","))[:5]
+    proc, client, _lines = start(warm=False)
+    try:
+        for _ in range(300):
+            try:
+                if client.get("/api/health", timeout=2)[0] == 200:
+                    break
+            except OSError:
+                time.sleep(0.2)
+        cold = [client.ask(q) for q in largest]
+    finally:
+        stop(proc)
+    worst = max((s for _, s in cold), default=0.0)
+    check(
+        f"a cold answer: the slowest of the {len(cold)} largest comparisons ({max(q.count(',') + 1 for q in largest)} arms) "
+        f"took {worst:.2f} s on a fresh server, under {COLD_S:.0f} s",
+        cold and all(c == 200 for c, _ in cold) and worst < COLD_S,
+    )
+
+
+def _cached_check(client: Client, links: set, lines: list) -> list:
+    """A sample of the catalog's links, timed once cached; returns the sample."""
+    # The warm-up stops at 3/4 of the cache's bytes (a 40-arm answer is ~2 MB), so most links are not in it:
+    # each sampled link is asked once, then timed. Timing the first ask measured a recompute (26-53 ms by the
+    # runner's speed, 2026-11-11) under this check's name; an answer the cache does not hold is COLD_S's.
+    said = next((x for x in lines if x.startswith("warm:")), "")
+    print(f"  note: {said.strip() or 'warm: ?'} of the {len(links)} the catalog links to")
+    sample = sorted(links)[:: max(1, len(links) // 40)][:40]
+    first = [client.ask(q) for q in sample]
+    cached = [client.ask(q) for q in sample]
+    med_ms = statistics.median(s for _, s in cached) * 1000 if cached else 0
+    check(
+        f"a cached answer: median {med_ms:.1f} ms over {len(cached)} of the catalog's links (each asked once "
+        f"before; the first asks' median {statistics.median(s for _, s in first) * 1000:.1f} ms), under {CACHED_MS} ms",
+        cached and all(c == 200 for c, _ in first + cached) and med_ms < CACHED_MS,
+    )
+    return sample
+
+
+def _viewer_checks(
+    client: Client, proc, sampler: Sampler, sample: list, peak_warm: float, budget_mb: float
+) -> None:
+    """The Workbench's reads as the deployment serves them, and the memory with them."""
+    # The viewer (RFC-039): the same process answers the Workbench's reads, and they are the same budget. Twice, so
+    # the second pass shows what the answer cache and the allocator add; the inspector's comparisons are asked again after.
+    code, _, _, hdrs = client.get("/api/v1/goals")
+    check(
+        "the Workbench is served as the deployment serves it: /api/v1/goals answers 200 with no token, as a viewer, "
+        "naming the catalog's path",
+        code == 200 and hdrs.get("X-EVH-Viewer") == "1" and hdrs.get("X-EVH-Catalog") == "/catalog/",
+        (code, hdrs.get("X-EVH-Viewer"), hdrs.get("X-EVH-Catalog")),
+    )
+    reads = viewer_reads(client)
+    reads += viewer_reads(client)
+    # a pair of systems that share no items (two captures) is refused "not-enough", 400, and the screen says so
+    bad = [(p, c) for p, c, _, _ in reads if c != 200 and not (c == 400 and "/pair-test?" in p)]
+    slow = max(reads, key=lambda r: r[2])
+    big = max(reads, key=lambda r: r[3])
+    check(
+        f"the Workbench's reads: {len(reads)} asked ({len({p for p, *_ in reads})} distinct), every one answered 200 (a pair with no shared item, 400) "
+        f"(slowest {slow[0]} {slow[2]:.2f} s, largest {big[0]} {big[3] / 1024:.0f} KB)",
+        len({p for p, *_ in reads}) >= 100 and not bad,
+        bad[:5],
+    )
+    more = [client.ask(q) for q in sample]
+    alive = proc.poll() is None
+    peak = max(sampler.peak, rss_mb(proc.pid) if alive else 0.0)
+    check(
+        f"memory with the viewer's reads: peak {peak:.0f} MB (warm-up {peak_warm:.0f} MB), settled "
+        f"{rss_mb(proc.pid) if alive else 0:.0f} MB, under the container's {budget_mb:.0f} MB",
+        alive and 0 < peak < budget_mb and all(c == 200 for c, _ in more),
+    )
+
+
+def _catalog_links(cat: Path | None) -> tuple[Path, set]:
+    """The built catalog (one is built when none is given) and the comparisons its pages link to."""
     if cat is None:
         cat = HARNESS / ".build" / "budget-catalog"
         t0 = time.monotonic()
@@ -178,6 +252,15 @@ def main() -> int:
     for page in cat.rglob("*.html"):
         for href in re.findall(r'href="(?:\.\./)*inspect\.html\?([^"]+)"', page.read_text(encoding="utf-8")):
             links.add(href.replace("&amp;", "&"))
+    return cat, links
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--catalog", type=Path, help="a built catalog (default: build one)")
+    ap.add_argument("--hooks", help="a deployment's hooks, to measure their cost")
+    args = ap.parse_args()
+    cat, links = _catalog_links(args.catalog)
 
     served, budget_mb = deployed()
     host = served[served.index("--public") + 1]
@@ -222,25 +305,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
 
-    # Cold: a fresh server, nothing cached, the largest comparisons the catalog links to.
-    largest = sorted(links, key=lambda q: -q.count(","))[:5]
-    proc, client, lines = start(warm=False)
-    try:
-        for _ in range(300):
-            try:
-                if client.get("/api/health", timeout=2)[0] == 200:
-                    break
-            except OSError:
-                time.sleep(0.2)
-        cold = [client.ask(q) for q in largest]
-    finally:
-        stop(proc)
-    worst = max((s for _, s in cold), default=0.0)
-    check(
-        f"a cold answer: the slowest of the {len(cold)} largest comparisons ({max(q.count(',') + 1 for q in largest)} arms) "
-        f"took {worst:.2f} s on a fresh server, under {COLD_S:.0f} s",
-        cold and all(c == 200 for c, _ in cold) and worst < COLD_S,
-    )
+    _cold_check(start, stop, links)
 
     # Warm: as the deployment runs it, then asked what its visitors ask: the inspector's comparisons and the Workbench's reads.
     proc, client, lines = start(warm=True)
@@ -266,49 +331,8 @@ def main() -> int:
             f"(the container's mem_limit in {COMPOSE.relative_to(HARNESS.parent)})",
             0 < peak_warm < budget_mb,
         )
-        # The warm-up stops at 3/4 of the cache's bytes (a 40-arm answer is ~2 MB), so most links are not in it:
-        # each sampled link is asked once, then timed. Timing the first ask measured a recompute (26-53 ms by the
-        # runner's speed, 2026-11-11) under this check's name; an answer the cache does not hold is COLD_S's.
-        said = next((x for x in lines if x.startswith("warm:")), "")
-        print(f"  note: {said.strip() or 'warm: ?'} of the {len(links)} the catalog links to")
-        sample = sorted(links)[:: max(1, len(links) // 40)][:40]
-        first = [client.ask(q) for q in sample]
-        cached = [client.ask(q) for q in sample]
-        med_ms = statistics.median(s for _, s in cached) * 1000 if cached else 0
-        check(
-            f"a cached answer: median {med_ms:.1f} ms over {len(cached)} of the catalog's links (each asked once "
-            f"before; the first asks' median {statistics.median(s for _, s in first) * 1000:.1f} ms), under {CACHED_MS} ms",
-            cached and all(c == 200 for c, _ in first + cached) and med_ms < CACHED_MS,
-        )
-        # The viewer (RFC-039): the same process answers the Workbench's reads, and they are the same budget. Twice, so
-        # the second pass shows what the answer cache and the allocator add; the inspector's comparisons are asked again after.
-        code, _, _, hdrs = client.get("/api/v1/goals")
-        check(
-            "the Workbench is served as the deployment serves it: /api/v1/goals answers 200 with no token, as a viewer, "
-            "naming the catalog's path",
-            code == 200 and hdrs.get("X-EVH-Viewer") == "1" and hdrs.get("X-EVH-Catalog") == "/catalog/",
-            (code, hdrs.get("X-EVH-Viewer"), hdrs.get("X-EVH-Catalog")),
-        )
-        reads = viewer_reads(client)
-        reads += viewer_reads(client)
-        # a pair of systems that share no items (two captures) is refused "not-enough", 400, and the screen says so
-        bad = [(p, c) for p, c, _, _ in reads if c != 200 and not (c == 400 and "/pair-test?" in p)]
-        slow = max(reads, key=lambda r: r[2])
-        big = max(reads, key=lambda r: r[3])
-        check(
-            f"the Workbench's reads: {len(reads)} asked ({len({p for p, *_ in reads})} distinct), every one answered 200 (a pair with no shared item, 400) "
-            f"(slowest {slow[0]} {slow[2]:.2f} s, largest {big[0]} {big[3] / 1024:.0f} KB)",
-            len({p for p, *_ in reads}) >= 100 and not bad,
-            bad[:5],
-        )
-        more = [client.ask(q) for q in sample]
-        alive = proc.poll() is None
-        peak = max(sampler.peak, rss_mb(proc.pid) if alive else 0.0)
-        check(
-            f"memory with the viewer's reads: peak {peak:.0f} MB (warm-up {peak_warm:.0f} MB), settled "
-            f"{rss_mb(proc.pid) if alive else 0:.0f} MB, under the container's {budget_mb:.0f} MB",
-            alive and 0 < peak < budget_mb and all(c == 200 for c, _ in more),
-        )
+        sample = _cached_check(client, links, lines)
+        _viewer_checks(client, proc, sampler, sample, peak_warm, budget_mb)
     finally:
         sampler.stop_.set()
         stop(proc)

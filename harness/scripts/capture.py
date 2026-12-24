@@ -49,19 +49,8 @@ def earlier(capture_id: str) -> tuple[str | None, set, dict | None]:
     )
 
 
-def body(
-    *,
-    importer: str,
-    query: str,
-    capture: str,
-    since_capture: str | None,
-    force: bool,
-    late: bool,
-    sample_rate: float | None,
-    seed: int | None,
-) -> dict[str, Any]:
-    """Read an importer's records and keep them as a capture."""
-    out = CAPTURES / dataset_id_ok(capture)
+def _sample_of(sample_rate: float | None, seed: int | None) -> dict[str, Any] | None:
+    """The sample rule --sample-rate and --seed name, None when neither is given."""
     sample: dict[str, Any] | None = None
     if sample_rate is not None:
         if not 0 < sample_rate <= 1:
@@ -71,23 +60,11 @@ def body(
         sample = {"rate": sample_rate, "seed": seed}
     elif seed is not None:
         die("--seed goes with --sample-rate", "bad-argument")
-    if _store.exists(out / "capture.json") and not force:
-        die(
-            f"{out} exists: a capture is not overwritten. Name a new one, or pass --force if nothing is made from it.",
-            "would-overwrite",
-        )
-    read_query = query_of(query)
-    seen: set = set()
-    if since_capture:
-        end, seen, rule = earlier(since_capture)
-        if end:
-            read_query = {**read_query, "since": end}
-        if sample and rule and sample != rule:
-            die(
-                f"{since_capture} was captured with the sample {rule}: a continued capture keeps it",
-                "mismatch",
-            )
-        sample = sample or rule
+    return sample
+
+
+def _read_records(importer: str, read_query: dict, sample: dict[str, Any] | None) -> tuple[list, Any, int]:
+    """(the importer's records the sample keeps, the importer's path, how many were read)."""
     n_read = 0
     try:
         recs, path = _importers.read(importer, read_query, {"sample": sample} if sample else None)
@@ -101,6 +78,11 @@ def body(
         raise
     except Exception as exc:  # noqa: BLE001 — the importer's own failure, named
         die(f"--importer {importer}: reading failed: {type(exc).__name__}: {exc}", "failed")
+    return raw, path, n_read
+
+
+def _new_records(raw: list, seen: set, read_query: dict, late: bool) -> tuple[list, Any, list]:
+    """(the records to write, the window, the late ids): the records checked, and those already held left out."""
     bad = [p for r in raw for p in _importers.problems(r)]
     if bad:
         die(
@@ -129,6 +111,42 @@ def body(
             + "\n  ".join(f"{i}: {w}" for i, w in list(out_of.items())[:10]),
             "invalid-file",
         )
+    return norm, window, late_ids
+
+
+def body(
+    *,
+    importer: str,
+    query: str,
+    capture: str,
+    since_capture: str | None,
+    force: bool,
+    late: bool,
+    sample_rate: float | None,
+    seed: int | None,
+) -> dict[str, Any]:
+    """Read an importer's records and keep them as a capture."""
+    out = CAPTURES / dataset_id_ok(capture)
+    sample = _sample_of(sample_rate, seed)
+    if _store.exists(out / "capture.json") and not force:
+        die(
+            f"{out} exists: a capture is not overwritten. Name a new one, or pass --force if nothing is made from it.",
+            "would-overwrite",
+        )
+    read_query = query_of(query)
+    seen: set = set()
+    if since_capture:
+        end, seen, rule = earlier(since_capture)
+        if end:
+            read_query = {**read_query, "since": end}
+        if sample and rule and sample != rule:
+            die(
+                f"{since_capture} was captured with the sample {rule}: a continued capture keeps it",
+                "mismatch",
+            )
+        sample = sample or rule
+    raw, path, n_read = _read_records(importer, read_query, sample)
+    norm, window, late_ids = _new_records(raw, seen, read_query, late)
 
     if _store.exists(out):
         _store.rmtree(out)

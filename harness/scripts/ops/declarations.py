@@ -48,19 +48,10 @@ def _core_and_answer(op: Op) -> list[str]:
     return out
 
 
-def problems(op: Op) -> list[str]:
-    """What is wrong with this operation's declaration as a job: empty for a read or an edit, and for a good one."""
-    if not op.is_job():
-        return []
+def _lock_problems(op: Op) -> list[str]:
+    """What is wrong with the job's locks."""
     out: list[str] = []
     say = out.append
-    if op.method != "POST":
-        say(f"method {op.method}: a job is started by POST")
-    if not op.route.startswith("/") or not op.route.strip("/"):
-        say(f"route {op.route!r}: a job needs a resource route")
-    out += _core_and_answer(op)
-    if op.positional:
-        say(f"positional {op.positional}: a job takes named options only")
     if op.locks is None and not op.locks_fn:
         say("locks: not declared (locks=() when the job writes nothing another job writes)")
     if op.locks is not None and op.locks != op_locks.PROJECT and not isinstance(op.locks, tuple):
@@ -74,12 +65,26 @@ def problems(op: Op) -> list[str]:
                 say(f"lock {entry[0]!r} names {n}, which is not an input")
     if op.locks_fn and not _dotted(op.locks_fn):
         say(f"locks_fn {op.locks_fn!r}: a dotted module:function")
+    return out
+
+
+def _load_problems(op: Op) -> list[str]:
+    """The job's functions that cannot be loaded."""
+    out: list[str] = []
+    say = out.append
     for dotted in (op.run, op.locks_fn, op.parts_fn):
         if _dotted(dotted):
             try:
                 _load(dotted)
             except (ImportError, AttributeError) as exc:
                 say(f"{dotted}: cannot be loaded ({type(exc).__name__}: {exc})")
+    return out
+
+
+def _why_problems(op: Op) -> list[str]:
+    """What is wrong with the reason of a decision."""
+    out: list[str] = []
+    say = out.append
     if op.kind == "decision":
         if op.why:
             if op.why not in op.inputs or op.why not in op.required:
@@ -91,8 +96,13 @@ def problems(op: Op) -> list[str]:
     # NO_WHY's decisions record their reason themselves (study-confirm: the study and trial it confirms, pre-registered).
     if op.spends and op.kind == "decision" and not op.why and op.name not in NO_WHY:
         say("a decision that spends still names its why")
-    if op.parts_fn and not _dotted(op.parts_fn):
-        say(f"parts_fn {op.parts_fn!r}: a dotted module:function")
+    return out
+
+
+def _part_problems(op: Op) -> list[str]:
+    """What is wrong with the parts of the route."""
+    out: list[str] = []
+    say = out.append
     for part in op.path_params():
         target = op.parts.get(part, part)
         if target not in op.inputs:
@@ -101,6 +111,13 @@ def problems(op: Op) -> list[str]:
             say(f"part {{{part}}} fills {target!r}, which is not required")
     for part in set(op.parts) - set(op.path_params()):
         say(f"parts names {part!r}, which is not in the route")
+    return out
+
+
+def _name_problems(op: Op) -> list[str]:
+    """Names that are no input, or must never be one, and a resume that is not two inputs."""
+    out: list[str] = []
+    say = out.append
     for n in op.required:
         if n not in op.inputs:
             say(f"required {n!r}: not an input")
@@ -112,6 +129,29 @@ def problems(op: Op) -> list[str]:
             say(f"input {n!r}: never an input (the call's own)")
     if op.resume and not (len(op.resume) == 2 and all(n in op.inputs for n in op.resume)):
         say(f"resume {op.resume}: (the input naming the run to continue, the input naming the run written)")
+    return out
+
+
+def problems(op: Op) -> list[str]:
+    """What is wrong with this operation's declaration as a job: empty for a read or an edit, and for a good one."""
+    if not op.is_job():
+        return []
+    out: list[str] = []
+    say = out.append
+    if op.method != "POST":
+        say(f"method {op.method}: a job is started by POST")
+    if not op.route.startswith("/") or not op.route.strip("/"):
+        say(f"route {op.route!r}: a job needs a resource route")
+    out += _core_and_answer(op)
+    if op.positional:
+        say(f"positional {op.positional}: a job takes named options only")
+    out += _lock_problems(op)
+    out += _load_problems(op)
+    out += _why_problems(op)
+    if op.parts_fn and not _dotted(op.parts_fn):
+        say(f"parts_fn {op.parts_fn!r}: a dotted module:function")
+    out += _part_problems(op)
+    out += _name_problems(op)
     for n, spec in op.inputs.items():
         say_in = lambda msg, n=n: say(f"input {n}: {msg}")  # noqa: E731
         _input_problems(n, spec, op, say_in)

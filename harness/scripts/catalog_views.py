@@ -144,13 +144,116 @@ def print_goals(d: dict) -> None:
             _events.say("  nothing")
 
 
+def _print_group(r: dict, g: dict) -> None:
+    """One dataset's arms scored against one thing: their table, the recommended arm and why."""
+    from evaluation_harness import _goal_view  # noqa: PLC0415
+    from evaluation_harness.axes import axis_title, cell_text  # noqa: PLC0415
+
+    what = g["scored_against"]
+    _events.say(f"\n  {'scored by ' + what if what.startswith('judge ') else 'scored against ' + what}")
+    axes, hyps, arms = (
+        g["axes_shown"],
+        {a["arm"]: a["hypothesis"] for a in g["arms"] if a["hypothesis"]},
+        g["arms"],
+    )
+    with_kind = any(g["row_kinds"].get(a["arm"]) for a in arms)
+    _table(
+        [
+            "arm",
+            f"mean {g['measure']}",
+            f"{r['item_word']}s",
+            *(["vs baseline (paired test)"] if g.get("compared_to") == "baseline" else []),
+            "vs leader (paired test)",
+            "contender test (within the margin)",
+            *(axis_title(ax) for ax in axes),
+            *(["row"] if with_kind else []),
+            "flags",
+            "decision",
+            *(["hypothesis"] if hyps else []),
+        ],
+        [
+            [
+                a["label"]
+                + (" [baseline]" if a["baseline"] else "")
+                + (" [control]" if a.get("control") else "")
+                + (" [recommended]" if a["recommended"] else "")
+                + (f" [retired in {a['retired_in']}]" if a["retired_in"] else ""),
+                _fmt(a["mean"]),
+                a["n"],
+                *([_goal_view.vs_text(a.get("vs_baseline"))] if g.get("compared_to") == "baseline" else []),
+                _goal_view.vs_text(a["vs_leader"]),
+                _goal_view.ni_text(a["noninferior"]),
+                *(cell_text(ax, a["axes"][ax["name"]]) for ax in axes),
+                *([g["row_kinds"].get(a["arm"], "")] if with_kind else []),
+                "; ".join(a["flags"]) or "—",
+                "leader" if a["leader"] else "",
+                *([_goal_view.hypothesis_text(hyps.get(a["arm"]))] if hyps else []),
+            ]
+            for a in arms
+        ],
+    )
+    if g["arms_left_out"]:
+        f = g["filter"]
+        _events.say(
+            f"  {g['arms_shown']} of {g['arms_total']} arms shown, {g['arms_left_out']} left out by "
+            + " ".join(
+                [f"--arms {p}" for p in f["arms"]] + ([f"--limit {f['top']}"] if f["top"] is not None else [])
+            )
+            + " (the baseline, the leader and the recommended arm are always shown)"
+        )
+    rec = next((a["label"] for a in arms if a["recommended"]), None)
+    _events.say(
+        f"\n  recommended: {rec}"
+        if rec
+        else "\n  shown, not recommended"
+        if g["shown_only"]
+        else "\n  no single arm recommended" + (" yet" if g["leader"] else ": no arm is eligible")
+    )
+    for w in [*g["why"], g["baseline_gap_text"]]:
+        if w:
+            _events.say(textwrap.fill(w, width=96, initial_indent="    - ", subsequent_indent="      "))
+    t = g["leader_vs_baseline"]
+    if t:
+        fam = f", Bonferroni over {t['family']} arms: {fmt_p(t['p_adjusted'])}" if t["family"] > 1 else ""
+        _events.say(
+            f"    leader against the baseline: {t['verdict']}, delta {t['delta']:+.4f}, p {fmt_p(t['p'])}{fam}"
+        )
+
+
+def _print_studies(r: dict) -> None:
+    """The goal's studies: each one's state, its trials and its confirmations."""
+    for s in r["studies"]:
+        _events.say(
+            f"\nstudy {s['study']}: {s['status']}, from {s['baseline']}, ${s['spent_usd']:.4f} spent"
+            + (f"; ended: {s['end']}" if s["end"] else "")
+        )
+        for t in s["rows"]:
+            _events.say(f"  t{t['k']}  {t['outcome']!s:<9} {t['change'] or t['hypothesis']}  — {t['reason']}")
+        for c in s["confirms"]:
+            _events.say(
+                f"  confirmed on {c.get('test')}: {c.get('outcome')} (look {(c.get('look') or {}).get('number')})"
+            )
+
+
+def _print_answers(r: dict) -> None:
+    """Each dataset's answer so far: its promoted baseline, or why there is none."""
+    for a in r["answer"]:
+        b = a["baseline"]
+        if b:
+            _events.say(
+                f"  {a['dataset']}: baseline {b.get('arm') or b['run']} (promoted {(b['promoted_at'] or '')[:10]})"
+            )
+            _events.say(textwrap.fill(b["reason"], width=92, initial_indent="    ", subsequent_indent="    "))
+        elif a.get("selection"):
+            _events.say(f"  {a['dataset']}: selection only, no decision")
+        else:
+            _events.say(f'  {a["dataset"]}: no decision yet (evh run promote <run_id> --reason "...")')
+
+
 def print_goal(r: dict) -> None:
     """One goal in full: what it is for, its decision rule, its studies, the answer so far on each dataset (the baseline
     promoted, and per reference scored against each arm's row: its mean, the paired test against the leader, the
     contender test, its cost and speed, its flags and whether it leads), the recommended arm and why, and its rounds."""
-    from evaluation_harness import _goal_view  # noqa: PLC0415
-    from evaluation_harness.axes import axis_title, cell_text  # noqa: PLC0415
-
     _events.say(f"{r['title']}\n")
     _events.say(textwrap.fill(r["statement"], width=96))
     better = (
@@ -177,29 +280,9 @@ def print_goal(r: dict) -> None:
         )
     for x in r["links"]:
         _events.say(f"  link       {x['note'] + ': ' if x.get('note') else ''}{x['url']}")
-    for s in r["studies"]:
-        _events.say(
-            f"\nstudy {s['study']}: {s['status']}, from {s['baseline']}, ${s['spent_usd']:.4f} spent"
-            + (f"; ended: {s['end']}" if s["end"] else "")
-        )
-        for t in s["rows"]:
-            _events.say(f"  t{t['k']}  {t['outcome']!s:<9} {t['change'] or t['hypothesis']}  — {t['reason']}")
-        for c in s["confirms"]:
-            _events.say(
-                f"  confirmed on {c.get('test')}: {c.get('outcome')} (look {(c.get('look') or {}).get('number')})"
-            )
+    _print_studies(r)
     _events.say("\nthe answer so far:")
-    for a in r["answer"]:
-        b = a["baseline"]
-        if b:
-            _events.say(
-                f"  {a['dataset']}: baseline {b.get('arm') or b['run']} (promoted {(b['promoted_at'] or '')[:10]})"
-            )
-            _events.say(textwrap.fill(b["reason"], width=92, initial_indent="    ", subsequent_indent="    "))
-        elif a.get("selection"):
-            _events.say(f"  {a['dataset']}: selection only, no decision")
-        else:
-            _events.say(f'  {a["dataset"]}: no decision yet (evh run promote <run_id> --reason "...")')
+    _print_answers(r)
     for d in r["datasets"]:
         _events.say(
             f"\n{d['dataset']}"
@@ -220,88 +303,7 @@ def print_goal(r: dict) -> None:
         if not d["groups"]:
             _events.say(f"  no arm records {r['measure']}")
         for g in d["groups"]:
-            what = g["scored_against"]
-            _events.say(
-                f"\n  {'scored by ' + what if what.startswith('judge ') else 'scored against ' + what}"
-            )
-            axes, hyps, arms = (
-                g["axes_shown"],
-                {a["arm"]: a["hypothesis"] for a in g["arms"] if a["hypothesis"]},
-                g["arms"],
-            )
-            with_kind = any(g["row_kinds"].get(a["arm"]) for a in arms)
-            _table(
-                [
-                    "arm",
-                    f"mean {g['measure']}",
-                    f"{r['item_word']}s",
-                    *(["vs baseline (paired test)"] if g.get("compared_to") == "baseline" else []),
-                    "vs leader (paired test)",
-                    "contender test (within the margin)",
-                    *(axis_title(ax) for ax in axes),
-                    *(["row"] if with_kind else []),
-                    "flags",
-                    "decision",
-                    *(["hypothesis"] if hyps else []),
-                ],
-                [
-                    [
-                        a["label"]
-                        + (" [baseline]" if a["baseline"] else "")
-                        + (" [control]" if a.get("control") else "")
-                        + (" [recommended]" if a["recommended"] else "")
-                        + (f" [retired in {a['retired_in']}]" if a["retired_in"] else ""),
-                        _fmt(a["mean"]),
-                        a["n"],
-                        *(
-                            [_goal_view.vs_text(a.get("vs_baseline"))]
-                            if g.get("compared_to") == "baseline"
-                            else []
-                        ),
-                        _goal_view.vs_text(a["vs_leader"]),
-                        _goal_view.ni_text(a["noninferior"]),
-                        *(cell_text(ax, a["axes"][ax["name"]]) for ax in axes),
-                        *([g["row_kinds"].get(a["arm"], "")] if with_kind else []),
-                        "; ".join(a["flags"]) or "—",
-                        "leader" if a["leader"] else "",
-                        *([_goal_view.hypothesis_text(hyps.get(a["arm"]))] if hyps else []),
-                    ]
-                    for a in arms
-                ],
-            )
-            if g["arms_left_out"]:
-                f = g["filter"]
-                _events.say(
-                    f"  {g['arms_shown']} of {g['arms_total']} arms shown, {g['arms_left_out']} left out by "
-                    + " ".join(
-                        [f"--arms {p}" for p in f["arms"]]
-                        + ([f"--limit {f['top']}"] if f["top"] is not None else [])
-                    )
-                    + " (the baseline, the leader and the recommended arm are always shown)"
-                )
-            rec = next((a["label"] for a in arms if a["recommended"]), None)
-            _events.say(
-                f"\n  recommended: {rec}"
-                if rec
-                else "\n  shown, not recommended"
-                if g["shown_only"]
-                else "\n  no single arm recommended" + (" yet" if g["leader"] else ": no arm is eligible")
-            )
-            for w in [*g["why"], g["baseline_gap_text"]]:
-                if w:
-                    _events.say(
-                        textwrap.fill(w, width=96, initial_indent="    - ", subsequent_indent="      ")
-                    )
-            t = g["leader_vs_baseline"]
-            if t:
-                fam = (
-                    f", Bonferroni over {t['family']} arms: {fmt_p(t['p_adjusted'])}"
-                    if t["family"] > 1
-                    else ""
-                )
-                _events.say(
-                    f"    leader against the baseline: {t['verdict']}, delta {t['delta']:+.4f}, p {fmt_p(t['p'])}{fam}"
-                )
+            _print_group(r, g)
     if r.get("left_out_selection"):
         from evaluation_harness.model.datasets import left_out_line  # noqa: PLC0415
 
@@ -1227,12 +1229,92 @@ def _order(vals) -> list:
     return sorted(set(vals), key=key)
 
 
+def _crosstab_groups(A, args, arm: str, ma: str, mb: str, rx) -> dict[str, list]:
+    """One arm's items by group: (item id, its value of score `ma`, of score `mb`)."""
+    from evaluation_harness._runs import item_rows  # noqa: PLC0415
+
+    ds, d = _run_of(A, arm)
+    rows = list(item_rows(d, strict=False))
+    if not rows:
+        die(f"{arm}: no predictions.jsonl rows to cross", "not-enough")
+    for m in (ma, mb, *([args.group.split(".")[0]] if args.group else [])):
+        if not any(m in r for r in rows):
+            have = sorted({k for r in rows for k in r if k != "item_id"})
+            die(f"{arm}: no per-item {m!r} on record (recorded: {', '.join(have)})", "not-enough")
+    # Two per-item SCORES: numbers, true/false or nothing. A `_`-field or one holding text or a record (`_meta`
+    # holds the arm's output) would label rows with that content and name each item: the outputs, readable,
+    # on a public server too. Such a field is a --group (refused publicly), never a score.
+    scores = sorted({k for r in rows for k, v in r.items() if not k.startswith("_") and _is_score(v)})
+    for m in (ma, mb):
+        if m.startswith("_") or not all(_is_score(r.get(m)) for r in rows):
+            die(
+                f"--crosstab {m}: not a per-item score (numbers or true/false); "
+                f"a recorded field belongs in --group. Scores on record: {', '.join(scores)}",
+                "bad-argument",
+            )
+    keep = _kept_by_where(args.where, ds, [r["item_id"] for r in rows], [_row_values(rows)])
+    groups: dict[str, list] = {}
+    for r in rows:
+        if keep is not None and r["item_id"] not in keep:
+            continue
+        g = "all"
+        if args.group:
+            raw = _path(r, args.group)
+            text = None if raw is None else _label(raw)
+            if rx is not None and text is not None:
+                m = rx.search(text)
+                text = None if not m else (m.group(1) if rx.groups else m.group(0))
+            g = _label(text)
+        groups.setdefault(g, []).append((r["item_id"], _label(r.get(ma)), _label(r.get(mb))))
+    return groups
+
+
+def _crosstab_cells(A, args, arm: str, g: str, groups: dict, ma: str, mb: str, arms: list) -> dict:
+    """Say one group's table of `ma` against `mb` with the items off its diagonal, and give its cells."""
+    items = groups[g]
+    ra, cb_ = _order(a for _, a, _b in items), _order(b for _, _a, b in items)
+    n: dict[tuple[str, str], list[str]] = {(a, b): [] for a in ra for b in cb_}
+    for i, a, b in items:
+        n[(a, b)].append(i)
+    head = (f"{A.describe(arm)['label']}: " if len(arms) > 1 else "") + (
+        f"{args.group} = {g}" if args.group else "all items"
+    )
+    _events.say(f"\n{head} · {len(items)} {A.item_word}(s)")
+    _table(
+        [f"{ma} \\ {mb}", *cb_, "total"],
+        [[a, *[len(n[(a, b)]) for b in cb_], sum(len(n[(a, b)]) for b in cb_)] for a in ra]
+        + [["total", *[sum(len(n[(a, b)]) for a in ra) for b in cb_], len(items)]],
+    )
+    off = [(a, b) for a in ra for b in cb_ if a != b and n[(a, b)]]
+    for a, b in off:
+        ids = n[(a, b)]
+        more = len(ids) - args.max_ids
+        shown = ids if args.max_ids < 0 else ids[: args.max_ids]
+        _events.say(
+            f"  {ma}={a}, {mb}={b}: {len(ids)}  "
+            + ", ".join(shown)
+            + (f" … and {more} more" if more > 0 else "")
+        )
+    return {
+        "arm": arm,
+        "group": g if args.group else None,
+        "items": len(items),
+        "rows": ra,
+        "columns": cb_,
+        "counts": [[len(n[(a, b)]) for b in cb_] for a in ra],
+        "cells": [
+            {"a": a, "b": b, "n": len(n[(a, b)]), "diagonal": a == b, "item_ids": n[(a, b)]}
+            for a in ra
+            for b in cb_
+            if n[(a, b)]
+        ],
+    }
+
+
 def _crosstab(A, args) -> dict:
     """evh comparison crosstab --runs R --crosstab A,B [--group FIELD [--group-match REGEX]] [--where F:V]: per group, the items
     counted by their value of score A (down) and score B (across); the items off the diagonal are named. With one metric and
     two arms (`--runs P,C --crosstab M`): the items that flipped between them (`_flips`)."""
-    from evaluation_harness._runs import item_rows  # noqa: PLC0415
-
     names = [m.strip() for m in args.crosstab.split(",") if m.strip()]
     if len(names) == 1:
         return _flips(A, args, names[0])
@@ -1252,83 +1334,11 @@ def _crosstab(A, args) -> dict:
     arms = _arm_ids(A, [t.strip() for t in args.runs.split(",") if t.strip()], args.label)
     out = []
     for arm in arms:
-        ds, d = _run_of(A, arm)
-        rows = list(item_rows(d, strict=False))
-        if not rows:
-            die(f"{arm}: no predictions.jsonl rows to cross", "not-enough")
-        for m in (ma, mb, *([args.group.split(".")[0]] if args.group else [])):
-            if not any(m in r for r in rows):
-                have = sorted({k for r in rows for k in r if k != "item_id"})
-                die(f"{arm}: no per-item {m!r} on record (recorded: {', '.join(have)})", "not-enough")
-        # Two per-item SCORES: numbers, true/false or nothing. A `_`-field or one holding text or a record (`_meta`
-        # holds the arm's output) would label rows with that content and name each item: the outputs, readable,
-        # on a public server too. Such a field is a --group (refused publicly), never a score.
-        scores = sorted({k for r in rows for k, v in r.items() if not k.startswith("_") and _is_score(v)})
-        for m in (ma, mb):
-            if m.startswith("_") or not all(_is_score(r.get(m)) for r in rows):
-                die(
-                    f"--crosstab {m}: not a per-item score (numbers or true/false); "
-                    f"a recorded field belongs in --group. Scores on record: {', '.join(scores)}",
-                    "bad-argument",
-                )
-        keep = _kept_by_where(args.where, ds, [r["item_id"] for r in rows], [_row_values(rows)])
-        groups: dict[str, list] = {}
-        for r in rows:
-            if keep is not None and r["item_id"] not in keep:
-                continue
-            g = "all"
-            if args.group:
-                raw = _path(r, args.group)
-                text = None if raw is None else _label(raw)
-                if rx is not None and text is not None:
-                    m = rx.search(text)
-                    text = None if not m else (m.group(1) if rx.groups else m.group(0))
-                g = _label(text)
-            groups.setdefault(g, []).append((r["item_id"], _label(r.get(ma)), _label(r.get(mb))))
-        out.append((arm, groups))
+        out.append((arm, _crosstab_groups(A, args, arm, ma, mb, rx)))
     cells_json = []
     for arm, groups in out:
         for g in _order(groups):
-            items = groups[g]
-            ra, cb_ = _order(a for _, a, _b in items), _order(b for _, _a, b in items)
-            n: dict[tuple[str, str], list[str]] = {(a, b): [] for a in ra for b in cb_}
-            for i, a, b in items:
-                n[(a, b)].append(i)
-            head = (f"{A.describe(arm)['label']}: " if len(arms) > 1 else "") + (
-                f"{args.group} = {g}" if args.group else "all items"
-            )
-            _events.say(f"\n{head} · {len(items)} {A.item_word}(s)")
-            _table(
-                [f"{ma} \\ {mb}", *cb_, "total"],
-                [[a, *[len(n[(a, b)]) for b in cb_], sum(len(n[(a, b)]) for b in cb_)] for a in ra]
-                + [["total", *[sum(len(n[(a, b)]) for a in ra) for b in cb_], len(items)]],
-            )
-            off = [(a, b) for a in ra for b in cb_ if a != b and n[(a, b)]]
-            for a, b in off:
-                ids = n[(a, b)]
-                more = len(ids) - args.max_ids
-                shown = ids if args.max_ids < 0 else ids[: args.max_ids]
-                _events.say(
-                    f"  {ma}={a}, {mb}={b}: {len(ids)}  "
-                    + ", ".join(shown)
-                    + (f" … and {more} more" if more > 0 else "")
-                )
-            cells_json.append(
-                {
-                    "arm": arm,
-                    "group": g if args.group else None,
-                    "items": len(items),
-                    "rows": ra,
-                    "columns": cb_,
-                    "counts": [[len(n[(a, b)]) for b in cb_] for a in ra],
-                    "cells": [
-                        {"a": a, "b": b, "n": len(n[(a, b)]), "diagonal": a == b, "item_ids": n[(a, b)]}
-                        for a in ra
-                        for b in cb_
-                        if n[(a, b)]
-                    ],
-                }
-            )
+            cells_json.append(_crosstab_cells(A, args, arm, g, groups, ma, mb, arms))
     return {
         "crosstab": {
             "a": ma,

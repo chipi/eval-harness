@@ -1781,6 +1781,64 @@ def _n_systems(by_ds: dict) -> int:
     return len({tuple(a["arm"].rsplit("/", 2)[-2:]) for v in by_ds.values() for a in v["arms"]})
 
 
+def _inspect_buttons(arms: list, deciding: list, sel, ds: str) -> tuple[dict, str]:
+    """The dataset's arms grouped by what can be tested together, and the buttons to the inspector and the sheet."""
+    # One button per group of arms that can be tested together: the same headline metric,
+    # scored against the same reference. A silver-scored and a gold-scored run both record
+    # the metric but measure different things, and the inspector sets such arms aside. So do two judges' scores:
+    # one button per judging pass, never judge-summ-v1 and v2 as one comparison of 58.
+    groups: dict = {}
+    for a in arms:
+        groups.setdefault(
+            (a["metric"] or "", ("judge", a["judge"]) if a["judge"] else ("ref", a["reference"] or "")), []
+        ).append(a["arm"])
+    btns = []
+    for (metric, (kind, by)), members in sorted(
+        groups.items(), key=lambda kv: (kv[0][0] not in deciding, -len(kv[1]), kv[0])
+    ):
+        if len(members) < 2 or sel:
+            continue
+        more = (
+            f" (the first {INSPECT_MAX} of {len(members)}; add others in the inspector)"
+            if len(members) > INSPECT_MAX
+            else ""
+        )
+        whose = f"judged by {e(by)}" if kind == "judge" else f"scored against {e(by)}" if by else ""
+        what = ", ".join(x for x in ((f"on {e(metric)}" if metric else ""), whose) if x)
+        btns.append(
+            f'<a class="btn" href="{inspect_url(members[:INSPECT_MAX], "../", metric=metric)}">'
+            f"Inspect the {len(members)} arms {what}</a>"
+            + (f'<span class="muted small">{more}</span>' if more else "")
+        )
+    # The sheet (RFC-023): its items one per row, production's recorded arm first when there is one.
+    rec = [a["arm"] for a in arms if a.get("recorded")]
+    q = f"dataset={quote(ds, safe='')}&sheet=1" + (f"&runs={quote(','.join(rec), safe=',/')}" if rec else "")
+    btns.append(f'<a class="btn" href="../inspect.html?{q}">Open its sheet</a>')
+    btn = f'<p class="btns">{"".join(btns)}</p>' if btns else ""
+    return groups, btn
+
+
+def _baseline_answers(A: Adapter, v: dict, arms: list, btn: str) -> str:
+    """`btn` with the dataset's promoted baselines above it, the latest first."""
+    latest_of = {b.get("goal"): b for b in v.get("baselines", [])}
+    for b in v.get("baselines", []):
+        # the arm the goal reads (its re-score when it was re-scored: RFC-022), as every goal view says it
+        arm_id = (
+            goal_views.baseline_read(v, b["goal"])[1]
+            if b.get("goal") and latest_of[b["goal"]] is b
+            else b.get("arm")
+        )
+        label = next((a["label"] for a in arms if a["arm"] == arm_id), b["run"])
+        who = arm_link(arm_id, label, "../") if arm_id else e(label)
+        of = f"{b['goal']}'s baseline" if b.get("goal") else "the dataset's own baseline"
+        btn = (
+            f'<div class="answer"><p class="small muted">{e(of)}, version {e(b.get("version"))}, promoted '
+            f"{e((b['promoted_at'] or '')[:10])}</p>"
+            f'<p class="lead"><b>{who}</b></p><p>{e(b["reason"])}</p></div>'
+        ) + btn
+    return btn
+
+
 def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
     """Render a page for one dataset with all its arms."""
     tiers = {r["id"]: r["tier"] for r in v["refs"]}
@@ -1840,54 +1898,8 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
         }
         for a in arms
     ]
-    # One button per group of arms that can be tested together: the same headline metric,
-    # scored against the same reference. A silver-scored and a gold-scored run both record
-    # the metric but measure different things, and the inspector sets such arms aside. So do two judges' scores:
-    # one button per judging pass, never judge-summ-v1 and v2 as one comparison of 58.
-    groups: dict = {}
-    for a in arms:
-        groups.setdefault(
-            (a["metric"] or "", ("judge", a["judge"]) if a["judge"] else ("ref", a["reference"] or "")), []
-        ).append(a["arm"])
-    btns = []
-    for (metric, (kind, by)), members in sorted(
-        groups.items(), key=lambda kv: (kv[0][0] not in deciding, -len(kv[1]), kv[0])
-    ):
-        if len(members) < 2 or sel:
-            continue
-        more = (
-            f" (the first {INSPECT_MAX} of {len(members)}; add others in the inspector)"
-            if len(members) > INSPECT_MAX
-            else ""
-        )
-        whose = f"judged by {e(by)}" if kind == "judge" else f"scored against {e(by)}" if by else ""
-        what = ", ".join(x for x in ((f"on {e(metric)}" if metric else ""), whose) if x)
-        btns.append(
-            f'<a class="btn" href="{inspect_url(members[:INSPECT_MAX], "../", metric=metric)}">'
-            f"Inspect the {len(members)} arms {what}</a>"
-            + (f'<span class="muted small">{more}</span>' if more else "")
-        )
-    # The sheet (RFC-023): its items one per row, production's recorded arm first when there is one.
-    rec = [a["arm"] for a in arms if a.get("recorded")]
-    q = f"dataset={quote(ds, safe='')}&sheet=1" + (f"&runs={quote(','.join(rec), safe=',/')}" if rec else "")
-    btns.append(f'<a class="btn" href="../inspect.html?{q}">Open its sheet</a>')
-    btn = f'<p class="btns">{"".join(btns)}</p>' if btns else ""
-    latest_of = {b.get("goal"): b for b in v.get("baselines", [])}
-    for b in v.get("baselines", []):
-        # the arm the goal reads (its re-score when it was re-scored: RFC-022), as every goal view says it
-        arm_id = (
-            goal_views.baseline_read(v, b["goal"])[1]
-            if b.get("goal") and latest_of[b["goal"]] is b
-            else b.get("arm")
-        )
-        label = next((a["label"] for a in arms if a["arm"] == arm_id), b["run"])
-        who = arm_link(arm_id, label, "../") if arm_id else e(label)
-        of = f"{b['goal']}'s baseline" if b.get("goal") else "the dataset's own baseline"
-        btn = (
-            f'<div class="answer"><p class="small muted">{e(of)}, version {e(b.get("version"))}, promoted '
-            f"{e((b['promoted_at'] or '')[:10])}</p>"
-            f'<p class="lead"><b>{who}</b></p><p>{e(b["reason"])}</p></div>'
-        ) + btn
+    groups, btn = _inspect_buttons(arms, deciding, sel, ds)
+    btn = _baseline_answers(A, v, arms, btn)
     goals = _goals_of(A).get(ds, [])
     if goals:
         btn += '<p class="small">goals: ' + ", ".join(goal_link(g, "../") for g in goals) + "</p>"
@@ -3046,13 +3058,8 @@ def _study_charts(A: Adapter, goal_id: str, study: str) -> str:
     return "".join(out)
 
 
-def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
-    """One goal: what it is for, its answer so far (the promoted baselines), how it got there (its rounds), then on
-    each of its datasets the arms that record its measure, grouped by what they are scored
-    against, a leader chosen within each group."""
-    crit = g.get("success_criteria") or {}
-    prim = crit.get("primary") or {}
-    measure = prim.get("measure", "")
+def _goal_facts(A: Adapter, g: dict, crit: dict, prim: dict, measure: str) -> str:
+    """What the goal is for, as a definition list: its decision, rule, strategy, guardrails and links."""
     per = {
         str(d["dataset_id"]): direction_on(A, measure, str(d["dataset_id"])) for d in g.get("datasets") or []
     }
@@ -3118,6 +3125,189 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
     )
     if see:
         dl += f'<dt>links</dt><dd><ul class="small">{see}</ul></dd>'
+    return dl
+
+
+def _dataset_about(A: Adapter, ds: str, v: dict, ans: dict) -> str:
+    """What the goal's page says of one of its datasets before its arms: size, role, looks and references."""
+    lin = (v.get("parent") or {}).get("dataset_id")
+    about = (
+        f"<p>{dataset_link(ds, '../')}: "
+        f"{v.get('items', 0)} {e(A.item_word)}s"
+        + (f" · {e(ans['role'])}" if ans["role"] else "")
+        + (f" · made from {dataset_link(lin, '../')}" if lin else "")
+        + "</p>"
+        + (f'<p class="small muted">{e(ans["notes"])}</p>' if ans["notes"] else "")
+        + (
+            f'<p class="small">{e(looks_line)}</p>'
+            if (looks_line := _looks.said(ds, getattr(A, "data_dir", None)))
+            else ""
+        )
+        + (
+            f'<p class="small">{e(read_line)}</p>'
+            if (read_line := _exposure.line(ds, getattr(A, "data_dir", None)))
+            else ""
+        )
+        + (
+            '<p class="small">references: '
+            + ", ".join(
+                reference_link(r["id"], "../")
+                + (f" (written by {_author_link(r, v, '../')})" if r.get("author") else "")
+                for r in v.get("refs", [])
+            )
+            + "</p>"
+            if v.get("refs")
+            else ""
+        )
+    )
+    return about
+
+
+def _group_block(
+    A: Adapter, g: dict, grp: dict, n: int, gi: int, ds: str, tiers: dict, retired_in, said: set
+) -> str:
+    """One group of a dataset's arms on the goal's page: its heading, decision, table and trade-off charts."""
+    inner = ""
+    rows = grp["rows"]
+    gm, dec = grp["measure"], grp["dec"]  # a judge's group reads on its score
+    # The decision's leader, as the glance has it: never a retired or flagged arm, so the
+    # table, its "test vs leader" links and the decision box name the same arm.
+    leader = next((r for r in rows if r["arm"] == dec["leader"]), None)
+    shown = shown_axes(dec)
+    trs = []
+    named, _scorer = shown_labels({r["arm"]: r["label"] for r in rows})
+    renamed = sorted(((r["label"], named[r["arm"]]) for r in rows), key=lambda x: -len(x[0]))
+
+    def as_named(text: str, renamed: list = renamed) -> str:
+        for lb, nm in renamed:
+            text = text.replace(lb, nm)
+        return text
+
+    # What the goal compares to first (compare_to): the leader, or the group's baseline.
+    zero = (
+        next((r for r in rows if r.get("baseline")), None) if dec.get("compared_to") == "baseline" else leader
+    )
+    zero_word = "baseline" if dec.get("compared_to") == "baseline" else "leader"
+    family = (
+        max(
+            sum(1 for r in rows if (dec["rows"].get(r["arm"], {}).get("quality") or {}).get("vs_baseline")),
+            1,
+        )
+        if zero_word == "baseline"
+        else max(len(dec["eligible"]) - 1, 1)
+    )
+    for r in rows:
+        link = (
+            # One pair picked from a group of many: held to the group's family (every
+            # arm in it against the leader, or the baseline), never tested as if it were the only one.
+            f'<a class="btn small" href="{inspect_url([r["arm"], zero["arm"]], "../", baseline=zero["arm"], metric=gm, family=family)}">test vs {zero_word}</a>'
+            if zero and r["arm"] != zero["arm"] and not r.get("wrote")
+            else (zero_word if zero and r is zero else "")
+        )
+        tag = (
+            ' <small class="filed" title="its runs were made for this goal (evh run create --goal)">filed</small>'
+            if r["filed"]
+            else ""
+        ) + (' <span class="tag-base">baseline</span>' if r.get("baseline") else "")
+        if r["arm"].rsplit("/", 1)[-1] in controls_of(g):
+            tag += ' <small class="control" title="the goal names it a control: meant to be worse, never suggested for retirement">control</small>'
+        if dec["recommended"] == r["arm"]:
+            tag += ' <span class="tag-rec">recommended</span>'
+        gone = retired_round(retired_in, r["arm"])
+        if gone:
+            tag += f' <small class="retired" title="dropped in that round, with its reason">retired in {e(gone)}</small>'
+        trs.append(
+            {
+                # A retired arm stays listed (its numbers are history) but reads as out of play.
+                "cls": (row_kind(r, tiers) + (" t-retired" if gone else "")).strip(),
+                "cells": [
+                    arm_link(r["arm"], named[r["arm"]], "../", wrap=True) + tag,
+                    f'<span data-v="{r["mean"]}">{fmt(r["mean"])}</span>',
+                    f'<span data-v="{r["n"]}">{r["n"]}</span>',
+                    *(
+                        NO_CALL
+                        if r.get("no_calls") and ax["name"] in ("cost", "speed")
+                        else axis_cell(ax, dec["rows"][r["arm"]][ax["name"]])
+                        for ax in shown
+                    ),
+                    # the baseline's id in a flag breaks after its underscores: whole, it set the column's width
+                    e(
+                        as_named(
+                            "; ".join(
+                                r["flags"]
+                                + dec["out"].get(r["arm"], [])
+                                + (["failed every item"] if r.get("failed_every_item") else [])
+                            )
+                        )
+                        or "—"
+                    ).replace("_", "_<wbr>"),
+                    link,
+                ],
+            }
+        )
+    # Retired arms stay in the table (history) but are not tested again: the link names the leader's
+    # live rivals, and says how many it leaves out. The arm that wrote the reference is left out too: it
+    # is scored against its own outputs, so against the leader it is always "better" (a silver group
+    # tested it, p <0.0001), as the leaderboard leaves it out of its ordering test.
+    author = [r for r in rows if r.get("wrote") and r is not leader]
+    live = [
+        r["arm"] for r in rows if (not retired_round(retired_in, r["arm"]) or r is leader) and r not in author
+    ]
+    arms = live[:INSPECT_MAX]
+    left_out = len(rows) - len(live) - len(author)
+    what = grp["key"]
+    need = (g.get("success_criteria") or {}).get("min_items")
+    short = (
+        f' <small class="retired" title="the goal asks for at least {need} {e(A.item_word)}s per arm '
+        f"before an arm may lead\">below the goal's min_items ({need}): shown, never recommended</small>"
+        if need and rows and all(any("min_items" in f for f in r["flags"]) for r in rows)
+        else ""
+    )
+    inner += f'<h3 class="sub">{group_heading(what, rows)}{short}</h3>'
+    if leader and len(arms) > 1:
+        inner += (
+            f'<p><a class="btn" href="{inspect_url(arms, "../", baseline=leader["arm"], metric=gm)}">'
+            "Test every arm in this group against its leader</a>"
+            + (
+                f' <small class="muted">({left_out} retired arm{"s" if left_out != 1 else ""} left out)</small>'
+                if left_out
+                else ""
+            )
+            + (
+                f' <small class="muted">({e(", ".join(named[r["arm"]] for r in author))} left out: it wrote '
+                "the reference, so it is scored against its own outputs)</small>"
+                if author
+                else ""
+            )
+            + "</p>"
+        )
+    inner += decision_html(
+        dec, {r["arm"]: r["label"] for r in rows}, g, "../", baseline_gap(A, dec, rows, gm), said
+    )
+    inner += table(
+        f"ans{n}_{gi}",
+        [
+            "arm",
+            f"mean {e(gm)}",
+            f"{e(A.item_word)}s",
+            *(axis_head(ax) for ax in shown),
+            "flags",
+            "",
+        ],
+        trs,
+    )
+    inner += tradeoff_charts(dec, named, gm)
+    return inner
+
+
+def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
+    """One goal: what it is for, its answer so far (the promoted baselines), how it got there (its rounds), then on
+    each of its datasets the arms that record its measure, grouped by what they are scored
+    against, a leader chosen within each group."""
+    crit = g.get("success_criteria") or {}
+    prim = crit.get("primary") or {}
+    measure = prim.get("measure", "")
+    dl = _goal_facts(A, g, crit, prim, measure)
     body = hero("goal", e(g.get("title") or g["goal_id"]), e(g.get("statement", "")))
     # What the goal is for, then the answer so far, then how it was reached (its rounds): the page explains the
     # goal before it concludes (owner, 2026-10-31).
@@ -3144,36 +3334,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
             continue
         ds, v = ans["dataset"], by_ds.get(ans["dataset"]) or {}
         tiers = {r["id"]: r["tier"] for r in v.get("refs", [])}
-        lin = (v.get("parent") or {}).get("dataset_id")
-        about = (
-            f"<p>{dataset_link(ds, '../')}: "
-            f"{v.get('items', 0)} {e(A.item_word)}s"
-            + (f" · {e(ans['role'])}" if ans["role"] else "")
-            + (f" · made from {dataset_link(lin, '../')}" if lin else "")
-            + "</p>"
-            + (f'<p class="small muted">{e(ans["notes"])}</p>' if ans["notes"] else "")
-            + (
-                f'<p class="small">{e(looks_line)}</p>'
-                if (looks_line := _looks.said(ds, getattr(A, "data_dir", None)))
-                else ""
-            )
-            + (
-                f'<p class="small">{e(read_line)}</p>'
-                if (read_line := _exposure.line(ds, getattr(A, "data_dir", None)))
-                else ""
-            )
-            + (
-                '<p class="small">references: '
-                + ", ".join(
-                    reference_link(r["id"], "../")
-                    + (f" (written by {_author_link(r, v, '../')})" if r.get("author") else "")
-                    for r in v.get("refs", [])
-                )
-                + "</p>"
-                if v.get("refs")
-                else ""
-            )
-        )
+        about = _dataset_about(A, ds, v, ans)
         if not ans["groups"]:
             inner = about + f'<p class="muted">No arm on this dataset records <code>{e(measure)}</code>.</p>'
         else:
@@ -3194,143 +3355,7 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
             )
             explained = True
             for gi, grp in enumerate(ans["groups"]):
-                rows = grp["rows"]
-                gm, dec = grp["measure"], grp["dec"]  # a judge's group reads on its score
-                # The decision's leader, as the glance has it: never a retired or flagged arm, so the
-                # table, its "test vs leader" links and the decision box name the same arm.
-                leader = next((r for r in rows if r["arm"] == dec["leader"]), None)
-                shown = shown_axes(dec)
-                trs = []
-                named, _scorer = shown_labels({r["arm"]: r["label"] for r in rows})
-                renamed = sorted(((r["label"], named[r["arm"]]) for r in rows), key=lambda x: -len(x[0]))
-
-                def as_named(text: str, renamed: list = renamed) -> str:
-                    for lb, nm in renamed:
-                        text = text.replace(lb, nm)
-                    return text
-
-                # What the goal compares to first (compare_to): the leader, or the group's baseline.
-                zero = (
-                    next((r for r in rows if r.get("baseline")), None)
-                    if dec.get("compared_to") == "baseline"
-                    else leader
-                )
-                zero_word = "baseline" if dec.get("compared_to") == "baseline" else "leader"
-                family = (
-                    max(
-                        sum(
-                            1
-                            for r in rows
-                            if (dec["rows"].get(r["arm"], {}).get("quality") or {}).get("vs_baseline")
-                        ),
-                        1,
-                    )
-                    if zero_word == "baseline"
-                    else max(len(dec["eligible"]) - 1, 1)
-                )
-                for r in rows:
-                    link = (
-                        # One pair picked from a group of many: held to the group's family (every
-                        # arm in it against the leader, or the baseline), never tested as if it were the only one.
-                        f'<a class="btn small" href="{inspect_url([r["arm"], zero["arm"]], "../", baseline=zero["arm"], metric=gm, family=family)}">test vs {zero_word}</a>'
-                        if zero and r["arm"] != zero["arm"] and not r.get("wrote")
-                        else (zero_word if zero and r is zero else "")
-                    )
-                    tag = (
-                        ' <small class="filed" title="its runs were made for this goal (evh run create --goal)">filed</small>'
-                        if r["filed"]
-                        else ""
-                    ) + (' <span class="tag-base">baseline</span>' if r.get("baseline") else "")
-                    if r["arm"].rsplit("/", 1)[-1] in controls_of(g):
-                        tag += ' <small class="control" title="the goal names it a control: meant to be worse, never suggested for retirement">control</small>'
-                    if dec["recommended"] == r["arm"]:
-                        tag += ' <span class="tag-rec">recommended</span>'
-                    gone = retired_round(retired_in, r["arm"])
-                    if gone:
-                        tag += f' <small class="retired" title="dropped in that round, with its reason">retired in {e(gone)}</small>'
-                    trs.append(
-                        {
-                            # A retired arm stays listed (its numbers are history) but reads as out of play.
-                            "cls": (row_kind(r, tiers) + (" t-retired" if gone else "")).strip(),
-                            "cells": [
-                                arm_link(r["arm"], named[r["arm"]], "../", wrap=True) + tag,
-                                f'<span data-v="{r["mean"]}">{fmt(r["mean"])}</span>',
-                                f'<span data-v="{r["n"]}">{r["n"]}</span>',
-                                *(
-                                    NO_CALL
-                                    if r.get("no_calls") and ax["name"] in ("cost", "speed")
-                                    else axis_cell(ax, dec["rows"][r["arm"]][ax["name"]])
-                                    for ax in shown
-                                ),
-                                # the baseline's id in a flag breaks after its underscores: whole, it set the column's width
-                                e(
-                                    as_named(
-                                        "; ".join(
-                                            r["flags"]
-                                            + dec["out"].get(r["arm"], [])
-                                            + (["failed every item"] if r.get("failed_every_item") else [])
-                                        )
-                                    )
-                                    or "—"
-                                ).replace("_", "_<wbr>"),
-                                link,
-                            ],
-                        }
-                    )
-                # Retired arms stay in the table (history) but are not tested again: the link names the leader's
-                # live rivals, and says how many it leaves out. The arm that wrote the reference is left out too: it
-                # is scored against its own outputs, so against the leader it is always "better" (a silver group
-                # tested it, p <0.0001), as the leaderboard leaves it out of its ordering test.
-                author = [r for r in rows if r.get("wrote") and r is not leader]
-                live = [
-                    r["arm"]
-                    for r in rows
-                    if (not retired_round(retired_in, r["arm"]) or r is leader) and r not in author
-                ]
-                arms = live[:INSPECT_MAX]
-                left_out = len(rows) - len(live) - len(author)
-                what = grp["key"]
-                need = (g.get("success_criteria") or {}).get("min_items")
-                short = (
-                    f' <small class="retired" title="the goal asks for at least {need} {e(A.item_word)}s per arm '
-                    f"before an arm may lead\">below the goal's min_items ({need}): shown, never recommended</small>"
-                    if need and rows and all(any("min_items" in f for f in r["flags"]) for r in rows)
-                    else ""
-                )
-                inner += f'<h3 class="sub">{group_heading(what, rows)}{short}</h3>'
-                if leader and len(arms) > 1:
-                    inner += (
-                        f'<p><a class="btn" href="{inspect_url(arms, "../", baseline=leader["arm"], metric=gm)}">'
-                        "Test every arm in this group against its leader</a>"
-                        + (
-                            f' <small class="muted">({left_out} retired arm{"s" if left_out != 1 else ""} left out)</small>'
-                            if left_out
-                            else ""
-                        )
-                        + (
-                            f' <small class="muted">({e(", ".join(named[r["arm"]] for r in author))} left out: it wrote '
-                            "the reference, so it is scored against its own outputs)</small>"
-                            if author
-                            else ""
-                        )
-                        + "</p>"
-                    )
-                inner += decision_html(
-                    dec, {r["arm"]: r["label"] for r in rows}, g, "../", baseline_gap(A, dec, rows, gm), said
-                )
-                inner += table(
-                    f"ans{n}_{gi}",
-                    [
-                        "arm",
-                        f"mean {e(gm)}",
-                        f"{e(A.item_word)}s",
-                        *(axis_head(ax) for ax in shown),
-                        "flags",
-                        "",
-                    ],
-                    trs,
-                )
-                inner += tradeoff_charts(dec, named, gm)
+                inner += _group_block(A, g, grp, n, gi, ds, tiers, retired_in, said)
         inner += _failure_modes_html(A, ds, v.get("arms") or [])
         inner += _evidence_charts(A, g["goal_id"], ds)
         body += block(f"{n:02d}", f"{ds}{' · ' + ans['role'] if ans['role'] else ''}", inner)
@@ -4082,12 +4107,8 @@ def arm_rounds_html(A: Adapter, a: dict, ds: str, goals: dict) -> str:
     return f"<ul>{lis}</ul>"
 
 
-def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) -> None:
-    """One arm: what it is scored against and for which goal, every metric it records, its runs,
-    its system, the conditions it ran under, and the same system scored other ways."""
-    v = by_ds[ds]
-    tiers = {r["id"]: r["tier"] for r in v["refs"]}
-    goals = {g["goal_id"]: g for g in A.goals()}
+def _arm_facts(a: dict, ds: str, goals: dict) -> str:
+    """The arm's dataset, goal, headline, last run, replay and lineage, as a definition list's rows."""
     scored, headline = arm_reading(a, ds)
     facts = [
         ("dataset", dataset_link(ds, "../")),
@@ -4145,6 +4166,11 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
     if lin := _lineage.for_arm(a["arm"].rsplit("/", 1)[-1], ds):
         facts.append(("lineage", e(lin["text"])))
     dl = "".join(f"<dt>{e(k)}</dt><dd>{x}</dd>" for k, x in facts if x)
+    return dl
+
+
+def _arm_intro(A: Adapter, a: dict, ds: str, v: dict, dl: str) -> str:
+    """The top of an arm's page: its name and badges, its facts and the buttons to the inspector."""
     # The baseline of the arm's own goal (RFC-027), else the dataset's own.
     base = next(
         (b for b in reversed(v.get("baselines") or []) if b.get("goal") == (a.get("goal") or None)), None
@@ -4184,6 +4210,12 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
         else f"One system on {dataset_link(ds, '../')}, scored one way; its repeats averaged per {e(A.item_word)}.",
         f'<dl class="kv">{dl}</dl><p class="btns">{"".join(btns)}</p>',
     )
+    return body
+
+
+def _arm_measured(A: Adapter, a: dict, ds: str) -> tuple[str, int]:
+    """The arm's metrics, cost and speed, and runs blocks, and the number the next block takes."""
+    body = ""
     n = 1
     added: dict = getattr(A, "added_metrics", lambda _arm: {})(a["arm"])
     rows = [
@@ -4245,6 +4277,12 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
             f"{n:02d}", "runs", table("armruns", ["run", "made", f"{e(A.item_word)}s", "cost", "how"], rrows)
         )
         n += 1
+    return body, n
+
+
+def _arm_system(A: Adapter, a: dict, n: int) -> tuple[str, int]:
+    """The arm's system block (a recorded arm: its capture), and the number the next block takes."""
+    body = ""
     cfg_fn = getattr(A, "arm_config", None)
     cfg = cfg_fn(a["arm"]) if callable(cfg_fn) else {}
     if a.get("recorded"):
@@ -4276,6 +4314,21 @@ def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) 
         )
         body += block(f"{n:02d}", "system", extra + f'<dl class="kv">{kv}</dl>')
         n += 1
+    return body, n
+
+
+def render_arm(A: Adapter, a: dict, ds: str, by_ds: dict, out: Path, nav: list) -> None:
+    """One arm: what it is scored against and for which goal, every metric it records, its runs,
+    its system, the conditions it ran under, and the same system scored other ways."""
+    v = by_ds[ds]
+    tiers = {r["id"]: r["tier"] for r in v["refs"]}
+    goals = {g["goal_id"]: g for g in A.goals()}
+    dl = _arm_facts(a, ds, goals)
+    body = _arm_intro(A, a, ds, v, dl)
+    measured, n = _arm_measured(A, a, ds)
+    body += measured
+    system, n = _arm_system(A, a, n)
+    body += system
     sheet_fn = getattr(A, "deploy_sheet", None)
     sheet = sheet_fn(a["arm"]) if a.get("baseline") and callable(sheet_fn) else None
     if sheet:

@@ -185,17 +185,8 @@ def type_confusion(pred_by_item: dict, gold: dict) -> Counter:
     return conf
 
 
-def _consensus(preds: dict, gold: dict, threshold: float, top: int, dataset_id: str) -> dict | None:
-    learned = {a: p for a, p in preds.items() if not any(b in a for b in _BASELINES)}
-    if len(learned) < 3:
-        print(f"\n  {len(learned)} learned arm(s) — need at least 3 for a consensus pass.")
-        return None
-    n = len(learned)
-
-    def snippet(item: str) -> str:
-        f = item_path(dataset_id, item)
-        return " ".join(_store.read_text(f, encoding="utf-8").split())[:150] if f is not None else ""
-
+def _arm_votes(learned: dict, gold: dict) -> tuple[dict, dict]:
+    """((item, member) -> the arms that missed it, (item, member) -> the arms that invented it)."""
     # ARMS, not occurrences. Counting occurrences let one arm that emitted the same span
     # twice contribute two votes, and the report printed "25/17" -- a consensus figure
     # larger than the field. The claim being made is "N independent arms agree", so the
@@ -223,7 +214,11 @@ def _consensus(preds: dict, gold: dict, threshold: float, top: int, dataset_id: 
                     matched_p.remove(m)
                     continue
                 invented[(item, m)].add(arm)
+    return missed, invented
 
+
+def _type_disagreements(missed: dict, invented: dict, threshold: float, n: int) -> list:
+    """(arms, item, text, gold type, arms' type) for each span only the type of which is disputed."""
     # THE SAME SPAN IN BOTH LISTS. When a span is in gold, is predicted by nearly every
     # arm, and still counts as both a miss AND an invention, the only thing they disagree
     # about is the TYPE -- and the field is unanimous on the other side. That is the
@@ -236,6 +231,23 @@ def _consensus(preds: dict, gold: dict, threshold: float, top: int, dataset_id: 
             if item2 == item and text2 == text and kind2 != kind and len(arms2) >= threshold * n:
                 type_rows.append((len(arms2), item, text, kind, kind2))
     type_rows.sort(reverse=True)
+    return type_rows
+
+
+def _consensus(preds: dict, gold: dict, threshold: float, top: int, dataset_id: str) -> dict | None:
+    learned = {a: p for a, p in preds.items() if not any(b in a for b in _BASELINES)}
+    if len(learned) < 3:
+        print(f"\n  {len(learned)} learned arm(s) — need at least 3 for a consensus pass.")
+        return None
+    n = len(learned)
+
+    def snippet(item: str) -> str:
+        f = item_path(dataset_id, item)
+        return " ".join(_store.read_text(f, encoding="utf-8").split())[:150] if f is not None else ""
+
+    missed, invented = _arm_votes(learned, gold)
+
+    type_rows = _type_disagreements(missed, invented, threshold, n)
     print(
         f"\n  TYPE DISAGREEMENTS — same span, gold says one type, >= {threshold:.0%} of {n} arms say another"
     )
@@ -296,6 +308,48 @@ def _ceiling(preds: dict, gold: dict, relabel: dict) -> dict:
     return {arm: _mean_item_f1(by_item, fixed) for arm, by_item in preds.items()}
 
 
+def _print_ranking(preds: dict, gold: dict) -> None:
+    """Print every arm's mean and micro F1, best first, and how to read them."""
+    print(
+        f"  {'arm':<26} {'mean f1':>8} {'micro f1':>9} {'micro P':>8} {'micro R':>8} "
+        f"{'unt micro':>10} {'unread':>7}"
+    )
+    print("  " + "-" * 82)
+    table = []
+    for arm, by_item in preds.items():
+        rows = list(by_item.values())
+        unread = sum(1 for v in rows if v is None)
+        mean_f1 = _mean_item_f1(by_item, gold)
+        c = corpus_prf(by_item, gold, True)
+        cu = corpus_prf(by_item, gold, False)
+        table.append((mean_f1, arm, c, cu, unread, len(rows)))
+    for mean_f1, arm, c, cu, unread, n in sorted(table, reverse=True):
+        print(
+            f"  {arm:<26} {mean_f1:>8.4f} {c['f1']:>9.4f} {c['p']:>8.4f} {c['r']:>8.4f} "
+            f"{cu['f1']:>10.4f} {unread:>4}/{n}"
+        )
+    print("\n  'mean f1' is the harness metric: the mean of each item's own F1.")
+    print("  'micro f1' pools every tp/fp/fn in the run. They answer different questions;")
+    print("  where micro is the lower of the two, the arm is worse on entity-dense items.")
+
+
+def _print_arm(args: argparse.Namespace, preds: dict, gold: dict) -> None:
+    """Print the chosen arm's per-type table and type confusion; die if it has no run."""
+    if args.arm not in preds:
+        die(f"{args.arm!r} not among {sorted(preds)}", "not-found")
+    by_item = preds[args.arm]
+    print(f"\n  PER TYPE — {args.arm}")
+    print(f"    {'type':<16} {'P':>7} {'R':>7} {'F1':>7} {'support':>8}")
+    for t, s in sorted(per_type(by_item, gold).items(), key=lambda kv: -kv[1]["support"]):
+        print(f"    {t or '<none>':<16} {s['p']:>7.4f} {s['r']:>7.4f} {s['f1']:>7.4f} {s['support']:>8}")
+    conf = type_confusion(by_item, gold)
+    print(f"\n  TYPE CONFUSION — {args.arm} (span found, type wrong)")
+    if not conf:
+        print("    None: every span it found, it typed correctly.")
+    for (g, got), times in conf.most_common(15):
+        print(f"    {g:<16} -> {got:<16} {times:>4}")
+
+
 def main() -> int:
     """Report extraction task metrics and analysis."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -350,42 +404,10 @@ def main() -> int:
             print(f"    {i[:12]}  gold {raw}")
     print()
 
-    print(
-        f"  {'arm':<26} {'mean f1':>8} {'micro f1':>9} {'micro P':>8} {'micro R':>8} "
-        f"{'unt micro':>10} {'unread':>7}"
-    )
-    print("  " + "-" * 82)
-    table = []
-    for arm, by_item in preds.items():
-        rows = list(by_item.values())
-        unread = sum(1 for v in rows if v is None)
-        mean_f1 = _mean_item_f1(by_item, gold)
-        c = corpus_prf(by_item, gold, True)
-        cu = corpus_prf(by_item, gold, False)
-        table.append((mean_f1, arm, c, cu, unread, len(rows)))
-    for mean_f1, arm, c, cu, unread, n in sorted(table, reverse=True):
-        print(
-            f"  {arm:<26} {mean_f1:>8.4f} {c['f1']:>9.4f} {c['p']:>8.4f} {c['r']:>8.4f} "
-            f"{cu['f1']:>10.4f} {unread:>4}/{n}"
-        )
-    print("\n  'mean f1' is the harness metric: the mean of each item's own F1.")
-    print("  'micro f1' pools every tp/fp/fn in the run. They answer different questions;")
-    print("  where micro is the lower of the two, the arm is worse on entity-dense items.")
+    _print_ranking(preds, gold)
 
     if args.arm:
-        if args.arm not in preds:
-            die(f"{args.arm!r} not among {sorted(preds)}", "not-found")
-        by_item = preds[args.arm]
-        print(f"\n  PER TYPE — {args.arm}")
-        print(f"    {'type':<16} {'P':>7} {'R':>7} {'F1':>7} {'support':>8}")
-        for t, s in sorted(per_type(by_item, gold).items(), key=lambda kv: -kv[1]["support"]):
-            print(f"    {t or '<none>':<16} {s['p']:>7.4f} {s['r']:>7.4f} {s['f1']:>7.4f} {s['support']:>8}")
-        conf = type_confusion(by_item, gold)
-        print(f"\n  TYPE CONFUSION — {args.arm} (span found, type wrong)")
-        if not conf:
-            print("    None: every span it found, it typed correctly.")
-        for (g, got), times in conf.most_common(15):
-            print(f"    {g:<16} -> {got:<16} {times:>4}")
+        _print_arm(args, preds, gold)
 
     relabel = _consensus(preds, gold, args.miss_threshold, args.top, args.dataset_id)
     if relabel:

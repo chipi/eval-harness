@@ -48,6 +48,42 @@ def evh(*args):
     return _cli.run(proj, env, *args, timeout=300)
 
 
+def _resume_checks(store: str, sq: bool, run: Path) -> None:
+    """A run stopped after two items, resumed: the done ones replayed, the rest called."""
+    # A run stopped after two items: its outputs file and run.json, no score; resume it.
+    stopped = proj / "data" / "runs" / "tickets_lead1_v1_stopped"
+    _store.mkdir(stopped)
+    done = _outputs.lines(run)
+    if sq:
+        w = _outputs.writer(stopped)
+        for row in done[:2]:
+            w.add(row["item_id"], row["text"])
+    else:
+        lines = [json.dumps(r, ensure_ascii=False) for r in done]
+        _store.write_text(stopped / _outputs.FILE, "\n".join(lines[:2]) + "\n" + lines[2][:20])
+    _store.write_text(
+        stopped / "run.json", json.dumps({"system_id": "tickets_lead1_v1", "dataset_id": "tickets_v1"})
+    )
+    r2 = evh(
+        "run",
+        "create",
+        "--system",
+        "tickets_lead1_v1",
+        "--dataset",
+        "tickets_v1",
+        "--resume",
+        "tickets_lead1_v1_stopped",
+    )
+    new = sorted(_store.glob(proj / "data" / "runs", "tickets_lead1_v1_2*"))[-1]
+    check(
+        f"{store}: --resume: the two done items replayed, the third called again; the new run's outputs whole",
+        r2.returncode == 0
+        and (R.run(new) or {}).get("resume", {}).get("replayed_items") == 2
+        and _outputs.outputs(new) == _outputs.outputs(run),
+        (r2.stdout + r2.stderr)[-400:],
+    )
+
+
 def body(store: str) -> None:
     os.environ["EVAL_STORE"] = env["EVAL_STORE"] = store
     _outputs.reset()
@@ -127,38 +163,7 @@ def body(store: str) -> None:
             and _outputs.rows_text(run, partial=True) is None,
             (r1.stdout + r1.stderr)[-300:],
         )
-        # A run stopped after two items: its outputs file and run.json, no score; resume it.
-        stopped = proj / "data" / "runs" / "tickets_lead1_v1_stopped"
-        _store.mkdir(stopped)
-        done = _outputs.lines(run)
-        if sq:
-            w = _outputs.writer(stopped)
-            for row in done[:2]:
-                w.add(row["item_id"], row["text"])
-        else:
-            lines = [json.dumps(r, ensure_ascii=False) for r in done]
-            _store.write_text(stopped / _outputs.FILE, "\n".join(lines[:2]) + "\n" + lines[2][:20])
-        _store.write_text(
-            stopped / "run.json", json.dumps({"system_id": "tickets_lead1_v1", "dataset_id": "tickets_v1"})
-        )
-        r2 = evh(
-            "run",
-            "create",
-            "--system",
-            "tickets_lead1_v1",
-            "--dataset",
-            "tickets_v1",
-            "--resume",
-            "tickets_lead1_v1_stopped",
-        )
-        new = sorted(_store.glob(proj / "data" / "runs", "tickets_lead1_v1_2*"))[-1]
-        check(
-            f"{store}: --resume: the two done items replayed, the third called again; the new run's outputs whole",
-            r2.returncode == 0
-            and (R.run(new) or {}).get("resume", {}).get("replayed_items") == 2
-            and _outputs.outputs(new) == _outputs.outputs(run),
-            (r2.stdout + r2.stderr)[-400:],
-        )
+        _resume_checks(store, sq, run)
     finally:
         _outputs.reset()
         _store.rmtree(proj / "data", ignore_errors=True)

@@ -107,6 +107,21 @@ def _references_for(m: dict[str, Any], reference_id: str | None) -> tuple[Path |
     return scored_against_dir(recorded), m.get("reference_tier")
 
 
+def _source_text(old: dict[str, Any], item_id: str, mat: Path, item_source: dict[str, str]) -> str | None:
+    """The item's materialized source text, or None when no file of it is there."""
+    source_text = None
+    # `source_path` is the dataset's own name for the file; it only happens to
+    # equal "<item_id>.txt" here. Ignoring it means source_text is silently None
+    # on any dataset that names files differently -- and a scorer that wanted the
+    # source then measures nothing, quietly.
+    rel = item_source.get(item_id) or old.get("source_path") or f"{item_id}.txt"
+    for cand in (mat / rel, mat / f"{item_id}.txt", mat / item_id):
+        if _store.is_file(cand):
+            source_text = _store.read_text(cand, encoding="utf-8", errors="replace")
+            break
+    return source_text
+
+
 def _rescore_row(
     old: dict[str, Any],
     d: Path,
@@ -133,16 +148,7 @@ def _rescore_row(
         if _store.is_file(rf):
             reference = _store.read_text(rf, encoding="utf-8", errors="replace")
             had_ref = True
-    source_text = None
-    # `source_path` is the dataset's own name for the file; it only happens to
-    # equal "<item_id>.txt" here. Ignoring it means source_text is silently None
-    # on any dataset that names files differently -- and a scorer that wanted the
-    # source then measures nothing, quietly.
-    rel = item_source.get(item_id) or old.get("source_path") or f"{item_id}.txt"
-    for cand in (mat / rel, mat / f"{item_id}.txt", mat / item_id):
-        if _store.is_file(cand):
-            source_text = _store.read_text(cand, encoding="utf-8", errors="replace")
-            break
+    source_text = _source_text(old, item_id, mat, item_source)
     if unscorable is not None and unscorable(item_id, output):
         scored: dict[
             str, Any
@@ -410,34 +416,17 @@ def _resolved_adapter(rid: str, m: dict, adapters: dict[str, Any]) -> Any:
     return adapters[spec]
 
 
-def rescore_one(
+def _score_rows(
     d: Path,
     m: dict,
-    *,
-    label_as: str | None = None,
-    reference_id: str | None = None,
-    adapters: dict[str, Any] | None = None,
-    quiet: bool = False,
-    faith: dict[str, Any] | None = None,
-    preview: bool = False,
-) -> tuple[Path, dict] | None:
-    """Re-score one finished run (`d`: the score it is re-read from, `m` its record) from its stored outputs, writing a
-    score under the run read as `label_as` (default `label_for`); (the score's directory, its record), or None when
-    the run records no adapter. A score of the same scorer against the same reference that the run already has, with
-    the same rows, is the same measurement: nothing is written ("already scored"); with other rows it is refused.
-    A `preview` writes the run and the score, read as the plain arm, into the scratch root (the caller's to point
-    somewhere throwaway) and nothing into the project."""
-    adapters = {} if adapters is None else adapters
-    rid = m["run_id"]
-    resolved = _resolved_adapter(rid, m, adapters)
-    if resolved is None:
-        return None
-    _call, score, adapter_id, adapter_path, _warm, _fp = resolved
-    wants_source = score_wants_source(score)
-    ref_dir, tier = _references_for(m, reference_id)
-    mat = MATERIALIZED / m["dataset_id"]
-    item_source = _item_sources(m["dataset_id"])
-
+    ref_dir: Path | None,
+    mat: Path,
+    item_source: dict[str, str],
+    score: Any,
+    wants_source: bool,
+) -> tuple[list[dict[str, Any]], int, int, set, list[str]]:
+    """Every stored row of `d` scored again: (the rows, how many had a reference, how many were re-costed, the metric
+    names they no longer carry, the items not scorable)."""
     rows: list[dict[str, Any]] = []
     refs_found = 0
     recosted = 0
@@ -471,12 +460,19 @@ def rescore_one(
         dropped |= {k for k in old if k != "item_id" and not k.startswith("_") and k not in row}
         rows.append(row)
 
-    _check_references(d, m, ref_dir, rows, refs_found)
+    return rows, refs_found, recosted, dropped, not_scorable
 
-    scores = aggregate_scores(rows)
+
+def _add_run_metrics(
+    d: Path,
+    ref_dir: Path | None,
+    rows: list[dict[str, Any]],
+    scores: dict[str, Any],
+    by_run: Any,
+) -> list[str]:
+    """Add the adapter's run-level metrics to `scores`; their names."""
     # The adapter's score_run(), over the stored outputs and the references read again: a run-level metric is
     # recomputed like every per-item one, never carried from the source.
-    by_run = run_scorer(adapter_path)
     run_metrics: list[str] = []
     if by_run is not None and rows:
         items = []
@@ -496,7 +492,11 @@ def rescore_one(
         whole = run_level_scores(by_run, items, scores)
         scores.update(whole)
         run_metrics = sorted(whole)
+    return run_metrics
 
+
+def _provenance(adapter_id: str, adapter_path: Path | None, score: Any) -> dict:
+    """What scored the re-score: the adapter's id and hash, the files it reads and its `scorer_id()`."""
     # Provenance of the RESCORE itself: which run it came from, and which scorer
     # produced these numbers. Without this a rescored run is indistinguishable from
     # a measured one, which is the whole risk of having this script at all.
@@ -511,19 +511,17 @@ def rescore_one(
     sid = getattr(sys.modules.get(getattr(score, "__module__", ""), None), "scorer_id", None)
     if callable(sid):
         provenance["scorer"] = sid()
-    new = derived_record(
-        m,
-        kind="rescore",
-        source_dir=rid,
-        with_=provenance,
-        scores=scores,
-        n_items=len(rows),
-        metric_kinds=_kinds(adapter_path) or m.get("metric_kinds") or {},
-        primary_metric=_primary(adapter_path, m.get("params") or {}) or m.get("primary_metric"),
-        metric_descriptions=_descriptions(adapter_path) or m.get("metric_descriptions"),
-        metric_directions=_directions(adapter_path) or m.get("metric_directions"),
-        reference_tier=tier if reference_id else None,
-    )
+    return provenance
+
+
+def _mark_record(
+    new: dict,
+    rid: str,
+    faith: dict[str, Any] | None,
+    not_scorable: list[str],
+    run_metrics: list[str],
+) -> None:
+    """Set on the new record what this re-score alone knows: faithfulness, the items left out, the run metrics."""
     if faith is not None:
         new["faithfulness"] = faith  # a replay's (RFC-030), as the records stood when it was re-scored
     if not_scorable:
@@ -538,24 +536,20 @@ def rescore_one(
         new["run_metrics"] = run_metrics
     else:
         new.pop("run_metrics", None)  # the source's: this scorer computed none of them
-    if isinstance(new.get("fingerprint"), dict):
-        new["fingerprint"] = _rescored_fingerprint(
-            new["fingerprint"], adapter_id, adapter_path, reference_id, tier, rid
-        )
-    if dropped:
-        new["rescore_dropped_metrics"] = sorted(dropped)
-    scorer = scorer_of(new)
-    if not scorer:
-        die(
-            f"{rid}: the adapter {adapter_id} has no file to hash, so the score has no scorer to be keyed by",
-            "not-found",
-        )
-    reference = ((new.get("fingerprint") or {}).get("data") or {}).get("reference_id")
-    if preview:
-        _model_runs.write_run(rid, _model_runs.run(rid) or {}, scratch=True)
-        sd = _model_runs.write_score(rid, scorer, reference, new, first=True, scratch=True)
-        _outputs.write_rows(sd, rows)
-        return sd, new
+
+
+def _write_score(
+    rid: str,
+    scorer: str,
+    reference: str | None,
+    new: dict,
+    rows: list[dict[str, Any]],
+    provenance: dict,
+    label_as: str | None,
+    quiet: bool,
+    recosted: int,
+) -> tuple[Path, dict]:
+    """Write the re-score under its run, or give the one already there with the same rows; refuses other rows."""
     label_as = label_for(scorer, reference) if label_as is None else label_as
     key = _model_runs.key(scorer, reference)
     held = _model_runs.run_dir(rid) / "scores" / key
@@ -585,6 +579,79 @@ def rescore_one(
         note = f", {recosted} re-costed from the bill" if recosted else ""
         _events.say(f"  {rid}  -> {len(rows)} item(s){note}  ({label_as})")
     return sd, new
+
+
+def rescore_one(
+    d: Path,
+    m: dict,
+    *,
+    label_as: str | None = None,
+    reference_id: str | None = None,
+    adapters: dict[str, Any] | None = None,
+    quiet: bool = False,
+    faith: dict[str, Any] | None = None,
+    preview: bool = False,
+) -> tuple[Path, dict] | None:
+    """Re-score one finished run (`d`: the score it is re-read from, `m` its record) from its stored outputs, writing a
+    score under the run read as `label_as` (default `label_for`); (the score's directory, its record), or None when
+    the run records no adapter. A score of the same scorer against the same reference that the run already has, with
+    the same rows, is the same measurement: nothing is written ("already scored"); with other rows it is refused.
+    A `preview` writes the run and the score, read as the plain arm, into the scratch root (the caller's to point
+    somewhere throwaway) and nothing into the project."""
+    adapters = {} if adapters is None else adapters
+    rid = m["run_id"]
+    resolved = _resolved_adapter(rid, m, adapters)
+    if resolved is None:
+        return None
+    _call, score, adapter_id, adapter_path, _warm, _fp = resolved
+    wants_source = score_wants_source(score)
+    ref_dir, tier = _references_for(m, reference_id)
+    mat = MATERIALIZED / m["dataset_id"]
+    item_source = _item_sources(m["dataset_id"])
+
+    rows, refs_found, recosted, dropped, not_scorable = _score_rows(
+        d, m, ref_dir, mat, item_source, score, wants_source
+    )
+
+    _check_references(d, m, ref_dir, rows, refs_found)
+
+    scores = aggregate_scores(rows)
+    run_metrics = _add_run_metrics(d, ref_dir, rows, scores, run_scorer(adapter_path))
+
+    provenance = _provenance(adapter_id, adapter_path, score)
+    new = derived_record(
+        m,
+        kind="rescore",
+        source_dir=rid,
+        with_=provenance,
+        scores=scores,
+        n_items=len(rows),
+        metric_kinds=_kinds(adapter_path) or m.get("metric_kinds") or {},
+        primary_metric=_primary(adapter_path, m.get("params") or {}) or m.get("primary_metric"),
+        metric_descriptions=_descriptions(adapter_path) or m.get("metric_descriptions"),
+        metric_directions=_directions(adapter_path) or m.get("metric_directions"),
+        reference_tier=tier if reference_id else None,
+    )
+    _mark_record(new, rid, faith, not_scorable, run_metrics)
+    if isinstance(new.get("fingerprint"), dict):
+        new["fingerprint"] = _rescored_fingerprint(
+            new["fingerprint"], adapter_id, adapter_path, reference_id, tier, rid
+        )
+    if dropped:
+        new["rescore_dropped_metrics"] = sorted(dropped)
+    scorer = scorer_of(new)
+    if not scorer:
+        die(
+            f"{rid}: the adapter {adapter_id} has no file to hash, so the score has no scorer to be keyed by",
+            "not-found",
+        )
+    reference = ((new.get("fingerprint") or {}).get("data") or {}).get("reference_id")
+    if preview:
+        _model_runs.write_run(rid, _model_runs.run(rid) or {}, scratch=True)
+        sd = _model_runs.write_score(rid, scorer, reference, new, first=True, scratch=True)
+        _outputs.write_rows(sd, rows)
+        return sd, new
+    return _write_score(rid, scorer, reference, new, rows, provenance, label_as, quiet, recosted)
 
 
 def rescore_runs(

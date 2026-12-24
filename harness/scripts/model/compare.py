@@ -295,6 +295,26 @@ def _averages(arms: list, series: dict, metric: str):
     return averages, repeats
 
 
+def _subset_warnings(ctx: dict, series: dict, item: str) -> list:
+    """What a filter and a breakdown cost the comparison's power."""
+    w: list = []
+    if ctx.get("wheres"):
+        n = len(series.get(ctx["baseline"], {}))
+        w.append(
+            f"Filtered to the {n} {item}(s) where "
+            + " and ".join(x.replace(":", " = ", 1) for x in ctx["wheres"])
+            + ": a subset is a smaller sample, so fewer differences can be significant."
+        )
+    if ctx.get("breakdown"):
+        w.append(
+            f"Broken down by {ctx['by']}: {ctx['breakdown']['family_size']} tests, Holm-corrected "
+            "together, so a group is held to a stricter threshold than it would be alone."
+        )
+        if ctx.get("ungrouped"):
+            w.append(f"{ctx['ungrouped']} {item}(s) have no {ctx['by']} and are in no group.")
+    return w
+
+
 def _warnings(ctx: dict) -> list:
     """Everything a reader needs to know about what the comparison could not do."""
     w, metric, series, item = [], ctx["metric"], ctx["series"], A.item_word
@@ -366,20 +386,7 @@ def _warnings(ctx: dict) -> list:
     if drift:
         w.append("Format not followed: " + "; ".join(drift) + ". The score compares what came back.")
     w += [n.rstrip(".") + "." for n in dict.fromkeys(n for a in ctx["arms"] for n in A.notes(a))]
-    if ctx.get("wheres"):
-        n = len(series.get(ctx["baseline"], {}))
-        w.append(
-            f"Filtered to the {n} {item}(s) where "
-            + " and ".join(x.replace(":", " = ", 1) for x in ctx["wheres"])
-            + ": a subset is a smaller sample, so fewer differences can be significant."
-        )
-    if ctx.get("breakdown"):
-        w.append(
-            f"Broken down by {ctx['by']}: {ctx['breakdown']['family_size']} tests, Holm-corrected "
-            "together, so a group is held to a stricter threshold than it would be alone."
-        )
-        if ctx.get("ungrouped"):
-            w.append(f"{ctx['ungrouped']} {item}(s) have no {ctx['by']} and are in no group.")
+    w += _subset_warnings(ctx, series, item)
     return w
 
 
@@ -546,6 +553,75 @@ def goal_clusters_on(dataset: str) -> tuple[dict | None, str | None]:
     return {i: v[field] for i, v in every.items() if v.get(field) not in (None, "")}, field
 
 
+def _compared_instead(metric: str, counts: Counter, per_arm: dict, arms: list, asked: str, dataset: str):
+    """(the metric compared in place of one no arm scores per item, what the reader is told of it, or None)."""
+    instead = None
+    # A metric asked for by name that no arm scores per item (a run-level one, score_run()'s, or one these runs
+    # do not record) cannot be the one compared: said, with the values the arms record for it, never swapped
+    # in silence.
+    if metric:
+        had = {a: v for a in arms if (v := A.recorded_means(a).get(metric)) is not None}
+        instead = f"{metric} has no score per {A.item_word} for these runs, so it cannot be tested" + (
+            ": recorded per run as " + ", ".join(f"{_label(a)} {v:.4g}" for a, v in had.items())
+            if had
+            else ": no arm records it"
+        )
+    metric = _default_metric(counts, per_arm, arms, asked, dataset) if counts else ""
+    if instead:
+        instead += f". Compared on {metric} instead."
+    else:
+        instead = _primary_not_read(arms, metric, per_arm)
+    return metric, instead
+
+
+def _natural_baseline(series: dict, asked: str) -> str:
+    """The baseline asked for where it has the metric, else the promoted one, else the first arm."""
+    # With no baseline named, a promoted baseline is the natural reference point.
+    # The arm of a promoted baseline when one is selected, else the first.
+    bfn = getattr(A, "baselines", None)
+    current_bl = [b for b in (bfn() if callable(bfn) else []) if b.get("arm")]
+    # The dataset's own baseline first (arms that answer no goal), then any goal's (RFC-027).
+    own = {b["arm"] for b in current_bl if not b.get("goal")}
+    promoted = {b["arm"] for b in current_bl}
+    fallback = next(
+        (a for a in series if a in own),
+        next((a for a in series if a in promoted or a.startswith("baselines/")), next(iter(series))),
+    )
+    baseline = asked if asked in series else fallback
+    return baseline
+
+
+def _clustering(cluster: str | None, decl: dict, dataset: str) -> tuple[dict | None, str | None, str | None]:
+    """({item: cluster key} or None, the cluster field, why the field asked for is refused or None)."""
+    if cluster and cluster not in decl:
+        return None, cluster, f"cluster by a field of {dataset}, not {cluster!r}"
+    clusters: dict | None
+    if cluster:
+        every = (item_fields(A, dataset) or {}).get("values") or {}
+        clusters = {i: v[cluster] for i, v in every.items() if v.get(cluster) not in (None, "")}
+    else:
+        clusters, cluster = goal_clusters_on(dataset)
+    return clusters, cluster, None
+
+
+def _holm_bounds(params: dict, series: dict) -> tuple[int | None, float | None, str | None]:
+    """The family and the threshold a link asks for, and why they are refused, or None."""
+    # A family and a threshold come from the URL, so they are checked, not trusted: a family
+    # smaller than the arms tested here, or a threshold above alpha (or below what the family
+    # allows), would turn "not significant" into "significant" by editing a link.
+    family = _number(params, "family", int) or None
+    threshold = _number(params, "threshold", float)
+    tested = max(len(series) - 1, 1)
+    if family is not None and family < tested:
+        return family, threshold, f"family={family} is smaller than the {tested} arm(s) tested here"
+    if threshold is not None and not (
+        0 < threshold <= stats.ALPHA and threshold >= stats.ALPHA / (family or tested)
+    ):
+        why = f"threshold={threshold} is not a Holm threshold for this family (alpha {stats.ALPHA})"
+        return family, threshold, why
+    return family, threshold, None
+
+
 def compare(params: dict) -> dict:
     """Compare arms: parse query params, get scores, run paired tests, return result."""
     runs = [r.strip("/") for r in params.get("runs", [""])[0].split(",") if r.strip()]
@@ -567,21 +643,7 @@ def compare(params: dict) -> dict:
     metric = params.get("metric", [""])[0]
     instead = None
     if metric not in counts:
-        # A metric asked for by name that no arm scores per item (a run-level one, score_run()'s, or one these runs
-        # do not record) cannot be the one compared: said, with the values the arms record for it, never swapped
-        # in silence.
-        if metric:
-            had = {a: v for a in arms if (v := A.recorded_means(a).get(metric)) is not None}
-            instead = f"{metric} has no score per {A.item_word} for these runs, so it cannot be tested" + (
-                ": recorded per run as " + ", ".join(f"{_label(a)} {v:.4g}" for a, v in had.items())
-                if had
-                else ": no arm records it"
-            )
-        metric = _default_metric(counts, per_arm, arms, asked, dataset) if counts else ""
-        if instead:
-            instead += f". Compared on {metric} instead."
-        else:
-            instead = _primary_not_read(arms, metric, per_arm)
+        metric, instead = _compared_instead(metric, counts, per_arm, arms, asked, dataset)
     if not counts or (metric in A.shape_metrics and not params.get("metric", [""])[0]):
         return {
             "state": "not scorable",
@@ -596,18 +658,7 @@ def compare(params: dict) -> dict:
             ],
         }
     series = {a: s[metric]["values"] for a, s in per_arm.items() if metric in s}
-    # With no baseline named, a promoted baseline is the natural reference point.
-    # The arm of a promoted baseline when one is selected, else the first.
-    bfn = getattr(A, "baselines", None)
-    current_bl = [b for b in (bfn() if callable(bfn) else []) if b.get("arm")]
-    # The dataset's own baseline first (arms that answer no goal), then any goal's (RFC-027).
-    own = {b["arm"] for b in current_bl if not b.get("goal")}
-    promoted = {b["arm"] for b in current_bl}
-    fallback = next(
-        (a for a in series if a in own),
-        next((a for a in series if a in promoted or a.startswith("baselines/")), next(iter(series))),
-    )
-    baseline = asked if asked in series else fallback
+    baseline = _natural_baseline(series, asked)
     other_ref = _other_reference(series, baseline, metric, rescore, dataset)
     for a in other_ref:
         series.pop(a)
@@ -621,31 +672,14 @@ def compare(params: dict) -> dict:
         series = _disagreeing(series, baseline)
     # Items that share a value of the cluster field count as one in every test (stats.clustered). Asked for by
     # name it must be a field this deployment shows; a goal's own field is used as the goal pages use it.
-    cluster = params.get("cluster", [""])[0]
-    if cluster and cluster not in decl:
-        return {"error": f"cluster by a field of {dataset}, not {cluster!r}"}
-    clusters: dict | None
-    if cluster:
-        every = (item_fields(A, dataset) or {}).get("values") or {}
-        clusters = {i: v[cluster] for i, v in every.items() if v.get(cluster) not in (None, "")}
-    else:
-        clusters, cluster = goal_clusters_on(dataset)
+    clusters, cluster, error = _clustering(params.get("cluster", [""])[0], decl, dataset)
+    if error:
+        return {"error": error}
     which = direction_on(A, metric, dataset or None)
     higher, neutral = which != "lower", which == "neutral"
-    # A family and a threshold come from the URL, so they are checked, not trusted: a family
-    # smaller than the arms tested here, or a threshold above alpha (or below what the family
-    # allows), would turn "not significant" into "significant" by editing a link.
-    family = _number(params, "family", int) or None
-    threshold = _number(params, "threshold", float)
-    tested = max(len(series) - 1, 1)
-    if family is not None and family < tested:
-        return {"error": f"family={family} is smaller than the {tested} arm(s) tested here"}
-    if threshold is not None and not (
-        0 < threshold <= stats.ALPHA and threshold >= stats.ALPHA / (family or tested)
-    ):
-        return {
-            "error": f"threshold={threshold} is not a Holm threshold for this family (alpha {stats.ALPHA})"
-        }
+    family, threshold, error = _holm_bounds(params, series)
+    if error:
+        return {"error": error}
     result = stats.compare(
         series,
         baseline,

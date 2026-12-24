@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"  # the core modules (this file is in tests/)
@@ -90,6 +91,356 @@ def values_of(env_: dict) -> dict:
     return res
 
 
+def _build_project(proj: Path, env: dict[str, str], evh: Callable) -> tuple[str, str]:
+    """The fixture project the cases run in; returns the candidate run's id and the baseline's."""
+
+    def setup(*args: str) -> None:
+        r = evh(*args)
+        if r.returncode:
+            raise SystemExit(f"setup: evh {' '.join(args)}\n{r.stdout}{r.stderr}")
+
+    setup("init", "--store", store_under_test(), "--tutorial")
+    setup("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
+    setup(
+        "dataset",
+        "create",
+        "tickets_pilot_v1",
+        "--source-dir",
+        "tutorial/tickets",
+        "--limit",
+        "2",
+    )
+    setup("dataset", "materialize", "tickets_v1")
+    for f in sorted((proj / "tutorial/systems").glob("tickets_*.yaml")):
+        put(proj, f"systems/{f.name}", f.read_bytes())
+    setup(
+        "label",
+        "import",
+        "tickets_v1",
+        "owner_gold",
+        "--sheet",
+        "tutorial/gold",
+        "--by",
+        "owner",
+    )
+    setup(
+        "reference",
+        "promote",
+        "tickets_v1",
+        "--labels",
+        "owner_gold",
+        "--tier",
+        "gold",
+        "--reason",
+        "The kit's hand-written summaries decide.",
+        "--by",
+        "owner",
+    )
+    # gold a script builds, for reference-manifest below: the texts where a fetch script would put them
+    for f in sorted((proj / "tutorial/gold").glob("*.txt"))[:2]:
+        put(proj, f"references/gold/tickets_pilot_v1/{f.name}", f.read_bytes())
+    # a rated dataset (RFC-038: items {source, outputs}, the people's ratings as their reference) for judge-validate
+    (proj / "rated_source.py").write_text(
+        "import json\n\n\nclass Source:\n    def __init__(self, options):\n        pass\n\n"
+        "    def describe(self, query):\n        return {'source': {'provider': 'test'}}\n\n"
+        "    def items(self, query):\n        for i, lens in enumerate([[1, 2, 3], [3, 1, 2]]):\n"
+        "            outs = [' '.join(f'w{i}{k}' for k in range(n)) for k, n in enumerate(lens)]\n"
+        "            r = {d: [float(n) for n in lens] for d in ('accuracy', 'usefulness')}\n"
+        "            yield {'item_id': f'r{i}', 'text': json.dumps({'source': f'ticket {i}', 'outputs': outs}),\n"
+        "                   'answer': json.dumps({'ratings': r, 'raters': [r, r]})}\n",
+        encoding="utf-8",
+    )
+    setup(
+        "dataset",
+        "create",
+        "rated_v1",
+        "--source",
+        "rated_source.py:Source",
+        "--query",
+        '{"answer": "answer"}',
+    )
+    setup("dataset", "materialize", "rated_v1")
+    setup("reference", "promote", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "owner")  # fmt: skip
+    for arm in ("lead1", "lead2", "lead2_noisy", "author"):
+        setup("run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--repeat", "2")
+    for f in sorted((proj / "tutorial/scorers").rglob("*")):
+        if f.is_file():
+            put(proj, f"scorers/{f.relative_to(proj / 'tutorial/scorers').as_posix()}", f.read_bytes())
+    run_names = _runstore.listdir(proj, "runs")
+    run_id = sorted(n for n in run_names if n.startswith("tickets_lead2_v1_"))[0]
+    base_id = sorted(n for n in run_names if n.startswith("tickets_lead1_v1_"))[0]
+    (proj / "imported.jsonl").write_text(
+        "".join(
+            json.dumps({"item_id": i, "acc": 1.0}) + "\n"
+            for i in (it["item_id"] for it in _runstore.read_json(proj, "datasets/tickets_v1.json")["items"])
+        ),
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-q"], cwd=proj, env=env)
+    subprocess.run(["git", "add", "-A"], cwd=proj, env=env)
+    subprocess.run(["git", "commit", "-qm", "start"], cwd=proj, env=env)
+    return run_id, base_id
+
+
+def _serve_check(tmp: Path, proj: Path, env: dict[str, str]) -> None:
+    """catalog-serve: started, its address read, the deploy's probes asked, stopped."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    log = tmp / "serve.log"
+    with open(log, "w", encoding="utf-8") as fh:
+        p = subprocess.Popen(
+            [sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port)],
+            cwd=proj,
+            env=env,
+            stdout=fh,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    for _ in range(100):
+        if "catalog:" in log.read_text(encoding="utf-8") or p.poll() is not None:
+            break
+        time.sleep(0.1)
+    out = log.read_text(encoding="utf-8")
+    alive = p.poll() is None
+    # The deploy's second health probe (infra/deploy/probe_link.sh, deploy.sh): the
+    # first group link on the dataset pages, answered with verdict rows, no error.
+    probe = REPO / "infra" / "deploy" / "probe_link.sh"
+    if alive and probe.is_file():
+        q = subprocess.run(
+            ["bash", str(probe), str(proj / ".build/catalog/d")],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        ).stdout.strip()
+        body = ""
+        if q:
+            import urllib.request  # noqa: PLC0415
+
+            with urllib.request.urlopen(  # the test's own server on 127.0.0.1  # nosec B310
+                f"http://127.0.0.1:{port}/api/compare?{q}", timeout=120
+            ) as resp:
+                body = resp.read().decode()
+        check(
+            "deploy probe: finds a group link, and the inspector tests it",
+            "," in q and "metric=" in q and '"rows": [{' in body and '"error"' not in body,
+            (q, body[:200]),
+        )
+        q1 = subprocess.run(
+            ["bash", str(probe), str(proj / ".build/catalog/d"), "one"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        ).stdout.strip()
+        body1 = ""
+        if q1:
+            import urllib.request  # noqa: PLC0415
+
+            with urllib.request.urlopen(  # the test's own server on 127.0.0.1  # nosec B310
+                f"http://127.0.0.1:{port}/api/compare?{q1}", timeout=120
+            ) as resp:
+                body1 = resp.read().decode()
+        check(
+            "deploy probe: finds a single-arm link, and the inspector answers it",
+            q1.startswith("runs=") and "," not in q1 and '"rows"' in body1,
+            (q1, body1[:200]),
+        )
+    if alive:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=10)
+    check("catalog-serve: serves, and says where", alive and f"127.0.0.1:{port}" in out, out[-300:])
+
+
+def _case_check(evh: Callable, cmd: str, args: list, expect: str) -> None:
+    """One command's case: it runs, or it refuses and says why."""
+    r = evh(*argv_for(cmd, list(args)))
+    out = r.stdout + r.stderr
+    clean = "Traceback" not in out
+    if expect.startswith("ok"):
+        want = expect.partition(":")[2]
+        check(
+            f"{cmd}: runs" + (f", on {want}" if want else ""),
+            r.returncode == 0 and clean and want in out,
+            out.strip()[-300:],
+        )
+    else:
+        check(
+            f"{cmd}: refuses, saying {expect!r}",
+            r.returncode != 0 and clean and expect in out,
+            f"exit {r.returncode}: {out.strip()[-300:]}",
+        )
+
+
+def _json_checks(evh: Callable, run_id: str, base_id: str) -> None:
+    """--json on the commands an agent reads the ranking and the tests with."""
+
+    # --json on the commands an agent reads the ranking and the tests with: one envelope on stdout,
+    # the key results by name under result.values (the numbers are pinned in test_stat_commands.py).
+    def as_json(*args: str) -> tuple[subprocess.CompletedProcess, dict]:
+        r = evh(*args, "--json")
+        ok = r.returncode == 0 and r.stdout.count("\n") == 1
+        return r, (json.loads(r.stdout) if ok else {})
+
+    r, e = as_json("stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
+    v = values_of(e)
+    check(
+        "pair-test --json: lead2 against lead1, the tutorial's p = 3/32, exact over 6 items",
+        (v.get("a"), v.get("b"), v.get("metric"), v.get("n"), v.get("method"))
+        == ("tickets_lead2_v1", "tickets_lead1_v1", "overlap_f1", 6, "exact")
+        and abs(v.get("p", 0) - 3 / 32) < 1e-9,
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    r, e = as_json("stats", "family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_")
+    rows: list = e.get("result", {}).get("opponents") or []
+    check(
+        "family-test --json: the family, and a Holm-adjusted p per opponent",
+        values_of(e).get("family_size") == len(rows) >= 2 and all("p_holm" in x for x in rows),
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    r, e = as_json("dataset", "leaderboard", "tickets_v1")
+    groups = values_of(e).get("groups") or [{}]
+    check(
+        "leaderboard --json: a ranking with a row per arm, and the ordering test",
+        {"tickets_lead1_v1", "tickets_lead2_v1"} <= {a["system_id"] for a in groups[0].get("arms", [])}
+        and (groups[0].get("ordering") or {}).get("global_p") is not None,
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    r, e = as_json("run", "compare", "--baseline", base_id, "--candidate", run_id)
+    check(
+        "run-compare --json: the fingerprint result, and the metrics as rows",
+        e["result"].get("fingerprint", {}).get("comparable") is True
+        and "overlap_f1" in [x.get("metric") for x in e["result"].get("metrics", [])],
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    r, e = as_json("run", "list")
+    listed = [x["run_id"] for x in e.get("result", {}).get("runs", [])]
+    check(
+        "runs-list --json: a row per run",
+        e.get("result", {}).get("count") == len(listed) and run_id in listed and base_id in listed,
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    for cmd, args, said in (
+        ("stats-rank-stability", ["tickets_v1"], "too few"),
+        ("round-list", ["no_such_goal"], "no goal 'no_such_goal'"),
+    ):
+        r = evh(*argv_for(cmd, list(args)), "--json")
+        check(
+            f"{cmd} --json: a refusal is on stderr, nothing on stdout",
+            r.returncode != 0 and r.stdout == "" and said in r.stderr,
+            (r.stdout, r.stderr[-300:]),
+        )
+
+
+def _run_id_checks(proj: Path, env: dict[str, str]) -> None:
+    """`evh run create` names the runs it wrote, in words and as data."""
+    # `evh run create` names the runs it wrote, and with --json says so as data, its progress on stderr.
+    env_ids = env
+    r = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "evaluation_harness",
+            "run",
+            "create",
+            "ids_probe",
+            "--system",
+            "tickets_lead1_v1",
+            "--dataset",
+            "tickets_v1",
+            "--scratch",
+        ],
+        cwd=proj,
+        env=env_ids,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    lines = r.stdout.splitlines()
+    check(
+        "run: prints '  run <id>' for each run it wrote, after the 'wrote N run(s)' line",
+        r.returncode == 0
+        and any(
+            a.startswith("wrote 1 run(s) to") and b == "  run ids_probe"
+            for a, b in zip(lines, lines[1:], strict=False)
+        ),
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    r = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "evaluation_harness",
+            "run",
+            "create",
+            "ids_json",
+            "--system",
+            "tickets_lead1_v1",
+            "--dataset",
+            "tickets_v1",
+            "--scratch",
+            "--json",
+        ],
+        cwd=proj,
+        env=env_ids,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    made = json.loads(r.stdout)["result"]["runs"] if r.returncode == 0 else []
+    check(
+        "run --json: the run as data on stdout (one object), the progress on stderr",
+        r.stdout.count("\n") == 1
+        and len(made) == 1
+        and (made[0]["run_id"], made[0]["system_id"], made[0]["n_items"])
+        == ("ids_json", "tickets_lead1_v1", 6)
+        and "fingerprint" in r.stderr,
+        r.stdout[-300:] + r.stderr[-300:],
+    )
+    shutil.rmtree(proj / ".build" / "scratch", ignore_errors=True)
+
+
+def _project_file_checks(tmp: Path, proj: Path, env: dict[str, str], evh: Callable) -> None:
+    """The project found from a subfolder, and its .env read by the installed `evh`."""
+    # From a subfolder of the project, a command finds the project (the nearest directory
+    # up with data/): from the current directory it read an empty project.
+    at_root, below = evh("run", "list"), evh("run", "list", cwd=proj / "tutorial")
+    check(
+        "a command run from a subfolder finds the project",
+        below.returncode == 0 and "tickets_" in below.stdout and below.stdout == at_root.stdout,
+        below.stdout[-300:] + below.stderr[-300:],
+    )
+
+    # The project's .env, read by the installed `evh` (pip's entry script in the venv's bin/, not
+    # `python -m`, whose argv[0] is inside the package): cli imported _common before it pointed
+    # argv[0] at the command's script, so .env was never loaded (the 0.6.0 newcomer scenario, B1).
+    launcher = tmp / "bin" / "evh"
+    launcher.parent.mkdir()
+    launcher.write_text(
+        "import sys\nfrom evaluation_harness.cli import main\nsys.exit(main())\n", encoding="utf-8"
+    )
+    dotenv = proj / ".env"
+    kept = dotenv.read_text(encoding="utf-8") if dotenv.is_file() else None
+    dotenv.write_text("EVAL_MAX_COST_USD=0.37\n", encoding="utf-8")
+    try:
+        r = subprocess.run(
+            [sys.executable, str(launcher), "check", "--env"],
+            cwd=proj,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+    finally:
+        dotenv.unlink()
+        if kept is not None:
+            dotenv.write_text(kept, encoding="utf-8")
+    check(
+        "the installed evh reads the project's .env (a cost cap set only there is in force)",
+        "loaded 1 var(s)" in r.stdout and "0.37" in r.stdout,
+        (r.stdout + r.stderr)[-400:],
+    )
+
+
 def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="evh-commands-"))
     try:
@@ -123,95 +474,7 @@ def main() -> int:
 
         _imports(proj, env)
 
-        def setup(*args: str) -> None:
-            r = evh(*args)
-            if r.returncode:
-                raise SystemExit(f"setup: evh {' '.join(args)}\n{r.stdout}{r.stderr}")
-
-        setup("init", "--store", store_under_test(), "--tutorial")
-        setup("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
-        setup(
-            "dataset",
-            "create",
-            "tickets_pilot_v1",
-            "--source-dir",
-            "tutorial/tickets",
-            "--limit",
-            "2",
-        )
-        setup("dataset", "materialize", "tickets_v1")
-        for f in sorted((proj / "tutorial/systems").glob("tickets_*.yaml")):
-            put(proj, f"systems/{f.name}", f.read_bytes())
-        setup(
-            "label",
-            "import",
-            "tickets_v1",
-            "owner_gold",
-            "--sheet",
-            "tutorial/gold",
-            "--by",
-            "owner",
-        )
-        setup(
-            "reference",
-            "promote",
-            "tickets_v1",
-            "--labels",
-            "owner_gold",
-            "--tier",
-            "gold",
-            "--reason",
-            "The kit's hand-written summaries decide.",
-            "--by",
-            "owner",
-        )
-        # gold a script builds, for reference-manifest below: the texts where a fetch script would put them
-        for f in sorted((proj / "tutorial/gold").glob("*.txt"))[:2]:
-            put(proj, f"references/gold/tickets_pilot_v1/{f.name}", f.read_bytes())
-        # a rated dataset (RFC-038: items {source, outputs}, the people's ratings as their reference) for judge-validate
-        (proj / "rated_source.py").write_text(
-            "import json\n\n\nclass Source:\n    def __init__(self, options):\n        pass\n\n"
-            "    def describe(self, query):\n        return {'source': {'provider': 'test'}}\n\n"
-            "    def items(self, query):\n        for i, lens in enumerate([[1, 2, 3], [3, 1, 2]]):\n"
-            "            outs = [' '.join(f'w{i}{k}' for k in range(n)) for k, n in enumerate(lens)]\n"
-            "            r = {d: [float(n) for n in lens] for d in ('accuracy', 'usefulness')}\n"
-            "            yield {'item_id': f'r{i}', 'text': json.dumps({'source': f'ticket {i}', 'outputs': outs}),\n"
-            "                   'answer': json.dumps({'ratings': r, 'raters': [r, r]})}\n",
-            encoding="utf-8",
-        )
-        setup(
-            "dataset",
-            "create",
-            "rated_v1",
-            "--source",
-            "rated_source.py:Source",
-            "--query",
-            '{"answer": "answer"}',
-        )
-        setup("dataset", "materialize", "rated_v1")
-        setup("reference", "promote", "rated_v1", "--labels", "answers", "--tier", "gold", "--reason", "people rated them", "--by", "owner")  # fmt: skip
-        for arm in ("lead1", "lead2", "lead2_noisy", "author"):
-            setup(
-                "run", "create", "--system", f"tickets_{arm}_v1", "--dataset", "tickets_v1", "--repeat", "2"
-            )
-        for f in sorted((proj / "tutorial/scorers").rglob("*")):
-            if f.is_file():
-                put(proj, f"scorers/{f.relative_to(proj / 'tutorial/scorers').as_posix()}", f.read_bytes())
-        run_names = _runstore.listdir(proj, "runs")
-        run_id = sorted(n for n in run_names if n.startswith("tickets_lead2_v1_"))[0]
-        base_id = sorted(n for n in run_names if n.startswith("tickets_lead1_v1_"))[0]
-        (proj / "imported.jsonl").write_text(
-            "".join(
-                json.dumps({"item_id": i, "acc": 1.0}) + "\n"
-                for i in (
-                    it["item_id"] for it in _runstore.read_json(proj, "datasets/tickets_v1.json")["items"]
-                )
-            ),
-            encoding="utf-8",
-        )
-        subprocess.run(["git", "init", "-q"], cwd=proj, env=env)
-        subprocess.run(["git", "add", "-A"], cwd=proj, env=env)
-        subprocess.run(["git", "commit", "-qm", "start"], cwd=proj, env=env)
+        run_id, base_id = _build_project(proj, env, evh)
 
         # (command, args, expect): "ok" = exit 0; "ok:TEXT" = exit 0 and TEXT printed; any other
         # string = a refusal (non-zero exit) whose output contains it.
@@ -667,249 +930,14 @@ def main() -> int:
 
         for cmd, args, expect in cases:
             if cmd == "catalog-serve":
-                with socket.socket() as s:
-                    s.bind(("127.0.0.1", 0))
-                    port = s.getsockname()[1]
-                log = tmp / "serve.log"
-                with open(log, "w", encoding="utf-8") as fh:
-                    p = subprocess.Popen(
-                        [sys.executable, "-m", "evaluation_harness", "catalog", "serve", "--port", str(port)],
-                        cwd=proj,
-                        env=env,
-                        stdout=fh,
-                        stderr=subprocess.STDOUT,
-                        start_new_session=True,
-                    )
-                for _ in range(100):
-                    if "catalog:" in log.read_text(encoding="utf-8") or p.poll() is not None:
-                        break
-                    time.sleep(0.1)
-                out = log.read_text(encoding="utf-8")
-                alive = p.poll() is None
-                # The deploy's second health probe (infra/deploy/probe_link.sh, deploy.sh): the
-                # first group link on the dataset pages, answered with verdict rows, no error.
-                probe = REPO / "infra" / "deploy" / "probe_link.sh"
-                if alive and probe.is_file():
-                    q = subprocess.run(
-                        ["bash", str(probe), str(proj / ".build/catalog/d")],
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                    ).stdout.strip()
-                    body = ""
-                    if q:
-                        import urllib.request  # noqa: PLC0415
-
-                        with urllib.request.urlopen(  # the test's own server on 127.0.0.1  # nosec B310
-                            f"http://127.0.0.1:{port}/api/compare?{q}", timeout=120
-                        ) as resp:
-                            body = resp.read().decode()
-                    check(
-                        "deploy probe: finds a group link, and the inspector tests it",
-                        "," in q and "metric=" in q and '"rows": [{' in body and '"error"' not in body,
-                        (q, body[:200]),
-                    )
-                    q1 = subprocess.run(
-                        ["bash", str(probe), str(proj / ".build/catalog/d"), "one"],
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                    ).stdout.strip()
-                    body1 = ""
-                    if q1:
-                        import urllib.request  # noqa: PLC0415
-
-                        with urllib.request.urlopen(  # the test's own server on 127.0.0.1  # nosec B310
-                            f"http://127.0.0.1:{port}/api/compare?{q1}", timeout=120
-                        ) as resp:
-                            body1 = resp.read().decode()
-                    check(
-                        "deploy probe: finds a single-arm link, and the inspector answers it",
-                        q1.startswith("runs=") and "," not in q1 and '"rows"' in body1,
-                        (q1, body1[:200]),
-                    )
-                if alive:
-                    os.killpg(p.pid, signal.SIGTERM)
-                    p.wait(timeout=10)
-                check(
-                    "catalog-serve: serves, and says where", alive and f"127.0.0.1:{port}" in out, out[-300:]
-                )
+                _serve_check(tmp, proj, env)
                 continue
-            r = evh(*argv_for(cmd, list(args)))
-            out = r.stdout + r.stderr
-            clean = "Traceback" not in out
-            if expect.startswith("ok"):
-                want = expect.partition(":")[2]
-                check(
-                    f"{cmd}: runs" + (f", on {want}" if want else ""),
-                    r.returncode == 0 and clean and want in out,
-                    out.strip()[-300:],
-                )
-            else:
-                check(
-                    f"{cmd}: refuses, saying {expect!r}",
-                    r.returncode != 0 and clean and expect in out,
-                    f"exit {r.returncode}: {out.strip()[-300:]}",
-                )
+            _case_check(evh, cmd, args, expect)
 
-        # --json on the commands an agent reads the ranking and the tests with: one envelope on stdout,
-        # the key results by name under result.values (the numbers are pinned in test_stat_commands.py).
-        def as_json(*args: str) -> tuple[subprocess.CompletedProcess, dict]:
-            r = evh(*args, "--json")
-            ok = r.returncode == 0 and r.stdout.count("\n") == 1
-            return r, (json.loads(r.stdout) if ok else {})
+        _json_checks(evh, run_id, base_id)
+        _run_id_checks(proj, env)
 
-        r, e = as_json("stats", "pair", "tickets_v1", "--a", "tickets_lead2_v1", "--b", "tickets_lead1_v1")
-        v = values_of(e)
-        check(
-            "pair-test --json: lead2 against lead1, the tutorial's p = 3/32, exact over 6 items",
-            (v.get("a"), v.get("b"), v.get("metric"), v.get("n"), v.get("method"))
-            == ("tickets_lead2_v1", "tickets_lead1_v1", "overlap_f1", 6, "exact")
-            and abs(v.get("p", 0) - 3 / 32) < 1e-9,
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        r, e = as_json("stats", "family", "tickets_v1", "--a", "tickets_lead2_v1", "--against", "tickets_")
-        rows: list = e.get("result", {}).get("opponents") or []
-        check(
-            "family-test --json: the family, and a Holm-adjusted p per opponent",
-            values_of(e).get("family_size") == len(rows) >= 2 and all("p_holm" in x for x in rows),
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        r, e = as_json("dataset", "leaderboard", "tickets_v1")
-        groups = values_of(e).get("groups") or [{}]
-        check(
-            "leaderboard --json: a ranking with a row per arm, and the ordering test",
-            {"tickets_lead1_v1", "tickets_lead2_v1"} <= {a["system_id"] for a in groups[0].get("arms", [])}
-            and (groups[0].get("ordering") or {}).get("global_p") is not None,
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        r, e = as_json("run", "compare", "--baseline", base_id, "--candidate", run_id)
-        check(
-            "run-compare --json: the fingerprint result, and the metrics as rows",
-            e["result"].get("fingerprint", {}).get("comparable") is True
-            and "overlap_f1" in [x.get("metric") for x in e["result"].get("metrics", [])],
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        r, e = as_json("run", "list")
-        listed = [x["run_id"] for x in e.get("result", {}).get("runs", [])]
-        check(
-            "runs-list --json: a row per run",
-            e.get("result", {}).get("count") == len(listed) and run_id in listed and base_id in listed,
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        for cmd, args, said in (
-            ("stats-rank-stability", ["tickets_v1"], "too few"),
-            ("round-list", ["no_such_goal"], "no goal 'no_such_goal'"),
-        ):
-            r = evh(*argv_for(cmd, list(args)), "--json")
-            check(
-                f"{cmd} --json: a refusal is on stderr, nothing on stdout",
-                r.returncode != 0 and r.stdout == "" and said in r.stderr,
-                (r.stdout, r.stderr[-300:]),
-            )
-        # `evh run create` names the runs it wrote, and with --json says so as data, its progress on stderr.
-        env_ids = env
-        r = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "evaluation_harness",
-                "run",
-                "create",
-                "ids_probe",
-                "--system",
-                "tickets_lead1_v1",
-                "--dataset",
-                "tickets_v1",
-                "--scratch",
-            ],
-            cwd=proj,
-            env=env_ids,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-        lines = r.stdout.splitlines()
-        check(
-            "run: prints '  run <id>' for each run it wrote, after the 'wrote N run(s)' line",
-            r.returncode == 0
-            and any(
-                a.startswith("wrote 1 run(s) to") and b == "  run ids_probe"
-                for a, b in zip(lines, lines[1:], strict=False)
-            ),
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        r = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "evaluation_harness",
-                "run",
-                "create",
-                "ids_json",
-                "--system",
-                "tickets_lead1_v1",
-                "--dataset",
-                "tickets_v1",
-                "--scratch",
-                "--json",
-            ],
-            cwd=proj,
-            env=env_ids,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-        made = json.loads(r.stdout)["result"]["runs"] if r.returncode == 0 else []
-        check(
-            "run --json: the run as data on stdout (one object), the progress on stderr",
-            r.stdout.count("\n") == 1
-            and len(made) == 1
-            and (made[0]["run_id"], made[0]["system_id"], made[0]["n_items"])
-            == ("ids_json", "tickets_lead1_v1", 6)
-            and "fingerprint" in r.stderr,
-            r.stdout[-300:] + r.stderr[-300:],
-        )
-        shutil.rmtree(proj / ".build" / "scratch", ignore_errors=True)
-
-        # From a subfolder of the project, a command finds the project (the nearest directory
-        # up with data/): from the current directory it read an empty project.
-        at_root, below = evh("run", "list"), evh("run", "list", cwd=proj / "tutorial")
-        check(
-            "a command run from a subfolder finds the project",
-            below.returncode == 0 and "tickets_" in below.stdout and below.stdout == at_root.stdout,
-            below.stdout[-300:] + below.stderr[-300:],
-        )
-
-        # The project's .env, read by the installed `evh` (pip's entry script in the venv's bin/, not
-        # `python -m`, whose argv[0] is inside the package): cli imported _common before it pointed
-        # argv[0] at the command's script, so .env was never loaded (the 0.6.0 newcomer scenario, B1).
-        launcher = tmp / "bin" / "evh"
-        launcher.parent.mkdir()
-        launcher.write_text(
-            "import sys\nfrom evaluation_harness.cli import main\nsys.exit(main())\n", encoding="utf-8"
-        )
-        dotenv = proj / ".env"
-        kept = dotenv.read_text(encoding="utf-8") if dotenv.is_file() else None
-        dotenv.write_text("EVAL_MAX_COST_USD=0.37\n", encoding="utf-8")
-        try:
-            r = subprocess.run(
-                [sys.executable, str(launcher), "check", "--env"],
-                cwd=proj,
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-            )
-        finally:
-            dotenv.unlink()
-            if kept is not None:
-                dotenv.write_text(kept, encoding="utf-8")
-        check(
-            "the installed evh reads the project's .env (a cost cap set only there is in force)",
-            "loaded 1 var(s)" in r.stdout and "0.37" in r.stdout,
-            (r.stdout + r.stderr)[-400:],
-        )
+        _project_file_checks(tmp, proj, env, evh)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return summary()

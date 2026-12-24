@@ -31,11 +31,13 @@ kind.
 
 from __future__ import annotations
 
+import functools
 import math
 import os
 import re
 import statistics
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +131,127 @@ def sample_note(ns: list[int]) -> str:
     )
 
 
+def _rank_against(
+    refs: dict[str, str],
+    side: dict[str, dict[str, Any]],
+    subject: list[str],
+    *,
+    items: list[str],
+    score: Callable[..., dict],
+    wants_source: bool,
+    sources: dict[str, str],
+    measure: str,
+) -> dict[str, float]:
+    """Each subject arm's mean of the measure, its outputs scored against `refs`."""
+    out = {}
+    for a in subject:
+        vals = []
+        for i in items:
+            if i not in refs:
+                continue
+            for text in side[a]["texts"].get(i, []):
+                s = score(text, refs[i], sources.get(i)) if wants_source else score(text, refs[i])
+                if measure in s:
+                    vals.append(s[measure])
+        if vals:
+            out[a] = statistics.fmean(vals)
+    return out
+
+
+def _arm_scorer(
+    arms_side: dict[str, dict[str, Any]], arms: list[str], metric: str | None
+) -> tuple[Callable[..., dict], bool, str]:
+    """The arms' adapter's scorer, whether it wants the source, and the measure to compare by."""
+    spec = arms_side[arms[0]]["adapter"]
+    if not spec:
+        die("runs record no adapter — cannot score", "not-found")
+    # One lookup for every tool that scores a finished run again (run): this
+    # script once joined ROOT.parent unconditionally and could never find the bundled
+    # adapter, and later, with its own copy of the lookup, not in a pinned project either.
+    found = load_recorded_adapter(spec)
+    if found is None:
+        die(
+            f"adapter not found: {spec!r} is under none of {', '.join(str(d) for d in adapter_search_dirs())}",
+            "not-found",
+        )
+    _call, score, _aid, adapter_path, _w, _fp = found
+    wants_source = score_wants_source(score)
+    measure = metric
+    if not measure:
+        from evaluation_harness._adapter import primary_metric  # noqa: PLC0415
+
+        measure = primary_metric(adapter_path) or "overlap_f1"
+    return score, wants_source, measure
+
+
+def _trusted_reference(reference_id: str | None, dataset_id: str) -> str:
+    """The reference named, else the dataset's gold, else the one its first run records."""
+    ref_id = reference_id
+    # GOLD WHEN IT EXISTS -- the rule every run follows (run._reference_for).
+    # The reference the first run in glob order recorded as the default would "calibrate" a
+    # dataset whose early runs predate its gold set against SILVER: a
+    # proxy measured against a proxy, printed as if against ground truth.
+    if not ref_id and _store.is_dir(REFERENCES / "gold" / dataset_id):
+        ref_id = f"gold/{dataset_id}"
+    if not ref_id:
+        # In run order, not the filesystem's: which run names the reference was unsorted.
+        for _d, m in runs_on(dataset_id):
+            ref_id = ((m.get("fingerprint") or {}).get("data") or {}).get("reference_id")
+            if ref_id:
+                break
+    if not ref_id:
+        die(
+            "no trusted reference found — this measures a proxy AGAINST ground truth, "
+            "so there is nothing to calibrate without one",
+            "not-enough",
+        )
+    return ref_id
+
+
+def _say_ceiling(ceiling: float | None, common: list[str], dataset_id: str) -> None:
+    """Say the ceiling, or why it was not measured."""
+    if ceiling is None:
+        _events.say(
+            "\n  CEILING — not measured: the reference side and the arm side are the same runs\n"
+            f"  ({len(common)} arm(s) with two different sets). Pick two sets of runs to learn the most a\n"
+            f"  proxy could score.\n{_sets_message(dataset_id)}"
+        )
+    else:
+        _events.say(
+            f"\n  CEILING — {len(common)} arms scored against the same trusted reference, from two\n"
+            f"  different sets of runs, agree at rho = {ceiling:+.3f}. No proxy can beat this."
+        )
+
+
+def _author_rows(
+    arms: list[str],
+    refs_side: dict[str, dict[str, Any]],
+    arms_side: dict[str, dict[str, Any]],
+    *,
+    gold_arm: dict[str, float],
+    key: str | None,
+    rank_against: Callable[..., dict[str, float]],
+) -> list[tuple[float, float | None, str, int, int]]:
+    """A row per silver author: rho, sibling lift, author, siblings, arms."""
+    group = {a: (arms_side[a]["params"].get(key) if key else None) for a in arms}
+
+    rows = []
+    for author in arms:
+        refs = {i: t[0] for i, t in refs_side[author]["texts"].items() if t}
+        subject = [a for a in arms if a != author]
+        silver = rank_against(refs, arms_side, subject)
+        subject = sorted(set(silver) & set(gold_arm))
+        if len(subject) < 3:
+            continue
+        rho = spearman([gold_arm[a] for a in subject], [silver[a] for a in subject], constant=0.0)
+        g = {a: i for i, a in enumerate(sorted(subject, key=lambda x: -gold_arm[x]), 1)}
+        s = {a: i for i, a in enumerate(sorted(subject, key=lambda x: -silver[x]), 1)}
+        sibs = [a for a in subject if key and group[a] and group[a] == group[author]]
+        lift = statistics.fmean(g[a] - s[a] for a in sibs) if sibs else None
+        rows.append((rho, lift, author, len(sibs), len(subject)))
+    return rows
+
+
 def body(
     *,
     dataset_id: str,
@@ -163,45 +286,9 @@ def body(
             "not-enough",
         )
 
-    spec = arms_side[arms[0]]["adapter"]
-    if not spec:
-        die("runs record no adapter — cannot score", "not-found")
-    # One lookup for every tool that scores a finished run again (run): this
-    # script once joined ROOT.parent unconditionally and could never find the bundled
-    # adapter, and later, with its own copy of the lookup, not in a pinned project either.
-    found = load_recorded_adapter(spec)
-    if found is None:
-        die(
-            f"adapter not found: {spec!r} is under none of {', '.join(str(d) for d in adapter_search_dirs())}",
-            "not-found",
-        )
-    _call, score, _aid, adapter_path, _w, _fp = found
-    wants_source = score_wants_source(score)
-    measure = metric
-    if not measure:
-        from evaluation_harness._adapter import primary_metric  # noqa: PLC0415
+    score, wants_source, measure = _arm_scorer(arms_side, arms, metric)
 
-        measure = primary_metric(adapter_path) or "overlap_f1"
-
-    ref_id = reference_id
-    # GOLD WHEN IT EXISTS -- the rule every run follows (run._reference_for).
-    # The reference the first run in glob order recorded as the default would "calibrate" a
-    # dataset whose early runs predate its gold set against SILVER: a
-    # proxy measured against a proxy, printed as if against ground truth.
-    if not ref_id and _store.is_dir(REFERENCES / "gold" / dataset_id):
-        ref_id = f"gold/{dataset_id}"
-    if not ref_id:
-        # In run order, not the filesystem's: which run names the reference was unsorted.
-        for _d, m in runs_on(dataset_id):
-            ref_id = ((m.get("fingerprint") or {}).get("data") or {}).get("reference_id")
-            if ref_id:
-                break
-    if not ref_id:
-        die(
-            "no trusted reference found — this measures a proxy AGAINST ground truth, "
-            "so there is nothing to calibrate without one",
-            "not-enough",
-        )
+    ref_id = _trusted_reference(reference_id, dataset_id)
     if ref_id.startswith("silver/"):
         _events.say(
             f"  WARNING: the trusted reference is SILVER ({ref_id}). This compares one "
@@ -219,22 +306,14 @@ def body(
     }
     items = sorted(trusted)
 
-    def rank_against(
-        refs: dict[str, str], side: dict[str, dict[str, Any]], subject: list[str]
-    ) -> dict[str, float]:
-        out = {}
-        for a in subject:
-            vals = []
-            for i in items:
-                if i not in refs:
-                    continue
-                for text in side[a]["texts"].get(i, []):
-                    s = score(text, refs[i], sources.get(i)) if wants_source else score(text, refs[i])
-                    if measure in s:
-                        vals.append(s[measure])
-            if vals:
-                out[a] = statistics.fmean(vals)
-        return out
+    rank_against = functools.partial(
+        _rank_against,
+        items=items,
+        score=score,
+        wants_source=wants_source,
+        sources=sources,
+        measure=measure,
+    )
 
     _events.say(f"silver calibration on {dataset_id}   metric={measure}   arms={len(arms)}")
     _events.say(f"  trusted reference: {ref_id}")
@@ -252,35 +331,11 @@ def body(
         if len(common) >= 3
         else None
     )
-    if ceiling is None:
-        _events.say(
-            "\n  CEILING — not measured: the reference side and the arm side are the same runs\n"
-            f"  ({len(common)} arm(s) with two different sets). Pick two sets of runs to learn the most a\n"
-            f"  proxy could score.\n{_sets_message(dataset_id)}"
-        )
-    else:
-        _events.say(
-            f"\n  CEILING — {len(common)} arms scored against the same trusted reference, from two\n"
-            f"  different sets of runs, agree at rho = {ceiling:+.3f}. No proxy can beat this."
-        )
+    _say_ceiling(ceiling, common, dataset_id)
 
     key = group_by or None
-    group = {a: (arms_side[a]["params"].get(key) if key else None) for a in arms}
 
-    rows = []
-    for author in arms:
-        refs = {i: t[0] for i, t in refs_side[author]["texts"].items() if t}
-        subject = [a for a in arms if a != author]
-        silver = rank_against(refs, arms_side, subject)
-        subject = sorted(set(silver) & set(gold_arm))
-        if len(subject) < 3:
-            continue
-        rho = spearman([gold_arm[a] for a in subject], [silver[a] for a in subject], constant=0.0)
-        g = {a: i for i, a in enumerate(sorted(subject, key=lambda x: -gold_arm[x]), 1)}
-        s = {a: i for i, a in enumerate(sorted(subject, key=lambda x: -silver[x]), 1)}
-        sibs = [a for a in subject if key and group[a] and group[a] == group[author]]
-        lift = statistics.fmean(g[a] - s[a] for a in sibs) if sibs else None
-        rows.append((rho, lift, author, len(sibs), len(subject)))
+    rows = _author_rows(arms, refs_side, arms_side, gold_arm=gold_arm, key=key, rank_against=rank_against)
 
     rows.sort(key=lambda r: -r[0])
     if not rows:

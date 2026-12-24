@@ -27,17 +27,8 @@ from evaluation_harness.model import studies as model_studies
 from evaluation_harness.model.entity import Problem
 
 
-def run_study_body(
-    *,
-    study: str,
-    spec: Path | None,
-    resume: bool,
-    dry_run: bool,
-) -> dict[str, Any]:
-    """evh study run: open a study and run its loop (the agent sampler: open it and return)."""
-    if "/" not in study:
-        die("study-run names <goal>/<study_id>", "bad-argument")
-    goal, sid = study.split("/", 1)
+def _spec_checked(goal: str, sid: str, spec: Path | None) -> tuple[str | None, dict[str, Any]]:
+    """The text --spec gave (None without it) and the study's spec, once it is checked."""
     text = None
     if spec is not None:
         if not _store.is_file(spec):
@@ -61,6 +52,21 @@ def run_study_body(
     found = _study.problems(goal, sid, s)
     if found:
         die(f"study {goal}/{sid}: " + "; ".join(found), "invalid-file")
+    return text, s
+
+
+def run_study_body(
+    *,
+    study: str,
+    spec: Path | None,
+    resume: bool,
+    dry_run: bool,
+) -> dict[str, Any]:
+    """evh study run: open a study and run its loop (the agent sampler: open it and return)."""
+    if "/" not in study:
+        die("study-run names <goal>/<study_id>", "bad-argument")
+    goal, sid = study.split("/", 1)
+    text, s = _spec_checked(goal, sid, spec)
     from evaluation_harness._runs import runs_on  # noqa: PLC0415
 
     base, on = s["baseline"]["system"], s["dataset"]
@@ -313,23 +319,18 @@ def cannot_show(n: int, reach: float | None, level: float, rule: str, margin: fl
     return f"{n} test items {best}; {need}."
 
 
-def _confirm(
+def _trial_to_confirm(
+    goal: str,
+    sid: str,
+    s: dict[str, Any],
+    st: dict[str, Any],
     *,
-    study: str,
     test: str,
-    rule: str,
     trial: int | None,
-    margin: float | None,
-    dry_run: bool,
-    confirm_extra_look: bool,
-    override_no_evidence: bool,
-    require_named: Any,
 ) -> dict[str, Any]:
-    from evaluation_harness import _looks, stats  # noqa: PLC0415
-    from evaluation_harness._common import load_dataset  # noqa: PLC0415
+    """The trial to confirm, once the study, the test set and the trial allow it."""
+    from evaluation_harness import _looks  # noqa: PLC0415
 
-    goal, sid = model_studies.resolve(study)
-    s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
     if s.get("imported"):
         die(
             f"study {goal}/{sid} was imported ({s.get('source')}): its trials carry one number each, no system or "
@@ -346,15 +347,13 @@ def _confirm(
         die("no trial to confirm: none was kept (--trial K names one)", "not-found")
     if t.get("outcome") == "failed":
         die(f"trial {t['k']} failed: nothing to confirm", "not-allowed")
-    metric = str(s["measure"])
-    lower = _study.lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
-    limit = (
-        margin
-        if margin is not None
-        else ((s.get("accept") or {}).get("margin") if isinstance(s.get("accept"), dict) else None)
-    )
-    if rule == "noninferiority" and limit is None:
-        die("--rule noninferiority needs a margin (--margin, or accept.margin in the spec)", "bad-argument")
+    return t
+
+
+def _unseen_items(goal: str, s: dict[str, Any], test: str) -> tuple[list[str], int]:
+    """The test set's items neither in the validation set nor shown to a sampler, and how many were left out."""
+    from evaluation_harness._common import load_dataset  # noqa: PLC0415
+
     test_set = load_dataset(test)
     val = load_dataset(s["dataset"])
     seen = {it["item_id"] for it in val.get("items") or []} | {
@@ -369,6 +368,93 @@ def _confirm(
             f"every item of {test} is in the validation set or was shown to a sampler: none left",
             "not-enough",
         )
+    return items, excluded
+
+
+def _run_both(
+    cids: tuple[str, str],
+    *,
+    test: str,
+    goal: str,
+    s: dict[str, Any],
+    ids_file: Path,
+) -> dict[str, list[str]]:
+    """Run the trial's system and the baseline's on the test items: each one's run ids."""
+    trial_cid, base_cid = cids
+    runs: dict[str, list[str]] = {}
+    for cid in (trial_cid, base_cid):
+        code, _paid, rids = _study.run_system(
+            cid, test, goal, None, int(s.get("repeats") or 1), items=ids_file
+        )
+        if code != 0 or not rids:
+            die(
+                f"the confirmation's run of {cid} ended with exit {code}: the look stands, unanswered",
+                "failed",
+            )
+        runs[cid] = rids
+    return runs
+
+
+def _outcome(can: bool, rule: str, lv: dict[str, Any]) -> str:
+    """The confirmation's outcome under its rule."""
+    if not can:
+        outcome = "inconclusive"
+    elif rule == "superiority":
+        outcome = "better" if lv.get("verdict") == "SIGNIFICANT" else "not shown"
+    else:
+        outcome = (
+            "non-inferior" if (lv.get("noninferior") or {}).get("verdict") == "non-inferior" else "not shown"
+        )
+    return outcome
+
+
+def _say_verdict(
+    outcome: str,
+    v: dict[str, Any],
+    vs: dict[str, Any],
+    *,
+    runs: dict[str, list[str]],
+    trial_cid: str,
+    goal: str,
+    sid: str,
+    test: str,
+) -> None:
+    """Say the outcome with both deltas, and the promotion it suggests."""
+    _events.say(f"  outcome: {outcome} (delta {_study.fmt_delta(v.get('delta'))} on the test items; "
+          f"{_study.fmt_delta(vs.get('delta'))} on validation, "
+          "where it was chosen: the optimizer's curse makes that one larger)")  # fmt: skip
+    if outcome in ("better", "non-inferior"):
+        _events.say(f"  suggested (never run): evh run promote {runs[trial_cid][-1]} --goal {goal} "
+              f"--reason \"confirmed by {goal}/{sid} on {test}\"")  # fmt: skip
+
+
+def _confirm(
+    *,
+    study: str,
+    test: str,
+    rule: str,
+    trial: int | None,
+    margin: float | None,
+    dry_run: bool,
+    confirm_extra_look: bool,
+    override_no_evidence: bool,
+    require_named: Any,
+) -> dict[str, Any]:
+    from evaluation_harness import _looks, stats  # noqa: PLC0415
+
+    goal, sid = model_studies.resolve(study)
+    s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
+    t = _trial_to_confirm(goal, sid, s, st, test=test, trial=trial)
+    metric = str(s["measure"])
+    lower = _study.lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
+    limit = (
+        margin
+        if margin is not None
+        else ((s.get("accept") or {}).get("margin") if isinstance(s.get("accept"), dict) else None)
+    )
+    if rule == "noninferiority" and limit is None:
+        die("--rule noninferiority needs a margin (--margin, or accept.margin in the spec)", "bad-argument")
+    items, excluded = _unseen_items(goal, s, test)
     trial_cid, base_cid = t["system_id"], st["baseline"]
     on = f"-on-{test}"
     k = _looks.key(test, trial_cid + on, base_cid + on, metric, rule)
@@ -412,42 +498,20 @@ def _confirm(
             _store.mkdir(ids_file.parent, parents=True, exist_ok=True)
             _store.create_new(ids_file, ("\n".join(items) + "\n").encode("utf-8"))
         _open_sealed(test, [trial_cid, base_cid], look, who, f"study-confirm {goal}/{sid} trial {t['k']}")
-    runs: dict[str, list[str]] = {}
-    for cid in (trial_cid, base_cid):
-        code, _paid, rids = _study.run_system(
-            cid, test, goal, None, int(s.get("repeats") or 1), items=ids_file
-        )
-        if code != 0 or not rids:
-            die(
-                f"the confirmation's run of {cid} ended with exit {code}: the look stands, unanswered",
-                "failed",
-            )
-        runs[cid] = rids
+    runs = _run_both((trial_cid, base_cid), test=test, goal=goal, s=s, ids_file=ids_file)
     try:
         v = _study.pair_test(test, trial_cid, base_cid, metric, lower, limit, float(level))
     except Problem as exc:
         die(f"pair-test refused: ERROR ({exc.kind}): {exc}", "failed")
     lv = v.get("look") or {}
-    if not can:
-        outcome = "inconclusive"
-    elif rule == "superiority":
-        outcome = "better" if lv.get("verdict") == "SIGNIFICANT" else "not shown"
-    else:
-        outcome = (
-            "non-inferior" if (lv.get("noninferior") or {}).get("verdict") == "non-inferior" else "not shown"
-        )
+    outcome = _outcome(can, rule, lv)
     vs = next(x for x in st["trials"] if x.get("k") == t["k"]).get("vs_baseline") or {}
     line = _study.append(goal, sid, {
         "event": "confirm", "phase": "verdict", "trial": t["k"], "test": test, "rule": rule, "outcome": outcome,
         "delta": v.get("delta"), "p_one_sided": lv.get("p_one_sided"), "n": v.get("n"), "runs": runs,
         "validation_delta": vs.get("delta"), "look": {x: val for x, val in look.items() if x != "reused"},
     })  # fmt: skip
-    _events.say(f"  outcome: {outcome} (delta {_study.fmt_delta(v.get('delta'))} on the test items; "
-          f"{_study.fmt_delta(vs.get('delta'))} on validation, "
-          "where it was chosen: the optimizer's curse makes that one larger)")  # fmt: skip
-    if outcome in ("better", "non-inferior"):
-        _events.say(f"  suggested (never run): evh run promote {runs[trial_cid][-1]} --goal {goal} "
-              f"--reason \"confirmed by {goal}/{sid} on {test}\"")  # fmt: skip
+    _say_verdict(outcome, v, vs, runs=runs, trial_cid=trial_cid, goal=goal, sid=sid, test=test)
     return {"dry_run": None, "confirm": line}
 
 

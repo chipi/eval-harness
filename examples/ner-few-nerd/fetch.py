@@ -124,7 +124,8 @@ def item_id(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:40]
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
+    """The command line of this fetcher."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--n", type=int, default=280, help="sentences to draw (default: 280)")
     ap.add_argument("--dataset-id", default=None, help="harness dataset_id (default: few_nerd_<n>)")
@@ -138,15 +139,11 @@ def main() -> int:
         help="skip sentences shorter than this (default: 3); see DEGENERATE ITEMS in the module docstring",
     )
     ap.add_argument("--force", action="store_true", help="overwrite an existing slice")
-    args = ap.parse_args()
+    return ap
 
-    dataset_id = args.dataset_id or f"few_nerd_{args.n}"
-    sources = ROOT / "data" / "sources" / dataset_id
-    golds = ROOT / "data" / "references" / "gold" / dataset_id
-    if sources.exists() and not args.force:
-        print(f"{sources} already exists — pass --force to refetch")
-        return 0
 
+def _draw(args: argparse.Namespace) -> tuple[list, list]:
+    """(the n kept rows of the seeded permutation, the sentences skipped as too short)."""
     # ONE permutation, seeded independently of --n, so a smaller slice is a strict PREFIX
     # of a larger one and the two are nested for holdout analysis.
     rng = random.Random(args.seed)
@@ -172,6 +169,11 @@ def main() -> int:
     if len(rows) < args.n:
         sys.exit(f"exhausted the split at {len(rows)} of {args.n} items")
 
+    return rows, skipped
+
+
+def _write_slice(rows: list, sources: Path, golds: Path, dataset_id: str) -> tuple[collections.Counter, int]:
+    """Write the slice's texts and gold references; (entity counts by type, sentences with none)."""
     # CLEAR BEFORE WRITING. --force used to overwrite files and leave orphans, so a
     # refetch that dropped an item left the old copy on disk and dataset-create picked it
     # straight back up: the first filtered run produced 57 items from a 56-item draw, and
@@ -200,7 +202,20 @@ def main() -> int:
             json.dumps(ents, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
     where.write(ROOT, dataset_id)
+    return counts, empty
 
+
+def _report(
+    args: argparse.Namespace,
+    dataset_id: str,
+    sources: Path,
+    golds: Path,
+    rows: list,
+    skipped: list,
+    counts: collections.Counter,
+    empty: int,
+) -> None:
+    """Print what was written, the floor an empty prediction scores, and the next commands."""
     n_ents = sum(counts.values())
     print(f"\n{len(rows)} sentence(s) written, seed {args.seed}")
     print(f"  texts      {sources}")
@@ -226,6 +241,22 @@ def main() -> int:
     else:
         print(f"  make dataset-create DATASET_ID={dataset_id} ARGS='--source-dir data/sources/{dataset_id}'")
         print(f"  make dataset-materialize DATASET_ID={dataset_id}")
+
+
+def main() -> int:
+    ap = _parser()
+    args = ap.parse_args()
+
+    dataset_id = args.dataset_id or f"few_nerd_{args.n}"
+    sources = ROOT / "data" / "sources" / dataset_id
+    golds = ROOT / "data" / "references" / "gold" / dataset_id
+    if sources.exists() and not args.force:
+        print(f"{sources} already exists — pass --force to refetch")
+        return 0
+
+    rows, skipped = _draw(args)
+    counts, empty = _write_slice(rows, sources, golds, dataset_id)
+    _report(args, dataset_id, sources, golds, rows, skipped, counts, empty)
     return 0
 
 

@@ -278,6 +278,66 @@ def check_round(browser, base: str) -> None:
     page.close()
 
 
+def _check_clone_and_phone(browser, base: str) -> None:
+    """r4's clone form, and the rail and r1's chart on a phone."""
+    page, errors = seeded(
+        browser,
+        base,
+        {**STATE, "r4": {"question": "Does a smaller local model match bart_l?"}, "tab": "r4"},
+        viewport={"width": 1280, "height": 900},
+    )
+    page.goto(base + "#eval")
+    page.wait_for_timeout(300)
+    page.locator("#clonebox > summary").click()
+    page.locator("#cladd").click()
+    empty_err = page.get_attribute("#clto", "aria-invalid") == "true" and page.locator(
+        "#clmsg"
+    ).inner_text().startswith("Error:")
+    page.locator("#clto").fill("0.7")
+    page.locator("#cladd").click()
+    page.wait_for_timeout(200)
+    check(
+        "workbench: an empty clone is an error; an added one keeps the fold open and focus on its Remove",
+        empty_err
+        and page.evaluate("document.querySelector('#clonebox').open")
+        and page.evaluate("document.activeElement.dataset.unclone") == "0",
+        page.evaluate("document.activeElement.outerHTML.slice(0, 80)"),
+    )
+    page.close()
+    page, errors = seeded(browser, base, STATE, viewport={"width": 390, "height": 844}, is_mobile=True)
+    page.goto(base + "#eval")
+    page.wait_for_timeout(300)
+    folded = page.evaluate(
+        "[...document.querySelectorAll('#rail > a.step')].filter(a => a.offsetParent).length"
+    )
+    page.locator(".railtoggle").click()
+    opened = page.evaluate(
+        "[...document.querySelectorAll('#rail > a.step')].filter(a => a.offsetParent).length"
+    )
+    check(
+        "workbench: on a phone the rail is one line naming the step, and opens to every step",
+        folded == 0
+        and opened > 5
+        and "Step 5 of 5" in page.locator(".railtoggle").inner_text()
+        and not errors,
+        (folded, opened),
+    )
+    chart = page.evaluate(
+        """(() => { const svg = [...document.querySelectorAll('svg.scatter')].find(s => s.getBoundingClientRect().width);
+          const box = svg.getBoundingClientRect(), r = [...svg.querySelectorAll('text')].map(t => t.getBoundingClientRect());
+          const outside = r.filter(b => b.left < box.left - 0.5 || b.right > box.right + 0.5 || b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5).length;
+          let hits = 0; r.forEach((a, i) => r.slice(i + 1).forEach(b => { if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits++; }));
+          const px = Math.min(...[...svg.querySelectorAll('text')].map(t => parseFloat(getComputedStyle(t).fontSize) * box.width / svg.viewBox.baseVal.width));
+          return { cls: svg.getAttribute('class'), outside, hits, px: +px.toFixed(2) }; })()"""
+    )
+    check(
+        "workbench: on a phone r1's chart is the phone's own, its words 11px or more, none leaving it or on another",
+        chart["cls"].endswith("phone") and chart["outside"] == 0 and chart["hits"] == 0 and chart["px"] >= 11,
+        chart,
+    )
+    page.close()
+
+
 def check_verdicts_and_reading(browser, base: str) -> None:
     """r4's verdicts are `evh round list`': every arm in play against the round's leader (bart_l), Holm across them
     (rounds.evidence; stats.holm reports a raw p and its threshold). bart_s, raw p 0.0158, is third of four and under
@@ -372,62 +432,7 @@ def check_verdicts_and_reading(browser, base: str) -> None:
         opened_panel,
     )
     page.close()
-    page, errors = seeded(
-        browser,
-        base,
-        {**STATE, "r4": {"question": "Does a smaller local model match bart_l?"}, "tab": "r4"},
-        viewport={"width": 1280, "height": 900},
-    )
-    page.goto(base + "#eval")
-    page.wait_for_timeout(300)
-    page.locator("#clonebox > summary").click()
-    page.locator("#cladd").click()
-    empty_err = page.get_attribute("#clto", "aria-invalid") == "true" and page.locator(
-        "#clmsg"
-    ).inner_text().startswith("Error:")
-    page.locator("#clto").fill("0.7")
-    page.locator("#cladd").click()
-    page.wait_for_timeout(200)
-    check(
-        "workbench: an empty clone is an error; an added one keeps the fold open and focus on its Remove",
-        empty_err
-        and page.evaluate("document.querySelector('#clonebox').open")
-        and page.evaluate("document.activeElement.dataset.unclone") == "0",
-        page.evaluate("document.activeElement.outerHTML.slice(0, 80)"),
-    )
-    page.close()
-    page, errors = seeded(browser, base, STATE, viewport={"width": 390, "height": 844}, is_mobile=True)
-    page.goto(base + "#eval")
-    page.wait_for_timeout(300)
-    folded = page.evaluate(
-        "[...document.querySelectorAll('#rail > a.step')].filter(a => a.offsetParent).length"
-    )
-    page.locator(".railtoggle").click()
-    opened = page.evaluate(
-        "[...document.querySelectorAll('#rail > a.step')].filter(a => a.offsetParent).length"
-    )
-    check(
-        "workbench: on a phone the rail is one line naming the step, and opens to every step",
-        folded == 0
-        and opened > 5
-        and "Step 5 of 5" in page.locator(".railtoggle").inner_text()
-        and not errors,
-        (folded, opened),
-    )
-    chart = page.evaluate(
-        """(() => { const svg = [...document.querySelectorAll('svg.scatter')].find(s => s.getBoundingClientRect().width);
-          const box = svg.getBoundingClientRect(), r = [...svg.querySelectorAll('text')].map(t => t.getBoundingClientRect());
-          const outside = r.filter(b => b.left < box.left - 0.5 || b.right > box.right + 0.5 || b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5).length;
-          let hits = 0; r.forEach((a, i) => r.slice(i + 1).forEach(b => { if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits++; }));
-          const px = Math.min(...[...svg.querySelectorAll('text')].map(t => parseFloat(getComputedStyle(t).fontSize) * box.width / svg.viewBox.baseVal.width));
-          return { cls: svg.getAttribute('class'), outside, hits, px: +px.toFixed(2) }; })()"""
-    )
-    check(
-        "workbench: on a phone r1's chart is the phone's own, its words 11px or more, none leaving it or on another",
-        chart["cls"].endswith("phone") and chart["outside"] == 0 and chart["hits"] == 0 and chart["px"] >= 11,
-        chart,
-    )
-    page.close()
+    _check_clone_and_phone(browser, base)
 
 
 CNN = {"id": "cnn_dailymail_200", "items": 200}

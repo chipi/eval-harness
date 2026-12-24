@@ -514,9 +514,14 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "arm_runs",
     ): "the adapter's listing, oldest first as its contract says; "
     "the latest run of an arm is `_latest`, which is `model.runs.latest`",
-    ("F2/purpose-or-label", "run.py", "body"): "a writer: asks where a repeat will be read before it runs "
+    ("F2/purpose-or-label", "run.py", "_ready"): "a writer: asks where a repeat will be read before it runs "
     "(`_repeat_reading`, the owner's); R4 is on the writers",
     ("F2/purpose-or-label", "run.py", "_refuse_purpose"): "the same writer, where it refuses a purpose",
+    (
+        "F3/cost-or-zero",
+        "judge_validate.py",
+        "_check_can_call",
+    ): "the same estimate as `_say_dry_run` sums, where it is held against the cap",
     ("F2/purpose-or-label", "run.py", "_dry_run_of"): "the same writer, in its dry run",
     (
         "F2/purpose-or-label",
@@ -538,7 +543,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "run.py",
         "_run_id_taken",
     ): "a writer: names the passes of `--repeat N`; membership is `repeat_index` (`model.runs.set_of`)",
-    ("F2/run-id-suffix", "run.py", "body"): "the same",
+    ("F2/run-id-suffix", "run.py", "_passes"): "the same",
     # F3
     ("F3/cost-or-zero", "_spend.py", "run_child"): "a total of what a child recorded",
     (
@@ -552,7 +557,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F3/cost-or-zero",
         "judge_validate.py",
-        "body",
+        "_say_dry_run",
     ): "a total of the judges' estimates; each line says `unpriced`",
     (
         "F3/cost-or-zero",
@@ -565,7 +570,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "rescore.py",
         "_rescore_row",
     ): "compares a bill with the old recorded cost to say a row was re-costed (a writer)",
-    ("F3/cost-or-zero", "run.py", "body"): "a total of the runs made (a writer)",
+    ("F3/cost-or-zero", "run.py", "_finish"): "a total of the runs made (a writer)",
     ("F3/cost-truth", "_spend.py", "add"): "adding 0 or nothing to the running total changes nothing",
     ("F3/cost-truth", "_spend.py", "net"): "the same",
     ("F3/cost-truth", "catalog_adapter.py", "smoke_spend"): "a smoke that spent nothing is no spend event",
@@ -608,12 +613,12 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F4/hosts",
         "catalog_serve.py",
-        "main",
+        "_public_mode",
     ): "transport: the listener's host allow-list, not whether the surface is public; sets the hosts from `--public`",
     (
         "F4/publish",
         "catalog_serve.py",
-        "main",
+        "_public_mode",
     ): "sets and checks `--publish`; `_visibility.published` reads it back",
     (
         "F4/publish",
@@ -637,13 +642,13 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F6/baselines-without-goal",
         "catalog_arms.py",
-        "render_arms",
+        "_change_feed",
     ): "lists every goal's baseline on the dataset, each with its own goal",
     ("F6/baselines-without-goal", "catalog_build.py", "events"): "the same",
     (
         "F6/baselines-without-goal",
         "catalog_build.py",
-        "render_dataset",
+        "_baseline_answers",
     ): "the same: the cell names the goal beside each",
     ("F6/baselines-without-goal", "catalog_views.py", "print_dataset_catalog"): "the same",
     (

@@ -1125,6 +1125,111 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128
 
 
+def _route_params(op, method: str, parts: list[str]) -> dict | None:
+    """What the route's `{...}` parts hold when `op`'s method and route match the path; else None."""
+    want = op.route.strip("/").split("/")
+    if op.method != method or len(want) != len(parts):
+        return None
+    if any(w != p for w, p in zip(want, parts, strict=True) if not w.startswith("{")):
+        return None
+    return {w[1:-1]: unquote(p) for w, p in zip(want, parts, strict=True) if w.startswith("{")}
+
+
+def _read_inputs(op, url, public: bool) -> tuple:
+    """A read's (inputs, optional) from the query, or None and the refusal's (code, body)."""
+    q = parse_qs(url.query)
+    # `optional=1`: the caller shows the answer only when there is one (a Workbench chart, a file a project
+    # may not have), so a read with nothing to show is answered 200 with why (`empty`), as the command
+    # says it, not as an error (a browser logs every 4xx in its console).
+    optional = q.pop("optional", ["0"])[-1] == "1"
+    # An input a public server does not take is refused, not ignored: a caller who asked for an item's text
+    # or a rendered file is told, and never answered as if the input had been given.
+    refused = sorted(k for k in q if k in op.inputs and k not in op.schema(public)["properties"])
+    if public and refused:
+        return None, (
+            400,
+            {
+                "error": f"{op.name}: {', '.join(refused)} not taken on a public server",
+                "kind": "not-public",
+            },
+        )
+    try:
+        inputs = query_inputs(op.inputs, q)
+    except ValueError as exc:
+        return None, (400, {"error": f"{op.name}: {exc}"})
+    return (inputs, optional), None
+
+
+def _arguments_problem(op, params: dict, inputs: dict, public: bool) -> str | None:
+    """Why the operation's schema refuses the call's inputs; None when it takes them."""
+    import jsonschema  # noqa: PLC0415
+    from evaluation_harness import mcp_server  # noqa: PLC0415
+
+    try:
+        if public:  # as the public MCP server checks a call: the tool's own schema, and the sizes
+            mcp_server.check_arguments(op, {**params, **inputs}, public=True)
+        else:
+            jsonschema.validate({k: v for k, v in inputs.items() if k != "by"}, op.schema())
+    except jsonschema.ValidationError as exc:
+        return f"{op.name}: {registry.input_problem(exc)}"
+    except ValueError as exc:
+        return f"{op.name}: {exc}"
+    return None
+
+
+def _run_operation(
+    op, params: dict, inputs: dict, acting, optional: bool, public: bool, key: str, say
+) -> bool:
+    """Call the operation and answer through `say` with its result or its refusal."""
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    def words(text: str) -> str:
+        """What a refusal says: on a public server with no path of this machine in it."""
+        from evaluation_harness import _cmdline  # noqa: PLC0415
+
+        return (
+            _cmdline.public_error("ERROR: " + " ".join(text.split()), ROOT)[len("ERROR: ") :]
+            if public
+            else text
+        )
+
+    def nothing(kind: str, why: str, optional: bool = optional, name: str = op.name) -> bool | None:
+        """A read asked as optional with nothing to show, answered 200 with why; None for any other refusal."""
+        if not (optional and kind in ("not-enough", "not-found")):
+            return None
+        return say(200, {**_envelope(name, None), "empty": why, "kind": kind})
+
+    def call(op=op, params=params, inputs=inputs, acting=acting):
+        if not public:
+            if acting is None:
+                return op.call(**params, **inputs)
+            with _actor.calling(*acting):
+                return op.call(**params, **inputs)
+        with (
+            _COMPUTE,
+            _visibility.public_call(True),
+        ):  # two at once; what it reads, it reads as a public call
+            return op.call(**params, **inputs)
+
+    gen = _GEN[0]
+    try:
+        result = call()
+    except Problem as exc:
+        return nothing(exc.kind, words(str(exc))) or say(
+            REFUSAL_STATUS.get(exc.kind, 400),
+            {"error": words(str(exc)), "kind": exc.kind, "problems": [] if public else exc.problems},
+        )
+    except SystemExit as exc:  # an exit that is not a refusal (Op.call makes those a Problem): a failure
+        return say(REFUSAL_STATUS.get("failed", 400), {"error": words(str(exc)), "kind": "failed"})
+    if op.kind != "read":
+        data_changed(f"{op.name} through the API")
+    if public:  # as the MCP server answers: a NaN or an infinity is null, which a browser's JSON.parse reads
+        data = json.dumps(_envelope(op.name, result)).encode()
+        _keep(key, 200, data, gen)
+        return say(200, data)
+    return say(200, _envelope(op.name, result))
+
+
 class Handler(SimpleHTTPRequestHandler):
     """HTTP request handler for catalog serving and API endpoints."""
 
@@ -1216,6 +1321,43 @@ class Handler(SimpleHTTPRequestHandler):
                     given = v
         return bool(given and API_TOKEN and hmac.compare_digest(given, API_TOKEN[0]))
 
+    def _session(self, url) -> None:
+        """GET /api/v1/session: the token in the address traded for the cookie, then on to `next` when it is this server's."""
+        # The Workbench's first load trades the token in its address for a cookie (HttpOnly, SameSite=Strict).
+        import hmac  # noqa: PLC0415
+
+        tok = (parse_qs(url.query).get("token") or [""])[0]
+        if not (tok and API_TOKEN and hmac.compare_digest(tok, API_TOKEN[0])):
+            return self._json(401, {"error": "no valid token"}, cache=False)
+        nxt = (parse_qs(url.query).get("next") or [""])[0]
+        local_page = nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt
+        self.send_response(303 if local_page else 204)
+        # The printed Configure link: the cookie, then the page itself (this server's only).
+        if local_page:
+            self.send_header("Location", nxt)
+        self.send_header("Set-Cookie", f"{API_COOKIE}={tok}; HttpOnly; SameSite=Strict; Path=/api/")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        return
+
+    def _estimate(self) -> None:
+        """POST /api/v1/estimate: what the operation in the body would cost."""
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > API_MAX_BODY:
+            return self._json(413, {"error": f"an estimate is at most {API_MAX_BODY:,} bytes"}, cache=False)
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+        except ValueError:
+            return self._json(
+                400,
+                {"error": 'the body is a JSON object: {"operation": ..., "inputs": {...}}'},
+                cache=False,
+            )
+        if not isinstance(body, dict):
+            return self._json(400, {"error": "the body is a JSON object"}, cache=False)
+        code, answer_body = api_estimate(body)
+        return self._json(code, answer_body, cache=False)
+
     def _api(self, method: str) -> None:
         """/api/v1/: the token on every call, this machine's Host (`_refuse`), no foreign Origin, and the data header on
         every call that is not a read (RFC-026, Who may call)."""
@@ -1233,22 +1375,7 @@ class Handler(SimpleHTTPRequestHandler):
         if LIMITS["hosts"]:
             return self._viewer(method, url)
         if method == "GET" and url.path == "/api/v1/session":
-            # The Workbench's first load trades the token in its address for a cookie (HttpOnly, SameSite=Strict).
-            import hmac  # noqa: PLC0415
-
-            tok = (parse_qs(url.query).get("token") or [""])[0]
-            if not (tok and API_TOKEN and hmac.compare_digest(tok, API_TOKEN[0])):
-                return self._json(401, {"error": "no valid token"}, cache=False)
-            nxt = (parse_qs(url.query).get("next") or [""])[0]
-            local_page = nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt
-            self.send_response(303 if local_page else 204)
-            # The printed Configure link: the cookie, then the page itself (this server's only).
-            if local_page:
-                self.send_header("Location", nxt)
-            self.send_header("Set-Cookie", f"{API_COOKIE}={tok}; HttpOnly; SameSite=Strict; Path=/api/")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            return
+            return self._session(url)
         if not self._api_authorized():
             return self._json(
                 401, {"error": "the API needs the server's token (.build/api-token)"}, cache=False
@@ -1258,23 +1385,7 @@ class Handler(SimpleHTTPRequestHandler):
         if url.path == "/api/v1/jobs" or url.path.startswith("/api/v1/jobs/"):
             return self._jobs_route(method, url)
         if method == "POST" and url.path == "/api/v1/estimate":
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > API_MAX_BODY:
-                return self._json(
-                    413, {"error": f"an estimate is at most {API_MAX_BODY:,} bytes"}, cache=False
-                )
-            try:
-                body = json.loads(self.rfile.read(n) or b"{}") if n else {}
-            except ValueError:
-                return self._json(
-                    400,
-                    {"error": 'the body is a JSON object: {"operation": ..., "inputs": {...}}'},
-                    cache=False,
-                )
-            if not isinstance(body, dict):
-                return self._json(400, {"error": "the body is a JSON object"}, cache=False)
-            code, answer_body = api_estimate(body)
-            return self._json(code, answer_body, cache=False)
+            return self._estimate()
         if self._model_route(method, url):
             return None
         if method != "GET" and self.headers.get(DATA_HEADER) != "1":
@@ -1314,9 +1425,7 @@ class Handler(SimpleHTTPRequestHandler):
         (who acted, RFC-027; an agent names `for`, the person it acts for). None when no operation's route matches.
         On a public server (a viewer's) only a read the public MCP server offers is run, as a public call, with only the
         inputs it takes there, its answers kept and at most two computed at once; anything else is refused."""
-        import jsonschema  # noqa: PLC0415
-        from evaluation_harness import mcp_server, ops  # noqa: PLC0415
-        from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+        from evaluation_harness import ops  # noqa: PLC0415
 
         public = _visibility.public()
 
@@ -1324,24 +1433,11 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(code, body, cache=False)
             return True
 
-        def words(text: str) -> str:
-            """What a refusal says: on a public server with no path of this machine in it."""
-            from evaluation_harness import _cmdline  # noqa: PLC0415
-
-            return (
-                _cmdline.public_error("ERROR: " + " ".join(text.split()), ROOT)[len("ERROR: ") :]
-                if public
-                else text
-            )
-
         parts = url.path[len("/api/v1") :].strip("/").split("/")
         for op in ops.OPS.values():
-            want = op.route.strip("/").split("/")
-            if op.method != method or len(want) != len(parts):
+            params = _route_params(op, method, parts)
+            if params is None:
                 continue
-            if any(w != p for w, p in zip(want, parts, strict=True) if not w.startswith("{")):
-                continue
-            params = {w[1:-1]: unquote(p) for w, p in zip(want, parts, strict=True) if w.startswith("{")}
             from evaluation_harness import _api  # noqa: PLC0415
 
             bad = next(((k, v) for k, v in params.items() if _api.id_problem(v)), None)
@@ -1369,98 +1465,43 @@ class Handler(SimpleHTTPRequestHandler):
                 None  # a write's actor: by, and for an agent whom it acts for
             )
             if op.kind == "read":
-                q = parse_qs(url.query)
-                # `optional=1`: the caller shows the answer only when there is one (a Workbench chart, a file a project
-                # may not have), so a read with nothing to show is answered 200 with why (`empty`), as the command
-                # says it, not as an error (a browser logs every 4xx in its console).
-                optional = q.pop("optional", ["0"])[-1] == "1"
-                # An input a public server does not take is refused, not ignored: a caller who asked for an item's text
-                # or a rendered file is told, and never answered as if the input had been given.
-                refused = sorted(k for k in q if k in op.inputs and k not in op.schema(public)["properties"])
-                if public and refused:
-                    return say(
-                        400,
-                        {
-                            "error": f"{op.name}: {', '.join(refused)} not taken on a public server",
-                            "kind": "not-public",
-                        },
-                    )
-                try:
-                    inputs = query_inputs(op.inputs, q)
-                except ValueError as exc:
-                    return say(400, {"error": f"{op.name}: {exc}"})
+                got, refused = _read_inputs(op, url, public)
+                if refused:
+                    return say(*refused)
+                inputs, optional = got
             else:
-                if self.headers.get(DATA_HEADER) != "1":
-                    return say(403, {"error": f"a write needs the {DATA_HEADER}: 1 header"})
-                n = int(self.headers.get("Content-Length") or 0)
-                if n > API_MAX_BODY:
-                    return say(413, {"error": f"a write is at most {API_MAX_BODY:,} bytes"})
-                try:
-                    body = json.loads(self.rfile.read(n) or b"{}") if n else {}
-                except ValueError:
-                    body = None
-                if not isinstance(body, dict):
-                    return say(400, {"error": "the body is a JSON object"})
-                by, for_ = body.pop("by", None), body.pop("for", None)
-                if not isinstance(by, str) or not by.strip().startswith(("person:", "agent:")):
-                    return say(400, {"error": "by: who acted, person:NAME or agent:NAME (RFC-027)"})
-                if by.startswith("agent:") and not (isinstance(for_, str) and for_.strip()):
-                    return say(
-                        400, {"error": f"{by} is an agent: name the person it acts for (for: person:NAME)"}
-                    )
-                inputs = body
-                inputs["by"] = by.strip() + (f" for {for_.strip()}" if by.startswith("agent:") else "")
-                acting = (by.strip(), for_.strip() if isinstance(for_, str) else None)
-            try:
-                if public:  # as the public MCP server checks a call: the tool's own schema, and the sizes
-                    mcp_server.check_arguments(op, {**params, **inputs}, public=True)
-                else:
-                    jsonschema.validate({k: v for k, v in inputs.items() if k != "by"}, op.schema())
-            except jsonschema.ValidationError as exc:
-                return say(400, {"error": f"{op.name}: {registry.input_problem(exc)}"})
-            except ValueError as exc:
-                return say(400, {"error": f"{op.name}: {exc}"})
-
-            def nothing(kind: str, why: str, optional: bool = optional, name: str = op.name) -> bool | None:
-                """A read asked as optional with nothing to show, answered 200 with why; None for any other refusal."""
-                if not (optional and kind in ("not-enough", "not-found")):
-                    return None
-                return say(200, {**_envelope(name, None), "empty": why, "kind": kind})
-
-            def call(op=op, params=params, inputs=inputs, acting=acting):
-                if not public:
-                    if acting is None:
-                        return op.call(**params, **inputs)
-                    with _actor.calling(*acting):
-                        return op.call(**params, **inputs)
-                with (
-                    _COMPUTE,
-                    _visibility.public_call(True),
-                ):  # two at once; what it reads, it reads as a public call
-                    return op.call(**params, **inputs)
-
-            gen = _GEN[0]
-            try:
-                result = call()
-            except Problem as exc:
-                return nothing(exc.kind, words(str(exc))) or say(
-                    REFUSAL_STATUS.get(exc.kind, 400),
-                    {"error": words(str(exc)), "kind": exc.kind, "problems": [] if public else exc.problems},
-                )
-            except (
-                SystemExit
-            ) as exc:  # an exit that is not a refusal (Op.call makes those a Problem): a failure
-                return say(REFUSAL_STATUS.get("failed", 400), {"error": words(str(exc)), "kind": "failed"})
-            if op.kind != "read":
-                data_changed(f"{op.name} through the API")
-            if (
-                public
-            ):  # as the MCP server answers: a NaN or an infinity is null, which a browser's JSON.parse reads
-                data = json.dumps(_envelope(op.name, result)).encode()
-                _keep(key, 200, data, gen)
-                return say(200, data)
-            return say(200, _envelope(op.name, result))
+                got, refused = self._write_inputs()
+                if refused:
+                    return say(*refused)
+                inputs, acting = got
+            problem = _arguments_problem(op, params, inputs, public)
+            if problem:
+                return say(400, {"error": problem})
+            return _run_operation(op, params, inputs, acting, optional, public, key, say)
         return False
+
+    def _write_inputs(self) -> tuple:
+        """A write's (inputs, actor) from the header and the body, or None and the refusal's (code, body)."""
+        if self.headers.get(DATA_HEADER) != "1":
+            return None, (403, {"error": f"a write needs the {DATA_HEADER}: 1 header"})
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > API_MAX_BODY:
+            return None, (413, {"error": f"a write is at most {API_MAX_BODY:,} bytes"})
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return None, (400, {"error": "the body is a JSON object"})
+        by, for_ = body.pop("by", None), body.pop("for", None)
+        if not isinstance(by, str) or not by.strip().startswith(("person:", "agent:")):
+            return None, (400, {"error": "by: who acted, person:NAME or agent:NAME (RFC-027)"})
+        if by.startswith("agent:") and not (isinstance(for_, str) and for_.strip()):
+            return None, (400, {"error": f"{by} is an agent: name the person it acts for (for: person:NAME)"})
+        inputs = body
+        inputs["by"] = by.strip() + (f" for {for_.strip()}" if by.startswith("agent:") else "")
+        acting = (by.strip(), for_.strip() if isinstance(for_, str) else None)
+        return (inputs, acting), None
 
     def _job_route(self, op, params: dict) -> None:
         """A decision or a work operation (RFC-032 step 9 P3): POST of its resource starts a job and answers 202 with
@@ -1531,6 +1572,65 @@ class Handler(SimpleHTTPRequestHandler):
             body.get("max_cost_usd"),
         )
 
+    def _jobs_get(self, parts: list[str], q: dict, url) -> None:
+        """GET of the jobs: the list, one job, its log or one of its files."""
+        from evaluation_harness import _api, _jobs  # noqa: PLC0415
+
+        if not parts:
+            try:
+                found = _jobs.list_jobs(
+                    q.get("state"), (q.get("operation") or [None])[0], (q.get("goal") or [None])[0]
+                )
+                page = {k: (q.get(k) or ["0"])[0] for k in ("offset", "limit")}
+                if not all(v.isascii() and v.isdigit() for v in page.values()):
+                    raise ValueError(
+                        "offset and limit are whole numbers, 0 or more, not "
+                        + ", ".join(
+                            f"{k}={v!r}" for k, v in page.items() if not (v.isascii() and v.isdigit())
+                        )
+                    )
+                offset, limit = int(page["offset"]), int(page["limit"])
+            except ValueError as exc:
+                return self._json(400, {"error": f"jobs: {exc}"}, cache=False)
+            shown = found[offset : offset + limit] if limit else found[offset:]
+            return self._json(200, {"jobs": shown, "total": len(found)}, cache=False)
+        job_id = parts[0]
+        if len(parts) == 1:
+            return self._json(200, _jobs.read(job_id), cache=False)
+        if parts[1:] == ["log"]:
+            data, nxt = _jobs.log_from(job_id, int((q.get("from") or ["0"])[0]))
+            return self._json(200, {"log": data.decode("utf-8", "replace"), "next": nxt}, cache=False)
+        if len(parts) == 3 and parts[1] == "files":
+            f = _jobs.job_dir(job_id) / _api._safe_name(parts[2])
+            from evaluation_harness._sheet import KEY_SUFFIX  # noqa: PLC0415
+
+            if f.name.endswith(KEY_SUFFIX):
+                return self._json(
+                    403,
+                    {
+                        "error": f"{f.name} is a blind sheet's key: it stays with the job, so the sheet stays "
+                        f"blind; sheet-import reads it there (export_job: {job_id})"
+                    },
+                    cache=False,
+                )
+            if parts[2] in (
+                "job.json",
+                "state.json",
+                "supervisor.lock",
+                "supervisor.pid",
+            ) or not _store.is_file(f):
+                return self._json(404, {"error": f"no file {parts[2]!r} in job {job_id}"}, cache=False)
+            body = _store.read_bytes(f)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{f.name}"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return None
+        return self._json(404, {"error": f"no API route GET {url.path}"}, cache=False)
+
     def _jobs_route(self, method: str, url) -> None:
         """The jobs (RFC-026 step 3): list, read, follow the log, fetch an artifact (GET); start, stop, resume (POST,
         with the data header)."""
@@ -1540,62 +1640,7 @@ class Handler(SimpleHTTPRequestHandler):
         q = parse_qs(url.query)
         try:
             if method == "GET":
-                if not parts:
-                    try:
-                        found = _jobs.list_jobs(
-                            q.get("state"), (q.get("operation") or [None])[0], (q.get("goal") or [None])[0]
-                        )
-                        page = {k: (q.get(k) or ["0"])[0] for k in ("offset", "limit")}
-                        if not all(v.isascii() and v.isdigit() for v in page.values()):
-                            raise ValueError(
-                                "offset and limit are whole numbers, 0 or more, not "
-                                + ", ".join(
-                                    f"{k}={v!r}" for k, v in page.items() if not (v.isascii() and v.isdigit())
-                                )
-                            )
-                        offset, limit = int(page["offset"]), int(page["limit"])
-                    except ValueError as exc:
-                        return self._json(400, {"error": f"jobs: {exc}"}, cache=False)
-                    shown = found[offset : offset + limit] if limit else found[offset:]
-                    return self._json(200, {"jobs": shown, "total": len(found)}, cache=False)
-                job_id = parts[0]
-                if len(parts) == 1:
-                    return self._json(200, _jobs.read(job_id), cache=False)
-                if parts[1:] == ["log"]:
-                    data, nxt = _jobs.log_from(job_id, int((q.get("from") or ["0"])[0]))
-                    return self._json(200, {"log": data.decode("utf-8", "replace"), "next": nxt}, cache=False)
-                if len(parts) == 3 and parts[1] == "files":
-                    f = _jobs.job_dir(job_id) / _api._safe_name(parts[2])
-                    from evaluation_harness._sheet import KEY_SUFFIX  # noqa: PLC0415
-
-                    if f.name.endswith(KEY_SUFFIX):
-                        return self._json(
-                            403,
-                            {
-                                "error": f"{f.name} is a blind sheet's key: it stays with the job, so the sheet stays "
-                                f"blind; sheet-import reads it there (export_job: {job_id})"
-                            },
-                            cache=False,
-                        )
-                    if parts[2] in (
-                        "job.json",
-                        "state.json",
-                        "supervisor.lock",
-                        "supervisor.pid",
-                    ) or not _store.is_file(f):
-                        return self._json(
-                            404, {"error": f"no file {parts[2]!r} in job {job_id}"}, cache=False
-                        )
-                    body = _store.read_bytes(f)
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Content-Disposition", f'attachment; filename="{f.name}"')
-                    self.send_header("Content-Length", str(len(body)))
-                    self.send_header("Cache-Control", "no-store")
-                    self.end_headers()
-                    self.wfile.write(body)
-                    return None
-                return self._json(404, {"error": f"no API route GET {url.path}"}, cache=False)
+                return self._jobs_get(parts, q, url)
             if self.headers.get(DATA_HEADER) != "1":
                 return self._json(
                     403,
@@ -1848,8 +1893,8 @@ def _common_prog() -> str | None:
     return evh_prog()
 
 
-def main() -> int:
-    """Start the catalog server on localhost or in public mode."""
+def _parser() -> argparse.ArgumentParser:
+    """The command's options."""
     ap = argparse.ArgumentParser(prog=_common_prog(), description=__doc__.splitlines()[0])
     ap.add_argument(
         "--port",
@@ -1934,74 +1979,47 @@ def main() -> int:
         metavar="LABEL=URL",
         help="a part of the publication, for the header",
     )
-    args = ap.parse_args()
-    if args.public and args.behind_proxy:
-        die("--public and --behind-proxy are two deployments: one at a time", "bad-argument")
-    from evaluation_harness import catalog_build  # noqa: PLC0415
+    return ap
 
-    catalog_build.SECTIONS = catalog_build.configure(
-        api=args.api,
-        brand=args.brand,
-        head=args.head,
-        about=args.about,
-        repo=args.repo,
-        mcp=args.mcp,
-        mcp_howto=args.mcp_howto,
-        card=args.card,
-        link=args.link,
-    )
-    if args.port is None:
-        from evaluation_harness._common import project_port  # noqa: PLC0415
 
-        args.port = 8765 if args.public else project_port("catalog")
-    global HOOKS
-    HOOKS = load_hooks(args.hooks) if args.hooks else None
-    _common.use_p_cache()  # the API's views draw the goals' tests in this process; keep them as `evh` does
-    # The API's views read every arm's scores: kept (and dropped when the data changes: refresh -> cache_clear), not
-    # read again for each request.
-    set_adapter(scores_once(load_catalog_adapter(args.adapter), held=True))
-    LIMITS["max_arms"] = args.max_arms
-    if args.public:
-        LIMITS["hosts"] = tuple(h.strip() for h in args.public.split(",") if h.strip())
-        LIMITS["rate"] = args.rate
-        LIMITS["client_header"] = args.client_header
-        LIMITS["publish"] = tuple(x.strip() for x in args.publish.split(",") if x.strip())
-        bad = set(LIMITS["publish"]) - {"outputs", "references", "prompts"}
-        if bad:
-            die(
-                f"--publish takes outputs, references and/or prompts, not {', '.join(sorted(bad))}",
-                "bad-argument",
-            )
-        if not (args.catalog_at.startswith("/") and args.catalog_at.endswith("/")):
-            die(
-                f"--catalog-at is a path that starts and ends with /, not {args.catalog_at!r}", "bad-argument"
-            )
-        LIMITS["catalog_at"] = args.catalog_at
-        Handler.prefixes = ()
-    else:
-        if args.behind_proxy:
-            # The homelab fleet's private catalog (2026-11-05): Caddy on the tailnet in front, no published port.
-            LIMITS["proxy_hosts"] = tuple(h.strip() for h in args.behind_proxy.split(",") if h.strip())
-            if not LIMITS["proxy_hosts"]:
-                die("--behind-proxy needs at least one Host name", "bad-argument")
-        elif args.bind != "127.0.0.1":
-            die(
-                "--bind other than 127.0.0.1 needs --public or --behind-proxy (and a proxy in front)",
-                "not-allowed",
-            )
-        # No catalog needs building first: its pages are rendered when asked for (RFC-040). The folder is still where
-        # its address points, and where a page a project's own builder adds beside them is read from.
-        Handler.prefixes = served(args.build_dir, A.data_dir, tuple(getattr(A, "served_dirs", ())))
-        start_fresh()
-    migration_check()
-    threading.Thread(target=watch_migrations, daemon=True).start()
-    if args.warm:
-        threading.Thread(
-            target=lambda: print(f"warm: {warm(args.warm)} comparison(s) cached", flush=True), daemon=True
-        ).start()
-    # Bound, then the token written, then listening: a client that waits for the port to open and reads
-    # .build/api-token then reads this server's token. Listening first left a moment in which it read the previous
-    # server's (a 401; test_jobs met it under load). A port that cannot be bound leaves a running server's token as is.
+def _public_mode(args: argparse.Namespace) -> None:
+    """Set the limits of a public server: its hosts, rate, what it publishes; it serves no file."""
+    LIMITS["hosts"] = tuple(h.strip() for h in args.public.split(",") if h.strip())
+    LIMITS["rate"] = args.rate
+    LIMITS["client_header"] = args.client_header
+    LIMITS["publish"] = tuple(x.strip() for x in args.publish.split(",") if x.strip())
+    bad = set(LIMITS["publish"]) - {"outputs", "references", "prompts"}
+    if bad:
+        die(
+            f"--publish takes outputs, references and/or prompts, not {', '.join(sorted(bad))}",
+            "bad-argument",
+        )
+    if not (args.catalog_at.startswith("/") and args.catalog_at.endswith("/")):
+        die(f"--catalog-at is a path that starts and ends with /, not {args.catalog_at!r}", "bad-argument")
+    LIMITS["catalog_at"] = args.catalog_at
+    Handler.prefixes = ()
+
+
+def _local_mode(args: argparse.Namespace) -> None:
+    """Set what this machine's server (or one behind a private proxy) serves: the hosts and the pages' folders."""
+    if args.behind_proxy:
+        # The homelab fleet's private catalog (2026-11-05): Caddy on the tailnet in front, no published port.
+        LIMITS["proxy_hosts"] = tuple(h.strip() for h in args.behind_proxy.split(",") if h.strip())
+        if not LIMITS["proxy_hosts"]:
+            die("--behind-proxy needs at least one Host name", "bad-argument")
+    elif args.bind != "127.0.0.1":
+        die(
+            "--bind other than 127.0.0.1 needs --public or --behind-proxy (and a proxy in front)",
+            "not-allowed",
+        )
+    # No catalog needs building first: its pages are rendered when asked for (RFC-040). The folder is still where
+    # its address points, and where a page a project's own builder adds beside them is read from.
+    Handler.prefixes = served(args.build_dir, A.data_dir, tuple(getattr(A, "served_dirs", ())))
+    start_fresh()
+
+
+def _listening_server(args: argparse.Namespace) -> Server:
+    """The server bound and listening, the API's token written first; `args.port` is the port it got."""
     server = Server((args.bind, args.port), partial(Handler, directory=str(ROOT)), bind_and_activate=False)
     try:
         server.server_bind()
@@ -2021,11 +2039,11 @@ def main() -> int:
             else f"{exc.strerror}. Pass --port N, or check --bind."
         )
         die(f"cannot listen on {args.bind}:{args.port}: {why}", "failed")
-    from evaluation_harness._version import __version__  # noqa: PLC0415
+    return server
 
-    _hook(
-        "start", {"bind": args.bind, "port": args.port, "public": bool(args.public), "version": __version__}
-    )
+
+def _say_listening(args: argparse.Namespace) -> None:
+    """Print where the server answers, and how to sign in."""
     if args.public:
         print(
             f"inspector API on {args.bind}:{args.port} for {', '.join(LIMITS['hosts'])} "
@@ -2060,6 +2078,58 @@ def main() -> int:
             "  each page is rendered when it is asked for, from the data as it is then: a write shows on the next read",
             flush=True,
         )
+
+
+def main() -> int:
+    """Start the catalog server on localhost or in public mode."""
+    ap = _parser()
+    args = ap.parse_args()
+    if args.public and args.behind_proxy:
+        die("--public and --behind-proxy are two deployments: one at a time", "bad-argument")
+    from evaluation_harness import catalog_build  # noqa: PLC0415
+
+    catalog_build.SECTIONS = catalog_build.configure(
+        api=args.api,
+        brand=args.brand,
+        head=args.head,
+        about=args.about,
+        repo=args.repo,
+        mcp=args.mcp,
+        mcp_howto=args.mcp_howto,
+        card=args.card,
+        link=args.link,
+    )
+    if args.port is None:
+        from evaluation_harness._common import project_port  # noqa: PLC0415
+
+        args.port = 8765 if args.public else project_port("catalog")
+    global HOOKS
+    HOOKS = load_hooks(args.hooks) if args.hooks else None
+    _common.use_p_cache()  # the API's views draw the goals' tests in this process; keep them as `evh` does
+    # The API's views read every arm's scores: kept (and dropped when the data changes: refresh -> cache_clear), not
+    # read again for each request.
+    set_adapter(scores_once(load_catalog_adapter(args.adapter), held=True))
+    LIMITS["max_arms"] = args.max_arms
+    if args.public:
+        _public_mode(args)
+    else:
+        _local_mode(args)
+    migration_check()
+    threading.Thread(target=watch_migrations, daemon=True).start()
+    if args.warm:
+        threading.Thread(
+            target=lambda: print(f"warm: {warm(args.warm)} comparison(s) cached", flush=True), daemon=True
+        ).start()
+    # Bound, then the token written, then listening: a client that waits for the port to open and reads
+    # .build/api-token then reads this server's token. Listening first left a moment in which it read the previous
+    # server's (a 401; test_jobs met it under load). A port that cannot be bound leaves a running server's token as is.
+    server = _listening_server(args)
+    from evaluation_harness._version import __version__  # noqa: PLC0415
+
+    _hook(
+        "start", {"bind": args.bind, "port": args.port, "public": bool(args.public), "version": __version__}
+    )
+    _say_listening(args)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

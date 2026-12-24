@@ -110,11 +110,8 @@ def this_project() -> None:
     save("baselines", evh(H, env, "baseline", "list", "--json"))
 
 
-def tickets() -> None:
-    """A goal with validation and test sets, a grid study and its confirmation (one look), prompt versions, a job,
-    and a sealed side: its counts, its reads, the leak check and a paired score that leaves the read items out."""
-    p, env = project("tickets")
-    kinds = ["bug", "question", "bug", "access", "bug", "question"]
+def _datasets_and_goal(p: Path, env: dict) -> None:
+    """The validation and test sets with their gold references, and the goal over them."""
     for side, rng in (("val", range(12)), ("test", range(12, 24))):
         src, gold = p / f"src_{side}", p / f"gold_{side}"
         src.mkdir()
@@ -139,6 +136,10 @@ def tickets() -> None:
         "datasets:\n  - {dataset_id: tk_val, role: validation}\n  - {dataset_id: tk_test, role: test}\n",
         encoding="utf-8",
     )
+
+
+def _study(p: Path, env: dict) -> None:
+    """A first run, a grid study and its confirmation, and the baseline history."""
     system(p, "one_v1", 1)
     evh(p, env, "run", "create", "--system", "one_v1", "--dataset", "tk_val", "--goal", "g")
     spec = p / "study.yaml"
@@ -157,6 +158,10 @@ def tickets() -> None:
     )
     save("looks", evh(p, env, "heldout", "looks", "--dataset", "tk_test", "--json"))
     save("baseline_history", evh(p, env, "baseline", "list", "--goal", "g", "--all-versions", "--json"))
+
+
+def _prompts_and_job(p: Path, env: dict) -> None:
+    """A recorded prompt version and a finished job."""
     # prompt versions: the CNN example's own prompt, recorded
     prompt = H.parent / "examples" / "summarization-cnn-dailymail" / "prompt.txt"
     evh(
@@ -182,6 +187,10 @@ def tickets() -> None:
             break
         subprocess.run(["sleep", "0.5"], check=True)
     save("jobs", evh(p, env, "job", "list", "--json"))
+
+
+def _sealed_side(p: Path, env: dict, kinds: list) -> list:
+    """A sealed held-out side and one read of it; the item ids of the tickets."""
     # a sealed held-out side, from the tutorial's tickets with a kind and an alert id
     shutil.copytree(KIT / "tickets", p / "tutorial_tickets")
     (p / "data" / "fields").mkdir(exist_ok=True)
@@ -202,6 +211,11 @@ def tickets() -> None:
     save("sealed_counts", evh(p, env, "heldout", "counts", "sup_v1_test", "--json"))
     evh(p, env, "heldout", "add", "sup_v1_test", "--item", names[1], "--what", "decision and reason",
         "--read-by", "agent:homelab", "--at", "2026-11-11T09:00:00Z")  # fmt: skip
+    return names
+
+
+def _leak_check(p: Path, env: dict) -> None:
+    """The leak check against a public repository that names a held-out alert."""
     pub = OUT / "projects" / "tickets-public"
     shutil.rmtree(pub, ignore_errors=True)
     pub.mkdir()
@@ -215,6 +229,10 @@ def tickets() -> None:
                                ok=(0, 6)))  # fmt: skip
     evh(p, env, "heldout", "add", "sup_v1_test", "--from", "leaks.tsv")
     save("exposure", evh(p, env, "heldout", "list", "--dataset", "sup_v1_test", "--json"))
+
+
+def _heldout_pair(p: Path, env: dict, names: list) -> None:
+    """The unsealing and a paired score that leaves the read items out."""
     hyp2 = (
         "hypothesis:\n  against: sup_base_v1\n  measure: overlap_f1\n"
         "  direction: better\n  statement: two sentences keep what support needs\n"
@@ -236,6 +254,19 @@ def tickets() -> None:
         evh(p, env, "run", "create", "--system", cid, "--dataset", "sup_v1_test")
     save("heldout_pair", evh(p, env, "stats", "pair", "sup_v1_test", "--a", "sup_cand_v1", "--b",
                              "sup_base_v1", "--metric", "overlap_f1", "--include-exposed", "--json", ok=(0, 6)))  # fmt: skip
+
+
+def tickets() -> None:
+    """A goal with validation and test sets, a grid study and its confirmation (one look), prompt versions, a job,
+    and a sealed side: its counts, its reads, the leak check and a paired score that leaves the read items out."""
+    p, env = project("tickets")
+    kinds = ["bug", "question", "bug", "access", "bug", "question"]
+    _datasets_and_goal(p, env)
+    _study(p, env)
+    _prompts_and_job(p, env)
+    names = _sealed_side(p, env, kinds)
+    _leak_check(p, env)
+    _heldout_pair(p, env, names)
 
 
 def replay() -> None:

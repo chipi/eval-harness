@@ -230,6 +230,44 @@ def check_pin_claim(tmp: Path, env: dict, prev: str) -> None:
         )
 
 
+def _old_projects(tmp: Path, evh: Path, env: dict, prev: str) -> tuple[dict, dict, dict]:
+    """One project per store made by the release: its folder, its runs and its data format."""
+    projects, runs = {}, {}
+    for store in STORES:
+        projects[store] = tmp / f"proj-{store}"
+        runs[store] = make_project(projects[store], store, evh, env)
+        ok(
+            len(runs[store]) == len(SYSTEMS),
+            f"before: a {store} project on {prev} with {len(SYSTEMS)} runs",
+            str(runs[store]),
+        )
+    have_fmt = {}
+    for store in STORES:
+        m = re.search(r"data format (\d+)", must([evh, "migrate", "--check"], projects[store], env))
+        have_fmt[store] = int(m.group(1)) if m else -1
+    return projects, runs, have_fmt
+
+
+def _build_wheel(tmp: Path, env: dict) -> Path:
+    """This tree's wheel, built in the scratch folder."""
+    # This tree's wheel, with the command RELEASING.md and the workflows use, on a copy of what it builds from
+    # (the checkout gets no build/ or egg-info), by a `build` of its own: nothing is installed into a shared one.
+    src = tmp / "src" / "harness"
+    for name in _wheel.INPUTS:
+        p = HARNESS / name
+        if p.is_dir():
+            shutil.copytree(p, src / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        else:
+            src.mkdir(parents=True, exist_ok=True)
+            shutil.copy(p, src / name)
+    bvenv = tmp / "build-venv"
+    must([sys.executable, "-m", "venv", bvenv], env=env)
+    must([bvenv / "bin/pip", "install", "-q", "build"], env=env)
+    must([bvenv / "bin/python", "-m", "build", src, "--outdir", tmp / "dist"], env=env)
+    new_whl = next((tmp / "dist").glob("*.whl"))
+    return new_whl
+
+
 def main() -> int:
     """Install the previous release, upgrade it to this tree and check the pinned install moves; return 0 when every check passed."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -281,35 +319,9 @@ def main() -> int:
             f"before: evh --version is {old_version}",
         )
 
-        projects, runs = {}, {}
-        for store in STORES:
-            projects[store] = tmp / f"proj-{store}"
-            runs[store] = make_project(projects[store], store, evh, env)
-            ok(
-                len(runs[store]) == len(SYSTEMS),
-                f"before: a {store} project on {prev} with {len(SYSTEMS)} runs",
-                str(runs[store]),
-            )
-        have_fmt = {}
-        for store in STORES:
-            m = re.search(r"data format (\d+)", must([evh, "migrate", "--check"], projects[store], env))
-            have_fmt[store] = int(m.group(1)) if m else -1
+        projects, runs, have_fmt = _old_projects(tmp, evh, env, prev)
 
-        # This tree's wheel, with the command RELEASING.md and the workflows use, on a copy of what it builds from
-        # (the checkout gets no build/ or egg-info), by a `build` of its own: nothing is installed into a shared one.
-        src = tmp / "src" / "harness"
-        for name in _wheel.INPUTS:
-            p = HARNESS / name
-            if p.is_dir():
-                shutil.copytree(p, src / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-            else:
-                src.mkdir(parents=True, exist_ok=True)
-                shutil.copy(p, src / name)
-        bvenv = tmp / "build-venv"
-        must([sys.executable, "-m", "venv", bvenv], env=env)
-        must([bvenv / "bin/pip", "install", "-q", "build"], env=env)
-        must([bvenv / "bin/python", "-m", "build", src, "--outdir", tmp / "dist"], env=env)
-        new_whl = next((tmp / "dist").glob("*.whl"))
+        new_whl = _build_wheel(tmp, env)
         new_sum, new_files = wheel_digest(new_whl)
         old_sum, old_files = wheel_digest(old_whl)
         names = sorted(set(new_files) | set(old_files))

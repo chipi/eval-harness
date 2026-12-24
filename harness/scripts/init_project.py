@@ -101,8 +101,8 @@ def _named_store(cfg: Path) -> str | None:
     return str(named) if named else None
 
 
-def main() -> int:
-    """Initialize a new eval project."""
+def _parser() -> argparse.ArgumentParser:
+    """The command's argument parser."""
     ap = argparse.ArgumentParser(
         prog=evh_prog(),
         description=f"{__doc__.splitlines()[0]}\n\n--store is required: {_common.STORE_CHOICE}",
@@ -116,27 +116,22 @@ def main() -> int:
         action="store_true",
         help="the answer as one JSON object (the envelope every --json command gives)",
     )
-    args = ap.parse_args()
-    if args.store is None:
-        die(f"--store is required.\n{_common.STORE_CHOICE}", "bad-argument")
-    if args.store not in _common.STORES:
-        die(f"--store {args.store!r} is not a store.\n{_common.STORE_CHOICE}", "bad-argument")
-    # The new project's store, for everything init does below (a package file is read through `_store` too).
-    os.environ["EVAL_STORE"] = args.store
-    root = Path(args.dir).resolve()
-    cfg = root / "config.yaml"
+    return ap
+
+
+def _refuse_other_store(cfg: Path, store: str) -> None:
+    """Die when a config.yaml already there names the other store."""
     if _store.exists(cfg):
         named = _named_store(cfg)
-        if named not in (None, args.store):
+        if named not in (None, store):
             die(
-                f"{cfg} names `store: {named}`, not {args.store}; `evh data move` moves the data, init does not",
+                f"{cfg} names `store: {named}`, not {store}; `evh data move` moves the data, init does not",
                 "mismatch",
             )
-    _store.mkdir(root, parents=True, exist_ok=True)
-    made, kept = [], []
-    # data/ is a folder on disk in either store: the database lives in it, and a command run from a subfolder finds
-    # the project by it. Its folders are folders only in the files store (in the database a folder is a key prefix).
-    _store.data_folder(root)
+
+
+def _enter_project(root: Path) -> None:
+    """Make `root` the project every write after this belongs to."""
     # Every write below is the new project's, wherever init runs from: in a SQLite project the store keys a path by the
     # project it is in, and `evh init elsewhere` run inside another project wrote into that one's database.
     os.environ["EVAL_HOME"] = str(root)
@@ -147,9 +142,10 @@ def main() -> int:
     _common.project_root.cache_clear()
     _common._paths.cache_clear()
     _outputs.reset()
-    for f in FOLDERS:
-        _store.mkdir(root / f, parents=True, exist_ok=True)
-    in_db = args.store == "sqlite"
+
+
+def _stamp_format(root: Path, made: list[str], kept: list[str]) -> None:
+    """Stamp data/ with the data format, unless it already is."""
     from evaluation_harness import _format  # noqa: PLC0415
 
     if _store.exists(_format.path(root / "data")):
@@ -157,15 +153,23 @@ def main() -> int:
     else:
         _format.stamp(data=root / "data")
         made.append(f"data/{_format.NAME}")
-    if _store.exists(cfg) and _named_store(cfg) == args.store:
+
+
+def _write_config(cfg: Path, store: str, made: list[str], kept: list[str]) -> None:
+    """Write the store into config.yaml, unless it already names it."""
+    if _store.exists(cfg) and _named_store(cfg) == store:
         kept.append("config.yaml")
     else:
         # A config.yaml that names no store keeps what it has (the catalog's adapter, say) and gains the line.
         had = _store.read_text(cfg, encoding="utf-8") if _store.exists(cfg) else ""
         if had and not had.endswith("\n"):
             had += "\n"
-        _store.write_text(cfg, f"{had}{STORE_LINE[args.store]}\n", encoding="utf-8")
+        _store.write_text(cfg, f"{had}{STORE_LINE[store]}\n", encoding="utf-8")
         made.append("config.yaml")
+
+
+def _write_project_files(root: Path, made: list[str], kept: list[str]) -> None:
+    """Write .gitignore, AGENTS.md, CLAUDE.md and the example judge prompt, keeping each one already there."""
     gi = root / ".gitignore"
     if _store.exists(gi):
         kept.append(".gitignore")
@@ -187,31 +191,35 @@ def main() -> int:
             _store.mkdir(dst.parent, parents=True, exist_ok=True)
             _store.write_text(dst, text, encoding="utf-8")
             made.append(name)
-    if args.tutorial:
-        kit = _kit()
-        if kit is None:
-            die("the tutorial kit is not in this installation", "missing-dependency")
-        for src in sorted(
-            p for p in _store.rglob(kit, "*") if _store.is_file(p) and "__pycache__" not in p.parts
-        ):
-            rel = Path("tutorial") / src.relative_to(kit)
-            dst = root / rel
-            if _store.exists(dst):
-                kept.append(rel.as_posix())
-                continue
-            _store.mkdir(dst.parent, parents=True, exist_ok=True)
-            _store.copy_file(src, dst)
-            made.append(rel.as_posix())
+
+
+def _add_tutorial(root: Path, made: list[str], kept: list[str]) -> None:
+    """Copy the tutorial kit under tutorial/, keeping each file already there."""
+    kit = _kit()
+    if kit is None:
+        die("the tutorial kit is not in this installation", "missing-dependency")
+    for src in sorted(
+        p for p in _store.rglob(kit, "*") if _store.is_file(p) and "__pycache__" not in p.parts
+    ):
+        rel = Path("tutorial") / src.relative_to(kit)
+        dst = root / rel
+        if _store.exists(dst):
+            kept.append(rel.as_posix())
+            continue
+        _store.mkdir(dst.parent, parents=True, exist_ok=True)
+        _store.copy_file(src, dst)
+        made.append(rel.as_posix())
+
+
+def _say_project(root: Path, in_db: bool, tutorial: bool, made: list[str], kept: list[str]) -> None:
+    """Print what init made and kept, and the next step."""
     print(f"project: {root}")
     if in_db:
         print("  store    sqlite: the project's data goes into data/project.sqlite")
     else:
         print(f"  folders  {', '.join(FOLDERS)}")
     if made:
-        print(
-            f"  wrote    {len(made)} file(s)"
-            + (", the tutorial kit under tutorial/" if args.tutorial else "")
-        )
+        print(f"  wrote    {len(made)} file(s)" + (", the tutorial kit under tutorial/" if tutorial else ""))
     if kept:
         print(
             f"  kept     {len(kept)} existing file(s), unchanged: {', '.join(kept[:5])}"
@@ -219,10 +227,41 @@ def main() -> int:
         )
     print(
         "Next: docs/GUIDE.md step 1, `evh dataset create`."
-        if args.tutorial
+        if tutorial
         else "Next: put your inputs in data/sources/<name>/ and freeze them with `evh dataset create`."
     )
     print("An agent working here: read AGENTS.md first.")
+
+
+def main() -> int:
+    """Initialize a new eval project."""
+    ap = _parser()
+    args = ap.parse_args()
+    if args.store is None:
+        die(f"--store is required.\n{_common.STORE_CHOICE}", "bad-argument")
+    if args.store not in _common.STORES:
+        die(f"--store {args.store!r} is not a store.\n{_common.STORE_CHOICE}", "bad-argument")
+    # The new project's store, for everything init does below (a package file is read through `_store` too).
+    os.environ["EVAL_STORE"] = args.store
+    root = Path(args.dir).resolve()
+    cfg = root / "config.yaml"
+    _refuse_other_store(cfg, args.store)
+    _store.mkdir(root, parents=True, exist_ok=True)
+    made: list[str] = []
+    kept: list[str] = []
+    # data/ is a folder on disk in either store: the database lives in it, and a command run from a subfolder finds
+    # the project by it. Its folders are folders only in the files store (in the database a folder is a key prefix).
+    _store.data_folder(root)
+    _enter_project(root)
+    for f in FOLDERS:
+        _store.mkdir(root / f, parents=True, exist_ok=True)
+    in_db = args.store == "sqlite"
+    _stamp_format(root, made, kept)
+    _write_config(cfg, args.store, made, kept)
+    _write_project_files(root, made, kept)
+    if args.tutorial:
+        _add_tutorial(root, made, kept)
+    _say_project(root, in_db, args.tutorial, made, kept)
     return 0
 
 

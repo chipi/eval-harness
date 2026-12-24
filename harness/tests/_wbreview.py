@@ -85,32 +85,10 @@ def _finished_job(page: Any, api: Any) -> dict | None:
     return said
 
 
-def run(
-    page: Any, phone: Any, port: int, check: Callable[..., bool], evh: Callable[..., Any], proj: Any
+def _jobs(
+    page: Any, check: Callable[..., bool], open_: Callable[..., None], api: Callable[..., dict]
 ) -> None:
-    """Run the review's checks on the Workbench pages of the live test's project."""
-    U = f"http://127.0.0.1:{port}/workbench/#"
-
-    def open_(pg: Any, route: str, h1: str | None = None) -> None:
-        pg.evaluate(
-            "() => WB.forgetUnsent && WB.forgetUnsent()"
-        )  # a form typed in earlier is not what this check is about
-        pg.goto(U + route)
-        if h1:
-            try:
-                pg.wait_for_selector(f"h1:has-text('{h1}')", timeout=30000)
-            except Exception:
-                print("OPEN", route, pg.url, pg.locator("body").inner_text()[:500])
-                raise
-        L.settled(pg)
-
-    def api(pg: Any, path: str) -> dict:
-        return pg.evaluate(
-            "(p) => fetch('/api/v1' + p, {credentials: 'same-origin'}).then((r) => r.json())", path
-        )
-
-    page.set_viewport_size({"width": 1280, "height": 900})
-
+    """The review's checks of a job's page and the jobs list."""
     # ── jobs (#5, #6) ──────────────────────────────────────────────────────────────────────────────────────────
     twin = _finished_job(page, api)
     check(
@@ -160,6 +138,11 @@ def run(
         (spent, on_page),
     )
 
+
+def _eval_charts(
+    page: Any, check: Callable[..., bool], open_: Callable[..., None], api: Callable[..., dict]
+) -> None:
+    """The review's checks of the eval's charts."""
     # ── the eval: charts that contradict their evidence (#2), always resolve (#3) ──────────────────────────────
     rounds = [x["round_id"] for x in api(page, "/goals/tickets_summary/rounds")["result"]["rounds"]]
     rid = rounds[-1]
@@ -228,6 +211,11 @@ def run(
     )
     page.unroute_all()
 
+
+def _other_goal(
+    page: Any, check: Callable[..., bool], open_: Callable[..., None], api: Callable[..., dict]
+) -> None:
+    """The review's checks that no screen offers another goal's."""
     # ── another goal's datasets, systems and placeholders (#7, #8, #9, #21; UXS-005 step 4 and "The other workflows") ─
     open_(page, "production/tickets_summary", "Learn from production")
     sel = lambda i: page.eval_on_selector(i, "(s) => [...s.options].map((o) => o.value)")  # noqa: E731
@@ -293,6 +281,9 @@ def run(
         fields,
     )
 
+
+def _goal_systems_models(page: Any, check: Callable[..., bool], open_: Callable[..., None]) -> None:
+    """The review's checks of the goal's button, the systems and the model forms."""
     # ── the goal's primary button (#23) ─────────────────────────────────────────────────────────────────────
     primary = {}
     for g in ("tickets_summary", "rail_a", "rail_b"):
@@ -356,6 +347,12 @@ def run(
         "…" not in page.locator("#gf-save").inner_text(),
         page.locator("#gf-save").inner_text(),
     )
+
+
+def _reference_and_prepare(
+    page: Any, phone: Any, check: Callable[..., bool], open_: Callable[..., None]
+) -> None:
+    """The review's checks of the reference sets and the prepare screen."""
 
     # ── reference sets (#14, #15) and prepare (#13) ────────────────────────────────────────────────────────────
     def children_labelled(b: dict) -> None:
@@ -440,6 +437,10 @@ def run(
     )
     page.unroute_all()
 
+
+def _judge(page: Any, phone: Any, check: Callable[..., bool], open_: Callable[..., None], U: str) -> None:
+    """The review's checks of the judge's screen."""
+
     # ── the judge (#16) ──────────────────────────────────────────────────────────────────────────────────────
     def verdicts(b: dict) -> None:
         r = b["result"]
@@ -502,6 +503,9 @@ def run(
     )
     page.unroute_all()
 
+
+def _spacing(page: Any, phone: Any, check: Callable[..., bool], open_: Callable[..., None]) -> None:
+    """Spacing, placeholders and targets, on every screen of the review."""
     # ── spacing, placeholders and targets, on every screen of the review (#12, #17, #20, #22, #26, #27) ────────────
     for screen, h1 in (
         ("model-new", "Bring in a model"),
@@ -565,6 +569,11 @@ def run(
         (bar_goal, bar_label),
     )
 
+
+def _long_text(
+    phone: Any, check: Callable[..., bool], evh: Callable[..., Any], open_: Callable[..., None]
+) -> None:
+    """The long text a phone cuts."""
     # ── the long text a phone cuts (#24, #25) ────────────────────────────────────────────────────────────────
     long = "A goal with a long statement. " * 12
     r = evh("goal", "set", "rail_b", "--set", f"statement={long}", "--set", f"decision={long}")
@@ -584,3 +593,39 @@ def run(
         not broken,
         broken,
     )
+
+
+def run(
+    page: Any, phone: Any, port: int, check: Callable[..., bool], evh: Callable[..., Any], proj: Any
+) -> None:
+    """Run the review's checks on the Workbench pages of the live test's project."""
+    U = f"http://127.0.0.1:{port}/workbench/#"
+
+    def open_(pg: Any, route: str, h1: str | None = None) -> None:
+        pg.evaluate(
+            "() => WB.forgetUnsent && WB.forgetUnsent()"
+        )  # a form typed in earlier is not what this check is about
+        pg.goto(U + route)
+        if h1:
+            try:
+                pg.wait_for_selector(f"h1:has-text('{h1}')", timeout=30000)
+            except Exception:
+                print("OPEN", route, pg.url, pg.locator("body").inner_text()[:500])
+                raise
+        L.settled(pg)
+
+    def api(pg: Any, path: str) -> dict:
+        return pg.evaluate(
+            "(p) => fetch('/api/v1' + p, {credentials: 'same-origin'}).then((r) => r.json())", path
+        )
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+
+    _jobs(page, check, open_, api)
+    _eval_charts(page, check, open_, api)
+    _other_goal(page, check, open_, api)
+    _goal_systems_models(page, check, open_)
+    _reference_and_prepare(page, phone, check, open_)
+    _judge(page, phone, check, open_, U)
+    _spacing(page, phone, check, open_)
+    _long_text(phone, check, evh, open_)

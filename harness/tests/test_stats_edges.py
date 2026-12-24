@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
@@ -247,34 +248,8 @@ EXPECT: dict[str, dict] = {
 }  # fmt: skip
 
 
-def check_shape(name: str, out: Path) -> None:
-    sp, ex = SHAPES[name], EXPECT[name]
-    w = lambda what: f"{name}: {what}"  # noqa: E731
-    # the writers: `evh run create` accepts what it can score, or refuses it by name
-    for arm in "ab":
-        r = sp["runs"][arm]
-        said = r.stdout + r.stderr
-        check(
-            w(f"evh run create, arm {arm}: no traceback; it ends 0, or in a named refusal"),
-            "Traceback" not in said and (r.returncode == 0 or "ERROR (" in r.stderr),
-            f"exit {r.returncode}: " + " | ".join(r.stderr.strip().splitlines()[-2:]),
-        )
-    check(
-        w("evh run create: no score is recorded as nan"),
-        "q=nan" not in sp["runs"]["a"].stdout and "q=nan" not in sp["runs"]["b"].stdout,
-        "the run line says q=nan",
-    )
-    if name in ("nan_scores", "none_scores"):
-        # RFC-041 F7: a score that is not a number is a failed item of the run, named, and never in a mean
-        said = sp["runs"]["a"].stdout + sp["runs"]["a"].stderr
-        word = "nan" if name == "nan_scores" else "None"
-        check(w("evh run create: the item whose score is not a number is a failed item, with its reason"),
-              "FAILED item i0" in said and f"score q is not a number: {word}" in said, said[-400:])  # fmt: skip
-        rid = next(x for x in _runstore.listdir(proj, "runs") if x.startswith(f"e_{name}_a_"))
-        rec = _runstore.record_of(proj, rid)
-        check(w("evh run create: the run record lists it in failed_items and its mean is over finite scores"),
-              [f["error"] for f in rec.get("failed_items") or []] == [f"score q is not a number: {word}"]
-              and math.isfinite(rec["scores"]["q"]), json.dumps(rec.get("failed_items"))[:200])  # fmt: skip
+def _pair_checks(name: str, ex: dict, w: Callable[[str], str]) -> None:
+    """What pair-test says of a shape, in words and as JSON."""
     # pair-test
     doc, text, r = pair(name)
     check(w("pair-test: no traceback; exit 0, or a named refusal"),
@@ -308,6 +283,37 @@ def check_shape(name: str, out: Path) -> None:
     if doc and (v := doc["result"]):
         check(w("pair-test --json: p is null or a probability, delta is a number or null"),
               (v.get("p") is None or 0 <= v["p"] <= 1) and (v.get("delta") is None or v["delta"] == v["delta"]), json.dumps(v)[:300])  # fmt: skip
+
+
+def check_shape(name: str, out: Path) -> None:
+    sp, ex = SHAPES[name], EXPECT[name]
+    w = lambda what: f"{name}: {what}"  # noqa: E731
+    # the writers: `evh run create` accepts what it can score, or refuses it by name
+    for arm in "ab":
+        r = sp["runs"][arm]
+        said = r.stdout + r.stderr
+        check(
+            w(f"evh run create, arm {arm}: no traceback; it ends 0, or in a named refusal"),
+            "Traceback" not in said and (r.returncode == 0 or "ERROR (" in r.stderr),
+            f"exit {r.returncode}: " + " | ".join(r.stderr.strip().splitlines()[-2:]),
+        )
+    check(
+        w("evh run create: no score is recorded as nan"),
+        "q=nan" not in sp["runs"]["a"].stdout and "q=nan" not in sp["runs"]["b"].stdout,
+        "the run line says q=nan",
+    )
+    if name in ("nan_scores", "none_scores"):
+        # RFC-041 F7: a score that is not a number is a failed item of the run, named, and never in a mean
+        said = sp["runs"]["a"].stdout + sp["runs"]["a"].stderr
+        word = "nan" if name == "nan_scores" else "None"
+        check(w("evh run create: the item whose score is not a number is a failed item, with its reason"),
+              "FAILED item i0" in said and f"score q is not a number: {word}" in said, said[-400:])  # fmt: skip
+        rid = next(x for x in _runstore.listdir(proj, "runs") if x.startswith(f"e_{name}_a_"))
+        rec = _runstore.record_of(proj, rid)
+        check(w("evh run create: the run record lists it in failed_items and its mean is over finite scores"),
+              [f["error"] for f in rec.get("failed_items") or []] == [f"score q is not a number: {word}"]
+              and math.isfinite(rec["scores"]["q"]), json.dumps(rec.get("failed_items"))[:200])  # fmt: skip
+    _pair_checks(name, ex, w)
     # leaderboard
     doc, text, r = cmd_json("dataset", "leaderboard", f"e_{name}")
     check(w("leaderboard: no traceback, exit 0"), "Traceback" not in text and r.returncode == 0, text[-300:])

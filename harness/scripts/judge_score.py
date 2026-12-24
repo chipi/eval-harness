@@ -962,6 +962,206 @@ def _withheld_note(
     )
 
 
+def _stored_verdict(path: Path, j: dict[str, Any], manifest: dict[str, Any], retry_unparsed: bool) -> bool:
+    """Whether the block's verdict is stored and stays; refused when it is another judge's or set's."""
+    if _store.is_file(path):
+        old = read_json(path)
+        if old.get("judge_fp") != judge_fingerprint(j):
+            die(stale_judge_message(path, j), "not-allowed")
+        if old.get("set_id") != manifest["judging_set_id"]:
+            die(f"{path}: belongs to judging set {old.get('set_id')}", "mismatch")
+        if old.get(VERDICT_KEY[mode_of(manifest)]) is not None or not retry_unparsed:
+            return True
+    return False
+
+
+def _stop_at_cap(spent: float, cap: float | None, sc: dict[str, Any]) -> None:
+    """Raise CostCapExceeded when the cap stops the next call."""
+    all_judges = [j["params"] for j in sc["judges"]]
+    if _spend.stops(spent, cap, *all_judges):
+        raise CostCapExceeded(
+            f"spent ${spent:.4f}, cap {_spend.shown(cap)}"
+            + (f": {_spend.ZERO_CAP_HINT}" if _spend.zero_blocked(cap, *all_judges) else "")
+        )
+
+
+def _judge_call(
+    call: Callable[[str, dict[str, Any]], Any],
+    sc: dict[str, Any],
+    j: dict[str, Any],
+    msg: str,
+    item: dict[str, Any],
+    pass_name: str,
+    block: int,
+    last_start: dict[str, float],
+) -> tuple[Any, list[float]]:
+    """(the judge's reply, the milliseconds each attempt took)."""
+    took: list[float] = []
+    attempts = _pacing(j, last_start)
+
+    def timed(m: str, prm: dict[str, Any], _call=call, _took=took) -> Any:
+        t0 = time.perf_counter()
+        try:
+            return _call(m, prm)
+        finally:
+            _took.append((time.perf_counter() - t0) * 1000.0)
+
+    try:
+        res = call_with_retries(
+            timed,
+            (msg, {k: v for k, v in judge_params(sc, j).items() if k not in PACING_PARAMS}),
+            label=f"{j['id']} {item['item_id'][:8]} {pass_name} b{block}",
+            attempts=int(attempts) if attempts else None,
+        )
+    except SystemExit:
+        raise
+    except Exception as exc:  # provider SDKs vary too much to enumerate
+        # Refused (e.g. a provider's own budget guardrail), or still failing after
+        # call_with_retries' retries. Stop like the cost cap does.
+        raise JudgeCallFailed(f"{j['id']}: {type(exc).__name__}: {str(exc)[:300]}") from exc
+    return res, took
+
+
+def _reply_withheld(
+    manifest: dict[str, Any],
+    res: Any,
+    n: int,
+    item: dict[str, Any],
+    pass_name: str,
+    block: int,
+    articles: dict[str, str],
+    outputs: dict[str, dict[str, str]],
+) -> tuple[str | None, dict[str, Any]]:
+    """(why the reply's text is not committed, None when it is; the reason fields kept from it)."""
+    arms = item["position" if pass_name == "position" else "primary"][block]  # noqa: S105 — a judging pass, not a password
+    source = shingles([articles[item["item_id"]], *(outputs[a][item["item_id"]] for a in arms)])
+    why = withheld_reason(res.output, source)
+    reason = reason_fields(manifest, res.output, n, source)
+    # Nothing to quote is still not bare JSON: V12 refuses a committed `""`.
+    if not why and not res.output:
+        why = "empty reply"
+    return why, reason
+
+
+def _verdict_record(
+    manifest: dict[str, Any],
+    j: dict[str, Any],
+    item: dict[str, Any],
+    pass_name: str,
+    block: int,
+    n: int,
+    msg: str,
+    res: Any,
+    meta: dict[str, Any],
+    answer: dict[str, Any],
+    why: str | None,
+    reason: dict[str, Any],
+    cost: float,
+    known: bool,
+    prior: dict[str, Any],
+    earlier: float,
+    took: list[float],
+) -> dict[str, Any]:
+    """The stored record of one judge's reply to one block."""
+    return {
+        "set_id": manifest["judging_set_id"],
+        "judge": j["id"],
+        "judge_fp": judge_fingerprint(j),
+        "item_id": item["item_id"],
+        "pass": pass_name,
+        "block": block,
+        "n": n,
+        "prompt_sha256": sha256_text(msg),
+        "output": None if why else res.output,
+        "output_sha256": sha256_text(res.output or ""),
+        "output_withheld": bool(why),
+        **({"withheld_reason": why} if why else {}),
+        **answer,
+        **reason,
+        "tokens_in": res.tokens_in,
+        "tokens_out": res.tokens_out,
+        "cost_usd": cost + earlier,
+        "cost_known": known and prior.get("cost_known", True),
+        **(
+            {
+                "attempts": int(prior.get("attempts") or 1) + 1,
+                "cost_usd_earlier_attempts": round(earlier, 8),
+            }
+            if prior
+            else {}
+        ),
+        "latency_ms": round(took[-1], 3),
+        "truncated": (getattr(res, "extra", None) or {}).get("truncated"),
+        "finish_reason": meta.get("finish_reason"),
+        "provider": meta.get("provider"),
+        "response_model": meta.get("response_model"),
+        "created_at": now(),
+    }
+
+
+def _note_unparsed(
+    manifest: dict[str, Any],
+    sc: dict[str, Any],
+    j: dict[str, Any],
+    res: Any,
+    fr: str | None,
+    item: dict[str, Any],
+    pass_name: str,
+    block: int,
+    first_replies: dict[str, list[bool]],
+    log: Callable[[str], None],
+) -> None:
+    """The line for a reply that did not parse; raises JudgeCutOff when the judge's first replies all ran out."""
+    # A judge whose first replies all come back empty at the token limit will do so for the whole
+    # pass (a reasoning model spending its max_tokens thinking): stop after EARLY_CUTOFF calls, not
+    # after paying for every one (tutorial 3's thinking judge at 400).
+    first = first_replies.setdefault(j["id"], [])
+    if len(first) < EARLY_CUTOFF:
+        first.append(not res.output and fr == "length")
+        if len(first) == EARLY_CUTOFF and all(first):
+            raise JudgeCutOff(
+                f"{j['id']}: its first {EARLY_CUTOFF} replies came back empty at the token limit"
+            )
+    log(
+        f"    unparsed reply: {j['id']} {item['item_id'][:8]} {pass_name} b{block}: "
+        f"{unparsed_cause(res.output, fr, mode_of(manifest), task_for(sc).get('dimensions'))}"
+    )
+
+
+def _note_parsed(
+    j: dict[str, Any],
+    first_replies: dict[str, list[bool]],
+    stats: dict,
+    spent: float,
+    log: Callable[[str], None],
+) -> None:
+    """A parsed reply counted against the early cutoff, and every 25th call said."""
+    parsed = first_replies.setdefault(j["id"], [])
+    if len(parsed) < EARLY_CUTOFF:
+        parsed.append(False)  # a reply that parsed: this judge is not one that always runs out
+    if stats["calls"] % 25 == 0:
+        log(f"    {stats['calls']} calls, ${spent:.4f}")
+
+
+def _stop_pass(exc: Exception, stats: dict, log: Callable[[str], None]) -> None:
+    """Mark the pass aborted and say what stopped it: the cost cap, the early cutoff, or a failed call."""
+    stats["aborted"] = True
+    if isinstance(exc, CostCapExceeded):
+        log(f"  COST CAP: {exc}. Stopping; every stored verdict is kept and re-read for $0.")
+    elif isinstance(exc, JudgeCutOff):
+        stats["cut_off_early"] = str(exc)
+        log(
+            f"  STOPPED EARLY: {exc}, so the rest of the pass would too. Every stored verdict is kept; "
+            "fix the judge (below) and run again."
+        )
+    else:
+        stats["call_failed"] = str(exc)
+        log(
+            f"  JUDGE CALL FAILED after retries or refused: {exc}\n  Stopping; every stored verdict is kept. "
+            "Fix the cause and run the same command again: it resumes where it stopped."
+        )
+
+
 def run_judging(
     manifest: dict[str, Any],
     sc: dict[str, Any],
@@ -996,102 +1196,46 @@ def run_judging(
             msg = None
             for j in sc["judges"]:
                 path = verdict_path(vdir, j["id"], item["item_id"], pass_name, block)
-                if _store.is_file(path):
-                    old = read_json(path)
-                    if old.get("judge_fp") != judge_fingerprint(j):
-                        die(stale_judge_message(path, j), "not-allowed")
-                    if old.get("set_id") != manifest["judging_set_id"]:
-                        die(f"{path}: belongs to judging set {old.get('set_id')}", "mismatch")
-                    if old.get(VERDICT_KEY[mode_of(manifest)]) is not None or not retry_unparsed:
-                        stats["skipped"] += 1
-                        continue
+                if _stored_verdict(path, j, manifest, retry_unparsed):
+                    stats["skipped"] += 1
+                    continue
                 if call is None:
                     stats["missing"] += 1
                     continue
-                all_judges = [j["params"] for j in sc["judges"]]
-                if _spend.stops(spent, cap, *all_judges):
-                    raise CostCapExceeded(
-                        f"spent ${spent:.4f}, cap {_spend.shown(cap)}"
-                        + (f": {_spend.ZERO_CAP_HINT}" if _spend.zero_blocked(cap, *all_judges) else "")
-                    )
+                _stop_at_cap(spent, cap, sc)
                 if msg is None:
                     msg = message_for(manifest, base, articles, outputs, item, pass_name, block)
                 n = len(item["position" if pass_name == "position" else "primary"][block])  # noqa: S105 — a judging pass, not a password
-                took: list[float] = []
-                attempts = _pacing(j, last_start)
-
-                def timed(m: str, prm: dict[str, Any], _call=call, _took=took) -> Any:
-                    t0 = time.perf_counter()
-                    try:
-                        return _call(m, prm)
-                    finally:
-                        _took.append((time.perf_counter() - t0) * 1000.0)
-
-                try:
-                    res = call_with_retries(
-                        timed,
-                        (msg, {k: v for k, v in judge_params(sc, j).items() if k not in PACING_PARAMS}),
-                        label=f"{j['id']} {item['item_id'][:8]} {pass_name} b{block}",
-                        attempts=int(attempts) if attempts else None,
-                    )
-                except SystemExit:
-                    raise
-                except Exception as exc:  # provider SDKs vary too much to enumerate
-                    # Refused (e.g. a provider's own budget guardrail), or still failing after
-                    # call_with_retries' retries. Stop like the cost cap does.
-                    raise JudgeCallFailed(f"{j['id']}: {type(exc).__name__}: {str(exc)[:300]}") from exc
+                res, took = _judge_call(call, sc, j, msg, item, pass_name, block, last_start)
                 est, known = call_cost(res, j["params"])
                 cost = est if est is not None else 0.0
                 meta = getattr(res, "meta", None) or {}
                 answer = parse_reply(mode_of(manifest), res.output, n, task_for(sc), scale_of(manifest))
-                arms = item["position" if pass_name == "position" else "primary"][block]  # noqa: S105 — a judging pass, not a password
-                source = shingles([articles[item["item_id"]], *(outputs[a][item["item_id"]] for a in arms)])
-                why = withheld_reason(res.output, source)
-                reason = reason_fields(manifest, res.output, n, source)
-                # Nothing to quote is still not bare JSON: V12 refuses a committed `""`.
-                if not why and not res.output:
-                    why = "empty reply"
+                why, reason = _reply_withheld(manifest, res, n, item, pass_name, block, articles, outputs)
                 # A retried block replaces the stored reply; the earlier calls were paid for
                 # too, so their cost stays in the record (and in every bill read from it).
                 prior = read_json(path) if _store.is_file(path) else {}
                 earlier = float(prior.get("cost_usd") or 0.0)
-                write_json(
-                    path,
-                    {
-                        "set_id": manifest["judging_set_id"],
-                        "judge": j["id"],
-                        "judge_fp": judge_fingerprint(j),
-                        "item_id": item["item_id"],
-                        "pass": pass_name,
-                        "block": block,
-                        "n": n,
-                        "prompt_sha256": sha256_text(msg),
-                        "output": None if why else res.output,
-                        "output_sha256": sha256_text(res.output or ""),
-                        "output_withheld": bool(why),
-                        **({"withheld_reason": why} if why else {}),
-                        **answer,
-                        **reason,
-                        "tokens_in": res.tokens_in,
-                        "tokens_out": res.tokens_out,
-                        "cost_usd": cost + earlier,
-                        "cost_known": known and prior.get("cost_known", True),
-                        **(
-                            {
-                                "attempts": int(prior.get("attempts") or 1) + 1,
-                                "cost_usd_earlier_attempts": round(earlier, 8),
-                            }
-                            if prior
-                            else {}
-                        ),
-                        "latency_ms": round(took[-1], 3),
-                        "truncated": (getattr(res, "extra", None) or {}).get("truncated"),
-                        "finish_reason": meta.get("finish_reason"),
-                        "provider": meta.get("provider"),
-                        "response_model": meta.get("response_model"),
-                        "created_at": now(),
-                    },
+                record = _verdict_record(
+                    manifest,
+                    j,
+                    item,
+                    pass_name,
+                    block,
+                    n,
+                    msg,
+                    res,
+                    meta,
+                    answer,
+                    why,
+                    reason,
+                    cost,
+                    known,
+                    prior,
+                    earlier,
+                    took,
                 )
+                write_json(path, record)
                 spent += cost
                 stats["billed_this_run"] += cost
                 stats["calls"] += 1
@@ -1104,45 +1248,11 @@ def run_judging(
                 if all(v is None for v in answer.values()):
                     fr = meta.get("finish_reason")
                     cut_empty += 1 if (not res.output and fr == "length") else 0
-                    # A judge whose first replies all come back empty at the token limit will do so for the whole
-                    # pass (a reasoning model spending its max_tokens thinking): stop after EARLY_CUTOFF calls, not
-                    # after paying for every one (tutorial 3's thinking judge at 400).
-                    first = first_replies.setdefault(j["id"], [])
-                    if len(first) < EARLY_CUTOFF:
-                        first.append(not res.output and fr == "length")
-                        if len(first) == EARLY_CUTOFF and all(first):
-                            raise JudgeCutOff(
-                                f"{j['id']}: its first {EARLY_CUTOFF} replies came back empty at the token limit"
-                            )
-                    log(
-                        f"    unparsed reply: {j['id']} {item['item_id'][:8]} {pass_name} b{block}: "
-                        f"{unparsed_cause(res.output, fr, mode_of(manifest), task_for(sc).get('dimensions'))}"
-                    )
+                    _note_unparsed(manifest, sc, j, res, fr, item, pass_name, block, first_replies, log)
                 else:
-                    parsed = first_replies.setdefault(j["id"], [])
-                    if len(parsed) < EARLY_CUTOFF:
-                        parsed.append(
-                            False
-                        )  # a reply that parsed: this judge is not one that always runs out
-                    if stats["calls"] % 25 == 0:
-                        log(f"    {stats['calls']} calls, ${spent:.4f}")
-    except CostCapExceeded as exc:
-        stats["aborted"] = True
-        log(f"  COST CAP: {exc}. Stopping; every stored verdict is kept and re-read for $0.")
-    except JudgeCutOff as exc:
-        stats["aborted"] = True
-        stats["cut_off_early"] = str(exc)
-        log(
-            f"  STOPPED EARLY: {exc}, so the rest of the pass would too. Every stored verdict is kept; "
-            "fix the judge (below) and run again."
-        )
-    except JudgeCallFailed as exc:
-        stats["aborted"] = True
-        stats["call_failed"] = str(exc)
-        log(
-            f"  JUDGE CALL FAILED after retries or refused: {exc}\n  Stopping; every stored verdict is kept. "
-            "Fix the cause and run the same command again: it resumes where it stopped."
-        )
+                    _note_parsed(j, first_replies, stats, spent, log)
+    except (CostCapExceeded, JudgeCutOff, JudgeCallFailed) as exc:
+        _stop_pass(exc, stats, log)
     _progress.step(len(work) if not stats["aborted"] else k, len(work))
     stats["spent_usd"] = spent
     if cut_empty:
@@ -1878,53 +1988,28 @@ def real_call(message: str, params: dict[str, Any]) -> Any:
     return call_judge(message, params)
 
 
-def body(
-    *,
-    dataset_id: str,
-    scorer: str,
-    dry_run: bool,
-    unvalidated: bool,
-    no_calls: bool,
-    retry_unparsed: bool,
-    match: str | None,
-    arms: str | None,
-) -> dict[str, Any]:
-    """Re-measure a frozen eval with a validated LLM judge."""
+def _line_buffered() -> None:
+    """Write stdout and stderr a line at a time when they are not a terminal."""
     # Piped or redirected to a log, stdout is block-buffered and the progress lines came all at once at the end
     # (as in `evh run create`): a line is written when it is printed.
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty() and hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
-    sc = load_scorer(SCORERS / f"{scorer}.yaml")
-    if sc["dataset_id"] != dataset_id:
-        die(
-            f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {dataset_id!r}",
-            "mismatch",
-        )
-    problems = validation_problems(sc)
-    validated = not problems
-    if problems and not unvalidated:
-        print(f"REFUSED: judge scorer {sc['scorer_id']} is not validated:", file=sys.stderr)
-        for p in problems:
-            print(f"  - {p}", file=sys.stderr)
-        print(
-            "  Fix the `validation` block, or pass --unvalidated to run it labelled 'unvalidated judge'.",
-            file=sys.stderr,
-        )
-        return _judged(EXIT_UNVALIDATED)
-    label = validated_label(sc) if validated else "unvalidated judge"
-    if not validated:
-        _events.say(f"WARNING: UNVALIDATED JUDGE. Every number is labelled; {len(problems)} problem(s):")
-        for p in problems:
-            _events.say(f"  - {p}")
 
-    ds_file = DATA / "datasets" / f"{dataset_id_ok(dataset_id)}.json"
-    if not _store.is_file(ds_file):
-        die(f"no dataset {dataset_id}", "not-found")
-    ds = read_json(ds_file)
-    items = ds["items"]
-    item_ids = [it["item_id"] for it in items]
+def _say_refused(sc: dict[str, Any], problems: list[str]) -> None:
+    """Why the scorer's judge is refused as not validated, on stderr."""
+    print(f"REFUSED: judge scorer {sc['scorer_id']} is not validated:", file=sys.stderr)
+    for p in problems:
+        print(f"  - {p}", file=sys.stderr)
+    print(
+        "  Fix the `validation` block, or pass --unvalidated to run it labelled 'unvalidated judge'.",
+        file=sys.stderr,
+    )
+
+
+def _articles(dataset_id: str, items: list[dict[str, Any]]) -> dict[str, str]:
+    """{item id: its materialized text}; refused when a file is missing."""
     mat = MATERIALIZED / dataset_id
     articles = {}
     for it in items:
@@ -1936,6 +2021,11 @@ def body(
                 "not-materialized",
             )
         articles[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
+    return articles
+
+
+def _judged_arms(dataset_id: str, sc: dict[str, Any], match: str | None, arms: str | None) -> list[dict]:
+    """The arm runs the pass judges, at least two."""
     arm_runs = discover_arms(dataset_id, match or sc.get("arms_match", ""))
     if arms:
         arm_runs = select_arms(arm_runs, arms)
@@ -1948,8 +2038,11 @@ def body(
             "judged as two arms. Narrow it with --match _v2 (or the scorer's arms_match) if that "
             "is not what you mean."
         )
-    outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arm_runs}
-    base = prompt_text(sc)
+    return arm_runs
+
+
+def _refuse_unnamed(sc: dict[str, Any], base: str, no_calls: bool) -> None:
+    """Refuse a prompt that does not name every dimension, before a reply is paid for."""
     unnamed = [] if no_calls else unnamed_dimensions(sc, base)
     if unnamed:
         die(
@@ -1959,18 +2052,15 @@ def body(
             "each dimension in the prompt, with the object's shape (tutorial 3's prompt shows one).",
             "invalid-file",
         )
-    items_sha = (
-        (_model_runs.record(Path(arm_runs[0]["dir"])) or {})
-        .get("fingerprint", {})
-        .get("data", {})
-        .get("items_sha256")
-    )
-    manifest = build_manifest(sc, dataset_id, items_sha, item_ids, arm_runs, articles, outputs, base)
-    sid = manifest["judging_set_id"]
-    vdir = VERDICTS / sc["scorer_id"] / sid
-    cap = effective_cap(sc)
-    _events.say(f"judging set  {sid}")
-    mode = mode_of(manifest)
+
+
+def _say_set(
+    manifest: dict[str, Any],
+    arm_runs: list[dict],
+    item_ids: list[str],
+    mode: str,
+) -> None:
+    """The judging set's size: arms, items, calls per item and the control items."""
     per_item = {
         "grade": f"blocks per item {manifest['protocol']['block_sizes']}",
         "pick": "one pick of all the arms per item",
@@ -1982,6 +2072,10 @@ def body(
         + f"{per_item}, position items {len(manifest['position_items'])}, "
         f"noise items {len(manifest['noise_items'])}"
     )
+
+
+def _say_judges(sc: dict[str, Any], no_calls: bool) -> bool:
+    """Say where each judge is called and what it is missing; whether any cannot be."""
     blocked = False
     for j in sc["judges"]:
         _providers.warn_key_file_uncovered(j["params"], f"judge {j['id']}")
@@ -1991,23 +2085,24 @@ def body(
         for p in [] if no_calls else found:
             _events.say(f"    MISSING: {p}")
         blocked = blocked or bool(found)
+    return blocked
 
-    if dry_run:
-        return _dry_run(manifest, sc, base, articles, outputs, vdir, sid, cap)
 
-    call = None if no_calls else real_call
-    if call and blocked:
-        die(
-            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
-            "not-configured",
-        )
-    # Refused before anything is written: a pass that would mix judge definitions leaves no judging set behind.
-    if stale := stale_judge_records(manifest, sc, vdir):
-        die(stale_judge_message(*stale[0]), "not-allowed")
-    freeze(manifest)
-    if call and cap is None:
-        die("no cost cap: set cost_cap_usd in the scorer, or EVAL_JUDGE_MAX_COST_USD", "not-configured")
-    stats = run_judging(manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=retry_unparsed)
+def _record_pass(
+    manifest: dict[str, Any],
+    sc: dict[str, Any],
+    dataset_id: str,
+    arm_runs: list[dict],
+    item_ids: list[str],
+    outputs: dict[str, dict[str, str]],
+    vdir: Path,
+    stats: dict[str, Any],
+    label: str,
+    validated: bool,
+) -> dict[str, Any]:
+    """The stored verdicts projected to scores, written under the runs with their summary, and said."""
+    sid = manifest["judging_set_id"]
+    mode = mode_of(manifest)
     scores = load_scores(manifest, sc, vdir)
     proj = project(sc, scores, item_ids, counterbalanced(manifest))
     if not proj:
@@ -2054,6 +2149,82 @@ def body(
         scored=len(written),
         summary=str(summary.relative_to(DATA)),
     )
+
+
+def body(
+    *,
+    dataset_id: str,
+    scorer: str,
+    dry_run: bool,
+    unvalidated: bool,
+    no_calls: bool,
+    retry_unparsed: bool,
+    match: str | None,
+    arms: str | None,
+) -> dict[str, Any]:
+    """Re-measure a frozen eval with a validated LLM judge."""
+    _line_buffered()
+
+    sc = load_scorer(SCORERS / f"{scorer}.yaml")
+    if sc["dataset_id"] != dataset_id:
+        die(
+            f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {dataset_id!r}",
+            "mismatch",
+        )
+    problems = validation_problems(sc)
+    validated = not problems
+    if problems and not unvalidated:
+        _say_refused(sc, problems)
+        return _judged(EXIT_UNVALIDATED)
+    label = validated_label(sc) if validated else "unvalidated judge"
+    if not validated:
+        _events.say(f"WARNING: UNVALIDATED JUDGE. Every number is labelled; {len(problems)} problem(s):")
+        for p in problems:
+            _events.say(f"  - {p}")
+
+    ds_file = DATA / "datasets" / f"{dataset_id_ok(dataset_id)}.json"
+    if not _store.is_file(ds_file):
+        die(f"no dataset {dataset_id}", "not-found")
+    ds = read_json(ds_file)
+    items = ds["items"]
+    item_ids = [it["item_id"] for it in items]
+    articles = _articles(dataset_id, items)
+    arm_runs = _judged_arms(dataset_id, sc, match, arms)
+    outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arm_runs}
+    base = prompt_text(sc)
+    _refuse_unnamed(sc, base, no_calls)
+    items_sha = (
+        (_model_runs.record(Path(arm_runs[0]["dir"])) or {})
+        .get("fingerprint", {})
+        .get("data", {})
+        .get("items_sha256")
+    )
+    manifest = build_manifest(sc, dataset_id, items_sha, item_ids, arm_runs, articles, outputs, base)
+    sid = manifest["judging_set_id"]
+    vdir = VERDICTS / sc["scorer_id"] / sid
+    cap = effective_cap(sc)
+    _events.say(f"judging set  {sid}")
+    mode = mode_of(manifest)
+    _say_set(manifest, arm_runs, item_ids, mode)
+    blocked = _say_judges(sc, no_calls)
+
+    if dry_run:
+        return _dry_run(manifest, sc, base, articles, outputs, vdir, sid, cap)
+
+    call = None if no_calls else real_call
+    if call and blocked:
+        die(
+            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
+            "not-configured",
+        )
+    # Refused before anything is written: a pass that would mix judge definitions leaves no judging set behind.
+    if stale := stale_judge_records(manifest, sc, vdir):
+        die(stale_judge_message(*stale[0]), "not-allowed")
+    freeze(manifest)
+    if call and cap is None:
+        die("no cost cap: set cost_cap_usd in the scorer, or EVAL_JUDGE_MAX_COST_USD", "not-configured")
+    stats = run_judging(manifest, sc, base, articles, outputs, vdir, call, cap, retry_unparsed=retry_unparsed)
+    return _record_pass(manifest, sc, dataset_id, arm_runs, item_ids, outputs, vdir, stats, label, validated)
 
 
 def _dry_run(

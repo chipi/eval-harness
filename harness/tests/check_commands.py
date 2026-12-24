@@ -218,9 +218,66 @@ def bare_name(word: str) -> str | None:
     return None
 
 
+def _evh_problems(words: list[str]) -> list:
+    """What is wrong with one `evh …` command, as its words: no such command, or a flag it has not."""
+    problems: list = []
+    if words[1].startswith(("-", "<")):
+        return problems
+    found = resolve(words[1:])
+    if found is None:
+        if words[1] in DOMAINS and (len(words) == 2 or words[2].startswith(("-", "<"))):
+            return problems  # `evh dataset`: the domain's verbs
+        problems.append(f"`evh {' '.join(words[1:3])}`: no such command")
+        return problems
+    name, rest, line = found
+    ok = evh_flags(name)
+    problems += [
+        f"`evh {line} {w}`: {COMMANDS[name][0]} has no {w}"
+        for w in rest
+        if w.startswith("--") and w.split("=")[0] not in ok
+    ]
+    return problems
+
+
+def _make_problems(words: list[str]) -> list:
+    """What is wrong with one `make …` command, as its words: the target, its variables and its ARGS flags."""
+    problems: list = []
+    rest, mk = words[1:], None
+    if rest[:2] == ["-C", "harness"]:
+        rest, mk = rest[2:], HARNESS_MK
+    if not rest or rest[0].startswith("-"):
+        return problems
+    target, assigns = rest[0], rest[1:]
+    if "=" in target or "<" in target or "…" in target or set(target) == {"."}:
+        return problems
+    mks = [mk] if mk else [HARNESS_MK, ROOT_MK]
+    hit = next((m for m in mks if target in m[0]), None)
+    if hit is None:
+        problems.append(f"`make {target}`: no such target")
+        return problems
+    for a in assigns:
+        var, _, val = a.partition("=")
+        if not _ or not re.fullmatch(r"[A-Z_]+", var):
+            continue
+        if var not in hit[1]:
+            problems.append(f"`make {target} {var}=…`: the Makefile never uses {var}")
+        if var == "ARGS":
+            for w in val.split():
+                if (
+                    w.startswith("--")
+                    and hit[0][target]
+                    and not any(w.split("=")[0] in flags_run(s) for s in hit[0][target] if runs_ok(s))
+                ):
+                    problems.append(
+                        f'`make {target} ARGS="{w}"`: '
+                        f"{', '.join(s[1] if isinstance(s, tuple) else s.name for s in hit[0][target])} has no {w}"
+                    )
+    return problems
+
+
 def check_line(cmd: str) -> list:
     """Check that all evh and make commands in a line are real and take valid flags."""
-    problems = []
+    problems: list = []
     for part in re.split(r"&&|\|\||;|\|", cmd):
         part = re.sub(r"^\s*(\$\s+)?([A-Z_]+=\S*\s+)*", "", part.split("#", 1)[0]).strip()
         try:
@@ -233,52 +290,9 @@ def check_line(cmd: str) -> list:
             problems.append(why)
             continue
         if words[0] == "evh" and len(words) > 1:
-            if words[1].startswith(("-", "<")):
-                continue
-            found = resolve(words[1:])
-            if found is None:
-                if words[1] in DOMAINS and (len(words) == 2 or words[2].startswith(("-", "<"))):
-                    continue  # `evh dataset`: the domain's verbs
-                problems.append(f"`evh {' '.join(words[1:3])}`: no such command")
-                continue
-            name, rest, line = found
-            ok = evh_flags(name)
-            problems += [
-                f"`evh {line} {w}`: {COMMANDS[name][0]} has no {w}"
-                for w in rest
-                if w.startswith("--") and w.split("=")[0] not in ok
-            ]
+            problems += _evh_problems(words)
         elif words[0] == "make" and len(words) > 1:
-            rest, mk = words[1:], None
-            if rest[:2] == ["-C", "harness"]:
-                rest, mk = rest[2:], HARNESS_MK
-            if not rest or rest[0].startswith("-"):
-                continue
-            target, assigns = rest[0], rest[1:]
-            if "=" in target or "<" in target or "…" in target or set(target) == {"."}:
-                continue
-            mks = [mk] if mk else [HARNESS_MK, ROOT_MK]
-            hit = next((m for m in mks if target in m[0]), None)
-            if hit is None:
-                problems.append(f"`make {target}`: no such target")
-                continue
-            for a in assigns:
-                var, _, val = a.partition("=")
-                if not _ or not re.fullmatch(r"[A-Z_]+", var):
-                    continue
-                if var not in hit[1]:
-                    problems.append(f"`make {target} {var}=…`: the Makefile never uses {var}")
-                if var == "ARGS":
-                    for w in val.split():
-                        if (
-                            w.startswith("--")
-                            and hit[0][target]
-                            and not any(w.split("=")[0] in flags_run(s) for s in hit[0][target] if runs_ok(s))
-                        ):
-                            problems.append(
-                                f'`make {target} ARGS="{w}"`: '
-                                f"{', '.join(s[1] if isinstance(s, tuple) else s.name for s in hit[0][target])} has no {w}"
-                            )
+            problems += _make_problems(words)
     return problems
 
 

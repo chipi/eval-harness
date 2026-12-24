@@ -382,6 +382,349 @@ def _block(
     }
 
 
+def _rated_for(
+    sc: dict[str, Any], sid_scorer: str, mode: str, dataset: str
+) -> tuple[str, dict[str, str], dict[str, str | None]]:
+    """The dataset's id, items and references, once it is rated for this scorer and its mode."""
+    dataset_id = dataset_id_ok(dataset)
+    items, refs = _load_rated(dataset_id)
+    bad = rated_problems(sc, items, refs)
+    if bad:
+        die(
+            f"{dataset_id} is not a rated dataset for {sid_scorer} ({len(bad)} problem(s)). {SHAPE}\n  {_listed(bad)}",
+            "invalid-file",
+        )
+    sizes = [len(jva.parse_item(t)["outputs"]) for t in items.values()]
+    if mode == "pairwise" and min(sizes) < 2:
+        die(
+            f"{sid_scorer} is pairwise and {dataset_id} has an item with fewer than 2 outputs: nothing to compare",
+            "invalid-file",
+        )
+    per_call = int(sc["protocol"]["outputs_per_call"])
+    if mode == "pick" and per_call < max(sizes):
+        die(
+            f"{sid_scorer} is a pick scorer whose protocol.outputs_per_call is {per_call}, and an item of {dataset_id} has "
+            f"{max(sizes)} outputs: a pick made in blocks would name each block's winner, not the item's. Raise "
+            "outputs_per_call to cover every output",
+            "not-enough",
+        )
+    return dataset_id, items, refs
+
+
+def _chosen_judges(sc: dict[str, Any], sid_scorer: str, judges: str | None) -> list[dict[str, Any]]:
+    """The scorer's judges --judges names, or all of them."""
+    chosen = [j for j in sc["judges"] if not judges or j["id"] in {x.strip() for x in judges.split(",")}]
+    unknown = sorted(
+        {x.strip() for x in (judges or "").split(",") if x.strip()} - {j["id"] for j in sc["judges"]}
+    )
+    if unknown or not chosen:
+        die(
+            f"--judges {judges}: {sid_scorer} has no judge {', '.join(unknown) or '(none named)'} "
+            f"(its judges: {', '.join(j['id'] for j in sc['judges'])})",
+            "not-found",
+        )
+    return chosen
+
+
+def _check_fill(
+    sc: dict[str, Any],
+    sid_scorer: str,
+    chosen: list[dict[str, Any]],
+    *,
+    reason: str | None,
+    dry_run: bool,
+    replace: bool,
+) -> None:
+    """Refuse a --fill that could not be written, before anything is run."""
+    fakes = [j["id"] for j in chosen if j["params"].get("provider") == js.FAKE]
+    if len(chosen) != len(sc["judges"]):
+        die(
+            f"--fill writes a block that names a run of every judge of {sid_scorer}: leave out --judges "
+            f"(it has {', '.join(j['id'] for j in sc['judges'])})",
+            "bad-argument",
+        )
+    if fakes:
+        die(
+            f"--fill: judge {', '.join(fakes)} uses provider: fake, a stand-in the gate refuses whatever the block "
+            "says; the run is allowed (it tests the plumbing for $0), the fill is not",
+            "not-allowed",
+        )
+    if not reason:
+        die(
+            "--fill needs --reason: the validation is a decision, with who made it and why",
+            "bad-argument",
+        )
+    if dry_run:
+        die("--fill and --dry-run: a dry run writes nothing", "bad-argument")
+    _actor.require_named("judge-validate --fill")
+    from evaluation_harness.model import scorers as _scorers  # noqa: PLC0415
+
+    judged = _scorers.judged_scores(sid_scorer)
+    if judged:
+        die(
+            f"{sid_scorer} has made {len(judged)} judged score(s), and its hash is recorded on each: a scorer that "
+            "has judged is not edited. Make a new version of it, which is a new id that supersedes this one: "
+            f"evh scorer create <id> --set supersedes={sid_scorer} --set why=... --set validation=..., or "
+            "validate the new version",
+            "not-allowed",
+        )
+    if sc.get("validation") and not replace:
+        die(
+            f"{sid_scorer} has a validation block already: --replace replaces it with the one these runs make",
+            "would-overwrite",
+        )
+
+
+def _check_floor_run(floor_run: str, dataset_id: str, metric: str) -> None:
+    """Refuse a --floor-run that is not a run of this dataset scored on the metric."""
+    fr_rec = _scores_of(floor_run)
+    if fr_rec is None:
+        die(f"--floor-run {floor_run}: no such run (evh arm list {dataset_id})", "not-found")
+    if fr_rec.get("dataset_id") != dataset_id or (fr_rec.get("scores") or {}).get(metric) is None:
+        die(
+            f"--floor-run {floor_run} is on {fr_rec.get('dataset_id')!r} and has no {metric}: the floor is a run "
+            f"of {dataset_id} scored on the judges' metric ({metric})",
+            "mismatch",
+        )
+
+
+def _say_access(sc: dict[str, Any], units: dict[str, dict[str, Any]], dry_run: bool) -> bool:
+    """Say where each chosen judge is called; True when one cannot be."""
+    blocked = False
+    for jid, where, found in js.judge_access(sc):
+        if jid not in units:
+            continue
+        _events.say(f"  judge {jid:8s} {where}")
+        for p in [] if dry_run else found:
+            _events.say(f"    MISSING: {p}")
+        blocked = blocked or bool(found)
+    return blocked
+
+
+def _say_dry_run(
+    sid_scorer: str, dataset_id: str, est: dict[str, dict[str, Any]], floor_run: str | None, cap: float | None
+) -> dict[str, Any]:
+    """Say the calls and the estimate per judge, and give the dry run's answer."""
+    _events.say(
+        f"DRY RUN (nothing called, nothing written; tokens are chars/{jva.CHARS_PER_TOKEN} estimates, cost from the scorer's price table)"
+    )
+    tc, tcost = 0, 0.0
+    for jid, e in est.items():
+        cost = e["est_cost_usd"]
+        _events.say(
+            f"  judge {jid:8s} calls {e['calls']:5d}  tokens in {e['tokens_in']:>10,}  out {e['tokens_out']:>8,}  "
+            f"est {'$' + format(cost, '.4f') if cost is not None else 'unpriced'}"
+        )
+        tc += e["calls"]
+        tcost += cost or 0.0
+    _events.say("  floor        " + (f"run {floor_run}" if floor_run else "random: 0 calls, $0"))
+    _events.say(f"  TOTAL        calls {tc:5d}  est ${tcost:.4f}   cap {_spend.shown(cap)}")
+    return _validated(
+        0,
+        dry_run={"scorer": sid_scorer, "dataset": dataset_id, "calls": tc, "estimate_usd": round(tcost, 6), "cap_usd": cap,
+                 "judges": dict(est)},
+    )  # fmt: skip
+
+
+def _check_can_call(
+    blocked: bool, paid: list[dict[str, Any]], cap: float | None, est: dict[str, dict[str, Any]]
+) -> None:
+    """Refuse before any call: a judge that cannot be called, or a paid one with no cost cap."""
+    if blocked:
+        die(
+            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
+            "not-configured",
+        )
+    if paid and cap is None:
+        total = sum((est[j["id"]]["est_cost_usd"] or 0.0) for j in paid)
+        die(
+            f"no cost cap: set cost_cap_usd in the scorer, EVAL_JUDGE_MAX_COST_USD or EVAL_MAX_COST_USD (the smallest set is used; "
+            f"the dry run estimates ${total:.4f} "
+            f"for {sum(est[j['id']]['calls'] for j in paid)} calls)",
+            "not-configured",
+        )
+
+
+def _share_cap(cap: float | None) -> None:
+    """Set the cap the command's runs share."""
+    # The runs share one cap, the command's: `_spend` counts across them in this process.
+    if cap is not None:
+        os.environ["EVAL_MAX_COST_USD"] = str(
+            min(cap, own) if (own := env_float("EVAL_MAX_COST_USD")) is not None else cap
+        )
+
+
+def _ensure_systems(
+    sc: dict[str, Any],
+    sid_scorer: str,
+    chosen: list[dict[str, Any]],
+    units: dict[str, dict[str, Any]],
+    floor_run: str | None,
+) -> str:
+    """Write the judges' systems and the random floor's; the floor's system id."""
+    for j in chosen:
+        if ensure_system(system_id(sid_scorer, j["id"]), units[j["id"]]):
+            _events.say(f"  wrote system {system_id(sid_scorer, j['id'])}")
+    floor_sid = system_id(sid_scorer, FLOOR)
+    if not floor_run and ensure_system(floor_sid, floor_system_params(sc)):
+        _events.say(f"  wrote system {floor_sid}")
+    return floor_sid
+
+
+def _floor(
+    floor_run: str | None,
+    floor_sid: str,
+    dataset_id: str,
+    items: dict[str, str],
+    resume: bool,
+    metric: str,
+) -> tuple[float | None, str, dict[str, Any] | None]:
+    """The floor's figure and run id, or the answer to stop with when its run did not finish."""
+    floor_value: float | None = None
+    floor_name = ""
+    if floor_run:
+        floor_name = floor_run
+        floor_value, _ = _metric_of(floor_run, metric)
+    else:
+        rid, code = _run(floor_sid, dataset_id, len(items), resume)
+        if rid is None or code not in (0,):
+            return None, "", _validated(code or 1)
+        floor_value, _ = _metric_of(rid, metric)
+        floor_name = rid
+    return floor_value, floor_name, None
+
+
+def _judge_runs(
+    chosen: list[dict[str, Any]],
+    sid_scorer: str,
+    dataset_id: str,
+    items: dict[str, str],
+    resume: bool,
+    metric: str,
+) -> tuple[dict[str, tuple[str, float]], dict[str, int | None], dict[str, Any] | None]:
+    """Run each judge: its (run, figure) and item count by id, and the answer to stop with, if one stopped."""
+    got: dict[str, tuple[str, float]] = {}
+    n_each: dict[str, int | None] = {}
+    for j in chosen:
+        sid = system_id(sid_scorer, j["id"])
+        if _spend.exhausted(j["params"]):
+            _events.say(
+                f"  {j['id']}: NOT RUN, the cap is spent (${_spend.spent():.4f} of ${_spend.cap():.4f})"
+            )
+            return got, n_each, _validated(EXIT_STOPPED)
+        rid, code = _run(sid, dataset_id, len(items), resume)
+        if rid is None or code != 0:
+            _events.say(
+                f"  {j['id']}: stopped (exit {code}); what was done is kept, and --resume continues it"
+            )
+            return got, n_each, _validated(code or 1)
+        value, n = _metric_of(rid, metric)
+        if value is None:
+            _events.say(f"  {j['id']}: run {rid} scored no {metric}")
+            return got, n_each, _validated(1)
+        got[j["id"]], n_each[j["id"]] = (rid, value), n
+    return got, n_each, None
+
+
+def _say_results(
+    sid_scorer: str,
+    dataset_id: str,
+    metric: str,
+    *,
+    floor_run: str | None,
+    floor_name: str,
+    floor_value: float | None,
+    chosen: list[dict[str, Any]],
+    got: dict[str, tuple[str, float]],
+    n_each: dict[str, int | None],
+) -> None:
+    """Say the floor's figure and each judge's, against it."""
+    _events.say(
+        f"\nvalidation of {sid_scorer} on {dataset_id}, {metric} (people's ratings; floor: {floor_run or 'a random verdict'})"
+    )
+    _events.say(
+        f"  floor    {floor_name}  {metric} {floor_value:.4f}"
+        if floor_value is not None
+        else f"  floor    {floor_name}: no {metric}"
+    )
+    human = {
+        "tau": ("human_tau",),
+        "top1": ("human_top1", "top1_chance"),
+        "pair_agreement": ("human_pair_agreement", "n_pairs"),
+    }[metric]
+    for j in chosen:
+        rid, value = got[j["id"]]
+        beat = (
+            ""
+            if floor_value is None
+            else ("  above the floor" if value >= floor_value else "  BELOW THE FLOOR")
+        )
+        _events.say(
+            f"  {j['id']:8s} {metric} {value:.4f}  n {n_each[j['id']]}  {_extras(rid, human)}  run {rid}{beat}"
+        )
+
+
+def _made_block(
+    sc: dict[str, Any],
+    dataset_id: str,
+    metric: str,
+    *,
+    items: dict[str, str],
+    refs: dict[str, str | None],
+    floor_value: float | None,
+    got: dict[str, tuple[str, float]],
+    what: str | None,
+    differs: str | None,
+    reason: str | None,
+    fill: bool,
+) -> dict[str, Any]:
+    """The block these runs make, with what it says it measured; says the dimensions not validated."""
+    dims = js.task_for(sc)["dimensions"]
+    carried = carried_dimensions(sc, refs)
+    first_ref: dict[str, Any] = next((json.loads(r) for r in refs.values() if r), {})
+    people = len(first_ref.get("raters") or []) or None
+    said = what or (
+        f"{metric} against the mean of {people or 'the'} people's ratings, over {', '.join(carried)} "
+        f"({len(carried)} of the scorer's {len(dims)} dimension(s)) and {len(items)} items of {dataset_id}"
+    )
+    for d in dims:
+        if d not in carried:
+            _events.say(
+                f"  {d}: not validated on {dataset_id} (its ratings carry {', '.join(carried)}); nothing is averaged in"
+            )
+    block = _block(
+        sc,
+        dataset_id,
+        metric,
+        floor_value,
+        got,
+        said,
+        differs or "",
+        (reason or "") if fill else "",
+        carried,
+    )
+    return block
+
+
+def _fill_block(
+    sid_scorer: str, block: dict[str, Any], base: str, validation: dict[str, Any]
+) -> dict[str, Any]:
+    """Write the block into the scorer and give the answer the gate's check makes."""
+    from evaluation_harness.model.scorers import SCORER  # noqa: PLC0415
+
+    by = _actor.stated("judge-validate --fill") or ""
+    SCORER.patch(sid_scorer, [("validation", block), ("prompt.sha256_at_16", sha256_text(base))], [], by)
+    _events.say(f"\nwrote the block into data/scorers/{sid_scorer}.yaml, by {by}")
+    problems = js.validation_problems(js.load_scorer(SCORERS / f"{sid_scorer}.yaml"))
+    if not problems:
+        _events.say("  validation_problems: none, the scorer is validated")
+        return _validated(0, validation=validation, filled=True)
+    _events.say(f"  validation_problems: {len(problems)}, the scorer is not validated:")
+    for p in problems:
+        _events.say(f"    - {p}")
+    return _validated(EXIT_UNVALIDATED, validation=validation, filled=True, problems=problems)
+
+
 def body(
     *,
     scorer: str,
@@ -411,86 +754,12 @@ def body(
             "dimension in the prompt, with the object's shape.",
             "invalid-file",
         )
-    dataset_id = dataset_id_ok(dataset)
-    items, refs = _load_rated(dataset_id)
-    bad = rated_problems(sc, items, refs)
-    if bad:
-        die(
-            f"{dataset_id} is not a rated dataset for {sid_scorer} ({len(bad)} problem(s)). {SHAPE}\n  {_listed(bad)}",
-            "invalid-file",
-        )
-    sizes = [len(jva.parse_item(t)["outputs"]) for t in items.values()]
-    if mode == "pairwise" and min(sizes) < 2:
-        die(
-            f"{sid_scorer} is pairwise and {dataset_id} has an item with fewer than 2 outputs: nothing to compare",
-            "invalid-file",
-        )
-    per_call = int(sc["protocol"]["outputs_per_call"])
-    if mode == "pick" and per_call < max(sizes):
-        die(
-            f"{sid_scorer} is a pick scorer whose protocol.outputs_per_call is {per_call}, and an item of {dataset_id} has "
-            f"{max(sizes)} outputs: a pick made in blocks would name each block's winner, not the item's. Raise "
-            "outputs_per_call to cover every output",
-            "not-enough",
-        )
-    chosen = [j for j in sc["judges"] if not judges or j["id"] in {x.strip() for x in judges.split(",")}]
-    unknown = sorted(
-        {x.strip() for x in (judges or "").split(",") if x.strip()} - {j["id"] for j in sc["judges"]}
-    )
-    if unknown or not chosen:
-        die(
-            f"--judges {judges}: {sid_scorer} has no judge {', '.join(unknown) or '(none named)'} "
-            f"(its judges: {', '.join(j['id'] for j in sc['judges'])})",
-            "not-found",
-        )
-    fakes = [j["id"] for j in chosen if j["params"].get("provider") == js.FAKE]
+    dataset_id, items, refs = _rated_for(sc, sid_scorer, mode, dataset)
+    chosen = _chosen_judges(sc, sid_scorer, judges)
     if fill:
-        if len(chosen) != len(sc["judges"]):
-            die(
-                f"--fill writes a block that names a run of every judge of {sid_scorer}: leave out --judges "
-                f"(it has {', '.join(j['id'] for j in sc['judges'])})",
-                "bad-argument",
-            )
-        if fakes:
-            die(
-                f"--fill: judge {', '.join(fakes)} uses provider: fake, a stand-in the gate refuses whatever the block "
-                "says; the run is allowed (it tests the plumbing for $0), the fill is not",
-                "not-allowed",
-            )
-        if not reason:
-            die(
-                "--fill needs --reason: the validation is a decision, with who made it and why",
-                "bad-argument",
-            )
-        if dry_run:
-            die("--fill and --dry-run: a dry run writes nothing", "bad-argument")
-        _actor.require_named("judge-validate --fill")
-        from evaluation_harness.model import scorers as _scorers  # noqa: PLC0415
-
-        judged = _scorers.judged_scores(sid_scorer)
-        if judged:
-            die(
-                f"{sid_scorer} has made {len(judged)} judged score(s), and its hash is recorded on each: a scorer that "
-                "has judged is not edited. Make a new version of it, which is a new id that supersedes this one: "
-                f"evh scorer create <id> --set supersedes={sid_scorer} --set why=... --set validation=..., or "
-                "validate the new version",
-                "not-allowed",
-            )
-        if sc.get("validation") and not replace:
-            die(
-                f"{sid_scorer} has a validation block already: --replace replaces it with the one these runs make",
-                "would-overwrite",
-            )
+        _check_fill(sc, sid_scorer, chosen, reason=reason, dry_run=dry_run, replace=replace)
     if floor_run:
-        fr_rec = _scores_of(floor_run)
-        if fr_rec is None:
-            die(f"--floor-run {floor_run}: no such run (evh arm list {dataset_id})", "not-found")
-        if fr_rec.get("dataset_id") != dataset_id or (fr_rec.get("scores") or {}).get(metric) is None:
-            die(
-                f"--floor-run {floor_run} is on {fr_rec.get('dataset_id')!r} and has no {metric}: the floor is a run "
-                f"of {dataset_id} scored on the judges' metric ({metric})",
-                "mismatch",
-            )
+        _check_floor_run(floor_run, dataset_id, metric)
     units = {j["id"]: judge_system_params(sc, j) for j in chosen}
     cap = js.effective_cap(sc)
     texts = list(items.values())
@@ -499,138 +768,44 @@ def body(
     _events.say(
         f"validating {sid_scorer} on {dataset_id}: {len(items)} items, {mode} ({metric}), judges {', '.join(j['id'] for j in chosen)}"
     )
-    blocked = False
-    for jid, where, found in js.judge_access(sc):
-        if jid not in units:
-            continue
-        _events.say(f"  judge {jid:8s} {where}")
-        for p in [] if dry_run else found:
-            _events.say(f"    MISSING: {p}")
-        blocked = blocked or bool(found)
+    blocked = _say_access(sc, units, dry_run)
     if dry_run:
-        _events.say(
-            f"DRY RUN (nothing called, nothing written; tokens are chars/{jva.CHARS_PER_TOKEN} estimates, cost from the scorer's price table)"
-        )
-        tc, tcost = 0, 0.0
-        for jid, e in est.items():
-            cost = e["est_cost_usd"]
-            _events.say(
-                f"  judge {jid:8s} calls {e['calls']:5d}  tokens in {e['tokens_in']:>10,}  out {e['tokens_out']:>8,}  "
-                f"est {'$' + format(cost, '.4f') if cost is not None else 'unpriced'}"
-            )
-            tc += e["calls"]
-            tcost += cost or 0.0
-        _events.say("  floor        " + (f"run {floor_run}" if floor_run else "random: 0 calls, $0"))
-        _events.say(f"  TOTAL        calls {tc:5d}  est ${tcost:.4f}   cap {_spend.shown(cap)}")
-        return _validated(
-            0,
-            dry_run={"scorer": sid_scorer, "dataset": dataset_id, "calls": tc, "estimate_usd": round(tcost, 6), "cap_usd": cap,
-                     "judges": dict(est)},
-        )  # fmt: skip
-    if blocked:
-        die(
-            "a judge cannot be called (MISSING above): nothing was sent. `evh check --env` shows what each role reads.",
-            "not-configured",
-        )
-    if paid and cap is None:
-        total = sum((est[j["id"]]["est_cost_usd"] or 0.0) for j in paid)
-        die(
-            f"no cost cap: set cost_cap_usd in the scorer, EVAL_JUDGE_MAX_COST_USD or EVAL_MAX_COST_USD (the smallest set is used; "
-            f"the dry run estimates ${total:.4f} "
-            f"for {sum(est[j['id']]['calls'] for j in paid)} calls)",
-            "not-configured",
-        )
-    # The runs share one cap, the command's: `_spend` counts across them in this process.
-    if cap is not None:
-        os.environ["EVAL_MAX_COST_USD"] = str(
-            min(cap, own) if (own := env_float("EVAL_MAX_COST_USD")) is not None else cap
-        )
+        return _say_dry_run(sid_scorer, dataset_id, est, floor_run, cap)
+    _check_can_call(blocked, paid, cap, est)
+    _share_cap(cap)
 
-    for j in chosen:
-        if ensure_system(system_id(sid_scorer, j["id"]), units[j["id"]]):
-            _events.say(f"  wrote system {system_id(sid_scorer, j['id'])}")
-    floor_sid = system_id(sid_scorer, FLOOR)
-    if not floor_run and ensure_system(floor_sid, floor_system_params(sc)):
-        _events.say(f"  wrote system {floor_sid}")
+    floor_sid = _ensure_systems(sc, sid_scorer, chosen, units, floor_run)
 
-    got: dict[str, tuple[str, float]] = {}
-    n_each: dict[str, int | None] = {}
-    floor_value: float | None = None
-    floor_name = ""
-    if floor_run:
-        floor_name = floor_run
-        floor_value, _ = _metric_of(floor_run, metric)
-    else:
-        rid, code = _run(floor_sid, dataset_id, len(items), resume)
-        if rid is None or code not in (0,):
-            return _validated(code or 1)
-        floor_value, _ = _metric_of(rid, metric)
-        floor_name = rid
-    for j in chosen:
-        sid = system_id(sid_scorer, j["id"])
-        if _spend.exhausted(j["params"]):
-            _events.say(
-                f"  {j['id']}: NOT RUN, the cap is spent (${_spend.spent():.4f} of ${_spend.cap():.4f})"
-            )
-            return _validated(EXIT_STOPPED)
-        rid, code = _run(sid, dataset_id, len(items), resume)
-        if rid is None or code != 0:
-            _events.say(
-                f"  {j['id']}: stopped (exit {code}); what was done is kept, and --resume continues it"
-            )
-            return _validated(code or 1)
-        value, n = _metric_of(rid, metric)
-        if value is None:
-            _events.say(f"  {j['id']}: run {rid} scored no {metric}")
-            return _validated(1)
-        got[j["id"]], n_each[j["id"]] = (rid, value), n
+    floor_value, floor_name, stopped = _floor(floor_run, floor_sid, dataset_id, items, resume, metric)
+    if stopped:
+        return stopped
+    got, n_each, stopped = _judge_runs(chosen, sid_scorer, dataset_id, items, resume, metric)
+    if stopped:
+        return stopped
 
-    _events.say(
-        f"\nvalidation of {sid_scorer} on {dataset_id}, {metric} (people's ratings; floor: {floor_run or 'a random verdict'})"
+    _say_results(
+        sid_scorer,
+        dataset_id,
+        metric,
+        floor_run=floor_run,
+        floor_name=floor_name,
+        floor_value=floor_value,
+        chosen=chosen,
+        got=got,
+        n_each=n_each,
     )
-    _events.say(
-        f"  floor    {floor_name}  {metric} {floor_value:.4f}"
-        if floor_value is not None
-        else f"  floor    {floor_name}: no {metric}"
-    )
-    human = {
-        "tau": ("human_tau",),
-        "top1": ("human_top1", "top1_chance"),
-        "pair_agreement": ("human_pair_agreement", "n_pairs"),
-    }[metric]
-    for j in chosen:
-        rid, value = got[j["id"]]
-        beat = (
-            ""
-            if floor_value is None
-            else ("  above the floor" if value >= floor_value else "  BELOW THE FLOOR")
-        )
-        _events.say(
-            f"  {j['id']:8s} {metric} {value:.4f}  n {n_each[j['id']]}  {_extras(rid, human)}  run {rid}{beat}"
-        )
-    dims = js.task_for(sc)["dimensions"]
-    carried = carried_dimensions(sc, refs)
-    first_ref: dict[str, Any] = next((json.loads(r) for r in refs.values() if r), {})
-    people = len(first_ref.get("raters") or []) or None
-    said = what or (
-        f"{metric} against the mean of {people or 'the'} people's ratings, over {', '.join(carried)} "
-        f"({len(carried)} of the scorer's {len(dims)} dimension(s)) and {len(items)} items of {dataset_id}"
-    )
-    for d in dims:
-        if d not in carried:
-            _events.say(
-                f"  {d}: not validated on {dataset_id} (its ratings carry {', '.join(carried)}); nothing is averaged in"
-            )
-    block = _block(
+    block = _made_block(
         sc,
         dataset_id,
         metric,
-        floor_value,
-        got,
-        said,
-        differs or "",
-        (reason or "") if fill else "",
-        carried,
+        items=items,
+        refs=refs,
+        floor_value=floor_value,
+        got=got,
+        what=what,
+        differs=differs,
+        reason=reason,
+        fill=fill,
     )
     shown = {"validation": block, "prompt": {"sha256_at_16": sha256_text(base)}}
     _events.say("\nthe `validation` block these runs make (and the prompt's sha256):")
@@ -641,19 +816,7 @@ def body(
             '  write it into the scorer: re-run with --fill --reason "..." --by person:NAME (it reuses the runs with --resume)'
         )
         return _validated(0, validation=validation)
-    from evaluation_harness.model.scorers import SCORER  # noqa: PLC0415
-
-    by = _actor.stated("judge-validate --fill") or ""
-    SCORER.patch(sid_scorer, [("validation", block), ("prompt.sha256_at_16", sha256_text(base))], [], by)
-    _events.say(f"\nwrote the block into data/scorers/{sid_scorer}.yaml, by {by}")
-    problems = js.validation_problems(js.load_scorer(SCORERS / f"{sid_scorer}.yaml"))
-    if not problems:
-        _events.say("  validation_problems: none, the scorer is validated")
-        return _validated(0, validation=validation, filled=True)
-    _events.say(f"  validation_problems: {len(problems)}, the scorer is not validated:")
-    for p in problems:
-        _events.say(f"    - {p}")
-    return _validated(EXIT_UNVALIDATED, validation=validation, filled=True, problems=problems)
+    return _fill_block(sid_scorer, block, base, validation)
 
 
 def _validated(

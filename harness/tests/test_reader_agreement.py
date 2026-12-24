@@ -47,6 +47,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -359,93 +360,74 @@ def better_on(says: str, dataset: str) -> str | None:
     return None
 
 
-def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
-    """What the export's pages state, from their attributes (`data-key`, `data-v`, `data-g`, `data-better`, the
-    arm page's `inspect.html?runs=` link) and, where a page has none, the words it says: an arm's `scored against` and `last
-    run`, a metric's `better`, a dataset's `<goal>'s baseline, version N` sentence. A goal's baseline is the row a goal
-    page tags `baseline`."""
-    got: dict[str, FactMap] = {}
-    why: dict[str, list[str]] = {}
-
-    def put(reader: str, kind: str, key: tuple, value: Any) -> None:
-        if value is None:
-            return
-        d = got.setdefault(f"catalog:{reader}", {})
-        d[(kind, key)] = sorted({*d.get((kind, key), ()), *value}) if kind == "arms" else value
-
-    by_file: dict[str, str] = {}
-    arm_pages = sorted((out / "a").glob("*.html")) if (out / "a").is_dir() else []
-    pages = {p: p.read_text(encoding="utf-8") for p in arm_pages}
-    for p, h in pages.items():
-        m = re.search(r'inspect\.html\?runs=([^"&,]+)', h)
-        if m:
-            by_file[p.stem] = urllib.parse.unquote(html.unescape(m.group(1)))
-    if not arm_pages:
-        why.setdefault("catalog:arm page", []).append("the export has no arm pages")
-    for p, h in pages.items():
-        arm = by_file.get(p.stem)
-        if not arm:
-            why.setdefault("catalog:arm page", []).append(f"{p.name}: no inspect link to name its arm")
-            continue
-        facts = kv(h)
-        ds = text(facts.get("dataset", ""))
-        put("arm page", "arms", (ds,), [arm])
-        sa = facts.get("scored against", "")
-        link = re.search(r'<a class="cell-link" href="\.\./r/[^"]*">(.*?)</a>', sa, re.S)
-        said = text(sa)
+def _arm_facts(put: Callable[[str, str, tuple, Any], None], arm: str, facts: dict[str, str]) -> str:
+    """What an arm page's definition list states of its arm; returns the arm's dataset."""
+    ds = text(facts.get("dataset", ""))
+    put("arm page", "arms", (ds,), [arm])
+    sa = facts.get("scored against", "")
+    link = re.search(r'<a class="cell-link" href="\.\./r/[^"]*">(.*?)</a>', sa, re.S)
+    said = text(sa)
+    put(
+        "arm page",
+        "reference",
+        (arm,),
+        FD.ref(text(link.group(1)))
+        if link
+        else None
+        if said.startswith("judge ")
+        else FD.ref(None if said.startswith("nothing") else said),
+    )
+    if "runs" in facts:
+        put("arm page", "n_runs", (arm,), int(text(facts["runs"])))
+    if "last run" in facts:
+        put("arm page", "latest_day", (arm,), text(facts["last run"])[:10])
+    if "cost per item" in facts:
+        put("arm page", "cost_state", (arm,), cost_cell(facts["cost per item"]))
+    cond = {k: text(v) for k, v in facts.items() if k.startswith(("served.", "scorer."))}
+    put("arm page", "served", (arm,), FD.served_text(cond))
+    put("arm page", "scorer", (arm,), FD.scorer_text(cond))
+    system = arm.rsplit("/", 1)[-1]
+    lineage_says = text(facts.get("lineage", ""))
+    parent = re.match(r"parent (\S+?); changed: (.*?) \(", lineage_says)
+    put("arm page", "parent", (system,), parent.group(1) if parent else "none")
+    if parent:
+        names = parent.group(2)
         put(
             "arm page",
-            "reference",
-            (arm,),
-            FD.ref(text(link.group(1)))
-            if link
-            else None
-            if said.startswith("judge ")
-            else FD.ref(None if said.startswith("nothing") else said),
+            "changed",
+            (ds, system),
+            "not shown"
+            if names.startswith("not shown")
+            else re.findall(r"(?:^|, )(instrument|data|deployment|settings)(?=:|,|$)", names),
         )
-        if "runs" in facts:
-            put("arm page", "n_runs", (arm,), int(text(facts["runs"])))
-        if "last run" in facts:
-            put("arm page", "latest_day", (arm,), text(facts["last run"])[:10])
-        if "cost per item" in facts:
-            put("arm page", "cost_state", (arm,), cost_cell(facts["cost per item"]))
-        cond = {k: text(v) for k, v in facts.items() if k.startswith(("served.", "scorer."))}
-        put("arm page", "served", (arm,), FD.served_text(cond))
-        put("arm page", "scorer", (arm,), FD.scorer_text(cond))
-        system = arm.rsplit("/", 1)[-1]
-        lineage_says = text(facts.get("lineage", ""))
-        parent = re.match(r"parent (\S+?); changed: (.*?) \(", lineage_says)
-        put("arm page", "parent", (system,), parent.group(1) if parent else "none")
-        if parent:
-            names = parent.group(2)
-            put(
-                "arm page",
-                "changed",
-                (ds, system),
-                "not shown"
-                if names.startswith("not shown")
-                else re.findall(r"(?:^|, )(instrument|data|deployment|settings)(?=:|,|$)", names),
-            )
-        for tid, _at, _heads, rows in tables(h):
-            if tid == "armmetrics":
-                for _a, cells in rows:
-                    name = text(cells[0])
-                    put("arm metrics", "value", (arm, name), dv(cells[1]))
-                    put("arm metrics", "n_items", (arm, name), dv(cells[2]))
-                    put("arm metrics", "direction", (ds, name), FD.word(text(cells[3])))
-                    put(
-                        "arm metrics",
-                        "added",
-                        (arm, name),
-                        "added" if "· added" in text(cells[3]) else "scored",
-                    )
-                    if name == "cost_usd":
-                        put("arm metrics", "cost_state", (arm,), cost_cell(cells[1]))
-            if tid == "armruns":
-                made = [(dv(c[1]) or "", text(c[0])) for _a, c in rows]
-                put("arm page", "runs", (arm,), sorted(r for _m, r in made))
-                put("arm page", "latest", (arm,), max(made)[1] if made else None)
+    return ds
 
+
+def _arm_table_facts(put: Callable[[str, str, tuple, Any], None], arm: str, ds: str, h: str) -> None:
+    """What an arm page's metrics and runs tables state."""
+    for tid, _at, _heads, rows in tables(h):
+        if tid == "armmetrics":
+            for _a, cells in rows:
+                name = text(cells[0])
+                put("arm metrics", "value", (arm, name), dv(cells[1]))
+                put("arm metrics", "n_items", (arm, name), dv(cells[2]))
+                put("arm metrics", "direction", (ds, name), FD.word(text(cells[3])))
+                put(
+                    "arm metrics",
+                    "added",
+                    (arm, name),
+                    "added" if "· added" in text(cells[3]) else "scored",
+                )
+                if name == "cost_usd":
+                    put("arm metrics", "cost_state", (arm,), cost_cell(cells[1]))
+        if tid == "armruns":
+            made = [(dv(c[1]) or "", text(c[0])) for _a, c in rows]
+            put("arm page", "runs", (arm,), sorted(r for _m, r in made))
+            put("arm page", "latest", (arm,), max(made)[1] if made else None)
+
+
+def _arms_index_facts(put: Callable[[str, str, tuple, Any], None], out: Path) -> None:
+    """What the arms index states of each arm."""
     idx = out / "arms.html"
     if idx.exists():
         h = idx.read_text(encoding="utf-8")
@@ -469,6 +451,11 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                 put("arms index", "n_runs", (row_arm,), dv(cells[col["repeats"]]))
                 put("arms index", "cost_state", (row_arm,), cost_cell(cells[col["cost / item"]]))
 
+
+def _metric_page_facts(
+    put: Callable[[str, str, tuple, Any], None], out: Path, by_file: dict[str, str]
+) -> None:
+    """What each metric's page states, per dataset and arm."""
     for page in sorted((out / "m").glob("*.html")) if (out / "m").is_dir() else []:
         h = page.read_text(encoding="utf-8")
         title = re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S)
@@ -497,6 +484,11 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
                 )  # a judge is no reference
                 put("metric page", "reference", (arm,), FD.ref(text(ref_link.group(1))) if ref_link else None)
 
+
+def _dataset_page_facts(
+    put: Callable[[str, str, tuple, Any], None], out: Path, by_file: dict[str, str]
+) -> None:
+    """Each goal's baseline as a dataset's page words it, and whether the dataset is selection only."""
     for page in sorted((out / "d").glob("*.html")) if (out / "d").is_dir() else []:
         h = page.read_text(encoding="utf-8")
         title = re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S)
@@ -510,60 +502,114 @@ def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
             put("dataset page", "baseline_arm", (ds, goal), by_file.get(href))
         put("dataset page", "selection_only", (ds,), "selection only: not evidence" in h)
 
+
+def _goal_answer_facts(
+    put: Callable[[str, str, tuple, Any], None],
+    goal: str,
+    h: str,
+    by_file: dict[str, str],
+    got: dict[str, FactMap],
+) -> None:
+    """What a goal page's answer tables state: the baseline, the values and who is out."""
+    dsm = [(m.start(), m.group(1)) for m in re.finditer(r'href="\.\./d/([^"]+)\.html"', h)]
+    for tid, at, heads, rows in tables(h):
+        if not tid.startswith("ans"):
+            continue
+        ds = [d for s, d in dsm if s < at][-1]
+        measure = next((x[5:] for x in heads if x.startswith("mean ")), None)
+        for _a, cells in rows:
+            href = re.search(r'href="\.\./a/([^"]+)\.html"', cells[0])
+            arm = by_file.get(href.group(1)) if href else None
+            if not arm:
+                continue
+            if 'class="tag-base"' in cells[0]:  # two arms tagged is two baselines: say so, as `x + y`
+                tagged = got.get("catalog:goal page", {}).get(("baseline_arm", (ds, goal)))
+                put(
+                    "goal page",
+                    "baseline_arm",
+                    (ds, goal),
+                    " + ".join(sorted({*(tagged or "").split(" + "), arm} - {""})),
+                )
+            if measure:
+                put("goal page", "value", (arm, measure), dv(cells[1]))
+                put("goal page", "n_items", (arm, measure), dv(cells[2]))
+            if "flags" in heads:
+                said = text(cells[heads.index("flags")])
+                put("goal page", "out", (goal, ds, arm), [] if said == "—" else sorted(said.split("; ")))
+
+
+def _goal_chart_facts(put: Callable[[str, str, tuple, Any], None], goal: str, h: str) -> None:
+    """The progression chart's numbers on a goal page: each arm in play's mark, and its guard reasons."""
+    # the progression chart's numbers, folded under its drawing: each arm in play's mark, and its guard reasons
+    why_out: dict[tuple[str, str, str, str], set[str]] = {}
+    for tid, _at, heads, rows in tables(h):
+        if not tid.startswith("chart-progression-"):
+            continue
+        col = {name: i for i, name in enumerate(heads)}
+        for _a, cells in rows:
+            shown = {name: text(cells[i]) for name, i in col.items()}
+            if shown["kind"] != "arm" or shown["retired"] == "true":
+                continue
+            if shown["panel"] == "quality":
+                put(
+                    "goal page",
+                    "mark",
+                    (goal, shown["round"], shown["arm"]),
+                    "none" if shown["mark"] == "—" else shown["mark"],
+                )
+            else:
+                got_out = why_out.setdefault(
+                    (shown["dataset"], shown["round"], shown["arm"], shown["status"]), set()
+                )
+                got_out.update(w for w in ("" if shown["out"] == "—" else shown["out"]).split("; ") if w)
+    for (ds, rnd, arm, status), reasons in why_out.items():
+        put("goal page", "out", FD.out_key(goal, ds, arm, rnd, status), sorted(reasons))
+
+
+def catalog_facts(out: Path) -> tuple[dict[str, FactMap], dict[str, list[str]]]:
+    """What the export's pages state, from their attributes (`data-key`, `data-v`, `data-g`, `data-better`, the
+    arm page's `inspect.html?runs=` link) and, where a page has none, the words it says: an arm's `scored against` and `last
+    run`, a metric's `better`, a dataset's `<goal>'s baseline, version N` sentence. A goal's baseline is the row a goal
+    page tags `baseline`."""
+    got: dict[str, FactMap] = {}
+    why: dict[str, list[str]] = {}
+
+    def put(reader: str, kind: str, key: tuple, value: Any) -> None:
+        if value is None:
+            return
+        d = got.setdefault(f"catalog:{reader}", {})
+        d[(kind, key)] = sorted({*d.get((kind, key), ()), *value}) if kind == "arms" else value
+
+    by_file: dict[str, str] = {}
+    arm_pages = sorted((out / "a").glob("*.html")) if (out / "a").is_dir() else []
+    pages = {p: p.read_text(encoding="utf-8") for p in arm_pages}
+    for p, h in pages.items():
+        m = re.search(r'inspect\.html\?runs=([^"&,]+)', h)
+        if m:
+            by_file[p.stem] = urllib.parse.unquote(html.unescape(m.group(1)))
+    if not arm_pages:
+        why.setdefault("catalog:arm page", []).append("the export has no arm pages")
+    for p, h in pages.items():
+        arm = by_file.get(p.stem)
+        if not arm:
+            why.setdefault("catalog:arm page", []).append(f"{p.name}: no inspect link to name its arm")
+            continue
+        ds = _arm_facts(put, arm, kv(h))
+        _arm_table_facts(put, arm, ds, h)
+
+    _arms_index_facts(put, out)
+
+    _metric_page_facts(put, out, by_file)
+
+    _dataset_page_facts(put, out, by_file)
+
     for page in sorted((out / "g").glob("*.html")) if (out / "g").is_dir() else []:
         h = page.read_text(encoding="utf-8")
         goal = page.stem
         left = re.search(r"left out: (\d+) dataset\(s\) for selection only", h)
         put("goal page", "left_out", (goal,), int(left.group(1)) if left else 0)
-        dsm = [(m.start(), m.group(1)) for m in re.finditer(r'href="\.\./d/([^"]+)\.html"', h)]
-        for tid, at, heads, rows in tables(h):
-            if not tid.startswith("ans"):
-                continue
-            ds = [d for s, d in dsm if s < at][-1]
-            measure = next((x[5:] for x in heads if x.startswith("mean ")), None)
-            for _a, cells in rows:
-                href = re.search(r'href="\.\./a/([^"]+)\.html"', cells[0])
-                arm = by_file.get(href.group(1)) if href else None
-                if not arm:
-                    continue
-                if 'class="tag-base"' in cells[0]:  # two arms tagged is two baselines: say so, as `x + y`
-                    tagged = got.get("catalog:goal page", {}).get(("baseline_arm", (ds, goal)))
-                    put(
-                        "goal page",
-                        "baseline_arm",
-                        (ds, goal),
-                        " + ".join(sorted({*(tagged or "").split(" + "), arm} - {""})),
-                    )
-                if measure:
-                    put("goal page", "value", (arm, measure), dv(cells[1]))
-                    put("goal page", "n_items", (arm, measure), dv(cells[2]))
-                if "flags" in heads:
-                    said = text(cells[heads.index("flags")])
-                    put("goal page", "out", (goal, ds, arm), [] if said == "—" else sorted(said.split("; ")))
-        # the progression chart's numbers, folded under its drawing: each arm in play's mark, and its guard reasons
-        why_out: dict[tuple[str, str, str, str], set[str]] = {}
-        for tid, _at, heads, rows in tables(h):
-            if not tid.startswith("chart-progression-"):
-                continue
-            col = {name: i for i, name in enumerate(heads)}
-            for _a, cells in rows:
-                shown = {name: text(cells[i]) for name, i in col.items()}
-                if shown["kind"] != "arm" or shown["retired"] == "true":
-                    continue
-                if shown["panel"] == "quality":
-                    put(
-                        "goal page",
-                        "mark",
-                        (goal, shown["round"], shown["arm"]),
-                        "none" if shown["mark"] == "—" else shown["mark"],
-                    )
-                else:
-                    got_out = why_out.setdefault(
-                        (shown["dataset"], shown["round"], shown["arm"], shown["status"]), set()
-                    )
-                    got_out.update(w for w in ("" if shown["out"] == "—" else shown["out"]).split("; ") if w)
-        for (ds, rnd, arm, status), reasons in why_out.items():
-            put("goal page", "out", FD.out_key(goal, ds, arm, rnd, status), sorted(reasons))
+        _goal_answer_facts(put, goal, h, by_file, got)
+        _goal_chart_facts(put, goal, h)
     return got, why
 
 
@@ -739,6 +785,133 @@ def arms_shown(project: str, facts: dict[str, FactMap], why: dict[str, list[str]
         )
 
 
+def _hand_limit_checks(project: str, facts: dict[str, FactMap], say: Callable) -> None:
+    """The goal's limits known by hand, on the tutorial and the fleet."""
+    if project in ("tutorial", "fleet"):
+
+        def outs(goal: str, ds: str, arm: str) -> dict[str, list[str]]:
+            return {r: d[("out", (goal, ds, arm))] for r, d in facts.items() if ("out", (goal, ds, arm)) in d}
+
+        if project == "tutorial":
+            below, within = (
+                outs("tickets_summary", "tk_v1", "runs/tk_v1/s1_v1"),
+                outs("tickets_summary", "tk_v1", "rescored-3d3a6afd/tk_v1/s2_v1"),
+            )
+            check(
+                "hand: tutorial: s1 is out on the floor and on the baseline's mean, not on its paired test; the baseline is within; "
+                "the CLI, API, MCP and goal page all say so",
+                len(below) == 4
+                and len(within) == 4
+                and all(
+                    len(v) == 2 and v[0].startswith("f1_mean below") and v[1].startswith("floor ")
+                    for v in below.values()
+                )
+                and all(v == [] for v in within.values()),
+                (below, within),
+            )
+        else:
+            y, x = (
+                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1"),
+                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_x_v1"),
+            )
+            check(
+                "hand: fleet: arm_y is out on the floor and arm_x within it, as the goal's leaderboard, its page and the round's evidence say",
+                {r.split(":", 1)[1] for r in y} >= {"goal-leaderboard", "goal page", "round-evidence"}
+                and all(v == ["floor 0.201 < limit 0.22"] for v in y.values())
+                and all(v == [] for v in x.values()),
+                (y, x),
+            )
+    if project == "fleet":
+        guard = "queue_guard_v1"
+        shut = {
+            r: d[k]
+            for r, d in facts.items()
+            for k in [("out", ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1", "r1"))]
+            if k in d
+        }
+        check(
+            "hand: fleet: r1 closed before arm_y ran on the guard dataset: its evidence and its progression chart, in the CLI, "
+            "API and MCP, say arm_y was not measured on the guard, beside the floor",
+            len(shut) >= 4
+            and all(
+                len(v) == 2
+                and v[0].startswith(f"detail not measured on the guard {guard}")
+                and v[1] == "floor 0.201 < limit 0.22"
+                for v in shut.values()
+            ),
+            shut,
+        )
+        check(
+            "hand: fleet: the goal's page and r2 read arm_y's run on the guard dataset: within it, out on the floor only",
+            all(
+                not any("detail" in w for w in v)
+                for r, d in facts.items()
+                for k, v in d.items()
+                if k[0] == "out"
+                and k[1][:3] == ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1")
+                and len(k[1]) == 3
+            ),
+            None,
+        )
+        check(
+            "hand: fleet: the repeat that joined makes arm_x three runs",
+            say("n_runs", "runs/queue_triage_v1/arm_x_v1") == 3,
+            say("n_runs", "runs/queue_triage_v1/arm_x_v1"),
+        )
+        check(
+            "hand: fleet: the changed-setting repeat is its own arm",
+            say("n_runs", "repeats/queue_triage_v1/arm_y_v1") == 1,
+            None,
+        )
+
+
+def _hand_lineage_checks(project: str, facts: dict[str, FactMap]) -> None:
+    """The tutorial's parent, changed settings and added metric, as every reader gives them."""
+    if project == "tutorial":
+
+        def said_of(kind: str, *key: str) -> dict[str, Any]:
+            return {r: d[(kind, key)] for r, d in facts.items() if (kind, key) in d}
+
+        who = said_of("parent", "s2_v1")
+        moved = said_of("changed", "tk_v1", "s2_v1")
+        gap = said_of("changed", "tk_hidden_v1", "s2_v1")
+        check(
+            "hand: tutorial: s2 was made from s1, and s1 has none: every reader of a parent says so, the CLI, API, MCP and the arm page",
+            len(who) >= 6
+            and set(who.values()) == {"s1_v1"}
+            and {*said_of("parent", "s1_v1").values()} == {"none"}
+            and any(r.startswith("catalog") for r in who),
+            who,
+        )
+        check(
+            "hand: tutorial: what changed from s1 to s2 on tk_v1 is its settings (run-compare's), and on tk_hidden_v1, where s1 never ran, none is shown",
+            len(moved) >= 6
+            and all(v == ["settings"] for v in moved.values())
+            and len(gap) >= 2
+            and all(v == "not shown" for v in gap.values()),
+            (moved, gap),
+        )
+        late = "runs/tk_late_v1/s1_v1"
+        added = said_of("added", late, "reviewed")
+        scored = said_of("added", late, "overlap_f1")
+        mean = said_of("value", late, "reviewed")
+        kind = said_of("direction", "tk_late_v1", "reviewed")
+        check(
+            "hand: tutorial: `reviewed` was added to s1's later run on tk_late_v1: the CLI, API, MCP and the arm page say it is added, "
+            "give one mean (half the items) and call it neutral; overlap_f1, which the run scored itself, is scored in each",
+            len(added) >= 4
+            and set(added.values()) == {"added"}
+            and any(r.startswith("catalog") for r in added)
+            and len(scored) == len(added)
+            and set(scored.values()) == {"scored"}
+            and len(mean) >= len(added)
+            and len(set(mean.values())) == 1
+            and 0.4 <= next(iter(mean.values())) <= 0.6
+            and set(kind.values()) == {"neutral"},
+            (added, scored, mean, kind),
+        )
+
+
 def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
     """Facts known by hand, from the CLI's answer: the agreement above is not agreement on nothing."""
     cli = {fk: v for r, d in facts.items() if r.startswith("cli:arm-show") for fk, v in d.items()}
@@ -819,125 +992,8 @@ def hand_checks(project: str, facts: dict[str, FactMap]) -> None:
             len(out) >= 3 and set(out.values()) == {1},
             out,
         )
-    if project == "tutorial":
-
-        def said_of(kind: str, *key: str) -> dict[str, Any]:
-            return {r: d[(kind, key)] for r, d in facts.items() if (kind, key) in d}
-
-        who = said_of("parent", "s2_v1")
-        moved = said_of("changed", "tk_v1", "s2_v1")
-        gap = said_of("changed", "tk_hidden_v1", "s2_v1")
-        check(
-            "hand: tutorial: s2 was made from s1, and s1 has none: every reader of a parent says so, the CLI, API, MCP and the arm page",
-            len(who) >= 6
-            and set(who.values()) == {"s1_v1"}
-            and {*said_of("parent", "s1_v1").values()} == {"none"}
-            and any(r.startswith("catalog") for r in who),
-            who,
-        )
-        check(
-            "hand: tutorial: what changed from s1 to s2 on tk_v1 is its settings (run-compare's), and on tk_hidden_v1, where s1 never ran, none is shown",
-            len(moved) >= 6
-            and all(v == ["settings"] for v in moved.values())
-            and len(gap) >= 2
-            and all(v == "not shown" for v in gap.values()),
-            (moved, gap),
-        )
-        late = "runs/tk_late_v1/s1_v1"
-        added = said_of("added", late, "reviewed")
-        scored = said_of("added", late, "overlap_f1")
-        mean = said_of("value", late, "reviewed")
-        kind = said_of("direction", "tk_late_v1", "reviewed")
-        check(
-            "hand: tutorial: `reviewed` was added to s1's later run on tk_late_v1: the CLI, API, MCP and the arm page say it is added, "
-            "give one mean (half the items) and call it neutral; overlap_f1, which the run scored itself, is scored in each",
-            len(added) >= 4
-            and set(added.values()) == {"added"}
-            and any(r.startswith("catalog") for r in added)
-            and len(scored) == len(added)
-            and set(scored.values()) == {"scored"}
-            and len(mean) >= len(added)
-            and len(set(mean.values())) == 1
-            and 0.4 <= next(iter(mean.values())) <= 0.6
-            and set(kind.values()) == {"neutral"},
-            (added, scored, mean, kind),
-        )
-    if project in ("tutorial", "fleet"):
-
-        def outs(goal: str, ds: str, arm: str) -> dict[str, list[str]]:
-            return {r: d[("out", (goal, ds, arm))] for r, d in facts.items() if ("out", (goal, ds, arm)) in d}
-
-        if project == "tutorial":
-            below, within = (
-                outs("tickets_summary", "tk_v1", "runs/tk_v1/s1_v1"),
-                outs("tickets_summary", "tk_v1", "rescored-3d3a6afd/tk_v1/s2_v1"),
-            )
-            check(
-                "hand: tutorial: s1 is out on the floor and on the baseline's mean, not on its paired test; the baseline is within; "
-                "the CLI, API, MCP and goal page all say so",
-                len(below) == 4
-                and len(within) == 4
-                and all(
-                    len(v) == 2 and v[0].startswith("f1_mean below") and v[1].startswith("floor ")
-                    for v in below.values()
-                )
-                and all(v == [] for v in within.values()),
-                (below, within),
-            )
-        else:
-            y, x = (
-                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1"),
-                outs("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_x_v1"),
-            )
-            check(
-                "hand: fleet: arm_y is out on the floor and arm_x within it, as the goal's leaderboard, its page and the round's evidence say",
-                {r.split(":", 1)[1] for r in y} >= {"goal-leaderboard", "goal page", "round-evidence"}
-                and all(v == ["floor 0.201 < limit 0.22"] for v in y.values())
-                and all(v == [] for v in x.values()),
-                (y, x),
-            )
-    if project == "fleet":
-        guard = "queue_guard_v1"
-        shut = {
-            r: d[k]
-            for r, d in facts.items()
-            for k in [("out", ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1", "r1"))]
-            if k in d
-        }
-        check(
-            "hand: fleet: r1 closed before arm_y ran on the guard dataset: its evidence and its progression chart, in the CLI, "
-            "API and MCP, say arm_y was not measured on the guard, beside the floor",
-            len(shut) >= 4
-            and all(
-                len(v) == 2
-                and v[0].startswith(f"detail not measured on the guard {guard}")
-                and v[1] == "floor 0.201 < limit 0.22"
-                for v in shut.values()
-            ),
-            shut,
-        )
-        check(
-            "hand: fleet: the goal's page and r2 read arm_y's run on the guard dataset: within it, out on the floor only",
-            all(
-                not any("detail" in w for w in v)
-                for r, d in facts.items()
-                for k, v in d.items()
-                if k[0] == "out"
-                and k[1][:3] == ("triage_a", "queue_triage_v1", "runs/queue_triage_v1/arm_y_v1")
-                and len(k[1]) == 3
-            ),
-            None,
-        )
-        check(
-            "hand: fleet: the repeat that joined makes arm_x three runs",
-            say("n_runs", "runs/queue_triage_v1/arm_x_v1") == 3,
-            say("n_runs", "runs/queue_triage_v1/arm_x_v1"),
-        )
-        check(
-            "hand: fleet: the changed-setting repeat is its own arm",
-            say("n_runs", "repeats/queue_triage_v1/arm_y_v1") == 1,
-            None,
-        )
+    _hand_lineage_checks(project, facts)
+    _hand_limit_checks(project, facts, say)
     if project == "bakeoff":
         check(
             "hand: bakeoff: a zero price is zero and no price is unknown",
@@ -1157,6 +1213,55 @@ def thin(facts: dict[str, FactMap]) -> int:
     return sum(1 for v in n.values() if v > 1)
 
 
+def _bite_checks(projects: dict, per_project: dict) -> None:
+    """Each stubbed reader must make the agreement fail, naming only its surface."""
+    # ── it bites ────────────────────────────────────────────────────────────────────────────────────────────
+    print("\nbites (a reader made to work a fact out itself; the check must fail and name it):")
+    bites = [
+        # (stub, project, the reader's surface, the facts that must differ, the CLI readers to run in its place)
+        ("catalog-direction-by-name", "bakeoff", "catalog", {"direction"}, set()),
+        (
+            "runs-keep-other-references",
+            "tutorial",
+            "cli",
+            {"n_runs", "runs", "latest", "value"},
+            {"leaderboard", "run-list"},
+        ),
+        ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
+        ("round-guards-live", "fleet", "cli", {"out"}, {"round-evidence"}),
+        ("round-guards-live", "fleet", "cli", {"out"}, {"chart-progression"}),
+        ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
+        ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
+        ("added-metrics-unmarked", "tutorial", "catalog", {"added"}, set()),
+        ("added-metrics-unmarked", "tutorial", "cli", {"added"}, {"arm-show"}),
+        ("conditions-without-served", "scorers", "catalog", {"served"}, set()),
+        ("conditions-without-served", "scorers", "cli", {"served"}, {"arm-show"}),
+        ("compare-scorer-by-id", "scorers", "cli", {"one_scorer"}, {"comparison-show"}),
+    ]
+    for stub, name, surface, facts_hit, only in bites:
+        p = projects[name]
+        facts = dict(per_project[name])
+        t = time.time()
+        if surface == "catalog":
+            got = catalog_reader(p, stub)[0]
+        else:
+            evh = f"{sys.executable} {PROC} evh --stub {stub} --"
+            got = prefixed("cli", cli_reader(p, evh, only=only))[0]
+        facts.update(got)
+        hit = [
+            d
+            for d in compare(facts)
+            if d["fact"] in facts_hit and not any(e[0] == name and matches(e, d) for e in KNOWN)
+        ]
+        readers = sorted({r for d in hit for r in d["readers"]})
+        print(f"  {stub} on {name} ({time.time() - t:.0f}s): {explain(hit, 3)}")
+        check(
+            f"bites: {stub}: the check fails on {sorted(facts_hit)}, naming only {surface} readers",
+            bool(hit) and all(r.startswith(f"{surface}:") for r in readers),
+            readers or "no disagreement: the check did not notice",
+        )
+
+
 def main() -> int:
     t0 = time.time()
     print(f"store: {STORE}")
@@ -1237,51 +1342,7 @@ def main() -> int:
         print("\nfact x reader (gives / -), over the five projects:")
         print("\n".join(matrix(per_project)))
 
-        # ── it bites ────────────────────────────────────────────────────────────────────────────────────────────
-        print("\nbites (a reader made to work a fact out itself; the check must fail and name it):")
-        bites = [
-            # (stub, project, the reader's surface, the facts that must differ, the CLI readers to run in its place)
-            ("catalog-direction-by-name", "bakeoff", "catalog", {"direction"}, set()),
-            (
-                "runs-keep-other-references",
-                "tutorial",
-                "cli",
-                {"n_runs", "runs", "latest", "value"},
-                {"leaderboard", "run-list"},
-            ),
-            ("round-limits-primary-only", "fleet", "cli", {"out"}, {"round-evidence"}),
-            ("round-guards-live", "fleet", "cli", {"out"}, {"round-evidence"}),
-            ("round-guards-live", "fleet", "cli", {"out"}, {"chart-progression"}),
-            ("progression-marks-every-arm", "fleet", "cli", {"mark"}, {"chart-progression"}),
-            ("lineage-changed-typed", "tutorial", "cli", {"changed"}, {"lineage"}),
-            ("added-metrics-unmarked", "tutorial", "catalog", {"added"}, set()),
-            ("added-metrics-unmarked", "tutorial", "cli", {"added"}, {"arm-show"}),
-            ("conditions-without-served", "scorers", "catalog", {"served"}, set()),
-            ("conditions-without-served", "scorers", "cli", {"served"}, {"arm-show"}),
-            ("compare-scorer-by-id", "scorers", "cli", {"one_scorer"}, {"comparison-show"}),
-        ]
-        for stub, name, surface, facts_hit, only in bites:
-            p = projects[name]
-            facts = dict(per_project[name])
-            t = time.time()
-            if surface == "catalog":
-                got = catalog_reader(p, stub)[0]
-            else:
-                evh = f"{sys.executable} {PROC} evh --stub {stub} --"
-                got = prefixed("cli", cli_reader(p, evh, only=only))[0]
-            facts.update(got)
-            hit = [
-                d
-                for d in compare(facts)
-                if d["fact"] in facts_hit and not any(e[0] == name and matches(e, d) for e in KNOWN)
-            ]
-            readers = sorted({r for d in hit for r in d["readers"]})
-            print(f"  {stub} on {name} ({time.time() - t:.0f}s): {explain(hit, 3)}")
-            check(
-                f"bites: {stub}: the check fails on {sorted(facts_hit)}, naming only {surface} readers",
-                bool(hit) and all(r.startswith(f"{surface}:") for r in readers),
-                readers or "no disagreement: the check did not notice",
-            )
+        _bite_checks(projects, per_project)
     finally:
         for d in PROJECTS:
             shutil.rmtree(d, ignore_errors=True)

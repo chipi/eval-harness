@@ -42,6 +42,21 @@ def _read_card(path: Path) -> dict:
     return {k: card[k] for k in _card.QUESTIONS if card.get(k)}
 
 
+def _set_licence(doc: dict[str, Any], licence: str, said: list[str]) -> None:
+    """Set the licence, or take it off with `none`, and add what changed to `said`."""
+    if licence.strip().lower() == "none":
+        if "licence" in doc:
+            said.append(f"licence {doc.pop('licence')} taken off")
+    else:
+        why = _licences.problem(licence)
+        if why:
+            die(why, "bad-argument")
+        lic = _licences.canonical(licence)
+        if doc.get("licence") != lic:
+            said.append(f"licence {doc.get('licence') or '(none)'} -> {lic}")
+            doc["licence"] = lic
+
+
 def body(
     *,
     dataset_id: str | None,
@@ -63,19 +78,9 @@ def body(
     if not _store.is_file(f):
         die(f"no dataset {dataset_id!r} (evh dataset list lists them)", "not-found")
     doc = read_json(f)
-    said = []
+    said: list[str] = []
     if licence is not None:
-        if licence.strip().lower() == "none":
-            if "licence" in doc:
-                said.append(f"licence {doc.pop('licence')} taken off")
-        else:
-            why = _licences.problem(licence)
-            if why:
-                die(why, "bad-argument")
-            lic = _licences.canonical(licence)
-            if doc.get("licence") != lic:
-                said.append(f"licence {doc.get('licence') or '(none)'} -> {lic}")
-                doc["licence"] = lic
+        _set_licence(doc, licence, said)
     if description is not None and doc.get("description") != description:
         said.append("description changed")
         doc["description"] = description

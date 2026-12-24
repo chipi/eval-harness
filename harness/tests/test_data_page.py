@@ -203,275 +203,294 @@ def _delete_checks(store: str, proj: Path, env: dict, run: str) -> None:
           and cli(proj, env, "data", "list", f"{run}/scores").returncode != 0, r.stdout + r.stderr[-200:])  # fmt: skip
 
 
+def _listing_checks(store: str, proj: Path, env: dict, goal: str) -> tuple[str, str]:
+    """data-ls and data-show over settings and runs; returns the goal's text and a run's path."""
+    r = cli(proj, env, "data", "list")
+    check(
+        f"{store}: data-ls names the store, the settings folders and the data folders",
+        r.returncode == 0 and f"store: {store}" in r.stdout and "systems" in r.stdout and "runs" in r.stdout,
+        (r.stdout + r.stderr)[-400:],
+    )
+    r = cli(proj, env, "data", "list", "systems", "--json")
+    names = (
+        [e["name"] for e in json.loads(r.stdout)["result"]["listing"]["entries"]] if r.returncode == 0 else []
+    )
+    check(f"{store}: data-ls systems lists the systems", "tickets_lead1_v1.yaml" in names, names)
+    r = cli(proj, env, "data", "list", "scorers", "--json")
+    ls = json.loads(r.stdout)["result"]["listing"] if r.returncode == 0 else {}
+    check(
+        f"{store}: a settings folder not made yet lists empty, ready for its first file",
+        ls.get("entries") == [] and ls.get("settings_folder") == "scorers",
+        (r.stdout + r.stderr)[-300:],
+    )
+    r = cli(proj, env, "data", "list", "nothing-here")
+    check(f"{store}: any other missing folder is refused", r.returncode != 0, r.stdout[-200:])
+    r = cli(proj, env, "data", "list", "--find", "summary")
+    check(f"{store}: data-ls --find finds the goal by name", goal in r.stdout, r.stdout[-300:])
+    r = cli(proj, env, "data", "show", goal, "--json")
+    f = json.loads(r.stdout)["result"]["file"] if r.returncode == 0 else {}
+    before = f.get("text") or ""
+    check(f"{store}: data-show: a goal's text, editable, its sha256", "goal_id: tickets_summary" in before
+          and f.get("editable") is True and len(f.get("sha256", "")) == 64, f)  # fmt: skip
+    run = next(
+        e["path"]
+        for e in json.loads(cli(proj, env, "data", "list", "runs", "--json").stdout)["result"]["listing"][
+            "entries"
+        ]
+        if e["type"] == "run"
+    )
+    r = cli(proj, env, "data", "show", f"{run}/run.json")
+    check(f"{store}: a run's file says it is written by evh run create and is not edited here",
+          r.returncode == 0 and "written by evh run create" in r.stdout, r.stdout[-200:])  # fmt: skip
+    return before, run
+
+
+def _table_row_checks(store: str, proj: Path, env: dict, run: str) -> None:
+    """A run's outputs and a score's rows: listed, counted and shown as files."""
+    # A run's outputs and a score's rows are table rows in the database: still listed, counted and shown as the
+    # files they were on disk before the move, byte for byte.
+    listed = json.loads(cli(proj, env, "data", "list", run, "--json").stdout)["result"]["listing"]["entries"]
+    score = next((e["path"] for e in listed if e["name"] == "scores"), "")
+    sdir = json.loads(cli(proj, env, "data", "list", score, "--json").stdout)["result"]["listing"]["entries"][
+        0
+    ]["path"]
+    shown = {}
+    for name, where in (("outputs.jsonl", run), ("predictions.jsonl", sdir)):
+        r = cli(proj, env, "data", "show", f"{where}/{name}", "--json")
+        f = json.loads(r.stdout)["result"]["file"] if r.returncode == 0 else {}
+        shown[name] = (f.get("sha256"), f.get("size"), f.get("kind"))
+    in_listing = "outputs.jsonl" in [e["name"] for e in listed] and "predictions.jsonl" in [
+        e["name"] for e in json.loads(cli(proj, env, "data", "list", sdir, "--json").stdout)["result"]["listing"]["entries"]
+    ]  # fmt: skip
+    runs_counted = next(
+        d["files"] for d in json.loads(cli(proj, env, "data", "list", "--json").stdout)["result"]["overview"]["data"]
+        if d["folder"] == "runs"
+    )  # fmt: skip
+    check(f"{store}: a run's outputs.jsonl and a score's predictions.jsonl are listed and shown, with their sha256",
+          in_listing and all(s and k == "run-file" for s, _n, k in shown.values()), (in_listing, shown))  # fmt: skip
+    found = json.dumps(
+        json.loads(cli(proj, env, "data", "list", "--find", Path(run).name, "--json").stdout)["result"]
+    )
+    check(f"{store}: data-ls --find lists a run's outputs.jsonl and its scores' predictions.jsonl as the folder does",
+          f"{run}/outputs.jsonl" in found and f"{sdir}/predictions.jsonl" in found, found[:600])  # fmt: skip
+    if store == "sqlite":
+        moved = {
+            f"{run}/outputs.jsonl": shown["outputs.jsonl"][0],
+            f"{sdir}/predictions.jsonl": shown["predictions.jsonl"][0],
+        }
+        check("sqlite: they are shown with the bytes they had as files, and runs/ counts the files it counted then",
+              all(ON_DISK.get(k) == v for k, v in moved.items()) and str(runs_counted) == ON_DISK["runs/ files"],
+              (moved, runs_counted, ON_DISK))  # fmt: skip
+
+
+def _save_checks(store: str, proj: Path, env: dict, goal: str, before: str) -> None:
+    """data-set --check and a save of a whole file: nothing saved on a problem."""
+    # Checks: nothing saved on a problem.
+    r = cli(
+        proj,
+        env,
+        "data",
+        "set",
+        goal,
+        "--file",
+        "-",
+        "--check",
+        stdin="goal_id: tickets_summary\ntitle: [unclosed\n",
+    )
+    check(
+        f"{store}: --check: a YAML error with its line",
+        r.returncode == 1 and "not YAML (line" in r.stdout,
+        r.stdout,
+    )
+    r = cli(
+        proj,
+        env,
+        "data",
+        "set",
+        goal,
+        "--file",
+        "-",
+        "--check",
+        stdin=before.replace("goal_id: tickets_summary", "goal_id: other"),
+    )
+    check(
+        f"{store}: --check: an id that is not the file name",
+        r.returncode == 1 and "must be the file name" in r.stdout,
+        r.stdout,
+    )
+    cfg = cli(proj, env, "data", "show", "systems/tickets_lead1_v1.yaml", "--text").stdout
+    r = cli(
+        proj,
+        env,
+        "data",
+        "set",
+        "systems/tickets_lead1_v1.yaml",
+        "--file",
+        "-",
+        "--check",
+        stdin=cfg,
+    )
+    check(f"{store}: --check: a system whose system_id is its file name passes",
+          r.returncode == 0 and "passes the check: it parses, matches system.schema.json" in r.stdout, r.stdout)  # fmt: skip
+    r = cli(proj, env, "data", "set", "systems/tickets_lead1_v1.yaml", "--file", "-", "--check",
+            stdin=cfg.replace("system_id: tickets_lead1_v1", "system_id: other_v1"))  # fmt: skip
+    check(f"{store}: --check: a system's id that is not the file name (it IS the file name now)",
+          r.returncode == 1 and "must be the file name" in r.stdout, r.stdout)  # fmt: skip
+    r = cli(
+        proj,
+        env,
+        "data",
+        "set",
+        goal,
+        "--file",
+        "-",
+        "--check",
+        stdin="goal_id: tickets_summary\n",
+    )
+    check(
+        f"{store}: --check: the schema's missing keys",
+        r.returncode == 1 and "title: required" in r.stdout,
+        r.stdout[-300:],
+    )
+    r = cli(proj, env, "data", "set", goal, "--file", "-", stdin="goal_id: tickets_summary\n")
+    same = cli(proj, env, "data", "show", goal, "--text").stdout
+    check(f"{store}: a failing put is refused and saves nothing", r.returncode != 0 and "ERROR (invalid-file)" in r.stderr
+          and same == before, r.stderr[-300:])  # fmt: skip
+    # A valid change, saved and read back.
+    r = cli(proj, env, "data", "set", goal, "--file", "-", stdin=GOOD_GOAL_EDIT + before)
+    check(f"{store}: a valid change is saved and reads back", r.returncode == 0 and "saved goals/tickets_summary.yaml" in r.stdout
+          and cli(proj, env, "data", "show", goal, "--text").stdout == GOOD_GOAL_EDIT + before, (r.stdout + r.stderr)[-300:])  # fmt: skip
+    r = cli(proj, env, "goal", "list")
+    check(
+        f"{store}: evh goal list reads the changed goal",
+        r.returncode == 0 and "tickets_summary" in r.stdout,
+        r.stderr[-300:],
+    )
+    r = cli(proj, env, "data", "set", goal, "--file", "-", "--new", stdin=before)
+    check(
+        f"{store}: --new refuses a name already taken",
+        "ERROR (would-overwrite)" in r.stderr,
+        r.stderr[-200:],
+    )
+    new_cfg = cli(proj, env, "data", "show", "systems/tickets_lead1_v1.yaml", "--text").stdout.replace(
+        "system_id: tickets_lead1_v1", "system_id: tickets_lead3_v1"
+    )
+    r = cli(
+        proj,
+        env,
+        "data",
+        "set",
+        "systems/tickets_lead3_v1.yaml",
+        "--file",
+        "-",
+        "--new",
+        stdin=new_cfg,
+    )
+    check(f"{store}: a new system is created", r.returncode == 0, (r.stdout + r.stderr)[-300:])
+
+
+def _field_checks(store: str, proj: Path, env: dict, run: str) -> None:
+    """data-set one field at a time, and the targets data-set refuses."""
+    # One field at a time, as the form saves: the comments and every other line kept.
+    lead1 = "systems/tickets_lead1_v1.yaml"
+    cfg_before = cli(proj, env, "data", "show", lead1, "--text").stdout
+    r = cli(proj, env, "data", "set", lead1, "--set", "params.sentences=2")
+    cfg_after = cli(proj, env, "data", "show", lead1, "--text").stdout
+    changed = [(a, b) for a, b in zip(cfg_before.splitlines(), cfg_after.splitlines()) if a != b]
+    check(f"{store}: data-put --set changes one line, the comments kept",
+          r.returncode == 0 and changed == [("  sentences: 1", "  sentences: 2")]
+          and len(cfg_before.splitlines()) == len(cfg_after.splitlines()) and cfg_after.startswith("# System"),
+          (changed, (r.stdout + r.stderr)[-300:]))  # fmt: skip
+    r = cli(proj, env, "data", "show", lead1, "--fields")
+    check(f"{store}: data-show --fields prints the dotted keys --set takes",
+          r.returncode == 0 and "params.sentences: 2" in r.stdout and "system_id: tickets_lead1_v1" in r.stdout, r.stdout[-300:])  # fmt: skip
+    r = cli(proj, env, "data", "set", lead1, "--unset", "system_id")
+    check(f"{store}: --unset of a required field is refused at its field; nothing saved",
+          r.returncode == 1 and "system_id: required" in r.stdout
+          and cli(proj, env, "data", "show", lead1, "--text").stdout == cfg_after, r.stdout[-300:])  # fmt: skip
+    r = cli(proj, env, "data", "set", lead1, "--set", "params.sentences=2")
+    check(
+        f"{store}: a --set that changes nothing writes nothing",
+        r.returncode == 0 and "nothing changed" in r.stdout,
+        r.stdout,
+    )
+    r = cli(proj, env, "data", "set", lead1, "--set", "hypothesis.against=no_such_v1", "--set", "hypothesis.measure=overlap_f1",
+            "--set", "hypothesis.direction=better", "--set", "hypothesis.statement=a claim")  # fmt: skip
+    check(f"{store}: a change the schema allows but evh check refuses is put back, and says why",
+          r.returncode != 0 and "V20" in r.stderr and "no_such_v1" in r.stderr
+          and cli(proj, env, "data", "show", lead1, "--text").stdout == cfg_after, r.stderr[-400:])  # fmt: skip
+    for target, why in ((f"{run}/run.json", "written by evh run create"), ("datasets/tickets_v1.json", "written by the dataset-* commands"),
+                        ("../config.yaml", "outside the project's data"), ("systems/x.py", "code")):  # fmt: skip
+        r = cli(proj, env, "data", "set", target, "--file", "-", stdin="x: 1\n")
+        check(
+            f"{store}: data-put refuses {target}",
+            r.returncode != 0 and "ERROR (not-allowed)" in r.stderr and why in r.stderr,
+            r.stderr[-200:],
+        )
+
+
+def _server_checks(store: str, proj: Path, env: dict, goal: str, run: str) -> None:
+    """The server: no Configure page or routes, data/ served safely, requests at once."""
+    # The Configure page is retired (PRD-017 decision 4): no page, no scripts, no /api/data route in either store;
+    # what the server still does with the data tree is checked here.
+    check(f"{store}: the catalog has no Configure page or scripts",
+          not (proj / ".build/catalog/data.html").exists() and not (proj / ".build/catalog/assets/data.js").exists()
+          and ">Configure<" not in (proj / ".build/catalog/index.html").read_text(encoding="utf-8"))  # fmt: skip
+    p, port = serve(proj, env)
+    try:
+        gone = [
+            http(port, "GET", "/api/data/store")[0],
+            http(port, "PUT", "/api/data/form?path=" + goal, "{}", W)[0],
+            http(port, "DELETE", "/api/data/file?path=" + goal, None, W)[0],
+        ]
+        check(f"{store}: the Configure page's routes are gone: a read, a save and a delete are 404, the goal kept",
+              gone == [404, 404, 404] and cli(proj, env, "data", "show", goal).returncode == 0, gone)  # fmt: skip
+        page_url = f"http://127.0.0.1:{port}/data/sources/page.html"
+        with urllib.request.urlopen(page_url, timeout=30) as resp:  # nosec B310 - the test's own server
+            csp, sniff = (
+                resp.headers.get("Content-Security-Policy"),
+                resp.headers.get("X-Content-Type-Options"),
+            )
+        check(f"{store}: an .html under data/ is served sandboxed (an origin of its own) and nosniff",
+              csp == "sandbox" and sniff == "nosniff", (csp, sniff))  # fmt: skip
+        code, _b = http(port, "GET", "/api/health", host="evil.example")
+        check(f"{store}: another Host is refused (DNS rebinding)", code == 403, code)
+        code, _b = http(port, "GET", "/data/..%2Fconfig.yaml")
+        check(f"{store}: a path outside data/ is refused", code in (403, 404), code)
+        # The inspector asks in parallel, and in the SQLite store the server answers on threads sharing one
+        # database connection: an unlocked connection killed the server (2026-11-06).
+        from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+        routes = [
+            "/api/health",
+            f"/data/{goal}",
+            "/api/compare?runs=" + run,
+            f"/data/{run}/run.json",
+        ] * 20
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            got = list(pool.map(lambda rt: (rt, *http(port, "GET", rt)), routes))
+        codes = [c for _rt, c, _b in got]
+        odd = next(((rt, c, str(b)[:300]) for rt, c, b in got if c != 200), None)
+        alive = http(port, "GET", "/api/health")[0]
+        check(f"{store}: {len(routes)} requests at once all answered, the server still up",
+              codes == [200] * len(routes) and alive == 200, (sorted(set(codes)), odd, odd and (proj / "serve.log").read_text(encoding="utf-8")[-1800:]))  # fmt: skip
+    finally:
+        os.killpg(p.pid, 15)
+        p.wait(timeout=30)
+
+
 def run_case(store: str) -> None:
     proj, env = setup(store)
     try:
         data = proj / "data"
         goal = "goals/tickets_summary.yaml"
-        r = cli(proj, env, "data", "list")
-        check(
-            f"{store}: data-ls names the store, the settings folders and the data folders",
-            r.returncode == 0
-            and f"store: {store}" in r.stdout
-            and "systems" in r.stdout
-            and "runs" in r.stdout,
-            (r.stdout + r.stderr)[-400:],
-        )
-        r = cli(proj, env, "data", "list", "systems", "--json")
-        names = (
-            [e["name"] for e in json.loads(r.stdout)["result"]["listing"]["entries"]]
-            if r.returncode == 0
-            else []
-        )
-        check(f"{store}: data-ls systems lists the systems", "tickets_lead1_v1.yaml" in names, names)
-        r = cli(proj, env, "data", "list", "scorers", "--json")
-        ls = json.loads(r.stdout)["result"]["listing"] if r.returncode == 0 else {}
-        check(
-            f"{store}: a settings folder not made yet lists empty, ready for its first file",
-            ls.get("entries") == [] and ls.get("settings_folder") == "scorers",
-            (r.stdout + r.stderr)[-300:],
-        )
-        r = cli(proj, env, "data", "list", "nothing-here")
-        check(f"{store}: any other missing folder is refused", r.returncode != 0, r.stdout[-200:])
-        r = cli(proj, env, "data", "list", "--find", "summary")
-        check(f"{store}: data-ls --find finds the goal by name", goal in r.stdout, r.stdout[-300:])
-        r = cli(proj, env, "data", "show", goal, "--json")
-        f = json.loads(r.stdout)["result"]["file"] if r.returncode == 0 else {}
-        before = f.get("text") or ""
-        check(f"{store}: data-show: a goal's text, editable, its sha256", "goal_id: tickets_summary" in before
-              and f.get("editable") is True and len(f.get("sha256", "")) == 64, f)  # fmt: skip
-        run = next(
-            e["path"]
-            for e in json.loads(cli(proj, env, "data", "list", "runs", "--json").stdout)["result"]["listing"][
-                "entries"
-            ]
-            if e["type"] == "run"
-        )
-        r = cli(proj, env, "data", "show", f"{run}/run.json")
-        check(f"{store}: a run's file says it is written by evh run create and is not edited here",
-              r.returncode == 0 and "written by evh run create" in r.stdout, r.stdout[-200:])  # fmt: skip
-        # A run's outputs and a score's rows are table rows in the database: still listed, counted and shown as the
-        # files they were on disk before the move, byte for byte.
-        listed = json.loads(cli(proj, env, "data", "list", run, "--json").stdout)["result"]["listing"][
-            "entries"
-        ]
-        score = next((e["path"] for e in listed if e["name"] == "scores"), "")
-        sdir = json.loads(cli(proj, env, "data", "list", score, "--json").stdout)["result"]["listing"][
-            "entries"
-        ][0]["path"]
-        shown = {}
-        for name, where in (("outputs.jsonl", run), ("predictions.jsonl", sdir)):
-            r = cli(proj, env, "data", "show", f"{where}/{name}", "--json")
-            f = json.loads(r.stdout)["result"]["file"] if r.returncode == 0 else {}
-            shown[name] = (f.get("sha256"), f.get("size"), f.get("kind"))
-        in_listing = "outputs.jsonl" in [e["name"] for e in listed] and "predictions.jsonl" in [
-            e["name"] for e in json.loads(cli(proj, env, "data", "list", sdir, "--json").stdout)["result"]["listing"]["entries"]
-        ]  # fmt: skip
-        runs_counted = next(
-            d["files"] for d in json.loads(cli(proj, env, "data", "list", "--json").stdout)["result"]["overview"]["data"]
-            if d["folder"] == "runs"
-        )  # fmt: skip
-        check(f"{store}: a run's outputs.jsonl and a score's predictions.jsonl are listed and shown, with their sha256",
-              in_listing and all(s and k == "run-file" for s, _n, k in shown.values()), (in_listing, shown))  # fmt: skip
-        found = json.dumps(
-            json.loads(cli(proj, env, "data", "list", "--find", Path(run).name, "--json").stdout)["result"]
-        )
-        check(f"{store}: data-ls --find lists a run's outputs.jsonl and its scores' predictions.jsonl as the folder does",
-              f"{run}/outputs.jsonl" in found and f"{sdir}/predictions.jsonl" in found, found[:600])  # fmt: skip
-        if store == "sqlite":
-            moved = {
-                f"{run}/outputs.jsonl": shown["outputs.jsonl"][0],
-                f"{sdir}/predictions.jsonl": shown["predictions.jsonl"][0],
-            }
-            check("sqlite: they are shown with the bytes they had as files, and runs/ counts the files it counted then",
-                  all(ON_DISK.get(k) == v for k, v in moved.items()) and str(runs_counted) == ON_DISK["runs/ files"],
-                  (moved, runs_counted, ON_DISK))  # fmt: skip
+        before, run = _listing_checks(store, proj, env, goal)
+        _table_row_checks(store, proj, env, run)
 
-        # Checks: nothing saved on a problem.
-        r = cli(
-            proj,
-            env,
-            "data",
-            "set",
-            goal,
-            "--file",
-            "-",
-            "--check",
-            stdin="goal_id: tickets_summary\ntitle: [unclosed\n",
-        )
-        check(
-            f"{store}: --check: a YAML error with its line",
-            r.returncode == 1 and "not YAML (line" in r.stdout,
-            r.stdout,
-        )
-        r = cli(
-            proj,
-            env,
-            "data",
-            "set",
-            goal,
-            "--file",
-            "-",
-            "--check",
-            stdin=before.replace("goal_id: tickets_summary", "goal_id: other"),
-        )
-        check(
-            f"{store}: --check: an id that is not the file name",
-            r.returncode == 1 and "must be the file name" in r.stdout,
-            r.stdout,
-        )
-        cfg = cli(proj, env, "data", "show", "systems/tickets_lead1_v1.yaml", "--text").stdout
-        r = cli(
-            proj,
-            env,
-            "data",
-            "set",
-            "systems/tickets_lead1_v1.yaml",
-            "--file",
-            "-",
-            "--check",
-            stdin=cfg,
-        )
-        check(f"{store}: --check: a system whose system_id is its file name passes",
-              r.returncode == 0 and "passes the check: it parses, matches system.schema.json" in r.stdout, r.stdout)  # fmt: skip
-        r = cli(proj, env, "data", "set", "systems/tickets_lead1_v1.yaml", "--file", "-", "--check",
-                stdin=cfg.replace("system_id: tickets_lead1_v1", "system_id: other_v1"))  # fmt: skip
-        check(f"{store}: --check: a system's id that is not the file name (it IS the file name now)",
-              r.returncode == 1 and "must be the file name" in r.stdout, r.stdout)  # fmt: skip
-        r = cli(
-            proj,
-            env,
-            "data",
-            "set",
-            goal,
-            "--file",
-            "-",
-            "--check",
-            stdin="goal_id: tickets_summary\n",
-        )
-        check(
-            f"{store}: --check: the schema's missing keys",
-            r.returncode == 1 and "title: required" in r.stdout,
-            r.stdout[-300:],
-        )
-        r = cli(proj, env, "data", "set", goal, "--file", "-", stdin="goal_id: tickets_summary\n")
-        same = cli(proj, env, "data", "show", goal, "--text").stdout
-        check(f"{store}: a failing put is refused and saves nothing", r.returncode != 0 and "ERROR (invalid-file)" in r.stderr
-              and same == before, r.stderr[-300:])  # fmt: skip
-        # A valid change, saved and read back.
-        r = cli(proj, env, "data", "set", goal, "--file", "-", stdin=GOOD_GOAL_EDIT + before)
-        check(f"{store}: a valid change is saved and reads back", r.returncode == 0 and "saved goals/tickets_summary.yaml" in r.stdout
-              and cli(proj, env, "data", "show", goal, "--text").stdout == GOOD_GOAL_EDIT + before, (r.stdout + r.stderr)[-300:])  # fmt: skip
-        r = cli(proj, env, "goal", "list")
-        check(
-            f"{store}: evh goal list reads the changed goal",
-            r.returncode == 0 and "tickets_summary" in r.stdout,
-            r.stderr[-300:],
-        )
-        r = cli(proj, env, "data", "set", goal, "--file", "-", "--new", stdin=before)
-        check(
-            f"{store}: --new refuses a name already taken",
-            "ERROR (would-overwrite)" in r.stderr,
-            r.stderr[-200:],
-        )
-        new_cfg = cli(proj, env, "data", "show", "systems/tickets_lead1_v1.yaml", "--text").stdout.replace(
-            "system_id: tickets_lead1_v1", "system_id: tickets_lead3_v1"
-        )
-        r = cli(
-            proj,
-            env,
-            "data",
-            "set",
-            "systems/tickets_lead3_v1.yaml",
-            "--file",
-            "-",
-            "--new",
-            stdin=new_cfg,
-        )
-        check(f"{store}: a new system is created", r.returncode == 0, (r.stdout + r.stderr)[-300:])
-        # One field at a time, as the form saves: the comments and every other line kept.
-        lead1 = "systems/tickets_lead1_v1.yaml"
-        cfg_before = cli(proj, env, "data", "show", lead1, "--text").stdout
-        r = cli(proj, env, "data", "set", lead1, "--set", "params.sentences=2")
-        cfg_after = cli(proj, env, "data", "show", lead1, "--text").stdout
-        changed = [(a, b) for a, b in zip(cfg_before.splitlines(), cfg_after.splitlines()) if a != b]
-        check(f"{store}: data-put --set changes one line, the comments kept",
-              r.returncode == 0 and changed == [("  sentences: 1", "  sentences: 2")]
-              and len(cfg_before.splitlines()) == len(cfg_after.splitlines()) and cfg_after.startswith("# System"),
-              (changed, (r.stdout + r.stderr)[-300:]))  # fmt: skip
-        r = cli(proj, env, "data", "show", lead1, "--fields")
-        check(f"{store}: data-show --fields prints the dotted keys --set takes",
-              r.returncode == 0 and "params.sentences: 2" in r.stdout and "system_id: tickets_lead1_v1" in r.stdout, r.stdout[-300:])  # fmt: skip
-        r = cli(proj, env, "data", "set", lead1, "--unset", "system_id")
-        check(f"{store}: --unset of a required field is refused at its field; nothing saved",
-              r.returncode == 1 and "system_id: required" in r.stdout
-              and cli(proj, env, "data", "show", lead1, "--text").stdout == cfg_after, r.stdout[-300:])  # fmt: skip
-        r = cli(proj, env, "data", "set", lead1, "--set", "params.sentences=2")
-        check(
-            f"{store}: a --set that changes nothing writes nothing",
-            r.returncode == 0 and "nothing changed" in r.stdout,
-            r.stdout,
-        )
-        r = cli(proj, env, "data", "set", lead1, "--set", "hypothesis.against=no_such_v1", "--set", "hypothesis.measure=overlap_f1",
-                "--set", "hypothesis.direction=better", "--set", "hypothesis.statement=a claim")  # fmt: skip
-        check(f"{store}: a change the schema allows but evh check refuses is put back, and says why",
-              r.returncode != 0 and "V20" in r.stderr and "no_such_v1" in r.stderr
-              and cli(proj, env, "data", "show", lead1, "--text").stdout == cfg_after, r.stderr[-400:])  # fmt: skip
-        for target, why in ((f"{run}/run.json", "written by evh run create"), ("datasets/tickets_v1.json", "written by the dataset-* commands"),
-                            ("../config.yaml", "outside the project's data"), ("systems/x.py", "code")):  # fmt: skip
-            r = cli(proj, env, "data", "set", target, "--file", "-", stdin="x: 1\n")
-            check(
-                f"{store}: data-put refuses {target}",
-                r.returncode != 0 and "ERROR (not-allowed)" in r.stderr and why in r.stderr,
-                r.stderr[-200:],
-            )
+        _save_checks(store, proj, env, goal, before)
+        _field_checks(store, proj, env, run)
 
-        # The Configure page is retired (PRD-017 decision 4): no page, no scripts, no /api/data route in either store;
-        # what the server still does with the data tree is checked here.
-        check(f"{store}: the catalog has no Configure page or scripts",
-              not (proj / ".build/catalog/data.html").exists() and not (proj / ".build/catalog/assets/data.js").exists()
-              and ">Configure<" not in (proj / ".build/catalog/index.html").read_text(encoding="utf-8"))  # fmt: skip
-        p, port = serve(proj, env)
-        try:
-            gone = [
-                http(port, "GET", "/api/data/store")[0],
-                http(port, "PUT", "/api/data/form?path=" + goal, "{}", W)[0],
-                http(port, "DELETE", "/api/data/file?path=" + goal, None, W)[0],
-            ]
-            check(f"{store}: the Configure page's routes are gone: a read, a save and a delete are 404, the goal kept",
-                  gone == [404, 404, 404] and cli(proj, env, "data", "show", goal).returncode == 0, gone)  # fmt: skip
-            page_url = f"http://127.0.0.1:{port}/data/sources/page.html"
-            with urllib.request.urlopen(page_url, timeout=30) as resp:  # nosec B310 - the test's own server
-                csp, sniff = (
-                    resp.headers.get("Content-Security-Policy"),
-                    resp.headers.get("X-Content-Type-Options"),
-                )
-            check(f"{store}: an .html under data/ is served sandboxed (an origin of its own) and nosniff",
-                  csp == "sandbox" and sniff == "nosniff", (csp, sniff))  # fmt: skip
-            code, _b = http(port, "GET", "/api/health", host="evil.example")
-            check(f"{store}: another Host is refused (DNS rebinding)", code == 403, code)
-            code, _b = http(port, "GET", "/data/..%2Fconfig.yaml")
-            check(f"{store}: a path outside data/ is refused", code in (403, 404), code)
-            # The inspector asks in parallel, and in the SQLite store the server answers on threads sharing one
-            # database connection: an unlocked connection killed the server (2026-11-06).
-            from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
-
-            routes = [
-                "/api/health",
-                f"/data/{goal}",
-                "/api/compare?runs=" + run,
-                f"/data/{run}/run.json",
-            ] * 20
-            with ThreadPoolExecutor(max_workers=16) as pool:
-                got = list(pool.map(lambda rt: (rt, *http(port, "GET", rt)), routes))
-            codes = [c for _rt, c, _b in got]
-            odd = next(((rt, c, str(b)[:300]) for rt, c, b in got if c != 200), None)
-            alive = http(port, "GET", "/api/health")[0]
-            check(f"{store}: {len(routes)} requests at once all answered, the server still up",
-                  codes == [200] * len(routes) and alive == 200, (sorted(set(codes)), odd, odd and (proj / "serve.log").read_text(encoding="utf-8")[-1800:]))  # fmt: skip
-        finally:
-            os.killpg(p.pid, 15)
-            p.wait(timeout=30)
+        _server_checks(store, proj, env, goal, run)
         if store == "sqlite":
             check(f"{store}: everything above stayed in the database (nothing under data/ on disk)",
                   sorted(x.name for x in data.iterdir()) == ["project.sqlite"] or all(x.name.startswith("project.sqlite") for x in data.iterdir()),

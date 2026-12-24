@@ -510,9 +510,8 @@ def check_release(tmp: Path, env: dict) -> None:
     )
 
 
-def main() -> int:
-    """Run the chosen checks; 0 when every line was ok."""
-    global TMP
+def _parser() -> argparse.ArgumentParser:
+    """The command line, the list of checks under its help."""
     ap = argparse.ArgumentParser(
         description=__doc__,
         epilog="checks:\n" + "\n".join(f"  {n}  {t}: {d}" for n, (t, d) in CHECKS.items()),
@@ -532,6 +531,13 @@ def main() -> int:
         help="install the wheel's dependencies from the package index, as pip does",
     )
     ap.add_argument("--keep", action="store_true", help="keep the temp folder and print it")
+    return ap
+
+
+def main() -> int:
+    """Run the chosen checks; 0 when every line was ok."""
+    global TMP
+    ap = _parser()
     args = ap.parse_args()
     if args.list:
         for n, (title, what) in CHECKS.items():

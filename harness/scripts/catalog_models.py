@@ -521,6 +521,98 @@ def code_versions(rec: dict) -> str:
     )
 
 
+def _deployment_details(r: dict, b: dict, diff) -> str:
+    """One deployment's folded block: where it runs and its build in the summary, inside its identity and onboarding."""
+    from evaluation_harness import catalog_build as cb  # noqa: PLC0415
+
+    rec = r["record"]
+    onb = b.get("onboarding") or {}
+    rep = onb.get("report") or {}
+    flags = list(onb.get("flags") or [])
+    used: set = set()
+    probes = []
+    for k, v in rep.items():
+        mine = [f for f in flags if k.replace("_", " ") in f.lower() or k in f.lower()]
+        used.update(mine)
+        text = kv(v) if isinstance(v, dict) else yes_no(v) if isinstance(v, bool) else str(v)
+        probes.append(
+            [
+                e(k.replace("_", " ")),
+                f"<code>{e(text)}</code>" if k != "smoke" else f"<pre>{e(text)}</pre>",
+                e("; ".join(mine)) or "—",
+            ]
+        )
+    rest = [f for f in flags if f not in used]
+    whys = {**(rec.get("accepted") or {}), **(b.get("accepted") or {})}
+    accepted = [f"{x} ({whys.get(x.split(':', 1)[0], '')})" for x in onb.get("accepted") or []]
+    if not accepted:
+        accepted = [f"{k}: {w}" for k, w in (b.get("accepted") or {}).items()]
+    speed = rep.get("tokens_per_s") if isinstance(rep.get("tokens_per_s"), (int, float)) else None
+    server = b.get("server") or b.get("device") or b.get("backend") or ""
+    tag = b.get("tag") or b.get("provider_id") or ""
+    head = " · ".join(
+        x
+        for x in (
+            f"<code>{e(b['id'])}</code>",
+            e(b.get("where") or ""),
+            e(server),
+            f"<code>{e(tag)}</code>" if tag else "",
+            ("onboarding " + smoke_text(onb)) if onb else '<span class="muted">not onboarded</span>',
+            f"{speed} tokens/s" if speed else "",
+            f"{len(flags)} flag(s)" if flags else "",
+            f"{len(accepted)} accepted" if accepted else "",
+            f"build differs: {e(diff)}" if diff else "",
+        )
+        if x
+    )
+    facts = [
+        (
+            "where",
+            e(b.get("where") or "")
+            + (f' <small class="muted">{e(b["backend"])}</small>' if b.get("backend") else ""),
+        ),
+        (
+            "server or device",
+            e(server)
+            + (
+                f' <small class="muted">{e(kv(b["server_settings"]))}</small>'
+                if b.get("server_settings")
+                else ""
+            ),
+        ),
+        (
+            "build",
+            "<br>".join(
+                f"<code>{e(b[k])}</code>"
+                for k in ("tag", "provider_id", "digest", "revision", "file_hash", "quantization")
+                if b.get(k)
+            ),
+        ),
+        ("matches the record", f"differs: {e(diff)}" if diff else "yes"),
+        (
+            "checked",
+            e(day(b.get("checked_at"))) + (' <small class="muted">stale</small>' if stale(b) else ""),
+        ),
+        ("onboarded on", e(onb.get("where") or "") if onb else ""),
+    ]
+    body_dep = '<dl class="kv">' + "".join(f"<dt>{k}</dt><dd>{x}</dd>" for k, x in facts if x) + "</dl>"
+    if onb:
+        body_dep += (
+            cb.table(f"probes-{cb.slug(b['id'])}", ["probe", "measurement", "flag"], probes) if probes else ""
+        )
+        body_dep += f'<p class="small">Other flags: {e("; ".join(rest))}</p>' if rest else ""
+        body_dep += f'<p class="small">Accepted: {e("; ".join(accepted))}</p>' if accepted else ""
+    else:
+        body_dep += (
+            f'<p class="muted">Not onboarded yet: '
+            f"<code>evh model onboard {e(r['id'])} --deployment {e(b['id'])}</code>.</p>"
+        )
+    return (
+        f'<details class="rounddetail" id="dep-{cb.slug(b["id"])}"'
+        f"{' open' if onb.get('status') != 'pass' else ''}><summary>{head}</summary>{body_dep}</details>"
+    )
+
+
 def render_model(A, r: dict, out, nav: list) -> None:
     """Write one model's page."""
     from evaluation_harness import catalog_build as cb  # noqa: PLC0415
@@ -569,93 +661,7 @@ def render_model(A, r: dict, out, nav: list) -> None:
     # (owner, 2026-10-31).
     inner = ""
     for b, diff in zip(r["deployments"], r["diffs"], strict=True):
-        onb = b.get("onboarding") or {}
-        rep = onb.get("report") or {}
-        flags = list(onb.get("flags") or [])
-        used: set = set()
-        probes = []
-        for k, v in rep.items():
-            mine = [f for f in flags if k.replace("_", " ") in f.lower() or k in f.lower()]
-            used.update(mine)
-            text = kv(v) if isinstance(v, dict) else yes_no(v) if isinstance(v, bool) else str(v)
-            probes.append(
-                [
-                    e(k.replace("_", " ")),
-                    f"<code>{e(text)}</code>" if k != "smoke" else f"<pre>{e(text)}</pre>",
-                    e("; ".join(mine)) or "—",
-                ]
-            )
-        rest = [f for f in flags if f not in used]
-        whys = {**(rec.get("accepted") or {}), **(b.get("accepted") or {})}
-        accepted = [f"{x} ({whys.get(x.split(':', 1)[0], '')})" for x in onb.get("accepted") or []]
-        if not accepted:
-            accepted = [f"{k}: {w}" for k, w in (b.get("accepted") or {}).items()]
-        speed = rep.get("tokens_per_s") if isinstance(rep.get("tokens_per_s"), (int, float)) else None
-        server = b.get("server") or b.get("device") or b.get("backend") or ""
-        tag = b.get("tag") or b.get("provider_id") or ""
-        head = " · ".join(
-            x
-            for x in (
-                f"<code>{e(b['id'])}</code>",
-                e(b.get("where") or ""),
-                e(server),
-                f"<code>{e(tag)}</code>" if tag else "",
-                ("onboarding " + smoke_text(onb)) if onb else '<span class="muted">not onboarded</span>',
-                f"{speed} tokens/s" if speed else "",
-                f"{len(flags)} flag(s)" if flags else "",
-                f"{len(accepted)} accepted" if accepted else "",
-                f"build differs: {e(diff)}" if diff else "",
-            )
-            if x
-        )
-        facts = [
-            (
-                "where",
-                e(b.get("where") or "")
-                + (f' <small class="muted">{e(b["backend"])}</small>' if b.get("backend") else ""),
-            ),
-            (
-                "server or device",
-                e(server)
-                + (
-                    f' <small class="muted">{e(kv(b["server_settings"]))}</small>'
-                    if b.get("server_settings")
-                    else ""
-                ),
-            ),
-            (
-                "build",
-                "<br>".join(
-                    f"<code>{e(b[k])}</code>"
-                    for k in ("tag", "provider_id", "digest", "revision", "file_hash", "quantization")
-                    if b.get(k)
-                ),
-            ),
-            ("matches the record", f"differs: {e(diff)}" if diff else "yes"),
-            (
-                "checked",
-                e(day(b.get("checked_at"))) + (' <small class="muted">stale</small>' if stale(b) else ""),
-            ),
-            ("onboarded on", e(onb.get("where") or "") if onb else ""),
-        ]
-        body_dep = '<dl class="kv">' + "".join(f"<dt>{k}</dt><dd>{x}</dd>" for k, x in facts if x) + "</dl>"
-        if onb:
-            body_dep += (
-                cb.table(f"probes-{cb.slug(b['id'])}", ["probe", "measurement", "flag"], probes)
-                if probes
-                else ""
-            )
-            body_dep += f'<p class="small">Other flags: {e("; ".join(rest))}</p>' if rest else ""
-            body_dep += f'<p class="small">Accepted: {e("; ".join(accepted))}</p>' if accepted else ""
-        else:
-            body_dep += (
-                f'<p class="muted">Not onboarded yet: '
-                f"<code>evh model onboard {e(r['id'])} --deployment {e(b['id'])}</code>.</p>"
-            )
-        inner += (
-            f'<details class="rounddetail" id="dep-{cb.slug(b["id"])}"'
-            f"{' open' if onb.get('status') != 'pass' else ''}><summary>{head}</summary>{body_dep}</details>"
-        )
+        inner += _deployment_details(r, b, diff)
     if rec.get("capabilities"):
         inner += (
             f'<p class="small muted">What it can do, across its deployments: {e(kv(rec["capabilities"]))}</p>'

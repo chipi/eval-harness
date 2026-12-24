@@ -818,6 +818,37 @@ def footer_table(model: dict[str, Any], f: dict[str, Any]) -> tuple[list[str], l
 # ── flat forms: the terminal, the CSV ────────────────────────────────────────────────────────────
 
 
+def _arm_cols(
+    model: dict[str, Any],
+    cols: list[tuple[str, Callable[[dict], Any]]],
+    scores_only: bool,
+    shown_of: Callable[[str], Callable[[dict], Any]],
+) -> dict[str, dict[str, int | None]]:
+    """Append each arm's columns to `cols`; the anchors, per arm, of where they start and hold the chosen metric."""
+
+    def score_of(t: str, k: str) -> Callable[[dict], Any]:
+        return lambda r: r["scores"][t].get(k)
+
+    def tags_of(t: str) -> Callable[[dict], Any]:
+        return lambda r: "" if t not in r.get("tags", {}) else "|".join(r["tags"][t]) or "ok"
+
+    anchors: dict[str, dict[str, int | None]] = {}
+    for a in model["arms"]:
+        t = a["token"]
+        first, at = len(cols), None
+        if not scores_only:
+            cols.append((t, shown_of(t)))
+        for k in a["scores"]:
+            if k == model["metric"]:
+                at = len(cols)
+            cols.append((f"{t}: {k}", score_of(t, k)))
+        if t in model.get("tag_arms", []):
+            cols.append((f"{t}: failure modes", tags_of(t)))
+        if len(cols) > first:
+            anchors[t] = {"first": first, "metric": at}
+    return anchors
+
+
 def flat(
     model: dict[str, Any],
     rows: list[dict[str, Any]],
@@ -837,9 +868,6 @@ def flat(
     def shown_of(t: str) -> Callable[[dict], Any]:
         return lambda r: cut(r["shown"].get(t), 48)
 
-    def score_of(t: str, k: str) -> Callable[[dict], Any]:
-        return lambda r: r["scores"][t].get(k)
-
     def label_of(key: str) -> Callable[[dict], Any]:
         return lambda r: cut(r["label_text"].get(key, ""), 32)
 
@@ -849,9 +877,6 @@ def flat(
     def winner_of(key: str) -> Callable[[dict], Any]:
         return lambda r: " = ".join(r["winners"].get(key) or [])
 
-    def tags_of(t: str) -> Callable[[dict], Any]:
-        return lambda r: "" if t not in r.get("tags", {}) else "|".join(r["tags"][t]) or "ok"
-
     def field_of(name: str) -> Callable[[dict], Any]:
         return lambda r: _blank(r["fields"].get(name))
 
@@ -860,20 +885,7 @@ def flat(
         ("item", lambda r: cut(r["text"], 40)),
         ("signals", lambda r: ", ".join(f"{s} ({d})" if d else s for s, d in r["signals"].items())),
     ]
-    anchors: dict[str, dict[str, int | None]] = {}
-    for a in model["arms"]:
-        t = a["token"]
-        first, at = len(cols), None
-        if not scores_only:
-            cols.append((t, shown_of(t)))
-        for k in a["scores"]:
-            if k == model["metric"]:
-                at = len(cols)
-            cols.append((f"{t}: {k}", score_of(t, k)))
-        if t in model.get("tag_arms", []):
-            cols.append((f"{t}: failure modes", tags_of(t)))
-        if len(cols) > first:
-            anchors[t] = {"first": first, "metric": at}
+    anchors = _arm_cols(model, cols, scores_only, shown_of)
     cols += [(c["header"], label_of(c["key"])) for c in model["label_cols"]]
     cols += [(c["header"], reference_of(c["key"])) for c in model["ref_cols"]]
     cols += [(w["header"], winner_of(w["key"])) for w in model["winner_cols"]]

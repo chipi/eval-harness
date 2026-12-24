@@ -29,6 +29,7 @@ import sys
 import time
 from collections.abc import Iterable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from evaluation_harness import _artifact, _common, _events, _outputs, _progress, _providers, _spend, _store
@@ -795,6 +796,244 @@ def _resume_note(n_replayed: int, carried_keys: set) -> dict[str, Any] | None:
     return resume_note
 
 
+def _call_item(
+    st: SimpleNamespace,
+    item: dict[str, Any],
+    source_text: str,
+    *,
+    once: bool,
+    live_dir: Path | None,
+    params: dict[str, Any],
+    per_item: Any,
+    call_system: Any,
+    extra_transient: tuple,
+) -> tuple[Any, str | None] | None:
+    """The system called for one item, its failure recorded and not raised (A5): (its result, a replay's commit), or
+    None when the provider's own count reached the cap and the pass stops before this item."""
+    # EVERY adapter gets retries, whether or not its author wrote any. This used
+    # to be the adapter's business, and one adapter simply had none -- so a
+    # single upstream 429 discarded an arm mid-sweep along with the items
+    # already paid for.
+    st.n_called += 1
+    if once and live_dir is not None:  # on disk before the call: a kill during it leaves the item in doubt
+        _outputs.mark_started(live_dir, item["item_id"])
+    commit_here: str | None = None
+    try:
+        call_params = {**params, **per_item(item)} if per_item is not None else params
+        commit_here = (call_params.get("code") or {}).get("commit") if per_item is not None else None
+        res = (
+            _timed(call_system)(source_text, call_params)
+            if once
+            else call_with_retries(
+                _timed(call_system),
+                (source_text, call_params),
+                extra_transient=extra_transient,
+                label=f"item {item['item_id'][:8]}",
+            )
+        )
+    except SystemExit:
+        raise
+    except _common.CostCapExceeded as exc:
+        # The provider layer's own count reached the cap (an adapter that reported less than it paid):
+        # stopped as at the cap, before this item's output is written, so --resume calls it again. A call-once
+        # item was called, so it is a failed item (its effect may have happened) and the run stops after it.
+        if not once:
+            st.capped_at = item["item_id"]
+            return None
+        st.failed_items.append(
+            {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        )
+        _events.say(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
+        res = _failed_result(exc, once)
+        st.stop_after = item["item_id"]
+    except Exception as exc:  # an item's failure is recorded, not raised (A5)
+        if not once and is_transient(exc, extra_transient):
+            # The provider kept failing past every retry: weather, not this item. Stop, as for an
+            # unreachable server, so --resume calls it again later.
+            raise ServerUnreachable(
+                f"item {item['item_id']}: the provider kept failing after its retries: {type(exc).__name__}: {exc}"
+            ) from exc
+        st.failed_items.append(
+            {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        )
+        _events.say(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
+        st.n_failed_called += 1
+        if st.n_failed_called > FAILED_STOP_COUNT and st.n_failed_called > FAILED_STOP_SHARE * st.n_called:
+            raise SystematicFailure(
+                f"{st.n_failed_called} of the {st.n_called} items called failed (the last: "
+                f"{st.failed_items[-1]['error']}): an adapter or configuration error, not the items"
+            ) from exc
+        res = _failed_result(exc, once)
+    st.spent = _after_call(res, item, st.artifact_said, st.spent)
+    return res, commit_here
+
+
+def _item_result(
+    st: SimpleNamespace,
+    item: dict[str, Any],
+    source_text: str,
+    *,
+    resumed: bool,
+    carried: bool,
+    held: dict[str, str],
+    prior_out: dict[str, str],
+    prior_rows: dict[str, dict[str, Any]] | None,
+    recorded: dict[str, str] | None,
+    once: bool,
+    live_dir: Path | None,
+    params: dict[str, Any],
+    per_item: Any,
+    call_system: Any,
+    extra_transient: tuple,
+) -> tuple[Any, str | None] | None:
+    """An item's result: carried from the run a resume continues, read from a recorded arm, or called for. With it,
+    a replay's commit; None when the pass stops at the cap before this item."""
+    commit_here: str | None = None  # a replay's commit for this item (RFC-030), on its row
+    if resumed:
+        res: Any = _Resumed(prior_out.get(item["item_id"], ""), (prior_rows or {}).get(item["item_id"]))
+        if carried:  # called once already, not again: still a failed item of this run, with its error
+            res.meta["call_error"] = held[item["item_id"]]
+            st.failed_items.append({"item_id": item["item_id"], "error": held[item["item_id"]]})
+    elif recorded is not None:
+        from evaluation_harness.adapter import Result  # noqa: PLC0415
+
+        res = Result(output=recorded[item["item_id"]], cost_usd=0.0)
+    else:
+        called = _call_item(
+            st,
+            item,
+            source_text,
+            once=once,
+            live_dir=live_dir,
+            params=params,
+            per_item=per_item,
+            call_system=call_system,
+            extra_transient=extra_transient,
+        )
+        if called is None:
+            return None
+        res, commit_here = called
+    return res, commit_here
+
+
+def _keep_item(
+    st: SimpleNamespace,
+    n: int,
+    item: dict[str, Any],
+    res: Any,
+    commit_here: str | None,
+    source_text: str,
+    *,
+    ref_dir: Path | None,
+    resumed: bool,
+    carried: bool,
+    live: Any,
+    live_dir: Path | None,
+    bound: Any,
+    same: Any,
+    score: Any,
+    score_failure: Any,
+    recorded: dict[str, str] | None,
+    by_run: Any,
+    n_items: int,
+    every: int,
+    primary: str | None,
+    item_started: float,
+    pass_started: float,
+) -> None:
+    """An item's result scored, written and said: its output, its row on disk now, its progress line."""
+    failed = bool(st.failed_items) and st.failed_items[-1]["item_id"] == item["item_id"]
+    st.outputs[item["item_id"]] = res.output
+
+    reference = _reference_text(ref_dir, item)
+
+    scored = _score_item(
+        item,
+        res,
+        reference,
+        source_text,
+        failed=failed,
+        resumed=resumed,
+        live=live,
+        bound=bound,
+        not_scorable=st.not_scorable,
+        same=same,
+        score=score,
+        score_failure=score_failure,
+    )
+    scored, failed, st.n_failed_called = _fail_non_number(
+        scored,
+        item,
+        res,
+        reference,
+        source_text,
+        failed=failed,
+        resumed=resumed,
+        recorded=recorded,
+        failed_items=st.failed_items,
+        n_called=st.n_called,
+        n_failed_called=st.n_failed_called,
+        score=score,
+        score_failure=score_failure,
+    )
+    # A failed item's output is not written: --resume calls it again.
+    if live is not None and not resumed and not failed:
+        # One synced line per item: `--resume` treats a complete line as proof the item is done, and a torn
+        # last line (a kill mid-append) as not done, so a half-written output is never replayed and scored.
+        live.add(item["item_id"], res.output)
+    row: dict[str, Any] = {"item_id": item["item_id"], **scored}
+    if by_run is not None:
+        st.run_items.append(
+            {"item_id": item["item_id"], "output": res.output, "reference": reference, "scores": scored}
+        )
+    extra = _fill_row(row, res, scored, failed=failed, resumed=resumed)
+    if resumed:
+        st.n_replayed += 1
+        st.carried_keys.update(extra)
+    # Raw provider metadata rides along under a `_`-prefixed key. Everything
+    # `_`-prefixed is excluded from the aggregation below, so an adapter can record
+    # a nested dict (a usage object, a finish_reason) without the mean-of-every-key
+    # loop trying to average it.
+    if res.meta:
+        row["_meta"] = res.meta
+    if commit_here:
+        row["_commit"] = (
+            commit_here  # the commit this item ran at: what a label's reproduction is dated by (X2)
+        )
+    st.predictions.append(row)
+
+    # THE ROW GOES TO DISK NOW, NOT AT THE END OF THE PASS.
+    #
+    # `predictions.jsonl` is written after one_pass RETURNS, so a crashed run has
+    # its outputs and nothing else. Round 2 taught the resume path to carry each
+    # replayed item's cost, tokens and _meta forward -- from predictions.jsonl,
+    # which by construction does not exist in the one case resume is for. So the
+    # fix worked for a tidy re-run and not for a crash, and RUNBOOK said "a
+    # replayed item keeps what was measured" for exactly the case where it did not.
+    # Found by external review.
+    #
+    # Appended per item, so a kill at item k leaves k rows. Not atomic-per-file
+    # because it is an append, but a torn final line is discarded on read.
+    if live_dir is not None and (not resumed or carried):  # a carried failure too: a stopped resume keeps it
+        _outputs.append_partial(live_dir, row)
+    _progress.step(n, n_items)
+
+    _say_progress(
+        n,
+        n_items,
+        every,
+        item,
+        res,
+        scored,
+        primary=primary,
+        resumed=resumed,
+        carried=carried,
+        item_started=item_started,
+        spent=st.spent,
+        pass_started=pass_started,
+    )
+
+
 def one_pass(
     ds: dict[str, Any],
     cfg: dict[str, Any],
@@ -835,21 +1074,26 @@ def one_pass(
     from evaluation_harness._label_sets import action_bound  # noqa: PLC0415
 
     bound = action_bound(ref_dir)
-    not_scorable: list[str] = []
-
-    predictions: list[dict[str, Any]] = []
-    outputs: dict[str, str] = {}
+    # The pass's running state, which its steps change: what is kept, spent and counted, and where it stopped.
+    st = SimpleNamespace(
+        not_scorable=[],
+        predictions=[],
+        outputs={},
+        run_items=[],
+        spent=0.0,
+        capped_at=None,
+        n_replayed=0,
+        failed_items=[],
+        n_called=0,
+        carried_keys=set(),
+        n_failed_called=0,
+        stop_after=None,
+        artifact_said=set(),
+    )
     by_run = score_run
-    run_items: list[dict[str, Any]] = []
-    spent = 0.0
     # What this process may still spend (RFC-026 step 5): EVAL_MAX_COST_USD, or what the round left it, less what the
     # passes before this one spent, so `--repeat 3` stops at one cap in total, not three.
     cap = _spend.left()
-    capped_at: str | None = None
-    n_replayed = 0
-    failed_items: list[dict[str, str]] = []
-    n_called = 0
-    carried_keys: set = set()
 
     # WRITE EACH OUTPUT THE MOMENT IT EXISTS, not at the end of the pass.
     #
@@ -865,9 +1109,6 @@ def one_pass(
         _store.mkdir(live_dir, parents=True, exist_ok=True)
     live = _outputs.writer(live_dir) if live_dir is not None else None
     prior_out, held = _resume_state(ds, resume_dir, prior_rows, once, resumed_once, recall)
-    n_failed_called = 0
-    stop_after: str | None = None
-    artifact_said: set[str] = set()
 
     n_items = len(ds["items"])
     every = _progress_step_of(n_items, idx)
@@ -885,199 +1126,80 @@ def one_pass(
         carried = item["item_id"] in held and not recall
         resumed = item["item_id"] in prior_out or carried
 
-        if not resumed and _spend.stops(spent, cap, cfg.get("params")):
+        if not resumed and _spend.stops(st.spent, cap, cfg.get("params")):
             # Check BEFORE the call: the cap is a ceiling on spend, not a report of
             # having exceeded it. A resumed item costs nothing, so the cap cannot stop it.
-            capped_at = item["item_id"]
+            st.capped_at = item["item_id"]
             break
 
         rel = item.get("source_path") or item["item_id"]
         src = mat / rel
         source_text = _store.read_text(src, encoding="utf-8", errors="replace")
 
-        commit_here: str | None = None  # a replay's commit for this item (RFC-030), on its row
-        if resumed:
-            res: Any = _Resumed(prior_out.get(item["item_id"], ""), (prior_rows or {}).get(item["item_id"]))
-            if carried:  # called once already, not again: still a failed item of this run, with its error
-                res.meta["call_error"] = held[item["item_id"]]
-                failed_items.append({"item_id": item["item_id"], "error": held[item["item_id"]]})
-        elif recorded is not None:
-            from evaluation_harness.adapter import Result  # noqa: PLC0415
-
-            res = Result(output=recorded[item["item_id"]], cost_usd=0.0)
-        else:
-            # EVERY adapter gets retries, whether or not its author wrote any. This used
-            # to be the adapter's business, and one adapter simply had none -- so a
-            # single upstream 429 discarded an arm mid-sweep along with the items
-            # already paid for.
-            n_called += 1
-            if (
-                once and live_dir is not None
-            ):  # on disk before the call: a kill during it leaves the item in doubt
-                _outputs.mark_started(live_dir, item["item_id"])
-            try:
-                call_params = {**params, **per_item(item)} if per_item is not None else params
-                commit_here = (call_params.get("code") or {}).get("commit") if per_item is not None else None
-                res = (
-                    _timed(call_system)(source_text, call_params)
-                    if once
-                    else call_with_retries(
-                        _timed(call_system),
-                        (source_text, call_params),
-                        extra_transient=extra_transient,
-                        label=f"item {item['item_id'][:8]}",
-                    )
-                )
-            except SystemExit:
-                raise
-            except _common.CostCapExceeded as exc:
-                # The provider layer's own count reached the cap (an adapter that reported less than it paid):
-                # stopped as at the cap, before this item's output is written, so --resume calls it again. A call-once
-                # item was called, so it is a failed item (its effect may have happened) and the run stops after it.
-                if not once:
-                    capped_at = item["item_id"]
-                    break
-                failed_items.append(
-                    {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
-                )
-                _events.say(
-                    f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}"
-                )
-                res = _failed_result(exc, once)
-                stop_after = item["item_id"]
-            except Exception as exc:  # an item's failure is recorded, not raised (A5)
-                if not once and is_transient(exc, extra_transient):
-                    # The provider kept failing past every retry: weather, not this item. Stop, as for an
-                    # unreachable server, so --resume calls it again later.
-                    raise ServerUnreachable(
-                        f"item {item['item_id']}: the provider kept failing after its retries: {type(exc).__name__}: {exc}"
-                    ) from exc
-                failed_items.append(
-                    {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
-                )
-                _events.say(
-                    f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}"
-                )
-                n_failed_called += 1
-                if n_failed_called > FAILED_STOP_COUNT and n_failed_called > FAILED_STOP_SHARE * n_called:
-                    raise SystematicFailure(
-                        f"{n_failed_called} of the {n_called} items called failed (the last: "
-                        f"{failed_items[-1]['error']}): an adapter or configuration error, not the items"
-                    ) from exc
-                res = _failed_result(exc, once)
-            spent = _after_call(res, item, artifact_said, spent)
-        failed = bool(failed_items) and failed_items[-1]["item_id"] == item["item_id"]
-        outputs[item["item_id"]] = res.output
-
-        reference = _reference_text(ref_dir, item)
-
-        scored = _score_item(
+        got = _item_result(
+            st,
+            item,
+            source_text,
+            resumed=resumed,
+            carried=carried,
+            held=held,
+            prior_out=prior_out,
+            prior_rows=prior_rows,
+            recorded=recorded,
+            once=once,
+            live_dir=live_dir,
+            params=params,
+            per_item=per_item,
+            call_system=call_system,
+            extra_transient=extra_transient,
+        )
+        if got is None:
+            break
+        res, commit_here = got
+        _keep_item(
+            st,
+            n,
             item,
             res,
-            reference,
+            commit_here,
             source_text,
-            failed=failed,
+            ref_dir=ref_dir,
             resumed=resumed,
+            carried=carried,
             live=live,
+            live_dir=live_dir,
             bound=bound,
-            not_scorable=not_scorable,
             same=same,
             score=score,
             score_failure=score_failure,
-        )
-        scored, failed, n_failed_called = _fail_non_number(
-            scored,
-            item,
-            res,
-            reference,
-            source_text,
-            failed=failed,
-            resumed=resumed,
             recorded=recorded,
-            failed_items=failed_items,
-            n_called=n_called,
-            n_failed_called=n_failed_called,
-            score=score,
-            score_failure=score_failure,
-        )
-        # A failed item's output is not written: --resume calls it again.
-        if live is not None and not resumed and not failed:
-            # One synced line per item: `--resume` treats a complete line as proof the item is done, and a torn
-            # last line (a kill mid-append) as not done, so a half-written output is never replayed and scored.
-            live.add(item["item_id"], res.output)
-        row: dict[str, Any] = {"item_id": item["item_id"], **scored}
-        if by_run is not None:
-            run_items.append(
-                {"item_id": item["item_id"], "output": res.output, "reference": reference, "scores": scored}
-            )
-        extra = _fill_row(row, res, scored, failed=failed, resumed=resumed)
-        if resumed:
-            n_replayed += 1
-            carried_keys.update(extra)
-        # Raw provider metadata rides along under a `_`-prefixed key. Everything
-        # `_`-prefixed is excluded from the aggregation below, so an adapter can record
-        # a nested dict (a usage object, a finish_reason) without the mean-of-every-key
-        # loop trying to average it.
-        if res.meta:
-            row["_meta"] = res.meta
-        if commit_here:
-            row["_commit"] = (
-                commit_here  # the commit this item ran at: what a label's reproduction is dated by (X2)
-            )
-        predictions.append(row)
-
-        # THE ROW GOES TO DISK NOW, NOT AT THE END OF THE PASS.
-        #
-        # `predictions.jsonl` is written after one_pass RETURNS, so a crashed run has
-        # its outputs and nothing else. Round 2 taught the resume path to carry each
-        # replayed item's cost, tokens and _meta forward -- from predictions.jsonl,
-        # which by construction does not exist in the one case resume is for. So the
-        # fix worked for a tidy re-run and not for a crash, and RUNBOOK said "a
-        # replayed item keeps what was measured" for exactly the case where it did not.
-        # Found by external review.
-        #
-        # Appended per item, so a kill at item k leaves k rows. Not atomic-per-file
-        # because it is an append, but a torn final line is discarded on read.
-        if live_dir is not None and (
-            not resumed or carried
-        ):  # a carried failure too: a stopped resume keeps it
-            _outputs.append_partial(live_dir, row)
-        _progress.step(n, n_items)
-
-        _say_progress(
-            n,
-            n_items,
-            every,
-            item,
-            res,
-            scored,
+            by_run=by_run,
+            n_items=n_items,
+            every=every,
             primary=primary,
-            resumed=resumed,
-            carried=carried,
             item_started=item_started,
-            spent=spent,
             pass_started=pass_started,
         )
-        if stop_after is not None:
-            capped_at = stop_after
+        if st.stop_after is not None:
+            st.capped_at = st.stop_after
             break
 
-    scores, run_metrics = _aggregate_pass(predictions, by_run, run_items)
-    providers = _providers_seen(predictions)
-    _warn_cut_off(predictions, outputs, params)
-    resume_note = _resume_note(n_replayed, carried_keys)
+    scores, run_metrics = _aggregate_pass(st.predictions, by_run, st.run_items)
+    providers = _providers_seen(st.predictions)
+    _warn_cut_off(st.predictions, st.outputs, params)
+    resume_note = _resume_note(st.n_replayed, st.carried_keys)
     return {
-        "predictions": predictions,
+        "predictions": st.predictions,
         "scores": scores,
         "run_metrics": run_metrics,
         "resume": resume_note,
         "providers_seen": providers,
-        "outputs": outputs,
+        "outputs": st.outputs,
         "reference_tier": ref_tier,
-        "capped_at": capped_at,
-        "spent_usd": round(spent, 8),
-        "failed_items": failed_items,
-        "not_scorable": not_scorable,
+        "capped_at": st.capped_at,
+        "spent_usd": round(st.spent, 8),
+        "failed_items": st.failed_items,
+        "not_scorable": st.not_scorable,
         "recalled": list(held) if recall else [],
     }
 
@@ -1207,31 +1329,16 @@ def _cap_shown(cap: float | None) -> str:
     return _spend.shown(cap) + (" — set EVAL_MAX_COST_USD" if cap is None else " (EVAL_MAX_COST_USD)")
 
 
-def _dry_run(
+def _dry_sizes(
     ds: dict[str, Any],
     cfg: dict[str, Any],
+    params: dict[str, Any],
     repeat: int,
-    adapter_path: Path | None = None,
-    config_path: Path | None = None,
-    once: bool = False,
-    only: int | None = None,
-    note: str | None = None,
-    adapter_id: str = BUNDLED_ADAPTER_ID,
-    repeat_line: str | None = None,
-    no_reference: list[str] | None = None,
-) -> dict[str, Any]:
-    """Shape and cost the sweep without calling anything. `repeat_line`: where a `--purpose repeat` run would be read
-    (`_says_repeat`). `no_reference`: the lines saying what a dataset with no reference set means for the scoring,
-    printed here, under the header (`_no_reference_note`).
-
-    The estimate counts what the system alone shows: one call per item (or the adapter's declared
-    `CALLS_PER_ITEM`), the prompt in and max_tokens out, each call as large as the first. It is an upper bound on
-    the replies' length (every reply max_tokens long), not on the calls: an adapter that calls the system several
-    times per item, or whose conversation grows, costs more. Where the system's earlier runs (else other
-    systems' on the same provider and model) recorded their output tokens, a typical estimate at their mean is shown beside it. What an arm-smoke of this system measured is shown
-    after, and is the number to set a cap from.
-    """
-    params = dict(cfg.get("params") or {})
+    adapter_path: Path | None,
+    only: int | None,
+) -> tuple[Any, ...]:
+    """What a dry run counts before it says anything: the items, the characters sent, the tokens in and out, the calls
+    (the adapter's declared number per item) and the share of the items a resume pays for."""
     items = ds["items"]
     mat = MATERIALIZED / ds["dataset_id"]
     item_chars = sum(
@@ -1258,7 +1365,25 @@ def _dry_run(
     share = (
         1.0 if only is None else only / max(len(items), 1)
     )  # a resume pays for the items it calls, not all of them
+    return items, prompt_chars, chars, est_in, est_out, declared, per_item, calls, share
 
+
+def _say_dry_header(
+    ds: dict[str, Any],
+    cfg: dict[str, Any],
+    params: dict[str, Any],
+    sizes: tuple[Any, ...],
+    *,
+    repeat: int,
+    once: bool,
+    note: str | None,
+    adapter_id: str,
+    repeat_line: str | None,
+    no_reference: list[str] | None,
+) -> tuple[Any, str]:
+    """A dry run's first lines: the system, where its key comes from, the dataset, the calls and the tokens. With them,
+    the provider that runs and what the input count covers."""
+    items, prompt_chars, chars, est_in, est_out, declared, per_item, calls, _share = sizes
     _events.say("DRY RUN — nothing was called\n")
     # What runs: the bundled adapter's provider (echo unless the system names one), or the project's own adapter, which
     # reads `provider` only if its system sets one: echo is the bundled adapter's default, not a fact about another.
@@ -1302,7 +1427,15 @@ def _dry_run(
         f"  input       ~{est_in / 1000:.1f}k tokens/pass (from {chars / 1000:.0f}k chars: {counted})"
     )
     _events.say(f"  output      <= {est_out / 1000:.1f}k tokens/pass (max_tokens x items)")
+    return provider, counted
 
+
+def _say_dry_estimate(
+    cfg: dict[str, Any], params: dict[str, Any], sizes: tuple[Any, ...], repeat: int
+) -> tuple[float | None, float | None, Any]:
+    """A dry run's estimate, said: the upper bound from the system's price, and a typical figure from earlier runs.
+    (the bound, the typical figure, the earlier runs it came from)."""
+    items, _prompt_chars, _chars, est_in, est_out, _declared, per_item, _calls, share = sizes
     pin, pout = params.get("usd_per_mtok_in"), params.get("usd_per_mtok_out")
     est = typical = None
     earlier = _typical_out(cfg["system_id"], _current_deployment(cfg))
@@ -1344,6 +1477,13 @@ def _dry_run(
         _events.say(
             "              a model that answers in a sentence usually costs less (an arm-smoke measures it)."
         )
+    return est, typical, earlier
+
+
+def _say_dry_measured(
+    cfg: dict[str, Any], params: dict[str, Any], items: list, repeat: int
+) -> tuple[Any, float | None]:
+    """What an arm-smoke of the system measured, said, or how to get one: (the measurement, its projection)."""
     measured = _smoke_cost(cfg)
     projected = None
     if measured:
@@ -1388,6 +1528,50 @@ def _dry_run(
                     f"              Without one, run `evh arm smoke{where}` for what 3 items cost (its `full run:` line)"
                     " and set a cap from that"
                 )
+    return measured, projected
+
+
+def _dry_run(
+    ds: dict[str, Any],
+    cfg: dict[str, Any],
+    repeat: int,
+    adapter_path: Path | None = None,
+    config_path: Path | None = None,
+    once: bool = False,
+    only: int | None = None,
+    note: str | None = None,
+    adapter_id: str = BUNDLED_ADAPTER_ID,
+    repeat_line: str | None = None,
+    no_reference: list[str] | None = None,
+) -> dict[str, Any]:
+    """Shape and cost the sweep without calling anything. `repeat_line`: where a `--purpose repeat` run would be read
+    (`_says_repeat`). `no_reference`: the lines saying what a dataset with no reference set means for the scoring,
+    printed here, under the header (`_no_reference_note`).
+
+    The estimate counts what the system alone shows: one call per item (or the adapter's declared
+    `CALLS_PER_ITEM`), the prompt in and max_tokens out, each call as large as the first. It is an upper bound on
+    the replies' length (every reply max_tokens long), not on the calls: an adapter that calls the system several
+    times per item, or whose conversation grows, costs more. Where the system's earlier runs (else other
+    systems' on the same provider and model) recorded their output tokens, a typical estimate at their mean is shown beside it. What an arm-smoke of this system measured is shown
+    after, and is the number to set a cap from.
+    """
+    params = dict(cfg.get("params") or {})
+    sizes = _dry_sizes(ds, cfg, params, repeat, adapter_path, only)
+    items, _prompt_chars, _chars, est_in, est_out, declared, per_item, calls, _share = sizes
+    provider, counted = _say_dry_header(
+        ds,
+        cfg,
+        params,
+        sizes,
+        repeat=repeat,
+        once=once,
+        note=note,
+        adapter_id=adapter_id,
+        repeat_line=repeat_line,
+        no_reference=no_reference,
+    )
+    est, typical, earlier = _say_dry_estimate(cfg, params, sizes, repeat)
+    measured, projected = _say_dry_measured(cfg, params, items, repeat)
     cap = env_float("EVAL_MAX_COST_USD")
     _events.say("  cap         " + _cap_shown(cap))
     return {
@@ -2411,27 +2595,26 @@ def _closing(
     return out
 
 
-def body(
+def _setup(
     *,
-    system: str,
-    dataset: str,
-    goal: str | None,
-    round_: str | None,
-    labels: str | None,
-    repeat: int,
-    purpose: str,
-    of: str | None,
-    scratch: bool,
-    run_id: str | None,
-    items: Path | None,
-    dry_run: bool,
-    resume: str | None,
-    recall_failed: bool,
-    unfaithful: bool,
-    allow_unpriced: bool,
-) -> dict[str, Any]:
-    """Run a system on a dataset."""
-    _line_buffer_output()
+    system: Any,
+    dataset: Any,
+    goal: Any,
+    round_: Any,
+    labels: Any,
+    repeat: Any,
+    purpose: Any,
+    of: Any,
+    scratch: Any,
+    run_id: Any,
+    items: Any,
+    dry_run: Any,
+    resume: Any,
+    recall_failed: Any,
+    unfaithful: Any,
+) -> SimpleNamespace:
+    """What a run is, settled before anything is spent: the arm, its adapter and dataset, what it is scored against,
+    and every refusal that needs no call. The run's facts, for the phases after."""
     from evaluation_harness.model.systems import arm_of  # noqa: PLC0415
 
     if run_id:
@@ -2455,8 +2638,6 @@ def body(
         recorded = _recorded_outputs(cfg, adapter_path)
         warmup = None  # nothing is called, so nothing is warmed up
     declared_kinds = metric_kinds(adapter_path)
-    from evaluation_harness import _hypothesis  # noqa: PLC0415
-
     rnd = _refuse_before_spending(cfg, config_path, scratch)
     ds = load_dataset(cfg["dataset_id"])
     # A replay (RFC-030): the system's own code at the commit each item came from, items in order, each called once.
@@ -2520,33 +2701,164 @@ def body(
     )
 
     _refuse_unmaterialized(cfg["dataset_id"])
-    if dry_run:
-        return _dry_run_of(
-            cfg,
-            config_path,
-            ds,
-            runs,
-            resume=resume,
-            recall_failed=recall_failed,
-            declared_once=declared_once,
-            resumed_once=resumed_once,
-            repeat=repeat,
-            purpose=purpose,
-            of=of,
-            scratch=scratch,
-            ref_id=ref_id,
-            ref_tier=ref_tier,
-            adapter_id=adapter_id,
-            adapter_path=adapter_path,
-            model_fingerprint=model_fingerprint,
-            plan=plan,
-            label_as=label_as,
-            rnd=rnd,
-            subset=subset,
-            build=build,
-            no_reference=no_reference,
-        )
+    return SimpleNamespace(
+        cfg=cfg,
+        config_path=config_path,
+        call_system=call_system,
+        score=score,
+        adapter_id=adapter_id,
+        adapter_path=adapter_path,
+        warmup=warmup,
+        model_fingerprint=model_fingerprint,
+        recorded=recorded,
+        declared_kinds=declared_kinds,
+        rnd=rnd,
+        ds=ds,
+        plan=plan,
+        declared_once=declared_once,
+        once=once,
+        resumed_once=resumed_once,
+        subset=subset,
+        build=build,
+        ref_dir=ref_dir,
+        ref_tier=ref_tier,
+        ref_id=ref_id,
+        runs=runs,
+        label_as=label_as,
+        coverage=coverage,
+        no_reference=no_reference,
+        faith=faith,
+    )
 
+
+def _dry_run_asked(
+    s: SimpleNamespace,
+    *,
+    repeat: Any,
+    purpose: Any,
+    of: Any,
+    scratch: Any,
+    dry_run: Any,
+    resume: Any,
+    recall_failed: Any,
+) -> dict[str, Any]:
+    """The dry run of the run as it was set up."""
+    (
+        cfg,
+        config_path,
+        adapter_id,
+        adapter_path,
+        model_fingerprint,
+        rnd,
+        ds,
+        plan,
+        declared_once,
+        resumed_once,
+        subset,
+        build,
+        ref_tier,
+        ref_id,
+        runs,
+        label_as,
+        no_reference,
+    ) = (
+        s.cfg,
+        s.config_path,
+        s.adapter_id,
+        s.adapter_path,
+        s.model_fingerprint,
+        s.rnd,
+        s.ds,
+        s.plan,
+        s.declared_once,
+        s.resumed_once,
+        s.subset,
+        s.build,
+        s.ref_tier,
+        s.ref_id,
+        s.runs,
+        s.label_as,
+        s.no_reference,
+    )
+    return _dry_run_of(
+        cfg,
+        config_path,
+        ds,
+        runs,
+        resume=resume,
+        recall_failed=recall_failed,
+        declared_once=declared_once,
+        resumed_once=resumed_once,
+        repeat=repeat,
+        purpose=purpose,
+        of=of,
+        scratch=scratch,
+        ref_id=ref_id,
+        ref_tier=ref_tier,
+        adapter_id=adapter_id,
+        adapter_path=adapter_path,
+        model_fingerprint=model_fingerprint,
+        plan=plan,
+        label_as=label_as,
+        rnd=rnd,
+        subset=subset,
+        build=build,
+        no_reference=no_reference,
+    )
+
+
+def _ready(
+    s: SimpleNamespace,
+    *,
+    repeat: Any,
+    purpose: Any,
+    of: Any,
+    scratch: Any,
+    run_id: Any,
+    resume: Any,
+    allow_unpriced: Any,
+) -> SimpleNamespace:
+    """What is done once before the first pass: the price refused or allowed, the prompts, the warm-up, the fingerprint,
+    the resume's source, the hypothesis and the run's id. What the passes need of it."""
+    from evaluation_harness import _hypothesis, _replay  # noqa: PLC0415
+
+    (
+        cfg,
+        config_path,
+        adapter_id,
+        adapter_path,
+        warmup,
+        model_fingerprint,
+        recorded,
+        rnd,
+        ds,
+        plan,
+        declared_once,
+        subset,
+        build,
+        ref_tier,
+        ref_id,
+        runs,
+        label_as,
+    ) = (
+        s.cfg,
+        s.config_path,
+        s.adapter_id,
+        s.adapter_path,
+        s.warmup,
+        s.model_fingerprint,
+        s.recorded,
+        s.rnd,
+        s.ds,
+        s.plan,
+        s.declared_once,
+        s.subset,
+        s.build,
+        s.ref_tier,
+        s.ref_id,
+        s.runs,
+        s.label_as,
+    )
     if rnd is not None and recorded is None:
         # Before the warm-up's call, which is paid too: an arm with no price in a budgeted round is refused here.
         _spend.refuse_unpriced(
@@ -2602,6 +2914,122 @@ def body(
 
     base_id = _claim_run_id(run_id, cfg["system_id"], runs, repeat)
     _reserve_round(rnd, recorded)
+    return SimpleNamespace(
+        call_cfg=call_cfg,
+        warmup_ms=warmup_ms,
+        fingerprint=fingerprint,
+        repeat_says=repeat_says,
+        repeat_joins=repeat_joins,
+        prompt_versions=prompt_versions,
+        resume_dir=resume_dir,
+        prior_rows=prior_rows,
+        made=made,
+        written=written,
+        capped=capped,
+        per_repeat=per_repeat,
+        hypothesis=hypothesis,
+        base_id=base_id,
+    )
+
+
+def _passes(
+    s: SimpleNamespace,
+    r: SimpleNamespace,
+    *,
+    system: Any,
+    dataset: Any,
+    goal: Any,
+    repeat: Any,
+    purpose: Any,
+    of: Any,
+    scratch: Any,
+    run_id: Any,
+    items: Any,
+    resume: Any,
+    recall_failed: Any,
+) -> SimpleNamespace:
+    """Each pass of the run, written as it ends: its record, its round, its line; stopped at the cap. What the closing
+    lines read: the runs made and written, whether one was capped, and how a repeat is read."""
+    from evaluation_harness import _replay  # noqa: PLC0415
+
+    (
+        cfg,
+        call_system,
+        score,
+        adapter_id,
+        adapter_path,
+        recorded,
+        declared_kinds,
+        rnd,
+        ds,
+        plan,
+        declared_once,
+        once,
+        resumed_once,
+        subset,
+        build,
+        ref_dir,
+        ref_tier,
+        ref_id,
+        runs,
+        label_as,
+        coverage,
+        faith,
+    ) = (
+        s.cfg,
+        s.call_system,
+        s.score,
+        s.adapter_id,
+        s.adapter_path,
+        s.recorded,
+        s.declared_kinds,
+        s.rnd,
+        s.ds,
+        s.plan,
+        s.declared_once,
+        s.once,
+        s.resumed_once,
+        s.subset,
+        s.build,
+        s.ref_dir,
+        s.ref_tier,
+        s.ref_id,
+        s.runs,
+        s.label_as,
+        s.coverage,
+        s.faith,
+    )
+    (
+        call_cfg,
+        warmup_ms,
+        fingerprint,
+        repeat_says,
+        repeat_joins,
+        prompt_versions,
+        resume_dir,
+        prior_rows,
+        made,
+        written,
+        capped,
+        per_repeat,
+        hypothesis,
+        base_id,
+    ) = (
+        r.call_cfg,
+        r.warmup_ms,
+        r.fingerprint,
+        r.repeat_says,
+        r.repeat_joins,
+        r.prompt_versions,
+        r.resume_dir,
+        r.prior_rows,
+        r.made,
+        r.written,
+        r.capped,
+        r.per_repeat,
+        r.hypothesis,
+        r.base_id,
+    )
     for i in range(repeat):
         this_run = base_id if repeat == 1 else f"{base_id}_r{i + 1}"
         run_dir = runs / this_run
@@ -2758,6 +3186,29 @@ def body(
             _say_capped(system, dataset, this_run, result, call_cfg)
             break
 
+    return SimpleNamespace(
+        made=made,
+        written=written,
+        capped=capped,
+        per_repeat=per_repeat,
+        repeat_says=repeat_says,
+        call_cfg=call_cfg,
+    )
+
+
+def _finish(
+    s: SimpleNamespace, c: SimpleNamespace, *, repeat: Any, scratch: Any, dry_run: Any
+) -> dict[str, Any]:
+    """The run's closing lines and its answer: the spread of its repeats, what was written and spent."""
+    (runs,) = (s.runs,)
+    made, written, capped, per_repeat, repeat_says, call_cfg = (
+        c.made,
+        c.written,
+        c.capped,
+        c.per_repeat,
+        c.repeat_says,
+        c.call_cfg,
+    )
     if repeat > 1:
         _say_spread(made, per_repeat, repeat)
 
@@ -2773,6 +3224,83 @@ def body(
         _say_spent(made, spent, call_cfg)
 
     return _closing(out, made, runs, capped=capped, scratch=scratch, repeat_says=repeat_says)
+
+
+def body(
+    *,
+    system: str,
+    dataset: str,
+    goal: str | None,
+    round_: str | None,
+    labels: str | None,
+    repeat: int,
+    purpose: str,
+    of: str | None,
+    scratch: bool,
+    run_id: str | None,
+    items: Path | None,
+    dry_run: bool,
+    resume: str | None,
+    recall_failed: bool,
+    unfaithful: bool,
+    allow_unpriced: bool,
+) -> dict[str, Any]:
+    """Run a system on a dataset."""
+    _line_buffer_output()
+    s = _setup(
+        system=system,
+        dataset=dataset,
+        goal=goal,
+        round_=round_,
+        labels=labels,
+        repeat=repeat,
+        purpose=purpose,
+        of=of,
+        scratch=scratch,
+        run_id=run_id,
+        items=items,
+        dry_run=dry_run,
+        resume=resume,
+        recall_failed=recall_failed,
+        unfaithful=unfaithful,
+    )
+    if dry_run:
+        return _dry_run_asked(
+            s,
+            repeat=repeat,
+            purpose=purpose,
+            of=of,
+            scratch=scratch,
+            dry_run=dry_run,
+            resume=resume,
+            recall_failed=recall_failed,
+        )
+    r = _ready(
+        s,
+        repeat=repeat,
+        purpose=purpose,
+        of=of,
+        scratch=scratch,
+        run_id=run_id,
+        resume=resume,
+        allow_unpriced=allow_unpriced,
+    )
+    c = _passes(
+        s,
+        r,
+        system=system,
+        dataset=dataset,
+        goal=goal,
+        repeat=repeat,
+        purpose=purpose,
+        of=of,
+        scratch=scratch,
+        run_id=run_id,
+        items=items,
+        resume=resume,
+        recall_failed=recall_failed,
+    )
+    return _finish(s, c, repeat=repeat, scratch=scratch, dry_run=dry_run)
 
 
 def say_run(r: dict[str, Any]) -> str:
