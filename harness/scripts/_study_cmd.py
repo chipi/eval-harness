@@ -145,7 +145,7 @@ def _uploaded(path: Any) -> bool:
 def ask_body(
     *,
     study: str,
-) -> int:
+) -> dict[str, Any]:
     """evh study ask: the state the agent sampler proposes from, and an ask id (one open at a time)."""
     goal, sid = model_studies.resolve(study)
     s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
@@ -164,9 +164,12 @@ def ask_body(
     else:
         ask_id = _study.new_ask_id()
         _study.append(goal, sid, {"event": "ask", "ask_id": ask_id, "shown": shown})
-    print(json.dumps({"ask_id": ask_id, **state}, indent=2, default=str))
-    _jsonout.values({"ask_id": ask_id, "state": state})
-    return 0
+    return {"ask_id": ask_id, "state": state}
+
+
+def say_ask(r: dict[str, Any]) -> str:
+    """The ask as the agent reads it: its id and the state it proposes from, as JSON."""
+    return json.dumps({"ask_id": r["ask_id"], **r["state"]}, indent=2, default=str)
 
 
 def _started(st: dict[str, Any]) -> float:
@@ -192,7 +195,7 @@ def tell_body(
     ask: str,
     proposal: Path | None,
     proposal_json: str | None,
-) -> int:
+) -> dict[str, Any]:
     """evh study tell: the agent's proposal for the open ask, run as the next trial."""
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
@@ -228,15 +231,19 @@ def tell_body(
         if model_studies.state(goal, sid)["open_ask"] != o:
             die(f"ask {ask} was told while this call waited: study-ask again", "not-allowed")
         line = _study.trial(goal, sid, len(st["trials"]) + 1, doc, ask_id=ask, shown=o.get("shown"))
-    print(f"trial {line['k']}: {line['outcome']}: {line.get('reason')}")
-    _jsonout.values({"trial": line})
-    return 0
+    return {"trial": line}
+
+
+def say_tell(r: dict[str, Any]) -> str:
+    """The trial the proposal became, its outcome and why."""
+    t = r["trial"]
+    return f"trial {t['k']}: {t['outcome']}: {t.get('reason')}"
 
 
 def stop_body(
     *,
     study: str,
-) -> int:
+) -> dict[str, Any]:
     """evh study stop: the loop stops after its current trial (an agent study ends at once)."""
     goal, sid = model_studies.resolve(study)
     st = model_studies.state(goal, sid)
@@ -245,12 +252,16 @@ def stop_body(
     s = model_studies.spec(goal, sid)
     if s.get("sampler") == "agent" or st["status"] == "not started":
         end = _study.close_study(goal, sid, "stopped (study-stop)") if st["status"] != "not started" else None
-        print(f"study {goal}/{sid} ended" + (f": {end['summary']}" if end else " before it started"))
-    else:
-        _study.append(goal, sid, {"event": "stop"})
-        print(f"study {goal}/{sid}: the loop stops after its current trial")
-    _jsonout.values({"study": f"{goal}/{sid}"})
-    return 0
+        return {"study": f"{goal}/{sid}", "ended": True, "summary": end["summary"] if end else None}
+    _study.append(goal, sid, {"event": "stop"})
+    return {"study": f"{goal}/{sid}", "ended": False, "summary": None}
+
+
+def say_stop(r: dict[str, Any]) -> str:
+    """The study ended (with its summary, or before it started), or the loop asked to stop after its trial."""
+    if not r["ended"]:
+        return f"study {r['study']}: the loop stops after its current trial"
+    return f"study {r['study']} ended" + (f": {r['summary']}" if r["summary"] else " before it started")
 
 
 def confirm_body(
@@ -455,7 +466,7 @@ def import_tsv_body(
     file: Path,
     goal: str,
     study: str,
-) -> int:
+) -> dict[str, Any]:
     """evh study import: Karpathy's results.tsv (commit, val_bpb, memory_gb, status, description) as a closed
     study, marked imported; its trials carry one number each and cannot be confirmed."""
     from evaluation_harness._common import load_goals  # noqa: PLC0415
@@ -503,6 +514,9 @@ def import_tsv_body(
         study_id,
         {"event": "end", "reason": "imported", "summary": f"{len(rows)} trial(s) imported from {file}"},
     )
-    print(f"study {goal}/{study_id}: {len(rows)} trial(s) imported (closed; not confirmable)")
-    _jsonout.values({"study": f"{goal}/{study_id}", "trials": len(rows)})
-    return 0
+    return {"study": f"{goal}/{study_id}", "trials": len(rows)}
+
+
+def say_import(r: dict[str, Any]) -> str:
+    """The trials imported into a closed study."""
+    return f"study {r['study']}: {r['trials']} trial(s) imported (closed; not confirmable)"

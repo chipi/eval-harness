@@ -77,7 +77,10 @@ def result_of(r):
 
 def values(r):
     try:
-        return (json.loads(r.stdout).get("result") or {}).get("values") or {}
+        res = json.loads(r.stdout).get("result") or {}
+        return (
+            res.get("values") or res
+        )  # a typed job (study ask) answers its result itself; run create, values
     except ValueError:
         return {}
 
@@ -272,7 +275,7 @@ try:
         async with stdio_client(params) as (rd, wr), ClientSession(rd, wr) as sess:
             await sess.initialize()
             asked = await sess.call_tool("study-ask", {"study": "g/s5"})
-            ask_id = json.loads(asked.content[0].text)["result"]["values"]["ask_id"]
+            ask_id = json.loads(asked.content[0].text)["result"]["ask_id"]  # study-ask is a typed job
             told = await sess.call_tool("study-tell", {"study": "g/s5", "ask": ask_id, "proposal_json": json.dumps(
                 {"params": {"sentences": 2}, "hypothesis": "proposed over MCP"})})  # fmt: skip
             return asked, told
@@ -373,7 +376,7 @@ try:
     ask_ev = next(e for e in evs if e.get("event") == "ask")
     tr_ev = next(e for e in evs if e.get("event") == "trial")
     st_seen = values(evh("study", "ask", "g/s3", "--json"))  # an ended study: refused, nothing shown
-    shown_state = json.loads(asked.content[0].text)["result"]["values"]["state"]
+    shown_state = json.loads(asked.content[0].text)["result"]["state"]
     check(
         "the agent is shown the best's 5 weakest validation items (their text); the ask and its trial record them",
         len(shown_state["weakest_items"]) == 5 and all(x["text"] for x in shown_state["weakest_items"])

@@ -8,6 +8,50 @@ from __future__ import annotations
 
 from evaluation_harness.ops.registry import Op
 
+_STUDY_ASK = {
+    "type": "object",
+    "required": ["ask_id", "state"],
+    "properties": {
+        "ask_id": {"type": "string", "description": "the open ask the proposal answers (study-tell)"},
+        "state": {
+            "type": "object",
+            "description": "what the agent sampler proposes from: the trials so far, the space, the weakest items",
+        },
+    },
+}
+_STUDY_TELL = {
+    "type": "object",
+    "required": ["trial"],
+    "properties": {
+        "trial": {
+            "type": "object",
+            "description": "the trial the proposal became: its number, outcome and reason",
+        }
+    },
+}
+_STUDY_STOP = {
+    "type": "object",
+    "required": ["study", "ended", "summary"],
+    "properties": {
+        "study": {"type": "string", "description": "<goal>/<study>"},
+        "ended": {
+            "type": "boolean",
+            "description": "ended now; false: the loop stops after its current trial",
+        },
+        "summary": {
+            "type": ["string", "null"],
+            "description": "the ended study's summary; null when it never started",
+        },
+    },
+}
+_STUDY_IMPORT = {
+    "type": "object",
+    "required": ["study", "trials"],
+    "properties": {
+        "study": {"type": "string"},
+        "trials": {"type": "integer", "description": "the trials imported"},
+    },
+}
 #: A prompt version recorded: the version's record, whether these bytes were new, and the parent it was made from.
 _PROMPT_CREATE = {
     "type": "object",
@@ -56,10 +100,10 @@ OPS = (
            "dry_run": {"type": "boolean", "description": "check the spec and print the plan; call nothing"},
        }),
     Op("study-ask", "work", "the state of a study for the agent sampler, with an ask id (RFC-029)",
-       "POST", "/goals/{goal}/studies/{study}/ask", f"{_C}:ask_body", "",
+       "POST", "/goals/{goal}/studies/{study}/ask", f"{_C}:ask_body", f"{_C}:say_ask", output=_STUDY_ASK,
        locks=(), parts=_STUDY_PARTS, parts_fn=_PARTS, required=("study",), inputs={"study": _STUDY}),
     Op("study-tell", "work", "run the agent's proposal as a study's next trial (RFC-029)",
-       "POST", "/goals/{goal}/studies/{study}/tell", f"{_C}:tell_body", "",
+       "POST", "/goals/{goal}/studies/{study}/tell", f"{_C}:tell_body", f"{_C}:say_tell", output=_STUDY_TELL,
        locks=(("study-loop:{study}", True),), spends=True, parts=_STUDY_PARTS, parts_fn=_PARTS,
        required=("study", "ask"), exclusive=(("proposal", "proposal_json"),), one_of=("proposal", "proposal_json"),
        tool_hidden=("proposal",), inputs={
@@ -72,7 +116,7 @@ OPS = (
                              "description": "the same proposal as JSON text (an MCP tool call sends this)"},
        }),
     Op("study-stop", "work", "stop a study (RFC-029): the loop stops after its trial; the study ends",
-       "POST", "/goals/{goal}/studies/{study}/stop", f"{_C}:stop_body", "",
+       "POST", "/goals/{goal}/studies/{study}/stop", f"{_C}:stop_body", f"{_C}:say_stop", output=_STUDY_STOP,
        locks=(), parts=_STUDY_PARTS, parts_fn=_PARTS, required=("study",), inputs={"study": _STUDY}),
     Op("study-confirm", "decision",
        "confirm a study's best trial on a test set: one look, one-sided at its level (RFC-029)",
@@ -91,7 +135,7 @@ OPS = (
                                     "description": "items that cannot show it: run anyway, inconclusive"},
        }),
     Op("study-import", "work", "import a past loop's results.tsv as a closed study (RFC-029; not confirmable)",
-       "POST", "/goals/{goal}/study-imports", f"{_C}:import_tsv_body", "",
+       "POST", "/goals/{goal}/study-imports", f"{_C}:import_tsv_body", f"{_C}:say_import", output=_STUDY_IMPORT,
        locks=(), required=("file", "goal", "study"), inputs={
            "file": {"type": "string", "format": "path", "x-file": "upload", "description": "the results.tsv"},
            "goal": {"type": "string", "description": "the goal the study belongs to"},

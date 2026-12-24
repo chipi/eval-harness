@@ -80,6 +80,9 @@ NOT_EXERCISED = {
     "faithfulness-name": "needs a code record and the faithfulness record of a replay with a disagreement",
     "stats-bootstrap": "needs a classification dataset (its gold a few labels): this project's is summaries",
     "model-onboard": "needs a model server that answers, or an arm that runs a code model; tests/test_model_onboard.py fakes one",
+    "study-ask": "needs a running agent study; tests/test_study.py runs one",
+    "study-tell": "needs a running agent study and its open ask; tests/test_study.py runs one",
+    "study-stop": "needs a study that has not ended; this project's s1 has (tests/test_study.py stops one)",
 }
 
 
@@ -190,6 +193,12 @@ def _reads_fixture(run_id: str) -> None:
             + "\n"
             for i in range(1, 4)
         ),
+        encoding="utf-8",
+    )
+    # a past loop's results, as study-import reads them (batch D9a)
+    (proj / "results.tsv").write_text(
+        "commit\tval_bpb\tmemory_gb\tstatus\tdescription\nabc1234\t0.997\t44.0\tkeep\tbaseline\n"
+        "def5678\t0.993\t44.2\tkeep\tbigger lr\n",
         encoding="utf-8",
     )
     # the rules label-from-capture maps the records' outcomes with (batch D6)
@@ -473,6 +482,8 @@ try:
         "reference-calibrate": ({"dataset_id": "tk_val"}, ("rows", "reference")),
         # Batch D8b: the format checked (this project is at the release's).
         "migrate": ({"check": True}, ("format", "release_format")),
+        # Batch D9a: a past loop's results imported as a closed study.
+        "study-import": ({"goal": "g", "study": "s9", "file": str(proj / "results.tsv")}, ("study", "trials")),
         # Batch D7: the filled label sheet read back through sheet-import (as a second set), and the scores file as an
         # imported run of an outside system.
         "sheet-import": ({"sheet": str(proj / "sheet.csv"), "dataset_id": "tk_val", "set": "sheet_y"}, ("labels",)),
