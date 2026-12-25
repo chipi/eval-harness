@@ -188,6 +188,18 @@ the published docs. The paid half (hosted arms, the frontier reference, the judg
   checkout one second before the failing trial (`_runs.py` at 08:35:55Z, the trial's run `s3-t1_20261225T083556Z`), so
   the study stopped with "the scoring code changed". Run the tests on a frozen worktree, never in the one being edited.
 
+### The scenario's paid half, and what it found (`fix-study-sampler-flake`, 2026-12-25)
+
+#65 and #66 merged (`c2d6f0e8c`). The owner copied the summary cup's arms' key file to the MBP and the newcomer ran
+the paid half on it at c2d6f0e8c: two cheap hosted arms, `eval-gpt-61-sol` as the frontier arm, two judges. It spent
+$0.0519 (arms $0.0331, judges $0.0188) and the key is in no file it wrote. The inspector's verdicts equal `evh stats
+pair`'s for the two pairs checked. Fixed from it: the closed-pipe traceback, `check --env`'s "No usable credential"
+beside working key files, the uncalled-out author of a reference, a direction asked for a judged measure. Not changed,
+and the owner's to decide: a closed round's evidence gained a line about the arm that wrote silver after it closed.
+On the owner's yes, `evh run cost` and the catalog count every smoke a deployment keeps a check of; a smoke of a
+system with no model record (the newcomer's, $0.0040 of the $0.0519) is still recorded nowhere, and says so. The Workbench
+round of step 14 was not driven.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the

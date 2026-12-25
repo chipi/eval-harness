@@ -545,7 +545,7 @@ def _record_check(
     else:
         lines.append(
             f"  not recorded: {cfg['model_record']} has {len(deps)} deployment(s) and the system names none "
-            "(deployment: <id> in the system records it on that deployment)"
+            "(deployment: <id> in the system records it on that deployment), so what it spent is in no report"
         )
 
 
@@ -636,6 +636,12 @@ def smoke(
             },
         }
         _record_check(rec, cfg, record, accepted, lines)
+    elif rec is None and spent > 0:
+        # No model record, so no deployment to keep the check on: the spend above is then in no record and no report.
+        lines.append(
+            "  not recorded: the system names no model record, so what it spent is in no report "
+            "(evh run cost and the catalog count a smoke from the check its deployment keeps)"
+        )
     return {
         "status": status,
         "flags": flags,

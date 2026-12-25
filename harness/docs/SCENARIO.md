@@ -169,7 +169,7 @@ The same for `intents_v1` (`--metric accuracy`). Then commit the runs of both, s
 `git add data/runs && git commit -qm "the measured runs"`. A hosted arm is measured once, as its `--repeat 3` set: that set
 is the arm's measurement and shows its noise. A plain run and then a repeat set of the same arm would be two
 measurements of it, and `evh run create` refuses the set (to measure a run's noise afterwards, repeat that run:
-`--purpose repeat --of <run_id>`). The smoke runs and the repeats print what they spent. The slow CPU arm's
+`--purpose repeat --of <run_id>`). The smoke runs and the repeats print what they spent; a smoke of a system that names no model record (as here) is recorded nowhere, so add its spend to your sum by hand: `evh run cost` and the catalog count a smoke only from the check its deployment keeps. The slow CPU arm's
 progress lines say how long it has left.
 
 ## 5 · The frontier arm's outputs become the silver reference
