@@ -7,7 +7,7 @@ this tree, and prints per arm its deciding measure as the goal reads it now and 
 still within the goal's limits, and then the decision before and after: the quality leader, how many contenders
 with it, the recommendation. Nothing is written to the project and nothing is spent: the tool for developing a
 scoring. Then `evh run rescore --goal G --round rN --reason "..."` applies it to a round, or `evh round open --from rN
---scoring "..."` adopts it from the next one.
+--keep all --scoring "..."` adopts it from the next one.
 """
 
 from __future__ import annotations
@@ -193,6 +193,6 @@ def say_preview(r: dict[str, Any]) -> str:
     if n:
         lines.append(
             'Apply it: evh run rescore --goal G --round rN --reason "..." (re-score a round), or evh round open --from rN '
-            '--scoring "..." (adopt it from the next round).'
+            '--keep all --scoring "..." (adopt it from the next round).'
         )
     return "\n".join(lines)

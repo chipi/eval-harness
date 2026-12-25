@@ -1212,6 +1212,11 @@ def test_example_scorer_suites_pass() -> None:
             "studies (RFC-029): grid, agent (CLI and MCP) and command samplers, the round, a changed spec, the confirmation, results.tsv",
         ),
         (
+            "test_study_rules.py",
+            "the rules RFC-029 gives a study and a look: one look, limits, dollars, references, tie-breaks",
+        ),
+        ("test_study_clusters.py", "a study's tests count related items once, as its goal's `cluster:` says"),
+        (
             "test_looks.py",
             "test-set looks (RFC-029): levels from decisions, one look per question, the limit and consent, V25",
         ),
@@ -1602,6 +1607,7 @@ def test_example_scorer_suites_pass() -> None:
             "the view cache: kept, cleared by any write, another process's write seen, bounded",
         ),
         ("test_view_cache_views.py", "every view with the cache on and off, in either store"),
+        ("test_reads_once.py", "a read of the whole project reads each file a bounded number of times"),
         ("test_p_cache_serve.py", "catalog-serve keeps the paired tests' p cache"),
         ("test_view_bench.py", "tools/view_bench.py: what a view costs in both stores"),
         (

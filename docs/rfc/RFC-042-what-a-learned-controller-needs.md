@@ -117,7 +117,7 @@ a round closed with nothing promoted adds no point, and with no point the goal p
 
 - x: the goal's rounds in order; y: each arm's measure (the primary by default) with its interval, one series per
   system (a carried arm repeats its point), the round's baseline as its own marked line.
-- A point is marked when it is significantly better or worse than the round's baseline, read from
+- A round's leader (only it is tested) is marked when it is significantly better or worse than the round's baseline, read from
   `model/rounds.evidence()`, so the mark equals `round-evidence`.
 - A round on another dataset breaks the series (a gap and the dataset's name), never joins it.
 - Each guard (B1-B3) is its own panel below, with its limit as a line and the arms that break it marked.

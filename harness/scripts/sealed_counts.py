@@ -31,6 +31,31 @@ def allowed(dataset_id: str) -> list[str]:
     ]
 
 
+#: From this many held-out items, a field with another value on each is read as naming them.
+NAMES_FROM = 5
+
+
+def names_items(items: list[dict[str, Any]], field: str) -> bool:
+    """Whether a field tells the items apart one by one (a ticket's reference, a url), so that counting by it lists them:
+    another value on every item that has one. Dates are not read so: a day or a time says when, not which."""
+    seen = [str(v) for it in items if (v := dig(it.get("fields") or {}, field)) not in (None, "")]
+    return (
+        len(seen) >= NAMES_FROM
+        and len(set(seen)) == len(seen)
+        and not all(parse_time(v) is not None for v in seen)
+    )
+
+
+def refuse_names(items: list[dict[str, Any]], fields: list[str]) -> None:
+    """Refuse fields that name each item: the counts are counts, never a list of ids (RFC-031 H2)."""
+    if bad := [f for f in fields if names_items(items, f)]:
+        die(
+            f"{', '.join(bad)}: another value on every held-out item, so counting by it lists the items: "
+            "count by a field of categories",
+            "not-allowed",
+        )
+
+
 def _value(v: Any) -> str:
     if v is None or v == "":
         return "(none)"
@@ -66,6 +91,7 @@ def counts(
             "not-allowed",
         )
     doc = load_dataset(dataset)
+    refuse_names(doc["items"], fields)
     split = doc.get("split") or {}
     key = split.get("key") if split.get("split_by") == "time" else None
     boundary = parse_time(split.get("at")) if split.get("at") else None

@@ -224,6 +224,21 @@ the "nominal, not a look" label on test sets; a goal's recommendation does not c
   agent ask/tell (a second tell of one ask refused, a lapsed ask refused) through the CLI and the MCP tools;
   `results.tsv` imported; V5 notes a no-effect trial.
 
+## As built, corrected (2026-12-25)
+
+A reading of this document against the code found rules it states and the code did not keep. Kept since 0.9.0: a
+confirmation and the promotion of the run it suggests are one look (superiority; the promotion of a trial confirmed only
+as no worse asks another question, whether it is better, and takes its own); `--override-no-evidence` is refused to an
+agent; a confirmation tests the study's limits in the look's Holm family; a 0/1 measure's non-inferiority is judged by
+Tango's best case; `stop.usd` holds over every trial in any process; a changed reference stops the study, at the tell
+too; a trial no better is kept on its tie-break only when it is better there; items shown to a sampler that then stops
+are recorded; related items count once in a trial and a confirmation (the goal's `cluster:`).
+
+Said above and not built: `baseline` is a system only (not a baseline version, a run or an earlier trial);
+`max_candidates` is accepted and caps nothing; unseals from before 0.8.0 are not counted and not shown as prior use, and
+no page says how many configurations had runs on the set before; a promotion's evidence is its own paired test against
+the set's current baseline, not the confirmation's record.
+
 ## As built (2026-11-11)
 
 - **Two locks per study**: `study-loop:<goal>/<study>` is held by the loop (`study-run`, `study-tell`) for as long as it

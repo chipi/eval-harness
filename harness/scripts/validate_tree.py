@@ -99,6 +99,7 @@ import subprocess
 import sys
 import threading
 from collections import defaultdict
+from collections.abc import Callable
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any, TextIO, cast
@@ -205,6 +206,32 @@ def policy() -> dict:
     return dict(doc)
 
 
+#: What several checks read, kept while `body` runs them (ten read every score, four every system); None outside it, where
+#: a check called alone reads the data as it is.
+_kept: dict[Any, Any] | None = None
+
+
+def _once(key: Any, read: Callable[[], Any]) -> Any:
+    """`read()`, kept under `key` for the rest of this `evh check`. What it gives is shared: a check only reads it."""
+    if _kept is None:
+        return read()
+    if key not in _kept:
+        _kept[key] = read()
+    return _kept[key]
+
+
+def every_score() -> list[tuple[Path, dict]]:
+    """Every score with its record, by run id then key, under any label."""
+    return cast(list[tuple[Path, dict]], _once("scores", lambda: _mr.scored(label_is=None)))
+
+
+def yaml_doc(f: Path) -> Any:
+    """The YAML document in `f`; one that does not parse raises each time it is asked for."""
+    import yaml  # noqa: PLC0415
+
+    return _once(Path(f), lambda: yaml.safe_load(_store.read_text(f, encoding="utf-8")))
+
+
 def arm_of(sd: Path, rec: dict) -> str:
     """The prefix of the arm a score is read in (`runs` for a plain run's own score)."""
     return _mr.arm_prefix(_mr.label(sd, rec))
@@ -214,7 +241,7 @@ def arms() -> dict[str, list[tuple[Path, dict]]]:
     """arm prefix -> its scores with their records, by run id then key. Every run is in data/runs (a throwaway pass is
     `evh run create --scratch`, under .build/), so every score is the project's record."""
     out: dict[str, list[tuple[Path, dict]]] = {}
-    for sd, rec in _mr.scored(label_is=None):
+    for sd, rec in every_score():
         out.setdefault(arm_of(sd, rec), []).append((sd, rec))
     return out
 
@@ -344,11 +371,7 @@ def v1_schemas() -> None:
                 continue
             n += 1
             try:
-                doc = (
-                    yaml.safe_load(_store.read_text(f, encoding="utf-8"))
-                    if f.suffix == ".yaml"
-                    else read_json(f)
-                )
+                doc = yaml_doc(f) if f.suffix == ".yaml" else read_json(f)
                 schema_valid(doc, schema)
             except jsonschema.ValidationError as exc:
                 bad += 1
@@ -644,7 +667,7 @@ def _read_declared() -> dict[str, str]:
     out: dict[str, str] = {}
     for f in system_files():
         try:
-            doc = yaml.safe_load(_store.read_text(f, encoding="utf-8"))
+            doc = yaml_doc(f)
         except yaml.YAMLError:
             continue  # V1 reports the file
         if isinstance(doc, dict) and doc.get("system_id") and isinstance(doc.get("expect_identical_to"), str):
@@ -744,7 +767,7 @@ def all_scores() -> list[tuple[str, Path, dict]]:
     """(label, score directory, record) for every score, labelled by its run's id, `<arm>/<run id>` outside the `runs`
     arm."""
     out = []
-    for sd, rec in _mr.scored(label_is=None):
+    for sd, rec in every_score():
         prefix = arm_of(sd, rec)
         rid = _mr.run_of(sd).name
         out.append((rid if prefix == "runs" else f"{prefix}/{rid}", sd, rec))
@@ -1894,7 +1917,7 @@ def v20_hypotheses() -> None:
     ids = None
     for c in system_files():
         try:
-            cfg = yaml.safe_load(_store.read_text(c, encoding="utf-8")) or {}
+            cfg = yaml_doc(c) or {}
         except yaml.YAMLError:
             continue  # V1 names a system that does not parse
         if not isinstance(cfg, dict) or cfg.get("hypothesis") is None:
@@ -2560,7 +2583,7 @@ def v23_run_outputs() -> None:
             )
     runs = [_mr.run_dir(rid) for rid in _mr.run_ids()]
     # A re-score reads its run's outputs: a score that says it was derived from them finds them.
-    for sd, rec in _mr.scored(label_is=None):
+    for sd, rec in every_score():
         if rec.get("derived") and _outputs.source(sd) is None:
             bad.append(f"{sd.relative_to(DATA)}: derived from its run's outputs, and the run has none")
     if not runs and not bad:
@@ -2580,7 +2603,6 @@ def v18_model_records() -> None:
     alias claimed by two records, a deployment id used twice in one record, every system that names a record
     (`model_record:`) naming one that exists, and `deployment:` only beside a `model_record:` that has it. The
     systems are system_files(): data/systems and the globs validate.json's `systems` adds."""
-    import yaml  # noqa: PLC0415
     from evaluation_harness import _models  # noqa: PLC0415
 
     recs = {r.get("model_id") for r in _models.load(DATA)}
@@ -2589,7 +2611,7 @@ def v18_model_records() -> None:
         return
     bad = _models.problems(DATA)
     for c in system_files():
-        cfg = yaml.safe_load(_store.read_text(c, encoding="utf-8")) or {}
+        cfg = yaml_doc(c) or {}
         rid = cfg.get("model_record") if isinstance(cfg, dict) else None
         dep = cfg.get("deployment") if isinstance(cfg, dict) else None
         if dep and not rid:
@@ -2684,14 +2706,21 @@ def note_round_scorers() -> None:
 
 def body() -> dict[str, Any]:
     """Run all integrity checks over the eval tree; 6 if any fails."""
+    from evaluation_harness import _models  # noqa: PLC0415
+
+    global _kept
     # One check at a time: its findings are this module's (a server answers calls at once, in threads)
-    with _ONE:
+    with _ONE, _models.records_kept({}):
         problems.clear()
         results.clear()
         _pending.clear()
         notes.clear()
-        with _events.to(cast(TextIO, _Said(_events.sink()))):
-            _checks()
+        _kept = {}
+        try:
+            with _events.to(cast(TextIO, _Said(_events.sink()))):
+                _checks()
+        finally:
+            _kept = None
         return {
             "passed": not problems,
             "failed": list(problems),

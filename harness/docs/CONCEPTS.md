@@ -208,7 +208,8 @@ is read under. An arm with none is "not measured on the guard": out, refused by 
 A baseline is a goal's line on a dataset: `data/baselines/<goal>/<dataset>/<n>.json`, or
 `data/baselines/_dataset/<dataset>/<n>.json` for a dataset's own, a run with no goal. A version is written once and
 never edited; a promotion is the next version, and `evh baseline rollback` restores an earlier one as a new version,
-with its own evidence. The current one is the highest, and the versions keep what the baseline was, and when. A
+with its own evidence. The current one is the highest (against each reference, when a goal has been
+promoted on more than one), and the versions keep what the baseline was, and when. A
 baseline carries what its number means (the reference tier it was scored against, the adapter, the run's
 fingerprint), so a baseline scored against silver cannot pass for one scored against gold.
 
@@ -361,7 +362,8 @@ computed answers in the project's ignored `.cache/`: the paired tests' p values 
 Every record also says who acted (RFC-027): a person, or an agent and the person it acted for
 (`EVH_ACTOR=agent:NAME`, `EVH_FOR=person:NAME`, or `--by`). It is a recorded claim, not an
 identity, and the harness records rather than asks for consent: a decision (promoting, closing a
-round, unsealing) only needs a named actor, never an `unknown` one.
+round, unsealing) needs a named actor, never an `unknown` one; a look past a test set's limit also needs a person's
+`--confirm-extra-look`.
 
 A shared server answers anyone who can reach it, so `--public` holds back what a project may not
 redistribute (an item's text), and the rates bound what a script can cost the machine.

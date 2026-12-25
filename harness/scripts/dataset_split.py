@@ -202,6 +202,10 @@ def body(
     missing = [f for f in count_fields if not any(f in (it.get("fields") or {}) for it in items)]
     if missing:
         die(f"--count-by: no item has the field(s) {', '.join(missing)}", "not-found")
+    if count_fields:
+        from evaluation_harness.sealed_counts import refuse_names  # noqa: PLC0415
+
+        refuse_names([it for it in items if assign.get(it["item_id"]) == "test"], count_fields)
     fieldset = _fields.load_fieldset(parent["fieldset"]) if parent.get("fieldset") else None
     share = (
         test if test is not None else round(sum(1 for v in assign.values() if v == "test") / len(items), 6)

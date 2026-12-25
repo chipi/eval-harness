@@ -114,6 +114,38 @@ n = stats.prefetch(flip_all)
 check("sign-flips from a fresh generator: drawn in child processes too", n == len(flips), n)
 check("... and read back the same, bit for bit", flip_all() == flipped, (flip_all(), flipped))
 
+# A worker given several sign-flips of one length sums them together (_count_hits_together): every p is the one drawn
+# alone. Rows that stress the whole-number sums: floats of very different size, 0/1 differences (ties with the bound),
+# all zero, one value throughout, a row whose every value is negative; beside them other lengths, a clustered
+# bootstrap-t and a length that is exact, in one batch.
+mixed: list[list] = [
+    [rng.gauss(0.02, 0.3) for _ in range(90)],
+    [rng.gauss(0, 1) * 10.0 ** rng.randint(-12, 9) for _ in range(90)],
+    [float(rng.choice((-1, 0, 0, 1))) for _ in range(90)],
+    [rng.choice((-1, 0, 1)) for _ in range(90)],
+    [0.0] * 90,
+    [0.1] * 90,
+    [-abs(rng.gauss(0.1, 0.1)) for _ in range(90)],
+    [rng.gauss(0.05, 0.3) for _ in range(41)],
+    [rng.gauss(0.05, 0.3) for _ in range(41)],
+    [rng.gauss(0.05, 0.3) for _ in range(12)],
+]
+jobs: list[dict] = [{"kind": "sf", "d": [float(x).hex() for x in d], "n": 2500, "s": 5} for d in mixed]
+t, s, m = cases[-1]
+jobs.insert(3, {"kind": "bt", "t": [float(x).hex() for x in t], "k": s, "m": float(m).hex(), "d": 300})
+batch = [p.hex() for p in stats._drawn_batch(jobs)]
+stats._P.clear()
+alone = [stats._drawn(j).hex() for j in jobs]
+check(
+    "a batch summed together gives each test the p it has alone, bit for bit", batch == alone, (batch, alone)
+)
+odd = [{**jobs[0], "d": [math.nan.hex(), *jobs[0]["d"][1:]]}, jobs[1], jobs[2]]
+stats._P.clear()
+check(
+    "a batch with a value that is not finite is drawn one by one",
+    [p.hex() for p in stats._drawn_batch(odd)] == [stats._drawn(j).hex() for j in odd],
+)
+
 fresh()
 check(
     "an error in the look ahead (a stand-in p met code it breaks) does not reach the caller; what it saw is drawn",

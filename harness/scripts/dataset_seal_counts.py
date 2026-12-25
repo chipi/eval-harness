@@ -13,7 +13,7 @@ from typing import Any
 
 from evaluation_harness import _exposure
 from evaluation_harness._common import DATASETS, die, load_dataset, now, read_json, write_json
-from evaluation_harness.sealed_counts import allowed
+from evaluation_harness.sealed_counts import allowed, refuse_names
 
 
 def body(
@@ -38,6 +38,7 @@ def body(
     doc = load_dataset(dataset_id)
     if not any(add in (it.get("fields") or {}) for it in doc["items"]):
         die(f"no item of {dataset_id} has the field {add}", "not-found")
+    refuse_names(doc["items"], [add])
     path = DATASETS / f"{dataset_id}.json"
     rec = read_json(path)
     rec["sealed"].setdefault("count_by_added", []).append(

@@ -252,6 +252,44 @@ prices are part of its identity, so editing them in the scorer after it has judg
 different judge definition"): the correction is a new scorer version (`briefs-judge-v2`), judged again. Set the prices
 from the proxy's bill before the first pass (tutorial 3 says where they come from), or accept one dry run that estimates low.
 
+### One judge scorer validated against people
+
+The two scorers above stay unvalidated: nobody rated your briefs, and an agent's own ratings are not a person's. This
+step runs the other path, on ratings people did publish: crowd ratings of 19 summarisers on 100 news articles
+([Zhang et al. 2024](../../examples/judge-validation-zhang/README.md); cite the paper, and commit none of its items).
+Its dataset source is one file of this repository, not of the installed package:
+
+```bash
+mkdir -p sources && curl -sSLo sources/zhang.py \
+    https://raw.githubusercontent.com/chipi/eval-harness/<candidate sha>/examples/judge-validation-zhang/source.py
+evh dataset create zhang2023_v1 --source sources/zhang.py:Source --query '{"answer": "ratings"}'    # 31 MB, once
+evh dataset materialize zhang2023_v1
+evh reference promote zhang2023_v1 --labels answers --tier gold --reason "three crowd ratings per summary" --by me
+```
+
+Write a third scorer, `briefs-judge-valid-v1`, for `briefs_v1`: the same two judges, and `dimensions: [coherence,
+consistency, relevance]`, which are the ones these people rated (a dimension the ratings carry and the scorer does not
+judge is refused, before any call); `outputs_per_call: 19`; `max_tokens: 1500` (19 verdicts with a reason each are
+longer than a brief's few). Validate it **before** it judges: a scorer that has judged takes no validation.
+
+```bash
+evh scorer validate briefs-judge-valid-v1 --dataset zhang2023_v1 --dry-run    # 200 calls, about $0.12 for the two
+evh scorer validate briefs-judge-valid-v1 --dataset zhang2023_v1
+evh scorer validate briefs-judge-valid-v1 --dataset zhang2023_v1 --resume --fill --by me \
+    --reason "both judges beat a random verdict on crowd ratings of news summaries" \
+    --differs "CNN articles and summaries by 2022 models, not our short invented briefs"
+evh scorer show briefs-judge-valid-v1            # validated, the runs, and what they do not say
+evh scorer judge briefs-judge-valid-v1 --dataset briefs_v1 --dry-run     # no --unvalidated
+evh scorer judge briefs-judge-valid-v1 --dataset briefs_v1
+```
+
+A judge below the floor is a finding, not a failure of the step: leave the scorer unvalidated, say so in the friction
+log, and do not lower the floor. Read each judge's `tau` beside `human_tau`, how well one rater agrees with the others:
+on these ratings that is about 0.38, so a judge near it agrees with people about as well as they agree with each other.
+The run of 2026-12-25 on these two judges: tau 0.473 (`gemma_l`) and 0.497 (`qwen_s`) against a random verdict's 0.006,
+$0.12 as its dry run said, in about 20 minutes; writing the block with `--resume` cost nothing.
+Commit the scorer, its systems and its runs, as above.
+
 ## 7 · Baselines
 
 Promote, per dataset, the cheap hosted LLM arm closest to the frontier on gold (`briefs_mistral_small_v1` and

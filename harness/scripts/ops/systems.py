@@ -166,8 +166,9 @@ OPS = (
 
 def list_systems() -> dict[str, Any]:
     """Every system with what it runs."""
-    from evaluation_harness.model.systems import SYSTEM, where  # noqa: PLC0415
+    from evaluation_harness.model.systems import SYSTEM, files, where  # noqa: PLC0415
 
+    found = files()
     return {
         "systems": [
             {
@@ -176,7 +177,7 @@ def list_systems() -> dict[str, Any]:
                 "model": s.get("model_record") or (s.get("params") or {}).get("model"),
                 "deployment": s.get("deployment"),
                 "parent": (s.get("parent") or {}).get("system"),
-                "file": where(str(s.get("system_id"))),
+                "file": where(str(s.get("system_id")), found),
             }
             for s in SYSTEM.all()
         ]

@@ -62,7 +62,8 @@ OPENROUTER_API_KEY=sk-or-...
 EVAL_MAX_COST_USD=1.00
 ```
 
-`EVAL_MAX_COST_USD` is a ceiling on what one run may spend. A run that reaches it stops, keeps
+`EVAL_MAX_COST_USD` is a ceiling on what one command may spend, all its repeats together, as far as a cost is
+known: a call with no bill and no declared price is not counted. A run that reaches it stops, keeps
 everything it has, and prints the `--resume` command, so nothing is paid for twice. Then check
 what the harness sees: for each provider and variable, whether arms can call it, whether judges
 can (with the arms' key), and, for each system or judge
@@ -130,7 +131,10 @@ with neither, the cost is unknown, never zero:
 
 So set the prices even where a bill is expected: they are the fallback, and `--dry-run` estimates
 from them. The bill is what you paid; the price table is a guess, and in this repository's runs
-the two differed by 0.67× to 3.76× per arm.
+the two differed by 0.67× to 3.76× per arm. No one price is right for a model a router serves: on 2026-12-25 OpenRouter
+listed this one at four prices, from 0.06 / 0.16 to 0.1125 / 0.30 dollars per million tokens in and out, and which you
+pay depends on the route each call takes. So read a dry run's estimate as an order of magnitude, not a ceiling (the
+ceiling is `EVAL_MAX_COST_USD`), and for a closer one take the prices from your first run's bill.
 
 ## 3. Price it, then run it
 

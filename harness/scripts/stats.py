@@ -226,6 +226,53 @@ def _count_hits(deltas: list, a: float, signs: Any) -> int:
     return sum(1 for keep in signs if abs(((2 * sum(compress(ints, keep)) - total) / den) / n) >= a)
 
 
+def _least_far(a: float, den: int, n: int, top: int) -> int:
+    """The least whole number v from 0 whose mean, `(v / den) / n`, is at least `a`; `top` + 1 when none to `top` is."""
+    lo, hi = 0, top + 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if mid / den / n >= a:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def _count_hits_together(rows: list[list], signs: Any) -> list[int]:
+    """`_count_hits(row, abs(fmean(row)), signs)` of each row, all of one length and finite, in one pass over the signs:
+    the same counts, about five times faster for a dozen rows (tests/test_prefetch.py).
+
+    `_count_hits` sums whole numbers, so the rows' sums can be done at once: item i's whole numbers are put side by side
+    in one wide integer, each row in its own span of bytes, and one sum of those gives every row's sum. A span holds the
+    row's largest sum, and each sum is raised by what the row's negative numbers come to, so none is below 0 and none
+    carries into the next. How far from 0 a mean is grows with |2·kept − all|, so `>= a` is a bound on the whole number,
+    found once with the division `_count_hits` makes."""
+    n = len(rows[0])
+    ints, raised, ups, downs, width = [], [], [], [], 1
+    for row in rows:
+        ratios = [d.as_integer_ratio() for d in row]
+        den = max(q for _, q in ratios)
+        whole = [num * (den // q) for num, q in ratios]
+        total, top, low = sum(whole), sum(map(abs, whole)), -sum(i for i in whole if i < 0)
+        far = _least_far(abs(statistics.fmean(row)), den, n, top)
+        ints.append(whole)
+        raised.append(low)
+        ups.append((total + far + 1) // 2 + low)
+        downs.append((total - far) // 2 + low)
+        width = max(width, top.bit_length() // 8 + 1)
+    wide = [sum(whole[i] << (8 * width * j) for j, whole in enumerate(ints)) for i in range(n)]
+    raise_by = sum(low << (8 * width * j) for j, low in enumerate(raised))
+    spans = [(j, j * width, (j + 1) * width, ups[j], downs[j]) for j in range(len(rows))]
+    hits = [0] * len(rows)
+    for keep in signs:
+        sums = (sum(compress(wide, keep)) + raise_by).to_bytes(width * len(rows), "little")
+        for j, start, end, up, down in spans:
+            kept_sum = int.from_bytes(sums[start:end], "little")
+            if kept_sum >= up or kept_sum <= down:
+                hits[j] += 1
+    return hits
+
+
 def sign_flip_family(units: list, permutations: int = PERMUTATIONS, seed: int = SEED) -> list[float]:
     """Each list's p as `sign_flip_p(units[j], rng=r, advance=...)` gives it in order with one `r = Random(seed)` shared
     by the family (family_test.py), bit for bit, the sampled ones summed in child processes at once.
@@ -610,11 +657,13 @@ def min_attainable_p_one_sided(
     return None if total < NONINF_MIN_UNITS else 1 / (NONINF_DRAWS + 1)
 
 
-def least_items(level: float, rule: str = "superiority", margin: float = 0.0) -> int | None:
+def least_items(
+    level: float, rule: str = "superiority", margin: float = 0.0, binary: bool = False
+) -> int | None:
     """The fewest items whose best p (`min_attainable_p_one_sided`) reaches `level`: what a look at that level needs,
     for the refusal that says how many are enough. None when no item count does (a level under the rule's floor)."""
     for n in range(1, NONINF_MIN_UNITS + 1):
-        reach = min_attainable_p_one_sided(n=n, rule=rule, margin=margin)
+        reach = min_attainable_p_one_sided(n=n, rule=rule, margin=margin, binary=binary)
         if reach is not None and reach <= level:
             return n
     return None
@@ -796,10 +845,24 @@ def _bootstrap_draw(totals: list, sizes: list, margin: float, draws: int) -> flo
     rng = random.Random(
         int(hashlib.sha256(_bootstrap_data(totals, sizes, margin).encode()).hexdigest()[:16], 16)
     )
+    # `rng.randrange(g)` and, for clusters of one item, `_mean_se`, written out: the same draws and the same floats (a p
+    # is recorded and compared bit for bit), in half the time.
+    bits, width, units = rng.getrandbits, g.bit_length(), range(g)
+    single = all(k == 1 for k in sizes)
     kept = beyond = 0
     for _ in range(draws):
-        pick = [rng.randrange(g) for _ in range(g)]
-        ms, ses = _mean_se([totals[i] for i in pick], [sizes[i] for i in pick])
+        pick = []
+        for _ in units:
+            i = bits(width)
+            while i >= g:
+                i = bits(width)
+            pick.append(i)
+        if single:
+            drawn = [totals[i] for i in pick]
+            ms = math.fsum(drawn) / g
+            ses = math.sqrt(g / (g - 1) * math.fsum([(t - ms) ** 2 for t in drawn])) / g
+        else:
+            ms, ses = _mean_se([totals[i] for i in pick], [sizes[i] for i in pick])
         if ses == 0:
             continue
         kept += 1
@@ -1053,10 +1116,27 @@ def _bootstrap_worker() -> int:
     floats as hex), their p's to stdout in order, a line a batch: a bootstrap-t ("bt") or a sign-flip from a fresh
     generator ("sf")."""
     for line in sys.stdin:
-        json.dump([_drawn(c).hex() for c in json.loads(line)], sys.stdout)
+        json.dump([p.hex() for p in _drawn_batch(json.loads(line))], sys.stdout)
         sys.stdout.write("\n")
         sys.stdout.flush()
     return 0
+
+
+def _drawn_batch(jobs: list[dict]) -> list[float]:
+    """Each job's p, in order. Sign-flips from a fresh generator with as many items and one seed read the same signs, so
+    those are summed together."""
+    alike: dict[tuple, list[int]] = {}
+    for i, c in enumerate(jobs):
+        if c["kind"] == "sf":
+            alike.setdefault((len(c["d"]), c["n"], c["s"]), []).append(i)
+    out: dict[int, float] = {}
+    for (n, permutations, seed), at in alike.items():
+        rows = [[float.fromhex(d) for d in jobs[i]["d"]] for i in at]
+        if len(at) < 2 or p_method(n) != "sampled" or not all(math.isfinite(d) for row in rows for d in row):
+            continue
+        hits = _count_hits_together(rows, _signs(n, permutations, seed))
+        out.update((i, (h + 1) / (permutations + 1)) for i, h in zip(at, hits, strict=True))
+    return [out[i] if i in out else _drawn(c) for i, c in enumerate(jobs)]
 
 
 def _drawn(c: dict) -> float:

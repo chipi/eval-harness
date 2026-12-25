@@ -423,7 +423,7 @@ OPS = (
            "glob": {"type": "string", "default": "*", "description": "which files under --source-dir are items"},
            "exclude": {"type": "array", "items": {"type": "string"}, "description": "files under --source-dir that --glob matched and are not items, a glob matched as --glob is (repeatable): an export manifest beside the items"},
            "recursive": {"type": "boolean", "description": "descend into subdirectories of --source-dir (off by default: a corpus fetched into a subdirectory of the source dir is not swallowed into this dataset)"},
-           "limit": {"type": "integer", "description": "take only the first N (sorted) — a smoke cut"},
+           "limit": {"type": "integer", "description": "take only the first N files of --source-dir (sorted) — a smoke cut"},
            "tag": {"type": "array", "items": {"type": "string"}, "description": "tag every item (repeatable)"},
            "description": {"type": "string", "default": "", "description": "what the dataset is"},
            "licence": {"type": "string", "description": "the dataset's licence: an id from evh dataset licences, unknown, or LicenseRef-<name> (optional)"},

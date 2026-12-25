@@ -417,9 +417,11 @@ def body(
     """Promote a run to baseline status: the written version and its evidence as a typed result. A refusal is `die`."""
     if not reason.strip():
         die('a reason is required: --reason "..."', "bad-argument")
-    from evaluation_harness._actor import require_named  # noqa: PLC0415
+    from evaluation_harness._actor import persons_own, require_named  # noqa: PLC0415
 
     who = require_named("evh run promote")
+    if override_no_evidence:
+        persons_own("--override-no-evidence")
 
     m = _checked_run(run, reference)
     # The reference the promoted score is against: a line holds one baseline per reference (ADR-0031).

@@ -12,7 +12,7 @@
 - **Related ADRs**: [ADR-0020](../adr/ADR-0020-second-references-are-silver.md) (superseded by
   [ADR-0022](../adr/ADR-0022-references-are-promoted-labels.md))
 - **Code**: `reference_create.py`, `reference_from_outcomes.py` (replaced); new label, pick, extend, recorded-arm and
-  deploy-sheet commands; `rescore.py`, `run.py` (scoring against labels); `catalog_views.py` (the
+  `evh system deploy-sheet` commands; `rescore.py`, `run.py` (scoring against labels); `catalog_views.py` (the
   inspector's rows); `catalog_build.py`, `catalog_serve.py` (the views; the pages never write); `_common.py`,
   `_models.py`, `catalog_serve.py`, `mcp_server.py` (several projects at once)
 
@@ -137,7 +137,7 @@ blind sheet's columns hold the adapter's `judge_view` of each output, when it ha
 - As built (agreement): `same(a, b)` is read from the baseline arm's adapter (`_adapter.same_of`, else the same
   text); `evh comparison show --disagree 1` is a filter in the comparison itself (`catalog_serve.compare`), so the page and the
   terminal share it. The triage adapter's `same` compares dispositions. Its two new functions moved its scorer
-  version 3d3a6afdb978 -> 9558eee9cac9; score-preview over the triage goal's 91 runs moves no arm (+0.0000).
+  version 3d3a6afdb978 -> 9558eee9cac9; `evh goal score-preview` over the triage goal's 91 runs moves no arm (+0.0000).
 - **Agreement** is how often two arms decided the same, per item, through an adapter hook `same(a, b)` (default:
   the same text). The deployed config re-run against production's recorded arm says whether the replay is
   faithful; a candidate against it says where to look.
@@ -222,7 +222,7 @@ a label says what is right for the item and scores any arm, a later one too; a j
 best and cannot score an arm added next week. Mixing them would let a judgement quietly become a reference set.
 
 - `evh sheet export … --out sheet.csv --fill label` adds the empty `label` and `also right` columns (`--choices`
-  as label-sheet's); `--fill pick` adds `pick`; `--fill scores` adds a `score: X` column per arm.
+  as `evh label sheet`'s); `--fill pick` adds `pick`; `--fill scores` adds a `score: X` column per arm.
 - **Judging columns are blind**: with `--fill pick` or `scores` the arms' outputs are columns A, B, C… in an order
   shuffled per row by a seed, and the sheet names no arm; the key (which letter was which arm on each row) is written
   beside it (`sheet.key.json`), kept on this machine. The rubric goes at the top of the sheet (what to judge; the scale,
@@ -296,7 +296,7 @@ before them, impossible to restore, as a capture's records must hash the same wh
 first use: the promoted baseline `triage_baseline_pro_v1` never sent its record's `reasoning_effort: none` (its
 config names no `model_record`); in `orrery_2026_10`, 8 of 233 decisions (all on 2026-07-25, the first day) were
 made by `deepseek/deepseek-v4-flash`, not the promoted model, and the capture predates the prompt fields (not
-recorded: 233). The two hooks moved the triage adapter's scorer version 9558eee9cac9 -> ce7d05b82fcd; score-preview
+recorded: 233). The two hooks moved the triage adapter's scorer version 9558eee9cac9 -> ce7d05b82fcd; `evh goal score-preview`
 over the goal's 91 runs moves no arm (+0.0000, tie 51).
 
 ### Several projects in parallel
