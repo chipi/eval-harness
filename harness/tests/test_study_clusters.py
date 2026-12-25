@@ -135,6 +135,29 @@ try:
         line.get("outcome") == "better" and abs(float(line.get("p_one_sided") or 0) - 1 / 2**12) < 1e-9,
         (line, conf.stderr[-300:]),
     )
+    # What a look can show is what its test will count: unequal clusters need 250 effective ones, single items are items.
+    os.environ["EVAL_HOME"] = str(proj)
+    from evaluation_harness import _study, _study_cmd
+
+    _study.right_or_wrong = lambda *a, **k: True
+
+    def can(sizes):
+        return _study_cmd._reach(
+            {"dataset": "m_val"}, ("a", "b"), "ok", "noninferiority", 0.3, [], sizes=sizes, unit="clusters of thread",
+            level=0.0152,
+        )  # fmt: skip
+
+    unequal, equal, single = can([1, 2, 3] * 40), can([2] * 120), can([1] * 60)
+    check(
+        "120 clusters of unequal size cannot pass the test, and are refused before the look; 120 equal ones can",
+        unequal[0] is False and "250" in unequal[2] and equal[0] is True,
+        (unequal, equal),
+    )
+    check(
+        "60 items each its own cluster are 60 items: a 0/1 measure can be shown no worse on them",
+        single[0] is True,
+        single,
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

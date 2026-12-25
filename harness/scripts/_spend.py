@@ -210,9 +210,14 @@ def _run_spend(run_id: str) -> tuple[bool, float]:
     first = _model_runs.first_score(d)
     doc = _model_runs.record(first) if first else None
     if doc is not None:
-        return not scratch, float((doc.get("scores") or {}).get("total_cost_usd") or 0)
+        from evaluation_harness import _rounds  # noqa: PLC0415
+
+        assert first is not None
+        return not scratch, _rounds.paid_of(first, doc) or 0.0
     total = 0.0
     for row in _outputs.rows(d, partial=True, errors="replace") or ():
+        if row.get("resumed"):  # carried from the run it resumed, which paid for it
+            continue
         with contextlib.suppress(ValueError, TypeError):
             total += float(row.get("cost_usd") or 0)
     return False, total

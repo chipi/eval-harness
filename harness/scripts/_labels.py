@@ -47,12 +47,17 @@ def predictions(dataset_id: str, match: str | None) -> dict:
     """system_id -> {item_id: predicted label}, over every matching run on disk."""
     out: dict = defaultdict(dict)
     for d, m in runs_on(dataset_id, match=match):
-        cid = m["system_id"]
-        parse = label_parser(m.get("adapter"))
-        for row in item_rows(d):
-            item = row["item_id"]
-            if not item:
-                continue
+        out[m["system_id"]].update(_labels_in(d, m))
+    return out
+
+
+def _labels_in(d: _Path, m: dict) -> dict[str, str]:
+    """One run's predicted label for each of its items."""
+    out: dict[str, str] = {}
+    parse = label_parser(m.get("adapter"))
+    for row in item_rows(d):
+        item = row["item_id"]
+        if item:
             # RE-PARSE FROM THE STORED OUTPUT when it is available, exactly as
             # `score()` does. `_meta.predicted` is the parse FROZEN AT RUN TIME, so
             # after a parser change plus `make run-rescore`, accuracy reflected the new
@@ -67,7 +72,16 @@ def predictions(dataset_id: str, match: str | None) -> dict:
                     pred = parse(text)
             if pred is None:
                 pred = (row.get("_meta") or {}).get("predicted")
-            out[cid][item] = pred if pred else UNPARSED
+            out[item] = pred if pred else UNPARSED
+    return out
+
+
+def repeats_of(dataset_id: str) -> dict[str, list[dict[str, str]]]:
+    """system_id -> its runs, each {item_id: predicted label}: `predictions` keeps one run an arm, which is all of an arm
+    that ran once and the last repeat of one that ran several times."""
+    out: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for d, m in runs_on(dataset_id):
+        out[m["system_id"]].append(_labels_in(d, m))
     return out
 
 

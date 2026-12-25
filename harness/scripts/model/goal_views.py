@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import threading
+from typing import Any
 
 from evaluation_harness import _models, _runs
 from evaluation_harness.axes import controls_of, strategy_of
@@ -19,6 +20,37 @@ from evaluation_harness.model import guards
 from evaluation_harness.model import runs as _runs_model
 
 # -- what every goal view reads ------------------------------------------------------------------------------------
+
+
+class GoalView:
+    """An adapter read as one goal reads it: its measure's repeats made one score an item by the goal's rule
+    (`primary.reduce`), and this goal the only one there is, so its `cluster:` is the one its tests use whatever another
+    goal says of the dataset. Everything else is the adapter's own."""
+
+    def __init__(self, A: Any, goal: dict[str, Any]) -> None:
+        self._adapter, self._goal = A, goal
+        prim = (goal.get("success_criteria") or {}).get("primary") or {}
+        self._measure, self._how = prim.get("measure"), prim.get("reduce") or "mean"
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._adapter, name)
+
+    def goals(self) -> list[dict[str, Any]]:
+        """This goal alone."""
+        return [self._goal]
+
+    def scores(self, arm: str, *args: Any, **kwargs: Any) -> dict[str, dict]:
+        """The arm's scores, the goal's measure reduced."""
+        return reduced(self._adapter.scores(arm, *args, **kwargs), self._measure, self._how)
+
+
+def reduced(scores: dict[str, dict], measure: str | None, how: str) -> dict[str, dict]:
+    """An arm's scores with `measure`'s per-item values made from its repeats by `how` (axes.decide's own rule)."""
+    from evaluation_harness import axes  # noqa: PLC0415
+
+    if how == "mean" or not measure or measure not in scores:
+        return scores
+    return axes._reduced({"scores": scores}, measure, how)["scores"]
 
 
 def by_dataset(A, datasets: set[str] | None = None) -> dict:
@@ -225,7 +257,7 @@ def goal_answers(goal: dict, by_ds: dict, A=None) -> list:
     or the arm that wrote the reference it is scored against. Each row ranks by its own measure's direction on its
     dataset (`lower_on`: a judge's group reads on the judge's score)."""
     out = []
-    for ds, role, notes, rows in _goal_rows(goal, by_ds):
+    for ds, role, notes, rows in _goal_rows(goal, by_ds, A):
         lowers = {m: lower_on(A, goal, m, ds) for m in {r["measure"] for r in rows}}
 
         def sign(r: dict, lowers: dict = lowers) -> float:
@@ -274,12 +306,14 @@ def unrecorded(goal: dict, by_ds: dict, ds: str) -> list[str] | None:
     return sorted({a["metric"] for a in arms if a.get("metric")} or {k for a in arms for k in a["means"]})
 
 
-def _goal_rows(goal: dict, by_ds: dict) -> list:
+def _goal_rows(goal: dict, by_ds: dict, A: Any = None) -> list:
     """[(dataset, role, notes, rows)]: the arms on each of the goal's datasets that record its
     measure, each with its mean, items, whether it names the goal, and its flags. A goal with no measure (a dataset
-    read without a goal, `evh dataset leaderboard`) reads each arm on its own headline."""
+    read without a goal, `evh dataset leaderboard`) reads each arm on its own headline. With the adapter `A`, the mean is
+    of the repeats as the goal combines them (`primary.reduce`)."""
     crit = goal.get("success_criteria") or {}
     measure = (crit.get("primary") or {}).get("measure", "")
+    how = str((crit.get("primary") or {}).get("reduce") or "mean") if A is not None else "mean"
     out = []
     for d in goal.get("datasets") or []:
         ds = d.get("dataset_id", "")
@@ -310,6 +344,11 @@ def _goal_rows(goal: dict, by_ds: dict) -> list:
             else:  # no goal: every arm, on its headline (or its first metric; a run-level one has no mean)
                 use = a["metric"] if a["metric"] in a["means"] else next(iter(sorted(a["means"])), "")
             mean, n = a["means"].get(use, (0.0, a["n"]))
+            if (
+                use == measure and how != "mean"
+            ):  # the mean the goal ranks by, from its own reading of the repeats
+                values = (reduced(A.scores(a["arm"]), measure, how).get(use) or {}).get("values") or {}
+                mean = _runs_model.pooled_mean(values.values()) if values else mean
             flags = flags_of(goal, n, a["format"], a["wrote"])
             mine = bases.get(a["arm"])
             rows.append(
@@ -657,6 +696,7 @@ def baseline_gap(A, dec: dict, rows: list, gm: str) -> dict | None:
     if not rec or base is None or base["arm"] == rec:
         return None
     higher = dec["axes"][0]["direction"] == "higher"
+    A = GoalView(A, dec.get("goal") or {})
     series = {a: (A.scores(a).get(gm) or {}).get("values") or {} for a in (rec, base["arm"])}
     clusters = goal_clusters(A, dec.get("goal") or {}, dec.get("dataset") or "")[0]
     row = (
@@ -688,6 +728,7 @@ def leader_vs_baseline(
     if not (leader and base and leader["arm"] != base):
         return None
     lower = lower_on(A, g, measure, ds)
+    A = GoalView(A, g)
     cmp = stats.compare(
         {
             leader["arm"]: (A.scores(leader["arm"]).get(measure) or {}).get("values") or {},

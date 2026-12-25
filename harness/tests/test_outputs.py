@@ -103,10 +103,13 @@ def body(store: str) -> None:
             _outputs.outputs(a),
         )
         _outputs.append_partial(a, {"item_id": "i1"})
-        _outputs.finish(a, {"i1": "first é", "i2": "second", "i9": "not in the dataset"}, ["i1", "i2", "i3"])
+        _outputs.write_all(
+            a, {"i1": "first é", "i2": "second", "i9": "not in the dataset"}, ["i1", "i2", "i3"]
+        )
+        _outputs.drop_checkpoint(a)
         rows = _outputs.lines(a)
         check(
-            f"{store}: finish(): dataset order, only the dataset's items, each line's sha256, the row checkpoint gone",
+            f"{store}: a finished run: dataset order, only the dataset's items, each line's sha256, the row checkpoint gone",
             [r["item_id"] for r in rows] == ["i1", "i2"]
             and rows[0]["sha256"] == hashlib.sha256("first é".encode()).hexdigest()
             and _outputs.rows_text(a, partial=True) is None,

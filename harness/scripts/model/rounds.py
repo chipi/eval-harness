@@ -415,7 +415,7 @@ def evidence(goal: str, rnd: dict, A: Any = None, data: Path | None = None) -> d
     # The comparisons read the round's own runs (round_view); the adapter the caller set is set back afterwards, so a
     # page built after this reads every run again.
     before = model_compare.A
-    view = round_view(A, rnd)
+    view = goal_views.GoalView(round_view(A, rnd), {**g, "goal_id": goal})
     # A guard on another dataset reads the whole adapter: the live arm of an open round, the runs a closed one recorded.
     reads = (
         model_guards.Reads(

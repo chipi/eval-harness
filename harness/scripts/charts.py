@@ -451,21 +451,28 @@ def items(goal: str, dataset: str | None = None, href=None) -> dict:
 
 
 # ── rounds and studies against their baseline ────────────────────────────────
+def _read_by(A, goal: str) -> Any:
+    """The adapter as the goal reads it: its rule for repeats, its cluster field."""
+    from evaluation_harness.model import goal_views  # noqa: PLC0415
+
+    doc = next((g for g in A.goals() if g.get("goal_id") == goal), None)
+    return goal_views.GoalView(A, doc) if doc else A
+
+
 def _against(A, arms: list[str], base: str, metric: str, lower: bool, dataset: str) -> list[dict]:
     """Each arm against `base`: its paired test on the measure (Holm across the arms), its interval, and its mean
     difference in cost per item on the items both have."""
     from evaluation_harness import stats  # noqa: PLC0415
     from evaluation_harness.model import compare as model_compare  # noqa: PLC0415
 
+    before = model_compare.A
     model_compare.set_adapter(A)
+    try:
+        clusters = model_compare.goal_clusters_on(dataset)[0]
+    finally:
+        model_compare.set_adapter(before if before is not None else A)
     series = {a: _values(A, a, metric) for a in [base, *arms]}
-    cmp = stats.compare(
-        series,
-        base,
-        higher_is_better=not lower,
-        family=max(len(arms), 1),
-        clusters=model_compare.goal_clusters_on(dataset)[0],
-    )
+    cmp = stats.compare(series, base, higher_is_better=not lower, family=max(len(arms), 1), clusters=clusters)
     cost_b = _values(A, base, "cost_usd")
     tok_b = _tokens(A, base)
     out = []
@@ -521,7 +528,7 @@ def _round_gains(A, goal: str, round: str, metric: str, row, rows: list[dict]) -
     arms = [a for a in ev["arms"] if a != base]
     flip = -1.0 if lower else 1.0
     names, scorer = _shown({a: _label(A, a) for a in [base, *arms]})
-    for r in _against(A, arms, base, metric, lower, rnd["dataset_id"]):
+    for r in _against(_read_by(A, goal), arms, base, metric, lower, rnd["dataset_id"]):
         rows.append(row(names[r["arm"]], r, flip, str(r.get("verdict") or "").startswith("significant")))
     title, base_name, ds = f"{goal} {round}: gain against cost", names[base], rnd["dataset_id"]
     tests = "the paired test, Holm across the arms"
@@ -547,7 +554,8 @@ def _study_gains(A, goal: str, study: str | None, metric: str, row, rows: list[d
     trials = [t for t in st["trials"] if t.get("system_id") and t.get("outcome") != "failed"]
     trial_arms = {t["system_id"]: _arm_of(A, ds, t["system_id"]) for t in trials}
     by_arm = {
-        r["arm"]: r for r in _against(A, [a for a in trial_arms.values() if a], base, metric, lower, ds)
+        r["arm"]: r
+        for r in _against(_read_by(A, goal), [a for a in trial_arms.values() if a], base, metric, lower, ds)
     }
     for t in trials:
         tr = by_arm.get(trial_arms[t["system_id"]] or "")

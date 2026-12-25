@@ -151,10 +151,43 @@ def runs_of(rnd: dict[str, Any], label: str = "", data: Path | None = None) -> l
     ]
 
 
+def _paid_runs(rnd: dict[str, Any], data: Path | None = None) -> list[tuple[Path, dict]]:
+    """The runs made for this round, once each, by the score each made when it ran: its re-timings, repeats and pairs,
+    and those scored against a label set, are read apart from its arms and were paid for all the same."""
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    found: dict[str, tuple[Path, dict]] = {}
+    for d, m in model_runs.scored(rnd.get("dataset_id"), label_is=None, data=data):
+        if m.get("round") != rnd["round_id"] or m.get("goal") != rnd["goal"]:
+            continue
+        rid = model_runs.run_of(d).name
+        if model_runs.meta(d).get("first") or (rid not in found and model_runs.label(d, m) == ""):
+            found[rid] = (d, m)
+    return list(found.values())
+
+
+def paid_of(score_dir: Path, rec: dict[str, Any]) -> float | None:
+    """What a run itself paid: its recorded cost less that of the items it carried from the run it resumed, which that
+    run paid; None when it recorded none."""
+    from evaluation_harness import _outputs  # noqa: PLC0415
+
+    scores = rec.get("scores") or {}
+    total = scores.get("total_cost_usd")
+    if total is None or not scores.get("resumed"):
+        return None if total is None else float(total)
+    carried = sum(
+        float(r.get("cost_usd") or 0)
+        for r in _outputs.rows(score_dir, errors="replace", meta=False) or ()
+        if r.get("resumed")
+    )
+    return max(float(total) - carried, 0.0)
+
+
 def spend_of(rnd: dict[str, Any], data: Path | None = None) -> tuple[float | None, int]:
-    """What a round's runs spent, the one place it is summed (RFC-041 F3): (the sum over the runs that recorded a cost,
+    """What a round's runs spent, the one place it is summed (RFC-041 F3), every run made for it (`_paid_runs`) and what
+    each paid itself (`paid_of`): (the sum over the runs that recorded a cost,
     how many recorded none). The sum is None when runs were made and none recorded a cost: an unknown spend is not $0."""
-    costs = [(m.get("scores") or {}).get("total_cost_usd") for _, m in runs_of(rnd, data=data)]
+    costs = [paid_of(d, m) for d, m in _paid_runs(rnd, data)]
     known = [float(c) for c in costs if c is not None]
     return (sum(known) if known or not costs else None), len(costs) - len(known)
 

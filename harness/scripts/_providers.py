@@ -498,6 +498,12 @@ def _openai_shaped(prompt: str, params: dict[str, Any], r: Route) -> Completion:
     tin, tout = getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None)
     cost, was_billed = _cost(params, usage, tin, tout)
     choice = resp.choices[0]
+    if getattr(choice, "finish_reason", None) == "error":
+        # The upstream failed after the reply began: what came is no answer of the model's, whole or empty.
+        said_ = getattr(choice, "error", None) or (getattr(choice, "model_extra", None) or {}).get("error")
+        raise RuntimeError(
+            f"the provider ended the reply in an error (finish_reason: error){f': {said_}' if said_ else ''}"
+        )
     # A server that returns the model's reasoning beside its answer (Ollama, vLLM: `reasoning` or
     # `reasoning_content`) says whether it reasoned even when its usage does not count reasoning tokens.
     extra = getattr(choice.message, "model_extra", None) or {}

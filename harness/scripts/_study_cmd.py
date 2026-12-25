@@ -426,7 +426,8 @@ def _question(v: dict[str, Any], rule: str, margin: float | None) -> dict[str, A
         return {"p": min(1.0, ni["p"] * lv["level"] / ni["level"]), "decided": None}
     if ni.get("verdict") in (None, "too few", "untestable") or ni.get("delta") is None:
         return {"p": None, "decided": False}
-    return {"p": None, "decided": ni["delta"] >= -float(margin or 0)}
+    # No spread at all: as `stats.noninferior` decides it, and an arm that fell nowhere has kept any limit.
+    return {"p": None, "decided": ni["delta"] > -float(margin or 0) or ni["delta"] >= 0}
 
 
 def _shown(asked: list[dict[str, Any]], level: float) -> list[bool]:
@@ -458,15 +459,22 @@ def _reach(
     margin: float | None,
     limits: list[dict[str, Any]],
     *,
-    n: int,
+    sizes: list[int],
     unit: str,
-    clustered: bool,
     level: float,
 ) -> tuple[bool, float | None, str]:
     """Whether the test items could show every question of the look, the measure's smallest p, and why not."""
     from evaluation_harness import stats  # noqa: PLC0415
 
+    n = len(sizes)
+    # What `stats.noninferior` will count: clusters of one item are items; clusters of unequal size need more of them.
+    clustered = any(k != 1 for k in sizes)
+    effective = sum(sizes) ** 2 / sum(k * k for k in sizes)
+    floor = stats.NONINF_MIN_UNEQUAL if len(set(sizes)) > 1 else stats.NONINF_MIN_UNITS
+
     def best(m: str, r: str, mg: float) -> tuple[float | None, bool]:
+        if r != "superiority" and clustered and effective < floor:
+            return None, False
         binary = not clustered and _study.right_or_wrong(
             str(s["dataset"]), cids, m, int(s.get("repeats") or 1)
         )
@@ -479,11 +487,20 @@ def _reach(
         *((x["metric"], best(x["metric"], "noninferiority", x["limit"])[0]) for x in limits),
     ]
     shown = _shown([{"p": p, "decided": False} for _m, p in asked], level)
-    why = [] if shown[0] else [cannot_show(n, main, level / len(asked), rule, margin or 0.0, unit, binary)]
+    needs = (
+        f"clusters of unequal size need {floor} effective ones, and these are {effective:.0f}"
+        if clustered and floor == stats.NONINF_MIN_UNEQUAL
+        else f"a continuous measure needs {floor}"
+    )
+    why = []
+    if not shown[0]:
+        why = (
+            [f"{n} test {unit} are too few for this rule: {needs}."]
+            if main is None and clustered
+            else [cannot_show(n, main, level / len(asked), rule, margin or 0.0, unit, binary)]
+        )
     why += [
-        f"limit {m}: {n} {unit} could never show it held"
-        + (" (a continuous measure needs 100)" if p is None else "")
-        + "."
+        f"limit {m}: {n} {unit} could never show it held" + (f" ({needs})" if p is None else "") + "."
         for (m, p), ok in list(zip(asked, shown, strict=True))[1:]
         if not ok
     ]
@@ -515,21 +532,21 @@ def _say_verdict(
               f"--reason \"confirmed by {goal}/{sid} on {test}\"")  # fmt: skip
 
 
-def _counted(goal: str, s: dict[str, Any], test: str, items: list[str]) -> tuple[str | None, int, str]:
-    """What the look counts: the goal's cluster field (None: items), how many units the items are, and their name. Related
+def _counted(goal: str, s: dict[str, Any], test: str, items: list[str]) -> tuple[str | None, list[int], str]:
+    """What the look counts: the goal's cluster field (None: items), the units' sizes, and their name. Related
     items are one piece of evidence: what a look can show is counted in clusters, as its test will be."""
     from evaluation_harness import stats  # noqa: PLC0415
 
     cluster = _study.cluster_of(goal, s, test)
     if not cluster:
-        return None, len(items), "items"
+        return None, [1] * len(items), "items"
     if not _common.goal_cluster(_common.load_goals().get(goal) or {}, test):
         _events.say(
             f"  note: goal {goal} names no cluster for {test}; counted by {s['dataset']}'s. A promotion on {test} reads "
             f"the goal's: add `cluster: {cluster}` to it there"
         )
-    n = len(stats.clustered(dict.fromkeys(items, 0.0), _common.item_clusters(test, cluster))[0])
-    return cluster, n, f"clusters of {cluster}"
+    sizes = stats.clustered(dict.fromkeys(items, 0.0), _common.item_clusters(test, cluster))[1]
+    return cluster, sizes, f"clusters of {cluster}"
 
 
 def _verdicts(
@@ -592,7 +609,7 @@ def _confirm(
     if rule == "noninferiority" and limit is None:
         die("--rule noninferiority needs a margin (--margin, or accept.margin in the spec)", "bad-argument")
     items, excluded = _unseen_items(goal, s, test)
-    cluster, n, unit = _counted(goal, s, test, items)
+    cluster, sizes, unit = _counted(goal, s, test, items)
     trial_cid, base_cid = t["system_id"], st["baseline"]
     # The systems' own ids, as an unseal and a promotion key theirs: one question is one look, whatever records it.
     k = _looks.key(test, trial_cid, base_cid, metric, rule)
@@ -607,18 +624,18 @@ def _confirm(
     number, reused = _looks.next_number(test, k)
     level = _looks.level(number)
     can, reach, why = _reach(
-        s, (trial_cid, base_cid), metric, rule, limit, limits, n=n, unit=unit, clustered=bool(cluster), level=level
+        s, (trial_cid, base_cid), metric, rule, limit, limits, sizes=sizes, unit=unit, level=level
     )  # fmt: skip
     _events.say(
         f"study-confirm {goal}/{sid}: trial {t['k']} ({trial_cid}) against {base_cid} on {test}, {rule}"
     )
     _events.say(
         f"  {len(items)} test item(s) ({excluded} left out: in the validation set or shown to a sampler)"
-        + (f", counted as {n} {unit}" if cluster else "")
+        + (f", counted as {len(sizes)} {unit}" if cluster else "")
         + (f"; with {len(limits)} limit(s), tested in the same look" if limits else "")
     )
     _events.say(f"  look {number}{' (the same question: reused)' if reused else ''}, one-sided at {level:.4%}; these {unit} "
-          + (f"reach p {reach:.4g} at best" if reach is not None else "are too few for the test (under 100)")
+          + (f"reach p {reach:.4g} at best" if reach is not None else "are too few for the test")
           + ("" if can else ": they cannot show it"))  # fmt: skip
     if not can:
         _events.say("  " + why)
@@ -651,7 +668,17 @@ def _confirm(
         _open_sealed(test, [trial_cid, base_cid], look, who, f"study-confirm {goal}/{sid} trial {t['k']}")
     runs = _run_both((trial_cid, base_cid), test=test, goal=goal, s=s, ids_file=ids_file)
     try:
-        v = _study.pair_test(test, trial_cid, base_cid, metric, lower, limit, float(level), cluster)
+        v = _study.pair_test(
+            test,
+            trial_cid,
+            base_cid,
+            metric,
+            lower,
+            limit,
+            float(level),
+            cluster,
+            _study.reducer_of(goal, metric),
+        )
     except Problem as exc:
         die(f"pair-test refused: ERROR ({exc.kind}): {exc}", "failed")
     lv = v.get("look") or {}

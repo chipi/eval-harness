@@ -402,8 +402,89 @@ def _keys_now(node: Any, p: _Plan) -> Any:
     return p.now(node)
 
 
+#: The step's writes, whole, in the project while they are made: a hash moves in the file that is hashed and in every
+#: file that names it, so a step cut off between them cannot be worked out again from what it left.
+JOURNAL = "migration-8.journal.json"
+
+
+def _journal() -> Path:
+    return _common.DATA / JOURNAL
+
+
+def _begin(p: _Plan, written: list[Path]) -> dict[str, Any]:
+    """The journal of a plan, written before its first change."""
+    rel = {f: f.relative_to(_common.DATA).as_posix() for f in {*written, *p.deleted}}
+    doc = {
+        "writes": [
+            {
+                "path": p.moves.get(f, f).relative_to(_common.DATA).as_posix(),
+                "from": rel[f],
+                "was": hashlib.sha256(_store.read_bytes(f)).hexdigest(),
+                "text": p.text[f],
+            }
+            for f in written
+        ],
+        "deleted": [rel[f] for f in p.deleted],
+        "jobs": list(p.old_jobs),
+        "score_sets": _score_set_moves(p),
+    }
+    _store.write_text(_journal(), json.dumps(doc) + "\n")
+    return doc
+
+
+def _unfinished() -> dict[str, Any] | None:
+    """The journal of a step that was cut off, to be finished; None when there is none, or when the data was put back
+    since (every file as it was before: the step is worked out again). Files changed since are refused."""
+    if not _store.is_file(_journal()):
+        return None
+    doc = json.loads(_store.read_text(_journal(), encoding="utf-8"))
+    done, other = 0, []
+    for w in doc["writes"]:
+        at, src = _common.DATA / w["path"], _common.DATA / w["from"]
+        if _store.is_file(at) and _store.read_text(at, encoding="utf-8") == w["text"]:
+            done += 1
+        elif not _store.is_file(src) or hashlib.sha256(_store.read_bytes(src)).hexdigest() != w["was"]:
+            other.append(w["from"])
+    if not done:
+        _store.unlink(_journal())
+        return None
+    if other:
+        _common.die(
+            f"a migration to format 8 was cut off, and {len(other)} file(s) it had still to write changed since "
+            f"({', '.join(other[:5])}): put data/ back as it was before the migration (git, or the database's copy beside "
+            "it), then run it again",
+            "invalid-file",
+        )
+    return doc
+
+
+def _apply(doc: dict[str, Any]) -> None:
+    """A journal's changes made, each that is not made yet, and the journal removed."""
+    for w in doc["writes"]:
+        at = _common.DATA / w["path"]
+        if not _store.is_file(at) or _store.read_text(at, encoding="utf-8") != w["text"]:
+            _store.write_text(at, w["text"])
+    for w in doc["writes"]:
+        if w["from"] != w["path"]:
+            src = _common.DATA / w["from"]
+            _store.unlink(src, missing_ok=True)
+            _store.prune(src, _common.DATA)
+    for rel in doc["deleted"]:
+        _store.unlink(_common.DATA / rel, missing_ok=True)
+    for jid in doc["jobs"]:
+        _jobs.remove(jid)
+    if _store.sqlite():
+        _rekey_score_sets(doc["score_sets"])
+    _store.unlink(_journal(), missing_ok=True)
+
+
 def run(dry_run: bool) -> None:
     """Rewrite every record into the current shape."""
+    if (cut := _unfinished()) is not None:
+        _events.say(f"  the last migration was cut off: finishing its {len(cut['writes'])} file(s)")
+        if not dry_run:
+            _apply(cut)
+        return
     p = plan()
     written = [f for f in p.text if p.text[f] != p.before[f] or f in p.moves]
     if not written and not p.deleted and not p.old_jobs:
@@ -415,27 +496,21 @@ def run(dry_run: bool) -> None:
             _events.say(f"    {n:>4}  {kind}")
     if dry_run:
         return
-    for f in written:
-        _store.write_text(p.moves.get(f, f), p.text[f])
-    for f in p.moves:
-        _store.unlink(f)
-        _store.prune(f, _common.DATA)
-    for f in p.deleted:
-        _store.unlink(f)
-    for jid in p.old_jobs:
-        _jobs.remove(jid)
-    if _store.sqlite():
-        _rekey_score_sets(p)
+    _apply(_begin(p, written))
 
 
-def _rekey_score_sets(p: _Plan) -> None:
-    """A score folder named by a judging set's id moved: in the database its rows are keyed by the folder (score_sets),
-    not by a file, so the key moves with it, in one transaction."""
-    keys = {
-        _store.rel(f.parent): _store.rel(to.parent)
+def _score_set_moves(p: _Plan) -> dict[str, str]:
+    """The keys of the score folders named by a judging set's id that moved: {before: after}, as the database names them."""
+    return {
+        str(_store.rel(f.parent)): str(_store.rel(to.parent))
         for f, to in p.moves.items()
         if f.parent.parent.name == "scores" and f.name == "score.json"
     }
+
+
+def _rekey_score_sets(keys: dict[str, str]) -> None:
+    """A score folder named by a judging set's id moved: in the database its rows are keyed by the folder (score_sets),
+    not by a file, so the key moves with it, in one transaction."""
     conn = _store.connect(create=False)
     if conn is None or not keys:
         return

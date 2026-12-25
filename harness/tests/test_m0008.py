@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -246,6 +247,35 @@ def evh(root, store, *args):
     return _cli.run(root, env, *args, timeout=300)
 
 
+DIES = """
+import os, runpy, sys
+sys.path.insert(0, sys.argv.pop(1))
+from evaluation_harness import _store
+left, real = [int(sys.argv.pop(1))], _store.write_text
+def write_text(path, *a, **k):
+    if "journal" not in str(path) and "/data/" in str(path):
+        left[0] -= 1
+        if left[0] < 0:
+            os._exit(9)
+    return real(path, *a, **k)
+_store.write_text = write_text
+sys.argv[0] = "evh"
+from evaluation_harness import cli
+sys.exit(cli.main())
+"""
+
+
+def die_after(root, store, n):
+    """`evh migrate`, killed when the step has written `n` of the project's files."""
+    env = {**os.environ, "EVAL_HOME": str(root), "EVAL_STORE": store}
+    for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR"):
+        env.pop(k, None)
+    return subprocess.run(
+        [sys.executable, "-c", DIES, str(HARNESS), str(n), "migrate", "--by", "person:ana"],
+        cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+
+
 def files_of(root, store):
     """{path under data/: text} as the store keeps it (moved back to files for a sqlite project, on a copy)."""
     data = root / "data"
@@ -328,6 +358,15 @@ for store in ("files", "sqlite"):
         nobody.stdout + nobody.stderr,
     )
     check(tag + "refused, it writes nothing", in_files(root, store) == start)
+    # Cut off at any write, the step is finished by the next run, and leaves what an uninterrupted one leaves (its hashes
+    # move in the hashed file and in each that names it: worked out again from a half-written tree they were lost).
+    cut = {}
+    for n in (1, 4, 9, 15):
+        copy = Path(tempfile.mkdtemp(prefix=f"evh-m0008-cut-{store}-"))
+        made_dirs.append(copy)
+        shutil.copytree(root, copy, dirs_exist_ok=True)
+        died = die_after(copy, store, n)
+        cut[n] = (died, evh(copy, store, "migrate", "--by", "person:ana"), in_files(copy, store))
     run = evh(root, store, "migrate", "--by", "person:ana")
     check(tag + "migrate runs", run.returncode == 0, run.stdout + run.stderr)
     check(
@@ -337,6 +376,13 @@ for store in ("files", "sqlite"):
     )
     got = in_files(root, store)
     data = got
+    for n, (died, again, left) in cut.items():
+        check(
+            tag + f"killed at the step's write {n}, a second migrate finishes it: the data an uninterrupted one leaves",
+            died.returncode == 9 and again.returncode == 0 and left == got,
+            (died.returncode, died.stderr[-300:], again.stdout[-300:] + again.stderr[-300:],
+             [k for k in sorted({*left, *got}) if left.get(k) != got.get(k)][:8]),
+        )  # fmt: skip
     check(tag + "renames.json is gone", "renames.json" not in data)
     check(
         tag + "no record holds config_id",

@@ -67,12 +67,13 @@ import random
 from pathlib import Path
 from typing import Any
 
+from evaluation_harness import _exposure
 from evaluation_harness._common import (
     die,
     item_clusters,
     item_selection,
 )
-from evaluation_harness._labels import per_class, predictions, reference_labels
+from evaluation_harness._labels import per_class, reference_labels, repeats_of
 from evaluation_harness._runs import warn_on_ambiguous_runs
 from evaluation_harness.stats import holm
 
@@ -87,6 +88,24 @@ def _accuracy(pairs: list, _labels: list) -> float:
 
 
 METRICS = {"macro_f1": _macro_f1, "accuracy": _accuracy}
+
+
+def _over_repeats(dataset_id: str) -> dict[str, dict[str, list[str]]]:
+    """system_id -> {item: its predictions over the arm's repeats}: with one run an arm, its one prediction."""
+    preds: dict[str, dict[str, list[str]]] = {}
+    for cid, repeats in repeats_of(dataset_id).items():
+        for run in repeats:
+            for i, label in run.items():
+                preds.setdefault(cid, {}).setdefault(i, []).append(label)
+    return preds
+
+
+def _shared(dataset_id: str, items: set[str], drop: set[str], keep: set[str] | None) -> list[str]:
+    """The items two arms are compared on: both predicted, not left out, and not read on a held-out side (in no score
+    after it, RFC-031, here as in the other tests)."""
+    chosen = {i for i in items - drop if keep is None or i in keep}
+    unread = _exposure.keep(dataset_id, chosen)
+    return sorted(chosen if unread is None else chosen & unread)
 
 
 def body(
@@ -119,7 +138,7 @@ def body(
             "score, pair-test and family-test are the exact tests.",
             "not-allowed",
         )
-    preds = predictions(dataset_id, None)
+    preds = _over_repeats(dataset_id)
     if a not in preds:
         die(f"no runs for {a} on {dataset_id}", "not-found")
 
@@ -132,16 +151,20 @@ def body(
     fn = METRICS[metric]
     keys = item_clusters(dataset_id, cluster) if cluster else {}
     rng = random.Random(seed)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for opp in opponents:
-        shared = sorted((set(preds[a]) & set(preds[opp]) & set(gold)) - drop)
-        if keep is not None:
-            shared = [i for i in shared if i in keep]
+        shared = _shared(dataset_id, set(preds[a]) & set(preds[opp]) & set(gold), drop, keep)
         if len(shared) < 10:
             continue
-        a_pairs = {i: (gold[i], preds[a][i]) for i in shared}
-        b_pairs = {i: (gold[i], preds[opp][i]) for i in shared}
-        observed = fn(list(a_pairs.values()), labels) - fn(list(b_pairs.values()), labels)
+        a_pairs = {i: [(gold[i], label) for label in preds[a][i]] for i in shared}
+        b_pairs = {i: [(gold[i], label) for label in preds[opp][i]] for i in shared}
+
+        def difference(items_: list[str], a_: dict = a_pairs, b_: dict = b_pairs) -> float:
+            return fn([p for i in items_ for p in a_[i]], labels) - fn(
+                [p for i in items_ for p in b_[i]], labels
+            )
+
+        observed = difference(shared)
 
         deltas = []
         n = len(shared)
@@ -156,7 +179,7 @@ def body(
             # ONE resample, BOTH arms. Drawing separately for each arm would throw away
             # the pairing and inflate the variance of the difference by roughly two.
             draw = [i for _ in range(len(units)) for i in units[rng.randrange(len(units))]]
-            deltas.append(fn([a_pairs[i] for i in draw], labels) - fn([b_pairs[i] for i in draw], labels))
+            deltas.append(difference(draw))
         deltas.sort()
         lo = deltas[int(0.025 * len(deltas))]
         hi = deltas[min(int(0.975 * len(deltas)), len(deltas) - 1)]
