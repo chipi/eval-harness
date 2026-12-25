@@ -183,7 +183,10 @@ the published docs. The paid half (hosted arms, the frontier reference, the judg
   test files that ran only under `make stores-check` are in the self-test's list; `check_shown_commands.py` reads
   `site/*.py` too.
 - **Left open:** the site's two Workbench pictures are from 0.8.0 (the menu has moved since); the scenario's paid
-  half; `test_study`'s "a command sampler speaking ask/tell" failed once on a loaded machine and passed alone.
+  half; `test_study`'s "a command sampler speaking ask/tell" failed once and passed alone. It was not load: a study
+  checks the harness's code hash before every trial, and a file under `harness/scripts` was edited in the same
+  checkout one second before the failing trial (`_runs.py` at 08:35:55Z, the trial's run `s3-t1_20261225T083556Z`), so
+  the study stopped with "the scoring code changed". Run the tests on a frozen worktree, never in the one being edited.
 
 ## Where the branch stood
 
