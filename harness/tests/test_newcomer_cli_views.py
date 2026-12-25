@@ -440,22 +440,42 @@ try:
         and cv._condition_value(None, "seed") == "None",
     )
 
-    from evaluation_harness.catalog_adapter import smoke_spend
+    import yaml as _yaml
+    from _model_records import write as _write_model
     from evaluation_harness.catalog_build import SPEND_KINDS
+    from evaluation_harness.model import spend as _mspend
 
+    # Every recorded smoke's spend counts, not only a system's latest (the catalog read the latest; `evh run cost`
+    # read none: $0.0040 of a newcomer's $0.0519 was in no report, 2026-12-25).
+    sdata = Path(tempfile.mkdtemp(prefix="evh-smoke-spend-")) / "data"
     smoke = {"at": "2026-11-03T10:00:00Z", "report": {"spent_usd": 0.5, "items": [{"cost_usd": 0.1}]}}
     free = {"at": "2026-11-04T10:00:00Z", "report": {"spent_usd": 0.0, "items": [{"cost_usd": 0.0}]}}
-    got = sorted(
-        (x["at"], x["usd"], x["kind"], x["dataset"], x["what"])
-        for x in smoke_spend([{"record": {"smokes": {"a": smoke, "b": free, "c": None}}, "arms": []}])
+    _write_model(
+        sdata,
+        {
+            "model_id": "m1",
+            "kind": "llm",
+            "deployments": [{"id": "here", "where": "here"}],
+            "smokes": {"a": smoke, "b": free},
+        },
     )
+    dep_file = sdata / "deployments" / "m1" / "here.yaml"
+    dep = _yaml.safe_load(dep_file.read_text(encoding="utf-8"))
+    dep["checks"].insert(
+        0, {"kind": "smoke", "system": "a", "at": "2026-11-02T09:00:00Z", "report": {"spent_usd": 0.25}}
+    )
+    dep_file.write_text(_yaml.safe_dump(dep, sort_keys=False), encoding="utf-8")
+    got = sorted((x["at"], x["usd"], x["kind"], x["dataset"], x["what"]) for x in _mspend.smoke_spend(sdata))
     check(
-        "spend: a smoke's spend is its report's total, as its own kind; a smoke that spent nothing is none",
-        [(d, k, ds, w) for d, _, k, ds, w in got] == [("2026-11-03", "smoke", "", "a")]
-        and abs(got[0][1] - 0.5) < 1e-12
+        "spend: every recorded smoke's spend is its report's total, as its own kind (an earlier smoke of the same "
+        "system too); a smoke that spent nothing is none",
+        [(d, k, ds, w) for d, _, k, ds, w in got]
+        == [("2026-11-02", "smoke", "", "a"), ("2026-11-03", "smoke", "", "a")]
+        and abs(sum(g[1] for g in got) - 0.75) < 1e-12
         and ("smoke", "arm smokes") in SPEND_KINDS,
         got,
     )
+    shutil.rmtree(sdata.parent, ignore_errors=True)
 
     # ---- a tutorial project: goals, family-test --round, score-preview, overview-show, comparison-show ----
     proj = tutorial_proj

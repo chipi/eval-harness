@@ -345,6 +345,10 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
     )
 
 
+#: From this ratio of the largest latency to the smallest on, the latency chart's axis is logarithmic.
+LOG_SPAN = 100
+
+
 def latency(goal: str, dataset: str | None = None) -> dict:
     """Every item's latency per arm, its p50 and p95 marked; the cost per item beside it in the table."""
     A = _adapter()
@@ -373,10 +377,16 @@ def latency(goal: str, dataset: str | None = None) -> dict:
         )
     if not rows:
         raise Problem(f"goal {goal}: no arm records a latency per item", "not-enough")
+    every = [v for g in groups.values() for v, _ in g]
+    # Latencies that span a hundredfold or more (a model on a CPU beside a rule, one slow outlier) are drawn on a
+    # logarithmic axis: on a linear one every arm but the slowest is a single spot.
+    log = min(every) > 0 and max(every) / min(every) >= LOG_SPAN
     caption = (
         f"Every {A.item_word}'s latency in milliseconds per arm on {grp['dataset']} (the mean of its repeats), lower "
         "is better; the ticks are its median (p50) and its 95th percentile (p95). Latencies measured on different "
-        "machines are not comparable: the goal never tie-breaks on them then." + _through(grp["scorer"])
+        "machines are not comparable: the goal never tie-breaks on them then."
+        + (" The axis is logarithmic: the latencies span a hundredfold or more." if log else "")
+        + _through(grp["scorer"])
     )
     svg = cc.strip(
         groups,
@@ -386,6 +396,7 @@ def latency(goal: str, dataset: str | None = None) -> dict:
         width=cc.NARROW,
         caption=cc._e(caption),
         fmt=lambda v: f"{fmt_ms(v)} ms",
+        log=log,
     )
     return _out(
         "latency",

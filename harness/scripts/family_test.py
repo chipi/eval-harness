@@ -404,7 +404,7 @@ def _say_p_kind(args, rows: list[dict], n_items: int | None) -> set[str]:
     else:
         _events.say(
             f"  p: a seeded estimate ({args.permutations} permutations, one random stream for the family);\n"
-            "     pair-test and the inspector estimate one pair at a time and can differ in the third decimal\n"
+            "     evh stats pair and the inspector estimate one pair at a time and can differ in the third decimal\n"
         )
     return kinds
 

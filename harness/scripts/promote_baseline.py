@@ -152,7 +152,7 @@ def evidence(
     try:
         v = ops.OPS["stats-pair"].call(dataset=m["dataset_id"], **inputs)
     except Problem as exc:
-        why = (f"ERROR ({exc.kind}): {exc}".splitlines() or ["pair-test refused"])[-1]
+        why = (f"ERROR ({exc.kind}): {exc}".splitlines() or ["evh stats pair refused"])[-1]
         out |= {"verdict": None, "not_comparable": [why]}
         return out
     if look is not None:

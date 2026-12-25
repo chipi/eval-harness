@@ -18,6 +18,7 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
+import contextlib
 import os
 import runpy
 import sys
@@ -235,6 +236,7 @@ def guarded(run: Callable[[], object], line: str) -> int:
         EXIT_INTERNAL,
         EXIT_INTERRUPTED,
         EXIT_NOTHING,
+        EXIT_PIPE,
         EXIT_REFUSED,
     )
 
@@ -254,6 +256,12 @@ def guarded(run: Callable[[], object], line: str) -> int:
     except KeyboardInterrupt:
         print("\ninterrupted", file=sys.stderr)
         return EXIT_INTERRUPTED
+    except BrokenPipeError:
+        # The reader took what it wanted and closed the pipe (`evh … | head`): no traceback, and nothing more is written
+        # to it. Python flushes stdout once more as it exits, which would raise again: point it at nowhere first.
+        with contextlib.suppress(OSError, ValueError):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return EXIT_PIPE
     except Exception:  # noqa: BLE001 -- anything uncaught, told apart from a refusal (1) by its number
         traceback.print_exc()
         print(

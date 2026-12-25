@@ -152,11 +152,29 @@ try:
         and "smokes" not in yaml.safe_load(_runstore.read_text(proj, "models/mrec.yaml")),
         checks,
     )
+    # What the smoke spent is in `evh run cost`, from the check the deployment keeps: a smoke's calls are in no run,
+    # and $0.0040 of a newcomer's $0.0519 was in no report (2026-12-25).
+    r = evh("run", "cost", "--json")
+    cost = json.loads(r.stdout)["result"] if r.stdout.strip().startswith("{") else {}
+    check(
+        "run cost --json: the recorded smoke with what it spent, and the smokes' total",
+        [(s.get("system"), s.get("deployment"), s.get("usd")) for s in cost.get("smokes", [])]
+        == [("billed2_v1", "here", 0.008)]
+        and abs(cost.get("total_smokes", -1) - 0.008) < 1e-12,
+        (r.stdout[:400], r.stderr[-300:]),
+    )
+    r = evh("run", "cost")
+    check(
+        "run cost: the text has the smokes' table and its total",
+        "what the arm smokes cost" in r.stdout and "billed2_v1" in r.stdout and "0.0080" in r.stdout,
+        r.stdout[-600:] + r.stderr[-300:],
+    )
     put(proj, {**MREC, "deployments": [{"id": "here", "where": "here"}, {"id": "there", "where": "there"}]})
     r = evh("arm", "smoke", "--system", system("twodeps", record="mrec"), "--dataset", "tickets_v1")
     check(
         "arm-smoke: with two deployments and a config naming none, the smoke is not recorded, and it says why",
         "not recorded: mrec has 2 deployment(s) and the system names none" in r.stdout
+        and "so what it spent is in no report" in r.stdout
         and not deployment(proj, "mrec", "here").get("checks")
         and not deployment(proj, "mrec", "there").get("checks"),
         r.stdout[-600:],

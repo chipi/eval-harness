@@ -1053,6 +1053,9 @@ EXIT_NOTHING = 7  # it ran and measured nothing
 EXIT_INTERNAL = 70  # an error nothing caught, in the harness or the project's code: a traceback on stderr
 EXIT_TRY_LATER = 75  # a server could not be reached: run the same command again later, it resumes
 EXIT_INTERRUPTED = 130  # Ctrl-C
+EXIT_PIPE = (
+    141  # the reader of its output closed the pipe (`evh … | head`): as a program ended by SIGPIPE reports
+)
 
 
 #: What kind of refusal it is (RUNBOOK, Refusals): the word in `ERROR (<kind>): ...`, which a script or an

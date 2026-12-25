@@ -671,4 +671,41 @@ check(
     tags[:300],
 )
 
+# Latencies that span more than a hundredfold are drawn on a logarithmic axis: on a linear one a 190 s outlier of one arm
+# put every other arm's items on one spot (the Workbench's eval screen on the six evals, 2026-12-25).
+spread = {"fast": [(4.0, "a"), (9.0, "b"), (20.0, "c")], "slow": [(700.0, "d"), (190000.0, "e")]}
+
+
+def _fast_xs(svg: str) -> list[float]:
+    row = svg.split("slow")[0]
+    return sorted(float(x) for x in re.findall(r'<circle cx="([0-9.]+)"', row))
+
+
+lin, logd = (
+    cc.strip(spread, "latency", lower=True, width=cc.NARROW),
+    cc.strip(spread, "latency", lower=True, width=cc.NARROW, log=True),
+)
+check(
+    "strip: on a logarithmic axis an arm two decades below the slowest keeps its items apart",
+    _fast_xs(lin)[-1] - _fast_xs(lin)[0] < 1 and _fast_xs(logd)[-1] - _fast_xs(logd)[0] > 30,
+    (_fast_xs(lin), _fast_xs(logd)),
+)
+
+# Two marks close together at the right end of a row (the slowest arm's p50 and p95 on a logarithmic axis) must not
+# lean out of the drawing: the real catalog's goal pages had "p95" cut off by the edge (CI, 2026-12-25).
+edge = cc.NARROW - cc.RIGHT
+placed = cc._mark_labels([(1.0, "p50"), (2.0, "p95")], lambda v: edge - 12 + 6 * v, 180, cc.NARROW)
+
+
+def _right(o: tuple) -> float:
+    w_ = cc.LABEL_W * len(o[2])
+    return o[0] + (w_ if o[1] == "start" else 0 if o[1] == "end" else w_ / 2)
+
+
+check(
+    "mark labels: two marks at the right end stay inside the drawing",
+    bool(placed) and all(_right(o) <= edge + 0.5 for o in placed),
+    placed,
+)
+
 sys.exit(summary())

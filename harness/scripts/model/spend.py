@@ -86,6 +86,52 @@ def judge_costs(dataset_id: str | None = None, data: Path | None = None) -> list
     ]
 
 
+def smoke_costs(data: Path | None = None) -> list[dict[str, Any]]:
+    """Every arm smoke a deployment records that spent something, oldest first: {at, model, deployment, system, dataset,
+    usd, basis}. A smoke's calls are in no run: its check on the deployment it ran on records what it spent
+    (`report.spent_usd`, the determinism check's repeat call included). Every smoke counts, not only a system's latest;
+    a smoke that was not recorded (its system names no model record, or no deployment of several) is in no record and
+    so in no count: `evh arm smoke` says so when it prints its spend."""
+    from evaluation_harness import _models  # noqa: PLC0415
+
+    data = data or _common.DATA
+    out = []
+    for rec in _models.load(data):
+        mid = str(rec.get("model_id") or "")
+        for dep in _models.deployments(data, mid):
+            for c in dep.get("checks") or []:
+                usd = number(((c or {}).get("report") or {}).get("spent_usd"))
+                if c.get("kind") == "smoke" and usd:
+                    out.append(
+                        {
+                            "at": str(c.get("at") or ""),
+                            "model": mid,
+                            "deployment": str(dep.get("deployment_id") or ""),
+                            "system": str(c.get("system") or ""),
+                            "dataset": str(c.get("dataset") or ""),
+                            "usd": usd,
+                            "basis": str((c.get("report") or {}).get("cost_basis") or ""),
+                        }
+                    )
+    return sorted(out, key=lambda r: r["at"])
+
+
+def smoke_spend(data: Path | None = None) -> list[dict[str, Any]]:
+    """The arm smokes' spend entries for the catalog's spend chart (kind "smoke"), one per recorded smoke. A smoke
+    belongs to no dataset's spend."""
+    return [
+        {
+            "at": r["at"][:10],
+            "usd": r["usd"],
+            "tokens": None,
+            "kind": "smoke",
+            "dataset": "",
+            "what": r["system"],
+        }
+        for r in smoke_costs(data)
+    ]
+
+
 def judge_spend(data: Path | None = None) -> list[dict[str, Any]]:
     """What judging cost per day, scorer and judging set (the catalog's spend chart): {at, usd (billed), estimated_usd
     (priced on the scorer's table: not in usd), tokens, kind "judge", dataset, what (the scorer)}, sorted. A figure is

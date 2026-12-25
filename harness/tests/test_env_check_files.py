@@ -82,4 +82,35 @@ check(
     and "sk-judge-not-printed" not in r.stdout + r.stderr,
     r.stdout[:900] + r.stderr[-300:],
 )
+
+# A project whose only key is in a system's own key_file has a usable credential, and the lines say where it is.
+kf = proj / "arm.env"
+kf.write_text("OPENROUTER_API_KEY=sk-file-not-printed-0000000000\n", encoding="utf-8")
+(proj / ".env").write_text("", encoding="utf-8")
+import _runstore  # noqa: E402
+from evaluation_harness import _format  # noqa: E402
+
+_runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
+_runstore.write_text(
+    proj,
+    "systems/hosted_v1.yaml",
+    f"system_id: hosted_v1\nparams:\n  provider: openrouter\n  model: m\n  key_file: {kf}\n",
+)
+r = subprocess.run(
+    [sys.executable, str(HARNESS / "scripts" / "cli.py"), "check", "--env"],
+    cwd=proj,
+    env=env,
+    capture_output=True,
+    text=True,
+    timeout=120,
+    stdin=subprocess.DEVNULL,
+    encoding="utf-8",
+)
+check(
+    "env-check: a key held only by a system's key_file is a usable credential, and 'can call' says where it is",
+    "No usable credential" not in r.stdout
+    and "1 more through a key_file" in r.stdout
+    and "sk-file-not-printed" not in r.stdout + r.stderr,
+    r.stdout[-900:] + r.stderr[-300:],
+)
 sys.exit(summary())

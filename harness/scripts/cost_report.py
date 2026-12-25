@@ -29,6 +29,13 @@ JUDGING
   the provider reported the cost, `estimated` (the scorer's price table on the token counts) where it did not.
   --dataset keeps the judging sets of that dataset; --match, which names arms, leaves judging out.
 
+ARM SMOKES
+
+  A smoke's calls are in no run either: the check the deployment keeps of it records what it spent. The report lists
+  each recorded smoke and their total, as judging (--dataset keeps that dataset's, --match leaves them out). A smoke
+  that was not recorded (its system names no model record, or no deployment of several) is in no report: `evh arm
+  smoke` says so beside the spend it prints.
+
 WHAT IT CANNOT TELL YOU
 
   An arm whose provider returned no `usage.cost` has no bill to report, and its price
@@ -45,7 +52,7 @@ from evaluation_harness import _events, _runs
 from evaluation_harness._common import die
 from evaluation_harness._runs import left_out, runs_on
 from evaluation_harness.axes import with_coverage
-from evaluation_harness.model.spend import judge_costs
+from evaluation_harness.model.spend import judge_costs, smoke_costs
 
 
 def billed_and_recorded(run_dir: Path) -> tuple[float, float | None, int, int]:
@@ -108,6 +115,24 @@ def _judging_lines(rows: list[dict[str, Any]]) -> list[str]:
     return out
 
 
+def _smoke_lines(rows: list[dict[str, Any]], total: float) -> list[str]:
+    """The smokes' table: a line per recorded smoke, and the total."""
+    w = max(len("TOTAL"), *(len(f"{r['system']} on {r['dataset']}") for r in rows)) + 2
+    out = [
+        "\n  what the arm smokes cost, from the checks the deployments keep (a smoke's calls are in no run)"
+    ]
+    out.append(f"  {'system on dataset':{w}}{'spent':>11}  when, and the deployment")
+    for r in rows:
+        out.append(
+            f"  {r['system'] + ' on ' + r['dataset']:{w}}{r['usd']:>11.4f}  {r['at'][:10]}  {r['model']}/{r['deployment']}"
+        )
+    out.append(f"  {'TOTAL':{w}}{total:>11.4f}")
+    out.append(
+        "  A smoke that was not recorded (its system names no model record) is not here: it printed what it spent."
+    )
+    return out
+
+
 def _repeat_names(runs: list) -> dict[Path, str]:
     """{score dir: the name its row carries}: the system id, and for a system that ran more than once on a dataset the repeat
     (r1, r2, r3: the pass the run records as its `repeat_index`, else the next number no run of the system has), so no
@@ -167,7 +192,10 @@ def body(dataset_id: str | None = None, match: str | None = None) -> dict[str, A
         rows.append({"arm": cid, "billed": billed, "recorded": recorded, "dataset": m.get("dataset_id")})
 
     judging = [] if match else judge_costs(dataset_id or None)
-    if not rows and not no_bill and not judging:
+    # A smoke's calls are in no run: each is a check on the deployment it ran on, with what it spent. As judging, it is
+    # not by arm, so --match leaves it out; --dataset keeps the smokes on that dataset.
+    smokes = [] if match else [s for s in smoke_costs() if not dataset_id or s["dataset"] == dataset_id]
+    if not rows and not no_bill and not judging and not smokes:
         die("no runs matched", "not-found")
 
     rows.sort(key=lambda r: -r["billed"])
@@ -176,6 +204,8 @@ def body(dataset_id: str | None = None, match: str | None = None) -> dict[str, A
         "rows": rows,
         "no_bill": no_bill,
         "judging": judging,
+        "smokes": smokes,
+        "total_smokes": sum((s["usd"] for s in smokes), 0.0),
         "total_billed": sum((r["billed"] for r in rows), 0.0),
         # The recorded total is of the runs that recorded one, and says how many did not: an unknown is not $0.
         "total_recorded": sum(known) if known else None,
@@ -229,4 +259,6 @@ def say_cost(result: dict[str, Any]) -> str:
         out.append("  the bill is the measurement and the price table was the guess.")
     if result["judging"]:
         out.extend(_judging_lines(result["judging"]))
+    if result["smokes"]:
+        out.extend(_smoke_lines(result["smokes"], result["total_smokes"]))
     return "\n".join(out)

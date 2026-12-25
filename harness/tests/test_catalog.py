@@ -545,6 +545,13 @@ try:
         any("wrote the reference these arms are scored against" in w for w in r_.get("warnings", [])),
         r_.get("error") or r_.get("warnings"),
     )
+    r_ = cs.compare({"runs": ["runs/ds3/arm_s,runs/ds3/arm_t"], "baseline": ["runs/ds3/arm_t"]})
+    check(
+        "inspector: an arm that wrote the reference and is not the baseline is called out too (it read 'significant: "
+        "better' with no word that it is graded against its own outputs; the newcomer run, 2026-12-25)",
+        any("arm_s wrote the reference these arms are scored against" in w for w in r_.get("warnings", [])),
+        r_.get("error") or r_.get("warnings"),
+    )
     mt = _view("metric-show", metric="acc")
     check(
         "evh metric list --metric: the metric page's description and the arms recording it",

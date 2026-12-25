@@ -1367,7 +1367,7 @@ class HarnessAdapter:
                 }
             )
         out += model_spend.judge_spend(self.data_dir)
-        out += smoke_spend(self.models())
+        out += model_spend.smoke_spend(self.data_dir)
         return sorted(out, key=lambda x: x["at"])
 
     # -- item fields (ADR-0003) -----------------------------------------------------------
@@ -1382,23 +1382,6 @@ class HarnessAdapter:
             "fieldset": fs if fs and not fieldset_problems(str(fid), fs) else None,
             "values": {it["item_id"]: it.get("fields") or {} for it in ds.get("items") or []},
         }
-
-
-def smoke_spend(models: list[dict]) -> list[dict]:
-    """The arm smokes' spend entries (kind "smoke"), from the model records' smoke reports: paid calls no run
-    record holds. A report's `spent_usd` counts the determinism check's repeat call. A smoke belongs to no dataset's
-    spend."""
-    out = []
-    for x in models:
-        for system_id, sm in ((x.get("record") or {}).get("smokes") or {}).items():
-            rep = (sm or {}).get("report") or {}
-            usd = number(rep.get("spent_usd"))
-            if usd:
-                at = str((sm or {}).get("at") or "")[:10]
-                out.append(
-                    {"at": at, "usd": usd, "tokens": None, "kind": "smoke", "dataset": "", "what": system_id}
-                )
-    return out
 
 
 def configured_spec() -> str | None:

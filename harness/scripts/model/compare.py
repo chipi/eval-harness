@@ -315,6 +315,25 @@ def _subset_warnings(ctx: dict, series: dict, item: str) -> list:
     return w
 
 
+def _author_notes(baseline: str, series: dict) -> list:
+    """An arm that wrote the reference the arms are scored against is graded against its own outputs: said of the
+    baseline (every other arm reads as worse) and of any other compared arm (it reads as better than every other)."""
+    w = []
+    if baseline and A.describe(baseline).get("wrote_reference"):
+        w.append(
+            f"{_label(baseline)} wrote the reference these arms are scored against: it is graded "
+            "against its own outputs, so every other arm reads as worse. Compare the others to each "
+            "other with another baseline."
+        )
+    for a in series:
+        if a != baseline and A.describe(a).get("wrote_reference"):
+            w.append(
+                f"{_label(a)} wrote the reference these arms are scored against: it is graded against its own "
+                "outputs, so it reads as better than every other arm. Read the others against each other."
+            )
+    return w
+
+
 def _warnings(ctx: dict) -> list:
     """Everything a reader needs to know about what the comparison could not do."""
     w, metric, series, item = [], ctx["metric"], ctx["series"], A.item_word
@@ -323,12 +342,7 @@ def _warnings(ctx: dict) -> list:
         # it retired) has its scores; one inside it may have none on this metric
         why = f"has no '{metric}' scores" if ctx["asked"] in ctx["arms"] else "is not among the arms compared"
         w.append(f"{_label(ctx['asked'])} {why}, so {_label(ctx['baseline'])} is the baseline instead.")
-    if ctx["baseline"] and A.describe(ctx["baseline"]).get("wrote_reference"):
-        w.append(
-            f"{_label(ctx['baseline'])} wrote the reference these arms are scored against: it is graded "
-            "against its own outputs, so every other arm reads as worse. Compare the others to each "
-            "other with another baseline."
-        )
+    w += _author_notes(ctx["baseline"], series)
     hashes = {a: A.input_hashes(a) for a in series}
     base_h = hashes.get(ctx["baseline"], {})
     for a, h in hashes.items():

@@ -221,7 +221,8 @@ def _mark_labels(
 ) -> list[tuple[float, str, str]]:
     """Where each mark's name is written, (x, anchor, text): centred on its tick, unless the next mark is nearer
     than a label is wide, then the pair leans apart (the earlier ends at its tick, the later starts at its), or, with
-    no room to lean left (a name of the row is there), they are one label, "p50 · p95"; a label that would run into
+    no room to lean left (a name of the row is there) or right (the drawing ends there), they are one label,
+    "p50 · p95"; a label that would run into
     the row's name at the left or out of the drawing at the right starts or ends at its tick."""
     out: list[tuple[float, str, str] | None] = [(x_of(v), "middle", m) for v, m in ms]
     order = sorted(range(len(ms)), key=lambda i: ms[i][0])
@@ -229,7 +230,11 @@ def _mark_labels(
         (xa, _, ma), (xb, _, mb) = out[a] or (0, "", ""), out[b] or (0, "", "")
         if out[a] is None or out[b] is None or xb - xa >= 28:
             continue
-        if xa - 4 - LABEL_W * len(ma) >= left:
+        if xb + 4 + LABEL_W * len(mb) > width - RIGHT:
+            # no room to lean right (the pair is at the drawing's right end, as the slowest arm's is on a logarithmic
+            # axis): one label, ending at the later tick
+            out[a], out[b] = None, (xb, "end", f"{ma} · {mb}")
+        elif xa - 4 - LABEL_W * len(ma) >= left:
             out[a], out[b] = (xa - 4, "end", ma), (xb + 4, "start", mb)
         else:
             out[a], out[b] = (xa, "start", f"{ma} · {mb}"), None
@@ -257,7 +262,14 @@ def _mark_labels(
     k = 0
     while k + 1 < len(done):  # a leaning or clamped label can still touch its neighbour: one label then
         if extent(done[k])[1] + 2 > extent(done[k + 1])[0]:
-            done[k : k + 2] = [(max(extent(done[k])[0], left), "start", f"{done[k][2]} · {done[k + 1][2]}")]
+            one = f"{done[k][2]} · {done[k + 1][2]}"
+            start = max(extent(done[k])[0], left)
+            # the joined label still has to end inside the drawing
+            done[k : k + 2] = [
+                (width - RIGHT, "end", one)
+                if start + LABEL_W * len(one) > width - RIGHT
+                else (start, "start", one)
+            ]
         else:
             k += 1
     return done
@@ -271,8 +283,10 @@ def strip(
     width: int = W,
     caption: str = "",
     fmt=None,
+    log: bool = False,
 ) -> str:
-    """A row per group, one dot per (value, title) on one shared axis; the best end is marked. `marks`: per group,
+    """A row per group, one dot per (value, title) on one shared axis; the best end is marked. `log`: the axis is
+    logarithmic (every value above 0), for values that span decades: a linear axis puts all but the largest on one spot. `marks`: per group,
     (value, name) drawn as a labelled tick across its row (a p50, a p95). `fmt` writes the axis's ends (one format for
     the measure). Every value the same: no axis to draw, one label says so."""
     fmt = fmt or _num
@@ -288,8 +302,14 @@ def strip(
     top = TOP + (12 if marks else 0)
     h = top + row * len(groups) + BOTTOM
 
+    log = log and lo > 0 and not flat
+
     def x_of(v: float) -> float:
-        return left + (width - left - RIGHT) * (0.5 if flat else (v - lo) / (hi - lo))
+        if log:
+            share = (math.log10(v) - math.log10(lo)) / (math.log10(hi) - math.log10(lo))
+        else:
+            share = 0.5 if flat else (v - lo) / (hi - lo)
+        return left + (width - left - RIGHT) * share
 
     rows = []
     for r, (name, pts) in enumerate(groups.items()):

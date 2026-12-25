@@ -573,7 +573,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ("F3/cost-or-zero", "run.py", "_finish"): "a total of the runs made (a writer)",
     ("F3/cost-truth", "_spend.py", "add"): "adding 0 or nothing to the running total changes nothing",
     ("F3/cost-truth", "_spend.py", "net"): "the same",
-    ("F3/cost-truth", "catalog_adapter.py", "smoke_spend"): "a smoke that spent nothing is no spend event",
+    ("F3/cost-truth", "model/spend.py", "smoke_costs"): "a smoke that spent nothing is no spend event",
     (
         "F3/cost-truth",
         "leaderboard.py",

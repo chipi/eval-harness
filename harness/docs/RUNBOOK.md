@@ -1176,7 +1176,7 @@ into a *finding* is a separate verb: these are the tools behind the numbers in `
 | `evh stats rank-stability …` | how many items before the ordering stops moving — measured, not assumed from a power table: two disjoint halves of 10, 20, 50 and 100 items where the dataset has them, plus halves of 5 and of half the dataset, so 20 items give a line (5, 10), not one point; "saturated" is read from halves of 10 up, where ties mean something |
 | `evh stats bootstrap … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value |
 | `evh run rescore --dataset …` | recompute every score from stored outputs under the current scorer — or, with `--reference gold/…`, against a reference set that arrived later. **$0, no API calls** |
-| `evh run cost` | what each arm actually cost, from the provider's bill (`_meta.usage.cost` in its predictions) against the cost the run recorded; runs with no bill there are listed apart (§4); then what judging cost, per scorer, judging set and judge, from the verdicts' own cost |
+| `evh run cost` | what each arm actually cost, from the provider's bill (`_meta.usage.cost` in its predictions) against the cost the run recorded; runs with no bill there are listed apart (§4); then what judging cost, per scorer, judging set and judge, from the verdicts' own cost; then what the arm smokes cost, one line per smoke a deployment keeps a check of (a smoke that was not recorded is in no report) |
 | `evh reference calibrate …` | does a model-authored reference rank arms the way the trusted one does |
 
 `evh stats pair` and `evh stats family` count the exact p over all 2^n sign patterns when a pair shares 30
@@ -2451,6 +2451,7 @@ Every command, `make` target and `evh` subcommand, for scripts and CI that branc
 | `70` | an error nothing caught: a traceback on stderr, from the harness or the project's own code (an adapter, a scorer) | `evh` |
 | `75` | a server could not be reached: nothing is wrong with the command; run it again later and it resumes | `evh run create` |
 | `130` | interrupted (Ctrl-C) | `evh` |
+| `141` | the reader of its output closed the pipe (output piped to `head`, for example); nothing more is written and there is no traceback | `evh` |
 
 Each number has one meaning, so a script or an agent branches on it without reading the text.
 In a checkout, `make` runs the same scripts but exits `2` for any failed target; the script's

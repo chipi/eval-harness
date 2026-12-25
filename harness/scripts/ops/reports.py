@@ -12,7 +12,16 @@ _NUM_OR_NULL = {"type": ["number", "null"]}
 #: run-cost's answer: each arm's bill against its recorded cost, the runs with no bill, and what judging cost.
 _COST = {
     "type": "object",
-    "required": ["rows", "no_bill", "judging", "total_billed", "total_recorded", "unrecorded"],
+    "required": [
+        "rows",
+        "no_bill",
+        "judging",
+        "smokes",
+        "total_smokes",
+        "total_billed",
+        "total_recorded",
+        "unrecorded",
+    ],
     "properties": {
         "rows": {
             "type": "array",
@@ -91,6 +100,31 @@ _COST = {
                 },
             },
         },
+        "smokes": {
+            "type": "array",
+            "description": "what the arm smokes cost, one row per smoke a deployment records with a spend, oldest "
+            "first (left out with --match); a smoke that was not recorded is not here",
+            "items": {
+                "type": "object",
+                "required": ["at", "model", "deployment", "system", "dataset", "usd", "basis"],
+                "properties": {
+                    "at": _STR,
+                    "model": _STR,
+                    "deployment": _STR,
+                    "system": _STR,
+                    "dataset": _STR,
+                    "usd": {
+                        "type": "number",
+                        "description": "what the smoke spent, its repeat call included",
+                    },
+                    "basis": {
+                        **_STR,
+                        "description": "bill, price, mixed or none: where the figure comes from",
+                    },
+                },
+            },
+        },
+        "total_smokes": {"type": "number", "description": "the sum of the smokes' spend"},
         "total_billed": {"type": "number", "description": "the sum of the billed column"},
         "total_recorded": {
             **_NUM_OR_NULL,

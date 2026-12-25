@@ -820,7 +820,10 @@ def _evidence(
     # scored on the same references as the round, and at what cost per item.
     for ref_id, author in _silver_authors(A, ds):
         if author != leader:
-            row = _against(f"the arm that wrote {ref_id}", author, leader, metric)
+            # An arm that is not of this round (it ran after the round closed, or was never brought in) is named as
+            # that: the line stands beside the round's own numbers and is no part of them.
+            outside = "" if author in stored else ", not an arm of this round"
+            row = _against(f"the arm that wrote {ref_id}{outside}", author, leader, metric)
             if row:
                 out["against"].append(row)
     _cost_note(A, leader, out)
