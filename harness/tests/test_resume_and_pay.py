@@ -62,7 +62,7 @@ def warmup(params):
 
 def call_system(text, params):
     n = text.split()[0]
-    with open(HERE / "calls.log", "a") as f:
+    with open(HERE / "calls.log", "a", encoding="utf-8") as f:
         f.write(n + "\\n")
     if os.environ.get("KILL_AT") == n:
         os._exit(9)
@@ -98,7 +98,7 @@ def create(sid, *more, **e):
 
 def calls():
     log = proj / "calls.log"
-    got = log.read_text().split() if log.exists() else []
+    got = log.read_text(encoding="utf-8").split() if log.exists() else []
     log.unlink(missing_ok=True)
     return got
 
