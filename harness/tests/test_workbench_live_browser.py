@@ -2739,6 +2739,24 @@ try:
                 and states(r_f) == dict.fromkeys(("goal", "dataset", "prepare", "systems", "eval"), "done"),
                 (closed.stdout[-300:], closed.stderr[-300:], r_f),
             )
+            # The same project on a machine that has not fetched the dataset: Prepare is open again and holds the later
+            # steps, which must not claim a lack they do not have ("2 of 2 systems with runs", "no round closed" beside
+            # a closed round: the repository's own goals read so, the 0.9 docs review, 2026-12-25).
+            fetched = proj / "data" / "materialized" / "rv1"
+            fetched.rename(fetched.with_name("rv1.away"))
+            r_g = rail_of(page, "goal/rail_b")
+            fetched.with_name("rv1.away").rename(fetched)
+            check(
+                "not fetched here, with two systems and a closed round: the later steps say they wait for Prepare",
+                states(r_g)["prepare"] == ""
+                and lacks(r_g)
+                == {
+                    "prepare": "not fetched",
+                    "systems": "after the dataset is prepared",
+                    "eval": "after the dataset is prepared",
+                },
+                (states(r_g), lacks(r_g)),
+            )
 
             check("a closed round: no step says it lacks anything", lacks(r_f) == {}, lacks(r_f))
 

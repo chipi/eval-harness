@@ -18,8 +18,9 @@ fates are all recorded.
 
 ## Decision
 
-- **A lane, not a rewrite.** New commands (`capture`, `capture-scrub`, `capture-list`,
-  `dataset-from-capture`, `label-from-capture` (with `reference-promote`, ADR-0022), `dataset-split`, `capture-check-importer`) end in the
+- **A lane, not a rewrite.** New commands (`evh capture create`, `evh capture scrub`, `evh capture list`,
+  `evh dataset from-capture`, `evh label from-capture` (with `evh reference promote`, ADR-0022), `evh dataset split`,
+  `evh capture check-importer`) end in the
   files the method already reads: a dataset with lineage, a reference. No existing command changes
   its arguments or its output for data without the new optional fields (a dataset's `tags`,
   `made_from`, `text`; a reference's `from_outcomes`).
@@ -47,7 +48,7 @@ fates are all recorded.
 
 ## Alternatives considered
 
-- **Weaving capture into `dataset-create` and the reference commands.** Rejected: it changes what
+- **Weaving capture into `evh dataset create` and the reference commands.** Rejected: it changes what
   exists for every project to serve a case only some have.
 - **The harness keeping records private** (refusing to freeze without scrub rules). Rejected: the
   project decides what it commits.

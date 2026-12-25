@@ -24,9 +24,15 @@ making a reference each time.
   No rule ties the tier to the source; the promotion records the source beside the tier.
 - Arms can be scored against a label set without promoting it; every view names what a number was scored against,
   a reference with its tier or a label set with its source.
-- A reference is made only by `evh reference promote` over a label set (`label-from-run`, `label-from-capture`,
-  `label-sheet`, `label-import` make the sets); every existing reference is migrated to a label set and a promotion
-  record, every run's score unchanged.
+- A reference is made only by `evh reference promote` over a label set (`evh label from-run`, `evh label from-capture`,
+  `evh label sheet`, `evh label import` make the sets); every existing reference is migrated to a label set and a
+  promotion record, every run's score unchanged.
+
+## Amended 2026-12-25
+
+There is one other way to a reference: `evh reference manifest` records the promotion of texts a fetch script built, in
+the manifest itself, with no label set (those texts may not be redistributed), naming whose labels they are, why and who
+said so.
 
 ## Consequences
 

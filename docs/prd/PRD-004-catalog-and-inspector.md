@@ -128,7 +128,7 @@ adapter file ([ADR-0002](../adr/ADR-0002-catalog-inspector-goals.md),
   - a Labels page under Data: every label set, its source, coverage, guideline, and what was promoted from it; a
     reference set's page says which label set it was promoted from, by whom, when and why;
   - the dataset page: its label sets, how often two agree, its picks waiting (a selection gives the
-    `dataset-extend` command), and for a version made from picks, where each added item came from;
+    `evh dataset extend` command), and for a version made from picks, where each added item came from;
   - a recorded arm (production's decisions) is badged, its capture named (linked from its page), no cost; a promoted arm's page and the
     goal page beside its baseline show the deploy sheet (PRD-005 FR3);
 
@@ -136,7 +136,7 @@ adapter file ([ADR-0002](../adr/ADR-0002-catalog-inspector-goals.md),
 
 - **FR2.1**: `evh catalog serve [--port N]` (default: the project's own port, ADR-0024) serves the built catalog and the inspector on
   127.0.0.1, answers only to a 127.0.0.1/localhost Host header, and serves only the catalog and
-  the data tree, never a dot-folder in either. A local server also answers the write API (`/api/v1/`, with a token) and serves the Workbench (`/workbench/`, [PRD-017](PRD-017-workbench.md)); with `--public` or `--behind-proxy` (the whole inspector for the named hosts behind a private proxy) both answer 404.
+  the data tree, never a dot-folder in either. A local server also answers the write API (`/api/v1/`, with a token) and serves the Workbench (`/workbench/`, [PRD-017](PRD-017-workbench.md)). With `--public` the Workbench is a read-only viewer and `/api/v1` answers the public reads, with no token ([RFC-039](../rfc/RFC-039-workbench-read-only-for-visitors.md)); with `--behind-proxy` (the whole inspector for the named hosts behind a private proxy) both answer 404.
 - **FR2.2**: It refuses arms on different `dataset_id`s, and, on a metric scored against a
   reference, does not test an arm scored against another reference than the baseline's.
 - **FR2.3**: It tests each arm against the baseline with `evaluation_harness.stats` (exact p up
@@ -154,14 +154,14 @@ adapter file ([ADR-0002](../adr/ADR-0002-catalog-inspector-goals.md),
   wrote, its scores, the labels, the winner, the signals (wrong, disagree, split, new, unlabelled) as filters and
   sorts, and a footer per arm. A selection of rows gives the `evh dataset pick` and `evh label sheet` commands, and its CSV
   downloads; the page writes nothing (PRD-014 FR8).
-- **FR2.7**: `catalog-serve` serves each project on a stable port of its own (PRD-007 FR2.6), the next
+- **FR2.7**: `evh catalog serve` serves each project on a stable port of its own (PRD-007 FR2.6), the next
   free one if that is taken, and prints the URL and the project; `--port` overrides. A local catalog (the default
   name, no `--link`) names its project in its header and tab title.
 
 ### FR3: Public mode
 
-- **FR3.1**: `evh catalog serve --public HOST` serves the API only, behind a reverse proxy that
-  serves the static pages, to the named hosts; each client gets `--rate` requests a minute and
+- **FR3.1**: `evh catalog serve --public HOST` serves the API and the read-only Workbench, behind a
+  reverse proxy that serves the static pages, to the named hosts; each client gets `--rate` requests a minute and
   a comparison at most `--max-arms` arms; errors never show the server's internals; `--warm DIR`
   computes every comparison the built catalog links to.
 - **FR3.2**: In public mode the item view never returns the item itself, returns outputs and
@@ -170,12 +170,12 @@ adapter file ([ADR-0002](../adr/ADR-0002-catalog-inspector-goals.md),
 
 ### FR4: Command-line parity
 
-- **FR4.1**: Every page and comparison is also a command that asks the same adapter and computes
-  with the same functions: `evh view overview` (the home dashboard), `evh view activity`, `evh dataset list`,
-  `evh arm list` (`--where`, `--tier`, `--systems 1`; `evh arm show`), `evh reference list`, `evh metric list`,
-  `evh goal list`, `evh search`, `evh comparison show` (its comparison, `--analysis`; `evh comparison items --item`, which also prints the artifact an item left, and `sheet-show`)
-  ([UXS-003](../uxs/UXS-003-cli-and-onboarding.md)); every list but `search` takes `--period P` and prints the
-  page's period columns same builder the page reads.
+- **FR4.1**: Every page and comparison is also a command that asks the same adapter and computes with the same
+  functions: `evh view overview` (the home dashboard), `evh view activity`, `evh dataset list`, `evh arm list`
+  (`--where`, `--tier`, `--systems 1`; `evh arm show`), `evh reference list`, `evh metric list`, `evh goal list`,
+  `evh search`, `evh comparison show` (its comparison, `--analysis`; `evh comparison items --item`, which also prints
+  the artifact an item left, and `evh sheet show`) ([UXS-003](../uxs/UXS-003-cli-and-onboarding.md)); every list but
+  `search` takes `--period P` and prints the page's period columns same builder the page reads.
 - **FR4.2**: New views and actions are added to both. A decision the pages suggest is shown as
   the command that makes it.
 
@@ -189,9 +189,9 @@ adapter file ([ADR-0002](../adr/ADR-0002-catalog-inspector-goals.md),
 
 ### FR6: The same views for an agent
 
-- **FR6.1**: `evh mcp serve` serves the read operations of FR4 (and `round-list`, `run-list`, `validate`,
-  `dataset-items`) as MCP tools, each call the operation itself, so FR4's parity holds for an agent
-  too ([RFC-018](../rfc/RFC-018-read-only-mcp-server.md)).
+- **FR6.1**: `evh mcp serve` serves the read operations of FR4 (and `round-list`, `run-list`, `check`, `dataset-items`)
+  as MCP tools, each named by its operation id, each call the operation itself, so FR4's parity holds for an agent too
+  ([RFC-018](../rfc/RFC-018-read-only-mcp-server.md)).
 - **FR6.2**: No read tool writes project data, spends or runs a model: the non-goal "the pages never
   write" holds for them. The exception is the agent sampler's `study-ask` and `study-tell` (RFC-029), offered by a local
   server only, never `--public`, annotated not read-only (`study-tell` runs a study's next trial); `evh mcp serve
@@ -203,12 +203,12 @@ adapter file ([ADR-0002](../adr/ADR-0002-catalog-inspector-goals.md),
 
 ## Success Criteria
 
-- The inspector gives the same p as `stats-pair` on the same pair ([tutorial 3](../tutorials/3-frontier-reference-and-judging.md) step 4: lead2 against
-  lead1 on gold, p = 0.0938).
+- The inspector gives the same p as `evh stats pair` on the same pair
+  ([tutorial 3](../tutorials/3-frontier-reference-and-judging.md) step 4: lead2 against lead1 on gold, p = 0.0938).
 - The catalog and the inspector pass the headless browser check (`make browser-check`) and the
   catalog tests (`harness/tests/test_catalog.py`).
 - Both deployed sites pass a content security policy with no inline script or style.
-- An MCP client gets the same JSON from `dataset-list` as `evh dataset list --json` prints, and every tool is
+- An MCP client gets the same JSON from the `dataset-list` tool as `evh dataset list --json` prints, and every tool is
   annotated read-only (`harness/tests/test_mcp_server.py`, `test_mcp_http.py`).
 
 ## Related Documents

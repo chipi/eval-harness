@@ -49,7 +49,8 @@ glance (`goal.schema.json:83`; `model/goal_views.py:528, 591-593`). Every eviden
 checkpoint-selection runs only if they were kept out.
 
 **Design.** One fact, one place (RFC-041): **a dataset is selection-only** when its record says `use: selection`, or
-when it is the validation side of a split (`split.part: validation`). `_datasets.selection_only(dataset_id)` answers it;
+when it is the validation side of a split (`split.part: validation`). `selection_only(dataset_id)` in `model/datasets.py`
+answers it;
 every reader asks it. A goal's `role` stays a label.
 
 - **Inside a goal, a selection dataset decides nothing**: it goes through the existing `decides` path (selection implies
@@ -57,7 +58,7 @@ every reader asks it. A goal's `role` stays a label.
 - **Cross-dataset views leave its runs out and say so in one line** ("left out: 2 dataset(s) for selection only;
   `--include-selection` shows them"): `goal-leaderboard`, the goal page, the home glance and the catalog's leaderboard
   index. A selection dataset with no runs yet is left out and counted the same (fleet, 2026-12-01). Where the reader
-  named the dataset (`leaderboard <dataset>`, the dataset's own page, `stats-pair`, `stats-family`, `comparison-show`,
+  named the dataset (`dataset leaderboard <dataset>`, the dataset's own page, `stats-pair`, `stats-family`, `comparison-show`,
   `round-evidence`), its runs are shown, headed "selection only: not evidence".
 - **Decisions refuse them:** `run-promote` and `evh round close --promote` refuse a run on a selection
   dataset (`not-allowed`, naming the dataset and the rule). Studies are unchanged: their trials already run on the

@@ -14,6 +14,8 @@ Paths are relative to `harness/scripts` unless they start with `harness/`, `docs
 was written; its findings are folded in and cited by file and line. The line numbers are the code of that day, not
 of today's: find a function by its name.
 
+*Amended 2026-12-25: `request_rebuild` is gone; this RFC's build removed it.*
+
 ## Abstract
 
 The catalog is two things today. Its API, inspector and Workbench are a live web app: every request reads the store. Its

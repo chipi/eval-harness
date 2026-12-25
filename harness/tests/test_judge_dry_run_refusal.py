@@ -91,6 +91,33 @@ with tempfile.TemporaryDirectory() as tmp:
         js.DATA, js.MATERIALIZED = data, data / "materialized"
         js.SCORERS, js.SETS, js.VERDICTS = data / "scorers", data / "judging-sets", data / "judge-verdicts"
         try:
+            one: object = None
+            said = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
+                    one = ops_cli.main(
+                        ops.OPS["scorer-judge"],
+                        [
+                            "--dataset",
+                            "ds",
+                            "judge-dry-test-v1",
+                            "--unvalidated",
+                            "--dry-run",
+                            "--arms",
+                            ARMS[0],
+                        ],
+                    )
+            except SystemExit as exc:
+                one = exc.code
+            text = said.getvalue() + str(one)
+            check(
+                "one arm: the refusal says judging needs at least two arms and how to get another",
+                "found 1 arm run(s)" in text
+                and "at least two" in text
+                and "evh run create --system <id> --dataset ds" in text,
+                text,
+            )
+
             rc, out, err = dry()
             check("a clean dry run: exit 0 and an estimate", rc == 0 and "DRY RUN" in out, out + err)
             check("a clean dry run: no refusal foreseen", "refuse" not in out.lower(), out)

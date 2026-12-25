@@ -4,6 +4,8 @@
 - **Amended** (2026-11-16, RFC-032 step 9, P2): the tools are the registry's reads, each named as its operation, and a call is
   answered in the server's own process, not by a child process; the tool names, the arguments and the answers below are
   those of 0.5.0 to 0.7, kept for the record
+- **Amended** (2026-12-25): not every tool reads: a local server (never `--public`) also offers `study-ask` and
+  `study-tell`, which write the study ([RFC-029](RFC-029-studies-and-test-set-looks.md), 0.8.0)
 - **Authors**: Marko Dragoljevic
 - **Related RFCs**: 0.8.0's RFC-013 (one declaration per command, `--json`, exit codes) and RFC-016 (the MCP server,
   skills, consent), on branch `070`: this is their first, read-only step, shipped early

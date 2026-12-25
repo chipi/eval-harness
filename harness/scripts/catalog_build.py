@@ -123,7 +123,7 @@ ICON = {
 }
 
 #: A home tile's label, where it is not the tile's key (catalog_periods.TILES).
-TILE_LABEL = {"references": "reference sets"}
+TILE_LABEL = {"references": "reference sets", "systems": "system-dataset pairs"}
 
 #: The catalog's menu, by the home tiles' subjects. An entry is (key, page, label), or a group
 #: (key, [entries], label) that opens a short list; on a phone the ☰ menu lists every page.
@@ -491,7 +491,7 @@ def onpage_nav(body: str) -> tuple[str, str]:
     used = set(re.findall(r'\bid="([^"]+)"', body))
 
     def one(m: re.Match) -> str:
-        label = re.sub(r"<[^>]+>", "", m.group(3)).strip()
+        label = html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()  # the heading is HTML already
         sid = re.search(r'\bid="([^"]+)"', m.group(2))
         if sid:
             anchor, attrs = sid.group(1), m.group(2)
@@ -503,7 +503,9 @@ def onpage_nav(body: str) -> tuple[str, str]:
             used.add(anchor)
             attrs = f'{m.group(2)} id="{anchor}"'
         if label:
-            items.append(f'<a href="#{e(anchor)}">{e(label[:1].upper() + label[1:40])}</a>')
+            # a heading that starts with an id (cnn_dailymail_200 · test) keeps the id's own spelling
+            first = label if "_" in label.split()[0] else label[:1].upper() + label[1:]
+            items.append(f'<a href="#{e(anchor)}">{e(first[:40])}</a>')
         return m.group(0).replace(m.group(2) + ">", attrs + ">", 1) if not sid else m.group(0)
 
     body = _BLOCK.sub(one, body)
@@ -1068,8 +1070,8 @@ def render_datasets(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
     body = hero(
         "datasets",
         "Every run, by dataset",
-        f"{n_arms} arms on {len(by_ds)} datasets, from {_n_systems(by_ds)} systems. An arm is one system on one "
-        f"dataset scored one way, its repeats averaged per {e(A.item_word)}, exactly as <code>pair-test</code> reads "
+        f"{n_arms} arms on {len(by_ds)} datasets, from {_n_systems(by_ds)} system-dataset pairs. An arm is one system on one "
+        f"dataset scored one way, its repeats averaged per {e(A.item_word)}, exactly as <code>evh stats pair</code> reads "
         "it: a system rescored against silver or by a judge is an arm of its own. "
         "Open a dataset to compare its arms in the inspector.",
         cp.bar(w["first"], w["until"]),
@@ -1777,7 +1779,8 @@ def scored_by_rank(a: dict, tiers: dict) -> int:
 
 
 def _n_systems(by_ds: dict) -> int:
-    """How many systems are behind the arms: an arm id ends in <dataset>/<system id>."""
+    """How many (dataset, system) pairs are behind the arms: an arm id ends in <dataset>/<system id>, so a system
+    scored several ways on one dataset counts once, and one run on two datasets counts twice."""
     return len({tuple(a["arm"].rsplit("/", 2)[-2:]) for v in by_ds.values() for a in v["arms"]})
 
 
@@ -2656,7 +2659,6 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
         ),
         key=lambda r: str(r.get("closed_at") or ""),
     )
-    latest = closed[-1] if closed else None
     # Where the rule recommends another arm than the baseline, the answer says so here, not only further down: the card
     # reads "the baseline stays X" and the dataset's section "Recommended: Y" (found 2026-11-21, scenario 080d).
     differs: dict = {}
@@ -2671,6 +2673,10 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
         bl, read = goal_views.baseline_read(v, g["goal_id"])
         label = {a["arm"]: a["label"] for a in v.get("arms", [])}
         head = dataset_link(ds, "../")
+        # the last round concluded on this dataset: a study's round on the validation side says nothing of the primary
+        # dataset's answer (a round that names no dataset, from before rounds did, is the goal's)
+        mine = [r for r in closed if (r.get("dataset_id") or r.get("dataset") or ds) == ds]
+        latest = mine[-1] if mine else None
         if bl and latest and str(latest.get("closed_at") or "") > str(bl[-1].get("promoted_at") or ""):
             b = bl[-1]
             # the system, as the line said before the goal read its baseline's re-score (RFC-022): the page names the
@@ -2970,7 +2976,7 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
     return (
         '<p class="small muted">Rounds are optional: each one sets out to learn something, changes a few '
         "arms, drops what lost and says why, and ends in a conclusion. Decisions are made with "
-        "<code>evh round open</code>, <code>round-retire</code> and <code>round-close</code>; "
+        "<code>evh round open</code>, <code>evh round retire</code> and <code>evh round close</code>; "
         "<code>evh round list</code> lists the rounds a line each; "
         "<code>evh round evidence &lt;goal&gt; &lt;round&gt;</code> prints a round's evidence and suggestions. "
         "Open a round for what changed, what was "
@@ -4965,7 +4971,7 @@ def share_card(title: str, brand: str, body: str) -> str:
     """What a shared link shows (the page stays noindex: a card is for a person pasting a link, not
     for search): the page's title, its dek as the description, and, with --card URL, an image."""
     m = re.search(r"<p class=\"?dek\"?>(.*?)</p>", body, re.S)
-    desc = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
+    desc = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", " ", m.group(1)))).strip() if m else ""
     desc = " ".join(desc.split()) or f"{title}: from the project's committed runs, every number recomputed."
     desc = desc if len(desc) <= 200 else desc[:197].rsplit(" ", 1)[0] + "…"
     tags = [
@@ -5473,7 +5479,7 @@ def say_build(r: dict[str, Any]) -> str:
     """Where the catalog was written, how many of each, and how to look at it."""
     return (
         f"catalog: {r['out']} — "
-        + ", ".join(f"{v} {k}" for k, v in r["counts"].items())
+        + ", ".join(f"{v} {TILE_LABEL['systems'] if k == 'systems' else k}" for k, v in r["counts"].items())
         + "\ninspect: evh catalog serve, then open the address it prints"
     )
 

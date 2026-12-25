@@ -47,6 +47,12 @@ home for it:
 
 ## Design
 
+*Amended 2026-12-25: since data format 4 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a judged score sits under
+the run it judged (`data/runs/<run_id>/scores/`), the pass's summary in `data/judge-summaries/`, and
+`data/runs-judged/` and `EVAL_RUNS_DIR` are gone: `--label "judged/<scorer_id>"` reads the judged arms. Since
+[ADR-0034](../adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md) (0.9.0) a judge reads each output through the
+adapter's `judge_view`, when it has one.*
+
 ### The scorer artifact
 
 `data/scorers/<scorer_id>.yaml` (`scorer.schema.json`): `scorer_id` (the file name),

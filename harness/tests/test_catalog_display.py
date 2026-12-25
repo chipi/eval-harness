@@ -618,4 +618,57 @@ check(
     card[-400:],
 )
 
+# A dataset's card leads with the last round concluded on that dataset. The goal's last round was a study on the
+# validation side, and its conclusion ("Research: no evidence") stood on the primary dataset's card (the newcomer run of
+# 2026-12-25).
+later = {"closed_at": "2026-11-23T00:00:00Z", "conclusion": {"text": "the study's own conclusion"}}
+own = {"closed_at": "2026-11-22T00:00:00Z", "conclusion": {"text": "what r2 found on briefs_v1"}}
+two = [
+    {**rnd("r2", []), **own},
+    {**rnd("r3", [], ds="briefs_v1_validation"), **later},
+]
+with (
+    mock.patch.object(cb, "decided", return_value=answers),
+    mock.patch.object(cb, "_baseline_facts", return_value=""),
+    mock.patch.object(cb, "_sheet_fold", return_value=""),
+    mock.patch.object(cb, "baseline_gap", return_value=""),
+):
+    led = cb._answer(stub(two), goal, by_ds, "rouge_l")
+check(
+    "answer card: a dataset's card leads with the last round concluded on it, not with a later round on another",
+    "round r2 concluded" in led
+    and "what r2 found on briefs_v1" in led
+    and "the study's own conclusion" not in led,
+    led[:400],
+)
+
+# Text taken back out of a rendered page is HTML already: escaping it a second time showed "What&#x27;s inside" in a
+# page's own menu and "the dataset&#x27;s authors" in what a shared link shows (the 0.9 docs review, 2026-12-25).
+blocks = "".join(
+    f'<section class="block"><div class="wrap"><h2 class="eyebrow"><span class="num">0{i}</span>{h}</h2></div></section>'
+    for i, h in enumerate(("arms", "what&#x27;s inside", "cnn_dailymail_200 · test"), 1)
+)
+_, nav = cb.onpage_nav(blocks)
+check(
+    "on-page menu: a heading starts with a capital, but an id keeps its own spelling",
+    ">Arms</a>" in nav and ">cnn_dailymail_200 · test</a>" in nav,
+    nav,
+)
+check(
+    "on-page menu: an apostrophe in a heading is escaped once, not twice",
+    "What&#x27;s inside</a>" in nav and "&amp;#x27;" not in nav,
+    nav,
+)
+tags = cb.share_card(
+    "gold/x",
+    "brand",
+    '<p class="dek">Promoted as gold.<br>Promoted from <small>the dataset&#x27;s authors</small></p>',
+)
+check(
+    "a shared link's description: an apostrophe escaped once, and a line break read as a space",
+    'content="Promoted as gold. Promoted from the dataset&#x27;s authors"' in tags
+    and "&amp;#x27;" not in tags,
+    tags[:300],
+)
+
 sys.exit(summary())

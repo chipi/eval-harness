@@ -115,7 +115,7 @@ tables 15px.
   (34 px under 375 px), 8 px apart, the same icons.
 - **The project**: a local catalog (the default name, no `--link`) shows its project's folder
   name after the brand, muted ("eval catalog · triage"), and in the tab title, so two catalogs open side by side
-  are never confused; `catalog-serve` prints its port and the project. A deployment's header is unchanged.
+  are never confused; `evh catalog serve` prints its port and the project. A deployment's header is unchanged.
 - **Switcher (with `--link`):** the parts of the publication the catalog belongs to, in the
   order given, e.g. **Harness · Catalog · Workbench · Docs · MCP**, the catalog marked, after the brand; the brand
   then opens the first part. The same bar heads the deployment's site, Workbench and docs: the five pills on every
@@ -147,8 +147,8 @@ an image only when the deployment names one (`evh catalog build --card URL`).
 
 When the page was built, by `evh catalog build`, and that the pages carry counts and means only. Then
 **this page in the terminal**: the read command that answers what the page shows (`evh goal leaderboard
-G` on a goal page, `evh dataset show D` and, once it has a profile, `evh
-dataset-items D` on a dataset page, `evh model show M` on a model page, `evh prompt list` on the
+G` on a goal page, `evh dataset show D` and, once it has a profile,
+`evh dataset items D` on a dataset page, `evh model show M` on a model page, `evh prompt list` on the
 prompts page, `evh scorer list` on the scorers page and on a scorer's page, `evh capture list` on the
 captures page, `evh dataset list` on the labels page; the inspector's is the comparison picked, filled
 in as the arms change). With `evh catalog build --mcp URL` the same line names it **from an agent**: the
@@ -215,10 +215,10 @@ show the same period, and the home tiles open those pages at the period picked.
   is this week even when the catalog was built days ago. A trend compares with the same days of
   the period before (this month to date against the same days of last month, clamped to its end;
   weeks start on Monday). All time has no trend.
-- **In the link:** `page.html#p30d`; a page opens at the period its link names, and every link a
-  tile or a page gives to another period page carries it. A page keeps the period in its address as
-  `?period=30d`, beside its other state (the browser rewrites the address with `history.replaceState`,
-  adding no history entry); an older link's `#p30d` still opens it. Nothing is remembered between visits.
+- **In the link:** `page.html?period=30d`; a page opens at the period its link names, and every link a
+  tile or a page gives to another period page carries it. The period sits in the address beside the page's
+  other state (the browser rewrites the address with `history.replaceState`, adding no history entry).
+  Nothing is remembered between visits.
 - **On a table of dated rows:** a **new** badge, in the colour of the table's subject, on the
   row's name when it was made in the period (on the name's line: a long name wraps, the badge
   never sits alone); chips over the table, **all / new in period N / active in period N**, that
@@ -232,9 +232,9 @@ show the same period, and the home tiles open those pages at the period picked.
   of its datasets.
 - **Without a script:** the chips stay hidden, the line says the page shows all time, and the
   in-period columns hold all-time counts.
-- **Commands:** every list takes `--period P` (`evh dataset list`, `goal-list`, `reference-list`,
-  `metric-list`, `arm-list`, `view-overview`, `view-activity`), with the same numbers: each page's rows in the
-  period come from one builder that the page and the command both read.
+- **Commands:** every list takes `--period P` (`evh dataset list`, `evh goal list`, `evh reference list`,
+  `evh metric list`, `evh arm list`, `evh view overview`, `evh view activity`), with the same numbers: each page's rows
+  in the period come from one builder that the page and the command both read.
 
 ## The home page
 
@@ -249,7 +249,7 @@ The whole project at a glance, for the period picked ([the period](#the-period-e
   none) and one line on what its page holds, in the subject colours below.
 - `01 at a glance`: the period bar and the **tiles**, in four subjects, one colour each (a band on
   top, its trend badge, its line), named in a legend under them: **goals** (goals); **data**
-  (datasets, references); **arms** (systems, arms, models, metrics); **work and spend**
+  (datasets, references); **arms** (systems, its tile reading "system-dataset pairs", arms, models, metrics); **work and spend**
   (measured runs, billed in USD, tokens). The colour says what a tile is about and nothing
   more. Each tile opens its page at the period picked: goals, datasets, references and metrics
   their pages; arms the arms page; models the models page; systems the arms page grouped by system; measured runs,
@@ -308,9 +308,9 @@ tiles open it.
 
 ## The datasets page
 
-- Hero: kicker `datasets`, "Every run, by dataset", and "N arms on M datasets, from K systems. An
+- Hero: kicker `datasets`, "Every run, by dataset", and "N arms on M datasets, from K system-dataset pairs. An
   arm is one system on one dataset scored one way, its repeats averaged per item, exactly as
-  `stats-pair` reads it: a system rescored against silver or by a judge is an arm of its own."
+  `evh stats pair` reads it: a system rescored against silver or by a judge is an arm of its own."
   `evh catalog build` prints the same counts, and `evh dataset list` has a `systems` column beside `arms`.
 - The period bar in the hero.
 - `01 datasets`: **group by** chips (no grouping, goal: a dataset under several goals is a group
@@ -390,7 +390,7 @@ tiles open it.
   (opens the inspector's sheet on it), **from** (the production dataset, its capture), **labels** (source chips, or
   "none yet"), **tags**, **note**, **picked** (who, when), and a select box per row; the rows selected give the
   command `evh dataset extend <this> --as <next> --pick … --pick …`, shown to copy. The page writes nothing.
-- `added from production`, for a version made by `dataset-extend`: each item it added, with the
+- `added from production`, for a version made by `evh dataset extend`: each item it added, with the
   capture and production dataset it came from, the pick's note, and the labels it carried.
 - `item fields`, when the dataset declares a field set: "Declared in the field set `<id>`", then
   one row per field: **field** (label and name), **type** (with its unit), **filled** ("k of n"),
@@ -442,13 +442,13 @@ The page explains the goal, then answers, then shows how it got there and the ev
    give: `evh run promote <run_id> --reason "…"`". Under the answer boxes, **the goal over
    time**: where the goal has rounds, its progression (`evh view chart progression --goal <id>`, RFC-042 C): the rounds
    in order, each arm's measure with its interval, the round's baseline as a dashed line, the leader's mark from
-   `round-evidence`, each guard its own panel, a round on a selection-only dataset headed "selection only: not
+   `evh round evidence`, each guard its own panel, a round on a selection-only dataset headed "selection only: not
    evidence"; otherwise a chart of the baseline's versions (`evh view chart trend --goal <id>`); each with its numbers
    folded under it, and none until there is something to draw.
 4. `03 how we got here: rounds`, only when the goal has rounds
    ([PRD-005](../prd/PRD-005-goals-and-rounds.md)):
-   - a note: rounds are optional; decisions are made with `evh round open`, `round-retire` and
-     `round-close`; `evh round list` lists the rounds a line each and `evh round evidence <goal> <round>`
+   - a note: rounds are optional; decisions are made with `evh round open`, `evh round retire` and
+     `evh round close`; `evh round list` lists the rounds a line each and `evh round evidence <goal> <round>`
      prints a round's evidence and suggestions; open a round for what changed, what was
      retired and why, and what to do next;
    - one line of column names (round · concluded · set out to learn · arms · best on <measure>),
@@ -604,8 +604,8 @@ tile opens it grouped by system (`arms.html?group=system`).
   - **deciding measure** carries its direction (↑ higher is better, ↓ lower); its first sort is best first, a
     lower-is-better measure included. **latency** reads in s past a second, as the charts do.
   - A model record's smoke badge ("smoked", "smoke: check") is outlined, not a role pill.
-  - An arm scored against the reference it wrote says so in words ("wrote its own reference", and the same in `evh
-    arms`), not by its tint alone, and is read after the others in its group: its score is its own outputs.
+  - An arm scored against the reference it wrote says so in words ("wrote its own reference", and the same in
+    `evh arm list`), not by its tint alone, and is read after the others in its group: its score is its own outputs.
   - A folded group opens ten rows at a time ("show 10 more", "show all N", "show 3"). Long ids and references break
     inside their cell. The footer's command is the view's (`evh arm list --where local --period 30d`): the
     grouping, one chip of a kind (the CLI takes one) and the period. A system's rank sorts by its best place as a
@@ -617,7 +617,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   - When the table fits its box, its column heads and each group's heading stay in view under the bar as it scrolls.
   - On a phone the grouping, the filters, the keys and the all / new / active chips fold behind one line ("group,
     filter and key · N on"); every chip row wraps. When new and active count the same, one chip says both.
-  - The period is kept in the address beside the grouping (`?period=30d`); an older link's `#p30d` still opens it.
+  - The period is kept in the address beside the grouping (`?period=30d`).
     The picks (`?pick=`) and the sort (`?sort=<column index>:<asc|desc>`) are kept there too; a shared link opens them.
   - Every grouping keeps what ranks together together: inside a system, model, provider or "scored against" group the
     rows cluster by dataset, reference and measure, and the deciding measure sorts within that set; with no grouping
@@ -635,7 +635,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   - `evh arm list` says "1 arm", names how many of a group are folded and how to list them, shows cost and latency, and
     keys its roles.
   - **only** chips: local, hosted (hosted when it runs through a provider that bills per call,
-    litellm, openai, anthropic and the like, or its system prices tokens), then each price tier
+    litellm, openai, anthropic and the like, or its system prices tokens above 0; a declared price of 0 is a local model's), then each price tier
     the systems declare (free, small, mid, large); a contender, below the leader (the arm's
     place in a goal's decision: a contender beside its quality leader, the leader included, or weighed and
     not a contender; an arm no decision weighs is in neither); open weights, proprietary (the model's
@@ -765,7 +765,8 @@ is used. A models tile on the home page opens it, beside arms.
 - `02 what changed in the period`: **when**, **model**, **what** (a deployment's onboarding, "<id> onboarding: pass";
   each entry of the record's history, "reasoning_effort (server default) → none (why)"), only the period's.
   A record's history is free text, so a build change shows only when its `history` says so.
-- Command: `evh model list [--kind llm|ml|baseline] [--where self-hosted|hosted] [--status vetted|onboarded|check|none]`.
+- Command:
+  `evh model list [--kind llm|ml|baseline|code] [--where self-hosted|hosted] [--status vetted|onboarded|check|none]`.
 
 ## The model page
 
@@ -776,6 +777,8 @@ is used. A models tile on the home page opens it, beside arms.
   to check or not onboarded, from its deployments' and its arms' smokes, and the latest date), **best result
   per goal** ("#3 of 35" and the goal, best first: the list the models page's cell points to). A button back
   to the models page.
+- A record of kind `code` (the code a system runs, RFC-030) has `01 versions` in place of the deployments: **version**,
+  **in production**, **what changed**, **faithfulness**.
 - `01 deployments and their onboarding`: one folded section per place it runs (RFC-021), folded unless its
   onboarding did not pass. Its header: the deployment's id (an arm names it with `deployment:`), where it runs,
   its server or device, its tag, "onboarding pass <date>" (or not onboarded), its speed in tokens/s, and the
@@ -903,12 +906,6 @@ in the answers and the facts, a reference's author to its arm, a round's systems
 and in the search box. In the inspector (when the catalog was built by `evh catalog build`), the arm
 names and the verdicts' metric open their pages.
 
-### Pages under an old name
-
-An arm page under an old id is a short page that sends the reader to the page under the arm's new id
-("<old> is now <new>", `noindex`, with a canonical link and a refresh), so a link someone kept still
-arrives: a system or an arm whose id a data migration changed. Nothing is written over a page that exists.
-
 ## Key states
 
 - **Empty:** each page says what is missing and how to add it (no goals, no arm recording a
@@ -922,9 +919,8 @@ arrives: a system or an arm whose id a data migration changed. Nothing is writte
 - The page still carries counts and means only.
 - Every arms table keeps the row key and the tints.
 - Every catalog page opens with a skip link to its content, the first stop of the Tab key.
-- The same view is still a command, with the same numbers (`evh dataset list`, `goal-list`,
-  `reference-list`, `metric-list`, `arm-list`, `view-activity`), or the command gains it in the same change; a
-  page's period numbers come from its builder in `catalog_build.py` (`period_*`), never computed
-  twice.
+- The same view is still a command, with the same numbers (`evh dataset list`, `evh goal list`, `evh reference list`,
+  `evh metric list`, `evh arm list`, `evh view activity`), or the command gains it in the same change; a page's period
+  numbers come from its builder in `catalog_build.py` (`period_*`), never computed twice.
 - A table that shows the period keeps the new badge, the row chips and the trends' form.
 - `make browser-check` and `harness/tests/test_catalog.py` pass.

@@ -171,7 +171,8 @@ def writer_of(rel: str) -> str:
     top = rel.split("/")[0]
     if top == "runs":
         return (
-            "evh run create and the commands that score runs (rescore, judge-score, sheet-import, import-run)"
+            "evh run create and the commands that score runs (evh run rescore, evh scorer judge, evh sheet import, "
+            "evh run import)"
         )
     return WRITERS.get(top, ("", "the harness's commands"))[1]
 

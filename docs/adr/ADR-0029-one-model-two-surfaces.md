@@ -51,6 +51,15 @@ judging sets' arms, label sets' and silver references' sources, ids recorded at 
 **Amends ADR-0027.** The server writes edits itself, in either store, gated by the API's token and the
 `X-EVH-Data` header, not by `configure: true`.
 
+## Amended 2026-12-25
+
+- `harness/scripts/migrations/` holds only `m0008_current_shapes.py`. This release's format is 8; it migrates from 7, and
+  older data is brought to 7 by eval-harness 0.8.3 first. The steps to formats 1 to 7 are no longer shipped.
+- The operations `round-open`, `round-carry` and `study-confirm` are decisions that take no reason: each records who
+  (`study-confirm` takes its rule). `evh round open` asks a reason only when it retires an arm.
+- [ADR-0030](ADR-0030-per-item-results-as-tables.md) keeps per-item results in relational SQLite tables, which this
+  record deferred and rejected.
+
 ## Consequences
 
 **Positive.** One computation per number: the catalog, `evh` and the API agree by construction (step 8 found the

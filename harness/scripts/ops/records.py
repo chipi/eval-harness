@@ -646,6 +646,11 @@ _RUNS = {
         "label": {"type": "string", "description": "the arm label listed"},
         "labels": {"type": "array", "items": _STR, "description": "the other labels present"},
         "left_out": {"type": "array", "items": _STR, "description": "runs left out of an arm, each with why"},
+        "stopped": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "runs with no score (stopped before finishing, or still running): id, system, dataset, directory",
+        },
         "count": {"type": "integer"},
         "runs": {
             "type": "array",
@@ -1547,6 +1552,7 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
         "label": label,
         "labels": sorted({lab for _sd, _rec, lab in everything} - {label}, key=lambda x: (x != "", x)),
         **({"left_out": left} if left else {}),
+        **({"stopped": stopped} if not label and (stopped := _stopped_runs()) else {}),
         "count": len(metrics),
         "runs": [
             {
@@ -1567,6 +1573,50 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
             for d, m in metrics
         ],
     }
+
+
+def _stopped_runs() -> list[dict[str, Any]]:
+    """The runs that hold a run.json and no score: stopped before they finished, or still running (nothing on disk
+    tells the two apart)."""
+    from evaluation_harness._common import data_rel  # noqa: PLC0415
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    out = []
+    for rid in model_runs.run_ids():
+        rec = None if model_runs.scores_of(rid) else model_runs.run(rid)
+        if rec and rec.get("system_id") and rec.get("dataset_id"):
+            out.append(
+                {
+                    "run_id": rid,
+                    "system_id": rec["system_id"],
+                    "dataset_id": rec["dataset_id"],
+                    "directory": data_rel(model_runs.run_dir(rid)),
+                }
+            )
+    return out
+
+
+def _say_stopped_runs(stopped: list[dict[str, Any]]) -> list[str]:
+    """The runs with no score, each with the command that resumes it and the directory to delete instead."""
+    from evaluation_harness._common import how  # noqa: PLC0415
+
+    n = len(stopped)
+    said = f"{n} runs stopped before finishing (or are still running)"
+    if n == 1:
+        said = "1 run stopped before finishing (or is still running)"
+    lines = [
+        f"{said}: no scores, so not listed above. Resume each (items already done are not called again), or delete it:"
+    ]
+    for s in stopped:
+        lines.append(
+            "  "
+            + how(
+                f"evh run create --system {s['system_id']} --dataset {s['dataset_id']} --resume {s['run_id']}",
+                f'make run-create SYSTEM={s["system_id"]} DATASET={s["dataset_id"]} ARGS="--resume {s["run_id"]}"',
+            )
+        )
+        lines.append(f"    or delete {s['directory']}")
+    return lines
 
 
 def _coverage_note(d: Any, scores: dict[str, Any]) -> dict[str, Any]:
@@ -1597,7 +1647,10 @@ def say_runs_list(r: dict[str, Any]) -> str:
     """runs-list's answer as text: a line a run, the dirty builds marked, the other labels named."""
     from evaluation_harness._common import how  # noqa: PLC0415
 
+    stopped = r.get("stopped") or []
     if not r["runs"]:
+        if stopped:
+            return "\n".join(_say_stopped_runs(stopped))
         return "no runs yet — " + how(
             "start with `evh run create --system <id> --dataset <id>` (docs/GUIDE.md)", "try:  make demo"
         )
@@ -1625,6 +1678,8 @@ def say_runs_list(r: dict[str, Any]) -> str:
         if m.get("joined")
     )
     out.extend(f"  WARNING: {line}." for line in r.get("left_out") or [])
+    if stopped:
+        out.extend(["", *_say_stopped_runs(stopped)])
     return "\n".join(out)
 
 

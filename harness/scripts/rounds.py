@@ -306,7 +306,7 @@ def carry_body(*, goal: str, round_: str, arm: str, from_: str | None) -> dict[s
     rnd = _round(goal, round_)
     if rnd.get("status") == "closed":
         die(f"round {round_} is closed", "not-allowed")
-    who = require_named("round-carry")
+    who = require_named("evh round carry")
     if arm in {a["system"] for a in model_rounds.in_play(rnd)}:
         die(f"{arm!r} is in play in {round_} already", "not-allowed")
     earlier = [
@@ -413,7 +413,7 @@ def retire_body(
         die(f"round {round_} is closed", "not-allowed")
     if len(reason.split()) < 3:
         die("--reason must be a sentence: what did the tests show?", "bad-argument")
-    require_named("round-retire")
+    require_named("evh round retire")
     gone = 0
     while model_rounds.retire(rnd, arm, reason, actor(), label) is not None:
         gone += 1  # every arm of the system in play (or the one under --label)
@@ -424,7 +424,23 @@ def retire_body(
             "not-found",
         )
     _rounds.save(rnd)
+    if _is_baseline(goal, rnd["dataset_id"], arm):
+        _events.say(
+            f"  NOTE: {arm} stays {goal}'s baseline on {rnd['dataset_id']} until a round promotes another: it is "
+            "retired from this round, not from the goal."
+        )
     return {"arm": arm, "round_id": round_, "reason": reason, "gone": gone}
+
+
+def _is_baseline(goal: str, dataset: str, system_id: str) -> bool:
+    """Whether a run of the system is a current baseline of the goal on the dataset, against any reference."""
+    from evaluation_harness import _baselines  # noqa: PLC0415
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    return any(
+        (model_runs.run(v["promoted_from"]) or {}).get("system_id") == system_id
+        for v in _baselines.current_per_reference(goal, dataset)
+    )
 
 
 def say_retire(result: dict[str, Any]) -> str:
@@ -454,7 +470,7 @@ def close_body(
         )
     if len(conclusion.split()) < 3:
         die("--conclusion must be a sentence: what did the round show?", "bad-argument")
-    who = require_named("round-close")
+    who = require_named("evh round close")
     # What a guard on another dataset reads, kept for good: the promotion below is held to it, and a closed round reads it
     # and never the live arm (RFC-042 B4).
     read = model_rounds.evidence(goal, rnd).get("guards") if model_guards.dataset_axes(_goal(goal)) else None

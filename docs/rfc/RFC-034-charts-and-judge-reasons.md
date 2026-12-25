@@ -36,13 +36,13 @@ kinds of chart, and a reason inside every judge verdict.
 A chart is a read operation (RFC-032), so it has every surface at once:
 
 ```
-evh view chart KIND [--goal G] [--round R] [--study S] [--dataset D] [--scorer S] [--model M] [--metric M] [--json] [--svg FILE]
+evh view chart KIND [--goal G] [--round R] [--study S] [--dataset D] [--scorer S] [--model M] [--metric M] [--json] [--out FILE]
 GET /api/v1/charts/{kind}?goal=…&round=…
 ```
 
 - **Values**: `{kind, title, caption, columns, rows, svg}`. `rows` is what is drawn (a row per point, line or cell),
   each with the numbers a reader needs to check it, under `columns`; `svg` is the drawing.
-- **Command line**: prints `rows` as a table and the caption; `--svg FILE` writes the drawing; `--json` gives the
+- **Command line**: prints `rows` as a table and the caption; `--out FILE` writes the drawing; `--json` gives the
   values. Nothing is only in the picture.
 - **Catalog**: the page calls the same function at build time and embeds the SVG, with the table under a
   `<details>`.
@@ -62,7 +62,7 @@ hollow mark, a line style or a word carries it too).
 | `gain-cost` | each arm's or trial's difference in quality against its difference in cost per item, from the baseline | a round's evidence; a study's trials | round, study (catalog, Workbench) |
 | `intervals` | each arm's difference from the leader, with its confidence interval, the non-inferiority margin and the verdict | the goal leaderboard's groups | goal, round |
 | `study-progress` | a study's trials in order: kept, dropped or no effect, with the best-so-far line and the test-set confirmation | the study's log | study |
-| `stats-rank-stability` | how often two disjoint halves agree on the order, as items grow | `stats-rank-stability` | dataset, goal |
+| `rank-stability` | how often two disjoint halves agree on the order, as items grow | `stats-rank-stability` | dataset, goal |
 | `latency` | per-item latency per arm, with p50 and p95 marked; cost per item beside it | the runs' rows | goal, round |
 | `agreement` | the confusion matrix of two label sets, or of a judge and people; the judge's position-bias agreement | a comparison of two label sets; a judging summary's controls | dataset, scorer |
 | `items` | arms by items, coloured by score, items ordered by how much the arms disagree; each cell links to the item | the comparison's rows | round, goal |

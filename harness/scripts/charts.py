@@ -468,6 +468,7 @@ def _against(A, arms: list[str], base: str, metric: str, lower: bool, dataset: s
             | {
                 "cost_delta": _mean(cost_a[i] - cost_b[i] for i in both) if both else None,
                 "cost_items": len(both),
+                "free": bool(both) and all(cost_a[i] == 0 == cost_b[i] for i in both),
                 "tokens_delta": _mean(tok_a[i] - tok_b[i] for i in tboth) if tboth else None,
             }
         )
@@ -591,6 +592,7 @@ def gain_cost(goal: str, round: str | None = None, study: str | None = None) -> 
             "cost_delta_per_item": r["cost_delta"],
             "tokens_delta_per_item": r.get("tokens_delta"),
             "claim": "not compared: no shared item" if y is None else "",
+            "_free": r.get("free", False),
             "_significant": filled,
             **{k: v for k, v in extra.items() if k in ("outcome", "reason")},
         }
@@ -614,10 +616,15 @@ def gain_cost(goal: str, round: str | None = None, study: str | None = None) -> 
     priced = any(r["cost_delta_per_item"] not in (None, 0) for r in drawn)
     by_tokens = not priced and any(r["tokens_delta_per_item"] is not None for r in drawn)
     x_key = "tokens_delta_per_item" if by_tokens else "cost_delta_per_item"
+    free = all(
+        r["_free"] for r in drawn
+    )  # a recorded $0 is a cost: nothing to trade against, not a cost unknown
     for r in drawn:  # the quadrant named on the axis drawn: cost, else tokens
-        r["claim"] = _claim(r["_significant"], r["quality_delta"], r[x_key])
+        x = r[x_key]
+        r["claim"] = _claim(r["_significant"], r["quality_delta"], 0.0 if x is None and free else x)
     for r in rows:
         r.pop("_significant", None)
+        r.pop("_free", None)
     known = [r for r in drawn if r[x_key] is not None]
     if not known:
         raise Problem(
@@ -648,12 +655,20 @@ def gain_cost(goal: str, round: str | None = None, study: str | None = None) -> 
     caption = (
         f"Against {base_name} ({against}) on {ds}: up is better on {metric}{flipped}, with the 95% interval as a "
         f"whisker; left is cheaper per {A.item_word}"
-        + (" in tokens, as no arm recorded a cost" if by_tokens else "")
+        + (
+            ""
+            if not by_tokens
+            else " in tokens, as every arm cost $0 and there is no cost to trade against"
+            if free
+            else " in tokens, as no arm recorded a cost"
+        )
         + f". A filled mark is a difference {tests} supports, and only those are named by their quadrant; a hollow "
         "one is not separated from the baseline, whatever side it falls on."
         + (
             ""
             if priced or by_tokens
+            else " Every arm cost $0, so there is no cost to trade against: the cost axis is flat."
+            if free
             else " No arm recorded a cost or tokens different from the baseline's: the cost axis is flat."
         )
         + (
@@ -870,7 +885,10 @@ def _judge_agreement(scorer: str) -> dict:
         if _store.is_file(f):
             sums.append((sid, json.loads(_store.read_text(f, encoding="utf-8"))))
     if not sums:
-        raise Problem(f"scorer {scorer} has no judging summary yet: evh scorer judge {scorer}", "not-enough")
+        raise Problem(
+            f"scorer {scorer} has no judging summary yet: evh scorer judge {scorer} --dataset DATASET",
+            "not-enough",
+        )
     sid, s = sums[-1]
     cols = ["reordered τ", "re-asked τ", "length ρ"]
     judges = sorted(s.get("controls") or {})

@@ -163,6 +163,28 @@ to get 22.2 MB"). That was the cause all along (`--no-download` only forbade wha
 copies the cached files into /var/cache/apt/archives before the install. Whether apt then fetches nothing is read
 from this branch's CI: the install's "Need to get" line in the browser and budget jobs.
 
+### Every doc, the site and a newcomer run read against the code (`090-docs-review`, 2026-12-25)
+
+#64 merged (`736508614`). This branch is a review of what a reader meets, not of the design: every doc, ADR, PRD, UX
+spec and RFC read against the code, the public site, the catalog and the Workbench screenshotted at 1400 and 390 px
+on this repository's data and on a newcomer's project, and the offline half of SCENARIO run by an agent using only
+the published docs. The paid half (hosted arms, the frontier reference, the judges) was not run: no key on the MBP.
+
+- **Docs:** the 0.9.0 rename left one-word command names in about 200 places; they are two-word commands now, or
+  marked as operation ids. The 0.9.0 notes, CHANGELOG and UPGRADING were checked statement by statement against the
+  code, and corrected where the code had moved on (the API routes that changed, what m0008 removes).
+- **Code the notes promised and the code lacked:** a project stamped at another data format was refused only by
+  reads through the model (`evh dataset create` wrote into a format-7 project); the refusal of a set
+  `EVAL_JUDGE_<NAME>` had gone with the old code paths on 2026-12-03 and is back on the owner's word.
+- **The format guard refuses a stamped project only.** Refusing a folder nothing stamped (a data folder named by
+  `EVAL_DATA_DIR`, a scratch pass, a test's) broke 54 checks of the self-test; the readers of its records still
+  refuse it.
+- **Gates (owner's go, 2026-12-25):** the two Workbench browser tests no gate ran are in `browser-check`; the 19
+  test files that ran only under `make stores-check` are in the self-test's list; `check_shown_commands.py` reads
+  `site/*.py` too.
+- **Left open:** the site's two Workbench pictures are from 0.8.0 (the menu has moved since); the scenario's paid
+  half; `test_study`'s "a command sampler speaking ask/tell" failed once on a loaded machine and passed alone.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the

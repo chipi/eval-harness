@@ -154,6 +154,7 @@ class Op:
         # channel (MCP over stdio). What a helper refuses with `die` is the model's `Problem`, for every caller.
         def answer() -> Any:
             with contextlib.nullcontext() if _events.sink_set() else _events.to(io.StringIO()), refusing():
+                self._current_format()
                 return notes.answered(lambda: _load(self.run)(**kwargs))
 
         # Whatever a view kept is looked at against the data, once, before it is used.
@@ -180,7 +181,17 @@ class Op:
         from evaluation_harness.ops.refusing import refusing  # noqa: PLC0415
 
         with refusing(), stats.children():
+            self._current_format()
             return notes.answered(lambda: _load(self.run)(**self.complete(inputs)))
+
+    def _current_format(self) -> None:
+        """Refuse a project whose data is not in this release's format, for every operation and every surface: a read
+        that never touched a record through the model answered from old data, and `dataset-create` wrote into it.
+        `migrate` is the one operation old data is for."""
+        if self.name != "migrate":
+            from evaluation_harness import _format  # noqa: PLC0415
+
+            _format.require_stamped()
 
     def complete(self, inputs: dict[str, Any]) -> dict[str, Any]:
         """Every input of the operation, as a body takes it: the schema's default where the call gave none, else a flag

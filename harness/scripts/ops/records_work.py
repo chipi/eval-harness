@@ -454,7 +454,7 @@ OPS = (
            "metric_kind": {"type": "array", "items": {"type": "string"}, "x-metavar": "METRIC=KIND", "description": "quality | descriptive | cost | speed (repeatable)"},
            "allow_subset": {"type": "boolean", "description": "accept scores for only part of the dataset, recorded as coverage"},
            "run_id": {"type": "string", "description": "default: <system-id>_<timestamp>"},
-           "onto": {"type": "string", "description": "an imported run already here: add these scores to it as another score, against --reference-id (a reference it is not scored against yet), instead of making a new run; the run stays one run"},
+           "onto": {"type": "string", "description": "an imported run already here: add these scores to it as another score, against --reference (a reference it is not scored against yet), instead of making a new run; the run stays one run"},
            "made_at": {"type": "string", "description": "when the run was made (ISO, with an offset): what a hypothesis in the system's file is tested against, committed before it to be named in advance; without it that is not determinable"},
            "goal": {"type": "string", "description": "the goal this run answers (data/goals/<goal_id>.yaml); required from the date data/goals/policy.yaml gives (one line there: required_from: YYYY-MM-DD; the file is yours to create)"},
        }),

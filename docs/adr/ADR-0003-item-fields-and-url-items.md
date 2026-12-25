@@ -20,7 +20,7 @@ drifted from the frozen dataset. The harness must stay generic.
   harness defines no field.
 - **Fields are not the identity**: the run fingerprint hashes item ids and bytes only; the
   dataset records `fields_sha256`.
-- **Declared only**: `validate` V15 fails an undeclared or mistyped value.
+- **Declared only**: `evh check` V15 fails an undeclared or mistyped value.
 - **Values stay off the static pages unless `public: true`**; a public inspector answers with
   public fields only.
 

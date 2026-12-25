@@ -2030,7 +2030,13 @@ def _judged_arms(dataset_id: str, sc: dict[str, Any], match: str | None, arms: s
     if arms:
         arm_runs = select_arms(arm_runs, arms)
     if len(arm_runs) < 2:
-        die(f"found {len(arm_runs)} arm run(s) on {dataset_id} in data/runs", "not-enough")
+        narrowed = arms or match or sc.get("arms_match")
+        die(
+            f"found {len(arm_runs)} arm run(s) on {dataset_id} in data/runs: judging compares arms with each other, "
+            f"so it needs at least two. Run another system on it (evh run create --system <id> --dataset {dataset_id})"
+            + (", or widen what is judged (--match, --arms, the scorer's arms_match)" if narrowed else ""),
+            "not-enough",
+        )
     vers = config_versions(arm_runs)
     if len(vers) > 1:
         _events.say(

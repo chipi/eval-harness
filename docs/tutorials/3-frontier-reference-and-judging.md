@@ -40,7 +40,7 @@ evh reference promote briefs_v1 --labels opus_v1 --tier silver \
 git add data/labels data/references && git commit -qm "silver/briefs_v1: the frontier arm's labels, promoted"
 ```
 
-What `label-from-run` refuses, and why:
+What `evh label from-run` refuses, and why:
 
 - **An empty output, or one that stopped at `max_tokens`.** A frontier arm with too small a
   `max_tokens` writes summaries cut off mid-sentence; frozen as the
@@ -49,7 +49,7 @@ What `label-from-run` refuses, and why:
   (`briefs_opus_v2`) and run again (`--allow-cut-off` is for outputs that end at the cap by
   design). `evh run create`
   already warns, naming the items, when outputs stop at the cap.
-- **A run from a dirty tree, or of an unknown build** (as `run-promote` does), an unfinished run,
+- **A run from a dirty tree, or of an unknown build** (as `evh run promote` does), an unfinished run,
   or a derived one (rescored or judged).
 
 The tier is yours to choose when you promote, with the reason; the reference records that its labels
@@ -104,7 +104,7 @@ one it is scored against now.
 
 ## 3. How good was the silver?
 
-`reference-calibrate` tries every arm as a silver author and asks how closely its ranking matches
+`evh reference calibrate` tries every arm as a silver author and asks how closely its ranking matches
 gold's:
 
 ```bash
@@ -230,9 +230,10 @@ cost_cap_usd: 0.01
 The two check fractions are required: a scorer without them is refused. The noise check must be
 above 0, and so must the position check whenever a call sees more than one output.
 
-The prompt must name each dimension in `task.dimensions` as a JSON key of the reply, or `scorer-judge` refuses it. For a
-judge of your own, `evh init` wrote a worked prompt to copy into any project: `prompts/judge_prompt_example.txt`. It is
-sent to the judge as it is, so change its dimensions and scale to the scorer's `task`.
+The prompt must name each dimension in `task.dimensions` as a JSON key of the reply, or `evh scorer judge` refuses it.
+For a judge of your own, `evh init` wrote a worked prompt to copy into any project:
+`prompts/judge_prompt_example.txt`. It is sent to the judge as it is, so change its dimensions and scale to the
+scorer's `task`.
 
 ```bash
 mkdir -p data/scorers && cp tutorial/scorers/tickets-judge-v1.yaml data/scorers/
@@ -326,11 +327,10 @@ verdict moves when the outputs are reshuffled (position) and when the same call 
 is not one. ([RUNBOOK §12](../../harness/docs/RUNBOOK.md#12-re-measure-with-a-validated-judge),
 step 6.)
 
-Each judge's raw reply is stored under `data/judge-verdicts/`, so the same command again calls
-nothing, and `--no-calls` rebuilds the scored runs from the stored verdicts for $0. The judged
-runs read like any others: `leaderboard`, `stats-pair` and `stats-family` work on them unchanged,
-under their label (`--label judged/<scorer>`). The fake judges' numbers mean nothing, and the test says so: no
-detectable arm effect.
+Each judge's raw reply is stored under `data/judge-verdicts/`, so the same command again calls nothing, and
+`--no-calls` rebuilds the scored runs from the stored verdicts for $0. The judged runs read like any others:
+`evh dataset leaderboard`, `evh stats pair` and `evh stats family` work on them unchanged, under their label
+(`--label judged/<scorer>`). The fake judges' numbers mean nothing, and the test says so: no detectable arm effect.
 
 Commit what the judging wrote, as everything under `data/`:
 
@@ -368,10 +368,11 @@ fit over each judge's 104 billed calls: qwen exactly, gemma to about 1% of the t
 0.1/0.2 and 0.05/0.2, and a pass billed qwen at 2.65x them. Your proxy may price a model differently: run one pass, and if
 the pass ends with `NOTE: judge … was billed … Nx what its declared prices give`, take the prices from that bill.
 
-**Prices are part of a judge's identity.** Correct them *before* the first pass. Edit a judge's prices (or any other param)
-in a scorer that has already judged, and the next `scorer-judge` stops with `stored by a different judge definition … refusing
-to mix them` (its dry run does not stop, and prints an estimate at the new prices over the old verdicts). The correction is
-a new scorer version: copy the file to `briefs-judge-v2.yaml` with a new `scorer_id`, and judge again (a second paid pass).
+**Prices are part of a judge's identity.** Correct them *before* the first pass. Edit a judge's prices (or any other
+param) in a scorer that has already judged, and the next `evh scorer judge` stops with
+`stored by a different judge definition … refusing to mix them` (its dry run does not stop, and prints an estimate at
+the new prices over the old verdicts). The correction is a new scorer version: copy the file to `briefs-judge-v2.yaml`
+with a new `scorer_id`, and judge again (a second paid pass).
 
 Each judge's `provider:` names where its calls are routed ([tutorial 2](2-hosted-llm.md) lists
 the providers). A judge reads credentials by role: with a `key_file` in its params (or in the system it

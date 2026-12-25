@@ -105,6 +105,61 @@ try:
         out(r),
     )
 
+    # the same arm on two datasets is two runs, not two repeats (the newcomer's "r1/r2", 2026-12-25)
+    two = Path(tempfile.mkdtemp(prefix="evh-views-two-"))
+    for name, ds in (("on_a", "dsa"), ("on_b", "dsb")):
+        write_run(two, name, "arm_two_v1", {"acc": 0.5, "total_cost_usd": 0.004}, {"dataset_id": ds})
+    r = evh(two, "run", "cost")
+    check(
+        "cost-report with no bill: says there is none, prints no empty table, and names no repeat for two datasets",
+        "No run here has a provider bill" in r.stdout
+        and "TOTAL" not in r.stdout
+        and "ratio" not in r.stdout
+        and "arm_two_v1 r1" not in r.stdout
+        and "not in the total above" not in r.stdout,
+        out(r),
+    )
+
+    # a run that stopped before its first score: run list does not claim there are none
+    stopped = Path(tempfile.mkdtemp(prefix="evh-views-stopped-"))
+    (stopped / "data").mkdir()
+    (stopped / "config.yaml").write_text(
+        f"store: {os.environ.get('EVAL_STORE', 'files')}\n", encoding="utf-8"
+    )
+    from evaluation_harness.model import runs as _mruns
+
+    _runstore.write_text(stopped, _format.NAME, f"format: {_format.FORMAT}\n")
+    with _runstore._InProject(stopped):
+        _mruns.write_run("halted_1", {"run_id": "halted_1", "system_id": "arm_h_v1", "dataset_id": "dsv"})
+    r = evh(stopped, "run", "list")
+    check(
+        "run list with only a stopped run: says one stopped, how to resume it and what to delete, never 'no runs yet'",
+        "no runs yet" not in r.stdout
+        and "1 run stopped before finishing" in r.stdout
+        and "--system arm_h_v1 --dataset dsv --resume halted_1" in r.stdout.replace("SYSTEM=", "--system ")
+        and "or delete" in r.stdout,
+        out(r),
+    )
+    js = evh(stopped, "run", "list", "--json")
+    check(
+        "run list --json: the stopped run is in `stopped`, not in `runs`",
+        js.returncode == 0
+        and [x["run_id"] for x in json.loads(js.stdout)["result"].get("stopped", [])] == ["halted_1"]
+        and json.loads(js.stdout)["result"]["runs"] == [],
+        out(js),
+    )
+    shutil.rmtree(two, ignore_errors=True)
+    shutil.rmtree(stopped, ignore_errors=True)
+
+    said = evh(syn, "comparison", "show", "--runs", "arm_one_v1", "--metric", "acc")
+    check(
+        "comparison show with one arm: says there is nothing to compare it with, no empty table, no 'Holm across 0'",
+        "one arm has nothing to be compared with" in said.stdout
+        and "Holm" not in said.stdout
+        and "run vs baseline" not in said.stdout,
+        out(said),
+    )
+
     # leaderboard: arm_best, arm_tie (same acc, dearer and slower), arm_twin (identical to arm_best), many metrics
     extras = {f"extra_metric_number_{i}": 0.1 * i for i in range(8)}
     base = {"acc": 0.9, "total_cost_usd": 0.001, "latency_ms": 100.0, **extras}
@@ -776,6 +831,21 @@ try:
         )
     finally:
         shutil.rmtree(jp, ignore_errors=True)
+    # a local arm that declares a price of 0 (what a budgeted round asks of it) still reads as local
+    _runstore.write_text(
+        proj,
+        "systems/tickets_free_v1.yaml",
+        "system_id: tickets_free_v1\nparams:\n  provider: echo\n  sentences: 1\n"
+        "  usd_per_mtok_in: 0\n  usd_per_mtok_out: 0\n",
+    )
+    r = evh(proj, "run", "create", "--system", "tickets_free_v1", "--dataset", "tickets_v1")
+    listed = json.loads(evh(proj, "arm", "list", "--where", "local", "--json").stdout or "{}")
+    local = [a["arm"].rsplit("/", 1)[-1] for a in (listed.get("result") or {}).get("arms") or []]
+    check(
+        "arm list: a declared price of 0 does not make a local arm read as hosted",
+        r.returncode == 0 and "tickets_free_v1" in local and "tickets_lead1_v1" in local,
+        (out(r)[-300:], local),
+    )
 finally:
     shutil.rmtree(syn, ignore_errors=True)
     shutil.rmtree(tutorial_proj, ignore_errors=True)

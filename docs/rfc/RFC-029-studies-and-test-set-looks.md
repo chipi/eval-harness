@@ -174,13 +174,13 @@ append end; close the round
 
 | command | served | locks |
 | --- | --- | --- |
-| `evh study run SPEC` | job, spends | `study:<goal>/<id>`; each trial's run its own (`config`, `dataset` shared) |
+| `evh study run STUDY [--spec SPEC]` | job, spends | `study:<goal>/<id>`; each trial's run its own (`config`, `dataset` shared) |
 | `evh study ask STUDY` | job (it writes the ask), and an MCP tool | `study:<goal>/<id>` |
 | `evh study tell STUDY --ask ID --proposal FILE` | job, spends, `--proposal` an upload; and an MCP tool | `study:<goal>/<id>` |
 | `evh study stop STUDY` | job | `study:<goal>/<id>` |
 | `evh study confirm STUDY --test D --rule R` | job, spends, a decision (`by` required) | `study:<goal>/<id>`, `dataset:<test>` |
-| `evh study import G FILE` | job (Karpathy's `results.tsv` as a closed study; its trials not confirmable) | `study:<goal>/<id>` |
-| `evh study list G`, `evh study show G S`, `looks [--dataset D]` | reads | none |
+| `evh study import G STUDY --file FILE` | job (Karpathy's `results.tsv` as a closed study; its trials not confirmable) | `study:<goal>/<id>` |
+| `evh study list G`, `evh study show G S`, `evh heldout looks [--dataset D]` | reads | none |
 
 `study-ask` and `study-tell` are MCP tools as well (owner, 2026-11-09: "also MCP tools"): the first writes on the MCP
 server, an exception to RFC-027's read-only rule for the agent sampler alone. Each runs as the command does, through
@@ -235,6 +235,9 @@ the "nominal, not a look" label on test sets; a goal's recommendation does not c
 - **`evh study tell --proposal-json TEXT`** beside `--proposal FILE`, since an MCP tool call sends no file.
 - **`study-confirm`** writes its `confirm` line (phase `named`) before any test item runs, opens a sealed set to its two
   configs as the same look, runs them on the items no study saw with `run --items`, and appends the verdict.
+- *Amended 2026-12-25:* the spec's schema is `schemas/study.schema.json`; the one-sided smallest p is
+  `stats.min_attainable_p_one_sided`; a trial's config is a system
+  ([RFC-032](RFC-032-one-model-two-surfaces.md)).
 - V5 notes, instead of failing, configs that each belong to a study and measure the same item by item.
 - `_rounds.save` now keeps `study` and `actor`: it had dropped the actor `round-open` records since RFC-027 (a bug
   found here; `test_actor` now checks a round).

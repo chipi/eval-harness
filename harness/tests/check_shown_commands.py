@@ -57,6 +57,9 @@ SURFACES = [
     *sorted((HARNESS / "workbench").glob("*.js")),
     *sorted((HARNESS / "catalog_assets").glob("*.js")),
     *sorted((HARNESS / "scripts").rglob("*.py")),
+    # the public site's pages are written in these (its home and "Use it" named `round-retire` and a `label import`
+    # without --sheet until a person read them, 2026-12-25)
+    *sorted((HARNESS.parent / "site").glob("*.py")),
 ]
 HISTORY = re.compile(r"\b(?:was|were|removed|renamed|no longer|used to|gone|dropped|replaced)\b", re.I)
 NAME = re.compile(r"evh ([a-z][a-z0-9-]*)(?![\w*])")

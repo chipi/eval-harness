@@ -88,8 +88,8 @@ git add -A && git commit -m "dataset and systems"        # a run records the com
 evh run create --system best_model_v1 --dataset my_v1          # the best system you have (data/systems/best_model_v1.yaml)
 evh label from-run best_v1 --run <its run_id>                  # optional: its outputs as a model's labels
 evh reference promote my_v1 --labels best_v1 --tier silver \
-    --reason "the best system we have ranks the rest" --by me           # ...promoted: the reference set (from terminal; use --by person:NAME or EVH_ACTOR if no terminal)
-evh run create --system S --dataset my_v1 --purpose repeat --of <run_id>  # measure the best system's noise by repeating its run
+    --reason "the best system we have ranks the rest" --by me           # ...promoted: the reference set (--by or EVH_ACTOR is required, even at a terminal)
+evh run create --system best_model_v1 --dataset my_v1 --purpose repeat --of <run_id>  # measure the best system's noise by repeating its run
 evh run create --system <id> --dataset my_v1 --repeat 3         # each other system
 evh dataset leaderboard my_v1                                  # the ranking, and whether it is real
 evh stats family my_v1 --a arm_a_v1 --against arm_      # does the winner differ significantly?
@@ -127,7 +127,7 @@ offline, with the real output of every command. The tutorials take it further:
 `evh --help` lists every verb. **The catalog and MCP are optional.** `evh catalog build` and
 `evh catalog serve` build pages for a person to browse; `evh mcp serve` serves the read commands to an
 agent that cannot run them itself, or to a team. Every view and every tool is also a command,
-and the views, the ranking and the paired tests take `--json` (`leaderboard`, `stats-pair`, `stats-family`).
+and the views, the ranking and the paired tests take `--json` (`evh dataset leaderboard`, `evh stats pair`, `evh stats family`).
 
 ## What it is
 
@@ -144,7 +144,7 @@ system lives in one file, `adapter.py`, with two functions, `call_system` and `s
   deployment (the resolved upstream model id, not your gateway's alias; the weights' digest and
   the server and machine it ran on, where known) and the settings (how it was asked: the prompt,
   reasoning, the reply cap). The machine `evh` ran on is recorded beside it, outside the hash. So
-  "we varied one thing" is *checkable* rather than asserted, and `run-compare` names what moved.
+  "we varied one thing" is *checkable* rather than asserted, and `evh run compare` names what moved.
 - **A leaderboard that argues with itself.** Before printing an ordering it runs a
   Friedman permutation test and a Nemenyi critical difference over every pair at once, and
   says plainly when nothing is distinguishable.
@@ -153,7 +153,8 @@ system lives in one file, `adapter.py`, with two functions, `call_system` and `s
 - **A catalog and an inspector.** Pages over your runs, and a local server that tests any arms
   against a baseline with the same paired test and shows outputs beside references. No code
   on the harness's layout; one adapter on yours.
-- **Goals, and rounds if you want them.** Each run names the goal it is measured for (--goal); validate checks it; an optional round records what each iteration tried, kept, dropped and
+- **Goals, and rounds if you want them.** A run can name the goal it is measured for (--goal);
+  `evh check` checks it; an optional round records what each iteration tried, kept, dropped and
   concluded.
 
 And it **refuses** to mislead: it won't compare runs measured on different data, it won't
@@ -170,7 +171,7 @@ package alone runs on 3.10), on Linux or macOS. CI runs on Linux only.
 git clone https://github.com/chipi/eval-harness && cd eval-harness/harness
 make install       # creates harness/.venv; the make targets use it from then on
 make demo          # the whole loop on bundled synthetic data: no API key, no network, --scratch pass (nothing added to committed data)
-make dataset-leaderboard   # the ranking, and whether it is real
+make dataset-leaderboard   # the committed demo run; testing a ranking needs two arms
 ```
 
 ### Setup, in full
@@ -190,7 +191,7 @@ The demo, `make verify` and the local arms need no API key. To run the worked ex
 hosted LLM arms in the checkout, copy `harness/.env.example` to `harness/.env`, set
 `OPENROUTER_API_KEY` (or the LiteLLM or direct-provider keys listed there), and set
 `EVAL_MAX_COST_USD` to cap the spend. Then check with `make -C harness check-env`. In the
-checkout every `evh` command is also a `make` target (`make stats-pair DATASET_ID=my_v1 A=… B=…`);
+checkout many `evh` commands are also `make` targets (`make stats-pair DATASET_ID=my_v1 A=… B=…`);
 without `DATASET_ID` the Makefile falls back to the demo dataset, `smoke_v1`.
 
 ## Pointed at 24 LLMs: the evals
@@ -303,7 +304,7 @@ examples/    the six evals, each with its own uv environment; triage-fleet and
              signal-fleet-dedup: the harness on a production agent
 research/    the eval reports and the synthesis; research/internal/ is the lab
              notebook: handovers, review rounds and an append-only journal
-site/        the public site, generated from the runs (make site; checked by make ci)
+site/        the public site, generated from the runs (make site; checked by make verify)
 docs/        the guide, architecture, REPRODUCE, PROTOCOL, REFERENCE, evidence/: published
              as the documentation site by mkdocs.yml
 infra/       how this repository is deployed: the site and the catalog on the prod VPS

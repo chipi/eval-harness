@@ -19,8 +19,8 @@ captures and many evaluations, and nothing kept it until the version was made.
 - A governed dataset grows only by a version you make on purpose: `evh dataset extend V1 --as V2 --picks` with the picks
   you choose, the lineage recorded per item. Its references are then promoted as for any dataset; nothing is
   promoted by the extension.
-- The pages never write (PRD-004, ADR-0004): the sheet and the dataset page select and give the `pick` and
-  `dataset-extend` commands.
+- The pages never write (PRD-004, ADR-0004): the sheet and the dataset page select and give the `evh dataset pick` and
+  `evh dataset extend` commands.
 
 ## Amended by ADR-0029 / PRD-017
 

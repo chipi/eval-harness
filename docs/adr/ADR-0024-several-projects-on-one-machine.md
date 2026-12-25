@@ -7,18 +7,18 @@
 
 ## Context
 
-A project is a folder with its own `data/`; the owner works on several at once, as several checkouts, each pinning
-its own harness version. What a project writes is already its own (data, runs, `.cache/`, `.build/catalog`), but
-three things are not: `catalog-serve` and `mcp --http` take fixed ports (8765, 8766), so a second project is told
-the port is in use; `EVAL_HOME` and the `EVAL_*_DIR` variables in a shell send every command to one project
-wherever it runs; and a model record is written under a lock in the system's temporary folder keyed only by the
-model's id, which two projects share.
+A project is a folder with its own `data/`; the owner works on several at once, as several checkouts, each pinning its
+own harness version. What a project writes is already its own (data, runs, `.cache/`, `.build/catalog`), but three
+things are not: `evh catalog serve` and `evh mcp serve --http` take fixed ports (8765, 8766), so a second project is
+told the port is in use; `EVAL_HOME` and the `EVAL_*_DIR` variables in a shell send every command to one project
+wherever it runs; and a model record is written under a lock in the system's temporary folder keyed only by the model's
+id, which two projects share.
 
 ## Decision
 
 - Each project gets a **stable port of its own**, derived from its path, the next free one if that is taken;
-  `catalog-serve` and `mcp --http` print the URL, and `--port` overrides.
-- The project is **named** where two can be confused: `catalog-serve` prints it, and a local catalog (the default
+  `evh catalog serve` and `evh mcp serve --http` print the URL, and `--port` overrides.
+- The project is **named** where two can be confused: `evh catalog serve` prints it, and a local catalog (the default
   name, no `--link`) shows it in its header and tab title. Every command notes on stderr when `EVAL_HOME` points
   away from the project of the folder it runs in.
 - A lock is keyed by **what it protects inside the project** (a model record's path), never by a name two projects
@@ -28,8 +28,8 @@ model's id, which two projects share.
 
 ## As built
 
-- The ranges: `catalog-serve` in 18000–18999, `mcp --http` in 19000–19999, at the same offset (from the root's
-  resolved path), so a project's two servers read as a pair; the next free port when one is held, probed as the
+- The ranges: `evh catalog serve` in 18000–18999, `evh mcp serve --http` in 19000–19999, at the same offset (from the
+  root's resolved path), so a project's two servers read as a pair; the next free port when one is held, probed as the
   servers bind (`SO_REUSEADDR`, so a port a stopped server left in TIME_WAIT is still its own).
 - `--public` keeps 8765 as its default (a deployment names its port anyway); `--port` overrides everywhere.
 - `harness/tests/test_parallel_projects.py`: two projects serve at once, each its own catalog; the same port on a

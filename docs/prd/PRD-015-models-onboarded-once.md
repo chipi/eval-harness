@@ -95,7 +95,7 @@ really ran.
 - **FR6 The catalog.** The Models page, a page per model with its deployments and their onboarding, a smoke badge
   on the arms page, a models tile; `evh model list` the same (and over `evh mcp serve`). A model is *vetted* only when an
   arm that names it passed its smoke; its onboarding alone makes it *onboarded*.
-- **FR7 Advice, not refusal.** `validate` notes an arm never smoked, a reasoning model with no `max_tokens`, and a
+- **FR7 Advice, not refusal.** `evh check` notes an arm never smoked, a reasoning model with no `max_tokens`, and a
   tag that is a different build on two deployments; `--repeat` notes when a deployment's passes will be identical.
 
 ## Success Metrics
@@ -108,7 +108,7 @@ really ran.
 
 - **An ML model is onboarded through an arm**, not probed through an endpoint: `evh model onboard --system S --dataset D`
   runs the arm's first items.
-- **A hosted route is checked, not enforced.** `arm-smoke` flags a call served by an upstream the pinned route does
+- **A hosted route is checked, not enforced.** `evh arm smoke` flags a call served by an upstream the pinned route does
   not allow; a run does not refuse one.
 - **The upstream host and quantization behind a hosted alias** are only what the gateway and provider report; a
   provider can change weights behind a name.

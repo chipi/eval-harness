@@ -12,7 +12,7 @@ label's source is recorded on it, and the tier is chosen when labels are promote
 A dataset from production can carry several references at once: the one a goal decides on (a
 person's verdicts), one computed from outcomes, labels carried from older fixtures. Today a
 reference is `gold/<dataset>` (a person's) or `silver/<dataset>` (a model's), and the code reads
-the tier from the name: `reference-manifest` requires `<gold|silver>/<name>`, `rescore` derives
+the tier from the name: `evh reference manifest` requires `<gold|silver>/<name>`, `evh run rescore` derives
 the tier from the prefix, and the catalog lists only the two folders. On the goal page, every
 gold reference gets its own decision; silver groups are shown beside gold and never decide.
 

@@ -8,14 +8,14 @@
 - **Related RFC**: [RFC-004](../rfc/RFC-004-eval-rounds.md) (the round commands)
 - **Related UX specs**: [UXS-001](UXS-001-catalog.md), [UXS-002](UXS-002-inspector.md)
 - **Implementation paths**: `harness/scripts/cli.py` (`COMMANDS`: every command, one line of
-  help each), `harness/Makefile` (the same scripts as `make` targets), `docs/GUIDE.md` (the
+  help each), `harness/Makefile` (many of the same scripts as `make` targets), `docs/GUIDE.md` (the
   onboarding path, run as written by `make guide-check`)
 
 ## Summary
 
 The harness's main surface is the terminal. One command, `evh`, with one subcommand per verb;
 `evh --help` lists them and `--help` after any command gives its flags. In a checkout of this
-repository each is also a `make` target running the same script. This spec covers the order in
+repository many are also `make` targets running the same script. This spec covers the order in
 which a newcomer meets the commands, how every command speaks (refusals, hints, exit codes), the
 **parity table** that maps every catalog view and action to its command, and the flow of an
 eval round.
@@ -56,10 +56,10 @@ on every change, comparing each quoted output. Its order is the order a newcomer
 | 8 | choose: promote a baseline, then validate | `evh run promote … --reason "…"`, `evh baseline list`, `evh check` |
 
 The [tutorials](../tutorials/1-local-model.md) take it on from there: a local model and its own
-adapter (1), a hosted model with the user's own key (2), gold, `reference-calibrate` and an LLM judge
+adapter (1), a hosted model with the user's own key (2), gold, `evh reference calibrate` and an LLM judge
 (3), rounds and dataset versions (4), the catalog, the inspector and fields (5), datasets from
-production (6), setting up a model before it is tested (7) and the Workbench (8). `make guide-check`
-runs tutorials 3, 4, 5, 6 and 8.
+production (6), setting up a model before it is tested (7), the Workbench (8) and a custom adapter (9).
+`make guide-check` runs tutorials 3, 4, 5, 6, 8 and 9.
 
 Goals appear at step 3 and rounds only in tutorial 4: a newcomer can ignore both. Deeper material is
 tiered behind the GUIDE: [Concepts](../../harness/docs/CONCEPTS.md) (why),
@@ -71,7 +71,7 @@ models).
 
 - **Refusals:** `ERROR (<kind>): <why>` on stderr and exit 1, e.g.
   `ERROR (not-found): no goal 'x': one of …` or "round r1 of g is still open: close it first (evh
-  round-close …)". The kind is one of a fixed list ([Runbook: refusals](../../harness/docs/RUNBOOK.md#refusals)),
+  round close …)". The kind is one of a fixed list ([Runbook: refusals](../../harness/docs/RUNBOOK.md#refusals)),
   for a script or an agent to branch on. An unknown command or argument prints the usage and exits 2.
 - **Exit codes** ([Runbook: exit codes](../../harness/docs/RUNBOOK.md#exit-codes)): one meaning
   each: 0 done; 1 refused; 2 a usage error; 3 a judge scorer not validated; 4 stopped early by the cost
@@ -81,14 +81,14 @@ models).
   `EVH_FOR=person:NAME`); the default is `EVH_ACTOR`, else the terminal's user, and `unknown` with
   no terminal. A decision (promote, roll back, close a round, unseal) refuses `unknown`.
 - **Hints:** a command that creates something ends with `Next: <command>`, e.g. after
-  `dataset-create`: `Next: evh dataset materialize tickets_v1`. Through `evh` the
+  `evh dataset create`: `Next: evh dataset materialize tickets_v1`. Through `evh` the
   hint names an evh command; in a checkout, a make target.
 - **Notes:** caveats the user must read before the numbers are printed as `NOTE: …` lines (a
   filtered comparison, a spend against a budget, a rounding warning).
 - **Tables:** plain aligned columns with a dashed rule, no colour, so output can be pasted and
   diffed.
-- **Help:** `evh --help` lists every command with one line each (from `cli.py`'s `COMMANDS`);
-  `--help` after a command lists its flags. `evh --version` prints the version.
+- **Help:** `evh --help` lists the root commands with one line each, then each domain with its verbs;
+  `evh <domain>` gives a line per verb, and `--help` after a command lists its flags. `evh --version` prints the version.
 
 ## The parity table
 
@@ -99,7 +99,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | --- | --- | --- |
 | home: the tiles with their trends, goals at a glance, activity and spend, coverage, what was recorded | `evh view overview [--period P]` | |
 | the activity page: runs, spend and tokens by dataset, arm and kind | `evh view activity [--period P] [--arms N]` | |
-| any page's period (the chips): its in-period columns, new rows, trends | `--period P` on `evh dataset list`, `goal-list`, `reference-list`, `metric-list`, `arm-list` | `ARGS='--period 30d'` |
+| any page's period (the chips): its in-period columns, new rows, trends | `--period P` on `evh dataset list`, `evh goal list`, `evh reference list`, `evh metric list`, `evh arm list` | `ARGS='--period 30d'` |
 | the datasets page | `evh dataset list` | |
 | a dataset page: arms with their cost and speed, baseline, versions, references | `evh dataset show <id>` | |
 | a dataset page's what's inside: items, words, the gold's shape, each item's row at its source | `evh dataset items <id> [--item ID]` (written by `evh dataset profile`) | `make dataset-items DATASET_ID=<id>` |
@@ -108,7 +108,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | a goal page: one line per round, with its conclusion | `evh round list <id>` | |
 | a goal page: a round as recorded (hypothesis, changes, harness, scorer, each arm's entry and runs, retirements, conclusion) | `evh round show <id> rN` | |
 | a goal page: a round's evidence (leader, tests, spend against the budget, suggestions each with its command; each suggestion's copy button copies that command) | `evh round evidence <id> rN` | |
-| a goal page's trend chart and "The evidence, drawn" (gain-cost, intervals, latency, items, rank stability, agreement) | `evh view chart <kind> --goal <id> [--round rN] [--svg FILE]` | |
+| a goal page's trend chart and "The evidence, drawn" (gain-cost, intervals, latency, items, rank stability, agreement) | `evh view chart <kind> --goal <id> [--round rN] [--out FILE]` | |
 | a goal page's progression, in place of the trend where the goal has rounds | `evh view chart progression --goal <id> [--dataset D] [--measure M] [--arms S1,S2]` | |
 | a goal page's studies | `evh study list <id>`, `evh study show <id> <study>` | |
 | a goal page: a round's **inspect** button | `evh comparison show --round rN [--goal <id>]` | |
@@ -132,7 +132,7 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 | a reference's "promoted from" | `evh reference promote D --labels S [--items …] --tier gold\|silver --reason "…"` | |
 | scored against a label set | `evh run rescore --labels D/S`, `evh run create --labels D/S` | |
 | a recorded arm's badge | `evh arm from-capture --dataset D --capture C --as NAME` | |
-| the inspector's sheet, its downloads; its selection's commands | `evh sheet export D --runs A,B … [--csv FILE [--fill label\|pick\|scores]]`; `evh dataset pick D --item … [--for V] [--tag k=v] [--note "…"]` | |
+| the inspector's sheet, its downloads; its selection's commands | `evh sheet export D --runs A,B … --out FILE [--fill label\|pick\|scores]`; `evh dataset pick D --item … [--for V] [--tag k=v] [--note "…"]` | |
 | (no page action) a sheet filled elsewhere, read back | `evh sheet import D --sheet sheet.csv --by WHO [--kind person\|model] [--set S] [--scorer S]` | `make sheet-import ARGS="--sheet …"` |
 | a dataset page's picks waiting; its selection's command | `evh dataset picks [--for V] [--tag k=v]`, `evh dataset pick D --item ITEM --drop`; `evh dataset extend V1 --as V2 --picks`, `evh dataset extend V1 --as V2 --pick ITEM` | |
 | a promoted arm's deploy sheet | `evh system deploy-sheet ARM [--capture C]` | |
@@ -161,13 +161,13 @@ answer. Where the page has a `make` target in a checkout, it runs the same scrip
 Every row has a command. Adding a view means adding its command in the same change.
 
 **For an agent, the same rows are MCP tools**
-([RFC-018](../rfc/RFC-018-read-only-mcp-server.md)): every read operation above is a tool with the
-command's own options as its arguments, answering what the command prints (with `--json` where
-the command has it); `leaderboard`, `stats-pair`, `stats-family`, `stats-rank-stability` and
-`run-compare` are tools too. A new read command is either a tool or listed, with its reason, as
+([RFC-018](../rfc/RFC-018-read-only-mcp-server.md)): every read operation above is a tool, named by its
+operation id, with the command's own options as its arguments, answering what the command prints (with
+`--json` where the command has it); `dataset-leaderboard`, `stats-pair`, `stats-family`,
+`stats-rank-stability` and `run-compare` are tools too. A new read command is either a tool or listed, with its reason, as
 not one (`mcp_server.NOT_TOOLS`); a test fails otherwise. Not tools: the commands that write,
-spend or run a model (among them the work operations `stats-bootstrap`, `holdout` and
-`run-cost`), the `jobs-*` commands, `init`, `catalog-serve` and the like.
+spend or run a model (among them the work operations `stats-bootstrap`, `stats-holdout` and
+`run-cost`), the `job-*` commands, `init`, `catalog-serve` and the like.
 
 ## The round flow
 
@@ -186,7 +186,7 @@ evh round retire tickets_summary r1 --arm tickets_lead1_v1 --reason "…"
 evh round close tickets_summary r1 --conclusion "…" --promote <run_id>
 ```
 
-- `round-open` prints the round file it wrote and "round rN of G, open", then "It starts from X."
+- `evh round open` prints the round file it wrote and "round rN of G, open", then "It starts from X."
   (the baseline run; without one, "It starts from no baseline run (none promoted; --baseline names
   one)."), "On harness V … code …" (the harness version, its commit when it is a checkout, the
   first 12 characters of its code hash), and, when it carried arms in: "Carried in as they are,
@@ -206,5 +206,5 @@ evh round close tickets_summary r1 --conclusion "…" --promote <run_id>
   carries `--promote <run_id>` only when the leader is not already the baseline and the evidence puts it ahead ("close
   the round with what it showed (<arm> is already the baseline)", otherwise "promoting nothing: <arm> is <reason>").
 - A reason or a conclusion shorter than three words is refused: it must be a sentence.
-- `--promote` runs `run-promote` with the conclusion as the reason; if the promotion is refused,
+- `--promote` runs `evh run promote` with the conclusion as the reason; if the promotion is refused,
   the round stays open.

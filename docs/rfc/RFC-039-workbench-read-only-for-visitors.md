@@ -51,19 +51,23 @@ in the server's own process; it is refused on a public server for that reason, n
 every one of these is refused (403 for a write, which also lacks `X-EVH-Data`), and the server never reaches the code
 that would run it.
 
+*Amended 2026-12-25: the lists below name the operations by the ids of [RFC-043](RFC-043-commands-by-domain.md)
+(0.9.0).*
+
 **Every job is refused without the token**, by name: `arm-from-capture`, `arm-smoke`, `baseline-rollback`,
-`stats-bootstrap`, `capture`, `capture-restore`, `catalog`, `run-cost`, `data-move`, `data-set`, `data-delete`,
-`dataset-create`, `dataset-set`, `dataset-extend`, `dataset-from-capture`, `dataset-materialize`,
+`stats-bootstrap`, `capture-create`, `capture-restore`, `catalog-build`, `run-cost`, `data-move`, `data-set`,
+`data-delete`, `dataset-create`, `dataset-set`, `dataset-extend`, `dataset-from-capture`, `dataset-materialize`,
 `dataset-profile`, `dataset-publish`, `heldout-allow-counts`, `dataset-split`, `heldout-unseal`, `heldout-add`,
-`heldout-check`, `faithfulness`, `faithfulness-name`, `fieldset-propose`, `holdout`, `run-import`, `capture-check-importer`,
-`scorer-judge`, `scorer-validate`, `label-from-capture`, `label-from-run`, `label-import`, `label-sheet`, `run-add-metrics`, `migrate`,
-`model-onboard`, `pick`, `prompt-export`, `prompt-create`, `reference-manifest`, `reference-promote`, `rescore`,
-`round-carry`, `round-close`, `round-open`, `round-retire`, `run`, `run-promote`, `goal-score-preview`, `sheet-export`,
-`sheet-import`, `reference-calibrate`, `dataset-preview`, `study-ask`, `study-confirm`, `study-import`, `study-run`,
-`study-stop`, `study-tell`, `sweep`. Ten of them spend (`run`, `sweep`, `scorer-judge`, `scorer-validate`, `arm-smoke`,
-`model-onboard`, `faithfulness`, `study-run`, `study-tell`, `study-confirm`). The jobs' own routes (`/api/v1/jobs`,
-`/jobs/{id}`, its log, files, `stop` and `resume`) are refused as well: a deployed copy runs no job, and a job's log may
-quote a project's text.
+`heldout-check`, `faithfulness-measure`, `faithfulness-name`, `fieldset-propose`, `stats-holdout`, `run-import`,
+`capture-check-importer`, `scorer-judge`, `scorer-validate`, `label-from-capture`, `label-from-run`, `label-import`,
+`label-sheet`, `run-add-metrics`, `migrate`, `model-onboard`, `dataset-pick`, `prompt-export`, `prompt-create`,
+`reference-manifest`, `reference-promote`, `run-rescore`, `round-carry`, `round-close`, `round-open`, `round-retire`,
+`run-create`, `run-promote`, `goal-score-preview`, `sheet-export`, `sheet-import`, `reference-calibrate`,
+`dataset-preview`, `study-ask`, `study-confirm`, `study-import`, `study-run`, `study-stop`, `study-tell`, `run-sweep`.
+Ten of them spend (`run-create`, `run-sweep`, `scorer-judge`, `scorer-validate`, `arm-smoke`, `model-onboard`,
+`faithfulness-measure`, `study-run`, `study-tell`, `study-confirm`). The jobs' own routes (`/api/v1/jobs`, `/jobs/{id}`,
+its log, files, `stop` and `resume`) are refused as well: a deployed copy runs no job, and a job's log may quote a
+project's text.
 
 **`POST /api/v1/estimate` is refused.** It runs a job operation's dry run in a child process, and a public server starts
 no process for a visitor.
@@ -81,22 +85,22 @@ Served to a viewer: **yes**. A `-` names an input a public server does not take 
 
 | Operation | Viewer | Why, and what it shows |
 | --------- | ------ | ---------------------- |
-| `view-activity`, `baselines`, `goal-leaderboard`, `goal-list`, `goal-show`, `goal-status`, `leaderboard`, `looks`, `metric-list`, `metric-show`, `view-overview`, `period-compare`, `periods`, `run-list`, `run-compare`, `round-list`, `round-show`, `round-evidence`, `study-list`, `study-show` | yes | numbers, ids and the project's own text about a goal, a round or a study |
-| `arm-list`, `arm-show`, `capture-list`, `capture-show`, `dataset-list`, `dataset-show`, `dataset-card`, `reference-list`, `reference-show`, `label-list`, `tag-list`, `tag-show`, `system-deploy-sheet`, `history`, `deployment-show`, `faithfulness-show`, `system-list`, `system-show`, `model-list`, `model-show`, `scorer-list`, `scorer-show`, `fieldset-list`, `fieldset-show`, `failure-modes-list`, `failure-modes-show`, `licences`, `picks`, `search` | yes | records and manifests; counts, ids, hashes |
+| `view-activity`, `baseline-list`, `goal-leaderboard`, `goal-list`, `goal-show`, `goal-status`, `dataset-leaderboard`, `heldout-looks`, `metric-list`, `metric-show`, `view-overview`, `period-compare`, `period-list`, `run-list`, `run-compare`, `round-list`, `round-show`, `round-evidence`, `study-list`, `study-show` | yes | numbers, ids and the project's own text about a goal, a round or a study |
+| `arm-list`, `arm-show`, `capture-list`, `capture-show`, `dataset-list`, `dataset-show`, `dataset-card`, `reference-list`, `reference-show`, `label-list`, `tag-list`, `tag-show`, `system-deploy-sheet`, `history`, `deployment-show`, `faithfulness-show`, `system-list`, `system-show`, `model-list`, `model-show`, `scorer-list`, `scorer-show`, `fieldset-list`, `fieldset-show`, `failure-modes-list`, `failure-modes-show`, `dataset-licences`, `dataset-picks`, `search` | yes | records and manifests; counts, ids, hashes |
 | `dataset-items` (`-item`) | yes | an item's id and its fields; its text only where `text_shown` allows, and the item's own text input is not taken |
 | `label-show` (`-items`) | yes | the set's record; the per-item labels are not taken |
 | `comparison-show`, `comparison-crosstab` (`-group`, `-group_match`) | yes | the paired numbers; the grouping inputs, which could read a hidden field, are not taken |
-| `chart` (`-svg`) | yes | a chart's data; the rendered SVG is not taken |
+| `view-chart` (`-svg`) | yes | a chart's data; the rendered SVG is not taken |
 | `stats-pair`, `stats-family` (`-items`, `-permutations`), `stats-rank-stability` (`-draws`) | yes | statistics; the inputs that make a test run long are not taken |
-| `lineage` | yes | the systems made from one another, each step a `stats-pair` against its parent (RFC-042 D); the statements are the project's own text about a change |
+| `system-lineage` | yes | the systems made from one another, each step a `stats-pair` against its parent (RFC-042 D); the statements are the project's own text about a change |
 | `prompt-list`, `prompt-show`, `prompt-diff` | yes, with a question to the owner (below) | a prompt is the project's, not a dataset's, so `text: hidden` does not cover it |
 | `comparison-items` | no | the recorded texts: outputs, references and labels; with `--item`, an item's text and each arm's output |
 | `sheet-show` | no | the sheet shows outputs and labels |
 | `scorer-verdicts` | no | a judge's reasons describe the outputs it judged |
 | `data-list`, `data-show` | no | the project's files and a file's text are this machine's (UXS-004) |
 | `label-coverage`, `label-mutants` | no | they read a rules file by path and the captures |
-| `exposure`, `heldout-counts` | no | a held-out side's reads and counts are the project's own safety watch |
-| `validate` | no | a public copy is not a whole project: it fails by design |
+| `heldout-list`, `heldout-counts` | no | a held-out side's reads and counts are the project's own safety watch |
+| `check` | no | a public copy is not a whole project: it fails by design |
 
 That is 61 served and 10 refused, the same split the public MCP server makes (`mcp_server.read_ops(public=True)`), so
 this RFC adds no operation that is not already offered to the public in a tool.

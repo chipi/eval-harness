@@ -6,9 +6,9 @@
 - **Related RFCs**: [RFC-025](../rfc/RFC-025-runs-in-sqlite.md) (files or one database, `_store`)
 - **Related UX specs**: [UXS-003](UXS-003-cli-and-onboarding.md) (how commands speak),
   [UXS-005](UXS-005-workbench.md) (the Workbench)
-- **Implementation paths**: `harness/scripts/ops/records.py` (`evh data list`, `data-show`),
+- **Implementation paths**: `harness/scripts/ops/records.py` (`evh data list`, `evh data show`),
   `harness/scripts/ops/project_jobs.py` (the operations `data-set` and `data-delete`),
-  `harness/scripts/data_put.py`, `data_rm.py` (`evh data set`, `data-delete`),
+  `harness/scripts/data_put.py`, `data_rm.py` (`evh data set`, `evh data delete`),
   `harness/scripts/_data_page.py` (what is a setting, what is harness-written, the refusals),
   `harness/workbench/live.js` (`screenSettings`)
 
@@ -26,9 +26,11 @@ form. There is no catalog page for the data: the catalog is read-only.
 ## Principles
 
 - **Settings are edited here; everything else is written by the harness's own commands.** A setting is a system, a goal, a fieldset, a judge scorer, a model record, a failure-mode list, `validate.json` or `goals/policy.yaml`. Any other path is shown, never edited or deleted, and the refusal names the command that writes it.
-- **Checked before saved.** `data-set` parses the file, matches it to its schema and checks that its id is its file name; on a problem nothing is saved.
+- **Checked before saved.** `evh data set` parses the file, matches it to its schema and checks that its id is its file
+  name; on a problem nothing is saved.
 - **A delete names what goes.** `evh data delete --dry-run` says what would be deleted and deletes nothing; a delete cannot be undone.
-- **Parity with the Workbench's Settings screen**, whose "Its policies" row does `data-show`, `evh data set --check` and `data-set` through a form (`live.js`, `screenSettings`).
+- **Parity with the Workbench's Settings screen**, whose "Its policies" row does `evh data show`, `evh data set --check`
+  and `evh data set` through a form (`live.js`, `screenSettings`).
 
 ## Scope
 
@@ -38,7 +40,7 @@ form. There is no catalog page for the data: the catalog is read-only.
 
 ## Commands
 
-### data-ls
+### data list
 
 ```text
 evh data list [--find TEXT] [--offset OFFSET] [--json] [path]
@@ -51,7 +53,7 @@ Lists what the project keeps under `data/`: the overview (the store, then the se
 - **--offset OFFSET**: the first entry of a long folder to list (for paging, 500 entries a page).
 - **--json**: the answer as one JSON object.
 
-### data-show
+### data show
 
 ```text
 evh data show [--text] [--fields] [--json] <path>
@@ -64,7 +66,7 @@ Shows a file: its text, then its path, size, date and sha256 (first 12 character
 - **--fields**: a setting's fields, one `KEY: value` a line.
 - **--json**: the answer as one JSON object.
 
-### data-put
+### data set
 
 ```text
 evh data set <path> [--set KEY=VALUE …] [--unset KEY …] [--file FILE] [--new] [--check] [--by WHO]
@@ -72,7 +74,7 @@ evh data set <path> [--set KEY=VALUE …] [--unset KEY …] [--file FILE] [--new
 
 Creates or changes a setting. KEY is a dotted path (`datasets.0.role`); VALUE is read as YAML (`3`, `true`, `null`, text). Give a whole file (`--file`) or fields (`--set`, `--unset`), not both; a field edit keeps the file's comments. It prints `saved <path> · N bytes · sha256 <12>`, `<path>: nothing changed` when the text is the same, or `<path>: N problem(s); nothing saved` when the check fails.
 
-- **--path PATH**: the setting, relative to `data/`.
+- **path**: the setting, relative to `data/`.
 - **--set KEY=VALUE**: set a field (repeatable).
 - **--unset KEY**: remove a field (repeatable).
 - **--file FILE**: the file holding the whole new text (`-` is standard input).
@@ -80,7 +82,7 @@ Creates or changes a setting. KEY is a dotted path (`datasets.0.role`); VALUE is
 - **--check**: only check it; save nothing.
 - **--by WHO**: who acted (see [How a command speaks](UXS-003-cli-and-onboarding.md#how-a-command-speaks)).
 
-### data-rm
+### data delete
 
 ```text
 evh data delete <path> [--dry-run] [--by WHO]
@@ -88,7 +90,7 @@ evh data delete <path> [--dry-run] [--by WHO]
 
 Deletes a setting (`goals/x.yaml`) or a whole run (`runs/<run id>`: its record, outputs, scores and rows).
 
-- **--path PATH**: the setting or run folder, relative to `data/`.
+- **path**: the setting or run folder, relative to `data/`.
 - **--dry-run**: say what would go; delete nothing.
 
 ## The Settings screen
@@ -97,7 +99,7 @@ The Workbench's Settings screen (`#settings`, "Govern and maintain") has six row
 
 | row | what it does | command |
 | --- | --- | --- |
-| 1 Where the project keeps its data | reads the `data-list` overview (the store, the database file and its size); counts what would move into the store `config.yaml` names, then moves it: "Move it" is offered only once the dry run counted something to move, and moving to the other store needs `store: <other>` set in `config.yaml` first | `evh data move --to <store> --dry-run`, `evh data move --to <store>` |
+| 1 Where the project keeps its data | reads the `evh data list` overview (the store, the database file and its size); counts what would move into the store `config.yaml` names, then moves it: "Move it" is offered only once the dry run counted something to move, and moving to the other store needs `store: <other>` set in `config.yaml` first | `evh data move --to <store> --dry-run`, `evh data move --to <store>` |
 | 2 Bring the data to this release's formats | compare the formats, what it would change, migrate | `evh migrate --check`, `evh migrate --dry-run`, `evh migrate` |
 | 3 Check the project | every integrity check: the failed ones listed, every check below | `evh check` |
 | 4 Its policies | `validate.json` or `goals/policy.yaml`: its text in a box, **Check it**, **Save** | `evh data show <path>`, `evh data set <path> --file - --check`, `evh data set <path> --file -` |
@@ -112,10 +114,10 @@ A job started from the screen names who asked: the "Who you are" field at the to
 | --- | --- |
 | path outside `data/` (`..`, an absolute path) | That path is outside the project's data. |
 | `evh data set --new` on an existing setting | `<path>` exists: open it to edit it. |
-| `data-set` or `data-delete` on harness-written data | `<path>` is written by `<the command that writes it>`; it is not edited here. |
-| `data-set` or `data-delete` on Python under `data/` | `<path>` is code: code is never edited here. |
-| `data-set` or `data-delete` on a judge scorer that has made judged scores | `<path>` is not changed: `<why>` (`<path>` is not deleted: `<why>` for `data-delete`). |
-| `data-set` while the settings lock is held, or a second new setting of one name | `<lock>` is held by `<holder>`; of two new settings of one name, the second is refused. |
-| `data-delete` on a file of a run | `<path>` is part of a run: delete the run instead. |
-| `data-delete` on a path that is not there | No file `<path>` in the project's data. |
-| `data-set` with both a file and fields | give a FILE, or fields with --set / --unset (not both) |
+| `evh data set` or `evh data delete` on harness-written data | `<path>` is written by `<the command that writes it>`; it is not edited here. |
+| `evh data set` or `evh data delete` on Python under `data/` | `<path>` is code: code is never edited here. |
+| `evh data set` or `evh data delete` on a judge scorer that has made judged scores | `<path>` is not changed: `<why>` (`<path>` is not deleted: `<why>` for `evh data delete`). |
+| `evh data set` while the settings lock is held, or a second new setting of one name | `<lock>` is held by `<holder>`; of two new settings of one name, the second is refused. |
+| `evh data delete` on a file of a run | `<path>` is part of a run: delete the run instead. |
+| `evh data delete` on a path that is not there | No file `<path>` in the project's data. |
+| `evh data set` with both a file and fields | give a FILE, or fields with --set / --unset (not both) |

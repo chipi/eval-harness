@@ -456,7 +456,7 @@ def _check_fill(
         )
     if dry_run:
         die("--fill and --dry-run: a dry run writes nothing", "bad-argument")
-    _actor.require_named("judge-validate --fill")
+    _actor.require_named("evh scorer validate --fill")
     from evaluation_harness.model import scorers as _scorers  # noqa: PLC0415
 
     judged = _scorers.judged_scores(sid_scorer)

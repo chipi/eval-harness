@@ -52,6 +52,10 @@ the build and the output distribution printed, shows before the run.
 
 ## Proposal
 
+*Amended 2026-12-25: since data formats 2 and 3 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a deployment is its
+own file (`data/deployments/`), not a part of the model record, its onboarding, smokes and approvals are dated `checks`
+on it, and an arm's config is a system (`data/systems/<id>.yaml`, with no dataset).*
+
 ### 1. The model record: `data/models/<model_id>.yaml`
 
 One file per model the project uses, with the fields that apply to its kind (`llm`, `ml`, `baseline`):
@@ -83,7 +87,7 @@ shim: the committed data is migrated (0.6.0's rule for formats nobody depends on
 
 Task-independent, once per deployment, and again when its build changes. It probes the model through that
 deployment's endpoint with a few fixed requests of its kind and writes the result into the deployment (an ML
-model or a baseline is onboarded through an arm that runs it, `--config <arm.yaml>`):
+model or a baseline is onboarded through an arm that runs it, `--system <id> --dataset <id>`):
 
 | probe | what it records, and flags |
 |---|---|

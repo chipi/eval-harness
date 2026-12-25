@@ -14,9 +14,9 @@
 
 A person or an agent can see everything a project keeps under `data/` and create, change and delete its settings
 (systems, goals, fieldsets, judge scorers, model records, failure-mode lists, the validate policy) with four `evh`
-commands, `data-list`, `data-show`, `data-set` and `data-delete`, in either store. The Workbench's Settings screen
-([PRD-017](PRD-017-workbench.md), W8) is the page beside them: it shows and saves the two policy files through the
-same checks.
+commands, `evh data list`, `evh data show`, `evh data set` and `evh data delete`, in either store. The Workbench's
+Settings screen ([PRD-017](PRD-017-workbench.md), W8) is the page beside them: it shows and saves the two policy files
+through the same checks.
 
 ## Background & Context
 
@@ -68,7 +68,8 @@ either store, with the same checks and the same words.
    taken.
 4. `evh data delete PATH [--dry-run] [--by WHO]` deletes a setting, or a whole run (`runs/<run_id>`: its record,
    outputs, scores and rows); `--dry-run` says what would go. A delete cannot be undone.
-5. Anything else under `data/` is written by the harness's own commands and is refused by `data-set` and `data-delete`.
+5. Anything else under `data/` is written by the harness's own commands and is refused by `evh data set` and
+   `evh data delete`.
 6. The Workbench's Settings screen shows and saves the policy files through the same operations
    ([PRD-017](PRD-017-workbench.md), W8).
 

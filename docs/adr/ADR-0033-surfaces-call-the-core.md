@@ -42,15 +42,15 @@ subprocess or calls its main; a child that must run separately uses the generic 
 - **Progress is a file, and it ships.** `_progress.step(done, total)` writes `progress.json` atomically into the
   job folder while a job runs; the job's record carries it beside what the job has spent, and the Workbench reads
   the fields. ADR-0032 deferred this ("Not now"); the deferral is withdrawn.
-- **Which commands are operations.** The five setup commands (`init`, `skills`, `check-env`,
-  `capture-scrub`, `self-test`) stay CLI-only, by decision D4 of the 2026-12-03 plan; `run_main` remains for them
+- **Which commands are operations.** The five setup commands (`evh init`, `evh skills`, `evh check --env`,
+  `evh capture scrub`, `evh self-test`) stay CLI-only, by decision D4 of the 2026-12-03 plan; `run_main` remains for them
   alone. *Amended 2026-12-24:* `check-env` is `evh check --env`, the line `evh check` (an operation) also answers, so
   its `--json` is typed too (its facts, `env_check.facts`); `run_main` remains for the other four. ADR-0032 said every command joins the registry and counted four job commands; both are corrected here.
   *Amended 2026-12-24:* the other four (`init`, `skills`, `capture-scrub`, `self-test`) answer typed results too, each
   from its own facts, so `run_main` and `_jsonout.py` are gone and no command answers `blocks`. They stay CLI-only.
-  *Corrected 2026-12-24 (owner, on the advisor's design review):* the five job commands (`job-start`, `job-list`,
-  `job-logs`, `job-stop`, `job-resume`) stay CLI-only as well, with typed results: each answers the job's record
-  (`job-list` without a job, `{jobs, total}`; `job-start`, the record and its `warnings`), the shapes the API's
+  *Corrected 2026-12-24 (owner, on the advisor's design review):* the five job commands (`evh job start`,
+  `evh job list`, `evh job logs`, `evh job stop`, `evh job resume`) stay CLI-only as well, with typed results: each answers the job's record
+  (`evh job list` without a job, `{jobs, total}`; `evh job start`, the record and its `warnings`), the shapes the API's
   `/jobs` resource answers, in the envelope every command prints under `--json`. They operate the job system, not
   the model, as the setup commands operate the project; their API is the fixed `/jobs` resource, which also serves
   a job's record, its files and its estimate. Registered as operations they would have become MCP tools (a job's
@@ -63,14 +63,19 @@ subprocess or calls its main; a child that must run separately uses the generic 
   promise that `evh migrate` removes blocks-form results is withdrawn; its consequence stands — a finished job
   from before the change has no readable stored result, and its outputs (runs, scores) stay.
 
-**Counts at this record** (a probe of the registry): 148 operations; 62 job operations, 3 converted
-(`data-delete`, `run-rescore`, `arm-smoke`); 86 non-job operations — 15 typed, 7 still in the blocks form
-(`check`, `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`,
-`stats-pair`), 64 untyped. ADR-0032's "Reads (14)" mixed the blocks reads with typed ones.
+**Counts at this record** (a probe of the registry): 148 operations (named below by their ids); 62 job operations, 3
+converted (`data-delete`, `run-rescore`, `arm-smoke`); 86 non-job operations — 15 typed, 7 still in the blocks form
+(`check`, `comparison-crosstab`, `comparison-items`, `dataset-leaderboard`, `sheet-show`, `stats-family`, `stats-pair`),
+64 untyped. ADR-0032's "Reads (14)" mixed the blocks reads with typed ones.
 
 **What the stopped approach landed.** On 2026-12-16 every answer gained `notes` and seven reads were typed
 (1A steps S0–S2); eight more schemas (rounds, prompts, studies) landed with the resume plan. The three pilot
 jobs above are converted end to end, with their CLI text byte-identical.
+
+## Amended 2026-12-25
+
+Four more commands are not operations and are not named above: `evh docs`, `evh openapi`, `evh catalog serve` and
+`evh mcp serve`. The first two print what the package holds; the last two are servers.
 
 ## Consequences
 

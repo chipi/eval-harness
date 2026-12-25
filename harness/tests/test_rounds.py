@@ -206,6 +206,22 @@ try:
         and "evh round close tickets_summary r1" in r.stdout,
         r.stdout[-900:],
     )
+    bare = subprocess.run(
+        [sys.executable, str(HERE / "cli.py"), "round", "evidence", "tickets_summary", "r1"],
+        cwd=proj,
+        env={k: v for k, v in env.items() if k != "EVH_ACTOR"},
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        encoding="utf-8",
+    )
+    check(
+        "rounds: with no terminal and no actor named, a suggested decision carries --by; with one named, it does not",
+        "evh round close tickets_summary r1" in bare.stdout
+        and all("--by person:NAME" in ln for ln in bare.stdout.splitlines() if "evh round close " in ln)
+        and "--by person:NAME" not in r.stdout,
+        bare.stdout[-900:],
+    )
     r = evh("dataset", "leaderboard", "tickets_v1", "--round", "r1")
     check(
         "leaderboard --round: the round's arms",
@@ -493,7 +509,7 @@ try:
     )  # fmt: skip
     check(
         "round-retire is a decision (RFC-027): it needs who made it, as round-close and round-carry do",
-        r.returncode != 0 and "round-retire is a decision and needs who made it" in out(r),
+        r.returncode != 0 and "evh round retire is a decision and needs who made it" in out(r),
         out(r),
     )
     r = evh("round", "open", "tickets_summary", "--dataset", "tickets_v1")

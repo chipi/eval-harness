@@ -123,7 +123,8 @@ def start_warnings(operation: str, inputs: dict[str, Any]) -> list[str]:
 
     if dataset and _reference_for(dataset)[1] is None:
         out.append(
-            f"WARNING: no reference set for {dataset}: nothing will be scored, only the outputs kept. A reference set is "
+            f"WARNING: no reference set for {dataset}: nothing will be scored against an answer. The outputs are kept, "
+            f"with what the adapter records without a reference (its score(output, None)). A reference set is "
             f"labels you promote: evh label from-run <name> --run <run_id>, then evh reference promote "
             f'{dataset} --labels <name> --tier gold|silver --reason "..." --by <you>'
         )

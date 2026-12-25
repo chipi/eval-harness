@@ -1,9 +1,9 @@
 # RFC-025: A project's data in SQLite, a project's choice
 
-- **Status**: Accepted (2026-11-06), minimal version first (owner). The first version moved a run's outputs and rows
-  only; that part is built and is part of this one. Owner, 2026-11-06: "project has file mode by default but easy to
-  change to sqlite"; "one database in project for all its data"; "catalog reads from it all data and inspector as
-  well"; "SQLite mode is SQLite mode"; "minimal version first".
+- **Status**: Accepted (2026-11-06) and built in 0.8.0 ("As built"), minimal version first (owner). The first version
+  moved a run's outputs and rows only; that part is built and is part of this one. Owner, 2026-11-06: "project has file
+  mode by default but easy to change to sqlite"; "one database in project for all its data"; "catalog reads from it all
+  data and inspector as well"; "SQLite mode is SQLite mode"; "minimal version first".
 - **Authors**: Marko Dragoljevic
 - **Related**: [RFC-024](RFC-024-run-outputs-in-one-file.md) (one reader for outputs, the pattern repeated here);
   `research/internal/PLAN_0.8.0.md` S0

@@ -266,7 +266,9 @@ try:
         "study-show: the spec as written, the trials, the best, how it ended, the confirmations and the trials' systems",
         show["spec"]["sampler"] == "grid"
         and show["best"] == "s1-t1"
-        and show["summary"] == "2 trial(s), 1 kept"
+        and show["summary"].startswith(
+            "2 trial(s), 1 kept. Confirmed on "
+        )  # what its last confirmation found
         and show["trial_systems"] == ["s1-t1", "s1-t2", "s1-t10"]
         and len(show["confirms"]) == 2
         and show["file"].endswith("studies/g/s1.yaml")

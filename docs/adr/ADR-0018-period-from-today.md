@@ -30,6 +30,10 @@ goes stale: a catalog built on Friday would still call Friday "today" on Monday.
   visits.
 - **A trend compares with the same days of the period before**; all time has none.
 
+## Amended 2026-12-25
+
+The period travels as `?period=30d`, beside the page's other state; a `#p30d` link no longer opens at its period.
+
 ## Consequences
 
 - A week-old catalog is still right about this week; only the facts (the runs) are as old as

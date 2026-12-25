@@ -155,6 +155,16 @@ try:
                 "space:\n  groups:\n    - {name: length, reason: how much to keep, params: {sentences: [2, 3, 4]}}\n")  # fmt: skip
     dry = evh("study", "run", "g/s1", "--spec", grid, "--dry-run")
     dry_wrote = _runstore.exists(proj, "studies/g/s1.yaml")
+    free = spec("free", Path(grid).read_text(encoding="utf-8"))
+    unset = evh("study", "run", "g/s1", "--spec", free, "--dry-run")
+    capped = evh("study", "run", "g/s1", "--spec", free, "--dry-run", extra={"EVAL_MAX_COST_USD": "2.5"})
+    check(
+        "study run --dry-run says the dollar cap's value, or that none is set, never the variable's name as a value",
+        "no dollar cap set" in unset.stdout
+        and "$EVAL_MAX_COST_USD" not in unset.stdout
+        and "$2.5 in all" in capped.stdout,
+        (unset.stdout[-300:], capped.stdout[-300:]),
+    )
     r = evh("study", "run", "g/s1", "--spec", grid, "--json")
     st = study_of("g", "s1")
     outs = {t["change"]["params"]["sentences"]: t["outcome"] for t in st.get("trials", [])}
@@ -353,7 +363,7 @@ try:
     rn = _cli.run(proj, nobody, "study", "confirm", "g/s1", "--test", "tk_test", "--rule", "superiority")
     check(
         "study-confirm without --dry-run is a decision: it needs who made it",
-        rn.returncode != 0 and "study-confirm is a decision and needs who made it" in rn.stderr,
+        rn.returncode != 0 and "evh study confirm is a decision and needs who made it" in rn.stderr,
         (rn.returncode, rn.stderr[-300:]),
     )
     c = evh("study", "confirm", "g/s1", "--test", "tk_test", "--rule", "superiority", "--json")
@@ -372,6 +382,12 @@ try:
         and looks.get("next") == 2 and "run promote" in c.stderr,
         (d.stdout[-300:], c.stderr[-500:], conf, looks.get("next")),
     )  # fmt: skip
+    shown = evh("study", "show", "g", "s1").stdout
+    check(
+        "study show after a confirmation says what it found, not that a confirmation is still to come",
+        "Confirmed on tk_test: better." in shown and "no evidence" not in shown,
+        shown[-500:],
+    )
     said_delta = re.search(r"; (\S+) on validation, where it was chosen", c.stderr)
     check(
         "study-confirm: the validation delta is rounded as the test delta is (4 significant digits)",

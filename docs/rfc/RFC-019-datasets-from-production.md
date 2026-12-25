@@ -5,7 +5,8 @@
   owner's call.
 - **Replaced in part**: references from outcomes (and second references as silver) by
   [RFC-023](RFC-023-labels-and-references.md): labels from a capture's outcomes are a `rule` label set, and
-  a reference set is labels you promote.
+  a reference set is labels you promote. ADR-0020 is superseded by
+  [ADR-0022](../adr/ADR-0022-references-are-promoted-labels.md).
 - **Authors**: Marko Dragoljevic
 - **Related PRD**: [PRD-014](../prd/PRD-014-datasets-from-production.md); also
   [PRD-006](../prd/PRD-006-datasets-versions-fields.md) (versions, item fields),
@@ -137,7 +138,7 @@ any public surface.
   an edit.
 - **Which reference decides** ([ADR-0020](../adr/ADR-0020-second-references-are-silver.md), accepted): a goal
   decides on `gold/<D>`. Every other reference on the dataset is `silver/<name>`, with its caveat, and is read
-  through `rescore --reference-id`. The goal page then shows exactly one recommendation, and the others beside
+  through `evh run rescore --reference`. The goal page then shows exactly one recommendation, and the others beside
   it.
 - **Coverage is recorded as today.** A scorer leaves the key out on an unlabelled item.
 

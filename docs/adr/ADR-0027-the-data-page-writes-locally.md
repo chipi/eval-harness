@@ -17,21 +17,21 @@ person can edit; the owner asked for a small page to manage settings and data.
 
 ## Decision
 
-*Amended: the page is retired with 0.8.0's Workbench. What carries on is its Status line's rules (this machine
-only, `X-EVH-Data: 1`, no other origin) and the commands `data-list`, `data-show`, `data-set`, `data-delete`, which
-share the page's module (`_data_page`).*
+*Amended: the page is retired with 0.8.0's Workbench. What carries on is its Status line's rules (this machine only,
+`X-EVH-Data: 1`, no other origin) and the commands `evh data list`, `evh data show`, `evh data set`, `evh data delete`,
+which share the page's module (`_data_page`).*
 
 - **The data page is the one page that writes.** It writes a project's settings (systems, goals, fieldsets, judge
   scorers, model records, failure-mode lists, the validate policy) and deletes runs. Everything the harness writes
   stays read-only, there as everywhere.
 - **Only on this machine.** Its write calls (`PUT /api/data/form`, a setting's values; `DELETE /api/data/file`, a
-  setting or a run; `POST /api/data/rebuild`, the catalog rebuilt) are served by `catalog-serve` in
+  setting or a run; `POST /api/data/rebuild`, the catalog rebuilt) are served by `evh catalog serve` in
   its local mode only (127.0.0.1, a Host naming this machine), and each must carry `X-EVH-Data: 1`, a header a page
   from another origin cannot send without a CORS preflight the server never grants. A public server (`--public`)
   answers no `/api/data` call at all.
-- **One implementation.** The page and `evh data list`, `data-show`, `data-set`, `data-delete` call the same module (`_data_page`),
-  which reads and writes through `_store`, so the page and the command line refuse the same things with the same
-  words.
+- **One implementation.** The page and `evh data list`, `evh data show`, `evh data set`, `evh data delete` call the same
+  module (`_data_page`), which reads and writes through `_store`, so the page and the command line refuse the same
+  things with the same words.
 - **SQLite only, deployed on purpose** (owner). The page is the Configure menu of a SQLite project that
   sets `configure: true`; without it the catalog is built and served with no Configure part at all, and a files
   project can never turn it on (it is edited in its files).
@@ -39,6 +39,6 @@ share the page's module (`_data_page`).*
 ## Consequences
 
 - Rule 1 becomes "the catalog is read-only, but for the data page, which writes settings on this machine only".
-- A setting changed on the page is checked against its schema, as `validate` would; a run made with a config keeps
+- A setting changed on the page is checked against its schema, as `evh check` would; a run made with a config keeps
   the settings it recorded (its fingerprint), so editing a config changes future runs only.
 - A deployment is unchanged: its server is public and refuses the page's calls.

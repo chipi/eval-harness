@@ -38,7 +38,9 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
 - Silver and gold numbers are never ranked together or tested against each other; nor are numbers against two
   different label sets.
 - A label always says who gave it (`person`, `model`, `rule`), when, and the guideline it followed.
-- A reference is made only by promoting labels, with a reason, and says which set it came from and its source.
+- A reference is made only by promoting labels, with a reason, and says which set it came from and its source. The one
+  other way, `evh reference manifest`, records the promotion of texts a fetch script built, which are no label set, and
+  names whose they are.
 - A run's outputs can become labels without a second paid pass, recording the run, its system and fingerprint.
 - Labels follow an item by its content, into later versions and other datasets with the same item.
 - Changing the reference costs nothing: stored outputs are re-scored, never regenerated.
@@ -46,8 +48,9 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
 
 ## Non-Goals
 
-- **No labelling in the pages.** The pages never write (PRD-004); a person labels in a sheet
-  (`label-sheet`, `label-import`), and the inspector's selection gives the command that makes one.
+- **No labelling in the catalog or the inspector.** Their pages never write (PRD-004); a person labels in a sheet
+  (`evh label sheet`, `evh label import`) or on the Workbench's labelling screen ([PRD-017](PRD-017-workbench.md), W2),
+  and the inspector's selection gives the command that makes a sheet.
 - **No tier rule.** Nothing makes a person's labels gold or forbids a model's: the promotion decides and records
   the source beside the tier.
 - **No automatic promotion**: no command makes a reference as a side effect.
@@ -99,7 +102,7 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
   `--kind model` when a tool filled it. A filled `pick` or `score:` column is a judgement, not a label: it becomes
   unvalidated judged runs (`--scorer`, PRD-003), never a label set.
 - **FR2.4**: `evh label from-run S --run R` makes a `model` set of a finished run's outputs and calls nothing;
-  it refuses what `run-promote` refuses (a dirty tree, an unknown build), an unfinished, derived or other-dataset
+  it refuses what `evh run promote` refuses (a dirty tree, an unknown build), an unfinished, derived or other-dataset
   run, an empty output and outputs that stopped at `max_tokens` (`--allow-cut-off`).
 - **FR2.5**: `evh label from-capture` makes a `rule` set from a capture's recorded outcomes (PRD-014).
 - **FR2.6**: A set is never edited; a correction is a new set. Labels follow the item by its sha256.
@@ -122,7 +125,8 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
   `references/<tier>/<name>/` (`--name`, default the dataset's id); the manifest records `promoted_from` (the set, its dataset, its source), the reason,
   who and when, and for a `model` set who authored the texts (its system, model and run). A reason must be a
   sentence; a reference set is never overwritten.
-- **FR3.2**: `label-from-run` takes `--not-redistributed` to keep a set's texts out of git (a `.gitignore` beside them).
+- **FR3.2**: `evh label from-run` takes `--not-redistributed` to keep a set's texts out of git (a `.gitignore` beside
+  them).
 
 ### FR4: The arm whose outputs became the labels
 

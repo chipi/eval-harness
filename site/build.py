@@ -1001,13 +1001,13 @@ def home(f: dict) -> str:
             "Round 1",
             "Shortlist",
             "Twenty candidates on a frozen dataset; the paired tests say which ten to drop.",
-            "evh round open · round-retire",
+            "evh round open · evh round retire",
         ),
         (
             "Round 2",
             "Change the scoring",
             "A rule was wrong: preview what it moves, re-score the round at $0.",
-            "evh goal score-preview · rescore --round",
+            "evh goal score-preview · evh run rescore --round",
         ),
         (
             "Round 3",
@@ -1033,19 +1033,19 @@ def home(f: dict) -> str:
             "Evaluate",
             "Against labels",
             "Production's decisions as an arm, scored against labels a person, a model or a rule gave.",
-            "evh arm from-capture · label-sheet",
+            "evh arm from-capture · evh label sheet",
         ),
         (
             "Pick",
             "What to keep",
             "The rows where it was wrong, or saw something new, picked for the dataset you govern.",
-            "evh sheet show · pick",
+            "evh sheet show · evh dataset pick",
         ),
         (
             "Round 5",
             "The next version",
             "v2 from v1 and the picks you choose; the deployed baseline against new candidates on it.",
-            "evh dataset extend · round-open --from",
+            "evh dataset extend · evh round open --from",
         ),
     ]
 

@@ -35,6 +35,11 @@ Round 1 of the triage goal shows each gap (RFC-019 §8, `research/internal/TRIAG
 
 ## Design
 
+*Amended 2026-12-25: since data format 4 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a re-score is a score
+under its run (`data/runs/<run_id>/scores/<scorer>@<reference>/`); `runs-rescored/`, `rescore --out` and the throwaway
+`data/runs-*` folders are gone (scratch runs go under `.build/`). Since 0.9.0
+([RFC-042](RFC-042-what-a-learned-controller-needs.md) B) `limit: baseline` inside a round reads the round's baseline.*
+
 ### 1. The scorer a run was judged by
 
 `scorer_of(metrics)`: for a derived run, `derived.with` (the adapter's `sha256` and path, a judge's scorer id); for
@@ -131,18 +136,19 @@ promoted baseline the axis says so and applies no limit. `evh goal list` and the
   counts as a new scorer too. That is the conservative side: a re-score is never skipped for a scoring change, and
   `goal-score-preview` says whether anything moved. `validate`'s note (§7) groups a round's arms **by adapter**: arms
   with different adapters (a hosted LLM's and a fine-tune's) were never one scorer.
-- **`--keep all`** carries every arm of `--from` (the round's arms, as `evh round list` lists them).
+- **`--keep all`** carries every arm of `--from` (the round's arms, as `evh round show` lists them).
 - **§9's paired test gates each arm on its own** (owner, 2026-10-31): p < 0.05 against the baseline, not corrected
   across the arms, as a numeric limit gates each arm. Built first with Holm across the group, it ruled out nothing in
   the triage round (56 arms, 31 noise items), not even the arm that escalates everything; per arm it rules out two.
   Holm stays where the decision claims one arm beats the others (the contenders).
-- **A round's evidence notes how many arms it reads from a re-score**, and `evh round list` prints the round's scorer
-  and each scoring change, as the goal page's round section lists them.
+- **A round's evidence notes how many arms it reads from a re-score**, and `evh round show` prints the round's scorer
+  and each scoring change, as the goal page's round section lists them. Each carried arm's deciding measure before and
+  after is printed by `evh round open` as it re-scores.
 - **Found while building:** adapters and hooks were imported through Python's bytecode cache, which trusts a `.pyc`
   while the source's mtime (whole seconds) and size match; a scorer edited within the second to a value of the same
   length ran its old code while the re-score recorded the new code's hash. `load_module` now compiles from the
   source every time (a regression test in `test_scoring_evolves.py`).
-- `rescore --dataset-id` without `--out` re-scores the measured runs of every runs directory git keeps (not only
+- `evh run rescore --dataset` without `--out` re-scores the measured runs of every runs directory git keeps (not only
   `data/runs`), each into its designated place.
 
 ## Testing

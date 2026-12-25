@@ -735,7 +735,7 @@ def close_study(goal: str, sid: str, reason: str) -> dict[str, Any]:
             if kept
             else "nothing beat the baseline"
         )
-        + ". Research: no evidence; study-confirm on a test set is the one step that gives it."
+        + ". Research: no evidence; evh study confirm on a test set is the one step that gives it."
     )
     ev = append(
         goal, sid, {"event": "end", "reason": reason, "summary": summary, "spent_usd": st["spent_usd"]}

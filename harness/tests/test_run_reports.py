@@ -249,4 +249,13 @@ try:
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 
+from evaluation_harness import run as _run  # noqa: E402
+
+check(
+    "the STOPPED line's reason: 'e.g.' does not end the sentence (it read '(e.g.).', the newcomer run of 2026-12-25)",
+    _run._first_sentence("set it to the proxy's address (e.g. http://127.0.0.1:4001). Then run it again.")
+    == "set it to the proxy's address (e.g. http://127.0.0.1:4001).",
+    _run._first_sentence("set it to the proxy's address (e.g. http://127.0.0.1:4001). Then run it again."),
+)
+
 sys.exit(summary())

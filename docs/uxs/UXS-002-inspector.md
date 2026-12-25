@@ -152,7 +152,7 @@ reference bytes):
 - otherwise "Conditions · k of n fields differ", the warnings, and a table of the differing
   fields, one column per arm, the cells that differ from the baseline marked. Warnings: different
   scorers ("these numbers are different measurements. Re-score them with one adapter (evh
-  rescore) before reading the test."; for imported runs, which `evh run rescore` cannot re-score, "Import them again,
+  run rescore) before reading the test."; for imported runs, which `evh run rescore` cannot re-score, "Import them again,
   scored by one scorer (evh run import)"), different reference bytes, different item bytes, and for a
   speed measure either "compared across deployments (where the model ran)" when a `deployment.*` field
   differs, or "measured from different runners" when only a `machine.*` field does. A runner that
@@ -321,13 +321,12 @@ browser, the same model.
 | each item's outputs and reference together (terminal only) | `evh comparison items --runs A,B [--disagree] [--where F:V] [--baseline A] [--max-chars N]`: per item each run's decision, whole output, scores and recorded `_meta`, the references and labels; text cuts an output at `--max-chars` (300) and leaves a JSON output's `_` keys out, `--json` is whole |
 | the analysis charts | `--analysis`: the spread per arm and the difference from the baseline, per item, as numbers; `--x <metric>` adds each arm's mean on a second metric (the scatter) |
 
-For an agent, each of these is an MCP tool named as its command: `comparison-show` (`runs`, `baseline`, `metric`,
-`where`, `by`, `disagree`, `analysis`, `x`, `round`, `goal`, `label`, `rescore`, `family`, `threshold`, `cluster`,
-`series`), `evh comparison items --item` (`runs`, `item`),
-`comparison-items` (`runs`, `disagree`, `where`, `baseline`, `max_chars`), `comparison-crosstab` (`runs`, `crosstab`,
-`group`, `group_match`, `where`, `max_ids`) and `sheet-show` (`dataset`, `runs`, `scores_only`, `wrong_against`,
-`new_vs`, `split`, `unlabelled`); `sheet-export`, which writes a file (an operation run as a job: `POST /api/v1/datasets/{dataset}/sheets`), is not a
-tool. A public server
-(`evh mcp serve --public`, and this repository's at `/mcp`) offers `comparison-show` and, without `group` and `group_match`
-(a recorded field can hold text), `comparison-crosstab`, as the public inspector serves no item text, output or
-label; `crosstab` of two scores stays.
+For an agent, each of these is an MCP tool, named by its operation id (the command's words joined by a hyphen):
+`comparison-show` (`runs`, `baseline`, `metric`, `where`, `by`, `disagree`, `analysis`, `x`, `round`, `goal`, `label`,
+`rescore`, `family`, `threshold`, `cluster`, `series`), `comparison-items` (`runs`, `item`, `disagree`, `where`,
+`baseline`, `max_chars`), `comparison-crosstab` (`runs`, `crosstab`, `group`, `group_match`, `where`, `max_ids`) and
+`sheet-show` (`dataset`, `runs`, `scores_only`, `wrong_against`, `new_vs`, `split`, `unlabelled`); `sheet-export`, which
+writes a file (an operation run as a job: `POST /api/v1/datasets/{dataset}/sheets`), is not a tool. A public server
+(`evh mcp serve --public`, and this repository's at `/mcp`) offers `comparison-show` and, without `group` and
+`group_match` (a recorded field can hold text), `comparison-crosstab`, as the public inspector serves no item text,
+output or label; `crosstab` of two scores stays.

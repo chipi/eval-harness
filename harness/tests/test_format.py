@@ -164,6 +164,50 @@ try:
         and (numbers[-1] if numbers else _format.OLDEST) == _format.FORMAT,
         numbers,
     )
+
+    # Every command refuses a project at an older format, not only the ones that read a record through the model:
+    # `evh dataset create` wrote into a format-7 project and `evh check` passed it (the 0.9.0 notes check, 2026-12-25).
+    old = base / "old"
+    evh(base, "init", str(old), "--store", "files", "--tutorial")
+    old_stamp = old / "data" / _format.NAME
+    old_stamp.write_text(
+        old_stamp.read_text(encoding="utf-8").replace(
+            f"format: {_format.FORMAT}", f"format: {_format.FORMAT - 1}"
+        ),
+        encoding="utf-8",
+    )
+    refused = {
+        c: evh(old, *c.split())
+        for c in (
+            "run list",
+            "metric list",
+            "data list",
+            "baseline list",
+            "heldout list",
+            "check",
+            "dataset create zz --source-dir tutorial/tickets",
+            "job list",
+        )
+    }
+    check(
+        "a project one format behind: reads, check, a write and the job list are all refused as old-format",
+        all(r.returncode == 1 and "ERROR (old-format)" in r.stderr for r in refused.values()),
+        {c: (r.returncode, (r.stderr or r.stdout)[:80]) for c, r in refused.items()},
+    )
+    check(
+        "the refused write wrote nothing",
+        not (old / "data" / "datasets" / "zz.json").exists(),
+        sorted(x.name for x in (old / "data").iterdir()),
+    )
+    allowed = {
+        c: evh(old, *c.split()) for c in ("migrate --dry-run", "docs", "check --env", "run list --help")
+    }
+    check(
+        "what an old project still needs is not refused: migrate --dry-run, docs, check --env, a command's --help",
+        all("old-format" not in r.stderr for r in allowed.values())
+        and allowed["migrate --dry-run"].returncode == 0,
+        {c: (r.returncode, (r.stderr or r.stdout)[:80]) for c, r in allowed.items()},
+    )
 finally:
     shutil.rmtree(base, ignore_errors=True)
 sys.exit(summary())

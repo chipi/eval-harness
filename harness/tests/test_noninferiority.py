@@ -189,6 +189,16 @@ arms6 = {
 by_leader = axes.decide(
     {"success_criteria": {"primary": {"measure": "q", "direction": "higher"}}}, arms6, baseline="base"
 )
+alone = " ".join(
+    axes.decide(
+        {"success_criteria": {"primary": {"measure": "q", "direction": "higher"}}}, {"top": arms6["top"]}
+    )["why"]
+)
+check(
+    "one arm: the contender rule says there is no other arm to test, never 'Holm across 0'",
+    "no other arm to test" in alone and "Holm across 0" not in alone,
+    alone,
+)
 by_base = axes.decide(
     {
         "success_criteria": {

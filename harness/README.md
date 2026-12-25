@@ -62,13 +62,13 @@ what people thought:
 
 | what goes wrong | what this does about it |
 | --- | --- |
-| two numbers measured on different data, compared anyway | `run-compare` **refuses** across `dataset_id`s |
+| two numbers measured on different data, compared anyway | `evh run compare` **refuses** across `dataset_id`s |
 | a delta smaller than the run-to-run jitter, called an improvement | `--repeat 3` reports the arm's own spread; deltas below it are marked noise |
-| nobody knows which code produced a number | every run records `build.ref`; `validate` fails without it |
-| a source file changed under a frozen dataset | every item is hashed; `materialize` re-verifies and fails loudly |
+| nobody knows which code produced a number | every run records `build.ref`; `evh check` fails without it |
+| a source file changed under a frozen dataset | every item is hashed; `evh dataset materialize` re-verifies and fails loudly |
 | model-generated references quoted as ground truth | gold and silver are distinct; every run records which it used |
 | "model B is better" with no mention of 4× the cost | cost, tokens and latency recorded beside quality |
-| a baseline nobody can justify | `promote` refuses a dirty build, an unknown build, or a reason under three words |
+| a baseline nobody can justify | `evh run promote` refuses a dirty build, an unknown build, or a reason under three words |
 
 The refusals are the product. A tool that always yields a number teaches people
 to trust numbers.
@@ -87,11 +87,11 @@ data/datasets/       the dataset_id — the thing that makes two numbers compara
 data/materialized/   derived, regenerable, disposable
       ↓  evh run create          → scores + cost + speed + build provenance
 data/runs/
-      ↓  evh label from-run / label-import / label-from-capture   labels: a model's, a person's, a rule's
+      ↓  evh label from-run / label import / label from-capture   labels: a model's, a person's, a rule's
 data/labels/
       ↓  evh reference promote       ground truth to score against: labels promoted (gold | silver), with a reason (--by or EVH_ACTOR is required, even at a terminal)
 data/references/
-      ↓  evh dataset leaderboard / pair-test / family-test / run-compare
+      ↓  evh dataset leaderboard / stats pair / stats family / run compare
 data/baselines/      evh run promote — the number future work is judged against
 
 optional, later, from the same frozen outputs (the originals are never touched):
@@ -100,7 +100,7 @@ optional, later, from the same frozen outputs (the originals are never touched):
 
 beside them, also optional:
 data/goals/          what each evaluation is for; a run names one with `evh run create --goal`
-data/rounds/         eval rounds of a goal: evh round open / round-list / round-close
+data/rounds/         eval rounds of a goal: evh round open / round list / round close
 data/fields/         field sets: the typed facts a project's items carry (`--fieldset`)
 data/profiles/       evh dataset profile   what is inside a dataset, for its page (no text by default)
 .build/catalog/      evh catalog build / evh catalog serve   pages over the runs, and the inspector
@@ -213,16 +213,16 @@ The same frozen outputs can be measured again in three ways, and none of them is
 | new code scorer | the metric, as code | $0 | `evh run rescore` |
 | judge scorer | the metric, delivered by LLM judges validated against people | billed, capped | `evh scorer judge` |
 
-A **judge scorer** (`data/scorers/<id>.yaml`) names two or more judges from different vendor
-families, the task they score, the prompt, and the runs that validated each judge against
-human ratings. The command refuses a judge nobody validated (`--unvalidated` runs it with
-every number labelled), freezes a blinded, shuffled judging set, stores every verdict so a
-rerun costs $0, and writes scored runs that `leaderboard`, `stats-pair` and `stats-family`
-read unchanged. The scorer's `mode` says what a judge is asked: `grade` each output (the default), `pick` the
-best of an item's outputs, or `pairwise` the better of two; a judge is validated in the mode it is used, and pick
-and pairwise report win rates and Bradley-Terry strengths. An eval's primary metric changes only by a recorded decision.
-Walkthrough: [tutorial 3](../docs/tutorials/3-frontier-reference-and-judging.md#5-re-measure-with-an-llm-judge-optional);
-reference: [RUNBOOK §12](docs/RUNBOOK.md#12-re-measure-with-a-validated-judge); why:
+A **judge scorer** (`data/scorers/<id>.yaml`) names two or more judges from different vendor families, the task they
+score, the prompt, and the runs that validated each judge against human ratings. The command refuses a judge nobody
+validated (`--unvalidated` runs it with every number labelled), freezes a blinded, shuffled judging set, stores
+every verdict so a rerun costs $0, and writes scored runs that `evh dataset leaderboard`, `evh stats pair` and
+`evh stats family` read unchanged. The scorer's `mode` says what a judge is asked: `grade` each output (the
+default), `pick` the best of an item's outputs, or `pairwise` the better of two; a judge is validated in the mode it
+is used, and pick and pairwise report win rates and Bradley-Terry strengths. An eval's primary metric changes only
+by a recorded decision. Walkthrough:
+[tutorial 3](../docs/tutorials/3-frontier-reference-and-judging.md#5-re-measure-with-an-llm-judge-optional); reference:
+[RUNBOOK §12](docs/RUNBOOK.md#12-re-measure-with-a-validated-judge); why:
 [ADR-0001](../docs/adr/ADR-0001-judge-scorers.md).
 
 ## Set a model up before you test it
@@ -238,8 +238,8 @@ evh arm smoke --system my_system_v1 --dataset my_v1   # a few items with the sys
 evh model list                                       # which models are onboarded, vetted, and where they run
 ```
 
-`model-onboard` and `arm-smoke` call the model (a few calls each, billed like any other); `model-list` and `model-show`
-reads.
+`evh model onboard` and `evh arm smoke` call the model (a few calls each, billed like any other); `evh model list`
+and `evh model show` only read.
 
 An arm names the record and deployment (`model_record:`, `deployment:`), and its run's fingerprint takes the
 weights, server and machine from it. Walkthrough: [tutorial 7](../docs/tutorials/7-set-up-a-model.md); reference:
@@ -353,12 +353,12 @@ bundled adapter a pinned project has is `evaluation_harness/adapter.py`.
 | `scripts/ops/records.py` | what runs and baselines exist: `evh run list`, `evh baseline list` |
 | `schemas/` | the contracts: dataset, metrics (a run), baseline, system (an arm), goal, field set, judge scorer, judging set, verdict |
 | `scripts/_fields.py`, `scripts/_fetch.py` | item fields (types, checks, the catalog's summary) and items fetched from a pinned URL (ADR-0003) |
-| `scripts/stats.py` | the one paired test: `stats-pair`, `stats-family` and the inspector all call it |
+| `scripts/stats.py` | the one paired test: `evh stats pair`, `evh stats family` and the inspector all call it |
 | `scripts/rescore.py` | re-score stored outputs for a new reference or scorer, $0 |
 | `scripts/judge_score.py`, `scripts/judging.py` | the judge scorer: gate, judging set, verdicts, projection; prompt, parser, judge client |
 | `scripts/catalog_build.py`, `scripts/catalog_serve.py`, `catalog_assets/` | the catalog's pages, and the run inspector; `catalog_periods.py` the period (from today) and the trends, `catalog_arms.py` the arms page |
 | `scripts/catalog_adapter.py` | what the catalog asks of a project's data, and `HarnessAdapter`, the answer for this layout |
-| `scripts/catalog_views.py`, `scripts/ops/views.py`, `scripts/model/*_views.py` | the catalog and the inspector in the terminal: `evh view overview`, `view-activity`, `dataset-list`, `arm-list`, `reference-list`, `metric-list`, `goal-list`, `comparison-show` |
+| `scripts/catalog_views.py`, `scripts/ops/views.py`, `scripts/model/*_views.py` | the catalog and the inspector in the terminal: `evh view overview`, `evh view activity`, `evh dataset list`, `evh arm list`, `evh reference list`, `evh metric list`, `evh goal list`, `evh comparison show` |
 | `tests/` | this repository's tests (`make test`, `tests/self_test.py`) and the GUIDE and the offline tutorials run in a fresh project (`make guide-check`); not in the package. The ones that run `evh` install the real wheel (`tools/_wheel.py`, which the deploy uses too). `scripts/test_stats.py` ships: `evh self-test` runs it |
 | `tools/` | this repository's report checks (`check_report_claims.py` and friends), judge validations and `*_report.py` tables; not in the package |
 | `tests/test_inspector_browser.py`, `requirements-browser.txt` | the catalog and the inspector in headless Chromium: `make browser-install`, then `make browser-check` |

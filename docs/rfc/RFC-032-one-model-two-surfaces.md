@@ -199,6 +199,11 @@ part of deploy and not just everyone for themselves"):
 - the harness ships the commands (`migrate --check`, `--dry-run --json`, `--backup`) and a runbook section; each
   deployment's own infra calls them.
 
+*Amended 2026-12-25: this release's format is 8 and ships one step, `m0008`, which migrates from 7; older data is brought
+to 7 by eval-harness 0.8.3 first, so the earlier steps and the frozen fixture per format are no longer in the repository
+([ADR-0029](../adr/ADR-0029-one-model-two-surfaces.md), "Amended 2026-12-25"). `evh migrate` has no `--backup`: it copies
+a SQLite database before the first change by itself.*
+
 ### The first steps of the migration this RFC makes
 
 - the four run folders with outputs become `runs/`, with the machine and the purpose as fields; the four others
@@ -268,6 +273,11 @@ and the Workbench's screens that need it are wired behind it.
 7. Scorers and judges, studies, faithfulness.
 8. The catalog onto the views.
 9. What RFC-026 built that this replaces is removed (the reads by process, the registry from parsers); the ADR.
+
+*Amended 2026-12-25: since 0.9.0 a judge's key is its `key_file`, and the `EVAL_JUDGE_<NAME>` keys of step 7 are removed
+([ADR-0005](../adr/ADR-0005-credentials-per-role.md)). `round-open`, `round-carry` and `study-confirm` are decisions
+that take no reason ([ADR-0029](../adr/ADR-0029-one-model-two-surfaces.md)). The operation ids in these decisions are
+those of their day ([RFC-043](RFC-043-commands-by-domain.md) has today's).*
 
 ## Testing
 

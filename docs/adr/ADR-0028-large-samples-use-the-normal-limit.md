@@ -46,7 +46,7 @@ their level: real errors of the limit.
 
 From `LARGE_SAMPLE` = 10,000 units (items, or clusters when the test is clustered) both tests report their normal
 limit. Below it nothing changes: the same draws, the same p, bit for bit; every committed result has at most 280
-items and keeps its numbers. `stats-family` draws its opponents from one random stream: the stream moves past an
+items and keeps its numbers. `evh stats family` draws its opponents from one random stream: the stream moves past an
 opponent that takes the limit as if its signs were drawn, whenever a later opponent is still resampled, so a family
 that mixes sizes keeps those p's too. Both commands say which way each p was found (`method`: `exact`, `sampled`,
 `normal limit`). A p from the limit is not a count over draws: it is not a multiple of 1/(permutations + 1), and it
@@ -59,8 +59,8 @@ off). The key holds the data and the algorithm, so a kept p is never stale.
 ## Consequences
 
 - Positive: at 10,000 items a comparison costs milliseconds instead of half a minute: the bench's 50-arm catalog took
-  12.8 s (1,532 s before) and `stats-family` 1.6 s (332.5 s); `goal-leaderboard` after `catalog` reads the p's the catalog drew
-  (the p cache, now on by default). The intervals were already analytic above 30 items.
+  12.8 s (1,532 s before) and `evh stats family` 1.6 s (332.5 s); `evh goal leaderboard` after `evh catalog build` reads
+  the p's the catalog drew (the p cache, now on by default). The intervals were already analytic above 30 items.
 - Negative: below 10,000 items a first comparison still resamples, measured at 1,000 items about 1 s a sign-flip and
   2 s a bootstrap-t, at 10,000 8.1 s and 22.9 s (so up to about 23 s just below the threshold): heavy-tailed or
   sparse data need the resampling there. What a catalog, a goal or a comparison needs is drawn at once in child

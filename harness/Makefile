@@ -129,6 +129,8 @@ browser-check:
 	$(PYTHON) tests/test_workbench_paid_browser.py
 	$(PYTHON) tests/test_inspector_names_browser.py
 	$(PYTHON) tests/test_judge_gold_browser.py
+	$(PYTHON) tests/test_workbench_idle_browser.py
+	$(PYTHON) tests/test_workbench_round_screens_browser.py
 
 # The catalog of this repository's own runs in Chromium (tests/test_catalog_real_browser.py): the
 # pages at the size the deployment serves. Reuses budget-check's catalog, else builds it.
@@ -335,7 +337,7 @@ reference-calibrate:
 
 # Without OUT the re-scores land where the tool designates (data/runs-rescored/<scorer>/<source>/, RFC-022).
 run-rescore:
-	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --reason "$(WHY)",--dataset $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference-id $(REFERENCE),)
+	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --reason "$(WHY)",--dataset $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference $(REFERENCE),)
 
 # What each arm actually cost, from `_meta.usage.cost` rather than the price table in
 # its yaml. Added because RUNBOOK §7b documented this verb before it existed.

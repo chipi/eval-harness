@@ -39,7 +39,7 @@ that answers ([RUNBOOK](../harness/docs/RUNBOOK.md#7-compare-with-the-noise-floo
    not whether it was good): `output_words`, `output_chars`, `lines`, `chars`, `n_items`, `reasoning_tokens`;
 5. the default, for a measure nothing declares: higher, with a `NOTE` where a ranking rests on it.
 
-`validate` (V14) fails two goals that give one measure opposite directions on one dataset, and a goal that
+`evh check` (V14) fails two goals that give one measure opposite directions on one dataset, and a goal that
 contradicts its runs.
 
 ### Summarisation — continuous overlap
@@ -221,10 +221,11 @@ price tier.
 
 Every one is loaded from [HuggingFace](https://huggingface.co/). For the first nine, the
 commit SHA and `model.safetensors` byte size are recorded in the run fingerprint, so a
-silent upstream change is detectable. **For five of the last six they are not** (all but
-`bert_base_ta`): their runs record `revision: null` and no weight files (two snapshots in the cache — see
-[`KNOWN_ISSUES.md`](../research/internal/KNOWN_ISSUES.md)), so the revisions below were read from
-the cache by hand and are a record, not a fingerprint.
+silent upstream change is detectable. **For the last six they mostly are not**: their runs of
+2026-09-30 record `revision: null` (all but one run of `bert_base_ta`) and no weight files (two
+snapshots in the cache — see [`KNOWN_ISSUES.md`](../research/internal/KNOWN_ISSUES.md)), so the
+revisions below were read from the cache by hand and are a record, not a fingerprint. The later runs
+on the DailyMail slice (`bart_m`, `bart_s`, `bart_l_xsum`) do record theirs.
 
 | arm | HuggingFace model | weights size | revision (HF commit) | role |
 |---|---|---|---|---|
@@ -262,7 +263,7 @@ licence (below).
 ship only `pytorch_model.bin`, which `transformers` refuses to `torch.load` below torch 2.6
 ([CVE-2025-32434](https://github.com/advisories/GHSA-53q9-r3pm-6pq6)); x86_64 macOS has no
 torch above 2.2.2. The revisions above are the `main` commits the runs loaded — read from
-the local cache, because these runs' fingerprints record `revision: null` (see
+the local cache, because these runs' fingerprints record `revision: null`, all but one of `bert_base_ta`'s (see
 [`KNOWN_ISSUES.md`](../research/internal/KNOWN_ISSUES.md)). **Each also has a safetensors conversion
 PR on the Hub** — `refs/pr/29` (12-6), `refs/pr/2` (6-6), `refs/pr/9` (xsum) and `refs/pr/1`
 for the three BERTs. On torch 2.2.2, through each arm's own adapter
@@ -333,8 +334,8 @@ Ranking arms by a mean is not a result until you know which gaps survive noise.
 **When items are not independent:** comments of one thread, questions about one document, decisions on
 one incident share a cause, and testing them one by one counts that cause several times: p and the interval
 come out too small ([Miller 2024](https://arxiv.org/abs/2411.00640) measured clustered errors 1.1 to 3 times
-the naive ones). Name the item field that groups them, `--cluster FIELD` on `stats-pair`, `stats-family` and
-`stats-bootstrap`, or `cluster:` on a goal's dataset: the sign-flip test then flips one sign per cluster on the
+the naive ones). Name the item field that groups them, `--cluster FIELD` on `evh stats pair`, `evh stats family` and
+`evh stats bootstrap`, or `cluster:` on a goal's dataset: the sign-flip test then flips one sign per cluster on the
 cluster's summed difference, the interval is the cluster-robust one above 30 clusters, and the bootstrap
 draws whole clusters. With one item per cluster it is the item test exactly. Fewer clusters mean fewer sign
 patterns: below 6 clusters nothing can be significant at 0.05.
@@ -351,7 +352,7 @@ values — and permutation assumes only exchangeability under the null.
 - [BEIR](https://arxiv.org/abs/2104.08663) — the benchmark design this repo's retrieval example borrows from
 - [HELM](https://crfm.stanford.edu/helm/) — multi-metric, multi-scenario LLM evaluation at scale
 - [*A Careful Examination of Large Language Model Performance on Grade School Arithmetic*](https://arxiv.org/abs/2405.00332) — builds a fresh GSM8k-equivalent to measure how much of a benchmark score is overfitting to the benchmark. The reason this repo freezes slices and records `items_sha256`
-- [`../research/NOTES.md`](../research/internal/NOTES.md) — this repo's own append-only journal, including every retraction
+- [`../research/internal/NOTES.md`](../research/internal/NOTES.md) — this repo's own append-only journal, including every retraction
 
 ---
 
@@ -418,7 +419,7 @@ What other tools call the same things. A cell is a name read in that tool's own 
 | **validation / test** | — | `validation_split` / `test_split` | `VALID_SPLIT` / `TEST_SPLIT` | — | — | — | — | `validation` / `test` splits |
 | **repeat** (`--repeat`, a goal's `reduce`) | `epochs`, reduced by `mean`, `median`, `mode`, `majority`, `max`, `pass_at_{k}`, `pass_k_{k}`, `at_least_{k}` | — | — | — | — | — | — | — |
 | **several right answers** (`{"accept": […]}`) | a `target` that is a `list[str]` | — | — | — | — | — | — | — |
-| **card** (`dataset-card`) | — | — | — | — | — | — | — | dataset card |
+| **card** (`evh dataset card`) | — | — | — | — | — | — | — | dataset card |
 | **cluster** (`cluster: FIELD`) | — | — | — | — | — | — | — | — |
 
 Where the same word means something else:

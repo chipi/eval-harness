@@ -126,6 +126,10 @@ the fleet's), not this repository's. Not planned for any release; the reader's i
 
 ## As built (0.8.0)
 
+*Amended 2026-12-25: data format 4 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) made every derived run a score
+under its run, which holds the outputs. This release's format is 8 and ships only `m0008`: the runs step is gone, and
+older data is brought to format 7 by eval-harness 0.8.3 first.*
+
 - `_outputs.py` (writer, finish, output, outputs, source, signature), `run.py` writing and resuming through it, the
   row checkpoint renamed `rows.partial.jsonl` at the run's top and deleted by `finish()`; `rescore`, `scorer-judge` and
   `sheet-import` no longer copy outputs; label-from-run, label-sheet (the sheet and the inspector), `_labels`,
