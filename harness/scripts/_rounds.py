@@ -175,11 +175,8 @@ def paid_of(score_dir: Path, rec: dict[str, Any]) -> float | None:
     total = scores.get("total_cost_usd")
     if total is None or not scores.get("resumed"):
         return None if total is None else float(total)
-    carried = sum(
-        float(r.get("cost_usd") or 0)
-        for r in _outputs.rows(score_dir, errors="replace", meta=False) or ()
-        if r.get("resumed")
-    )
+    rows = _outputs.rows(score_dir, errors="replace", meta=False) or ()
+    carried = sum(float(c) for r in rows if r.get("resumed") and (c := r.get("cost_usd")) is not None)
     return max(float(total) - carried, 0.0)
 
 

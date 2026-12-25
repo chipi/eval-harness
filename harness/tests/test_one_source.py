@@ -541,9 +541,8 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F2/run-id-suffix",
         "run.py",
-        "_run_id_taken",
+        "_pass_ids",
     ): "a writer: names the passes of `--repeat N`; membership is `repeat_index` (`model.runs.set_of`)",
-    ("F2/run-id-suffix", "run.py", "_passes"): "the same",
     # F3
     ("F3/cost-or-zero", "_spend.py", "run_child"): "a total of what a child recorded",
     (

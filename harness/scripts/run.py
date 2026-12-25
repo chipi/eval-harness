@@ -2059,8 +2059,13 @@ def _resume_source(
     return resume_dir, prior_rows
 
 
+def _pass_ids(base: str, repeat: int) -> list[str]:
+    """The run ids of a command's passes: its own, or with `--repeat N` one for each."""
+    return [base] if repeat == 1 else [f"{base}_r{i + 1}" for i in range(repeat)]
+
+
 def _run_id_taken(runs: Path, base: str, repeat: int) -> bool:
-    return _store.exists(runs / base) or any(_store.exists(runs / f"{base}_r{i + 1}") for i in range(repeat))
+    return any(_store.exists(runs / x) for x in (base, *_pass_ids(base, max(repeat, 2))[: max(repeat, 1)]))
 
 
 def new_run_id(system_id: str, runs: Path, repeat: int = 1) -> str:
@@ -2468,7 +2473,7 @@ def _claim_run_id(run_id: str | None, system_id: str, runs: Path, repeat: int) -
     for _ in range(30):
         _refuse_taken(run_id, runs, repeat)
         base_id = run_id or new_run_id(system_id, runs, repeat)
-        first = base_id if repeat == 1 else f"{base_id}_r1"
+        first = _pass_ids(base_id, repeat)[0]
         _store.mkdir(runs / first, parents=True, exist_ok=True)
         claim = json.dumps({"run_id": first, "system_id": system_id}) + "\n"
         if _store.create_new(runs / first / _model_runs.RUN, claim.encode("utf-8")):
@@ -3051,7 +3056,7 @@ def _passes(
     capped = False
     per_repeat: list[dict[str, float]] = []
     for i in range(repeat):
-        this_run = base_id if repeat == 1 else f"{base_id}_r{i + 1}"
+        this_run = _pass_ids(base_id, repeat)[i]
         run_dir = runs / this_run
         _spend.add_run(this_run)
         # The output directory exists BEFORE the pass starts, so each item lands on disk
