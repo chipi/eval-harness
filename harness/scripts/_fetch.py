@@ -57,11 +57,19 @@ def _download_once(url: str) -> Path:
     fd, tmp = tempfile.mkstemp(dir=ITEM_CACHE, prefix=".part-")
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp, os.fdopen(fd, "wb") as out:  # noqa: S310 — fetch() refuses any scheme but http(s)  # nosec B310
+            size = 0
             while True:
                 chunk = resp.read(CHUNK)
                 if not chunk:
                     break
                 out.write(chunk)
+                size += len(chunk)
+            told = (resp.headers.get("Content-Length") or "").strip()
+            if told.isdigit() and size != int(told):
+                # read() gives what came and no error when the connection closes early: pinned, it would be the item.
+                raise ConnectionError(
+                    f"connection closed early: {size} of the {told} bytes the server announced"
+                )
     except BaseException:
         _store.unlink(Path(tmp), missing_ok=True)
         raise

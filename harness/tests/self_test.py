@@ -1212,6 +1212,14 @@ def test_example_scorer_suites_pass() -> None:
             "studies (RFC-029): grid, agent (CLI and MCP) and command samplers, the round, a changed spec, the confirmation, results.tsv",
         ),
         (
+            "test_resume_and_pay.py",
+            "what was paid for is kept, recorded as what it is, and counted: resumes, run ids, budgets",
+        ),
+        (
+            "test_goal_reads_alike.py",
+            "a goal, its rounds and its statistics read one arm alike: its reducer, its cluster, every repeat",
+        ),
+        (
             "test_study_rules.py",
             "the rules RFC-029 gives a study and a look: one look, limits, dollars, references, tie-breaks",
         ),

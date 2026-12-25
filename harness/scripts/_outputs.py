@@ -1326,9 +1326,21 @@ def write_all(run_dir: Path, texts: dict[str, str], order: Iterable[str]) -> Non
     store().write_all(Path(run_dir), texts, order)
 
 
-def finish(run_dir: Path, texts: dict[str, str], order: Iterable[str]) -> None:
-    """A completed run: its outputs in dataset order, the row checkpoint gone (its rows are written)."""
-    write_all(run_dir, texts, order)
+def carry(
+    run_dir: Path, texts: dict[str, str], rows: Iterable[dict[str, Any]], started: Iterable[str]
+) -> None:
+    """What a resume carries, in the new run before its first call: the outputs, their rows (each flagged `resumed`: this
+    run did not pay for it) and the start marks of the items it does not call. A resume that dies too then leaves the
+    next one everything the runs before it had."""
+    write_all(run_dir, texts, texts)
+    lines = [json.dumps({STARTED: i}) + "\n" for i in started]
+    lines += [row_line(_results.slim_row({**r, "resumed": 1.0})) for r in rows]
+    if lines:
+        store().put_partial(Path(run_dir), "".join(lines))
+
+
+def drop_checkpoint(run_dir: Path) -> None:
+    """The row checkpoint gone, once the run's score and its rows are written."""
     store().drop_rows(Path(run_dir), partial=True)
 
 
@@ -1433,7 +1445,7 @@ STARTED = "_started"
 def mark_started(run_dir: Path, item_id: str) -> None:
     """A call-once item's start mark (RFC-038), on disk before its call: the checkpoint line that lets `--resume` tell an
     item the process died in (a mark and no row: it may have had its effect) from one never attempted. Not a row, so
-    nothing that reads rows sees it; dropped with the checkpoint by `finish`."""
+    nothing that reads rows sees it; dropped with the checkpoint (`drop_checkpoint`)."""
     store().append_row(Path(run_dir), json.dumps({STARTED: item_id}) + "\n")
 
 

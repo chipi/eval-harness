@@ -555,6 +555,24 @@ def _resume_state(
     return prior_out, held
 
 
+def _carry(
+    live_dir: Path,
+    ds: dict[str, Any],
+    prior_out: dict[str, str],
+    prior_rows: dict[str, dict[str, Any]],
+    held: dict[str, str],
+) -> None:
+    """What this resume will not call again, written into the new run before it calls anything."""
+    mine = [it["item_id"] for it in ds["items"]]
+    keep = [i for i in mine if i in prior_out or i in held]
+    _outputs.carry(
+        live_dir,
+        {i: prior_out[i] for i in mine if i in prior_out},
+        [prior_rows[i] for i in keep if i in prior_rows],
+        [i for i in mine if i in held],
+    )
+
+
 def _progress_step_of(n_items: int, idx: int) -> int:
     """`progress_every` of the pass, said once when it is not every item."""
     every = progress_every(n_items)
@@ -1093,9 +1111,8 @@ def _keep_item(
     #
     # Appended per item, so a kill at item k leaves k rows. Not atomic-per-file
     # because it is an append, but a torn final line is discarded on read.
-    if plan.live_dir is not None and (
-        not resumed or carried
-    ):  # a carried failure too: a stopped resume keeps it
+    # A resumed item's row is there already (`_carry`).
+    if plan.live_dir is not None and not resumed:
         _outputs.append_partial(plan.live_dir, row)
     _progress.step(n, plan.n_items)
 
@@ -1174,8 +1191,10 @@ def one_pass(
     # doing it was measured in dollars.
     if live_dir is not None:
         _store.mkdir(live_dir, parents=True, exist_ok=True)
-    live = _outputs.writer(live_dir) if live_dir is not None else None
     prior_out, held = _resume_state(ds, resume_dir, prior_rows, once, resumed_once, recall)
+    if live_dir is not None and resume_dir is not None:
+        _carry(live_dir, ds, prior_out, prior_rows or {}, {} if recall else held)
+    live = _outputs.writer(live_dir) if live_dir is not None else None
 
     n_items = len(ds["items"])
     every = _progress_step_of(n_items, idx)
@@ -1921,8 +1940,37 @@ def _refuse_repeat_beside_run(system_id: str, dataset_id: str, repeat: int) -> N
     )
 
 
+#: Settings that decide when a call is given up, never what an answer says: a resume may change them.
+PATIENCE = frozenset({"call_timeout_s", "timeout", "timeout_s", "max_retries"})
+
+
+def _refuse_other_settings(resume: str, before: dict[str, Any], now_: dict[str, Any]) -> None:
+    """Refuses to continue a run under another deployment or other settings than it was started with: its finished
+    items answered under those, and the new run would record them under these. A run from before runs recorded this when
+    they start says so."""
+    if not before:
+        _events.say(
+            f"  WARNING: {resume} does not record the settings it was started with: that they are this system's is not "
+            "checked"
+        )
+        return
+    moved = []
+    for part in ("deployment", "settings"):
+        was, is_ = (dict((fp or {}).get(part) or {}) for fp in (before, now_))
+        moved += [
+            f"{part}.{k}" for k in sorted({*was, *is_}) if k not in PATIENCE and was.get(k) != is_.get(k)
+        ]
+    if moved:
+        die(
+            f"cannot resume: {resume} was started with other settings than this system has now ({', '.join(moved)}).\n"
+            "  Its finished items answered under those, and this run would record them under these. Put the settings "
+            "back to continue it, or start a new run (a changed system is a new system_id).",
+            "mismatch",
+        )
+
+
 def _resume_source(
-    resume: str | None, cfg: dict[str, Any], runs: Path = RUNS
+    resume: str | None, cfg: dict[str, Any], runs: Path = RUNS, fingerprint: dict[str, Any] | None = None
 ) -> tuple[Path | None, dict[str, dict[str, Any]]]:
     """For `--resume <run_id>`: (its run directory, {item_id: its row}); (None, {}) without. The run is looked
     for in `runs` (data/runs, or the scratch runs of a --scratch pass). Dies when the run cannot be resumed as this
@@ -1978,6 +2026,11 @@ def _resume_source(
             "mismatch",
         )
 
+    if fingerprint is not None:
+        first = _model_runs.first_score(runs / resume)
+        made = (_model_runs.record(first) or {}) if first else ident
+        _refuse_other_settings(resume, made.get("fingerprint") or {}, fingerprint)
+
     # THE PRIOR ROWS, so a replayed item keeps the cost, tokens, latency and _meta
     # measured for it. The row checkpoint is appended DURING the pass and so
     # survives a crash; predictions.jsonl is the tidy-exit copy of the same thing.
@@ -2006,8 +2059,13 @@ def _resume_source(
     return resume_dir, prior_rows
 
 
+def _pass_ids(base: str, repeat: int) -> list[str]:
+    """The run ids of a command's passes: its own, or with `--repeat N` one for each."""
+    return [base] if repeat == 1 else [f"{base}_r{i + 1}" for i in range(repeat)]
+
+
 def _run_id_taken(runs: Path, base: str, repeat: int) -> bool:
-    return _store.exists(runs / base) or any(_store.exists(runs / f"{base}_r{i + 1}") for i in range(repeat))
+    return any(_store.exists(runs / x) for x in (base, *_pass_ids(base, max(repeat, 2))[: max(repeat, 1)]))
 
 
 def new_run_id(system_id: str, runs: Path, repeat: int = 1) -> str:
@@ -2399,15 +2457,28 @@ def _say_identical_passes(cfg: dict[str, Any], repeat: int) -> None:
             )
 
 
-def _claim_run_id(run_id: str | None, system_id: str, runs: Path, repeat: int) -> str:
-    """The id the run is written under: the one named, refused when taken, else a new one."""
-    base_id = run_id or new_run_id(system_id, runs, repeat)
-    if run_id and _run_id_taken(runs, base_id, repeat):
+def _refuse_taken(run_id: str | None, runs: Path, repeat: int) -> None:
+    """Refuses a named run id that is taken, before anything is reserved or called."""
+    if run_id and _run_id_taken(runs, run_id, repeat):
         die(
-            f"RUN {base_id}: {runs / base_id} exists: a run is never written into another; name a new id",
+            f"RUN {run_id}: {runs / run_id} exists: a run is never written into another; name a new id",
             "would-overwrite",
         )
-    return base_id
+
+
+def _claim_run_id(run_id: str | None, system_id: str, runs: Path, repeat: int) -> str:
+    """The id the run is written under, claimed: the one named, refused when taken, else a new one. The claim is the
+    first pass's run.json, created only where there is none, so of two commands that found one id free in the same second
+    one has it and the other takes the next (they wrote into one run, and half of what was paid for was lost)."""
+    for _ in range(30):
+        _refuse_taken(run_id, runs, repeat)
+        base_id = run_id or new_run_id(system_id, runs, repeat)
+        first = _pass_ids(base_id, repeat)[0]
+        _store.mkdir(runs / first, parents=True, exist_ok=True)
+        claim = json.dumps({"run_id": first, "system_id": system_id}) + "\n"
+        if _store.create_new(runs / first / _model_runs.RUN, claim.encode("utf-8")):
+            return base_id
+    die(f"{runs}: every run id tried for {system_id} was taken by another command; run again", "failed")
 
 
 def _reserve_round(rnd: Any, recorded: dict[str, str] | None) -> None:
@@ -2421,13 +2492,13 @@ def _reserve_round(rnd: Any, recorded: dict[str, str] | None) -> None:
 
 
 def _finish_outputs(run_dir: Path, result: dict[str, Any], ds: dict[str, Any]) -> None:
-    """Writes the pass's finished outputs file."""
+    """Writes the pass's finished outputs file; its row checkpoint stays until its score is written."""
     _store.mkdir(run_dir, parents=True, exist_ok=True)
     # The outputs were appended as produced; the finished file is every output in dataset order, a resumed
     # item's included (it came from the PREVIOUS run, and this one must be self-contained), a failed item's
-    # left out (not done: --resume calls it again). The row checkpoint goes: predictions.jsonl has the rows.
+    # left out (not done: --resume calls it again).
     failed_ids = {f["item_id"] for f in result.get("failed_items") or []}
-    _outputs.finish(
+    _outputs.write_all(
         run_dir,
         {k: v for k, v in result["outputs"].items() if k not in failed_ids},
         [it["item_id"] for it in ds.get("items") or []],
@@ -2474,8 +2545,9 @@ def _write_pass(
         label_as=label_as,
         first=True,
         scratch=scratch,
+        rows=rows,
     )
-    _outputs.write_rows(score_dir, rows)
+    _outputs.drop_checkpoint(_model_runs.run_dir(this_run, scratch))
     return score_dir
 
 
@@ -2864,7 +2936,7 @@ def _ready(
 
     _refuse_resume_with_repeat(resume, repeat)
 
-    resume_dir, prior_rows = _resume_source(resume, cfg, runs)
+    resume_dir, prior_rows = _resume_source(resume, cfg, runs, fingerprint)
     if not scratch:
         warn_if_ignored(runs)
 
@@ -2876,8 +2948,9 @@ def _ready(
             f"  hypothesis  named in advance: {_hypothesis.said(hypothesis['hypothesis_in_advance'])}"
         )
 
-    base_id = _claim_run_id(run_id, cfg["system_id"], runs, repeat)
+    _refuse_taken(run_id, runs, repeat)
     _reserve_round(rnd, recorded)
+    base_id = _claim_run_id(run_id, cfg["system_id"], runs, repeat)
     return _Ready(
         call_cfg=call_cfg,
         warmup_ms=warmup_ms,
@@ -2983,7 +3056,7 @@ def _passes(
     capped = False
     per_repeat: list[dict[str, float]] = []
     for i in range(repeat):
-        this_run = base_id if repeat == 1 else f"{base_id}_r{i + 1}"
+        this_run = _pass_ids(base_id, repeat)[i]
         run_dir = runs / this_run
         _spend.add_run(this_run)
         # The output directory exists BEFORE the pass starts, so each item lands on disk
@@ -3001,6 +3074,7 @@ def _passes(
             "run_id": this_run,
             "purpose": purpose,
             "build": build,  # a crashed run still says which build made it (V3)
+            "fingerprint": fingerprint,  # and what it was asked with, which a resume is held to
             **({"of": of} if of else {}),
             **({"call_once": True} if declared_once else {}),
         }

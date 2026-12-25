@@ -180,7 +180,7 @@ try:
     evh("run", "create", *system("nothing", fail_on="Login", flag=str(nothing)))
     zero = run_dir("nothing_v1")
     with _runstore._InProject(proj):
-        _outputs.finish(zero, {}, [])
+        _outputs.write_all(zero, {}, [])
         zero_own = _outputs.own(zero)
     runs_before = _runstore.listdir(proj, "runs")
     r = evh("run", "create", "--system", "nothing_v1", "--dataset", "tickets_v1", "--resume", zero.name)

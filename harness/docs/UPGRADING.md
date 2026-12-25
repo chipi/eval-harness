@@ -19,8 +19,8 @@ text back as `<item_id>.txt` in the reference's folder, as its manifest's `sourc
 from before 0.8.1, and drops `authored_with`, `system_under_test` and `params` from a reference's manifest (the run `from_run`
 names holds them), which moves the reference's digest and the fingerprint hashes of the runs scored against it.
 
-The first four items and the eighth can stop a run that worked before; the third and
-fourth, and the three after them, can move a result (a run read in one place before is read in another, or a round's
+The first four items, the eighth and the last three before "No action needed" can stop a run that worked before; the third and
+fourth, the three after them and the last two can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
@@ -85,6 +85,22 @@ verdict reads another baseline). This section lists what moves a result or stops
   against different references on a quality metric they record, which 0.8.3 tested. Name the one to read them against with
   `--reference REF` (`""` for none); an arm with no score against it needs one first (`evh run rescore --reference REF`, or
   for an imported run `evh run import --onto`).
+- **Studies and test sets are stricter.** `evh study confirm` tests the study's `limits` in the same look: one not shown held
+  makes the outcome `inconclusive`, and a continuous limit (a cost, a latency) on fewer than 100 test items is refused
+  (`not-enough`) before anything runs, as clusters of unequal size are under 250 effective ones. `--override-no-evidence`
+  is refused to an agent (`not-allowed`), on `evh run promote` and `evh round close --promote` too. A study counts items
+  related by the goal's `cluster:` once, and stops when its reference changes or its `stop.usd` is spent, whichever command
+  spent it. A confirmation made before on a goal with a `cluster:` had too small a p: test the pair again with
+  `evh stats pair --cluster FIELD`.
+- **A resume under other settings is refused, and so are options that were ignored.** `evh run create --resume` refuses
+  (`mismatch`) a system whose settings changed since the run was started; put them back, or start a new run.
+  `evh dataset create --limit` with `--source` or `--manifest` is refused (`bad-argument`); a table source takes a `limit` in
+  its `--query`. `evh heldout counts` refuses a field with another value on every held-out item. A round's budget now
+  counts its re-timings and repeats, so a round near its budget can refuse one it let through. A hosted reply that ended
+  in `finish_reason: error` is a failed item, not an empty answer.
+- **Rounds read a goal as its page does.** On a goal with `primary.reduce`, or a dataset two goals cluster by different fields,
+  `evh round evidence`'s leader, tests and suggestions are now the goal's own, and can differ from what a round showed
+  before; `evh stats bootstrap` reads every repeat of an arm, where it read the last one.
 - **No action needed:** V31 (a system's `parent`), V32 (added metrics) and V14's checks of `dataset` and `compare` read fields new
   in 0.9.0, so a project that uses none sees none; V20 on a system's own file now knows any goal's measure, so a hypothesis
   committed before the first run passes; a provider's 403 that says the key may not use the model names the model and says to

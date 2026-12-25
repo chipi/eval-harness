@@ -597,9 +597,11 @@ def write_score(
     label_as: str = "",
     first: bool = False,
     scratch: bool = False,
+    rows: Iterable[dict[str, Any]] | None = None,
 ) -> Path:
-    """Write a score of a run from its full record (as `record` reads it back): score.json and metrics.json. The
-    rows are the caller's to write in the returned directory (`_outputs`). Returns the score's directory."""
+    """Write a score of a run from its full record (as `record` reads it back): score.json, its per-item `rows`, then
+    metrics.json, which is what makes it a score: a process that dies between them leaves none, never one without its
+    rows. Without `rows` they are the caller's to write in the returned directory. Returns the score's directory."""
     run_rec = run(run_dir(run_id, scratch))
     if run_rec is None:
         raise ValueError(f"no run {run_id!r} to score")
@@ -612,6 +614,10 @@ def write_score(
     if unset:
         m["unset"] = unset
     _store.write_text(sd / SCORE, json.dumps(m, indent=2, ensure_ascii=False) + "\n")
+    if rows is not None:
+        from evaluation_harness import _outputs  # noqa: PLC0415
+
+        _outputs.write_rows(sd, rows)
     _store.write_text(sd / METRICS, json.dumps(own, indent=2, ensure_ascii=False) + "\n")
     return sd
 

@@ -573,8 +573,8 @@ def _write_score(
         if not quiet:
             _events.say(f"  {rid}  already scored by {key}: not written again")
         return held, _model_runs.record(held) or new
-    sd = _model_runs.write_score(rid, scorer, reference, new, label_as=label_as)
-    _outputs.write_rows(sd, rows)  # no outputs of its own: they are its run's (RFC-024)
+    # no outputs of its own: they are its run's (RFC-024)
+    sd = _model_runs.write_score(rid, scorer, reference, new, label_as=label_as, rows=rows)
     if not quiet:
         note = f", {recosted} re-costed from the bill" if recosted else ""
         _events.say(f"  {rid}  -> {len(rows)} item(s){note}  ({label_as})")

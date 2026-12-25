@@ -294,6 +294,13 @@ def cluster_of(goal: str, s: dict[str, Any], dataset: str) -> str | None:
     return _common.goal_cluster(doc, dataset) or _common.goal_cluster(doc, str(s["dataset"]))
 
 
+def reducer_of(goal: str, metric: str) -> str | None:
+    """How the goal makes an arm's repeats one score an item, when the study decides on the goal's own measure; None (the
+    mean) for another."""
+    prim = ((_common.load_goals().get(goal) or {}).get("success_criteria") or {}).get("primary") or {}
+    return str(prim["reduce"]) if prim.get("reduce") and prim.get("measure") == metric else None
+
+
 def compare(
     dataset: str,
     a: str,
@@ -302,11 +309,12 @@ def compare(
     lower: bool,
     margin: float | None = None,
     cluster: str | None = None,
+    reduce: str | None = None,
 ) -> dict[str, Any]:
     """`pair-test` of two arms on the dataset (nominal: a study's p values are research): its values, or
     {"error"} when it refuses."""
     try:
-        return pair_test(dataset, a, b, metric, lower, margin, cluster=cluster)
+        return pair_test(dataset, a, b, metric, lower, margin, cluster=cluster, reduce=reduce)
     except Problem as exc:
         return {"error": f"ERROR ({exc.kind}): {exc}"}
 
@@ -320,6 +328,7 @@ def pair_test(
     margin: float | None = None,
     look_level: float | None = None,
     cluster: str | None = None,
+    reduce: str | None = None,
 ) -> dict[str, Any]:
     """The `stats-pair` operation's answer, in this process; the model's refusal (`Problem`) is raised."""
     from evaluation_harness import ops  # noqa: PLC0415
@@ -331,6 +340,8 @@ def pair_test(
         inputs["look_level"] = look_level
     if cluster is not None:
         inputs["cluster"] = cluster
+    if reduce is not None:
+        inputs["reduce"] = reduce
     return ops.OPS["stats-pair"].call(dataset=dataset, **inputs)
 
 
@@ -473,10 +484,11 @@ def trial(
         axes_ = ((_common.load_goals().get(goal) or {}).get("success_criteria") or {}).get("axes") or {}
         margin = (axes_.get("quality") or {}).get("margin")
     cluster = cluster_of(goal, s, s["dataset"])
-    vs_best = compare(s["dataset"], cid, best_cid, metric, lower, cluster=cluster)
+    reduce = reducer_of(goal, metric)
+    vs_best = compare(s["dataset"], cid, best_cid, metric, lower, cluster=cluster, reduce=reduce)
     vs_best["mean_b"] = _mean(list(_runs_of(s["dataset"], best_cid)), metric)
     vs_base = (
-        compare(s["dataset"], cid, base_cid, metric, lower, margin, cluster)
+        compare(s["dataset"], cid, base_cid, metric, lower, margin, cluster, reduce)
         if base_cid != best_cid or margin is not None
         else vs_best
     )
