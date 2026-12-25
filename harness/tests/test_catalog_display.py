@@ -691,4 +691,21 @@ check(
     (_fast_xs(lin), _fast_xs(logd)),
 )
 
+# Two marks close together at the right end of a row (the slowest arm's p50 and p95 on a logarithmic axis) must not
+# lean out of the drawing: the real catalog's goal pages had "p95" cut off by the edge (CI, 2026-12-25).
+edge = cc.NARROW - cc.RIGHT
+placed = cc._mark_labels([(1.0, "p50"), (2.0, "p95")], lambda v: edge - 12 + 6 * v, 180, cc.NARROW)
+
+
+def _right(o: tuple) -> float:
+    w_ = cc.LABEL_W * len(o[2])
+    return o[0] + (w_ if o[1] == "start" else 0 if o[1] == "end" else w_ / 2)
+
+
+check(
+    "mark labels: two marks at the right end stay inside the drawing",
+    bool(placed) and all(_right(o) <= edge + 0.5 for o in placed),
+    placed,
+)
+
 sys.exit(summary())
