@@ -315,7 +315,7 @@ def _home(page: Any, base: str, overview: str) -> None:
         for t in page.locator(".tile[data-tile]").all()
     }
     cli = {
-        ln[:17].strip(): ln[17:35].strip()
+        ln[:22].strip(): ln[22:35].strip()  # a label of up to 20 characters, then the value, right-aligned
         for ln in (overview or "").splitlines()[1:11]
         if ln.startswith("  ")
     }

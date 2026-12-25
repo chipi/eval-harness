@@ -635,7 +635,7 @@ def print_overview(d: dict) -> None:
         else:
             line = t["trend"]["text"] + (f" vs {against}" if t["trend"]["pct"] is not None else "")
             value = cb.fmt_amount(t["value"], "usd") if t["what"] == "billed" else f"{round(t['value']):,}"
-        _events.say(f"  {cb.TILE_LABEL.get(t['what'], t['what']):15} {value:>16}  {line}".rstrip())
+        _events.say(f"  {cb.TILE_LABEL.get(t['what'], t['what']):20} {value:>11}  {line}".rstrip())
     _events.say(
         "\ngoals at a glance (the leader of the gold group against the baseline, Bonferroni over the arms it was chosen from, threshold 0.05):"
     )
