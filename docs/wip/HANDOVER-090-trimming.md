@@ -200,6 +200,27 @@ On the owner's yes, `evh run cost` and the catalog count every smoke a deploymen
 system with no model record (the newcomer's, $0.0040 of the $0.0519) is still recorded nowhere, and says so. The Workbench
 round of step 14 was not driven.
 
+### Open when the session of 2026-12-25 ended
+
+- **Branch `fix-study-sampler-flake` is pushed and has no pull request.** Five commits on top of main `c2d6f0e8c`,
+  head `80bb7e59c` plus this note: the paid half's fixes (closed pipe, `check --env`, the reference's author,
+  the judged measures' direction), smoke spend in `evh run cost` and the catalog, the notes, `site/public` rebuilt.
+- **Run on it:** `make quality` (EXIT=0 at `80bb7e59c`), `make docs`, `check_commands.py`, and each changed test file
+  on the files store. **Not run on it:** the full self-test, the 13 browser tests, `guide-check`, `o11y-dev`,
+  `stores-check`. Run them on a frozen worktree, then open ONE pull request for the branch; the owner approves each
+  merge by name (admin override, `gh pr merge N --merge --admin`).
+- **Not done from SCENARIO:** the Workbench round of step 14 (run from the browser under a $0.05 cap); `evh scorer
+  validate` (no human ratings).
+- **Decided by the owner, do not reopen:** no hint table for old command names; no record for the spend of a smoke
+  whose system names no model record; 0.9 is not being released.
+- **For the owner to look at, nothing started:** a closed round's evidence gains a line about the arm that wrote
+  silver after it closed; mistral-small was billed about 1.6 times the price `examples/` publishes, and the tool's
+  advice is to correct a system that can no longer be edited; the Workbench's latency chart puts every arm on one
+  linear axis, so one arm's 190 s outliers flatten the rest.
+- **On the MBP, outside the repo:** the summary cup's key files `~/summary-cup-2026-12-litellm.env` (arms; the
+  scenario used it, $0.0519) and `~/summary-cup-2026-12-judges-litellm.env` (not used). Never printed or committed.
+  The newcomer's project and its friction log are in that session's scratchpad and are gone with it.
+
 ## Where the branch stood
 
 Updated 2026-12-24 (batch D10-D11, then the step D review) and 2026-12-23 by the session on the MBP (`~/Projects/eval-harness-090-trimming`, a worktree of the
