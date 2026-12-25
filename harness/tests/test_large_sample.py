@@ -9,6 +9,7 @@ for heavy-tailed or sparse data. So from LARGE_SAMPLE units the sign-flip p is e
 sqrt(sum d^2), and the bootstrap-t p is 1 - Phi(T) with the same cluster-robust se; below it nothing changes.
 """
 
+import hashlib
 import math
 import random
 import sys
@@ -80,6 +81,33 @@ check(
     [stats.p_method(n) for n in (stats.EXACT_UP_TO, stats.EXACT_UP_TO + 1, N - 1, N)]
     == ["exact", "sampled", "sampled", "normal limit"],
 )
+
+
+def by_definition(totals: list, sizes: list, margin: float, draws: int) -> float:
+    """The bootstrap-t's p as its specification says it, one `randrange` a pick and `_mean_se` a resample."""
+    g = len(totals)
+    m0, se0 = stats._mean_se(totals, sizes)
+    seed = hashlib.sha256(stats._bootstrap_data(totals, sizes, margin).encode()).hexdigest()[:16]
+    r0, kept, beyond = random.Random(int(seed, 16)), 0, 0
+    for _ in range(draws):
+        pick = [r0.randrange(g) for _ in range(g)]
+        ms, ses = stats._mean_se([totals[i] for i in pick], [sizes[i] for i in pick])
+        if ses:
+            kept += 1
+            beyond += (ms - m0) / ses >= (m0 + margin) / se0
+    return (1 + beyond) / (kept + 1)
+
+
+for what, totals, sizes in (
+    ("items", [rng.gauss(0.01, 0.2) for _ in range(130)], [1] * 130),
+    ("a power of two of them", [rng.gauss(0.01, 0.2) for _ in range(128)], [1] * 128),
+    ("whole-number differences", [rng.choice((-1, 0, 0, 1)) for _ in range(150)], [1] * 150),
+    ("clusters of unequal size", [rng.gauss(0.01, 0.2) for _ in range(120)], [1 + i % 5 for i in range(120)]),
+):
+    got, want = stats._bootstrap_draw(totals, sizes, 0.03, 500), by_definition(totals, sizes, 0.03, 500)
+    check(
+        f"bootstrap-t, {what}: the p its definition gives, bit for bit", got.hex() == want.hex(), (got, want)
+    )
 
 # family-test's one stream: an opponent past the threshold first, then one that is resampled. The second's p must be
 # what it was when the first was resampled too (it drew after the first's draws).

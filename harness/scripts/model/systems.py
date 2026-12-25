@@ -14,7 +14,7 @@ from evaluation_harness.model.entity import Entity
 SYSTEM_ID = _ids.NAME
 
 
-def _found() -> dict[str, Path]:
+def files() -> dict[str, Path]:
     """{system_id: its file} for every system of the project, by its file's name."""
     return {f.stem: f for f in _common.system_files()}
 
@@ -26,7 +26,7 @@ def _links(record: dict[str, Any]) -> list[dict[str, Any]]:
     sid = str(record.get("system_id"))
     out = [
         {"path": ["parent"], "message": m.removeprefix("parent: ").removeprefix("parent.system: ")}
-        for m in _lineage.problems(sid, record, set(_found()) | {sid}, _lineage.parents(skip=sid))
+        for m in _lineage.problems(sid, record, set(files()) | {sid}, _lineage.parents(skip=sid))
     ]
     mid, dep = record.get("model_record"), record.get("deployment")
     if mid and not _store.is_file(_common.DATA / "models" / f"{mid}.yaml"):
@@ -47,14 +47,14 @@ SYSTEM = Entity(
     id_field="system_id",
     schema="system.schema.json",
     links=_links,
-    finder=_found,
+    finder=files,
     id_pattern=SYSTEM_ID,
 )
 
 
-def where(system_id: str) -> str:
-    """The system's file, relative to the project."""
-    f = SYSTEM.path(system_id)
+def where(system_id: str, found: dict[str, Path] | None = None) -> str:
+    """The system's file, relative to the project. `found`: `files()`, for a caller that asks for many."""
+    f = SYSTEM.path(system_id, found)
     try:
         return str(f.relative_to(_common.project_root()))
     except ValueError:

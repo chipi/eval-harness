@@ -75,8 +75,9 @@ class Entity:
             return self.data / self.folder
         return _common.GOALS if self.folder == "goals" else _common.DATA / self.folder
 
-    def path(self, rid: str) -> Path:
-        """The record's file; an id that is not one is refused before any path is made of it."""
+    def path(self, rid: str, found: dict[str, Path] | None = None) -> Path:
+        """The record's file; an id that is not one is refused before any path is made of it. `found`: what `finder`
+        answered, for a caller that asks for many records (it lists every folder a record may be in)."""
         parts = rid.split("/") if isinstance(rid, str) else []
         if len(parts) != (2 if self.parent_field else 1) or not all(self.id_pattern.ok(p) for p in parts):
             shape = "<model>/<id>, each " if self.parent_field else ""
@@ -85,8 +86,8 @@ class Entity:
                 f"{rid!r} is not a {self.name} id ({shape}{self.id_pattern.says()}){': ' + why if why else ''}",
                 "bad-argument",
             )
-        if self.finder and (found := self.finder().get(rid)) is not None:
-            return found
+        if self.finder and (at := (self.finder() if found is None else found).get(rid)) is not None:
+            return at
         return self.base().joinpath(*parts[:-1], f"{parts[-1]}{self.suffix}")
 
     def norm(self, rid: str) -> str:
@@ -111,10 +112,10 @@ class Entity:
             out += [i for i in self.finder() if i not in out]
         return sorted(out)
 
-    def get(self, rid: str) -> dict[str, Any]:
+    def get(self, rid: str, found: dict[str, Path] | None = None) -> dict[str, Any]:
         """The record as stored (dates as ISO text); a missing one is refused, naming those there are."""
         _format.require()
-        f = self.path(rid)
+        f = self.path(rid, found)
         if not _store.is_file(f):
             have = self.ids()
             raise Problem(
@@ -135,7 +136,8 @@ class Entity:
 
     def all(self) -> list[dict[str, Any]]:
         """Every record."""
-        return [self.get(i) for i in self.ids()]
+        found = self.finder() if self.finder else None
+        return [self.get(i, found) for i in self.ids()]
 
     def schema_doc(self) -> dict[str, Any]:
         """The entity's schema, its `$defs` inlined."""
