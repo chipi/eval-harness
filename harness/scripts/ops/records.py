@@ -1777,6 +1777,7 @@ def setting_history(kind: str, id: str) -> dict[str, Any]:
     """The setting's saves, newest first."""
     import importlib  # noqa: PLC0415
 
+    from evaluation_harness import _visibility  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
     if kind not in _HISTORY:
@@ -1784,7 +1785,8 @@ def setting_history(kind: str, id: str) -> dict[str, Any]:
     mod, name = _HISTORY[kind]
     entity = getattr(importlib.import_module(f"evaluation_harness.model.{mod}"), name)
     entity.get(id)
-    return {"kind": kind, "id": id, "saves": entity.history(id)}
+    # a save holds what the record was: shown as the record itself is (a prompt, a key, this machine's paths)
+    return {"kind": kind, "id": id, "saves": [_visibility.public_params(s) for s in entity.history(id)]}
 
 
 def say_setting_history(r: dict[str, Any]) -> str:

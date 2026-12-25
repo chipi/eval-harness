@@ -36,23 +36,28 @@ def of_goal(goal: str, data: Path | None = None) -> list[dict[str, Any]]:
     """A goal's studies as its page and `evh goal list` show them: each one's state, its trials in rows, its confirms, and
     whether its text is hidden (a public page shows no hypothesis then). A study with no log yet (a spec nothing has
     run) is not shown."""
+    from evaluation_harness import _visibility  # noqa: PLC0415
+
     out = []
     for rid in ms.ids(goal, data, check_format=False):
         sid = rid.split("/", 1)[1]
         if not _store.is_file(ms.log_path(goal, sid, data)):
             continue
-        st = ms.state(goal, sid, data)
+        st, hidden = ms.state(goal, sid, data), ms.hidden(goal, sid, data)
+        trials = st["trials"]
+        if _visibility.public():  # the pages leave a hidden study's prose out themselves; an answer must too
+            trials = [_visibility.public_params(_visibility.study_event(t) if hidden else t) for t in trials]
         out.append(
             {
                 "study": sid,
                 "status": st["status"],
                 "round": st["round"],
                 "baseline": st["baseline"],
-                "rows": _rows(st["trials"]),
+                "rows": _rows(trials),
                 "spent_usd": st["spent_usd"],
                 "end": (st["end"] or {}).get("reason"),
                 "confirms": [c for c in st["confirms"] if c.get("phase") == "verdict"],
-                "text_hidden": ms.hidden(goal, sid, data),
+                "text_hidden": hidden,
             }
         )
     return out
@@ -97,13 +102,22 @@ def show_study(goal: str, sid: str, data: Path | None = None) -> dict[str, Any]:
     """One study: its spec as written, where it stands as its log says (trials in rows, the best so far, an open ask,
     how it ended), the trials as the log records them (what each changed, its tests against the best and the baseline, who
     asked), its confirmations and where its parts are."""
+    from evaluation_harness import _visibility  # noqa: PLC0415
     from evaluation_harness.model.dataset_views import rel  # noqa: PLC0415
 
-    st = ms.state(goal, sid, data)
+    st, spec, trials = ms.state(goal, sid, data), ms.spec(goal, sid, data), None
+    if (
+        _visibility.public()
+    ):  # as a deployment's copy: what an agent wrote of a hidden dataset may quote its items
+        spec = _visibility.public_params(spec)
+        trials = [_visibility.public_params(t) for t in st["trials"]]
+        if ms.hidden(goal, sid, data):
+            spec, trials = _visibility.study_spec(spec), [_visibility.study_event(t) for t in trials]
+        st = {**st, "trials": trials}
     return {
         "study": f"{goal}/{sid}",
         "file": rel(ms.spec_path(goal, sid, data)),
-        "spec": ms.spec(goal, sid, data),
+        "spec": spec,
         "status": st["status"],
         "round": st["round"],
         "baseline": st["baseline"],

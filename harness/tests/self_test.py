@@ -1212,6 +1212,10 @@ def test_example_scorer_suites_pass() -> None:
             "studies (RFC-029): grid, agent (CLI and MCP) and command samplers, the round, a changed spec, the confirmation, results.tsv",
         ),
         (
+            "test_public_server.py",
+            "a visitor reads nothing held out and records nothing; another site reads nothing here",
+        ),
+        (
             "test_resume_and_pay.py",
             "what was paid for is kept, recorded as what it is, and counted: resumes, run ids, budgets",
         ),

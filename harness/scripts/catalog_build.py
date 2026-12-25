@@ -4308,7 +4308,7 @@ def _arm_system(A: Adapter, a: dict, n: int) -> tuple[str, int]:
     elif cfg.get("params"):
         kv = "".join(
             f"<dt>{e(k)}</dt><dd><code>{e(json.dumps(x) if not isinstance(x, str) else x)}</code></dd>"
-            for k, x in sorted(_visibility.without_prompts(cfg["params"], on=True).items())
+            for k, x in sorted(_visibility.public_params(cfg["params"], on=True).items())
         )
         extra = (
             f'<p class="small muted">system <code>{e(cfg.get("system_id", ""))}</code>'

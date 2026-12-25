@@ -14,11 +14,14 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import ipaddress
 import json
 import os
+import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from evaluation_harness import _store
 from evaluation_harness.model.datasets import record_file
@@ -90,8 +93,48 @@ def public_profile(p: dict) -> dict:
 
 
 def text_shown(dataset_id: str | None, *, public: bool) -> bool:
-    """May text derived from this dataset be shown? Always locally; publicly unless it is hidden or cannot be read."""
-    return not (public and hidden(dataset_id, closed=True))
+    """May text derived from this dataset be shown? Always locally; publicly unless it is hidden, cannot be read, or is a
+    held-out side: reading an item there takes it out of every score (RFC-031 H1), which a visitor must not be able to
+    do, and showing it without a record would hide that it was read."""
+    if not public:
+        return True
+    from evaluation_harness import _exposure  # noqa: PLC0415
+
+    return not (hidden(dataset_id, closed=True) or _exposure.applies(dataset_id))
+
+
+#: What stands where a hidden dataset's text would be, in a record that says something was there.
+HIDDEN_WHAT = "(not published: the dataset's text is hidden)"
+#: What a person or an agent wrote about a study's trials, which may quote the items it was shown.
+_STUDY_PROSE = ("hypothesis", "rationale", "instruction")
+
+
+def study_spec(doc: Any) -> Any:
+    """A hidden dataset's study spec: its instructions to an agent (what it was told about the items) and note gone."""
+    if not isinstance(doc, dict):
+        return doc
+    return {k: HIDDEN_WHAT if k in ("directions", "note") else v for k, v in doc.items()}
+
+
+def study_event(ev: dict) -> dict:
+    """A line of a hidden dataset's study log: its prose (hypothesis, rationale, instruction) a mark; the ids, numbers and
+    reasons the log decides by stay."""
+    return {k: HIDDEN_WHAT if k in _STUDY_PROSE and v else v for k, v in ev.items()}
+
+
+def faithfulness_record(doc: dict) -> dict:
+    """A hidden dataset's faithfulness record: each disagreement keeps its item, kind and commit; what production and
+    the replay answered, the error text and the cause a person named are gone."""
+    out = {
+        **doc,
+        "disagreements": [
+            {**d, "production": None, "replay": None, **({"error": HIDDEN_WHAT} if d.get("error") else {})}
+            for d in doc.get("disagreements") or []
+        ],
+    }
+    if "exceptions" in doc:
+        out["exceptions"] = [{**e, "cause": HIDDEN_WHAT} for e in doc["exceptions"] or []]
+    return out
 
 
 def published() -> frozenset[str]:
@@ -117,6 +160,54 @@ def prompt_shown(on: bool | None = None, publish: Iterable[str] | None = None) -
 
 #: What stands where a prompt's text would be.
 PROMPT_HIDDEN = "(prompt text: not published here)"
+
+
+#: What stands where a machine's address, path or key would be.
+MACHINE_HIDDEN = "(this machine's: not published here)"
+_SECRET_KEY = re.compile(r"(^|[_-])(api_?key|token|secret|password|passwd|credentials?|authorization)$", re.I)
+_LOCAL_PATH = re.compile(
+    r"(/(Users|home|root|private|tmp|var|opt|mnt|srv|etc|Volumes)/|~/|file:|[A-Za-z]:\\)"
+)
+
+
+def _private_host(host: str) -> bool:
+    """A host only this machine or its private network reaches: a bare name, an address of its own, a tailnet's name."""
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.endswith((".ts.net", ".local", ".internal", ".lan", ".home.arpa"))
+
+
+def _machines(v: str) -> bool:
+    """Whether a value says where this machine keeps things, or how to reach it."""
+    if _LOCAL_PATH.match(v):
+        return True
+    if "://" not in v:
+        return False
+    try:
+        return _private_host(urlsplit(v).hostname or "")
+    except ValueError:
+        return True
+
+
+def public_params(v: Any, on: bool | None = None, publish: Iterable[str] | None = None) -> Any:
+    """A system's `params` as this surface may show them: `without_prompts`, and on a public surface no key, no path of
+    this machine and no address only its network reaches, at any depth (a public address, a provider's, stays)."""
+    shown = without_prompts(v, on, publish)
+    return _hide_machine(shown) if (public() if on is None else on) else shown
+
+
+def _hide_machine(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {
+            k: MACHINE_HIDDEN
+            if _SECRET_KEY.search(str(k)) and x not in (None, "", {}, [])
+            else _hide_machine(x)
+            for k, x in v.items()
+        }
+    if isinstance(v, list):
+        return [_hide_machine(x) for x in v]
+    return MACHINE_HIDDEN if isinstance(v, str) and _machines(v) else v
 
 
 def without_prompts(params: Any, on: bool | None = None, publish: Iterable[str] | None = None) -> Any:

@@ -196,7 +196,7 @@ def arm(A, by_ds: dict, arm_id: str) -> dict[str, Any]:
             for r in a["run_list"]
         ],
         "config": {
-            k: (_visibility.without_prompts(cfg.get(k)) if k == "params" else cfg.get(k))
+            k: (_visibility.public_params(cfg.get(k)) if k == "params" else cfg.get(k))
             for k in ("system_id", "adapter", "deployment", "params")
         }
         if cfg.get("params")
