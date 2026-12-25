@@ -697,6 +697,12 @@ def say_evidence(r: dict[str, Any]) -> str:
         f"  against {x['label']} ({x['other'].rsplit('/', 1)[-1]}): {x['verdict']}, delta {x['delta']:+.4f}, p {fmt_p(x['p'])}"
         for x in r["against"]
     ]
+    from evaluation_harness._actor import actor  # noqa: PLC0415
+
+    by = " --by person:NAME" if actor()["type"] == "unknown" else ""  # a decision refuses an unnamed actor
     for s in r["suggest"]:
-        lines.append(f"  next: {s['what']}" + (f"\n        {s['command']}" if s["command"] else ""))
+        command = s["command"]
+        if command and command.startswith(("evh round close ", "evh round retire ")):
+            command += by
+        lines.append(f"  next: {s['what']}" + (f"\n        {command}" if command else ""))
     return "\n".join(lines)

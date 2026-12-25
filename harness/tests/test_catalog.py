@@ -136,6 +136,13 @@ try:
         counts == {"goals": 0, "datasets": 2, "arms": 3, "systems": 3, "references": 1},
         counts,
     )
+    built = cb.say_build({"out": str(out), "counts": counts})
+    page = (out / "datasets.html").read_text(encoding="utf-8")
+    check(
+        "build: the count of (dataset, system) pairs says so, in the command's line and on the datasets page",
+        "3 system-dataset pairs" in built and "from 3 system-dataset pairs." in page,
+        (built, page[page.find("arms on") - 20 : page.find("arms on") + 100]),
+    )
     html_pages = list(out.rglob("*.html"))
     t = cb.table(
         "t",
@@ -1433,6 +1440,22 @@ try:
         and arm_views.arm_ids(A2, ["arm_g"], "") == ["runs/ds1/arm_g"]
         and "name the arm id: silver/ds1/arm_s" in refused_plain,
         refused_plain,
+    )
+
+    class TwoDatasets:
+        def arms(self):
+            return ["runs/ds1/arm_x", "runs/ds2/arm_x"]
+
+    try:
+        arm_views.arm_ids(TwoDatasets(), ["arm_x"], "")
+        refused = ("", "")
+    except Problem as exc:
+        refused = (exc.kind, str(exc))
+    check(
+        "a system id that two arms carry is refused as ambiguous, in the first words",
+        refused[0] == "not-found"
+        and refused[1].startswith("ambiguous system id 'arm_x': 2 arms read as the plain label match"),
+        refused,
     )
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

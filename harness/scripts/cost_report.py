@@ -109,23 +109,24 @@ def _judging_lines(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _repeat_names(runs: list) -> dict[Path, str]:
-    """{score dir: the name its row carries}: the system id, and for a system that ran more than once the repeat
+    """{score dir: the name its row carries}: the system id, and for a system that ran more than once on a dataset the repeat
     (r1, r2, r3: the pass the run records as its `repeat_index`, else the next number no run of the system has), so no
     two rows read alike."""
-    seen: dict[str, int] = {}
-    taken: dict[str, set[int]] = {}
+    seen: dict[tuple[str, str], int] = {}
+    taken: dict[tuple[str, str], set[int]] = {}
     for _d, m in runs:
-        seen[m["system_id"]] = seen.get(m["system_id"], 0) + 1
+        of = (m["system_id"], m.get("dataset_id"))
+        seen[of] = seen.get(of, 0) + 1
         if m.get("repeat_index"):
-            taken.setdefault(m["system_id"], set()).add(int(m["repeat_index"]))
+            taken.setdefault(of, set()).add(int(m["repeat_index"]))
     out = {}
     for d, m in runs:
-        cid = m["system_id"]
+        cid, of = m["system_id"], (m["system_id"], m.get("dataset_id"))
         n = int(m["repeat_index"]) if m.get("repeat_index") else 0
         while not n:
-            n = next(i for i in range(1, len(runs) + 2) if i not in taken.setdefault(cid, set()))
-            taken[cid].add(n)
-        out[d] = f"{cid} r{n}" if seen[cid] > 1 else cid
+            n = next(i for i in range(1, len(runs) + 2) if i not in taken.setdefault(of, set()))
+            taken[of].add(n)
+        out[d] = f"{cid} r{n}" if seen[of] > 1 else cid
     return out
 
 
@@ -187,16 +188,18 @@ def say_cost(result: dict[str, Any]) -> str:
     rows = result["rows"]
     no_bill = result["no_bill"]
     out: list[str] = []
-    if rows or no_bill:
-        w = max((len(r["arm"]) for r in rows), default=20) + 2
+    if rows:
+        twice = {r["arm"] for r in rows if sum(x["arm"] == r["arm"] for x in rows) > 1}
+        names = [f"{r['arm']} ({r['dataset']})" if r["arm"] in twice else r["arm"] for r in rows]
+        w = max(map(len, names)) + 2
         out.append(f"  {'arm':{w}}{'billed':>11}{'recorded':>11}{'ratio':>9}")
         out.append("  " + "-" * (w + 31))
-        for r in rows:
+        for name, r in zip(names, rows, strict=True):
             billed, recorded = r["billed"], r["recorded"]
             ratio = (billed / recorded) if recorded else None
             differs = recorded is not None and (billed > 0 if ratio is None else abs(ratio - 1) > 0.01)
             flag = "  <-- recorded is the price table" if differs else ""
-            out.append(f"  {r['arm']:{w}}{billed:>11.4f}{_usd(recorded):>11}{_ratio(ratio)}{flag}")
+            out.append(f"  {name:{w}}{billed:>11.4f}{_usd(recorded):>11}{_ratio(ratio)}{flag}")
         out.append("  " + "-" * (w + 31))
         tb, tr = result["total_billed"], result["total_recorded"]
         unrecorded = result["unrecorded"]
@@ -209,6 +212,8 @@ def say_cost(result: dict[str, Any]) -> str:
         out.append(
             f"\n  {len(no_bill)} run(s) with NO provider bill — the price table is all "
             f"there is, and they are NOT in the total above:"
+            if rows
+            else f"  No run here has a provider bill. What each of the {len(no_bill)} recorded:"
         )
         for r in no_bill:
             recorded = r["recorded"]
@@ -217,7 +222,7 @@ def say_cost(result: dict[str, Any]) -> str:
                 f"  ({r['dataset']})"
             )
 
-    if rows or no_bill:
+    if rows:
         out.append("\n  'billed' is the sum of _meta.usage.cost over every item: what the provider")
         out.append("  charged. 'recorded' is the run's own cost_usd, which for runs measured")
         out.append("  before 2026-09-29 is tokens x the rate in the arm's yaml. Where they differ,")

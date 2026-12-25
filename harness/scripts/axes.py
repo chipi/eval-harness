@@ -735,7 +735,7 @@ def _noninferiority(
     against = "the leader" if reference == leader else f"the baseline {arms[reference]['label']}"
     rule = (
         f"shown no worse than {against} by more than {_num(margin)}{margin_from}: non-inferiority, one-sided "
-        f"{stats.NONINF_LEVEL:g}, Holm across {len(ni_p)}"
+        f"{stats.NONINF_LEVEL:g}" + (f", Holm across {len(ni_p)}" if ni_p else "; no other arm to test")
     )
     if few:
         why.append(

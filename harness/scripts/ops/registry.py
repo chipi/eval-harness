@@ -191,7 +191,7 @@ class Op:
         if self.name != "migrate":
             from evaluation_harness import _format  # noqa: PLC0415
 
-            _format.require()
+            _format.require_stamped()
 
     def complete(self, inputs: dict[str, Any]) -> dict[str, Any]:
         """Every input of the operation, as a body takes it: the schema's default where the call gave none, else a flag

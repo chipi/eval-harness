@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _events, _store, _study
+from evaluation_harness import _common, _events, _store, _study
 from evaluation_harness._common import die
 from evaluation_harness.model import studies as model_studies
 from evaluation_harness.model.entity import Problem
@@ -55,6 +55,14 @@ def _spec_checked(goal: str, sid: str, spec: Path | None) -> tuple[str | None, d
     return text, s
 
 
+def _dollar_cap(stop_usd: Any) -> str:
+    """What a study may spend, in words: the least of its `stop.usd` and EVAL_MAX_COST_USD, as `open_study` sets it."""
+    caps = [float(c) for c in (stop_usd, _common.env_float("EVAL_MAX_COST_USD")) if c is not None]
+    return (
+        f"${min(caps):g} in all" if caps else "no dollar cap set (stop.usd in the spec, or EVAL_MAX_COST_USD)"
+    )
+
+
 def run_study_body(
     *,
     study: str,
@@ -83,7 +91,7 @@ def run_study_body(
         stop = s.get("stop") or {}
         _events.say(f"study {goal}/{sid}: {sampler} sampler on {s['dataset']}, from {s['baseline']['system']}, decided on "
               f"{s['measure']}; at most {stop.get('trials', 'until stopped')} trial(s), "
-              f"${stop.get('usd', 'EVAL_MAX_COST_USD')} in all. Nothing was called.")  # fmt: skip
+              f"{_dollar_cap(stop.get('usd'))}. Nothing was called.")  # fmt: skip
         return _ran(goal, sid, sampler, "dry run")
     if text is not None:
         _store.mkdir(model_studies.spec_path(goal, sid).parent, parents=True, exist_ok=True)

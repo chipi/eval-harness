@@ -142,7 +142,12 @@ def _providers_table() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
                 if arm
                 else ("not set" if secret or spec.base_required else "not set (the default address)")
             )
-            judge_s = "the arms'" if arm else ("not set" if secret else arm_s)
+            gone = _providers.JUDGE_PREFIX + var
+            judge_s = (
+                f"{gone} set: no longer read ({env_origin(gone)})"
+                if os.environ.get(gone)
+                else ("the arms'" if arm else ("not set" if secret else arm_s))
+            )
             variables.append({"variable": var, "secret": secret, "arms": arm_s, "judges": judge_s})
         for role in ready:
             if not _providers.problems({"provider": name, "model": "-"}, role):
@@ -265,6 +270,10 @@ def say(f: dict[str, Any]) -> str:
             )
         for pr in p["probes"]:
             out.append(f"  {'':11} {'reachable?':20} {pr['url']}  {pr['reachable']}")
+    for p in f["providers"]:
+        for v in p["variables"]:
+            if v["judges"].startswith(_providers.JUDGE_PREFIX):  # removed in 0.9.0: said with what to do
+                out.append(f"  {_providers.removed_judge_var_said(_providers.JUDGE_PREFIX + v['variable'])}")
     for role, label in (("arm", "arms"), ("judge", "judges")):
         out.append(f"  {label} can call: {', '.join(f['can_call'][role]) or 'none'}")
     for role in ("arm", "judge"):

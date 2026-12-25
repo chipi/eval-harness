@@ -123,7 +123,7 @@ ICON = {
 }
 
 #: A home tile's label, where it is not the tile's key (catalog_periods.TILES).
-TILE_LABEL = {"references": "reference sets"}
+TILE_LABEL = {"references": "reference sets", "systems": "system-dataset pairs"}
 
 #: The catalog's menu, by the home tiles' subjects. An entry is (key, page, label), or a group
 #: (key, [entries], label) that opens a short list; on a phone the ☰ menu lists every page.
@@ -1070,7 +1070,7 @@ def render_datasets(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
     body = hero(
         "datasets",
         "Every run, by dataset",
-        f"{n_arms} arms on {len(by_ds)} datasets, from {_n_systems(by_ds)} systems. An arm is one system on one "
+        f"{n_arms} arms on {len(by_ds)} datasets, from {_n_systems(by_ds)} system-dataset pairs. An arm is one system on one "
         f"dataset scored one way, its repeats averaged per {e(A.item_word)}, exactly as <code>evh stats pair</code> reads "
         "it: a system rescored against silver or by a judge is an arm of its own. "
         "Open a dataset to compare its arms in the inspector.",
@@ -1779,7 +1779,8 @@ def scored_by_rank(a: dict, tiers: dict) -> int:
 
 
 def _n_systems(by_ds: dict) -> int:
-    """How many systems are behind the arms: an arm id ends in <dataset>/<system id>."""
+    """How many (dataset, system) pairs are behind the arms: an arm id ends in <dataset>/<system id>, so a system
+    scored several ways on one dataset counts once, and one run on two datasets counts twice."""
     return len({tuple(a["arm"].rsplit("/", 2)[-2:]) for v in by_ds.values() for a in v["arms"]})
 
 
@@ -5478,7 +5479,7 @@ def say_build(r: dict[str, Any]) -> str:
     """Where the catalog was written, how many of each, and how to look at it."""
     return (
         f"catalog: {r['out']} — "
-        + ", ".join(f"{v} {k}" for k, v in r["counts"].items())
+        + ", ".join(f"{v} {TILE_LABEL['systems'] if k == 'systems' else k}" for k, v in r["counts"].items())
         + "\ninspect: evh catalog serve, then open the address it prints"
     )
 

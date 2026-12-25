@@ -47,7 +47,10 @@ OpenAI-compatible endpoint or a LiteLLM proxy, an id its model list returns
 are the proxy's own, set by whoever runs it, and a proxy can serve dozens: list them, do not guess.
 The OpenAI-shaped ones (`openai`, `openrouter`, `litellm`) also send `reasoning`,
 `reasoning_effort` and `provider_routing` in the request body; `anthropic` refuses them. An arm
-also takes `prompt`, the instruction put before each item. A provider name the harness does not
+also takes `prompt`, the instruction put before each item. With no `prompt` in `params`, the bundled
+provider sends the text of the file the system declares under `prompts:` (at the top level, beside
+`params`: `prompts: {summary: {file: prompts/brief_summary.txt}}`); with neither it sends `Summarise:`,
+and a system that declares several prompts is refused. A provider name the harness does not
 know is refused, never guessed.
 
 `.env` is yours: `evh init` gitignores it, so a key in it is never committed. An exported

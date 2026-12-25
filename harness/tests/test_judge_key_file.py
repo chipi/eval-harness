@@ -69,7 +69,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 ADDRESS = f"http://127.0.0.1:{server.server_address[1]}"
 
-for k in [k for k in os.environ if k.startswith("LITELLM_")] + ["EVAL_MAX_COST_USD"]:
+for k in [k for k in os.environ if k.startswith(("LITELLM_", "EVAL_JUDGE_"))] + ["EVAL_MAX_COST_USD"]:
     os.environ.pop(k, None)
 
 
@@ -116,6 +116,36 @@ try:
         judging.call_judge("judge this", params)
         check("a judge with neither: the arms' <NAME>, as today", SEEN == [KEY_SHELL], SEEN)
         SEEN.clear()
+
+        # EVAL_JUDGE_<NAME> is not read since 0.9.0, and a judge without a key_file is refused while it is set: moved
+        # silently to the arms' key, its calls would be billed to another key than the one its owner gave it (the
+        # refusal was removed with the old code paths on 2026-12-03 and restored on the owner's word, 2026-12-25).
+        os.environ.update(EVAL_JUDGE_LITELLM_API_KEY=KEY_ENV, LITELLM_BASE_URL=ADDRESS)
+        said = ""
+        try:
+            judging.call_judge("judge this", params)
+        except SystemExit as exc:
+            said = str(exc)
+        check(
+            "a judge with no key_file and EVAL_JUDGE_<NAME> set: refused before any call, naming the variable and key_file",
+            not SEEN
+            and "EVAL_JUDGE_LITELLM_API_KEY" in said
+            and "removed in 0.9.0" in said
+            and "key_file: PATH" in said
+            and KEY_ENV not in said,
+            (SEEN, said),
+        )
+        SEEN.clear()
+        judging.call_judge("judge this", {**params, "key_file": str(keyfile)})
+        check(
+            "a judge with a key_file: EVAL_JUDGE_<NAME> is not used beside it, and does not stop it",
+            SEEN == [KEY_FILE],
+            SEEN,
+        )
+        SEEN.clear()
+        arm_ok = _providers.problems(params, "arm")
+        check("an arm is never refused for a set EVAL_JUDGE_<NAME>", arm_ok == [], arm_ok)
+        os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
 
         # ── K4 for judges: a key file without the key is refused, nothing falls through ─────────────
         for what in ({"LITELLM_API_KEY": KEY_SHELL},):
@@ -219,6 +249,20 @@ try:
                     "key LITELLM_API_KEY (shell)" in judge_line(out, "qwen_s"),
                     judge_line(out, "qwen_s"),
                 )
+
+                os.environ.update(EVAL_JUDGE_LITELLM_API_KEY=KEY_ENV)
+                rc, out = dry()
+                missing = [ln for ln in out.splitlines() if "MISSING" in ln]
+                check(
+                    "the dry run: a judge on EVAL_JUDGE_<NAME> without a key_file is MISSING, naming the variable and 0.9.0",
+                    len(missing) == 1
+                    and "EVAL_JUDGE_LITELLM_API_KEY" in missing[0]
+                    and "removed in 0.9.0" in missing[0]
+                    and "key_file: PATH" in missing[0],
+                    (missing, out[-600:]),
+                )
+                check("the dry run: no value of the variable is printed", KEY_ENV not in out, out[-600:])
+                os.environ.pop("EVAL_JUDGE_LITELLM_API_KEY")
 
                 write_scorer(lacking)
                 rc, out = dry()

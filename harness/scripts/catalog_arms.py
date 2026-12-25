@@ -18,8 +18,14 @@ from evaluation_harness.model import goal_views as gv
 from evaluation_harness.model.datasets import CATALOG_HOW, left_out_line
 
 #: Providers that bill per call over the network. An arm is hosted when it runs through one of
-#: these or its system prices tokens; every other provider runs on the machine that ran the arm.
+#: these or its system prices tokens above 0; every other provider runs on the machine that ran the arm.
 HOSTED_PROVIDERS = ("litellm", "openai", "anthropic", "openrouter", "together", "groq", "mistral", "gemini")
+
+
+def _charges(params: dict) -> bool:
+    """Whether the system prices tokens above 0: a declared price of 0 is what a local model declares."""
+    return any(params.get(k) not in (None, 0) for k in ("usd_per_mtok_in", "usd_per_mtok_out"))
+
 
 #: How many arms of one dataset re-measured the same way on one day make one line of "what
 #: changed" instead of one each.
@@ -181,9 +187,7 @@ def arm_rows(A, by_ds: dict, only: str | None = None) -> list[dict]:
                     "provider": p.get("provider") or "",
                     "family": p.get("family") or "",
                     "tier": p.get("price_tier") or "",
-                    "local": not (
-                        (p.get("provider") or "") in HOSTED_PROVIDERS or p.get("usd_per_mtok_in") is not None
-                    ),
+                    "local": not ((p.get("provider") or "") in HOSTED_PROVIDERS or _charges(p)),
                     "weights": (facts.get(p.get("model") or "") or {}).get("weights") or "",
                     "record": (records.get(a["arm"]) or {}).get("model_id", ""),
                     "deployment": (c or {}).get("deployment") or "",

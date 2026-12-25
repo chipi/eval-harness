@@ -5,7 +5,7 @@
 **Detail:** [PRD-007](../prd/PRD-007-packaging-and-providers.md) (packaging and providers),
 [tutorial 2](../tutorials/2-hosted-llm.md#1-choose-a-provider) (the providers and the variables
 each role reads), [RUNBOOK §12](../../harness/docs/RUNBOOK.md#12-re-measure-with-a-validated-judge)
-(judge-score)
+(`evh scorer judge`)
 
 ## Context
 
@@ -24,7 +24,7 @@ each has its own budget and spend log; the harness offered no way to do that sho
 
 ## Decision
 
-- **One provider layer** (`evaluation_harness._providers`) for arms and judge-score's judges: the same providers, options, cost rule (the bill, else the declared prices,
+- **One provider layer** (`evaluation_harness._providers`) for arms and the judges of `evh scorer judge`: the same providers, options, cost rule (the bill, else the declared prices,
   else unknown) and refusals. A call goes where its `provider:` says and nowhere else; every
   judge declares one (the scorer schema requires it).
 - **Keys by role.** A judge, like an arm, is a system that may name its own `key_file`, which is then the only source of
@@ -43,7 +43,7 @@ each has its own budget and spend log; the harness offered no way to do that sho
 ## Consequences
 
 - Positive: a judge's record says where it was called, truthfully; judging can run on its own
-  keys with no change to any scorer or config; `evh check --env` and judge-score show which key
+  keys with no change to any scorer or config; `evh check --env` and `evh scorer judge` show which key
   each role will use before anything is spent; Anthropic, OpenRouter, a LiteLLM proxy and any
   OpenAI-compatible endpoint work for judges as for arms.
 - Negative: re-running the committed scorers (`provider: litellm`) needs a LiteLLM proxy;

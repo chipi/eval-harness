@@ -15,9 +15,8 @@ reproduces it.
 | **the checks can fail** | every checker goes red on the defects it exists to catch: a wrong number in a report row, a cell, a code block or prose, a wrong ratio, count or latency, a broken link, a wrong licence, a scorer or parser change the runs predate, a broken, duplicated or truncated run. All of a checker's defects are planted at once in a copy of the repository and it runs once; its output must name each | `tests/test_checks_can_fail.py` | `make guard-check` |
 
 In the table, `make test`, `make ci` and `make guide-check` are targets of `harness/Makefile` (`make -C harness …`);
-the others run from the repository root. The self-test runs the files it names, not every `tests/test_*.py`: the others
-run in CI only under `make stores-check`, on SQLite, and `tests/test_workbench_idle_browser.py` and
-`tests/test_workbench_round_screens_browser.py` run in no gate.
+the others run from the repository root. The self-test runs the files it names: a new `tests/test_*.py` is added to its list, and a
+browser test to `browser-check`, or it runs only under `make stores-check`, on SQLite.
 
 CI runs each tier on every pull request. In `.github/workflows/reproduce.yml`: `verify` runs `make -C harness check`
 (unit and integration, the reports recomputed), `site` rebuilds the site and compares it (`make -C harness site-check`),

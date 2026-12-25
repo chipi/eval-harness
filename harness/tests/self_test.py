@@ -1439,6 +1439,83 @@ def test_example_scorer_suites_pass() -> None:
             "test_judge_message_pinned.py",
             "a judge's message is pinned byte for byte on a fixed input: each committed scorer, each pass, offline",
         ),
+        # Tests that ran only under `make stores-check` (SQLite) until 2026-12-25: on the files store too.
+        (
+            "test_catalog_display.py",
+            "How the catalog's numbers and charts read (scenario 080d review)",
+        ),
+        (
+            "test_cli_arguments.py",
+            "A command's arguments (RFC-043 step 4)",
+        ),
+        (
+            "test_docs_command.py",
+            "`evh docs`: the docs that ship in the wheel, listed, located and printable; `evh --help` starts with…",
+        ),
+        (
+            "test_env_check_files.py",
+            "`evh check --env` says which file it read, and never prints a key",
+        ),
+        (
+            "test_exposure.py",
+            "A held-out side's exposure register and its counts-only report (RFC-031 H1, H2)",
+        ),
+        (
+            "test_job_state_label.py",
+            'A job that ended with exit 6 (its checks ran and flagged something) reads "checked, flagged", not…',
+        ),
+        (
+            "test_judge_gold.py",
+            "F1 (PLAN_0.8.1)",
+        ),
+        (
+            "test_judge_key_file.py",
+            "A judge is a system with its own `key_file` (0.8.3)",
+        ),
+        (
+            "test_mcp_no_agent_tools.py",
+            "`evh mcp serve --no-agent-tools` and what the help and the docs say about the tools that write (0.8.2)",
+        ),
+        (
+            "test_outcome_labels.py",
+            "Labels from what happened later (RFC-031 L1-L3, X3)",
+        ),
+        (
+            "test_replay_hide.py",
+            "Replays with production's own writes hidden, and the history confound (RFC-031 P1), $0 and offline",
+        ),
+        (
+            "test_reproject_judge_validation.py",
+            "tools/reproject_judge_validation.py is rerunnable",
+        ),
+        (
+            "test_round_unpriced.py",
+            "A round with a budget does not run an arm whose price is unknown, unless a person says it may…",
+        ),
+        (
+            "test_run_metrics.py",
+            "A run-level metric",
+        ),
+        (
+            "test_seal.py",
+            "A sealed side of a split (the fleet's feedback 29)",
+        ),
+        (
+            "test_share.py",
+            "The tests share the machine they run on (homelab, 2026-11-26: a test run on the X3, 32 CPUs, starved…",
+        ),
+        (
+            "test_stats_ci_cache.py",
+            'The exact interval of a pair is worked out once (the Workbench\'s eval screen read "Reading the chart…"…',
+        ),
+        (
+            "test_validate_after_api.py",
+            "A project the Workbench wrote still validates (scenario 080b, B1)",
+        ),
+        (
+            "test_workbench_viewer.py",
+            "The Workbench as a read-only viewer on a public server (RFC-039), at the server, through real HTTP",
+        ),
         (
             "test_op_notes.py",
             "every answer's notes: what the operation said, what its scores left out, each its own; the text ends with them",

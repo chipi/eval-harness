@@ -306,7 +306,7 @@ page's "Open its sheet".
   page and one per goal; one per reference; a metrics page and one per metric. The datasets
   page counts the arms and the systems behind them: an arm is one system on one dataset scored
   one way, so a system rescored against silver or judged is an arm of its own ("N arms on M
-  datasets, from K systems"; `evh dataset list` has a `systems` column). Each arm's row says what it is scored
+  datasets, from K system-dataset pairs"; `evh dataset list` has a `systems` column). Each arm's row says what it is scored
   against; rows scored against silver, by a judge, against a label set (not a reference), or against
   the reference the arm wrote itself are tinted. The dataset page (and `evh dataset show`) sorts its arms by what they are
   scored against first, gold, then silver, then each judge, then none, and only then by metric

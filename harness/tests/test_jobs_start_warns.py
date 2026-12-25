@@ -138,7 +138,8 @@ try:
         r.returncode == 0
         and "WARNING" in r.stdout
         and "no reference set for tickets_v1" in r.stdout
-        and "nothing will be scored" in r.stdout
+        and "nothing will be scored against an answer" in r.stdout
+        and "score(output, None)" in r.stdout
         and "evh reference promote" in r.stdout,
         r.stdout + r.stderr,
     )

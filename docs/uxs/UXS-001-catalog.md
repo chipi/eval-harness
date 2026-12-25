@@ -249,7 +249,7 @@ The whole project at a glance, for the period picked ([the period](#the-period-e
   none) and one line on what its page holds, in the subject colours below.
 - `01 at a glance`: the period bar and the **tiles**, in four subjects, one colour each (a band on
   top, its trend badge, its line), named in a legend under them: **goals** (goals); **data**
-  (datasets, references); **arms** (systems, arms, models, metrics); **work and spend**
+  (datasets, references); **arms** (systems, its tile reading "system-dataset pairs", arms, models, metrics); **work and spend**
   (measured runs, billed in USD, tokens). The colour says what a tile is about and nothing
   more. Each tile opens its page at the period picked: goals, datasets, references and metrics
   their pages; arms the arms page; models the models page; systems the arms page grouped by system; measured runs,
@@ -308,7 +308,7 @@ tiles open it.
 
 ## The datasets page
 
-- Hero: kicker `datasets`, "Every run, by dataset", and "N arms on M datasets, from K systems. An
+- Hero: kicker `datasets`, "Every run, by dataset", and "N arms on M datasets, from K system-dataset pairs. An
   arm is one system on one dataset scored one way, its repeats averaged per item, exactly as
   `evh stats pair` reads it: a system rescored against silver or by a judge is an arm of its own."
   `evh catalog build` prints the same counts, and `evh dataset list` has a `systems` column beside `arms`.
@@ -635,7 +635,7 @@ tile opens it grouped by system (`arms.html?group=system`).
   - `evh arm list` says "1 arm", names how many of a group are folded and how to list them, shows cost and latency, and
     keys its roles.
   - **only** chips: local, hosted (hosted when it runs through a provider that bills per call,
-    litellm, openai, anthropic and the like, or its system prices tokens), then each price tier
+    litellm, openai, anthropic and the like, or its system prices tokens above 0; a declared price of 0 is a local model's), then each price tier
     the systems declare (free, small, mid, large); a contender, below the leader (the arm's
     place in a goal's decision: a contender beside its quality leader, the leader included, or weighed and
     not a contender; an arm no decision weighs is in neither); open weights, proprietary (the model's

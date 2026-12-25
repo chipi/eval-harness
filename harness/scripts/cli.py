@@ -207,7 +207,7 @@ def _current_format(name: str, rest: list[str]) -> None:
         return
     from evaluation_harness import _format  # noqa: PLC0415
 
-    _format.require()
+    _format.require_stamped()
 
 
 def begin(name: str, line: str) -> None:

@@ -943,26 +943,40 @@ def print_comparison(
                 *(["added to the run"] if mine.get("added") else []),
             ]
         )
-    _events.say(
-        f"{d['metric']} ({better}) · baseline {label.get(d['baseline'], d['baseline'])}{what}: mean {_fmt(base_mean)} · Holm across {d['family_size']}\n"
-    )
-    _table(
-        ["run vs baseline", "verdict", "n", "mean", "Δ", "95% CI of Δ", "wins–losses", "p", "Holm threshold"],
-        [
+    base_name = label.get(d["baseline"], d["baseline"])
+    alone = not d["rows"] and not d.get("averages")
+    holm = "" if alone else f" · Holm across {d['family_size']}"
+    _events.say(f"{d['metric']} ({better}) · baseline {base_name}{what}: mean {_fmt(base_mean)}{holm}\n")
+    if alone:
+        _events.say(f"  {base_name} is the only arm here: one arm has nothing to be compared with.")
+    else:
+        _table(
             [
-                label.get(r["arm"], r["arm"]),
-                r["verdict"],
-                r["n"],
-                _fmt(r["mean"]),
-                _fmt(r["delta"]),
-                "—" if not r.get("ci") else f"{r['ci'][0]:+.3f} to {r['ci'][1]:+.3f}",
-                f"{r['wins']}–{r['losses']}" + (f" ({r['ties']} ties)" if r.get("ties") else ""),
-                "—" if r.get("p") is None else fmt_p(r["p"]),
-                "—" if not r.get("threshold") else f"{r['threshold']:.4f}",
-            ]
-            for r in sorted(d["rows"], key=lambda r: r.get("p") if r.get("p") is not None else 9)
-        ],
-    )
+                "run vs baseline",
+                "verdict",
+                "n",
+                "mean",
+                "Δ",
+                "95% CI of Δ",
+                "wins–losses",
+                "p",
+                "Holm threshold",
+            ],
+            [
+                [
+                    label.get(r["arm"], r["arm"]),
+                    r["verdict"],
+                    r["n"],
+                    _fmt(r["mean"]),
+                    _fmt(r["delta"]),
+                    "—" if not r.get("ci") else f"{r['ci'][0]:+.3f} to {r['ci'][1]:+.3f}",
+                    f"{r['wins']}–{r['losses']}" + (f" ({r['ties']} ties)" if r.get("ties") else ""),
+                    "—" if r.get("p") is None else fmt_p(r["p"]),
+                    "—" if not r.get("threshold") else f"{r['threshold']:.4f}",
+                ]
+                for r in sorted(d["rows"], key=lambda r: r.get("p") if r.get("p") is not None else 9)
+            ],
+        )
     avgs = d.get("averages") or {}
     if avgs:
         _events.say(f"\nAverage only · {len(avgs)}: no per-{item_word} scores, so no test")

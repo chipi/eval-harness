@@ -171,7 +171,9 @@ try:
     evh(base, "init", str(old), "--store", "files", "--tutorial")
     old_stamp = old / "data" / _format.NAME
     old_stamp.write_text(
-        old_stamp.read_text(encoding="utf-8").replace(f"format: {_format.FORMAT}", f"format: {_format.FORMAT - 1}"),
+        old_stamp.read_text(encoding="utf-8").replace(
+            f"format: {_format.FORMAT}", f"format: {_format.FORMAT - 1}"
+        ),
         encoding="utf-8",
     )
     refused = {
@@ -197,10 +199,13 @@ try:
         not (old / "data" / "datasets" / "zz.json").exists(),
         sorted(x.name for x in (old / "data").iterdir()),
     )
-    allowed = {c: evh(old, *c.split()) for c in ("migrate --dry-run", "docs", "check --env", "run list --help")}
+    allowed = {
+        c: evh(old, *c.split()) for c in ("migrate --dry-run", "docs", "check --env", "run list --help")
+    }
     check(
         "what an old project still needs is not refused: migrate --dry-run, docs, check --env, a command's --help",
-        all("old-format" not in r.stderr for r in allowed.values()) and allowed["migrate --dry-run"].returncode == 0,
+        all("old-format" not in r.stderr for r in allowed.values())
+        and allowed["migrate --dry-run"].returncode == 0,
         {c: (r.returncode, (r.stderr or r.stdout)[:80]) for c, r in allowed.items()},
     )
 finally:

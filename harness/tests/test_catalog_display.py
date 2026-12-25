@@ -636,7 +636,9 @@ with (
     led = cb._answer(stub(two), goal, by_ds, "rouge_l")
 check(
     "answer card: a dataset's card leads with the last round concluded on it, not with a later round on another",
-    "round r2 concluded" in led and "what r2 found on briefs_v1" in led and "the study's own conclusion" not in led,
+    "round r2 concluded" in led
+    and "what r2 found on briefs_v1" in led
+    and "the study's own conclusion" not in led,
     led[:400],
 )
 

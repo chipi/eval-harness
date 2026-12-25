@@ -517,8 +517,8 @@ a team sharing one project.
 `evh mcp serve` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
 operation, named by the operation's id, `<domain>-<verb>` (`goal-list`, `dataset-show`,
 `comparison-show`, `dataset-leaderboard`, `stats-pair`, `stats-family`, `stats-rank-stability`, `run-compare`, `check`, `data-list`,
-`search`, ...; the tool list names them all): 71 on your machine, 61 on a public server. On
-your machine the agent sampler also has `study-ask` and `study-tell` (73 tools in all), the only tools that write the
+`search`, ...; the tool list names them all). There are 73 on your machine, 61 on a public server: the 71 reads,
+and on your machine the agent sampler's `study-ask` and `study-tell`, the only tools that write the
 study (`study-tell` runs a study's next trial and spends); a public server never has them. A call is answered in the
 server's own process, from the same operation the command and the API are made from, so the agent sees the same numbers
 you do; its answer is the operation's result, structured (the `result` of the command's `--json`), and the tool's

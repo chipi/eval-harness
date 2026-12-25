@@ -45,15 +45,15 @@ def arm_ids(A, tokens: list, label: str) -> list:
         hits = [a for a in known if a.rsplit("/", 1)[-1] == t and a.split("/", 1)[0] == prefix]
         if len(hits) != 1:
             near = [a for a in known if a.rsplit("/", 1)[-1] == t]
-            raise Problem(
-                f"{t!r}: "
-                + (
-                    f"{len(hits)} arms read as {label or 'the plain label'} match; name the arm id: {', '.join(near)}"
-                    if near
-                    else "no arm with that id; `evh dataset show <id>` lists them"
-                ),
-                "not-found",
-            )
+            what = f"{t!r}: no arm with that id; `evh dataset show <id>` lists them"
+            if near:
+                what = (
+                    f"{t!r}: {len(hits)} arms read as {label or 'the plain label'} match; name the arm id: "
+                    f"{', '.join(near)}"
+                )
+            if len(hits) > 1:
+                what = f"ambiguous system id {t!r}: {what.split(': ', 1)[1]}"
+            raise Problem(what, "not-found")
         out.append(hits[0])
     return out
 

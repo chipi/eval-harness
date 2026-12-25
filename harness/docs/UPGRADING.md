@@ -7,23 +7,37 @@ says can move a result, or stop a run, and what to do.
 
 Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Then run `evh migrate --by
 NAME` once (`--dry-run` first shows what it changes): the data format moves from 7 to 8, and until it does every command
-refuses the project (`old-format`). Its step, m0008, writes every record in the current shape: `config_id` becomes
+refuses the project (`old-format`; `migrate`, `init`, `docs`, `openapi`, `self-test`, `skills`, `check --env` and `--help`
+still answer). Its step, m0008, writes every record in the current shape: `config_id` becomes
 `system_id`, a renamed system's records take its current id, and a record that changes moves its hashes; a baseline or
 reference whose promoter was not recorded is promoted by NAME. Data from before 0.8.0 is refused: 0.9.0 dropped the seven
-steps that brought it forward, so run `evh migrate` with 0.8.3 first. No run is re-scored. The first four items can stop a run that worked before; the third and
+steps that brought it forward, so run `evh migrate` with 0.8.3 first. No run is re-scored.
+
+`evh migrate` can stop, with nothing written (`not-materialized`), on a reference whose texts are kept out of the project
+(`redistributed: false`), are not on this machine, and whose hashed authorship the step rewrites: before migrating, put each
+text back as `<item_id>.txt` in the reference's folder, as its manifest's `source` says. m0008 also removes the job records
+from before 0.8.1, and drops `authored_with`, `system_under_test` and `params` from a reference's manifest (the run `from_run`
+names holds them), which moves the reference's digest and the fingerprint hashes of the runs scored against it.
+
+The first four items and the eighth can stop a run that worked before; the third and
 fourth, and the three after them, can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
-  A script, a Makefile or a doc that calls an old name stops (exit 2, naming the nearest command). Most names split in two
+  A script, a Makefile or a doc that calls an old name stops (exit 2). Most names split in two
   (`evh dataset create`); the others, and every option that changed, are in the tables of the release notes'
   [Commands by domain](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md#commands-by-domain). The parts
   of a thing's own id are positionals for every command (`evh round close G r3 --conclusion …`), and `--<domain>-id` is
   `--<domain>`. `make` targets, MCP tools and `evh job start` take the operation's id, `<domain>-<verb>`; a job recorded under
-  an old id cannot be resumed, so start it again.
+  an old id cannot be resumed, so start it again. An API client changes four routes:
+  `/api/v1/compare/item?runs=…&item=I` is `/api/v1/compare/items?runs=…&item=I`; `/api/v1/datasets/{dataset}/arms` is
+  `/api/v1/arms?dataset={dataset}`; `/api/v1/goals/{goal}/history` is `/api/v1/history?kind=goal&id={goal}`; and
+  `/api/v1/models/{model}/deployments/{deployment}/history` is `/api/v1/history?kind=deployment&id={model}/{deployment}`.
+  Added are `/api/v1/history`, `/api/v1/lineage` and `POST /api/v1/runs/{run}/metrics`; the `{label}` of
+  `/api/v1/arms/{label}/{dataset}/{system}` is named `{prefix}`, with the same URLs.
 - **`EVAL_JUDGE_<NAME>` is removed** (deprecated in 0.8.3). A judge with no `key_file` whose `EVAL_JUDGE_<NAME>` is set is refused
-  before any call (`ERROR (not-configured)`), naming the variable; `evh scorer judge --dry-run` and `evh check --env` show it as
-  MISSING in the same words. To keep the judge on its own key, give it `key_file: PATH` in its params, or in the system it names
+  before any call (`ERROR (not-configured)`), naming the variable; `evh scorer judge --dry-run` shows it as MISSING in the same
+  words, and `evh check --env` names the variable as no longer read. To keep the judge on its own key, give it `key_file: PATH` in its params, or in the system it names
   (`system: <id>`); the judge fingerprint is the same wherever the key is kept. To use the arms' key (`<NAME>`), unset
   `EVAL_JUDGE_<NAME>`. A judge that has a `key_file` ignores a set variable and is not stopped. The address variable,
   `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`; `EVAL_JUDGE_MAX_COST_USD`, the judges' budget, is not one of them and is still read.
@@ -36,8 +50,9 @@ verdict reads another baseline). This section lists what moves a result or stops
   is the validation side of a split (`split.part: validation`). `evh run promote` and `evh round close --promote`
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
   on such a dataset also leave `evh goal leaderboard`, the goal page, the home glance and the arms page, with one line
-  saying so; `--include-selection` restores the view, and a view that names the dataset shows it headed "selection
-  only: not evidence". To take the mark off a dataset that is not a split's validation side:
+  saying so; `--include-selection` restores them on `evh goal leaderboard` (and its API route) only, the pages pointing to
+  each dataset's own page instead, and a view that names the dataset shows it headed "selection only: not evidence". To take
+  the mark off a dataset that is not a split's validation side:
   `evh dataset set ID --use evidence`.
 - **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run create` now writes what served a
   run, `served: {models, providers}`, into its record, from its rows' `_meta` (the bundled hosted adapter records each
@@ -66,6 +81,10 @@ verdict reads another baseline). This section lists what moves a result or stops
   round, or expect the round to say so. `evh round evidence` gains `status` and, with such an axis, `guards`;
   `evh view chart progression` rows gain `status`; `tools/facts_dump.py` keys a closed round's `out` fact with its
   round (it reads the runs it recorded, the goal page the live arm), so a dump taken before shows those facts as new.
+- **A paired test across references is refused.** `evh stats pair` and `evh stats family` refuse (`mismatch`) arms read
+  against different references on a quality metric they record, which 0.8.3 tested. Name the one to read them against with
+  `--reference REF` (`""` for none); an arm with no score against it needs one first (`evh run rescore --reference REF`, or
+  for an imported run `evh run import --onto`).
 - **No action needed:** V31 (a system's `parent`), V32 (added metrics) and V14's checks of `dataset` and `compare` read fields new
   in 0.9.0, so a project that uses none sees none; V20 on a system's own file now knows any goal's measure, so a hypothesis
   committed before the first run passes; a provider's 403 that says the key may not use the model names the model and says to

@@ -68,6 +68,15 @@ def stamp(n: int = FORMAT, data: _Path | None = None) -> None:
     )
 
 
+def require_stamped(data: _Path | None = None) -> None:
+    """Refuse a project whose stamp names another format than this release's; a folder with no stamp is let through.
+    Every command asks this before it does anything (a project 0.8.x last wrote carries `format: 7`, and a command that
+    read no record through the model answered from it, or wrote into it). A folder nothing stamped is a data folder
+    named by hand (EVAL_DATA_DIR, a scratch pass, a test's): the readers of its records still refuse it (`require`)."""
+    if "format" in record(data):
+        require(data)
+
+
 def require(data: _Path | None = None) -> None:
     """Refuse a project (or a data folder) whose data is not in this release's format."""
     have = record(data)

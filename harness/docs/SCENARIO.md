@@ -145,6 +145,12 @@ item was cut off at 600; a reference refuses a reply cut off at the token limit)
 Silence the model libraries' progress bars and warnings in the adapter as tutorial 1's does, so the
 run's output is the harness's.
 
+At `max_tokens: 1500` the frontier arm's `--dry-run` can print an estimate above your
+`EVAL_MAX_COST_USD=1` (the 0.9 run: at most $1.21 on `intents_v1`). That does not refuse the run: the
+estimate assumes every reply uses all 1500 tokens, and the cap counts what is actually spent. The run
+starts; if its spend reaches the cap it stops with `COST CAP HIT` (exit 4), keeps the finished items
+and prints the command that resumes it once you raise the cap.
+
 ## 4 · Measure
 
 ```bash
@@ -285,7 +291,8 @@ evh round list brief_summary                    # the goal's rounds, a line each
 
 The carried arms need no system change and no new run: `evh round open` says so, and their runs
 already count. Use the commands `evh round evidence` suggests (it prints each as the command that makes
-it), and check that its verdicts are `evh stats family`'s for the same arms against the same leader.
+it; `round retire` and `round close` are decisions, so off a terminal they need `--by person:NAME` or
+`EVH_ACTOR`, and with neither the suggestion includes `--by person:NAME` for you to fill in), and check that its verdicts are `evh stats family`'s for the same arms against the same leader.
 
 ## 9 · Round 2: change one thing
 
@@ -295,6 +302,9 @@ evh round open brief_summary --dataset briefs_v1 --from r1 \
     --change "briefs_mistral_small_v2: the prompt asks for the news and its key facts, at most 25 words, as plain text" \
     --keep briefs_mistral_small_v1,briefs_opus_v1 \
     --retire briefs_lead1_v1 --reason "<why it is dropped>" --budget-usd 0.05
+# In a round with --budget-usd a new arm must declare a price, or its run is refused (not-configured): a local model too,
+# with usd_per_mtok_in: 0 and usd_per_mtok_out: 0 in its params (0 is a price). The `lead` and `hf` providers are the
+# project's own, so they need it; the bundled `echo` does not.
 # data/systems/briefs_mistral_small_v2.yaml: a new system_id, its prompt in a file, at the top level of the system
 # (beside params, not in it), and no params.prompt:
 #   prompts: {summary: {file: prompts/brief_summary.txt}}
@@ -413,7 +423,7 @@ terminal to take your login from, `evh job start` refuses and says so:
 ```bash
 evh job start --by person:NAME run-create --arg system=briefs_lead1_v1 --arg dataset=briefs_v2 --max-cost-usd 0.01   # a free arm spends nothing under any cap
 # briefs_v2 has no reference set (a new version's references are made for it) and the job names no goal: it starts, and
-# prints "WARNING: no reference set for briefs_v2: nothing will be scored" and "WARNING: no goal" first. That is expected here:
+# prints "WARNING: no reference set for briefs_v2: nothing will be scored against an answer" and "WARNING: no goal" first. That is expected here:
 # the job keeps the arm's outputs. To have it scored, promote a reference set for briefs_v2 and pass `--arg goal=<goal>`.
 evh job list
 evh job logs <job id> --follow
@@ -544,7 +554,7 @@ Found by the 0.8.1 run; 0.8.2 changed them (check each still holds):
 - Step 14: "Make a system from a model" says why a model is missing and names the Clone route; so does tutorial 8.
 - Step 14: the eval screen's charts read in about 0.75 s, where they took 2.5 s or more.
 - Step 4: the dry-run estimate says it is the most it can cost (every reply at `max_tokens`) and, after a run, adds a
-  typical one; the "MEASURED none" text says what to do and a sweep prints it once per model.
+  typical one; the "MEASURED none" text says what to do and a sweep explains it once.
 - Step 13: `evh view chart agreement`'s columns are its caption's words (reordered τ, re-asked τ).
 - Step 15: `evh check` names the records with no actor; the inspector and `evh comparison show` both say "no model".
 - `evh check --env` says which files it read.

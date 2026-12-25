@@ -516,6 +516,17 @@ try:
         and "as for sw1_v1 above" in out,
         out[-1800:],
     )
+    system("sw3", model="m2", **dry_priced)
+    system("sw4", **dry_priced)
+    r = evh("run", "sweep", "--systems", "sw1_v1", "sw3_v1", "sw4_v1", "--dataset", "tickets_v1", "--dry-run")
+    out = r.stdout
+    check(
+        "sweep --dry-run: the explanation is given once whatever model each system names, or none",
+        r.returncode == 0
+        and out.count("a smoke is kept on a model's record") == 1
+        and out.count("as for sw1_v1 above") == 2,
+        out[-2500:],
+    )
     r = evh("run", "create", "--system", "sw1_v1", "--dataset", "tickets_v1", "--dry-run")
     check(
         "dry run: a single system's 'no model record' says what it means and what to do",

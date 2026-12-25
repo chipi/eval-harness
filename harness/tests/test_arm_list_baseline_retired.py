@@ -106,6 +106,12 @@ try:
         "--reason", "the next round tries three sentences instead",
     )  # fmt: skip
     check("setup: r2 retires the baseline arm", r.returncode == 0, out(r)[-300:])
+    check(
+        "round retire of the goal's baseline notes that it stays the baseline until a round promotes another",
+        "NOTE: tickets_lead2_v1 stays tickets_summary's baseline on tickets_v1 until a round promotes another"
+        in out(r),
+        out(r),
+    )
 
     r = evh("arm", "list", "--json")
     arms = json.loads(r.stdout)["result"]["arms"] if r.returncode == 0 else []

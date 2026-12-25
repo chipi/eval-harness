@@ -62,4 +62,24 @@ check(
     r.stdout[:400] + r.stderr[-300:],
 )
 check("--json prints no key either", SECRET not in r.stdout and SECRET not in r.stderr)
+
+# A set EVAL_JUDGE_<NAME> (removed in 0.9.0) is said where the judges' key is, with what to do, and never its value.
+r = subprocess.run(
+    [sys.executable, str(HARNESS / "scripts" / "cli.py"), "check", "--env"],
+    cwd=proj,
+    env={**env, "EVAL_JUDGE_OPENROUTER_API_KEY": "sk-judge-not-printed"},
+    capture_output=True,
+    text=True,
+    timeout=120,
+    stdin=subprocess.DEVNULL,
+    encoding="utf-8",
+)
+check(
+    "env-check: a set EVAL_JUDGE_<NAME> is named as no longer read, with what to do, and its value is not printed",
+    "EVAL_JUDGE_OPENROUTER_API_KEY set: no longer read" in r.stdout
+    and "removed in 0.9.0" in r.stdout
+    and "key_file: PATH" in r.stdout
+    and "sk-judge-not-printed" not in r.stdout + r.stderr,
+    r.stdout[:900] + r.stderr[-300:],
+)
 sys.exit(summary())

@@ -1542,9 +1542,7 @@ def _say_dry_estimate(
     return est, typical, earlier
 
 
-def _say_dry_measured(
-    cfg: dict[str, Any], params: dict[str, Any], items: list, repeat: int
-) -> tuple[Any, float | None]:
+def _say_dry_measured(cfg: dict[str, Any], items: list, repeat: int) -> tuple[Any, float | None]:
     """What an arm-smoke of the system measured, said, or how to get one: (the measurement, its projection)."""
     measured = _smoke_cost(cfg)
     projected = None
@@ -1566,16 +1564,11 @@ def _say_dry_measured(
             _events.say(f"              run `evh arm smoke{where}` and set a cap from what it measures")
         else:
             # A smoke is kept on a model's deployment (RFC-032): with no model record there is nowhere to keep it. A
-            # sweep's dry run says this once for a model (the systems of one model say the same).
-            first = params.get("model")
-            if first and (
-                told := _spend.said_before(
-                    f"no-model-record:{params.get('provider')}:{first}", cfg["system_id"]
-                )
-            ):
+            # sweep's dry run explains this once (every such system would get the same paragraph).
+            if told := _spend.said_before("no-model-record", cfg["system_id"]):
                 _events.say(
-                    f"  MEASURED    none for {cfg['system_id']}: it names no model record either, as for {told} above"
-                    f" (also {first}); run `evh arm smoke{where}` and set a cap from that"
+                    f"  MEASURED    none for {cfg['system_id']}: it names no model record either, as for {told} above;"
+                    f" run `evh arm smoke{where}` and set a cap from that"
                 )
             else:
                 _events.say(
@@ -1632,7 +1625,7 @@ def _dry_run(
         no_reference=no_reference,
     )
     est, typical, earlier = _say_dry_estimate(cfg, params, sizes, repeat)
-    measured, projected = _say_dry_measured(cfg, params, items, repeat)
+    measured, projected = _say_dry_measured(cfg, items, repeat)
     cap = env_float("EVAL_MAX_COST_USD")
     _events.say("  cap         " + _cap_shown(cap))
     return {

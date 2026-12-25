@@ -242,6 +242,33 @@ check(
     (charts._claim(False, 0.1, None), charts._claim(False, 0.1, 0.0)),
 )
 
+# every arm recorded $0 (the newcomer's local arms, 2026-12-25): a cost of 0 is a cost, never "no arm recorded a cost"
+f = round_chart(
+    "higher",
+    {
+        "runs/d/base": scores(0.5, 0.0, cost=0.0, tokens=100.0),
+        "runs/d/terse": scores(0.5, 0.2, cost=0.0, tokens=60.0),
+        "runs/d/uncounted": scores(0.5, 0.2, cost=0.0),
+    },
+)
+frows = {r["arm"]: r for r in f["rows"]}
+check(
+    "every arm cost $0: the caption says so and that there is nothing to trade, and an arm off the tokens axis is "
+    "'better at the same cost', never 'cost not compared'",
+    "every arm cost $0 and there is no cost to trade against" in f["caption"]
+    and "no arm recorded a cost" not in f["caption"]
+    and frows["uncounted"]["claim"] == "better at the same cost",
+    (f["caption"], frows["uncounted"]),
+)
+f = round_chart(
+    "higher", {"runs/d/base": scores(0.5, 0.0, cost=0.0), "runs/d/same": scores(0.5, 0.2, cost=0.0)}
+)
+check(
+    "every arm cost $0 and none records tokens: the flat cost axis says every arm cost $0",
+    "Every arm cost $0, so there is no cost to trade against" in f["caption"],
+    f["caption"],
+)
+
 # a study decided on a measure other than the goal's primary is drawn in the study's direction
 arms = {"runs/d/base_v1": scores(0.5, 0.0, cost=0.01), "runs/d/t1_v1": scores(0.5, 0.2, cost=0.01)}
 ms.state = lambda goal, sid, data=None: {

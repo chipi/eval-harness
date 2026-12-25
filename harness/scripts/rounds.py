@@ -424,7 +424,23 @@ def retire_body(
             "not-found",
         )
     _rounds.save(rnd)
+    if _is_baseline(goal, rnd["dataset_id"], arm):
+        _events.say(
+            f"  NOTE: {arm} stays {goal}'s baseline on {rnd['dataset_id']} until a round promotes another: it is "
+            "retired from this round, not from the goal."
+        )
     return {"arm": arm, "round_id": round_, "reason": reason, "gone": gone}
+
+
+def _is_baseline(goal: str, dataset: str, system_id: str) -> bool:
+    """Whether a run of the system is a current baseline of the goal on the dataset, against any reference."""
+    from evaluation_harness import _baselines  # noqa: PLC0415
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    return any(
+        (model_runs.run(v["promoted_from"]) or {}).get("system_id") == system_id
+        for v in _baselines.current_per_reference(goal, dataset)
+    )
 
 
 def say_retire(result: dict[str, Any]) -> str:

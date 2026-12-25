@@ -82,6 +82,18 @@ def list_studies(goal: str, data: Path | None = None) -> list[dict[str, Any]]:
     return [row(goal, i.split("/", 1)[1], data) for i in ms.ids(goal, data)]
 
 
+def _summary(summary: str | None, confirms: list[dict[str, Any]]) -> str | None:
+    """The summary written when the study ended, its closing "no evidence yet" sentence replaced by what a later
+    confirmation found."""
+    found = [c for c in confirms if c.get("outcome")]
+    if not summary or not found:
+        return summary
+    last = found[-1]
+    return (
+        summary.split(" Research: no evidence;")[0] + f" Confirmed on {last.get('test')}: {last['outcome']}."
+    )
+
+
 def show_study(goal: str, sid: str, data: Path | None = None) -> dict[str, Any]:
     """One study: its spec as written, where it stands as its log says (trials in rows, the best so far, an open ask,
     how it ended), the trials as the log records them (what each changed, its tests against the best and the baseline, who
@@ -102,7 +114,7 @@ def show_study(goal: str, sid: str, data: Path | None = None) -> dict[str, Any]:
         "best": (st["best"] or {}).get("system_id"),
         "open_ask": (st["open_ask"] or {}).get("ask_id"),
         "end": (st["end"] or {}).get("reason"),
-        "summary": (st["end"] or {}).get("summary"),
+        "summary": _summary((st["end"] or {}).get("summary"), st["confirms"]),
         "confirms": st["confirms"],
         "trial_systems": [p.stem for p in ms.trial_systems(goal, sid, data)],
     }
