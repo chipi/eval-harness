@@ -85,6 +85,25 @@ def key(dataset_id: str, a: str, b: str, measure: str | None, rule: str, data: P
     return hashlib.sha256(body.encode()).hexdigest()[:16]
 
 
+def question(dataset_id: str, a: str, b: str, measure: str | None, rule: str, margin: float | None) -> str:
+    """The key a confirmation takes: `key`, unless a confirmation of that question was already made with another margin.
+    "No worse by 0.02" and "no worse by 0.10" are two questions: asked under one key, the second read the same items
+    again at the first one's level, with a bar moved after its answer was seen."""
+    from evaluation_harness.model import studies as model_studies  # noqa: PLC0415
+
+    k = key(dataset_id, a, b, measure, rule)
+    if margin is None or rule != "noninferiority":
+        return k
+    was = [
+        float(c["margin"])
+        for c in model_studies.confirms(check_format=False)
+        if (c.get("look") or {}).get("key") == k and c.get("margin") is not None
+    ]
+    if not was or float(margin) in was:
+        return k
+    return key(dataset_id, a, b, measure, f"{rule} by {float(margin):g}")
+
+
 def recorded(dataset_id: str, data: Path | None = None) -> list[dict[str, Any]]:
     """Every look recorded on the set, oldest first: from its unseals, the baselines' evidence and studies' confirms."""
     d = digest(dataset_id, data)

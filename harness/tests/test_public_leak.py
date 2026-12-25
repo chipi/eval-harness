@@ -101,6 +101,58 @@ def git(*args: str) -> None:
                    capture_output=True, check=True, env=env)  # fmt: skip
 
 
+def build_records() -> None:
+    """The records whose text a public read once let through (review of 2026-12-25)."""
+    # a system's earlier save (its old prompt is in its history), and params that say where this machine keeps things
+    need("system", "create", "lk_old_v1", "--set", "adapter=leak_adapter.py", "--set", f"params.prompt={s('OLD-PROMPT')}",
+         "--by", "person:owner")  # fmt: skip
+    need("system", "set", "lk_old_v1", "--set", "params.prompt=a newer one", "--set",
+         f"params.base_url=http://{s('MACHINE')}.tail1.ts.net:4000/v1", "--set", f"params.api_key={s('MACHINE')}",
+         "--set", f"params.note_path=/Users/{s('MACHINE')}/x", "--by", "person:owner")  # fmt: skip
+    # a run on the hidden dataset with a failed item whose error quotes it
+    for f in _store.glob(proj / "data" / "runs", "lk_a_v1_*/**/*.json"):
+        doc = json.loads(_store.read_text(f, encoding="utf-8"))
+        if f.name in ("run.json", "metrics.json") and "lk_h" in json.dumps(doc):
+            doc["failed_items"] = [{"item_id": "t01_login", "error": f"could not parse {s('FAILURE')}"}]
+            _store.write_text(f, json.dumps(doc) + "\n")
+    # a study on the hidden dataset: what an agent wrote may quote an item
+    _runstore.write_text(
+        proj, "studies/lkg/s1.yaml",
+        yaml.safe_dump({"dataset": "lk_h", "measure": "words", "baseline": "lk_a_v1", "directions": s("STUDY-TEXT")}),
+    )  # fmt: skip
+    _runstore.write_text(
+        proj,
+        "studies/lkg/s1.events.jsonl",
+        json.dumps({"event": "trial", "k": 1, "system_id": "lk_b_v1", "outcome": "kept", "hypothesis": s("STUDY-TEXT"),
+                    "rationale": s("STUDY-TEXT"), "reason": "delta 0.1", "change": {"params": {"x": 2}}, "at": "2026-12-01T00:00:00Z"})
+        + "\n"
+        + json.dumps({"event": "end", "reason": "trials", "summary": f"1 trial(s), 1 kept; best: lk_b_v1 ({s('STUDY-TEXT')}).",
+                      "spent_usd": 0.0, "at": "2026-12-01T00:00:01Z"})
+        + "\n",
+    )  # fmt: skip
+    # a replay on the hidden dataset: what production and the replay answered, and a named cause, quote the item
+    c = "c" * 40
+    _runstore.write_text(
+        proj, "models/lkcode.yaml",
+        yaml.safe_dump({"model_id": "lkcode", "kind": "code", "name": "code", "repo": "https://example.org/lkcode",
+                        "versions": [{"commit": c[:7], "deployed": [{"from": "2026-10-01T00:00:00Z"}]}]}),
+    )  # fmt: skip
+    who = {"type": "person", "name": "t"}
+    _runstore.write_text(
+        proj, "faithfulness/lkcode/1.json",
+        json.dumps({"n": 1, "model_id": "lkcode", "system_id": "replay_v1", "dataset_id": "lk_h", "items_sha256": "a" * 64,
+                    "versions_sha256": "a" * 64, "adapter_sha256": None, "commits": {c: 1}, "production_run": "prod",
+                    "counts": {"items": 1, "agree": 0, "differ": 1, "replay_errors": 0, "production_missing": 0}, "coverage": {},
+                    "disagreements": [{"item_id": "t01_login", "kind": "differ", "commit": c, "production": s("FAITH-TEXT"),
+                                       "replay": s("FAITH-TEXT"), "error": s("FAITH-TEXT")}],
+                    "at": "2026-11-14T00:00:00Z", "actor": who}),
+    )  # fmt: skip
+    _runstore.write_text(
+        proj, "faithfulness/lkcode/1.exceptions.jsonl",
+        json.dumps({"item_id": "t01_login", "cause": s("FAITH-TEXT"), "actor": who, "at": "2026-11-14T00:00:00Z"}) + "\n",
+    )  # fmt: skip
+
+
 def build() -> None:
     need("init", "--store", store_under_test(), "--tutorial")
     _runstore.write_text(proj, "fields/notes.yaml", FIELDSET)
@@ -185,51 +237,7 @@ def build() -> None:
             v = json.loads(_store.read_text(f, encoding="utf-8"))
             v["why"] = json.loads(json.dumps(v["why"]).replace("the fake judge", s("JUDGE-REASON", tag)))
             _store.write_text(f, json.dumps(v, indent=2, sort_keys=True) + "\n")
-    # a system's earlier save (its old prompt is in its history), and params that say where this machine keeps things
-    need("system", "create", "lk_old_v1", "--set", "adapter=leak_adapter.py", "--set", f"params.prompt={s('OLD-PROMPT')}",
-         "--by", "person:owner")  # fmt: skip
-    need("system", "set", "lk_old_v1", "--set", "params.prompt=a newer one", "--set",
-         f"params.base_url=http://{s('MACHINE')}.tail1.ts.net:4000/v1", "--set", f"params.api_key={s('MACHINE')}",
-         "--set", f"params.note_path=/Users/{s('MACHINE')}/x", "--by", "person:owner")  # fmt: skip
-    # a run on the hidden dataset with a failed item whose error quotes it
-    for f in _store.glob(proj / "data" / "runs", "lk_a_v1_*/**/*.json"):
-        doc = json.loads(_store.read_text(f, encoding="utf-8"))
-        if f.name in ("run.json", "metrics.json") and "lk_h" in json.dumps(doc):
-            doc["failed_items"] = [{"item_id": "t01_login", "error": f"could not parse {s('FAILURE')}"}]
-            _store.write_text(f, json.dumps(doc) + "\n")
-    # a study on the hidden dataset: what an agent wrote may quote an item
-    _runstore.write_text(
-        proj, "studies/lkg/s1.yaml",
-        yaml.safe_dump({"dataset": "lk_h", "measure": "words", "baseline": "lk_a_v1", "directions": s("STUDY-TEXT")}),
-    )  # fmt: skip
-    _runstore.write_text(
-        proj,
-        "studies/lkg/s1.events.jsonl",
-        json.dumps({"event": "trial", "k": 1, "system_id": "lk_b_v1", "outcome": "kept", "hypothesis": s("STUDY-TEXT"),
-                    "rationale": s("STUDY-TEXT"), "reason": "delta 0.1", "change": {"params": {"x": 2}}, "at": "2026-12-01T00:00:00Z"})
-        + "\n",
-    )  # fmt: skip
-    # a replay on the hidden dataset: what production and the replay answered, and a named cause, quote the item
-    c = "c" * 40
-    _runstore.write_text(
-        proj, "models/lkcode.yaml",
-        yaml.safe_dump({"model_id": "lkcode", "kind": "code", "name": "code", "repo": "https://example.org/lkcode",
-                        "versions": [{"commit": c[:7], "deployed": [{"from": "2026-10-01T00:00:00Z"}]}]}),
-    )  # fmt: skip
-    who = {"type": "person", "name": "t"}
-    _runstore.write_text(
-        proj, "faithfulness/lkcode/1.json",
-        json.dumps({"n": 1, "model_id": "lkcode", "system_id": "replay_v1", "dataset_id": "lk_h", "items_sha256": "a" * 64,
-                    "versions_sha256": "a" * 64, "adapter_sha256": None, "commits": {c: 1}, "production_run": "prod",
-                    "counts": {"items": 1, "agree": 0, "differ": 1, "replay_errors": 0, "production_missing": 0}, "coverage": {},
-                    "disagreements": [{"item_id": "t01_login", "kind": "differ", "commit": c, "production": s("FAITH-TEXT"),
-                                       "replay": s("FAITH-TEXT"), "error": s("FAITH-TEXT")}],
-                    "at": "2026-11-14T00:00:00Z", "actor": who}),
-    )  # fmt: skip
-    _runstore.write_text(
-        proj, "faithfulness/lkcode/1.exceptions.jsonl",
-        json.dumps({"item_id": "t01_login", "cause": s("FAITH-TEXT"), "actor": who, "at": "2026-11-14T00:00:00Z"}) + "\n",
-    )  # fmt: skip
+    build_records()
     # a production capture: a body and an outcome
     records = [{"id": f"c{i}", "body": f"{s('CAPTURE-BODY')} {i}", "created_at": "2026-10-01T10:00:00Z",
              "outcome": {"resolution": s("CAPTURE-OUTCOME")}} for i in range(3)]  # fmt: skip

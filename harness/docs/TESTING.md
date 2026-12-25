@@ -35,7 +35,7 @@ this tree's build over it and reads the project back (`docs/UPGRADING.md`). By h
 `make -C harness upgrade-check`, which needs the network and `gh` (RELEASING, step 4b). A release does not re-run any
 of it; it requires CI on the tagged commit to be green on main (`.github/workflows/harness-release.yml`). Nor does a
 merge, when nothing changed in between: on a push to main, each of reproduce, quality, guards, harness-package and
-rerun skips its jobs when it passed on the merged pull request's head, that head has the commit's file tree, and the
+rerun skips its jobs when the push is one merge (a squash or a merge commit), it passed on the merged pull request's head, that head has the commit's file tree, and the
 pull request was up to date with main (`.github/actions/already-tested`, which prints which run it relied on). Anything
 else (a direct push, a pull request behind main, a red or missing run) runs the whole workflow again. The skipped run
 concludes success, which is what the deploy and the release read. Chromium and its system libraries come from the

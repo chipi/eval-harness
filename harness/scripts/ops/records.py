@@ -209,6 +209,10 @@ _PERIOD_COMPARE = {
         "disagree": {"type": "integer", "description": "the items where the replay and production differ"},
         "disagreeing": {"type": "array", "items": _STR, "description": "those items"},
         "paired": {"type": "integer", "description": "the items both the replay and the candidate scored"},
+        "cluster": {
+            "type": ["string", "null"],
+            "description": "the field the p counts related items by, as the goals on the dataset name it; null: item by item",
+        },
         "delta": {**_MEAN, "description": "candidate minus the code that ran, over the paired items"},
         "p": {**_MEAN, "description": "its sign-flip p"},
     },

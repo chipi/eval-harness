@@ -106,7 +106,7 @@ def text_shown(dataset_id: str | None, *, public: bool) -> bool:
 #: What stands where a hidden dataset's text would be, in a record that says something was there.
 HIDDEN_WHAT = "(not published: the dataset's text is hidden)"
 #: What a person or an agent wrote about a study's trials, which may quote the items it was shown.
-_STUDY_PROSE = ("hypothesis", "rationale", "instruction")
+_STUDY_PROSE = ("hypothesis", "rationale", "instruction", "summary")
 
 
 def study_spec(doc: Any) -> Any:
@@ -117,7 +117,7 @@ def study_spec(doc: Any) -> Any:
 
 
 def study_event(ev: dict) -> dict:
-    """A line of a hidden dataset's study log: its prose (hypothesis, rationale, instruction) a mark; the ids, numbers and
+    """A line of a hidden dataset's study log: its prose (hypothesis, rationale, instruction, the summary that quotes them) a mark; the ids, numbers and
     reasons the log decides by stay."""
     return {k: HIDDEN_WHAT if k in _STUDY_PROSE and v else v for k, v in ev.items()}
 

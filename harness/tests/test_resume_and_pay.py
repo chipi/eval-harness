@@ -314,6 +314,98 @@ try:
         (said(r), rec.get("scores")),
     )
 
+    # ── a cost or a cap that is no amount ─────────────────────────────────────────────────────────────────────────
+    system("nan_v1", price="nan")
+    calls()
+    r = create("nan_v1", EVAL_MAX_COST_USD="2")
+    check(
+        "a cost of NaN stops the run: counted, no cap would ever be reached",
+        r.returncode != 0 and len(calls()) == 1,
+        said(r),
+    )
+    for bad in ("nan", "inf", "-1"):
+        r = create("plain_v1", EVAL_MAX_COST_USD=bad)
+        check(
+            f"EVAL_MAX_COST_USD={bad} is refused before any call",
+            "ERROR (not-configured)" in r.stderr and calls() == [],
+            said(r),
+        )
+
+    # ── an output torn inside a character ─────────────────────────────────────────────────────────────────────────
+    system("torn_v1", prefix="caf\u00e9")
+    create("torn_v1", KILL_AT="i4")
+    torn = ids("torn_v1")[-1]
+    f = model_runs.run_dir(torn) / _outputs.FILE
+    if f.is_file():  # the files store; a database's write is whole or absent
+        whole_lines = f.read_bytes()
+        f.write_bytes(whole_lines + '{"item_id": "i4", "text": "caf\u00e9'.encode()[:-1])
+    calls()
+    r = create("torn_v1", "--resume", torn)
+    check(
+        "a last output torn inside a character is an item not done: the run resumes",
+        r.returncode == 0 and calls() == ["i4", "i5", "i6"],
+        said(r),
+    )
+
+    # ── an item that is not what its dataset froze ────────────────────────────────────────────────────────────────
+    m = proj / "data" / "materialized" / "d" / "i1.txt"
+    kept_text = m.read_text(encoding="utf-8")
+    m.write_text("i1 something else\n", encoding="utf-8")
+    r = create("plain_v1")
+    check("a run on an item edited since it was frozen is refused before any call, naming it",
+          "ERROR (mismatch)" in r.stderr and "i1" in r.stderr and calls() == [], said(r))  # fmt: skip
+    m.write_text(kept_text, encoding="utf-8")
+
+    # ── what the scorer imports ───────────────────────────────────────────────────────────────────────────────────
+    (proj / "helper_words.py").write_text(
+        "def count(o):\n    return float(len(o.split()))\n", encoding="utf-8"
+    )
+    own = ADAPTER.replace(
+        "from evaluation_harness.adapter import Result",
+        "import sys\nsys.path.insert(0, str(Path(__file__).resolve().parent))\nimport helper_words\nfrom evaluation_harness.adapter import Result",
+    )
+    (proj / "ad2.py").write_text(own, encoding="utf-8")
+    _runstore.write_text(
+        proj,
+        "systems/imp_v1.yaml",
+        yaml.safe_dump({"system_id": "imp_v1", "adapter": "ad2.py", "params": {}}),
+    )
+    r = create("imp_v1")
+    check(
+        "a scorer's module that its identity leaves out is named",
+        r.returncode == 0 and "helper_words.py" in r.stdout + r.stderr,
+        said(r),
+    )
+    (proj / "ad2.py").write_text(own + '\nSCORER_INPUTS = ["helper_words.py"]\n', encoding="utf-8")
+    r = create("imp_v1")
+    check(
+        "... and declared, it is part of it, and nothing is said",
+        r.returncode == 0 and "SCORER_INPUTS" not in r.stdout + r.stderr,
+        said(r),
+    )
+
+    # ── a run that joins a round while a command changes it ───────────────────────────────────────────────────────
+    from evaluation_harness import _rounds
+    from evaluation_harness import rounds as rounds_cmd
+
+    os.environ["EVH_ACTOR"] = "person:test"
+    late = ids("plain_v1")[-1]
+    named = rounds_cmd.require_named
+
+    def joins_meanwhile(what):
+        _rounds.join("g", "r2", "plain_v1", late)
+        return named(what)
+
+    rounds_cmd.require_named = joins_meanwhile
+    try:
+        rounds_cmd.retire_body(
+            goal="g", round_="r2", arm="crash_v1", label=None, reason="it crashed in the test"
+        )
+    finally:
+        rounds_cmd.require_named = named
+    now_in = json.dumps(_rounds.find("g", "r2"), default=str)
+    check("a run that joins a round while an arm is retired stays in it", late in now_in, now_in[:600])
+
     # ── a download cut off; a reply that ended in an error ────────────────────────────────────────────────────────
     try:
         got = _fetch.fetch(f"{base}/short.txt", None)

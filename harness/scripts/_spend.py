@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import secrets
 import tempfile
@@ -37,7 +38,14 @@ _OPEN: list[tuple[Path, str]] = []
 
 def own_cap() -> float | None:
     """EVAL_MAX_COST_USD (a job's max_cost_usd arrives as it)."""
-    return _common.env_float("EVAL_MAX_COST_USD")
+    c = _common.env_float("EVAL_MAX_COST_USD")
+    if c is not None and not (
+        math.isfinite(c) and c >= 0
+    ):  # nan is neither reached nor passed: no cap at all
+        _common.die(
+            f"EVAL_MAX_COST_USD={c} is not an amount: a number of dollars, 0 or more", "not-configured"
+        )
+    return c
 
 
 def cap() -> float | None:
@@ -106,7 +114,14 @@ def exhausted(*params: dict[str, Any] | None) -> bool:
 
 
 def add(cost: float | None) -> None:
-    """A call's cost, as the command's item loop counts it."""
+    """A call's cost, as the command's item loop counts it. One that is no amount (NaN, an infinity, below 0) would make
+    the count one no cap is ever reached by: refused, naming who says it."""
+    if cost is not None and not (math.isfinite(cost) and cost >= 0):
+        _common.die(
+            f"a call reported a cost of {cost}: the adapter's cost_usd is a number of dollars, 0 or more, or None when "
+            "it is unknown. Stopped: with it counted, no cap would hold",
+            "failed",
+        )
     if cost:
         _SPENT[0] += float(cost)
         if _common.SPENT_LIVE:

@@ -302,7 +302,14 @@ def _adopt_scoring(doc: dict, why: str, rs) -> None:
 
 def carry_body(*, goal: str, round_: str, arm: str, from_: str | None) -> dict[str, Any]:
     """evh round carry: bring an arm of an earlier round (or a system already measured on the dataset) into the open
-    round, unchanged; what was carried in as a typed result."""
+    round, unchanged; what was carried in as a typed result. Under the goal's lock, as a run joins the round: a run that
+    finished between this command's read and its save was dropped from the round."""
+    with _rounds.goal_lock(goal):
+        return _carry(goal=goal, round_=round_, arm=arm, from_=from_)
+
+
+def _carry(*, goal: str, round_: str, arm: str, from_: str | None) -> dict[str, Any]:
+    """carry_body's work, the goal's lock held."""
     rnd = _round(goal, round_)
     if rnd.get("status") == "closed":
         die(f"round {round_} is closed", "not-allowed")
@@ -415,15 +422,18 @@ def retire_body(
         die("--reason must be a sentence: what did the tests show?", "bad-argument")
     require_named("evh round retire")
     gone = 0
-    while model_rounds.retire(rnd, arm, reason, actor(), label) is not None:
-        gone += 1  # every arm of the system in play (or the one under --label)
+    with _rounds.goal_lock(goal):
+        rnd = _round(goal, round_)  # as it is now: a run may have joined it since
+        while model_rounds.retire(rnd, arm, reason, actor(), label) is not None:
+            gone += 1  # every arm of the system in play (or the one under --label)
+        if gone:
+            _rounds.save(rnd)
     if not gone:
         die(
             f"{arm!r}{'' if label is None else f' read under {label!r}'} is not in play in "
             f"{round_}: {', '.join(_rounds.arms_of(rnd)) or '(no arms yet)'}",
             "not-found",
         )
-    _rounds.save(rnd)
     if _is_baseline(goal, rnd["dataset_id"], arm):
         _events.say(
             f"  NOTE: {arm} stays {goal}'s baseline on {rnd['dataset_id']} until a round promotes another: it is "
@@ -497,12 +507,14 @@ def close_body(
             die("the round stays open: promotion was refused (above)", "not-allowed")
         # The promotion's own report, as the child CLI used to print it (it is a call now, not a process).
         _events.say(OPS["run-promote"].say(promoted_doc))
-    rnd["status"] = "closed"
-    rnd["closed_at"] = now()
-    if read:
-        rnd["guards"] = read
-    rnd["conclusion"] = {"text": conclusion, "promoted_run": promote, "actor": who}
-    _rounds.save(rnd)
+    with _rounds.goal_lock(goal):
+        rnd = _round(goal, round_)  # as it is now: a run may have joined it while the promotion was decided
+        rnd["status"] = "closed"
+        rnd["closed_at"] = now()
+        if read:
+            rnd["guards"] = read
+        rnd["conclusion"] = {"text": conclusion, "promoted_run": promote, "actor": who}
+        _rounds.save(rnd)
     return {"goal": goal, "round_id": round_, "promoted": promote}
 
 

@@ -32,7 +32,7 @@ import _cli  # noqa: E402
 import _runfix  # noqa: E402
 import _runstore  # noqa: E402
 import yaml  # noqa: E402
-from evaluation_harness import _format  # noqa: E402
+from evaluation_harness import _common, _format, _looks, period_compare, sealed_counts  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 env = dict(os.environ, EVH_ACTOR="person:test", EVAL_BUILD_REF="test-goal-alike", EVH_P_CACHE="")
@@ -114,7 +114,7 @@ try:
         "fields/f.yaml",
         {"fieldset_id": "f", "fields": [{"name": "doc", "type": "text"}, {"name": "area", "type": "text"}]},
     )
-    for ds in ("maj_v1", "clu_v1", "cls_v1"):
+    for ds in ("maj_v1", "clu_v1", "cls_v1", "bar_v1"):
         put(
             f"datasets/{ds}.json",
             {"dataset_id": ds, "created_at": "2026-12-01T00:00:00Z", "fieldset": "f",
@@ -175,6 +175,94 @@ try:
         and "--promote" not in json.dumps(ev.get("suggest")),
         (row, pair.get("p"), ev.get("suggest"), ev.get("refused")),
     )  # fmt: skip
+
+    # ── a baseline with no score on the measure; a family declared with a typo; what its cache is of ────────────────
+    goal("bare", "bar_v1")
+    arms = {
+        "base_v1": runs("bar_v1", "bare", "base_v1", lambda n: n < 60),
+        "cand_v1": runs("bar_v1", "bare", "cand_v1", lambda n: True),
+    }
+    round_of("bare", "bar_v1", arms)
+    promote = json.dumps(result("round", "evidence", "bare", "r1").get("suggest"))
+    check(
+        "(control) a leader that beats its baseline is suggested for promotion",
+        "--promote cand_v1" in promote,
+        promote,
+    )
+    rnd = yaml.safe_load(_runstore.read_text(proj, "rounds/bare/r1.yaml"))
+    put("rounds/bare/r1.yaml", {**rnd, "baseline": "gone_v1_r0"})
+    promote = json.dumps(result("round", "evidence", "bare", "r1").get("suggest"))
+    check(
+        "a leader never tested against the baseline it started from is not suggested, and why is said",
+        "--promote" not in promote and "gone_v1_r0" in promote,
+        promote,
+    )
+    family = (
+        "stats",
+        "family",
+        "clu_v1",
+        "--a",
+        "cand_v1",
+        "--metric",
+        "correct",
+        "--desc",
+        "--cluster",
+        "doc",
+    )
+    typo = result(*family, "--against", "base_v1,base_v2")
+    check(
+        "a family naming an arm that is not here is refused, not made smaller",
+        "base_v2" in str(typo.get("refused")),
+        typo,
+    )
+    first = result(*family, "--against", "base_v1")
+    was = json.loads(_runstore.read_text(proj, "datasets/clu_v1.json"))
+    items = [{**it, "fields": {**it["fields"], "doc": f"d{n // 2}"}} for n, it in enumerate(was["items"])]
+    put("datasets/clu_v1.json", {**was, "items": items})
+    second = result(*family, "--against", "base_v1")
+    check(
+        "a family's kept answer is not given for other clusters",
+        "refused" not in first and first != second,
+        (first, second),
+    )
+    put("datasets/clu_v1.json", was)
+
+    # ── a period's candidate is tested by the goals' cluster ──────────────────────────────────────────────────────
+    goal("byarea", "clu_v1")  # one goal names a cluster now
+    keys, field = period_compare._clusters(_common.load_dataset("clu_v1"))
+    check(
+        "a period is compared by the cluster its dataset's goals name",
+        field == "doc" and len(set(keys.values())) == 6,
+        (field, len(keys)),
+    )
+
+    # ── a confirmation asked again with another margin is another look ────────────────────────────────────────────
+    ask = ("clu_v1", "cand_v1", "base_v1", "correct", "noninferiority")
+    k = _looks.key(*ask)
+    check(
+        "the first margin asked takes the question's own key, as an unseal's does",
+        _looks.question(*ask, 0.02) == k,
+    )
+    line = {"event": "confirm", "phase": "named", "trial": 1, "test": "clu_v1", "margin": 0.02,
+            "look": {"key": k, "number": 1, "set": _looks.digest("clu_v1")}}  # fmt: skip
+    put("studies/bydoc/s1.yaml", {"dataset": "clu_v1", "measure": "correct"})
+    _runstore.write_text(proj, "studies/bydoc/s1.events.jsonl", json.dumps(line) + "\n")
+    check(
+        "the same margin again is the same look; a looser one is a look of its own",
+        _looks.question(*ask, 0.02) == k and _looks.question(*ask, 0.10) != k,
+    )
+
+    # ── what a held-out side may be counted by ────────────────────────────────────────────────────────────────────
+    def names(values):
+        return sealed_counts.names_items([{"fields": {"x": v}} for v in values], "x")
+
+    check(
+        "ids are refused though one repeats, or they read as a time; categories and dates are not",
+        names([f"T-{n}" for n in range(20)] + ["T-3"])
+        and names([str(20261201 + n) for n in range(20)])
+        and not names([f"2026-12-{n + 1:02d}" for n in range(20)])
+        and not names(["a", "b", "c", "a", "b", "c", "a"]),
+    )
 
     # ── the bootstrap over repeats, and exposed items ─────────────────────────────────────────────────────────────
     runs("cls_v1", "", "base_v1", *[lambda n: n < 60] * 3)

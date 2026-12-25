@@ -120,9 +120,11 @@ def _opponents(runs: list, against: str, exclude: str) -> list[str]:
     every opponent's system id (`--against ag_` for every ag_ arm)."""
     names = [x.strip() for x in against.split(",") if x.strip()]
     if len(names) > 1:
-        return sorted(
-            {m["system_id"] for _d, m in runs if m["system_id"] != exclude and m["system_id"] in names}
-        )
+        held = {m["system_id"] for _d, m in runs}
+        if unknown := [n for n in names if n not in held]:
+            # left out in silence, the family was smaller than the one declared, and its correction weaker
+            die(f"against {', '.join(unknown)}: no run here is of a system by that id", "not-found")
+        return sorted(held.intersection(names) - {exclude})
     return sorted(
         {m["system_id"] for _d, m in runs if m["system_id"] != exclude and against in m["system_id"]}
     )
@@ -159,6 +161,12 @@ def _cache_key(argv: list[str], args) -> str:
             if model_runs.label(d, _m).startswith("rescored"):
                 key = f"{model_runs.run_of(d).name}/{d.name}"
                 h.update(key.encode() + b"\0" + _store.read_bytes(d / model_runs.METRICS))
+    # What the items are counted by (a cluster's value) and which are left out (read on a held-out side, RFC-031): the
+    # dataset's record and its register, neither of which a run's files hold.
+    from evaluation_harness import _exposure  # noqa: PLC0415
+
+    for f in (model_datasets.record_file(args.dataset_id), _exposure.path(args.dataset_id)):
+        h.update(f.name.encode() + b"\0" + (_store.read_bytes(f) if _store.is_file(f) else b""))
     if args.items:
         h.update(_store.read_bytes(args.items))
     if args.exclude_dataset:

@@ -138,8 +138,9 @@ Each group also says what the goal recommends, and why. Beside quality, every go
 (dollars and tokens per item) and speed (latency p50 and p95): a column each, and a chart of
 quality against each. The rule ([ADR-0006](../adr/ADR-0006-goal-axes-and-strategies.md)): an
 arm past a limit is out; a flagged or retired arm is never recommended; the goal's strategy
-says who the contenders are beside the quality leader (by default `balanced`: not significantly
-different by the paired test and within 5% of it); among the contenders, the cheaper wins, then the faster. The reasons
+says who the contenders are beside the quality leader (by default `balanced`: *shown* no worse than the leader by
+more than a margin, 5% of its score unless the goal sets one ([ADR-0026](../adr/ADR-0026-contenders-by-non-inferiority.md)); too few items to
+show it is not a pass); among the contenders, the cheaper wins, then the faster. The reasons
 list each step, so the page says why it recommends what it does. A goal changes the rule in its
 `success_criteria`:
 

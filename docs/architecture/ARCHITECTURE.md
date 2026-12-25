@@ -69,7 +69,7 @@ That makes three kinds of re-measurement possible on the same outputs:
 
 A judge is a model, so it is treated like an arm: fingerprinted, noisy, able to prefer its own
 family. The harness therefore:
-- refuses a judge until its scorer names, for each judge, a committed run that measured it
+- refuses a judge until its scorer names, for each judge, the run that measured it
   against human ratings (the validation gate). The gate checks that the validation exists
   and is current, not that it transfers to your outputs;
 - runs at least two judges from different vendor families, blind and shuffled;

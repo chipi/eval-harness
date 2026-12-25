@@ -245,6 +245,44 @@ def scorer_inputs(adapter_path: Path | None) -> dict[str, str]:
     return dict(sorted(found.items()))
 
 
+def undeclared_modules(adapter_path: Path | None) -> list[str]:
+    """The project's own modules the adapter file imports and does not list in `SCORER_INPUTS`, as paths from the project
+    root: a scorer that calls one changes with it, and its identity (`scorer_identity`) does not."""
+    import ast  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    if adapter_path is None or _module_or_none(adapter_path) is None or not _store.is_file(adapter_path):
+        return []
+    root = _common.project_root().resolve()
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(_store.read_text(adapter_path, encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names |= {node.module, *(f"{node.module}.{a.name}" for a in node.names)}
+    declared = set(scorer_inputs(adapter_path))
+    out = set()
+    for name in names:
+        file = getattr(sys.modules.get(name), "__file__", None)
+        if not file or name.split(".")[0] == "evaluation_harness" or "site-packages" in file:
+            continue
+        at = Path(file).resolve()
+        if at.is_relative_to(root) and (rel := at.relative_to(root).as_posix()) not in declared:
+            out.add(rel)
+    return sorted(out)
+
+
+def say_undeclared(adapter_path: Path | None) -> None:
+    """Said before a run or a re-score, when there is one to say."""
+    if found := undeclared_modules(adapter_path):
+        from evaluation_harness import _events  # noqa: PLC0415
+
+        _events.say(
+            f"  note: the adapter imports {', '.join(found)}, which the scorer's identity does not cover: scores made "
+            f"before and after a change there pool as one scorer's. If score() uses it, add it to SCORER_INPUTS"
+        )
+
+
 def scorer_identity(adapter_path: Path | None) -> tuple[str | None, dict[str, str]]:
     """(the scorer's sha256, the inputs it covers): the adapter file's hash by behaviour (_codeid) and, when the adapter
     declares `SCORER_INPUTS`, one hash over that and each input's. An adapter that declares none keeps the hash of its

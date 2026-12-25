@@ -113,6 +113,7 @@ def show_study(goal: str, sid: str, data: Path | None = None) -> dict[str, Any]:
         trials = [_visibility.public_params(t) for t in st["trials"]]
         if ms.hidden(goal, sid, data):
             spec, trials = _visibility.study_spec(spec), [_visibility.study_event(t) for t in trials]
+            st = {**st, "end": _visibility.study_event(st["end"]) if st["end"] else None}
         st = {**st, "trials": trials}
     return {
         "study": f"{goal}/{sid}",

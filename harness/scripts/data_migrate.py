@@ -24,7 +24,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _outputs, _store
+from evaluation_harness import _common, _events, _outputs, _store
 from evaluation_harness._common import die
 
 #: The per-item files of a run (its outputs, its checkpoint) and of each of its scores (their rows): kept in the
@@ -142,12 +142,40 @@ def _move_file(data: Path, p: Path, b: bytes) -> None:
         _store.write_bytes(p, b, p.stat().st_mtime_ns)  # the file's own time, not the migration's
     if _common.sha256_bytes(_store.read_bytes(p)) != _common.sha256_bytes(b):
         die(f"{p.relative_to(data)}: read back from the database differs; it stays a file", "mismatch")
+    if p.read_bytes() != b:
+        die(
+            f"{p.relative_to(data)}: written to while it was moved: stop what writes it, then run the move again",
+            "not-allowed",
+        )
     p.unlink()
+
+
+def _refuse_lost_lines(data: Path, d: Path, kept: int) -> None:
+    """A line of a run's outputs that is not one is not moved: refused, but for the last (a kill mid-write tears it, and
+    that item was never done), which is said."""
+    f = d / _outputs.FILE
+    held = [x for x in f.read_bytes().split(b"\n") if x.strip()] if f.is_file() else []
+    if len(held) == kept:
+        return
+    try:
+        json.loads(held[-1].decode("utf-8"))
+        torn = False
+    except ValueError:
+        torn = len(held) == kept + 1
+    where = f.relative_to(data)
+    if not torn:
+        die(
+            f"{where}: {len(held) - kept} line(s) are not JSON and would be lost: mend the file first",
+            "invalid-file",
+        )
+    _events.say(f"  {where}: its last line was cut off mid-write (an item never finished): not moved")
 
 
 def _move_run(data: Path, d: Path, disk: Any, st: Any, dry_run: bool, n: dict[str, int]) -> None:
     """Put one folder's per-item files into the database, read them back, and remove them; counted into `n`."""
     outs = disk.lines(d)
+    _refuse_lost_lines(data, d, len(outs))
+    before = {name: (d / name).read_bytes() for name in PER_ITEM if (d / name).is_file()}
     n["runs"] += d.parent.name != "scores"
     n["outputs"] += len(outs)
     texts = [(o["item_id"], o["text"], o["sha256"]) for o in outs]
@@ -188,6 +216,11 @@ def _move_run(data: Path, d: Path, disk: Any, st: Any, dry_run: bool, n: dict[st
                 f"{d.relative_to(data)}: its checkpoint read back from the database differs; it stays a file",
                 "mismatch",
             )
+    if any((d / name).read_bytes() != b for name, b in before.items()):
+        die(
+            f"{d.relative_to(data)}: written to while it was moved: stop the run, then move again",
+            "not-allowed",
+        )
     for name in PER_ITEM:
         (d / name).unlink(missing_ok=True)
 

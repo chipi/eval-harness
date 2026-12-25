@@ -95,12 +95,21 @@ verdict reads another baseline). This section lists what moves a result or stops
 - **A resume under other settings is refused, and so are options that were ignored.** `evh run create --resume` refuses
   (`mismatch`) a system whose settings changed since the run was started; put them back, or start a new run.
   `evh dataset create --limit` with `--source` or `--manifest` is refused (`bad-argument`); a table source takes a `limit` in
-  its `--query`. `evh heldout counts` refuses a field with another value on every held-out item. A round's budget now
+  its `--query`. `evh heldout counts` refuses a field with a value of its own on (nearly) every held-out item. A round's budget now
   counts its re-timings and repeats, so a round near its budget can refuse one it let through. A hosted reply that ended
   in `finish_reason: error` is a failed item, not an empty answer.
 - **Rounds read a goal as its page does.** On a goal with `primary.reduce`, or a dataset two goals cluster by different fields,
   `evh round evidence`'s leader, tests and suggestions are now the goal's own, and can differ from what a round showed
-  before; `evh stats bootstrap` reads every repeat of an arm, where it read the last one.
+  before; `evh stats bootstrap` reads every repeat of an arm, where it read the last one. A round no longer suggests promoting
+  a leader that was never tested against its baseline (the baseline has no score on the measure).
+- **More is refused before it costs or misleads.** `evh run create` refuses (`mismatch`) an item whose materialized text is not the
+  one the dataset froze (`evh dataset materialize` puts it back), and stops when an adapter reports a cost that is no amount;
+  `EVAL_MAX_COST_USD` must be a number, 0 or more. `evh stats family --against a,b` refuses an id no run here has.
+  `evh data move --to sqlite` refuses a run's outputs with a broken line, or written to meanwhile. `evh study confirm
+  --rule noninferiority` with another `--margin` than before is a look of its own.
+- **A public server shows less.** No text of a held-out side is served, whatever `--publish` says, and no visitor's read is
+  recorded; `evh heldout list` still holds the reads recorded before ("(served)"): each took its item out of every score. A
+  system's keys, this machine's paths and private addresses are not shown, nor a hidden dataset's study prose.
 - **No action needed:** V31 (a system's `parent`), V32 (added metrics) and V14's checks of `dataset` and `compare` read fields new
   in 0.9.0, so a project that uses none sees none; V20 on a system's own file now knows any goal's measure, so a hypothesis
   committed before the first run passes; a provider's 403 that says the key may not use the model names the model and says to

@@ -252,6 +252,13 @@ def _test_defaults(args: Any) -> tuple[dict[str, Any], list[str]]:
     return rnd, arms_of(rnd)
 
 
+def goal_lock(goal: str) -> Any:
+    """The goal's lock: a round is read afresh and saved inside it by everything that changes one."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    return _spend._goal_lock(goal)
+
+
 def join(
     goal: str,
     round_id: str,

@@ -3,15 +3,16 @@ description: |
   On a push to main, says whether this workflow already passed on exactly this tree, on the pull
   request this commit merged, so the push need not run it again. Anything else runs it.
 
-  Why: a pull request ran reproduce, quality, guards and harness-package; its squash onto main ran
+  Why: a pull request ran reproduce, quality, guards and harness-package; its merge onto main ran
   all of them a second time on the same files (PR #29: verify 13 min, commands 12 min), and the
   deploy waited for that second run.
 
   `skip` is true only when all of these hold, each read from GitHub, never assumed:
-    1. the event is a push to main of one commit whose parent is main's previous tip;
+    1. the event is a push to main of one merge: a commit whose only parent is main's previous tip (a
+       squash), or whose parents are that tip and the pull request's head (a merge commit);
     2. that commit is the merge of a pull request, and its file tree is the PR head's tree;
     3. main's previous tip is an ancestor of the PR head. The PR's run tested its head merged
-       with main at that time; main is linear, so that base is an ancestor of the head too and
+       with main at that time, which was an ancestor of main's previous tip, so of the head too, and
        the tested tree is the head's tree, which is this commit's;
     4. this workflow's pull_request run on the PR head completed with success.
   The jobs it guards are then skipped, and a run whose jobs are all skipped concludes success,
@@ -42,11 +43,15 @@ runs:
         [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] || no "not a push to main"
         api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2" 2>/dev/null; }
         parents=$(api "commits/$GITHUB_SHA" '[.parents[].sha] | join(" ")') || no "commit not readable"
-        [ "$parents" = "$BEFORE" ] || no "more than one commit pushed, or not on main's previous tip"
+        [ "${parents%% *}" = "$BEFORE" ] || no "more than one commit pushed, or not on main's previous tip"
         pr=$(api "commits/$GITHUB_SHA/pulls" \
           'first(.[] | select(.merged_at != null and .base.ref == "main") | "\(.number) \(.head.sha)") // empty')
         [ -n "$pr" ] || no "no merged pull request for this commit"
         read -r num head <<< "$pr"
+        case "$parents" in
+          "$BEFORE"|"$BEFORE $head") ;;
+          *) no "a merge of something else than PR #$num's head ${head:0:7}" ;;
+        esac
         tree=$(api "commits/$GITHUB_SHA" .commit.tree.sha)
         [ -n "$tree" ] && [ "$tree" = "$(api "commits/$head" .commit.tree.sha)" ] \
           || no "PR #$num's head ${head:0:7} has a different tree"

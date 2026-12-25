@@ -32,6 +32,7 @@ shared: a caller that changes a row copies it first (`EVH_FREEZE_ROWS=1` makes a
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import json
@@ -648,12 +649,12 @@ class FileStore:
         if hit and hit[0] == mtime:
             return hit[1]
         out: dict[str, str] = {}
-        with path.open(encoding="utf-8") as fh:
+        with path.open("rb") as fh:  # as bytes: a kill can tear a line inside a character
             for line in fh:
                 if not line.strip():
                     continue
                 try:
-                    row = json.loads(line)
+                    row = json.loads(line.decode("utf-8"))
                 except ValueError:
                     continue  # a torn final line from a kill mid-append: that item is not done
                 if (
@@ -671,11 +672,9 @@ class FileStore:
         if not p.is_file():
             return []
         out = []
-        for line in jsonl_lines(p.read_text(encoding="utf-8")):
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
+        for line in p.read_bytes().split(b"\n"):
+            with contextlib.suppress(ValueError):  # a torn line, inside a character even
+                out.append(json.loads(line.decode("utf-8")))
         return out
 
     def add(self, run_dir: Path, item_id: str, text: str) -> None:

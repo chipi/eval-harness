@@ -481,8 +481,10 @@ def trial(
     margin = acc.get("margin") if isinstance(acc, dict) else None
     tie_break = acc.get("tie_break") if isinstance(acc, dict) else None
     if margin is None and tie_break:
-        axes_ = ((_common.load_goals().get(goal) or {}).get("success_criteria") or {}).get("axes") or {}
-        margin = (axes_.get("quality") or {}).get("margin")
+        crit = (_common.load_goals().get(goal) or {}).get("success_criteria") or {}
+        # the goal's margin is in the units of the goal's own measure: it says nothing of another
+        if (crit.get("primary") or {}).get("measure") == metric:
+            margin = ((crit.get("axes") or {}).get("quality") or {}).get("margin")
     cluster = cluster_of(goal, s, s["dataset"])
     reduce = reducer_of(goal, metric)
     vs_best = compare(s["dataset"], cid, best_cid, metric, lower, cluster=cluster, reduce=reduce)
@@ -847,12 +849,16 @@ def close_study(goal: str, sid: str, reason: str) -> dict[str, Any]:
     ev = append(
         goal, sid, {"event": "end", "reason": reason, "summary": summary, "spent_usd": st["spent_usd"]}
     )
-    rnd = _rounds.find(goal, st["round"]) if st["round"] else None
-    if rnd is not None and rnd.get("status") != "closed":
-        from evaluation_harness._actor import actor  # noqa: PLC0415
-        from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
+    if not st["round"]:
+        return ev
+    from evaluation_harness._actor import actor  # noqa: PLC0415
+    from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
 
-        who = actor()
+    who = actor()
+    with _rounds.goal_lock(goal):
+        rnd = _rounds.find(goal, st["round"])
+        if rnd is None or rnd.get("status") == "closed":
+            return ev
         for t in st["trials"]:
             if t.get("outcome") != "kept":
                 model_rounds.retire(

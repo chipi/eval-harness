@@ -60,6 +60,20 @@ def window_of(rec: dict, period: int | None, start: str | None, end: str | None)
     return f, t, f"{start} to {end or 'now'}"
 
 
+def _clusters(ds: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """({item: its cluster}, the field) as the goals on this dataset name it (`cluster:`); ({}, None) when none does, or
+    two name different fields (no goal was named to choose between them)."""
+    from evaluation_harness import _common  # noqa: PLC0415
+
+    fields = {
+        f for g in _common.load_goals().values() if (f := _common.goal_cluster(g, str(ds["dataset_id"])))
+    }
+    if len(fields) != 1:
+        return {}, None
+    field = str(next(iter(fields)))
+    return _common.item_clusters(str(ds["dataset_id"]), field), field
+
+
 def compare(system: str, dataset: str, candidate: str, **given: Any) -> dict[str, Any]:
     """Compare a past period's production, as-run replay and a candidate on the period's items."""
     production, metric = given.get("production"), given.get("metric")
@@ -110,13 +124,15 @@ def compare(system: str, dataset: str, candidate: str, **given: Any) -> dict[str
         vals = [v[i] for i in items if i in v]
         return statistics.fmean(vals) if vals else None
 
-    p = delta = None
+    p = delta = cluster = None
     if len(shared) >= 2:
-        from evaluation_harness.stats import sign_flip_p  # noqa: PLC0415
+        from evaluation_harness.stats import clustered, sign_flip_p  # noqa: PLC0415
 
-        deltas = [cand[i] - asrun[i] for i in shared]
-        delta = statistics.fmean(deltas)
-        p = sign_flip_p(deltas)
+        by_item = {i: cand[i] - asrun[i] for i in shared}
+        delta = statistics.fmean(by_item.values())
+        keys, cluster = _clusters(ds)
+        units = clustered(by_item, keys)[0] if keys else list(by_item.values())
+        p = sign_flip_p(units) if len(units) >= 2 else None
     return {
         "dataset": ds["dataset_id"],
         "period": called,
@@ -135,6 +151,7 @@ def compare(system: str, dataset: str, candidate: str, **given: Any) -> dict[str
         "paired": len(shared),
         "delta": delta,
         "p": p,
+        "cluster": cluster,
     }
 
 
