@@ -89,9 +89,8 @@ def _summary(summary: str | None, confirms: list[dict[str, Any]]) -> str | None:
     if not summary or not found:
         return summary
     last = found[-1]
-    return (
-        summary.split(" Research: no evidence;")[0] + f" Confirmed on {last.get('test')}: {last['outcome']}."
-    )
+    said = summary.split(" Research: no evidence;")[0].rstrip(". ")
+    return f"{said}. Confirmed on {last.get('test')}: {last['outcome']}."
 
 
 def show_study(goal: str, sid: str, data: Path | None = None) -> dict[str, Any]:
