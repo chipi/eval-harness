@@ -332,13 +332,13 @@ try:
         )
 
     # ── an output torn inside a character ─────────────────────────────────────────────────────────────────────────
-    system("torn_v1", prefix="caf\u00e9")
+    system("torn_v1", prefix="x\u00e9")
     create("torn_v1", KILL_AT="i4")
     torn = ids("torn_v1")[-1]
     f = model_runs.run_dir(torn) / _outputs.FILE
     if f.is_file():  # the files store; a database's write is whole or absent
         whole_lines = f.read_bytes()
-        f.write_bytes(whole_lines + '{"item_id": "i4", "text": "caf\u00e9'.encode()[:-1])
+        f.write_bytes(whole_lines + '{"item_id": "i4", "text": "x\u00e9'.encode()[:-1])
     calls()
     r = create("torn_v1", "--resume", torn)
     check(
@@ -348,13 +348,13 @@ try:
     )
 
     # ── an item that is not what its dataset froze ────────────────────────────────────────────────────────────────
-    m = proj / "data" / "materialized" / "d" / "i1.txt"
-    kept_text = m.read_text(encoding="utf-8")
-    m.write_text("i1 something else\n", encoding="utf-8")
+    rel = "materialized/d/i1.txt"
+    kept_text = _runstore.read_text(proj, rel)
+    _runstore.write_text(proj, rel, "i1 something else\n")
     r = create("plain_v1")
     check("a run on an item edited since it was frozen is refused before any call, naming it",
           "ERROR (mismatch)" in r.stderr and "i1" in r.stderr and calls() == [], said(r))  # fmt: skip
-    m.write_text(kept_text, encoding="utf-8")
+    _runstore.write_text(proj, rel, kept_text)
 
     # ── what the scorer imports ───────────────────────────────────────────────────────────────────────────────────
     (proj / "helper_words.py").write_text(

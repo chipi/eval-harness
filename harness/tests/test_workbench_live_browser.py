@@ -853,13 +853,12 @@ try:
 
             page.route("**/api/v1/jobs/**", _stub_job)
             page.click("[data-smoke='art_v1']")
-            try:  # the old result is on the screen until the new job's answer replaces it
-                page.wait_for_function(
-                    "document.querySelectorAll('#sm-art_v1 a').length === 0 && document.querySelectorAll('#sm-art_v1 details').length > 0",
-                    timeout=120000,
-                )
-            except Exception:  # noqa: BLE001 - the check below says what the screen shows
-                pass
+            # the old result is on the screen until the new job's answer replaces it (asked with locators: the page's
+            # policy refuses the eval a wait_for_function needs)
+            for _poll in range(600):
+                if page.locator("#sm-art_v1 a").count() == 0 and page.locator("#sm-art_v1 details").count():
+                    break
+                page.wait_for_timeout(200)
             check(
                 "Check it on three items: a url that is not one path on this origin is never made a link (it is said as text)",
                 page.locator("#sm-art_v1 a").count() == 0
@@ -914,7 +913,7 @@ try:
             )
             page.click("#rc-est")
             page.wait_for_function(
-                "document.getElementById('rc-out').innerText.includes('call(s) in all')", timeout=60000
+                "() => document.getElementById('rc-out').innerText.includes('call(s) in all')", timeout=60000
             )
             est = page.locator("#rc-out").inner_text()
             check(
@@ -935,7 +934,7 @@ try:
             page.fill("#rc-by", "tester")
             page.click("#rc-go")
             page.wait_for_url("**#jobs/*", timeout=20000)
-            page.wait_for_function(f"location.hash !== '#jobs/{first}'", timeout=20000)
+            page.wait_for_function(f"() => location.hash !== '#jobs/{first}'", timeout=20000)
             page.wait_for_selector("[data-start-warning]", timeout=20000)
             check(
                 "a run started from the Workbench says, on the job's page, what jobs-start says as it starts: "
@@ -950,7 +949,7 @@ try:
                     break
                 page.wait_for_timeout(500)
             page.wait_for_function(
-                "document.querySelector('main').innerText.includes('succeeded')", timeout=120000
+                "() => document.querySelector('main').innerText.includes('succeeded')", timeout=120000
             )
             lines = calls_log.read_text(encoding="utf-8").splitlines()
             check(

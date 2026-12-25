@@ -1066,7 +1066,7 @@ def fresh_check(force: bool = False, why: str = "") -> bool:
     read and render the pages from it. Called before every request, at most every FRESH_EVERY_S; `force`: now, whatever
     the last look. True when the data had changed. What was seen is kept only once the refresh is done: a refresh that
     fails is tried again on the next look."""
-    if LIMITS["hosts"]:
+    if _visibility.public():
         return _records_changed()
     if not FRESH["on"] or not _FRESH_LOCK.acquire(blocking=force):
         return False
@@ -1893,7 +1893,7 @@ class Handler(SimpleHTTPRequestHandler):
         """Whether a page of another site (or of another port of this machine) made this request, as the browser says. On
         this machine a read of a held-out item is recorded (RFC-031), so a page the person merely visits must not make one.
         A public server shows none and records none."""
-        if LIMITS["hosts"]:
+        if _visibility.public():
             return False
         return (self.headers.get("Sec-Fetch-Site") or "none") not in ("none", "same-origin")
 
