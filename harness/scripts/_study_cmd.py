@@ -450,20 +450,6 @@ def _outcome(can: bool, rule: str, shown: list[bool]) -> str:
     return "better" if rule == "superiority" else "non-inferior"
 
 
-def _limits(goal: str, s: dict[str, Any]) -> list[dict[str, Any]]:
-    """The study's limits as a look asks them: the metric, how far it may fall, and which way is worse."""
-    return [
-        {
-            "metric": str(x["metric"]),
-            "limit": float(x["limit"]),
-            "lower": x["direction"] == "lower"
-            if x.get("direction")
-            else _study.lower_is_better(goal, str(x["metric"]), s.get("dataset")),
-        }
-        for x in s.get("limits") or []
-    ]
-
-
 def _reach(
     s: dict[str, Any],
     cids: tuple[str, str],
@@ -610,7 +596,14 @@ def _confirm(
     trial_cid, base_cid = t["system_id"], st["baseline"]
     # The systems' own ids, as an unseal and a promotion key theirs: one question is one look, whatever records it.
     k = _looks.key(test, trial_cid, base_cid, metric, rule)
-    limits = _limits(goal, s)
+    limits = [
+        {
+            "metric": str(x["metric"]),
+            "limit": float(x["limit"]),
+            "lower": _study.lower_is_better(goal, str(x["metric"]), s.get("dataset"), x.get("direction")),
+        }
+        for x in s.get("limits") or []
+    ]
     number, reused = _looks.next_number(test, k)
     level = _looks.level(number)
     can, reach, why = _reach(

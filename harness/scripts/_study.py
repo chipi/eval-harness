@@ -335,7 +335,7 @@ def pair_test(
 
 
 def _tie_broken(
-    s: dict[str, Any], vs_base: dict[str, Any], vs_tie: dict[str, Any] | None
+    s: dict[str, Any], vs_base: dict[str, Any], vs_tie: dict[str, Any] | None, lower: bool
 ) -> tuple[bool, str] | None:
     """Whether a trial no better is kept on the spec's `accept.tie_break`, and why: better than the best so far on that
     measure (cheaper, faster), and shown non-inferior to the baseline on the study's own, so concessions do not add up.
@@ -346,7 +346,7 @@ def _tie_broken(
         return None
     if not vs_tie or vs_tie.get("error"):
         return False, f"no better on {tb} either: " + str((vs_tie or {}).get("error") or "not compared")
-    saved = stats.fell_by(float(vs_tie.get("delta") or 0), vs_tie.get("direction") == "lower")
+    saved = stats.fell_by(float(vs_tie.get("delta") or 0), lower)
     if saved >= 0:
         return False, f"no better on {tb} either"
     ni = vs_base.get("noninferior")
@@ -381,7 +381,7 @@ def decide(
             )
     delta = float(vs_best.get("delta") or 0)
     gain = -delta if vs_best.get("direction") == "lower" else delta
-    tie = _tie_broken(s, vs_base, vs_tie)
+    tie = _tie_broken(s, vs_base, vs_tie, (vs_tie or {}).get("direction") == "lower")
     if gain == 0 and not vs_best.get("wins") and vs_best.get("ties") == vs_best.get("n"):
         same = "measured the same on every item as the best so far"
         return ("kept", f"{same}; {tie[1]}") if tie and tie[0] else ("no effect", same)
@@ -482,7 +482,7 @@ def trial(
     )
     limits = []
     for lim in s.get("limits") or []:
-        lo = lim.get("direction") == "lower"
+        lo = lower_is_better(goal, str(lim["metric"]), s["dataset"], lim.get("direction"))
         v = compare(s["dataset"], cid, base_cid, str(lim["metric"]), lo, cluster=cluster)
         if v.get("error"):
             limits.append({**lim, "error": v["error"]})

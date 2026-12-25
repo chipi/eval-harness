@@ -187,10 +187,6 @@ finally:
 READS = {
     ("_runs.py", "_declared_by"),  # the rule itself: a goal's declaration, the first thing `direction` asks
     ("_study.py", "decide"),  # a study's own trial: the direction stats.compare gave
-    (
-        "_study.py",
-        "trial",
-    ),  # a study's own `direction`, added to the rule's answer (`lower_is_better` or ...)
     ("axes.py", "within"),  # an axis of a decision: already decided (`axes_of` asked `direction_of` for it)
     ("axes.py", "decide"),  # the same
     ("axes.py", "_vs_leader"),  # the same, in the helper that reads one axis against the leader

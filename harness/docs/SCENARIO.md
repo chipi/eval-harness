@@ -286,6 +286,8 @@ evh scorer judge briefs-judge-valid-v1 --dataset briefs_v1
 A judge below the floor is a finding, not a failure of the step: leave the scorer unvalidated, say so in the friction
 log, and do not lower the floor. Read each judge's `tau` beside `human_tau`, how well one rater agrees with the others:
 on these ratings that is about 0.38, so a judge near it agrees with people about as well as they agree with each other.
+The run of 2026-12-25 on these two judges: tau 0.473 (`gemma_l`) and 0.497 (`qwen_s`) against a random verdict's 0.006,
+$0.12 as its dry run said, in about 20 minutes; writing the block with `--resume` cost nothing.
 Commit the scorer, its systems and its runs, as above.
 
 ## 7 · Baselines

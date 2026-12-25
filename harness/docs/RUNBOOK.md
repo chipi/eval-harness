@@ -811,7 +811,8 @@ runs it (both also MCP tools, for an agent with `EVH_ACTOR=agent:NAME` and `EVH_
 runs the best trial and the baseline once on the test items that are not in its validation set and that no study of the goal showed to a sampler, as one look at the set's next level, and
 suggests the promotion only when the outcome meets the rule. The study's `limits` are tested in the same look (each shown to
 have fallen no further than its limit, Holm over them and the measure): one not shown held makes the outcome
-`inconclusive`, and a continuous limit (a cost, a latency) needs 100 test items, or the confirmation is refused before
+`inconclusive` (a limit on a metric of your own names its `direction`: without one it is read as the goal and the known
+names say, else higher is better), and a continuous limit (a cost, a latency) needs 100 test items, or the confirmation is refused before
 anything runs. It is a decision and needs a named actor (`--by`), except
 under `--dry-run`, which prints the look and decides nothing. `evh study import G ID --file results.tsv` brings
 a past autoresearch loop in, closed and not confirmable.

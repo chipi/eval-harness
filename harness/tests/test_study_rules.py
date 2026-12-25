@@ -292,6 +292,20 @@ try:
         "system_id: paid_v1\nadapter: ad.py\nparams: {provider: x, miss: 10, cost: 0.01}\n",
     )
     need("run", "create", "--system", "paid_v1", "--dataset", "val", "--goal", "g")
+    # A limit whose direction the spec leaves out is read by the metric's own: a cost that fell broke its limit.
+    (proj / "saves.yaml").write_text(
+        "dataset: val\nbaseline: {system: paid_v1}\nmeasure: ok\nsampler: agent\naccept: {point: {min_gain: 0}}\n"
+        "limits: [{metric: cost_usd, limit: 0.001}]\nstop: {trials: 2}\n",
+        encoding="utf-8",
+    )
+    evh("study", "run", "g/saves", "--spec", "saves.yaml")
+    tell("saves", {"miss": 0, "cost": 0.001})
+    tr = (result(evh("study", "show", "g", "saves", "--json")).get("trials") or [{}])[0]
+    check(
+        "a limit on a cost with no direction: a cheaper trial is within it",
+        tr.get("outcome") == "kept",
+        tr.get("reason"),
+    )
     outs = {}
     for name, change in (
         ("dearer", {"miss": 9, "cost": 0.02}),
