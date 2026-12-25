@@ -126,6 +126,12 @@ def actor() -> dict[str, Any]:
     return out
 
 
+def persons_own(flag: str) -> None:
+    """Refuse an agent a flag that is a person's own call (RFC-029: reading a test side that can show nothing)."""
+    if actor().get("type") == "agent":
+        die(f"{flag} is the person's own call: an agent cannot make it (RFC-029)", "not-allowed")
+
+
 def said(who: dict[str, Any] | None) -> str:
     """A recorded actor in words, after "by": its name (and whom an agent acted for)."""
     if not isinstance(who, dict) or not who.get("name"):

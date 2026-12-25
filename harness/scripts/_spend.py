@@ -128,15 +128,15 @@ def _report() -> None:
         )
 
 
-def run_child(cmd: list[str], **kw: Any) -> tuple[Any, float]:
+def run_child(cmd: list[str], most: float | None = None, **kw: Any) -> tuple[Any, float]:
     """A spending child (an arm of a sweep, model-onboard's smoke) run with what is left of this process's cap as its
-    EVAL_MAX_COST_USD; its output goes where this process's goes (a job's log, as it comes). Returns (the completed
+    EVAL_MAX_COST_USD, or `most` when that is less (a study's own cap); its output goes where this process's goes (a job's log, as it comes). Returns (the completed
     process, what it spent): what it wrote at exit, else all it was given (it died before it could say)."""
     import subprocess  # noqa: PLC0415  # nosec B404 - the harness's own commands
     import tempfile  # noqa: PLC0415
 
     env = dict(kw.pop("env", None) or os.environ)
-    given = left()
+    given = min((c for c in (left(), most) if c is not None), default=None)
     if given is not None:
         env["EVAL_MAX_COST_USD"] = f"{given:.8f}"
     fd, name = tempfile.mkstemp(prefix="evh-spent-", suffix=".json")

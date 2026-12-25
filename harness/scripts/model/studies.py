@@ -27,7 +27,7 @@ from evaluation_harness.model.entity import Entity, Problem
 _PARTS = _ids.NAME
 LOG = ".events.jsonl"
 #: The events a study's log holds.
-EVENTS = ("start", "ask", "trial", "group", "stop", "end", "confirm")
+EVENTS = ("start", "ask", "shown", "trial", "group", "stop", "end", "confirm")
 
 #: Its id is `<goal>/<study_id>`. The spec names no goal and no id of its own: its place is both.
 STUDY = Entity(

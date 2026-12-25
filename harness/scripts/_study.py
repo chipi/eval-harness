@@ -239,9 +239,10 @@ def run_system(
     round_id: str | None = None,
     repeats: int = 1,
     items: Path | None = None,
+    most: float | None = None,
 ) -> tuple[int, float, list[str]]:
-    """`evh run create` of a system on a dataset as a child, given what is left of the cap (RFC-026): (exit, spent, run
-    ids)."""
+    """`evh run create` of a system on a dataset as a child, given what is left of the cap (RFC-026), and no more than
+    `most` (what the study has left of its own): (exit, spent, run ids)."""
     import tempfile  # noqa: PLC0415
 
     from evaluation_harness import _spend  # noqa: PLC0415
@@ -263,7 +264,13 @@ def run_system(
         argv = _cmdline.worker_argv("run-create", f)
         # the arm is a child told to write UTF-8 (_spend.run_child); replacement keeps a stray byte from crashing here
         r, paid = _spend.run_child(
-            argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace"
+            argv,
+            most,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            encoding="utf-8",
+            errors="replace",
         )
     sys.stderr.write(r.stderr)
     # run create is a typed job: its runs are its answer's (no {values}). An answer that does not read is no run, said
@@ -327,10 +334,41 @@ def pair_test(
     return ops.OPS["stats-pair"].call(dataset=dataset, **inputs)
 
 
+def _tie_broken(
+    s: dict[str, Any], vs_base: dict[str, Any], vs_tie: dict[str, Any] | None
+) -> tuple[bool, str] | None:
+    """Whether a trial no better is kept on the spec's `accept.tie_break`, and why: better than the best so far on that
+    measure (cheaper, faster), and shown non-inferior to the baseline on the study's own, so concessions do not add up.
+    None when the spec names no tie-break."""
+    acc = s.get("accept") or {}
+    tb = acc.get("tie_break") if isinstance(acc, dict) else None
+    if not tb:
+        return None
+    if not vs_tie or vs_tie.get("error"):
+        return False, f"no better on {tb} either: " + str((vs_tie or {}).get("error") or "not compared")
+    saved = stats.fell_by(float(vs_tie.get("delta") or 0), vs_tie.get("direction") == "lower")
+    if saved >= 0:
+        return False, f"no better on {tb} either"
+    ni = vs_base.get("noninferior")
+    if not ni:
+        return (
+            False,
+            f"better on {tb}, and no margin to hold it to the baseline by (accept.margin, or the goal's)",
+        )
+    if ni.get("verdict") != "non-inferior":
+        return False, f"better on {tb}, not shown non-inferior to the baseline ({ni.get('verdict')})"
+    return True, f"kept on {tb} (better by {-saved:.4g}): non-inferior to the baseline by the margin"
+
+
 def decide(
-    s: dict[str, Any], vs_best: dict[str, Any], vs_base: dict[str, Any], limits: list[dict[str, Any]]
+    s: dict[str, Any],
+    vs_best: dict[str, Any],
+    vs_base: dict[str, Any],
+    limits: list[dict[str, Any]],
+    vs_tie: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
-    """(kept | dropped | no effect, the reason), by the spec's rule; limits and tie-breaks against the baseline."""
+    """(kept | dropped | no effect, the reason), by the spec's rule; the limits against the baseline; `vs_tie`, the
+    trial against the best so far on the tie-break's measure."""
     if vs_best.get("error"):
         return "dropped", f"not compared: {vs_best['error']}"
     for lim in limits:
@@ -343,8 +381,10 @@ def decide(
             )
     delta = float(vs_best.get("delta") or 0)
     gain = -delta if vs_best.get("direction") == "lower" else delta
+    tie = _tie_broken(s, vs_base, vs_tie)
     if gain == 0 and not vs_best.get("wins") and vs_best.get("ties") == vs_best.get("n"):
-        return "no effect", "measured the same on every item as the best so far"
+        same = "measured the same on every item as the best so far"
+        return ("kept", f"{same}; {tie[1]}") if tie and tie[0] else ("no effect", same)
     acc = s.get("accept") or {}
     if acc == "test" or acc.get("rule") == "test":
         if vs_best.get("verdict") == "SIGNIFICANT" and gain > 0:
@@ -359,12 +399,8 @@ def decide(
         if gain > need:
             return "kept", f"beat the best so far by {gain:.4g} (needed more than {need:.4g})"
         why = f"gained {gain:.4g} on the best so far, not more than {need:.4g}"
-    tb = acc.get("tie_break") if isinstance(acc, dict) else None
-    if tb and vs_base.get("noninferior"):
-        ni = vs_base["noninferior"] or {}
-        if ni.get("verdict") == "non-inferior":
-            return "kept", f"{why}; kept on {tb}: non-inferior to the baseline by the goal's margin"
-        return "dropped", f"{why}; not shown non-inferior to the baseline ({ni.get('verdict')})"
+    if tie:
+        return ("kept" if tie[0] else "dropped"), f"{why}; {tie[1]}"
     return "dropped", why
 
 
@@ -409,7 +445,9 @@ def trial(
     base_cid = st["baseline"]
     best_cid = (st["best"] or {}).get("system_id") or base_cid
     cid = write_trial_system(goal, sid, k, best_cid, proposal)
-    code, paid, runs = run_system(cid, s["dataset"], goal, st["round"], int(s.get("repeats") or 1))
+    code, paid, runs = run_system(
+        cid, s["dataset"], goal, st["round"], int(s.get("repeats") or 1), most=dollars_left(s, st)
+    )
     metric = str(s["measure"])
     lower = lower_is_better(goal, metric, s.get("dataset"), s.get("direction"))
     line: dict[str, Any] = {
@@ -430,6 +468,10 @@ def trial(
         return append(goal, sid, line)
     acc = s.get("accept") or {}
     margin = acc.get("margin") if isinstance(acc, dict) else None
+    tie_break = acc.get("tie_break") if isinstance(acc, dict) else None
+    if margin is None and tie_break:
+        axes_ = ((_common.load_goals().get(goal) or {}).get("success_criteria") or {}).get("axes") or {}
+        margin = (axes_.get("quality") or {}).get("margin")
     cluster = cluster_of(goal, s, s["dataset"])
     vs_best = compare(s["dataset"], cid, best_cid, metric, lower, cluster=cluster)
     vs_best["mean_b"] = _mean(list(_runs_of(s["dataset"], best_cid)), metric)
@@ -447,7 +489,15 @@ def trial(
             continue
         d = float(v.get("delta") or 0)
         limits.append({**lim, "fell_by": stats.fell_by(d, lo)})
-    outcome, reason = decide(s, vs_best, vs_base, limits)
+    vs_tie = (
+        compare(
+            s["dataset"], cid, best_cid, str(tie_break), lower_is_better(goal, str(tie_break), s["dataset"]),
+            cluster=cluster,
+        )
+        if tie_break
+        else None
+    )  # fmt: skip
+    outcome, reason = decide(s, vs_best, vs_base, limits, vs_tie)
     line |= {
         "outcome": outcome,
         "reason": reason,
@@ -456,6 +506,22 @@ def trial(
         "nominal": True,
     }
     return append(goal, sid, line)
+
+
+def right_or_wrong(dataset: str, cids: tuple[str, ...], metric: str, repeats: int = 1) -> bool:
+    """Whether the systems' runs on `dataset` say the measure is 0 or 1 an item, as the test will read it: what
+    non-inferiority can be shown by (Tango's test, at any size) before a test item is run. Repeats are averaged first, so
+    with more than one it is not."""
+    from evaluation_harness import _runs  # noqa: PLC0415
+
+    values = [
+        row.get(metric)
+        for cid in cids
+        for d, _m in _runs.runs_on(dataset, system_id=cid)
+        for row in _runs.item_rows(d, strict=False, meta=False)
+    ]
+    known = [v for v in values if isinstance(v, (int, float))]
+    return repeats == 1 and bool(known) and all(v in (0, 1) for v in known)
 
 
 def _runs_of(dataset: str, cid: str) -> list[str]:
@@ -502,8 +568,6 @@ def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
 def sampler_state(goal: str, sid: str) -> dict[str, Any]:
     """What a sampler sees: the baseline, the best so far with its weakest validation items (`show_items`, default 5;
     each shown item is recorded), the history, the space, the money left, the directions. Never a test set's items."""
-    from evaluation_harness import _spend  # noqa: PLC0415
-
     s, st = spec(goal, sid), state(goal, sid)
     best_cid = (st["best"] or {}).get("system_id") or st["baseline"]
     _p, best_cfg = system_of(best_cid)
@@ -525,7 +589,7 @@ def sampler_state(goal: str, sid: str) -> dict[str, Any]:
             for t in st["trials"]
         ],
         "space": s.get("space") or {},
-        "money_left": _spend.left(),
+        "money_left": dollars_left(s, st),
         "directions": s.get("directions"),
     }
 
@@ -645,8 +709,18 @@ def scorer_hash(s: dict[str, Any]) -> str:
     ).hexdigest()
 
 
+def dollars_left(s: dict[str, Any], st: dict[str, Any]) -> float | None:
+    """What the next trial may spend: the study's own cap (`stop.usd`) less what its trials spent, whichever process ran
+    them, and no more than what this one has left; None with neither."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    usd = (s.get("stop") or {}).get("usd")
+    own = None if usd is None else max(float(usd) - st["spent_usd"], 0.0)
+    return min((c for c in (own, _spend.left()) if c is not None), default=None)
+
+
 def stop_reason(goal: str, sid: str, started: float, start_hash: str) -> str | None:
-    """Why the study stops now, or None: the spec, a file it freezes or the scorer changed, a stop asked for, trials,
+    """Why the study stops now, or None: the spec, a file it freezes, the scorer or the references changed, a stop asked for, trials,
     dollars, wall time, patience."""
     from evaluation_harness import _spend  # noqa: PLC0415
 
@@ -655,12 +729,14 @@ def stop_reason(goal: str, sid: str, started: float, start_hash: str) -> str | N
         return "the spec or a file it freezes changed"
     if (st["start"] or {}).get("scorer_sha256") not in (None, scorer_hash(s)):
         return "the scoring code changed (the harness or the baseline's adapter)"
+    if (st["start"] or {}).get("references_sha256") not in (None, _references(s)):
+        return "a reference the trials are scored against changed"
     if st["status"] == "stopping":
         return "stopped (study-stop)"
     stop = s.get("stop") or {}
     if stop.get("trials") and len(st["trials"]) >= int(stop["trials"]):
         return f"{stop['trials']} trial(s)"
-    if _spend.exhausted():
+    if _spend.exhausted() or _spend.reached(st["spent_usd"], stop.get("usd")):
         return "the dollar cap is spent"
     if stop.get("wall_h") and time.time() - started >= float(stop["wall_h"]) * 3600:
         return f"{stop['wall_h']} h of wall time"
@@ -675,7 +751,7 @@ def stop_reason(goal: str, sid: str, started: float, start_hash: str) -> str | N
 
 
 def open_study(goal: str, sid: str) -> dict[str, Any]:
-    """Open the study's round and append `start`; the cap is the least of the spec's `stop.usd` and the job's."""
+    """Open the study's round and append `start`."""
     from evaluation_harness import _rounds  # noqa: PLC0415
 
     s = spec(goal, sid)
@@ -683,10 +759,6 @@ def open_study(goal: str, sid: str) -> dict[str, Any]:
     if found:
         _common.die(f"study {goal}/{sid}: " + "; ".join(found), "invalid-file")
     system_of(s["baseline"]["system"])  # refused now when it does not exist
-    usd = (s.get("stop") or {}).get("usd")
-    if usd is not None:
-        own = _common.env_float("EVAL_MAX_COST_USD")
-        os.environ["EVAL_MAX_COST_USD"] = str(min(float(usd), own) if own is not None else float(usd))
     from evaluation_harness._actor import actor  # noqa: PLC0415
     from evaluation_harness._runs import runs_on  # noqa: PLC0415
     from evaluation_harness.model import rounds as model_rounds  # noqa: PLC0415
@@ -735,10 +807,13 @@ def open_study(goal: str, sid: str) -> dict[str, Any]:
 
 
 def _references(s: dict[str, Any]) -> str | None:
+    """The hash of what the trials are scored against: the dataset's gold, else its silver; None with neither."""
     from evaluation_harness import _fingerprint  # noqa: PLC0415
 
-    with contextlib.suppress(Exception):
-        return _fingerprint.references_digest(_common.ROOT, f"gold/{s['dataset']}", _common.DATA)
+    for tier in ("gold", "silver"):
+        with contextlib.suppress(Exception):
+            if got := _fingerprint.references_digest(_common.ROOT, f"{tier}/{s['dataset']}", _common.DATA):
+                return got
     return None
 
 
@@ -794,6 +869,8 @@ def run_loop(goal: str, sid: str, sampler: Any) -> str:
         else:
             seen = sampler_state(goal, sid)
             shown = [{"item_id": x["item_id"], "sha256": x.get("sha256")} for x in seen["weakest_items"]]
+            # Recorded before it is shown: a sampler that then stops, or a trial cut off, has seen the items all the same.
+            append(goal, sid, {"event": "shown", "k": k, "shown": shown})
             proposal = sampler.ask(seen)
         if proposal is None:
             return "the space is exhausted" if sampler == "grid" else "the sampler stopped"
@@ -813,6 +890,17 @@ def _tag_group(goal: str, sid: str, k: int, group: str) -> None:
     append(goal, sid, {"event": "group", "k": k, "group": group})
 
 
+def _spent_on(cid: str) -> float:
+    """What a system's runs spent, finished or not, as their written items say."""
+    from evaluation_harness import _spend  # noqa: PLC0415
+
+    base = _model_runs.root()
+    ran = (
+        [d.name for d in _store.iterdir(base) if d.name.startswith(f"{cid}_")] if _store.is_dir(base) else []
+    )
+    return round(sum(_spend._run_spend(r)[1] for r in ran), 8)
+
+
 def mark_interrupted(goal: str, sid: str) -> list[int]:
     """On resume: a trial whose system was written but whose line never was (the study stopped mid-trial) gets a line,
     failed and interrupted, so the numbering goes on after it. Returns those trials' numbers."""
@@ -830,7 +918,7 @@ def mark_interrupted(goal: str, sid: str) -> list[int]:
             continue
         append(goal, sid, {"event": "trial", "k": k, "system_id": f"{sid}-t{k}", "change": {"params": {}, "prompts": []},
                            "outcome": "failed", "reason": "interrupted: the study stopped during this trial", "runs": [],
-                           "cost_usd": 0, "shown": []})  # fmt: skip
+                           "cost_usd": _spent_on(f"{sid}-t{k}"), "shown": []})  # fmt: skip
         out.append(k)
     return out
 

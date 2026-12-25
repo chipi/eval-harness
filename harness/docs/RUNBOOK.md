@@ -771,10 +771,11 @@ code: {path: ../podcast_scraper}  # the system's own checkout
 Each decision written on it is a look: an unseal (`evh heldout unseal`), a study's confirmation (`evh study confirm`), or a promotion compared with its current
 baseline there. Look k decides one-sided at 2.5%·6/(π²k²): 1.52%, 0.38%, 0.17%, ..., so looking again and again
 cannot manufacture a result. One question (the two systems, the measure, the rule) is one look however often it is
-asked: an unseal for a candidate and its later promotion against the same arm share it. Past 10 looks (or a goal's
+asked: an unseal for a candidate, a study's confirmation of it and its later promotion against the same arm share it
+(where the question was "better"; a promotion after a no-worse unseal or confirmation asks another, and takes its own). Past 10 looks (or a goal's
 `test_looks: K`) a look needs the person's own `--confirm-extra-look` (an agent cannot give it); fresh items are the
 better way out. A promotion whose items could never reach its look's level (5 items reach 1/32 at best, above 1.52%)
-is refused, or with the person's `--override-no-evidence` recorded inconclusive. `evh stats pair` on a test set labels
+is refused, or with the person's `--override-no-evidence` (an agent's is refused) recorded inconclusive. `evh stats pair` on a test set labels
 its answer "nominal, not a look"; `evh heldout looks` lists each test set's looks and the next level, and a goal's page
 and `evh goal list` say it under each test set; `evh round close --promote` takes the same two flags. V25 reports a
 number two decisions took (two clones deciding at once).
@@ -795,6 +796,10 @@ space:
 ```
 
 `stop` needs one bound: `trials`, `usd` or `wall_h`; the study ends at the first rule that fires (those, or `patience`).
+`usd` counts every trial of the study, whichever command ran it. The study also stops when its spec, a file it freezes, the
+scoring code or the dataset's reference changes. `accept: {point: ..., margin: M, tie_break: cost_usd}` keeps a trial that is no
+better when it is cheaper than the best so far and shown no worse than the baseline by more than `M` (without `margin`,
+the goal's).
 
 `evh study run <goal>/<id> --spec spec.yaml` writes the spec, opens the study's round (it holds no other round back
 and closes with the study) and runs the loop: each trial is the best so far with one change, run on the validation
@@ -804,7 +809,10 @@ ask id, `evh study tell <study> --ask ID --proposal-json '{"params": {...}, "pro
 runs it (both also MCP tools, for an agent with `EVH_ACTOR=agent:NAME` and `EVH_FOR=person:NAME`). `evh study show`,
 `evh goal list`, `evh study stop`. A study never promotes: `evh study confirm <study> --test <test set> --rule superiority`
 runs the best trial and the baseline once on the test items that are not in its validation set and that no study of the goal showed to a sampler, as one look at the set's next level, and
-suggests the promotion only when the outcome meets the rule. It is a decision and needs a named actor (`--by`), except
+suggests the promotion only when the outcome meets the rule. The study's `limits` are tested in the same look (each shown to
+have fallen no further than its limit, Holm over them and the measure): one not shown held makes the outcome
+`inconclusive`, and a continuous limit (a cost, a latency) needs 100 test items, or the confirmation is refused before
+anything runs. It is a decision and needs a named actor (`--by`), except
 under `--dry-run`, which prints the look and decides nothing. `evh study import G ID --file results.tsv` brings
 a past autoresearch loop in, closed and not confirmable.
 
@@ -1762,7 +1770,7 @@ evh round open my_goal --dataset my_v1 --from r1 --change "what changed and why"
   with no `--promote`. `evh dataset leaderboard --round` does not warn about two versions of one arm (`_v1`,
   `_v2`) in a round: comparing them is what the round is for.
 - **`evh round evidence`** reads the evidence the way the inspector does (the round's arms against its
-  leader, Holm-corrected; its leader against the previous round's best, the baseline it started
+  leader, or against the baseline it started from when the goal says `compare_to: baseline`, Holm-corrected; its leader against the previous round's best, the baseline it started
   from and the arm that wrote a silver reference of the dataset; its spend against `--budget-usd`,
   and the cost per item), read against the reference most of its arms use (gold before silver on
   a tie), naming the arms scored against another (`NOTE: read against <ref>; not compared: …`),

@@ -29,7 +29,7 @@ What a lab training a learned controller needs ([RFC-042](https://github.com/chi
 - **Changed, comparisons:** a moved project commit is no instrument difference in `evh run compare`; the arm's model is no condition that differs; V20 knows any goal's measure before a first run.
 - **Fixed, older data** was read, and written, by some commands before `evh migrate`; all that read a project now refuse it.
 - **Fixed,** a 403 on a model names it; `evh catalog serve`, the Workbench and catalog pages no longer show stale or twice-escaped text.
-- **Fixed, a study** counts items related by the goal's `cluster:` once.
+- **Fixed, studies:** related items count once; limits are tested (notes).
 - **Changed, the dry run** leads with the typical cost when a run gives one, and says why the bound is high.
 
 Every change, by area: [docs/releases/0.9.0.md](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md)

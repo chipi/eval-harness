@@ -1211,6 +1211,10 @@ def test_example_scorer_suites_pass() -> None:
             "test_study.py",
             "studies (RFC-029): grid, agent (CLI and MCP) and command samplers, the round, a changed spec, the confirmation, results.tsv",
         ),
+        (
+            "test_study_rules.py",
+            "the rules RFC-029 gives a study and a look: one look, limits, dollars, references, tie-breaks",
+        ),
         ("test_study_clusters.py", "a study's tests count related items once, as its goal's `cluster:` says"),
         (
             "test_looks.py",

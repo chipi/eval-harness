@@ -243,6 +243,15 @@ hidden-write case and a period. Both stores.
 
 None: every record gains optional fields; nothing existing changes.
 
+## As built, corrected (2026-12-25)
+
+Said above and not built: `run` and `import` record no read; a served page's read is recorded with the server's own
+actor and "(served)" in `what`; no command prints an index ("sealed item 37 of 91"); a label set does not record how
+many items had more than one outcome (the rules see each item's `count`); no score names its label set's `as_of`; labels
+changed after maturing are counted by the relabel's own output and by `evh label coverage --from-set`, not by the label
+list or the catalog. Kept since 0.9.0: the counts refuse a field with another value on every held-out item (from five
+items; dates are not read so), at the seal, when a person adds one, and when counting.
+
 ## As built (2026-11-12)
 
 Every part is built, each with a test that fails before it (`tests/test_exposure.py`, `test_outcome_labels.py`,

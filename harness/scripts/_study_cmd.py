@@ -56,7 +56,7 @@ def _spec_checked(goal: str, sid: str, spec: Path | None) -> tuple[str | None, d
 
 
 def _dollar_cap(stop_usd: Any) -> str:
-    """What a study may spend, in words: the least of its `stop.usd` and EVAL_MAX_COST_USD, as `open_study` sets it."""
+    """What a study may spend, in words: the least of its `stop.usd` (over all its trials) and EVAL_MAX_COST_USD."""
     caps = [float(c) for c in (stop_usd, _common.env_float("EVAL_MAX_COST_USD")) if c is not None]
     return (
         f"${min(caps):g} in all" if caps else "no dollar cap set (stop.usd in the spec, or EVAL_MAX_COST_USD)"
@@ -232,6 +232,9 @@ def tell_body(
         )
     if _age(o) >= timeout:
         die(f"ask {ask} lapsed (older than {timeout / 3600:g} h): study-ask again", "not-allowed")
+    if why := _study.stop_reason(goal, sid, _started(st), _start_hash(goal, sid)):
+        end = _study.close_study(goal, sid, why)
+        die(f"study {goal}/{sid} ended: {why}. {end['summary']}", "not-allowed")
     if proposal is not None and not _store.is_file(proposal):
         die(f"--proposal {proposal}: no such file", "not-found")
     text = _store.read_text(proposal, encoding="utf-8") if proposal is not None else (proposal_json or "")
@@ -313,13 +316,19 @@ def confirm_body(
 
 
 def cannot_show(
-    n: int, reach: float | None, level: float, rule: str, margin: float, unit: str = "items"
+    n: int,
+    reach: float | None,
+    level: float,
+    rule: str,
+    margin: float,
+    unit: str = "items",
+    binary: bool = False,
 ) -> str:
     """Why `n` test items (or clusters of them, `unit`) cannot confirm at this look, and how many can: the refusal's reason, in numbers (5 items of a 20-item
     dataset split 0.4 are refused, and the message must say how many are enough)."""
     from evaluation_harness import stats  # noqa: PLC0415
 
-    least = stats.least_items(level, rule, margin)
+    least = stats.least_items(level, rule, margin, binary)
     best = f"reach p {reach:.4g} at best" if reach is not None else "are too few for this rule"
     need = (
         f"this look needs at least {least} {unit} ({level:.4%}); a later look has a lower level and needs more"
@@ -405,23 +414,101 @@ def _run_both(
     return runs
 
 
-def _outcome(can: bool, rule: str, lv: dict[str, Any]) -> str:
-    """The confirmation's outcome under its rule."""
+def _question(v: dict[str, Any], rule: str, margin: float | None) -> dict[str, Any]:
+    """One test of the look, from `stats-pair`'s answer: its p at the look's level (a bootstrap-t's is held to half of
+    it, so it counts twice), or, where every unit differs by the same amount and there is no p, whether that amount
+    decides it."""
+    lv = v.get("look") or {}
+    if rule == "superiority":
+        return {"p": lv.get("p_one_sided"), "decided": None}
+    ni = lv.get("noninferior") or {}
+    if ni.get("p") is not None:
+        return {"p": min(1.0, ni["p"] * lv["level"] / ni["level"]), "decided": None}
+    if ni.get("verdict") in (None, "too few", "untestable") or ni.get("delta") is None:
+        return {"p": None, "decided": False}
+    return {"p": None, "decided": ni["delta"] >= -float(margin or 0)}
+
+
+def _shown(asked: list[dict[str, Any]], level: float) -> list[bool]:
+    """Which of the look's questions are shown: Holm over all of them at its level (RFC-029: the comparisons within one
+    look share it)."""
+    from evaluation_harness import stats  # noqa: PLC0415
+
+    held = stats.holm({i: q["p"] for i, q in enumerate(asked) if q["p"] is not None}, level, len(asked))
+    return [bool(held[i][1]) if i in held else bool(q["decided"]) for i, q in enumerate(asked)]
+
+
+def _outcome(can: bool, rule: str, shown: list[bool]) -> str:
+    """The confirmation's outcome under its rule: the measure's question first, then the study's limits, each of which
+    must be shown held."""
     if not can:
-        outcome = "inconclusive"
-    elif rule == "superiority":
-        outcome = "better" if lv.get("verdict") == "SIGNIFICANT" else "not shown"
-    else:
-        outcome = (
-            "non-inferior" if (lv.get("noninferior") or {}).get("verdict") == "non-inferior" else "not shown"
+        return "inconclusive"
+    if not shown[0]:
+        return "not shown"
+    if not all(shown[1:]):
+        return "inconclusive"
+    return "better" if rule == "superiority" else "non-inferior"
+
+
+def _limits(goal: str, s: dict[str, Any]) -> list[dict[str, Any]]:
+    """The study's limits as a look asks them: the metric, how far it may fall, and which way is worse."""
+    return [
+        {
+            "metric": str(x["metric"]),
+            "limit": float(x["limit"]),
+            "lower": x["direction"] == "lower"
+            if x.get("direction")
+            else _study.lower_is_better(goal, str(x["metric"]), s.get("dataset")),
+        }
+        for x in s.get("limits") or []
+    ]
+
+
+def _reach(
+    s: dict[str, Any],
+    cids: tuple[str, str],
+    metric: str,
+    rule: str,
+    margin: float | None,
+    limits: list[dict[str, Any]],
+    *,
+    n: int,
+    unit: str,
+    clustered: bool,
+    level: float,
+) -> tuple[bool, float | None, str]:
+    """Whether the test items could show every question of the look, the measure's smallest p, and why not."""
+    from evaluation_harness import stats  # noqa: PLC0415
+
+    def best(m: str, r: str, mg: float) -> tuple[float | None, bool]:
+        binary = not clustered and _study.right_or_wrong(
+            str(s["dataset"]), cids, m, int(s.get("repeats") or 1)
         )
-    return outcome
+        p = stats.min_attainable_p_one_sided(n=n, rule=r, margin=mg, binary=binary)
+        return (min(1.0, 2 * p) if p is not None and r != "superiority" and not binary else p), binary
+
+    main, binary = best(metric, rule, margin or 0.0)
+    asked = [
+        (metric, main),
+        *((x["metric"], best(x["metric"], "noninferiority", x["limit"])[0]) for x in limits),
+    ]
+    shown = _shown([{"p": p, "decided": False} for _m, p in asked], level)
+    why = [] if shown[0] else [cannot_show(n, main, level / len(asked), rule, margin or 0.0, unit, binary)]
+    why += [
+        f"limit {m}: {n} {unit} could never show it held"
+        + (" (a continuous measure needs 100)" if p is None else "")
+        + "."
+        for (m, p), ok in list(zip(asked, shown, strict=True))[1:]
+        if not ok
+    ]
+    return all(shown), main, " ".join(why)
 
 
 def _say_verdict(
     outcome: str,
     v: dict[str, Any],
     vs: dict[str, Any],
+    limits: list[dict[str, Any]],
     *,
     runs: dict[str, list[str]],
     trial_cid: str,
@@ -433,9 +520,62 @@ def _say_verdict(
     _events.say(f"  outcome: {outcome} (delta {_study.fmt_delta(v.get('delta'))} on the test items; "
           f"{_study.fmt_delta(vs.get('delta'))} on validation, "
           "where it was chosen: the optimizer's curse makes that one larger)")  # fmt: skip
+    for x in limits:
+        how = "held" if x["shown"] else f"not shown held{': ' + x['error'] if x.get('error') else ''}"
+        fell = "" if x.get("fell_by") is None else f", worse by {_study.fmt_delta(x['fell_by'])}"
+        _events.say(f"  limit {x['metric']} {x['limit']:g}: {how}{fell}")
     if outcome in ("better", "non-inferior"):
         _events.say(f"  suggested (never run): evh run promote {runs[trial_cid][-1]} --goal {goal} "
               f"--reason \"confirmed by {goal}/{sid} on {test}\"")  # fmt: skip
+
+
+def _counted(goal: str, s: dict[str, Any], test: str, items: list[str]) -> tuple[str | None, int, str]:
+    """What the look counts: the goal's cluster field (None: items), how many units the items are, and their name. Related
+    items are one piece of evidence: what a look can show is counted in clusters, as its test will be."""
+    from evaluation_harness import stats  # noqa: PLC0415
+
+    cluster = _study.cluster_of(goal, s, test)
+    if not cluster:
+        return None, len(items), "items"
+    if not _common.goal_cluster(_common.load_goals().get(goal) or {}, test):
+        _events.say(
+            f"  note: goal {goal} names no cluster for {test}; counted by {s['dataset']}'s. A promotion on {test} reads "
+            f"the goal's: add `cluster: {cluster}` to it there"
+        )
+    n = len(stats.clustered(dict.fromkeys(items, 0.0), _common.item_clusters(test, cluster))[0])
+    return cluster, n, f"clusters of {cluster}"
+
+
+def _verdicts(
+    v: dict[str, Any],
+    rule: str,
+    margin: float | None,
+    limits: list[dict[str, Any]],
+    *,
+    test: str,
+    cids: tuple[str, str],
+    level: float,
+    cluster: str | None,
+) -> tuple[list[bool], list[dict[str, Any]]]:
+    """The look's questions answered together: whether each is shown (the measure's first, from `v`, then the limits'),
+    and the limits as the verdict line records them."""
+    from evaluation_harness import stats  # noqa: PLC0415
+
+    asked = [_question(v, rule, margin)]
+    rows: list[dict[str, Any]] = []
+    for x in limits:
+        row: dict[str, Any] = {"metric": x["metric"], "limit": x["limit"], "p": None, "fell_by": None}
+        q: dict[str, Any] = {"p": None, "decided": False}
+        try:
+            got = _study.pair_test(test, *cids, x["metric"], x["lower"], x["limit"], level, cluster)
+            q = _question(got, "noninferiority", x["limit"])
+            row |= {"p": q["p"], "fell_by": stats.fell_by(float(got.get("delta") or 0), x["lower"])}
+        except Problem as exc:
+            row["error"] = str(exc)
+        asked.append(q)
+        rows.append(row)
+    shown = _shown(asked, level)
+    return shown, [{**row, "shown": ok} for row, ok in zip(rows, shown[1:], strict=True)]
 
 
 def _confirm(
@@ -450,7 +590,8 @@ def _confirm(
     override_no_evidence: bool,
     require_named: Any,
 ) -> dict[str, Any]:
-    from evaluation_harness import _common, _looks, stats  # noqa: PLC0415
+    from evaluation_harness import _looks  # noqa: PLC0415
+    from evaluation_harness._actor import persons_own  # noqa: PLC0415
 
     goal, sid = model_studies.resolve(study)
     s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
@@ -465,40 +606,40 @@ def _confirm(
     if rule == "noninferiority" and limit is None:
         die("--rule noninferiority needs a margin (--margin, or accept.margin in the spec)", "bad-argument")
     items, excluded = _unseen_items(goal, s, test)
-    # Related items are one piece of evidence: what a look can show is counted in clusters, as its test will be.
-    cluster = _study.cluster_of(goal, s, test)
-    n, unit = len(items), "items"
-    if cluster:
-        n = len(stats.clustered(dict.fromkeys(items, 0.0), _common.item_clusters(test, cluster))[0])
-        unit = f"clusters of {cluster}"
+    cluster, n, unit = _counted(goal, s, test, items)
     trial_cid, base_cid = t["system_id"], st["baseline"]
-    on = f"-on-{test}"
-    k = _looks.key(test, trial_cid + on, base_cid + on, metric, rule)
-    reach = stats.min_attainable_p_one_sided(n=n, rule=rule, margin=limit or 0.0)
+    # The systems' own ids, as an unseal and a promotion key theirs: one question is one look, whatever records it.
+    k = _looks.key(test, trial_cid, base_cid, metric, rule)
+    limits = _limits(goal, s)
     number, reused = _looks.next_number(test, k)
     level = _looks.level(number)
-    can = reach is not None and reach <= level
+    can, reach, why = _reach(
+        s, (trial_cid, base_cid), metric, rule, limit, limits, n=n, unit=unit, clustered=bool(cluster), level=level
+    )  # fmt: skip
     _events.say(
         f"study-confirm {goal}/{sid}: trial {t['k']} ({trial_cid}) against {base_cid} on {test}, {rule}"
     )
     _events.say(
         f"  {len(items)} test item(s) ({excluded} left out: in the validation set or shown to a sampler)"
         + (f", counted as {n} {unit}" if cluster else "")
+        + (f"; with {len(limits)} limit(s), tested in the same look" if limits else "")
     )
     _events.say(f"  look {number}{' (the same question: reused)' if reused else ''}, one-sided at {level:.4%}; these {unit} "
           + (f"reach p {reach:.4g} at best" if reach is not None else "are too few for the test (under 100)")
           + ("" if can else ": they cannot show it"))  # fmt: skip
     if not can:
-        _events.say("  " + cannot_show(n, reach, level, rule, limit or 0.0, unit))
+        _events.say("  " + why)
     if dry_run:  # decides nothing: names nobody
         return {
             "dry_run": {"items": len(items), "look": number, "level": level, "can_reach": can},
             "confirm": None,
         }
     who = require_named("evh study confirm")
+    if override_no_evidence:
+        persons_own("--override-no-evidence")
     if not can and not override_no_evidence:
         die(
-            f"the test items could never show it. {cannot_show(n, reach, level, rule, limit or 0.0, unit)}\n"
+            f"the test items could never show it. {why}\n"
             "  Either add fresh items (a split of a larger dataset), or pass --override-no-evidence: a person's call "
             "(an agent is refused) that reads the test side anyway, spends this look, and ends 'inconclusive' whatever "
             "it finds.",
@@ -521,14 +662,18 @@ def _confirm(
     except Problem as exc:
         die(f"pair-test refused: ERROR ({exc.kind}): {exc}", "failed")
     lv = v.get("look") or {}
-    outcome = _outcome(can, rule, lv)
+    shown, held = _verdicts(
+        v, rule, limit, limits, test=test, cids=(trial_cid, base_cid), level=float(level), cluster=cluster
+    )
+    outcome = _outcome(can, rule, shown)
     vs = next(x for x in st["trials"] if x.get("k") == t["k"]).get("vs_baseline") or {}
     line = _study.append(goal, sid, {
         "event": "confirm", "phase": "verdict", "trial": t["k"], "test": test, "rule": rule, "outcome": outcome,
         "delta": v.get("delta"), "p_one_sided": lv.get("p_one_sided"), "n": v.get("n"), "runs": runs,
+        **({"limits": held} if held else {}),
         "validation_delta": vs.get("delta"), "look": {x: val for x, val in look.items() if x != "reused"},
     })  # fmt: skip
-    _say_verdict(outcome, v, vs, runs=runs, trial_cid=trial_cid, goal=goal, sid=sid, test=test)
+    _say_verdict(outcome, v, vs, held, runs=runs, trial_cid=trial_cid, goal=goal, sid=sid, test=test)
     return {"dry_run": None, "confirm": line}
 
 
