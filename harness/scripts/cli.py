@@ -187,7 +187,27 @@ def main(argv: list[str] | None = None) -> int:
     # command, which it tells by argv[0]. Imported first, under the venv's bin/evh, it loaded none.
     sys.argv = [str(script), *rest]
     begin(name, line)
-    return guarded(lambda: runpy.run_path(str(script), run_name="__main__"), line)
+
+    def run() -> None:
+        _current_format(name, rest)
+        runpy.run_path(str(script), run_name="__main__")
+
+    return guarded(run, line)
+
+
+#: Commands that need no project in this release's format: what makes one, what brings one forward, and what reads none.
+_ANY_FORMAT = frozenset({"init", "migrate", "docs", "openapi", "self-test", "skills", "check-env"})
+
+
+def _current_format(name: str, rest: list[str]) -> None:
+    """Refuse a project whose data is at another format before the command does anything (its --help is not refused):
+    the operations refuse it themselves, and this covers the commands that are not operations (the servers, the job
+    commands) and an operation's own text printer."""
+    if name in _ANY_FORMAT or any(a in ("-h", "--help") for a in rest):
+        return
+    from evaluation_harness import _format  # noqa: PLC0415
+
+    _format.require()
 
 
 def begin(name: str, line: str) -> None:

@@ -2658,7 +2658,6 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
         ),
         key=lambda r: str(r.get("closed_at") or ""),
     )
-    latest = closed[-1] if closed else None
     # Where the rule recommends another arm than the baseline, the answer says so here, not only further down: the card
     # reads "the baseline stays X" and the dataset's section "Recommended: Y" (found 2026-11-21, scenario 080d).
     differs: dict = {}
@@ -2673,6 +2672,10 @@ def _answer(A: Adapter, g: dict, by_ds: dict, measure: str) -> str:
         bl, read = goal_views.baseline_read(v, g["goal_id"])
         label = {a["arm"]: a["label"] for a in v.get("arms", [])}
         head = dataset_link(ds, "../")
+        # the last round concluded on this dataset: a study's round on the validation side says nothing of the primary
+        # dataset's answer (a round that names no dataset, from before rounds did, is the goal's)
+        mine = [r for r in closed if (r.get("dataset_id") or r.get("dataset") or ds) == ds]
+        latest = mine[-1] if mine else None
         if bl and latest and str(latest.get("closed_at") or "") > str(bl[-1].get("promoted_at") or ""):
             b = bl[-1]
             # the system, as the line said before the goal read its baseline's re-score (RFC-022): the page names the

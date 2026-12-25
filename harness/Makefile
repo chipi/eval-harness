@@ -335,7 +335,7 @@ reference-calibrate:
 
 # Without OUT the re-scores land where the tool designates (data/runs-rescored/<scorer>/<source>/, RFC-022).
 run-rescore:
-	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --reason "$(WHY)",--dataset $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference-id $(REFERENCE),)
+	$(PYTHON) scripts/cli.py run rescore $(if $(ROUND),--goal $(GOAL) --round $(ROUND) --reason "$(WHY)",--dataset $(DATASET_ID)) $(if $(MATCH),--match $(MATCH),) $(if $(REFERENCE),--reference $(REFERENCE),)
 
 # What each arm actually cost, from `_meta.usage.cost` rather than the price table in
 # its yaml. Added because RUNBOOK §7b documented this verb before it existed.
