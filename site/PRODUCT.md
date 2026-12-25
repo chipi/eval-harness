@@ -38,8 +38,9 @@ does not fit them.
 
 - The six evals' committed runs, the judging re-measurement, and the figures built from them.
 - The social cards: `site/assets/social.png` and `social-home.png`.
-- The Workbench, captured from the showcase project (0.8.0): `site/assets/workbench-home.png` (its home) and
-  `workbench-evidence.png` (a round's evidence chart).
+- The Workbench, captured from the newcomer scenario's project (0.9.0 in development, 2026-12-25; dark theme, 1280 px
+  wide at twice the density): `site/assets/workbench-home.png` (its home) and `workbench-evidence.png` (round r2's
+  evidence chart).
 
 ## Shared with the other apps
 
