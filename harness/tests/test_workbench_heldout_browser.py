@@ -134,16 +134,18 @@ try:
     shutil.copytree(KIT / "tickets", proj / "tickets")
     (proj / "data" / "fields" / "t.yaml").write_text(
         "fieldset_id: t\nfields:\n  - name: opened\n    type: date\n    required: true\n"
-        "  - name: kind\n    type: choice\n    values: [bug, question, access]\n  - name: alert\n    type: text\n",
+        "  - name: kind\n    type: choice\n    values: [bug, question, access]\n  - name: alert\n    type: text\n"
+        "  - name: team\n    type: choice\n    values: [core, web]\n",
         encoding="utf-8",
     )
     names = sorted(x.stem for x in (proj / "tickets").glob("*.txt"))
     dates = ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-08", "2026-11-09", "2026-11-10"]
     kinds = ["bug", "question", "bug", "access", "bug", "question"]
     (proj / "f.csv").write_text(
-        "item_id,opened,kind,alert\n"
+        "item_id,opened,kind,alert,team\n"
         + "".join(
-            f"{n},{d},{k},ALERT-{i}\n" for i, (n, d, k) in enumerate(zip(names, dates, kinds, strict=True))
+            f"{n},{d},{k},ALERT-{i},{['core', 'web'][i % 2]}\n"
+            for i, (n, d, k) in enumerate(zip(names, dates, kinds, strict=True))
         ),
         encoding="utf-8",
     )
@@ -325,8 +327,8 @@ try:
                 "2026-11-03" in counts and "kind=bug" in counts.lower(),
                 counts[counts.find("Counts") :][:600],
             )
-            page.fill("#sc-add", "alert")
-            page.fill("#sc-why", "the alerts tell which incidents the side holds")
+            page.fill("#sc-add", "team")
+            page.fill("#sc-why", "the teams tell whose incidents the side holds")
             page.click("#sc-go")
             page.wait_for_selector("#sc-out:has-text('Done.'), #sc-out [role=alert]", timeout=60000)
             check(
@@ -343,7 +345,7 @@ try:
                         or []
                     )
                 ]
-                == ["alert"],
+                == ["team"],
                 page.locator("#sc-out").inner_text()[:300],
             )
             git(
