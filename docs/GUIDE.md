@@ -234,7 +234,8 @@ done
 Each arm prints its runs, then its spread for every metric; above are `lead2`'s `overlap_f1`
 and then `lead2_noisy`'s. **This is the step people skip.** The spread is how far the arm
 disagrees with *itself* on identical input. Any difference between two arms smaller than that
-is noise, whatever the table says. A deterministic arm (spread 0) makes every delta real; a
+is noise, whatever the table says. For a deterministic arm (spread 0) no delta is
+run-to-run noise (whether it holds beyond these items is the paired test's to say); a
 real model at temperature 0 often is not deterministic. Your `lead2_noisy` numbers will differ
 from these: it is unseeded on purpose. (`latency_ms` has a spread too, since the harness times
 every call; its row says `speed, not a quality metric`, and cost rows `cost, not a quality
@@ -311,7 +312,7 @@ evh stats family tickets_v1 --a tickets_lead2_v1 --against tickets_
 Ahead of both on every ticket (`6–0 (0 ties)`: `lead2` wins all six items, loses none, ties none), and
 significantly different from neither: on
 six items the smallest p a paired test can reach is 0.0312, and with two comparisons the first
-must beat 0.025. Up to 30 items the p is exact, and every command prints the same one; above
+must beat 0.025. Up to 30 items the p is exact, and every command testing the same units prints the same one; above
 that it is a seeded estimate, and from 10,000 items the permutation distribution's normal limit. The line under the header says which
 ([RUNBOOK §7b](../harness/docs/RUNBOOK.md#7b-the-analysis-tools)). Six items
 are enough to learn the loop, not to pick a winner. `evh run compare` diffs two runs'
@@ -346,7 +347,7 @@ repeat and their mean under `repeats`, the number the catalog, the inspector and
 Refused if the run came from a dirty tree, if its build is unknown, or if the reason is under
 three words: six months from now, "why is this the baseline?" must have an answer. The baseline
 is the goal's (`tickets_summary`), version 1; the next promotion writes version 2 beside it, with
-the paired test of the new arm against this one frozen in, and `evh baseline rollback` goes back.
+the paired test of the new arm against this one frozen in (when both were scored against the same reference), and `evh baseline rollback` goes back.
 
 Last, check that everything recorded still holds together. Run it in CI; it exits non-zero:
 

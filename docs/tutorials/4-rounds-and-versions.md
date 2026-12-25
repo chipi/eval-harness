@@ -308,11 +308,11 @@ decision moves. Then apply the change one of two ways:
 
 - **Re-score a round**: `evh run rescore --goal tickets_summary --round r2 --reason "what was wrong"` re-scores the round's
   arms at $0 (a score under each run, read under `rescored <scorer>`), and the round records the scorer it is now judged by, and why.
-- **Adopt it from the next round**: `evh round open tickets_summary --dataset tickets_v1 --from r2 --scoring
-  "what was wrong"` opens round 3 judged by the new scorer, re-scoring every arm it carries in first.
+- **Adopt it from the next round**: `evh round open tickets_summary --dataset tickets_v1 --from r2 --keep all
+  --scoring "what was wrong"` opens round 3 judged by the new scorer, re-scoring every arm it carries in first.
 
-The goals, the rounds and the catalog read an arm from its latest re-score, so the evidence of a round is always
-measured by one scorer, and the page says which ([RFC-022](../rfc/RFC-022-scoring-that-evolves.md)).
+The goals, the rounds and the catalog read an arm from its latest re-score, so after a re-score the arms of a
+round share one scorer, and the page says which; where they do not, `evh round evidence` says so and suggests no promotion ([RFC-022](../rfc/RFC-022-scoring-that-evolves.md)).
 
 ## After deploy
 

@@ -28,9 +28,9 @@ Measured on 2026-11-05:
   files under `harness/data/`.
 - **The checkpoint stays.** `outputs/_rows.jsonl`, appended during a pass so `--resume` can continue, is a second copy
   of `predictions.jsonl` and is kept after the run ends.
-- **No one place reads an output.** Twelve modules build an `outputs/` path themselves: run, rescore, judge-score,
-  judge-panel, label-from-run, label-sheet (whose `output()` the sheet and the inspector use), `_labels`,
-  sheet-import, silver-calibrate, the catalog adapter, `_release` and validate (V5's output signature). A change of
+- **No one place reads an output.** Twelve modules build an `outputs/` path themselves: run, rescore, `evh scorer judge`,
+  judge-panel, `evh label from-run`, `evh label sheet` (whose `output()` the sheet and the inspector use), `_labels`,
+  `evh sheet import`, `evh reference calibrate`, the catalog adapter, `_release` and validate (V5's output signature). A change of
   layout has twelve places to make, and a reader that misses one reads nothing.
 - **Time is not why.** The S1 bench (PLAN_0.8.0 S, 10,000 items × 50 arms) spends its minutes in the statistics, not
   in files: reading outputs one file at a time cost 0.115 s for the 5,000 reads of a 5-arm sheet at 1,000 items
@@ -132,8 +132,8 @@ older data is brought to format 7 by eval-harness 0.8.3 first.*
 
 - `_outputs.py` (writer, finish, output, outputs, source, signature), `run.py` writing and resuming through it, the
   row checkpoint renamed `rows.partial.jsonl` at the run's top and deleted by `finish()`; `rescore`, `scorer-judge` and
-  `sheet-import` no longer copy outputs; label-from-run, label-sheet (the sheet and the inspector), `_labels`,
-  judge-panel, silver-calibrate, the catalog adapter, `_release` and validate read through it.
+  `sheet-import` no longer copy outputs; `evh label from-run`, `evh label sheet` (the sheet and the inspector), `_labels`,
+  judge-panel, `evh reference calibrate`, the catalog adapter, `_release` and validate read through it.
 - A derived run records its source's directory, `derived.from_dir` (under the data directory), and reads that run's
   outputs and no other: `derived.from` is only a name, and a sibling of the same name (a re-score of the same source
   that kept different outputs) was read in the source's place when the source was gone (found by the migration test).

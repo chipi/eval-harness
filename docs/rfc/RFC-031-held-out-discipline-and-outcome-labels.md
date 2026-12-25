@@ -250,7 +250,7 @@ Every part is built, each with a test that fails before it (`tests/test_exposure
 
 - **H1**: `heldout-check` writes the leaks it finds to `--out FILE.tsv` (ready for `evh heldout add --from`) and prints
   counts, never ids. The scores leave read items out at the two places every score reads through: `_runs.per_item`
-  (pair-test, family-test, the leaderboard) and the catalog adapter's `scores`, wrapped where every adapter is built
+  (`evh stats pair`, `evh stats family`, the leaderboard) and the catalog adapter's `scores`, wrapped where every adapter is built
   (a project's own too); `_jsonout` says "N item(s) left out (exposed)" after any command whose scores did (since ADR-0033, 0.9, the answer's notes say it, `ops.notes.answered`).
   `--include-exposed` is on `stats-pair`: the mean difference with the read items kept, marked, no test run on it
   (a test set's look is spent on the number that counts). The dataset page, the goal page and `evh goal list` carry a
@@ -275,7 +275,7 @@ Every part is built, each with a test that fails before it (`tests/test_exposure
   confound (d05). Found while building it: `validate` V24 rejected every replay run's code part (an RFC-030 bug),
   fixed, and the replay test now holds V24.
 - **P2**: `period-compare` reads the latest run of each config (nothing is called); with no primary metric on the
-  runs it asks for `--metric`, as pair-test does.
+  runs it asks for `--metric`, as `evh stats pair` does.
 - **X1**: the built-in mutants are each `min_age_days` halved and one and a half times, each pair of neighbouring
   rules swapped, each `when` value replaced and the join's window moved an hour; the project's mutants file is never
   taken through the API or a tool (it is code).

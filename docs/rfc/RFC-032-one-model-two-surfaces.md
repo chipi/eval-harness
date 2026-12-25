@@ -408,7 +408,7 @@ Quoted from the discussion, typing slips corrected.
   - the rounds that only retired re-timings, repeats or pair runs get those as arms read under their label, retired
     with the reason recorded;
   - one evidence computation (`model/rounds.evidence`) read by `evh round list`, the goal page for every round,
-    `evh comparison show --round`, pair-test's and family-test's `--round`, `leaderboard --round` and the API's
+    `evh comparison show --round`, `evh stats pair`'s and `evh stats family`'s `--round`, `leaderboard --round` and the API's
     `/goals/{id}/rounds/{r}/evidence`, its leader by the catalog's rules (gold first; no judged arm and no
     reference author leads); a closed round's "best" that moves under them is shown before the commit;
   - a baseline version names the round and arm that promoted it; the seven an r1 promoted get the link from the
@@ -453,7 +453,7 @@ Quoted from the discussion, typing slips corrected.
   - `judged-judge-summ-pick-v1` is guarded as the other judged arms are; `as_judged` gets its test;
   - a new scorer's judge may name a `system:`, read as that system's settings; the five stored scorers stay as they
     were made (their hashes are in every verdict); a judge's pass is its verdicts, not a run (Q4 corrected);
-  - code scorers, judge prompts and sheet-import's scorers stay as they are;
+  - code scorers, judge prompts and `evh sheet import`'s scorers stay as they are;
   - the older judge panel (the `judge` command), with its own config format and no stored verdicts, is removed.
   - studies and faithfulness ("build studies and faithfulness in step 7"): entities of the model, read through its data
     root as datasets are; a study gets a schema; the faithfulness summary copied into a model record goes, the models

@@ -76,7 +76,7 @@ modules now start from `run.py`, `rescore.py`, `judge_score.py`, `import_run.py`
   only in `imported`, outside the hash.
 - **The reference digest** (`references_sha256`): every file in the reference directory by name
   order, a `manifest.json` included, minus the manifest's `caveat`.
-- **judge-score's own hash**, judge scorer YAMLs (`content_sha256`), and the examples'
+- **`evh scorer judge`'s own hash**, judge scorer YAMLs (`content_sha256`), and the examples'
   `code_digest`.
 
 ### Who reads it

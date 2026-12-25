@@ -191,7 +191,7 @@ evh dataset leaderboard briefs_v1
 
 Without sampling (`do_sample=False`) a local model on one machine usually gives the same output
 every time; the three repeats check that instead of assuming it (a `rouge_l` spread of 0 means
-every delta is real). Its `latency_ms` has a spread, and depends on the machine:
+no delta is run-to-run noise). Its `latency_ms` has a spread, and depends on the machine:
 set `EVAL_HOST_LABEL` in `.env` to name the machine, so latency is compared only where it was
 measured alike (the inspector warns when it is not). A model that runs in the harness's own process
 runs on the runner, so the runner's name and libraries are its deployment's too.

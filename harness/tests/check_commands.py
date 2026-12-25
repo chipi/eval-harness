@@ -13,6 +13,8 @@ hit it. This checks, in every fenced block and inline code span of the current d
     Makefiles, every VAR=value names a variable that Makefile uses, and every --flag inside
     ARGS="..." is one the script behind the target accepts;
   - the RUNBOOK's "Every command" names every command `evh` has (in a code span), so a new one is listed;
+  - running text names a command as it is typed: a hyphenated id (`arm-smoke`) or a name from before 0.9.0
+    (`pair-test`, from RFC-043's map) outside a code span is reported (not in docs/wip, whose notes are dated records);
   - every EVAL_*/EVH_* variable a doc, a Makefile's help or harness/.env.example names is one the harness's code reads
     (not checked in the
     upgrade notes or the design records, which name variables as they were or as proposed).
@@ -216,6 +218,42 @@ def bare_name(word: str) -> str | None:
     if word.split("-", 1)[0] in first and word.rsplit("-", 1)[1] in last:
         return f"`{word}`: no such command (`evh --help` lists them)"
     return None
+
+
+#: A hyphenated id that is also the ordinary word for the thing (the self-test), or a program's name for itself (the
+#: reader catalog-serve records): said in running text as such.
+WORDS = frozenset({"self-test", "catalog-serve"})
+#: `verb` (`old-name`) in RFC-043's map: the name before 0.9.0.
+OLD_NAME = re.compile(r"`[a-z][a-z-]*` \(`([a-z]+(?:-[a-z0-9]+)+)`\)")
+PROSE = re.compile(r"(?<![\w/.`-])[a-z]+(?:-[a-z0-9]+)+(?![\w/`-]|\.\w)")
+
+
+@cache
+def old_names() -> frozenset:
+    """The hyphenated command names 0.9.0 renamed, read from the rename's own record."""
+    text = (REPO / "docs" / "rfc" / "RFC-043-commands-by-domain.md").read_text(encoding="utf-8")
+    return frozenset(OLD_NAME.findall(text)) - set(COMMANDS)
+
+
+def prose_names(text: str, skipped: set | frozenset = frozenset()) -> list:
+    """(line, why) for each command named in running text by its id or its old name: not in a fenced block, a code span
+    or a link's address."""
+    out, fenced = [], False
+    for n, line in enumerate(text.splitlines(), 1):
+        if FENCE.match(line.strip()):
+            fenced = not fenced
+            continue
+        if fenced or n in skipped:
+            continue
+        said = re.sub(r"\]\([^)]*\)", "]", INLINE.sub("``", line))
+        for name in PROSE.findall(said):
+            if name in WORDS:
+                continue
+            if name in COMMANDS:
+                out.append((n, f"{name} in running text: write `evh {line_of(name)}`"))
+            elif name in old_names():
+                out.append((n, f"{name} in running text: a command's name before 0.9.0"))
+    return out
 
 
 def _evh_problems(words: list[str]) -> list:
@@ -472,6 +510,12 @@ def self_check() -> list:
     ]
     if got_dirs != ["data/runs-judged"]:
         bad.append(f"self-check: old run folders: reported {got_dirs}, want data/runs-judged")
+    prose = "an arm-smoke of it, then pair-test\n`arm-smoke`, [x](arm-smoke.md), the self-test\n```\narm-smoke\n```\n"
+    got_prose = [(n, why.split()[0]) for n, why in prose_names(prose)]
+    if got_prose != [(1, "arm-smoke"), (1, "pair-test")]:
+        bad.append(
+            f"self-check: names in running text: reported {got_prose}, want arm-smoke and pair-test on line 1"
+        )
     book = "# R\n\n## Every command\n\n| a | `evh run create --system x` · `goal-list`, `arm-list` |\n\n## 1. Later\n\n`evh dataset pick`\n"
     got_unlisted = unlisted(book, ["run-create", "goal-list", "arm-list", "dataset-pick", "system-create"])
     if got_unlisted != ["dataset-pick", "system-create"]:
@@ -553,6 +597,8 @@ def main() -> int:
                 seen += 1
             for p in check_line(cmd):
                 bad.append(f"{doc.relative_to(REPO)}:{n}: {p}")
+        if "wip" not in doc.relative_to(REPO).parts:
+            bad += [f"{doc.relative_to(REPO)}:{n}: {why}" for n, why in prose_names(text, skipped)]
         if doc not in ENV_SKIP and not ENV_SKIP_DIRS & set(doc.relative_to(REPO).parts):
             bad += [
                 f"{doc.relative_to(REPO)}:{n}: {name}: nothing reads this variable"

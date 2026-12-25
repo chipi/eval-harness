@@ -17,8 +17,8 @@ protocol it was validated with, and able to prefer its own vendor family.
 
 - A **judge scorer** is its own artifact, `data/scorers/<scorer_id>.yaml`, and judging is a
   cross-run pass, `evh scorer judge`, not a code scorer inside `evh run rescore`.
-- The harness **refuses a judge** until its scorer names, for each judge, a committed run that
-  validated it against human ratings; `--unvalidated` runs it with every number labelled.
+- The harness **refuses a judge** until its scorer names, for each judge, a recorded run that
+  validated it against human ratings (to be committed; the gate does not check that); `--unvalidated` runs it with every number labelled.
 - **At least two judges from different vendor families**, blind and shuffled; the default grade mode
   is listwise (every arm in one call), and `pick` and `pairwise` modes exist; a grade prompt that does
   not name the task's dimensions is refused; position and noise measured on subsets; every verdict

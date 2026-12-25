@@ -216,7 +216,7 @@ After saving, the goal's page is the hub of the journey: where it stands, and th
 - **Label it here** opens the labelling screen (below, W2). Importing a filled CSV is `evh label import` on the command
   line.
 - Once there is a reference set, **Change the reference set** (W6, below) shows what a new one moves before anything is re-scored.
-- The rank-stability and agreement charts show when there is something to draw.
+- The `evh stats rank-stability` and agreement charts show when there is something to draw.
 
 ## 4 Models and systems
 
@@ -322,10 +322,10 @@ decision kept with its reason. This is where people spend most of their time (W1
   without scrolling (a sweep's answer carries each arm's lines in its text, not in its blocks), and the whole dry run
   under "the whole dry run", folded. **Run them** is one `run-sweep` job for the round's arms under that cap, with its
   progress. A system already measured is carried in, never run again. An arm never smoked has no measured cost to cap
-  from: the dry run says so ("no arm-smoke of it is recorded"), and the screen links **Choose the systems**, where
+  from: the dry run says so ("no `evh arm smoke` of it is recorded"), and the screen links **Choose the systems**, where
   **Check it on three items** (`arm-smoke`, with its command printed) runs the smoke. A smoke is kept on a model's
   deployment (RFC-032), so a system that names no model record never has one recorded: the dry run and the screen say
-  that ("names no model record, so an arm-smoke of it is not kept") and point at the check's own "all N items ≈" line to
+  that ("names no model record, so an `evh arm smoke` of it is not kept") and point at the check's own "all N items ≈" line to
   set the cap from, and the check says "not kept" under its result. A note above the systems to tick, the cap and **Run
   them** says the screen wrote files into the project and to commit them before a paid run (a run on uncommitted files
   is recorded dirty). It shows whenever there is an arm to run, whatever the state of the tree.
@@ -530,7 +530,7 @@ decision kept with its reason. This is where people spend most of their time (W1
 - Its judges are two families at least, from onboarded models, so one vendor's taste does not decide. The prompt is a file the scorer names
   (`prompt.file`), typed as its path, relative to `data/scorers`: its validation was measured on those bytes.
 - Part c validates the judges (`scorer-validate`, RFC-038): a rated dataset to choose (those of the project whose items
-  are `{source, outputs}` and whose reference is the people's ratings over the scorer's dimensions, the scorer-show's
+  are `{source, outputs}` and whose reference is the people's ratings over the scorer's dimensions, the `evh scorer show`'s
   `rated_datasets`; none: a line says what a rated dataset is), a floor (a random one, or the run of the best free
   scorer) and a cap; "The cost first" is a dry run (`POST /estimate` on `scorer-validate`: the calls, the tokens, the
   estimate, the cap, nothing written), "Validate it" a job under the cap that runs each judge and the floor as ordinary
@@ -716,7 +716,7 @@ and `evh` give the same numbers.
 | Goal | `goal-status`, `view-chart` (trend; progression with rounds) | where it stands, the next step, its datasets and rounds, the buttons to each step |
 | 1 Goal form | `goal-create` (with `datasets: []`), `goal-set`, `goal-show`, `metric-list` | made from the home, changed from its page (only what changed is sent) |
 | 2 Dataset | `dataset-list`, `goal-set`, `dataset-preview`, `fieldset-propose`, `fieldset-create`, `dataset-create` | one the project has, or one from a source (its query, `dataset-preview`, its fields proposed and kept, `dataset-create` with them and its answers, the goal's role) |
-| 3 Prepare | `dataset-materialize`, `dataset-profile`, `dataset-show`, `reference-promote`, `view-chart` (rank-stability, agreement) | fetch, look inside, promote a label set (the dataset's own answers too); "Label it here" |
+| 3 Prepare | `dataset-materialize`, `dataset-profile`, `dataset-show`, `reference-promote`, `view-chart` (`evh stats rank-stability`, agreement) | fetch, look inside, promote a label set (the dataset's own answers too); "Label it here" |
 | Label | `label-sheet`, `job-list` (its files), `label-import` | the sheet filled on the page and submitted when done |
 | 4 Models and systems | `model-list`, `model-show`, `system-list`, `system-show`, `system-create`, `prompt-show`, `prompt-create`, `arm-smoke` | a system made from a model where it runs, the shared prompt and settings (kept as versions of `<goal>/prompt`); a clone; each checked on three items with a cap |
 | Prompts | `prompt-list`, `prompt-show` (`text`), `prompt-diff`, `prompt-create`, `prompt-export` | every prompt with its versions and runs; two versions' diff; a new version made from the latest; a version written out as a file |

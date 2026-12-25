@@ -96,7 +96,7 @@ the same arms.
   written and never read. The label exists so the old `runs-repeats/` folder kept its views through the migration
   (m0004; RFC-032 "the same labels").
 - **The catalog and the commands.** The catalog's arm (`catalog_adapter._index`) keeps the runs scored against the
-  latest run's reference. `runs_on` (leaderboard, cost-report) keeps every run, so one arm id can average different
+  latest run's reference. `runs_on` (leaderboard, `evh run cost`) keeps every run, so one arm id can average different
   runs in two views.
 
 **The rule.** One function, `model.runs.arm_of(score_dir, rec)`, says which arm a scored run is read in, from what the
@@ -301,7 +301,7 @@ fix:
   was not there. It now says the run (`baseline from run <id>`): a name is not a record (`test_model_goals.py`).
 - **F3:** the period tables printed "—" for a period whose runs recorded a cost of $0 (`catalog_views._pcells`,
   `period.js`): "$0" now, "—" only when no cost was recorded (`test_catalog.py`).
-- **F7:** sheet-import said a "nan" cell was "outside the scale"; it is "not a number" now (`test_sheet_import.py`). The
+- **F7:** `evh sheet import` said a "nan" cell was "outside the scale"; it is "not a number" now (`test_sheet_import.py`). The
   review's finding that `rescore` and `scorer-judge` write a NaN score did not hold: both refuse it before writing
   (above).
 - This section, the status line, the Code line and F2's rule (the declared build and the served models were missing).

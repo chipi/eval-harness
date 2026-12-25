@@ -105,7 +105,7 @@ Each item goes to test when the hash of the seed and its key falls below the sha
 every later version. The share is approximate for that reason: each item's hash picks its side on its own, nothing
 counts them to reach the share, so a small dataset lands away from it (above, 0.34 of 6 items would be 2, and the
 test side got 1; `--test 0.4` on 20 items gave 15 and 5 in one run, and can give 10 and 10, either way not 12
-and 8). Read the counts it prints: a held-out look needs at least 7 test items at its first look (`evh study confirm`
+and 8). Read the counts it prints: a held-out look needs at least 7 test items at its first look to show an arm better, and 100 to show one no worse (`evh study confirm`
 names the fewest), and a split nothing cites yet can be made again with another `--seed` and
 `--force`. The split is the same each time for a seed, and a different `--seed` gives a different one. `--key F` keeps every item sharing a field value on one side (one fingerprint, one
 customer); `--split-by time --key F` makes the newest share test.
