@@ -23,6 +23,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1] / "scripts"  # the core modules (this file is in tests/)
+# The suite reads this repository's project (harness/data) through `_common.project_root()`, which is resolved once
+# from the working directory. Started from anywhere else (the repository root) it found no project: seven checks read
+# "(0 arms)" and nine tests were skipped, which looked like lost data. It runs from harness/ wherever it is started.
+os.chdir(HERE.parent)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # harness/: the evaluation_harness package
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # its siblings in tests/
 #: The harness root. HERE is scripts/, where the scripts the tests run live — but

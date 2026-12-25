@@ -271,8 +271,10 @@ def strip(
     width: int = W,
     caption: str = "",
     fmt=None,
+    log: bool = False,
 ) -> str:
-    """A row per group, one dot per (value, title) on one shared axis; the best end is marked. `marks`: per group,
+    """A row per group, one dot per (value, title) on one shared axis; the best end is marked. `log`: the axis is
+    logarithmic (every value above 0), for values that span decades: a linear axis puts all but the largest on one spot. `marks`: per group,
     (value, name) drawn as a labelled tick across its row (a p50, a p95). `fmt` writes the axis's ends (one format for
     the measure). Every value the same: no axis to draw, one label says so."""
     fmt = fmt or _num
@@ -288,8 +290,14 @@ def strip(
     top = TOP + (12 if marks else 0)
     h = top + row * len(groups) + BOTTOM
 
+    log = log and lo > 0 and not flat
+
     def x_of(v: float) -> float:
-        return left + (width - left - RIGHT) * (0.5 if flat else (v - lo) / (hi - lo))
+        if log:
+            share = (math.log10(v) - math.log10(lo)) / (math.log10(hi) - math.log10(lo))
+        else:
+            share = 0.5 if flat else (v - lo) / (hi - lo)
+        return left + (width - left - RIGHT) * share
 
     rows = []
     for r, (name, pts) in enumerate(groups.items()):

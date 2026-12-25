@@ -671,4 +671,24 @@ check(
     tags[:300],
 )
 
+# Latencies that span more than a hundredfold are drawn on a logarithmic axis: on a linear one a 190 s outlier of one arm
+# put every other arm's items on one spot (the Workbench's eval screen on the six evals, 2026-12-25).
+spread = {"fast": [(4.0, "a"), (9.0, "b"), (20.0, "c")], "slow": [(700.0, "d"), (190000.0, "e")]}
+
+
+def _fast_xs(svg: str) -> list[float]:
+    row = svg.split("slow")[0]
+    return sorted(float(x) for x in re.findall(r'<circle cx="([0-9.]+)"', row))
+
+
+lin, logd = (
+    cc.strip(spread, "latency", lower=True, width=cc.NARROW),
+    cc.strip(spread, "latency", lower=True, width=cc.NARROW, log=True),
+)
+check(
+    "strip: on a logarithmic axis an arm two decades below the slowest keeps its items apart",
+    _fast_xs(lin)[-1] - _fast_xs(lin)[0] < 1 and _fast_xs(logd)[-1] - _fast_xs(logd)[0] > 30,
+    (_fast_xs(lin), _fast_xs(logd)),
+)
+
 sys.exit(summary())

@@ -489,7 +489,7 @@ def price_drift(rows: Iterable[dict[str, Any]], params: dict[str, Any]) -> str |
     return (
         f"NOTE: the provider billed ${billed:.6f}, {billed / priced:.2f}x what the system's declared prices give for "
         f"the same tokens (${priced:.6f}: usd_per_mtok_in {params['usd_per_mtok_in']}, usd_per_mtok_out "
-        f"{params['usd_per_mtok_out']}); a dry run estimates at those prices, so correct them in the system"
+        f"{params['usd_per_mtok_out']}); a dry run estimates at those prices, so correct them in the system (a price is a label of the system, not part of what was measured: its runs stay as they are)"
     )
 
 
