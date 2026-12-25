@@ -690,7 +690,7 @@ def patterns(H, f: dict) -> list:
             "arms = prompts, same model",
             "Name the pair before you look, tune on a pilot slice, confirm on the held-out rest.",
             "summarization-cnn-dailymail",
-            "pair-test · holdout",
+            "stats pair · stats holdout",
         ),
         (
             "Route or label tickets",
@@ -753,7 +753,7 @@ def patterns(H, f: dict) -> list:
                 "the dataset you govern."
             ),
             "triage-fleet",
-            "capture · arm-from-capture · pick",
+            "capture create · arm from-capture · dataset pick",
         ),
         (
             "Is this model set up right before I compare it?",
@@ -763,7 +763,7 @@ def patterns(H, f: dict) -> list:
                 "arm on a few items before its full run."
             ),
             "",
-            "model-onboard · arm-smoke",
+            "model onboard · arm smoke",
         ),
         (
             "My scoring rule was wrong: do I run everything again?",
@@ -773,7 +773,7 @@ def patterns(H, f: dict) -> list:
                 "the round records the scorer and why."
             ),
             "",
-            "score-preview · rescore",
+            "goal score-preview · run rescore",
         ),
         (
             "Catch regressions before release",
@@ -783,7 +783,7 @@ def patterns(H, f: dict) -> list:
                 "floor you measured; validate in CI."
             ),
             "",
-            "run-compare · validate",
+            "run compare · check",
         ),
         (
             "How many test items do I need?",
@@ -793,7 +793,7 @@ def patterns(H, f: dict) -> list:
                 "measured, not taken from a power table."
             ),
             "",
-            "rank-stability",
+            "stats rank-stability",
         ),
     ]
 
@@ -886,7 +886,7 @@ STEPS = [
         "Optional: make it golden",
         "A person's answers, imported as labels and promoted at gold; re-score every run against them for $0.",
         (
-            "evh label import tickets_v1 owner_gold tutorial/gold --by owner\n"
+            "evh label import tickets_v1 owner_gold --sheet tutorial/gold --by owner\n"
             "evh reference promote tickets_v1 --labels owner_gold --tier gold --reason … --by owner\n"
             "evh run rescore --dataset tickets_v1 --reference gold/tickets_v1"
         ),

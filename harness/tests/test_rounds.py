@@ -493,7 +493,7 @@ try:
     )  # fmt: skip
     check(
         "round-retire is a decision (RFC-027): it needs who made it, as round-close and round-carry do",
-        r.returncode != 0 and "round-retire is a decision and needs who made it" in out(r),
+        r.returncode != 0 and "evh round retire is a decision and needs who made it" in out(r),
         out(r),
     )
     r = evh("round", "open", "tickets_summary", "--dataset", "tickets_v1")

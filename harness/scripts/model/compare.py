@@ -319,10 +319,10 @@ def _warnings(ctx: dict) -> list:
     """Everything a reader needs to know about what the comparison could not do."""
     w, metric, series, item = [], ctx["metric"], ctx["series"], A.item_word
     if ctx["swapped"]:
-        w.append(
-            f"{_label(ctx['asked'])} has no '{metric}' scores, so "
-            f"{_label(ctx['baseline'])} is the baseline instead."
-        )
+        # two reasons, and each is said as it is: an arm outside the comparison (a round's line-up leaves out the arm
+        # it retired) has its scores; one inside it may have none on this metric
+        why = f"has no '{metric}' scores" if ctx["asked"] in ctx["arms"] else "is not among the arms compared"
+        w.append(f"{_label(ctx['asked'])} {why}, so {_label(ctx['baseline'])} is the baseline instead.")
     if ctx["baseline"] and A.describe(ctx["baseline"]).get("wrote_reference"):
         w.append(
             f"{_label(ctx['baseline'])} wrote the reference these arms are scored against: it is graded "

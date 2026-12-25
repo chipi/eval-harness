@@ -30,7 +30,7 @@ def body(
         die("name the baseline: --goal G, or --no-goal for the dataset's own", "bad-argument")
     if len(reason.split()) < 3:
         die("--reason must be a sentence: why roll back?", "bad-argument")
-    who = require_named("baseline-rollback")
+    who = require_named("evh baseline rollback")
     goal_id = None if no_goal else goal
     vs = _baselines.versions(goal_id, dataset)
     line = f"{goal_id or 'the dataset'}'s baseline on {dataset}"

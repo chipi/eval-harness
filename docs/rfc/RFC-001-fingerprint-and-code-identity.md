@@ -60,6 +60,11 @@ item ids and their `source_sha256` only ([RFC-006](RFC-006-item-fields-and-url-i
 
 ### Where it applies
 
+*Amended 2026-12-25: `reference_create.py` is gone (0.6.0, [RFC-023](RFC-023-labels-and-references.md)). The measuring
+modules now start from `run.py`, `rescore.py`, `judge_score.py`, `import_run.py`, `reference_promote.py`,
+`label_from_run.py`, `label_import.py`, `sheet_import.py`, `label_from_capture.py` and `adapter.py`
+(`_fingerprint._PRODUCERS`).*
+
 - **The adapter** (`instrument.adapter.sha256`): `file_sha256` of the adapter file.
 - **The harness** (`instrument.harness.code_sha256`): over the **measuring modules**: the
   run-writing commands (`run.py`, `rescore.py`, `judge_score.py`, `import_run.py`,

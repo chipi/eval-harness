@@ -132,9 +132,9 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 - The GUIDE's walkthrough runs as written in a fresh project on every change (`make guide-check`).
 - Every claim in this repository's reports re-derives from the committed runs
   (`harness/tools/check_report_claims.py`, run by `make test`).
-- `stats-pair`, `stats-family` and the inspector give the same p on the same pair up to 30 items,
+- `evh stats pair`, `evh stats family` and the inspector give the same p on the same pair up to 30 items,
   where it is exact, because they call the same module. Above 30 it is a seeded estimate:
-  `stats-pair` and the inspector still agree, while `stats-family` draws one random stream for its
+  `evh stats pair` and the inspector still agree, while `evh stats family` draws one random stream for its
   family and can differ in the third decimal, and says which kind of p it printed.
 
 ## Related Documents

@@ -63,6 +63,9 @@ prompt_root:                                    # or: the directory the system l
   different one). Choosing another file (`long_v1` against `long_v2`) is another name, each with its own versions.
 - `schemas/config.schema.json` gains `prompts` and `prompt_root`. A config with neither behaves as today.
 
+*Amended 2026-12-25: since data format 3 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a config is a system
+(`system_id`, no `dataset_id`; `evh run create --system S --dataset D`), its schema `schemas/system.schema.json`.*
+
 ### Versions (`data/prompts/<name>/`)
 
 - `<sha16>.txt` (the bytes as read; the first 16 hex digits of their sha256) and `<sha16>.json`
@@ -131,11 +134,11 @@ code: {path: ../podcast_scraper}                # the system's checkout, read at
 
 | command | what | served |
 | --- | --- | --- |
-| `evh prompt list [NAME]` | names, versions (display numbers), lineage, and per version the runs that used it with their goal's measure | read |
+| `evh prompt list` | names, versions (display numbers), lineage, and per version the runs that used it with their goal's measure | read |
 | `evh prompt show --name NAME [--text]` | one prompt's versions, each with its parent, note, who made it and its runs; `--text` each version's text (the Workbench's Prompts screen) | read |
 | `evh prompt diff A B` | a unified diff, and the runs of each | read |
 | `evh prompt create --name NAME (--from-file F \| --text T) [--parent ID] --note "…" [--by]` | records a version; a hash already recorded is named, not duplicated | job, `--from-file` an upload |
-| `evh prompt export --id ID --out PATH` | writes a version's bytes; refuses a path inside an installed package and a tracked file with uncommitted changes | job, `--to` an artifact (a download) |
+| `evh prompt export --id ID --out PATH` | writes a version's bytes; refuses a path inside an installed package and a tracked file with uncommitted changes | job, `--out` an artifact (a download) |
 
 ### The catalog
 

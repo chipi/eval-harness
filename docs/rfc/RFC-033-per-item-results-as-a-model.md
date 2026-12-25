@@ -291,6 +291,9 @@ guards, commit, push, `ci-watch` green.
 
 ## As built (0.8.0)
 
+*Amended 2026-12-25: this release's format is 8 and ships only `m0008`: `m0007_results.py`, its `unfinished()` hook and
+its `VACUUM` are gone, and older data is brought to format 7 by eval-harness 0.8.3 first.*
+
 Where the build differs from the text above, and why. Every number is from the commit message named or from the code
 cited; the sizes in the last table are the commits' own measurements on this repository's data.
 

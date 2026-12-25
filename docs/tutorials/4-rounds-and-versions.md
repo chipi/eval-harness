@@ -37,7 +37,7 @@ data/rounds/tickets_summary/r1.yaml: round r1 of tickets_summary, open
 The three arms are carried in as they are: they do not run again. Only a system that is new to the
 round runs in it, naming it with `--round` (step 4).
 
-`round-open` also prints "On harness 0.8.0 (code 3076a3525f0e, …)": the harness version the round opened on and
+`evh round open` also prints "On harness 0.9.0 (code …)": the harness version the round opened on and
 the first 12 characters of a hash of the harness code that can change a measurement. It is not your project's
 commit; it changes only when that code does. `evh round evidence` names any run of the round made on other harness
 code ([RUNBOOK §13](../../harness/docs/RUNBOOK.md#13-rounds-of-an-eval-optional)).
@@ -91,9 +91,9 @@ tickets_lead1_v1 retired from r1: one sentence is behind two on every ticket
 round r1 of tickets_summary closed
 ```
 
-`--promote <run_id>` on `round-close` would also promote that run to the goal's baseline, with
+`--promote <run_id>` on `evh round close` would also promote that run to the goal's baseline, with
 the conclusion as its reason; `lead2` already is the baseline, so `evh round evidence` suggests closing
-without it. If the goal limits an axis and the run breaks the limit, `round-evidence` says it is out
+without it. If the goal limits an axis and the run breaks the limit, `evh round evidence` says it is out
 and `evh round close --promote` refuses it; `--override-guard` promotes it anyway and records that you did.
 A `limit: baseline` is read against the round's baseline here.
 A closed round refuses new runs.
@@ -183,7 +183,7 @@ Same conditions: all ... recorded fields match (machine, libraries, harness, sco
 ```
 
 `evh comparison show --round` reads the round on the goal's measure, against the round's leader; `--metric` and
-`--baseline` choose otherwise. One pair you named before reading the table is a `stats-pair` within
+`--baseline` choose otherwise. One pair you named before reading the table is an `evh stats pair` within
 the round: A defaults to its leader and B to the baseline the round started from. Here they are the
 same arm, so name B. A leader the tool picked was chosen from the table, so the test corrects for the
 choice (Bonferroni over the other candidates); with two arms there is nothing to correct:
@@ -226,14 +226,14 @@ evh run create --system tickets_lead2_noisy_v2 --dataset tickets_v1 --goal ticke
 ERROR (not-allowed): --round r2: round r2 of tickets_summary is closed; open the next one (evh round open --from r2)
 ```
 
-`evh check` (V14) checks the round files; `evh stats family --round r2` tests the round's leader
+`evh check` (V14) checks the round files; `evh stats family tickets_v1 --round r2` tests the round's leader
 against every other arm in play, as `evh stats pair --round` picks its pair. The catalog's goal page shows the rounds, newest
 first, with the open round's suggestions ([tutorial 5](5-catalog-and-inspector.md)); `evh goal list
 --goal tickets_summary` lists them too, one line each, and marks the arms they retired.
 
 `evh view chart progression --goal tickets_summary` draws the rounds side by side: each arm's mean with its interval, a
 carried arm repeating its point, the baseline each round started from as a dashed line, and a round closed with
-nothing promoted as a point like the others. A point carries a mark only where `round-evidence` gives one (the
+nothing promoted as a point like the others. A point carries a mark only where `evh round evidence` gives one (the
 round's leader against its baseline); `--json` prints the table the drawing holds.
 
 ## 6. A new version of the dataset

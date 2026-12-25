@@ -141,7 +141,7 @@ joining production's writes to its decisions, and mutants are example code (R3 t
 | --- | --- | --- |
 | `evh faithfulness measure --system S --dataset D --production ARM [--dry-run]` | replay at the recorded versions, compare, record | job, spends |
 | `evh faithfulness name ID --item ITEM --cause "..."` | name a disagreement's outside cause | job, a decision |
-| `evh faithfulness show ID [--n N]` | a recorded result | read |
+| `evh faithfulness show ID [N]` | a recorded result | read |
 | `evh model show ID` | the code record: its versions, when each ran, its latest faithfulness | read |
 
 ## As built (2026-11-11)
@@ -161,6 +161,9 @@ joining production's writes to its decisions, and mutants are example code (R3 t
 - **What the gate does not cover**: the config's `params` (a system's own setting a candidate may vary: putting them
   in the gate would refuse every such candidate) and data the adapter reads that is not a `support` file (a frozen
   world under the project). Said in the RUNBOOK and the example; changing them asks for a new `evh faithfulness measure`.
+- *Amended 2026-12-25:* no summary is written into the code record since
+  [RFC-032](RFC-032-one-model-two-surfaces.md) step 7: the model page and `evh model show` work each version's summary
+  out from the faithfulness records.
 - **Copies**: `git archive` members with an absolute path, `..`, or a link are not unpacked, and Python's tar data
   filter is used where it exists.
 - **Production's arm** is a recorded arm from a capture: `run-import` takes scores, not outputs.

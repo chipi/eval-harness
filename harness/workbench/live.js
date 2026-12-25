@@ -2944,12 +2944,14 @@
         if (!d0) return "no dataset to prepare";
         return [!d0.materialized && "not fetched", !nRefs && "no reference set"].filter(Boolean).join(", ");
       }
-      if (id === "systems") return `${d0 ? d0.arms : 0} of 2 systems with runs`;
-      return "no round closed";
+      // a step that has what it asks for and waits only for Prepare says that, not a lack it does not have
+      const waits = "after the dataset is prepared";
+      if (id === "systems") return d0 && d0.arms >= 2 ? waits : `${d0 ? d0.arms : 0} of 2 systems with runs`;
+      return st.rounds.some((r) => r.status === "closed") ? waits : "no round closed";
     };
     const open = { goal: true, dataset: true, prepare: !!done.dataset, systems: !!done.prepare, eval: !!done.prepare };
     const href = (id) => (!st || open[id] || done[id]
-      ? { goal: `#goal-edit/${enc(goal)}`, dataset: `#dataset/${enc(goal)}`, prepare: `#prepare/${enc(d0 ? d0.dataset : "")}`, systems: `#systems/${enc(goal)}`, eval: `#eval/${enc(goal)}` }[id]
+      ? { goal: `#goal-edit/${enc(goal)}`, dataset: `#dataset/${enc(goal)}`, prepare: d0 ? `#prepare/${enc(d0.dataset)}` : `#goal/${enc(goal)}`, systems: `#systems/${enc(goal)}`, eval: `#eval/${enc(goal)}` }[id]
       : `#goal/${enc(goal)}`);
     const here = RAIL_STEPS.find((x) => x.id === cur), dayHere = RAIL_DAY.find(([id]) => id === day);
     const fold = here ? `Step ${here.n} of ${RAIL_STEPS.length} · ${here.name}` : dayHere ? dayHere[1] : "The steps";

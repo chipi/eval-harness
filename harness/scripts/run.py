@@ -25,6 +25,7 @@ half stays generic.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from collections.abc import Iterable
@@ -306,8 +307,9 @@ def _first_sentence(text: str, most: int = 160) -> str:
     """The reason's first sentence for the STOPPED line, cut at a word with "…" past `most` characters: the full message
     follows it, and a cut inside a word ("for another acc") read as a broken message."""
     text = " ".join(text.split())
-    end = text.find(". ")
-    first = text[: end + 1] if end >= 0 else text
+    # "e.g. http://…" and "i.e. …" do not end a sentence: the newcomer's STOPPED line ended "(e.g.)."
+    ends = re.search(r"(?<!e\.g)(?<!i\.e)\. ", text)
+    first = text[: ends.start() + 1] if ends else text
     if len(first) > most:
         first = first[: first.rfind(" ", 0, most)].rstrip(",;:(") + "…"
     return first if first.endswith((".", "!", "?", "…")) else first + "."
@@ -332,7 +334,7 @@ def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException) -> N
             f"evh run create {arm} --resume {run_dir.name}",
             f'make run-create {arm.replace("--system ", "SYSTEM=").replace("--dataset ", "DATASET=")} ARGS="--resume {run_dir.name}"',
         )
-        + f"\n  or delete {run_dir} (until one or the other, `validate` fails V7 on it).",
+        + f"\n  or delete {run_dir} (committed as it is, `evh check` fails V7 on it).",
         file=sys.stderr,
     )
 
@@ -1914,7 +1916,7 @@ def _refuse_repeat_beside_run(system_id: str, dataset_id: str, repeat: int) -> N
     last = _model_runs.run_of(newest[0]).name
     die(
         f"{system_id} already has a measured run on {dataset_id}: {', '.join(have)}. A --repeat {repeat} set beside it "
-        "would be a second measurement of the same arm: every reader averages them, and validate fails V8 once they "
+        "would be a second measurement of the same arm: every reader averages them, and `evh check` fails V8 once they "
         "are committed.\n"
         f"  To measure its noise, repeat the run it has, once per repeat: evh run create --system {system_id} --dataset "
         f"{dataset_id} --purpose repeat --of {last}\n"
@@ -2583,7 +2585,7 @@ def _say_spread(made: list[Path], per_repeat: list[dict[str, float]], repeat: in
     if ag:
         _events.say(
             f"    {say_agreement(f'per item, on {prim}', ag)}; read {ag['items']} items, "
-            f"not {ag['item_runs']} item-runs (pair-test counts each item once)"
+            f"not {ag['item_runs']} item-runs (evh stats pair counts each item once)"
         )
 
 

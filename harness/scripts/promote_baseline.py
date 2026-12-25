@@ -419,7 +419,7 @@ def body(
         die('a reason is required: --reason "..."', "bad-argument")
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
-    who = require_named("run-promote")
+    who = require_named("evh run promote")
 
     m = _checked_run(run, reference)
     # The reference the promoted score is against: a line holds one baseline per reference (ADR-0031).

@@ -107,7 +107,7 @@ fleet-eval-data, as config or hooks.
 - **The allow-list is fixed when the side is sealed**: `evh dataset split --seal --count-by FIELD,...` writes
   `sealed.count_by`. A person may extend it later with `evh heldout allow-counts D --add FIELD --reason
   "…"` (recorded, with who); an agent may not.
-- **`evh heldout counts D [--by FIELD,...] [--per day]`**: counts per UTC day (the split's time key) and
+- **`evh heldout counts D [--by FIELD,...] [--no-day]`**: counts per UTC day (the split's time key) and
   per allowed field, over the sealed items and, with `--capture C`, over a capture's records on the sealed side of
   the boundary (the live watch: records that arrived after the split). It refuses any field not on the list, any id
   or text field, and prints "for safety only, never to judge effect". It records no read.
@@ -130,7 +130,7 @@ fleet-eval-data, as config or hooks.
 - **Two dates per label**, written in the set per item: `happened_at` (a rule's `date: FIELD`, e.g. the issue's
   `closed_at`) and `knowable_at` (the item's time plus the rule's `min_age_days`, or `happened_at` when the rule has no
   window). A set records its `as_of`: the outcome capture's time. A score on it names it.
-- **A relabel adds what matured**: `label-from-capture … --set S2 --from-set S1` writes a new set (sets stay never
+- **A relabel adds what matured**: `evh label from-capture S2 … --from-set S1` writes a new set (sets stay never
   edited) holding S1's labels unchanged, the labels matured since, and, for any item whose label differs from S1's
   (a reopen, a recurrence), the new label with `changed_after_maturing: {from, at}`. It refuses an S1 label that
   vanished without a reason. Every report on S2 (`label-list`, `label-coverage`, the catalog) counts "changed after
@@ -202,11 +202,11 @@ fleet-eval-data, as config or hooks.
 | command | what | served |
 |---|---|---|
 | `heldout-add` | record a read (or a TSV) | job (a person or an agent, recorded) |
-| `exposure` | a sealed set's reads: counts by reader and what; `--ids` for a person only | read |
+| `heldout-list` | a sealed set's reads: counts by reader and what; `--ids` for a person only | read |
 | `heldout-check` | the leak check over the configured public repos | job (it reads repos) |
 | `heldout-counts` | counts only, by the allowed fields | read |
 | `heldout-allow-counts` | extend the allow-list | a person's command |
-| `periods` | a code record's periods | read |
+| `period-list` | a code record's periods | read |
 | `period-compare` | production, as it ran, the candidate, on a period | job |
 | `evh label from-capture --outcomes … --from-set …`, `evh label coverage --outcomes … --from-set …` | (above) | as now |
 

@@ -37,7 +37,7 @@ def body(
     ds_id = dataset_id_ok(dataset_id)
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
-    who = require_named("heldout-unseal")
+    who = require_named("evh heldout unseal")
     doc = load_dataset(ds_id)
     if not doc.get("sealed"):
         die(f"{ds_id} is not sealed (dataset-split --seal seals a test side)", "not-allowed")

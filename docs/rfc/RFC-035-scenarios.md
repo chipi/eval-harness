@@ -5,7 +5,8 @@
   we keep it small?"; agreed: the names **scenario** and **transcript**, running a scenario outside the harness behind
   an interface; then split in three: this RFC is the base, [RFC-036](RFC-036-agentic-scenarios.md) adds agents (tools,
   stations, the path), [RFC-037](RFC-037-conversational-scenarios.md) adds a user who talks back. Any agent and any
-  system can be tested: only a runner knows a particular one.
+  system can be tested: only a runner knows a particular one. *Amended 2026-12-25:* 0.9.0 shipped without it; nothing
+  here is built. The commands of §9 are proposed names, older than [RFC-043](RFC-043-commands-by-domain.md)'s grammar.
 - **Authors**: Marko Dragoljevic
 - **Related**: [RFC-036](RFC-036-agentic-scenarios.md), [RFC-037](RFC-037-conversational-scenarios.md),
   [RFC-034](RFC-034-charts-and-judge-reasons.md) (charts and judge reasons, which scenarios reuse),

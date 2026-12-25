@@ -12,7 +12,7 @@ unrelated project, which a bare `pip install eval-harness` installs. A bare
 From the repository root:
 
 ```bash
-make release-smoke                  # under a minute, offline, $0
+make release-smoke                  # a few minutes, offline, $0
 make release-smoke ARGS=--release   # also the rendered release's container and header checks (docker, network)
 ```
 
@@ -20,9 +20,10 @@ It prints one `ok` or `FAIL` line per check with the command it ran, and ends wi
 `RELEASE SMOKE: FAIL (n of m)` (exit 0 or 1). Run it **before the release pull request is merged** (once the version
 is bumped, with step 4b's upgrade check and step 5's scenario where they apply), and **again after the deploy**, beside
 what already watches a deploy: the `deploy-prod.yml` workflow's public probe (it fetches the site, the catalog, the
-docs and the Workbench at the deployed address and fails on a page that is not this release's), and, for what the
-live server reports, the `deploy-verify` and `o11y-prod` skills (`AGENTS.md`). After a deploy the smoke still
-answers only whether the build in the checkout works; it does not look at the live site.
+docs and the Workbench at the deployed address and fails on a page that is not this release's; of the Workbench it
+checks only that the page answers), and, for what the live server reports, the `deploy-verify` and `o11y-prod` skills
+(`AGENTS.md`). After a deploy the smoke still answers only whether the build in the checkout works; it does not look at
+the live site.
 
 What it covers:
 
@@ -33,8 +34,8 @@ What it covers:
   --version` prints the version, the package comes from the venv and not the checkout, `evh --help` shows "Start
   here", `evh docs` lists the three shipped docs and `evh docs runbook --print` prints the runbook.
 - **A newcomer's first loop, on both stores.** In a fresh project made with `evh init --tutorial`, on `files` and
-  then on `sqlite`: a dataset from the tutorial kit, `run --dry-run` and `run` of two echo-provider systems,
-  `leaderboard` and `validate`.
+  then on `sqlite`: a dataset from the tutorial kit, `evh run create --dry-run` and `evh run create` of two echo-provider
+  systems, `evh dataset leaderboard` and `evh check`.
 - **The servers from the install.** `evh catalog serve` answers the catalog home, `/api/v1/goals` and `/workbench/`;
   `evh mcp serve --http` answers `/mcp/health` and `tools/list`; with `--no-agent-tools` every tool is read-only. Each
   server is stopped by its PID, also when a check fails or the run is interrupted.
@@ -127,10 +128,12 @@ Pin a release tag:
 
    **4b. Check the upgrade over an install.** `make -C harness upgrade-check` (network and an authenticated `gh`; a
    minute or two) installs the previous release's wheel in a throwaway venv, makes a `files` and a `sqlite` project on
-   it, installs this tree's build over it as `docs/UPGRADING.md` says, and runs `evh --version`, `migrate --check`,
-   `migrate --dry-run`, `validate`, `run-list` and `leaderboard` in each. It also checks UPGRADING's claim that a plain
-   `pip install` of a build that reports the installed version keeps the old code. Run it on the release pull request, once
-   the version is bumped; a failure is a release that breaks the project of someone who upgrades.
+   it, installs this tree's build over it as `docs/UPGRADING.md` says, and runs `evh --version`, `evh migrate --check`,
+   `evh migrate --dry-run`, `evh check`, `evh run list` and `evh dataset leaderboard` in each. It also checks
+   UPGRADING's claim that a plain `pip install` of a build that reports the installed version keeps the old code. Run
+   it on the release pull request, once the version is bumped; a failure is a release that breaks the project of
+   someone who upgrades. CI's `harness-package` workflow runs the same script on every pull request that touches
+   `harness/`.
 
    **4c. Check that the readers agree on this repository's own data.** `make -C harness reader-agreement-repo` (15 to 25
    minutes; not in the self-test) asks the CLI, the API, the MCP reads, the catalog export and the inspector for the same

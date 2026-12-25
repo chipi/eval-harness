@@ -89,7 +89,7 @@ they compare them.
   item with the sha256 of its text. Every run records the hash of the whole item set
   (`fingerprint.data.items_sha256`), so two runs that disagree on it did not see the same
   data. No corpus is committed; each example's `fetch.py` downloads it from the public
-  Hugging Face datasets API, stdlib only, and `make dataset-materialize` refuses bytes
+  Hugging Face datasets API, stdlib only, and `make -C harness dataset-materialize` refuses bytes
   whose hash does not match.
 - **A pilot slice, nested inside the sample.** Prompts and parsers may be tuned on it and
   on nothing else; every headline is also reported on the held-out remainder. SummEval has

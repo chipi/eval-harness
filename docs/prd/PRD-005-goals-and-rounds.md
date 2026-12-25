@@ -11,7 +11,7 @@
 
 A **goal** says what an evaluation is for: who uses the output, the decision it informs, the
 measure that decides and which way is better, the output formats it accepts, and the datasets
-it is measured on. A run names its goal, baselines carry it, `validate` checks it, and the
+it is measured on. A run names its goal, baselines carry it, `evh check` checks it, and the
 catalog gives each goal a page that leads with its answer so far. On top of goals,
 **rounds** are optional: a round records what it sets out to learn, what changed, which arms it
 carries in, drops (with the reason) or adds, and what it concluded. `evh round evidence G rN` reads the
@@ -76,7 +76,7 @@ A round records it.
   page and by `evh goal leaderboard`: a web address as a link, a project path as text), `status`.
 - **FR1.2**: A run names its goal (`evh run create --goal G`); a system has none, and may declare its `format`.
   `evh run create` refuses an unknown goal before it spends anything. The run records both outside the
-  fingerprint; `run-promote` carries both onto the baseline.
+  fingerprint; `evh run promote` carries both onto the baseline.
 - **FR1.3**: `evh check` V14 fails a goal that breaks its schema or whose `goal_id` is not its
   file name, a run or baseline naming a goal that does not exist or a format the goal
   does not accept, and a goal whose direction contradicts its runs; a dataset smaller than
@@ -133,11 +133,11 @@ A round records it.
 - **FR2.5**: `evh round retire G rN --arm S --reason "…"` and
   `evh round close G rN --conclusion "…" [--promote RUN_ID]` record decisions;
   a reason or conclusion must be a sentence. If the promotion is refused, the round stays open.
-  `round-close`, `run-promote` and `round-carry` refuse an unknown actor: off a terminal, give
+  `evh round close`, `evh run promote` and `evh round carry` refuse an unknown actor: off a terminal, give
   `--by person:NAME` or set `EVH_ACTOR`.
 - **FR2.6**: `evh dataset leaderboard`, `evh stats family`, `evh stats pair` and `evh comparison show` take
   `--round` to scope to a round's arms in play; `evh comparison show --round` and `evh stats pair --round` default
-  to the goal's measure and the round's leader (`stats-pair`'s B: the baseline the round started
+  to the goal's measure and the round's leader (the B of `evh stats pair`: the baseline the round started
   from).
 - **FR2.7**: `evh check` (V14) checks round records: schema, file name, goal and dataset
   resolve, `from` exists, a closed round has a conclusion, every run naming a round names one

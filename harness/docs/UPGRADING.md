@@ -33,11 +33,12 @@ verdict reads another baseline). This section lists what moves a result or stops
   `evh round close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
   the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm.
 - **A promotion on a selection-only dataset is refused.** A dataset is selection-only when its record says `use: selection` or it
-  is the validation side of a split (`split.part: validation`). `run-promote` and `evh round close --promote`
+  is the validation side of a split (`split.part: validation`). `evh run promote` and `evh round close --promote`
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
-  on such a dataset also leave `goal-leaderboard`, the goal page, the home glance and the arms page, with one line saying so;
-  `--include-selection` restores the view, and a view that names the dataset shows it headed "selection only: not evidence".
-  To take the mark off a dataset that is not a split's validation side: `evh dataset set ID --use evidence`.
+  on such a dataset also leave `evh goal leaderboard`, the goal page, the home glance and the arms page, with one line
+  saying so; `--include-selection` restores the view, and a view that names the dataset shows it headed "selection
+  only: not evidence". To take the mark off a dataset that is not a split's validation side:
+  `evh dataset set ID --use evidence`.
 - **A repeat served by another model or provider leaves the arm's pooled numbers.** `evh run create` now writes what served a
   run, `served: {models, providers}`, into its record, from its rows' `_meta` (the bundled hosted adapter records each
   call's `response_model` and `provider`). A repeat (`--purpose repeat --of RUN`) whose models or providers differ from those
@@ -47,23 +48,24 @@ verdict reads another baseline). This section lists what moves a result or stops
   model: `evh run create` names it in its last line, and `evh dataset leaderboard` counts only the arm's own runs in its `n_runs`. The same
   holds for a repeat whose declared build (`evh run import --build-ref`, `EVAL_BUILD_REF`; a git HEAD alone is not compared) differs
   from the run it repeats.
-- **Runs of one scorer file under two ids are one scorer.** When two runs both record a scorer hash (`import-run
+- **Runs of one scorer file under two ids are one scorer.** When two runs both record a scorer hash (`evh run import
   --scorer-file`, or a harness adapter's code hash) and the hashes are equal, a different `--scored-by` is no different
   scorer: such runs pool as repeats, and a round whose arms differ only by id is no longer held for "measured by different
-  scorers" (the warning is gone from `comparison-show` and `round-evidence`). A pair with a hash on one side only still
-  warns, and the warning names the run with none and says to pass `--scorer-file`. Runs of one scorer id with no hash on
-  either side are read as before. Nothing is recorded differently: a promotion held before is unheld on the next read.
+  scorers" (the warning is gone from `evh comparison show` and `evh round evidence`). A pair with a hash on one side
+  only still warns, and the warning names the run with none and says to pass `--scorer-file`. Runs of one scorer id
+  with no hash on either side are read as before. Nothing is recorded differently: a promotion held before is unheld on
+  the next read.
 - **A round promotes only an arm that passes its guards, and records the runs a guard on another dataset read.** An
-  axis of a goal may name `dataset: <id>` (`goal-set`, V14 refuses one that does not exist or is the goal's primary
+  axis of a goal may name `dataset: <id>` (`evh goal set`, V14 refuses one that does not exist or is the goal's primary
   dataset): the guard reads the same system's arm on that dataset, and an arm with no run there is "not measured on the
-  guard": out on the goal page, in `round-evidence` and the progression chart, refused by `evh round close --promote` and
-  `run-promote` (`not-allowed`) unless `--override-guard`. `round-close` now writes `guards: [{axis, dataset, runs}]` into
-  the round it closes, when the goal has such an axis, and a closed round reads those runs and never the live arm. Nothing
-  changes for a goal with no such axis. A round closed before the goal named a guard on another dataset has recorded none:
-  its arms read as not measured there, so name the guard before the round, or expect the round to say so. `round-evidence`
-  gains `status` and, with such an axis, `guards`; `chart progression` rows gain `status`; `tools/facts_dump.py` keys a
-  closed round's `out` fact with its round (it reads the runs it recorded, the goal page the live arm), so a dump taken
-  before shows those facts as new.
+  guard": out on the goal page, in `evh round evidence` and the progression chart, refused by
+  `evh round close --promote` and `evh run promote` (`not-allowed`) unless `--override-guard`. `evh round close` now
+  writes `guards: [{axis, dataset, runs}]` into the round it closes, when the goal has such an axis, and a closed round
+  reads those runs and never the live arm. Nothing changes for a goal with no such axis. A round closed before the goal
+  named a guard on another dataset has recorded none: its arms read as not measured there, so name the guard before the
+  round, or expect the round to say so. `evh round evidence` gains `status` and, with such an axis, `guards`;
+  `evh view chart progression` rows gain `status`; `tools/facts_dump.py` keys a closed round's `out` fact with its
+  round (it reads the runs it recorded, the goal page the live arm), so a dump taken before shows those facts as new.
 - **No action needed:** V31 (a system's `parent`), V32 (added metrics) and V14's checks of `dataset` and `compare` read fields new
   in 0.9.0, so a project that uses none sees none; V20 on a system's own file now knows any goal's measure, so a hypothesis
   committed before the first run passes; a provider's 403 that says the key may not use the model names the model and says to

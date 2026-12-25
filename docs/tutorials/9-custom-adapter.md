@@ -1,10 +1,10 @@
 # Tutorial 9 · Your own system: a custom adapter
 
-[INTEGRATION](../../harness/docs/INTEGRATION.md) says what an adapter is. This tutorial writes one, small, and runs the
-whole loop through it: `adapter.py`'s two functions, a system with prices, a dataset, a goal, `evh run create`, `evh
-leaderboard`, `evh stats pair`, the goal's view and the catalog. It runs offline and costs $0: the "system" is a stub
-that answers from its input, in the place where your own code would go. Every command is run as written by `make
-guide-check`, and every output quoted below is compared with what the command prints.
+[INTEGRATION](../../harness/docs/INTEGRATION.md) says what an adapter is. This tutorial writes one, small, and runs
+the whole loop through it: `adapter.py`'s two functions, a system with prices, a dataset, a goal, `evh run create`,
+`evh dataset leaderboard`, `evh stats pair`, the goal's view and the catalog. It runs offline and costs $0: the
+"system" is a stub that answers from its input, in the place where your own code would go. Every command is run as
+written by `make guide-check`, and every output quoted below is compared with what the command prints.
 
 The stub writes a **headline** for a support ticket: the ticket's first sentence, cut at a limit of words. The adapter
 reports how many words it wrote, and a headline is better the shorter it is, a direction that no name tells the harness

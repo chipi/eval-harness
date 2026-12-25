@@ -517,7 +517,7 @@ def mixed_versions(system_ids: Iterable[str]) -> dict[str, list[str]]:
 #: is told to edit run.json by hand). A second plain run of a system is refused (evh run create); these are
 #: runs made before that, or copied in.
 AMBIGUOUS_HOW = (
-    "           They are averaged together below, and validate fails V8 once they are committed. Keep one measurement:\n"
+    "           They are averaged together below, and `evh check` fails V8 once they are committed. Keep one measurement:\n"
     "           delete the others (evh data delete runs/<run_id>), or allow the pair in validate.json's duplicate_ok\n"
     "           when they are one on purpose. To measure an arm again, repeat its run as it was run:\n"
     "           evh run create ... --purpose repeat --of <run_id> joins the arm when nothing it measures differs; a repeat that\n"

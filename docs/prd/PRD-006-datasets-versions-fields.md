@@ -101,7 +101,7 @@ defines no field, a project declares its own
 - **FR3.1**: `evh dataset create --manifest FILE` reads rows of `item_id`, `source_url`, an optional
   `source_sha256`, and field columns. With a hash the item is pinned as given; without one the
   bytes are fetched once and their hash becomes the item's identity.
-- **FR3.2**: `dataset-materialize` downloads into a gitignored cache (`.cache/items/<sha256>`),
+- **FR3.2**: `evh dataset materialize` downloads into a gitignored cache (`.cache/items/<sha256>`),
   checks the hash, and fails on a mismatch exactly as it fails on a changed file.
 - **FR3.3**: Only http(s) URLs are fetched; any other scheme is refused before anything is read.
 

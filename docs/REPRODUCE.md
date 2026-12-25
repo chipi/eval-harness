@@ -6,7 +6,7 @@ commands from the repository root.
 
 | level | what you check | you need | costs |
 |---|---|---|---|
-| **0 · verify** | every number in every report, recomputed from the committed predictions | a clone | $0, ~20 min |
+| **0 · verify** | every number in every report, recomputed from the committed predictions | a clone | $0, 30 min or more |
 | **1 · data** | the public data still matches what was measured, byte for byte | network | $0, minutes |
 | **2 · local** | rerun every local model and baseline on your own CPU | disk for models | $0, CPU hours |
 | **3 · hosted** | rerun the hosted LLMs (24 per eval, 12 on SciFact) | one OpenRouter key | what `make plan` says, ≈ $0.58–$7.03 per eval as billed when measured; prices move |
@@ -27,12 +27,13 @@ make list                         # the seven measurements, their arms, what the
 make verify
 ```
 
-Rebuilds the harness environment and runs `make ci`: validates every committed run
+Creates the harness environment if there is none and runs `make -C harness ci`: validates every committed run
 against its schema and fingerprint, re-derives every figure quoted in the reports from the
 stored predictions (`check_report_claims`), checks every link, every model fact against
 its captured evidence, and that the public site matches a fresh build from the runs. The
-checks are themselves tested: the suite plants a wrong number in a report and fails if the
-check does not catch it.
+checks are themselves tested by `make guard-check`, which plants defects in a copy of the
+repository and fails if a check does not catch one; `make verify` checks only that each planted
+string is still in its file.
 
 This proves the reports say what the runs say. It does not prove the runs are right —
 that is what the next levels are for.
@@ -126,7 +127,7 @@ make compare   EXP=scifact
 The card ranks your arm in the committed field and tests it against every committed arm,
 Holm-corrected — so "better than X" means *significantly better than* X, not *scored above* it. For a
 system that is not an OpenAI-compatible endpoint, write an adapter instead:
-[INTEGRATION](../harness/docs/INTEGRATION.md) is the four-function contract.
+[INTEGRATION](../harness/docs/INTEGRATION.md) describes the functions an adapter has.
 
 ## The replication card
 

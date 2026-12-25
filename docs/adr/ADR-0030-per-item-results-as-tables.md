@@ -35,6 +35,12 @@ canonical text (`row_line` of each row), not on bytes.
 set's id is its place in that order, so a run added since lands after every older one and a deploy's rsync of the
 database stays small. The release database is sealed at 16 KiB pages.
 
+## Amended 2026-12-25
+
+The `m0007_results` step is no longer shipped. This release's format is 8 (`m0008_current_shapes`), and `evh migrate`
+starts from format 7: data older than that is brought to 7 by eval-harness 0.8.3 first. `model/results.py` still defines
+the slimmed row.
+
 ## Consequences
 
 **Positive.** Per-item results are queryable and each name is stored once: 82.0 MiB with indexes against 168.7 MiB for

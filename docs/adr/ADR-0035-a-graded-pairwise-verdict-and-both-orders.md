@@ -20,7 +20,7 @@ first order alone, so a judge's lean towards one position stayed in the number.
 slightly worse, much worse) and the second the rest; an item's `won` is the mean over the arm's pairs, as before.
 A reply that names the better output without how much did not parse. The verdict stores `strength` beside `better`.
 The position and noise controls keep a verdict only when its winner and its strength both stay. A judge asked how much
-is another judge: it is validated with the graded message (`judge-validate` writes `pairwise_scale` on its system,
+is another judge: it is validated with the graded message (`evh scorer validate` writes `pairwise_scale` on its system,
 and the gate refuses a validation on another scale), and its agreement with people reads the winner it names.
 
 **`counterbalance: true`** judges every pair in both orders, and an item's `won` is the mean of the two readings; an
@@ -31,6 +31,10 @@ is still reported, from the same verdicts: how often the swapped order gave the 
 **Both are in the judging set's identity** when set (`pairwise_scale: graded5`, `counterbalance: true`), as `mode` and
 `explain` are, so their verdicts are never read as a binary or a one-order set's. A scorer without them, or with
 `pairwise_scale: binary` written out, makes the set it made before. Both are refused outside `mode: pairwise`.
+
+## Amended 2026-12-25
+
+The command is written as it is typed now: `evh scorer validate` was `judge-validate`.
 
 ## Consequences
 

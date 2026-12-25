@@ -54,7 +54,8 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 - **Detecting drift**: comparing one production dataset with the next shows a change after the fact; nothing
   watches for one.
 - A schedule, a server, or state outside the project's files.
-- **Labelling or picking in the pages**: the pages never write (PRD-004); they select and give the command.
+- **Labelling or picking in the catalog's or the inspector's pages**: they never write (PRD-004); they select and give
+  the command. The Workbench does both ([PRD-017](PRD-017-workbench.md), W2 and W3).
 - Holding or protecting a project's data: what is committed is the project's decision.
 - Reading production stores: a project's own code exports what the lane reads (for triage, the fleet's
   `build_orrery_items.py`).
@@ -121,7 +122,7 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
   match labels the item, no match leaves it unlabelled; the result is a `rule` label set (PRD-002), whoever wrote
   the outcome.
 - **FR4.2**: The set records the capture, the mapping and its hash, and the counts matched, skipped and unmatched.
-  It is promoted to a reference set only by `reference-promote`, like any set.
+  It is promoted to a reference set only by `evh reference promote`, like any set.
 
 ### FR5: Splits
 

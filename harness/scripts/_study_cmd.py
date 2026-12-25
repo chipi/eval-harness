@@ -212,7 +212,7 @@ def tell_body(
     """evh study tell: the agent's proposal for the open ask, run as the next trial."""
     from evaluation_harness._actor import require_named  # noqa: PLC0415
 
-    require_named("study-tell")
+    require_named("evh study tell")
     goal, sid = model_studies.resolve(study)
     s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
     timeout = float((s.get("stop") or {}).get("ask_timeout_h") or 2) * 3600
@@ -478,7 +478,7 @@ def _confirm(
             "dry_run": {"items": len(items), "look": number, "level": level, "can_reach": can},
             "confirm": None,
         }
-    who = require_named("study-confirm")
+    who = require_named("evh study confirm")
     if not can and not override_no_evidence:
         die(
             f"the test items could never show it. {cannot_show(len(items), reach, level, rule, limit or 0.0)}\n"

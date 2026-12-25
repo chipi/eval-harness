@@ -16,17 +16,17 @@ like a model without needing one. A real model, local or hosted, is the
 ## The loop in one picture
 
 ```text
- sources/ ──dataset-create──▶ datasets/<id>.json ──dataset-materialize──▶ materialized/<id>/
+ sources/ ──dataset create──▶ datasets/<id>.json ──dataset materialize──▶ materialized/<id>/
  (your items)                 (item list + sha256)                         (hash-checked copy)
 
  systems/<id>.yaml ──evh run create──▶ runs/<run_id>/   outputs, per-item scores, cost, speed,
  (what you evaluate)   (on a dataset)             fingerprint: data + code + model + build
                                               │
-    label-from-run ──▶ labels/<id>/<set>/ ──reference-promote──▶ references/silver/<id>/   (optional)
+    label from-run ──▶ labels/<id>/<set>/ ──reference promote──▶ references/silver/<id>/   (optional)
                                               │
-                         leaderboard · pair-test · family-test
+                         leaderboard · stats pair · stats family
                                               │
-                    run-promote ──▶ baselines/<goal>/<id>/<n>.json  (a decision + why + its test)
+                    run promote ──▶ baselines/<goal>/<id>/<n>.json  (a decision + why + its test)
 ```
 
 | term | what it is | lives in | edited? |
@@ -81,7 +81,7 @@ data/datasets/tickets_v1.json  (6 item(s))
 
 `data/datasets/tickets_v1.json` lists every item with the sha256 of its bytes. From now on
 `tickets_v1` *means* those six byte strings: every run records the dataset's hash, and
-`run-compare` refuses to compare runs across two different datasets. Name a dataset for what
+`evh run compare` refuses to compare runs across two different datasets. Name a dataset for what
 it is (`support_tickets_2026q1_v1`), not for what you are doing (`test2`). If an input
 changes, make `tickets_v2`: editing a frozen item silently invalidates every number measured
 on it ([tutorial 4](tutorials/4-rounds-and-versions.md) makes a version).
@@ -122,7 +122,8 @@ cp tutorial/systems/tickets_*.yaml data/systems/
 
 In a `--store sqlite` project `data/` holds only `project.sqlite`, so `cp` has no folder to copy
 into. Put each file with `evh data set systems/<file> --file tutorial/systems/<file>`,
-which works in both stores (for the goal below: `--path goals/tickets_summary.yaml`).
+which works in both stores (for the goal below:
+`evh data set goals/tickets_summary.yaml --file tutorial/goals/tickets_summary.yaml`).
 
 The four systems: `lead1` (one sentence), `lead2` (two), `lead2_noisy` (two, with random word
 drops: what a model at temperature > 0 looks like), and `author` (three), the most thorough
@@ -201,7 +202,7 @@ data/labels/tickets_v1/author_v1: 6 label(s), source model · tickets_author_v1_
   commit it before the next run: an untracked reference marks every run scored against it dirty
 ```
 
-`evh run list` prints the run ids. `label-from-run` copies the run's outputs and calls nothing,
+`evh run list` prints the run ids. `evh label from-run` copies the run's outputs and calls nothing,
 and the labels record the run, its system and its fingerprint. Promoted as **silver**, they are
 consistent, cheap, and *not correct*: they encode the author's opinion, mistakes included, good
 enough to rank the other arms by how close they come to it, and every run scored against them
@@ -288,8 +289,8 @@ evh stats pair tickets_v1 --a tickets_lead2_v1 --b tickets_lead1_v1
 
 **A winner claim.** "lead2 is the best" means *significantly better than every other arm*, with the
 correction for testing several at once. If you picked the pair *after* looking at the
-leaderboard, the `stats-pair` p-value above is wrong; `stats-family` corrects for every
-comparison you could have made:
+leaderboard, the `evh stats pair` p-value above is wrong; `evh stats family` corrects for
+every comparison you could have made:
 
 ```bash
 evh stats family tickets_v1 --a tickets_lead2_v1 --against tickets_
@@ -313,8 +314,8 @@ six items the smallest p a paired test can reach is 0.0312, and with two compari
 must beat 0.025. Up to 30 items the p is exact, and every command prints the same one; above
 that it is a seeded estimate, and from 10,000 items the permutation distribution's normal limit. The line under the header says which
 ([RUNBOOK §7b](../harness/docs/RUNBOOK.md#7b-the-analysis-tools)). Six items
-are enough to learn the loop, not to pick a winner. `run-compare` diffs two runs' fingerprints
-and scores (`evh run compare --baseline <run_id> --candidate <run_id> --noise <spread>`).
+are enough to learn the loop, not to pick a winner. `evh run compare` diffs two runs'
+fingerprints and scores (`evh run compare --baseline <run_id> --candidate <run_id> --noise <spread>`).
 
 ## 8 · Choose
 

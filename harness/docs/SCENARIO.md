@@ -15,8 +15,8 @@ tutorials, or the commands and files those steps use (RELEASING step 5). When no
 changed, skip it and say so in the release PR. One CPU model is enough to show that a local model
 runs through an adapter; more only lengthen the run.
 
-`make guide-check` already proves that getting started and the offline tutorials 3, 4, 5, 6 and 8
-run as written. This covers what it cannot: real models, a project's own adapters, two tasks in
+`make -C harness guide-check` already proves that getting started and the offline tutorials 3, 4, 5, 6, 8
+and 9 run as written. This covers what it cannot: real models, a project's own adapters, two tasks in
 one project, a frontier reference, real judges, rounds over real evidence, and what a newcomer
 has to guess.
 
@@ -31,7 +31,7 @@ has to guess.
   any OpenAI-compatible endpoint, OpenRouter, Anthropic, or a LiteLLM proxy (tutorial 2 lists the
   variable each reads). Put the key in the project's `.env` with `EVAL_MAX_COST_USD=1`, and check
   with `evh check --env`. Add up what each command prints it spent (`evh run create`:
-  `spent $…`; `scorer-judge`: `spent this run $…`). What that figure is, the provider's bill
+  `spent $…`; `evh scorer judge`: `spent this run $…`). What that figure is, the provider's bill
   or the system's price table, depends on the provider
   ([RUNBOOK §4](RUNBOOK.md#4-point-the-harness-at-your-system)).
 - **Screenshots and logs outside the project folder.** Keep screenshots, the pip install log and the
@@ -67,7 +67,7 @@ Write the items yourself, so nothing has to be fetched or licensed:
   labelled billing, technical, account or shipping, in `data/sources/messages_gold/<item_id>.txt`.
   Include a couple that sit between two intents (a shipping refund is billing).
 
-A `label-import` folder is one file per item, named like the item's source file, whose whole content is the
+An `evh label import` folder is one file per item, named like the item's source file, whose whole content is the
 answer:
 
 ```text
@@ -181,28 +181,31 @@ evh dataset leaderboard briefs_v1 --label silver    # the author's row is marked
 evh reference calibrate briefs_v1                              # silver authors vs your gold
 ```
 
-`reference-calibrate` on four arms ranks three for each author (the field less the author), so each author's rho can only be
--1, -0.5, +0.5 or +1: a rho of -0.5 for three authors of four is one pair swapped, arithmetic and not a sign or pairing
-bug (checked on the 0.8.1 run's numbers). The table prints how many arms each rho is over, and says rho over fewer than 8 is
-unreliable: read its sign, not its size. It also says "CEILING not measured" until the arms are run again as a new version.
+`evh reference calibrate` on four arms ranks three for each author (the field less the author), so each author's rho
+can only be -1, -0.5, +0.5 or +1: a rho of -0.5 for three authors of four is one pair swapped, arithmetic and not a
+sign or pairing bug (checked on the 0.8.1 run's numbers). The table prints how many arms each rho is over, and says rho
+over fewer than 8 is unreliable: read its sign, not its size. It also says "CEILING not measured" until the arms are
+run again as a new version.
 
 Commit before any other run: an uncommitted label set or reference makes every run after it dirty, and
-`label-from-run` refuses a dirty run. If a frontier reply was cut off, `label-from-run` refuses it and names the fix
-(more `max_tokens`, a new system id).
+`evh label from-run` refuses a dirty run. If a frontier reply was cut off, `evh label from-run` refuses it and names
+the fix (more `max_tokens`, a new system id).
 
 **What each step writes; commit all of it** (AGENTS.md rule 3: commit `data/` as the harness writes it; the
 `.gitignore` from `evh init` leaves out only `data/materialized/`, caches, `.env`, a pass's checkpoint and the
 `.build/` folder a `--scratch` pass writes to):
 
-- Step 4: `evh run create` writes `data/runs/<run_id>/`; `arm-smoke` records a check on the deployment its system names, `data/deployments/`, only when the system names a `model_record`.
-- This step: `label-from-run` and `reference-promote` write `data/labels/` and `data/references/`; `rescore`
-  writes each run's score against silver beside its other scores, `data/runs/<run_id>/scores/<scorer>@silver.…/`.
+- Step 4: `evh run create` writes `data/runs/<run_id>/`; `evh arm smoke` records a check on the deployment its system
+  names, `data/deployments/`, only when the system names a `model_record`.
+- This step: `evh label from-run` and `evh reference promote` write `data/labels/` and `data/references/`;
+  `evh run rescore` writes each run's score against silver beside its other scores,
+  `data/runs/<run_id>/scores/<scorer>@silver.…/`.
 - Step 6: you write `data/scorers/` and each scorer's prompt file (the path its `prompt: file:` names, `prompts/` here);
-  `scorer-judge` writes `data/judging-sets/`, `data/judge-verdicts/`, `data/judge-summaries/` and each run's
+  `evh scorer judge` writes `data/judging-sets/`, `data/judge-verdicts/`, `data/judge-summaries/` and each run's
   judged score, `data/runs/<run_id>/scores/<scorer>@…/`.
-- Step 7: `run-promote` writes `data/baselines/`.
-- Steps 8 and 9: `round-open`, `round-retire` and `round-close` write `data/rounds/`.
-- Step 11: `dataset-split` writes the two sides' datasets and references; `study-run` writes `data/studies/`.
+- Step 7: `evh run promote` writes `data/baselines/`.
+- Steps 8 and 9: `evh round open`, `evh round retire` and `evh round close` write `data/rounds/`.
+- Step 11: `evh dataset split` writes the two sides' datasets and references; `evh study run` writes `data/studies/`.
 
 Gold outranks silver, so new runs keep scoring against gold; each run also keeps its score against
 silver (`--label silver` reads it). On silver the frontier arm is the yardstick: the leaderboard marks its row and
@@ -213,7 +216,7 @@ leaves it out of the ordering test and the frontier, and a goal page never tests
 A judge scorer per dataset in `data/scorers/` (the two judges named in step 3's table, from different vendor families, a
 `task` block, `explain: true` so each verdict says why), for the summaries' faithfulness and coverage and the
 classifier's label fit and reason quality. Its prompt has `{n}`, names each of the task's dimensions and asks for
-one JSON object with a list of `{n}` numbers per dimension, as tutorial 3's prompt does: `scorer-judge` refuses a
+one JSON object with a list of `{n}` numbers per dimension, as tutorial 3's prompt does: `evh scorer judge` refuses a
 prompt that does not name them, before any call. Describe each dimension in the words of the items (a judge repeats
 the prompt's vocabulary in its reasons: a prompt that says "the right queue" gives reasons about a queue the message
 never mentions), and expect a reason to speak of positions ("the first answer"): the judge sees the outputs without arm
@@ -254,8 +257,8 @@ no-model arm scored higher, and why it is not the baseline. For an arm run with
 `--repeat 3`, promote any of its repeats: the baseline records all three and their mean under
 `repeats`, the number the catalog, the inspector and the tests read. A promotion is a decision and records who made
 it: at a terminal your login, from a script `--by person:NAME` (or `EVH_ACTOR=person:NAME`), which the blocks below
-and in steps 8, 9 and 11 pass. So are `round-retire`, `round-close` and
-`study-confirm` (not its `--dry-run`, which decides nothing): each refuses without a named actor.
+and in steps 8, 9 and 11 pass. So are `evh round retire`, `evh round close` and
+`evh study confirm` (not its `--dry-run`, which decides nothing): each refuses without a named actor.
 
 ```bash
 evh run promote <run_id> --reason "<what the tests showed, and what it costs against the frontier arm>" --by person:NAME
@@ -280,9 +283,9 @@ git add data/rounds && git commit -qm "brief_summary r1: closed"
 evh round list brief_summary                    # the goal's rounds, a line each
 ```
 
-The carried arms need no system change and no new run: `round-open` says so, and their runs
+The carried arms need no system change and no new run: `evh round open` says so, and their runs
 already count. Use the commands `evh round evidence` suggests (it prints each as the command that makes
-it), and check that its verdicts are `stats-family`'s for the same arms against the same leader.
+it), and check that its verdicts are `evh stats family`'s for the same arms against the same leader.
 
 ## 9 · Round 2: change one thing
 
@@ -388,7 +391,7 @@ evh heldout looks                                          # the test set's look
 git add -A && git commit -qm "brief_summary: the lead_length study, confirmed"
 ```
 
-`study-run` opens a round of the goal on the validation dataset, recorded with `study: <id>`, and closes it when the
+`evh study run` opens a round of the goal on the validation dataset, recorded with `study: <id>`, and closes it when the
 study ends; it does not count against the one-open-round rule, and that round becomes the goal's last round.
 
 `evh heldout looks` shows one look only when the confirmation ran: with 7 or more fresh test items, or with `--override-no-evidence`
@@ -396,15 +399,16 @@ study ends; it does not count against the one-open-round rule, and that round be
 
 A study never promotes: the confirmation is one look at the test set's next level and suggests a promotion only
 when the outcome meets the rule. Whatever it finds is the answer; check it says so plainly. With no trial kept,
-`study-confirm` refuses and the test set is not read. That is the study's answer (nothing beat the baseline on the
+`evh study confirm` refuses and the test set is not read. That is the study's answer (nothing beat the baseline on the
 validation side): skip the confirmation and the commit's "confirmed", and go on to step 12. `--trial K` would confirm a
 dropped trial, spending a look of the test set on a candidate the validation side already turned down.
 
 ## 12 · A job
 
 The Workbench runs its work as jobs; the terminal starts the same ones. Run the no-model arm over `briefs_v2`
-as a job and follow it. A job records who asked: `--by person:NAME` goes before the operation (`job-start`'s own
-flag; without it, `evh job start` refuses and says so):
+as a job and follow it. `run-create` below is the operation's id, which `evh job start` takes. A job records who
+asked: `--by person:NAME` goes before the operation (`evh job start`'s own flag). With no `--by`, no `EVH_ACTOR` and no
+terminal to take your login from, `evh job start` refuses and says so:
 
 ```bash
 evh job start --by person:NAME run-create --arg system=briefs_lead1_v1 --arg dataset=briefs_v2 --max-cost-usd 0.01   # a free arm spends nothing under any cap
@@ -428,7 +432,7 @@ evh view chart gain-cost --goal brief_summary --round r2 --out gain-cost.svg   #
 ```
 
 Each prints the table it draws and its caption. Check that a quadrant such as "better and cheaper" is named only for a
-difference the tests support, and that the numbers are `stats-family`'s and `round-evidence`'s for the same arms.
+difference the tests support, and that the numbers are `evh stats family`'s and `evh round evidence`'s for the same arms.
 
 ## 14 · The same loop in the Workbench
 
@@ -491,8 +495,8 @@ system id is refused as ambiguous (the message lists the arm ids).
 
 - Every command either succeeds or refuses with a message that says what to do; no traceback
   from the harness.
-- The inspector's verdicts and p-values equal `stats-pair`'s for the same pair, and `evh round evidence`'s
-  equal the inspector's for the round's arms. `stats-family`'s verdicts are the same; its p-values
+- The inspector's verdicts and p-values equal `evh stats pair`'s for the same pair, and `evh round evidence`'s
+  equal the inspector's for the round's arms. `evh stats family`'s verdicts are the same; its p-values
   are the same up to 30 items and may differ in the third decimal above that (it says "p: a
   seeded estimate").
 - No console errors on any page or screen.
@@ -505,8 +509,8 @@ system id is refused as ambiguous (the message lists the arm ids).
   one look; with 7 or more test items, or `--override-no-evidence` and then "inconclusive"), and every judge verdict in step 6 carries a reason or says it is missing or withheld.
 - A closed round keeps the numbers it closed on: a run of its systems made after it closed (the Workbench round's)
   is named beside them, never mixed in.
-- Each goal group's recommendation follows its strategy and says why, whatever your numbers are: `evh
-  goal-leaderboard`, the goal page and the home page's glance say the same.
+- Each goal group's recommendation follows its strategy and says why, whatever your numbers are: `evh goal
+  leaderboard`, the goal page and the home page's glance say the same.
 - `evh check` passes at the end.
 
 ## Still open
@@ -515,20 +519,20 @@ Found by the 0.8.3 run (2026-11-27, candidate `7774791ce`, $0.17 billed). The it
 it did not recheck a sweep's "MEASURED none" printed once per model, the inspector's "no model", a hidden tab asking
 nothing, or the inspector's Conditions header.
 
-- Fixed in 0.8.3: the round `study-run` opens names its actor (`validate` had noted it as a record with none); a judge
-  reply of unclosed JSON that ended on its own no longer says "the reply ran out"; the held-out screen's example reader is
-  `agent:NAME or person:NAME`; step 11 says what to do when no trial is kept.
-- Open: `run-compare` between two rounds' runs in an installed project reads `instrument differs: harness.commit` and "not
-  a controlled comparison" when only the project's own commit moved (`commit` is the project's tree; `version` and
-  `code_sha256` were equal).
-- As designed: `comparison-show`'s Conditions leave out what an arm varies (its prompt, its params), so a round that
-  changed only the prompt shows no condition differing on it; `run-compare` names the prompt under "settings differ".
+- Fixed in 0.8.3: the round `evh study run` opens names its actor (`evh check` had noted it as a record with none); a
+  judge reply of unclosed JSON that ended on its own no longer says "the reply ran out"; the held-out screen's example
+  reader is `agent:NAME or person:NAME`; step 11 says what to do when no trial is kept.
+- Open: `evh run compare` between two rounds' runs in an installed project reads `instrument differs: harness.commit`
+  and "not a controlled comparison" when only the project's own commit moved (`commit` is the project's tree; `version`
+  and `code_sha256` were equal).
+- As designed: `evh comparison show`'s Conditions leave out what an arm varies (its prompt, its params), so a round that
+  changed only the prompt shows no condition differing on it; `evh run compare` names the prompt under "settings differ".
 - Exercised for 0.9.0 (2026-11-29, branch 090, $0): a real 403 from the homelab LiteLLM gateway (a system naming a
   model the key may not use) stops the run with no traceback, says what it kept and how to resume or delete it; it now
   says the key may not use that model, where it had said the key was not accepted, and the STOPPED line no longer cuts
   its reason inside a word. Retiring an arm from the Workbench's eval screen and closing the round there: the round file
-  keeps the reason and the actor (`person:…`, `from: api`), `round-show` says the same, no console errors, nothing
-  scrolls sideways at 390 px, `validate` passes.
+  keeps the reason and the actor (`person:…`, `from: api`), `evh round show` says the same, no console errors, nothing
+  scrolls sideways at 390 px, `evh check` passes.
 - Not exercised, by choice: the retries on a persistent 429 or 5xx. A real one means flooding the shared gateway or
   changing its configuration; both are covered offline by `tests/test_providers_wire.py` (the real SDKs against a fake).
 
@@ -541,7 +545,7 @@ Found by the 0.8.1 run; 0.8.2 changed them (check each still holds):
 - Step 14: the eval screen's charts read in about 0.75 s, where they took 2.5 s or more.
 - Step 4: the dry-run estimate says it is the most it can cost (every reply at `max_tokens`) and, after a run, adds a
   typical one; the "MEASURED none" text says what to do and a sweep prints it once per model.
-- Step 13: `chart agreement`'s columns are its caption's words (reordered τ, re-asked τ).
+- Step 13: `evh view chart agreement`'s columns are its caption's words (reordered τ, re-asked τ).
 - Step 15: `evh check` names the records with no actor; the inspector and `evh comparison show` both say "no model".
 - `evh check --env` says which files it read.
 - The Workbench reaches `networkidle`: it was not polling, its first read of `/api/v1/goals` left the response
@@ -549,7 +553,7 @@ Found by the 0.8.1 run; 0.8.2 changed them (check each still holds):
 
 From earlier runs:
 
-- `stats-rank-stability` counts `briefs_mistral_small_v1` and `_v2` as two arms: they are two systems, by design.
+- `evh stats rank-stability` counts `briefs_mistral_small_v1` and `_v2` as two arms: they are two systems, by design.
 - The inspector's Conditions header was reported to leave out `t5_small_v1`; a screenshot shows the header, with
   "baseline" on the next line in the plain text. Not reproduced; 0.8.3 rebuilt it with three arms (baseline,
   `t5_small_v1`, `flan_t5_small_v1`) at 1440 and 390 px: all three are in the header (at 390 px the table is stacked,

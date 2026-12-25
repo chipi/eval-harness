@@ -21,13 +21,17 @@ Fast first. Run the smallest one that covers the change; CI runs all of them on 
 | Gate | What it covers | Time |
 | ---- | -------------- | ---- |
 | `harness/.venv/bin/python harness/tests/test_<area>.py` | one area: every test file runs on its own | seconds to 3 min |
-| `make quality` | lint, format, types, security, dead code, spelling, shell, `llms.txt` | about 2 min |
+| `make quality` | lint, format, types, security, dead code, docstrings, spelling, shell, function size and complexity, `llms.txt` | about 2 min |
 | `make docs` | the docs build, strict | under a minute |
-| `make -C harness check` | format, validate, every self-test, the GUIDE as written | about 30 min |
-| `make stores-check` | the tests on both stores (files and SQLite) | about 30 min |
+| `make -C harness check` | format, validate, the self-test (`tests/self_test.py`; not every test file, see below), the GUIDE as written | about 30 min |
+| `make stores-check` | the test files on the SQLite store; the browser tests and a few heavy ones are left out | about 30 min |
 | `make budget-check`, `make verify`, `make browser-check`, `make catalog-render-check` | memory and answer times; every number recomputed; the pages in a browser | 6 to 18 min each in CI |
 
 The last three rows are CI's job. Run one locally only to reproduce a failure CI reported, and then only that one.
+
+The self-test names the files it runs. Some test files are not among them and run in CI only under `make stores-check`,
+on SQLite. `tests/test_workbench_idle_browser.py` and `tests/test_workbench_round_screens_browser.py` run in no gate:
+run them by hand when the Workbench changes.
 
 To find the tests for a change: `grep -rln <module or command name> harness/tests/`. A test that fails on your branch is
 yours, whether or not your change looks related.
@@ -52,11 +56,11 @@ cannot bleed into a sibling. An example that only replays another system's own c
 (`triage-fleet`, `signal-fleet-dedup`, which import the fleet from a checkout it names) has
 none: it runs in the harness's environment.
 
-**Working in this checkout** (an agent included): `evh` here keeps its data in `harness/data/`,
-whichever directory you run it from, because a checkout's own `data/` wins over the working
-directory (`EVAL_HOME` overrides it). Never edit or delete anything already committed under
-`harness/data/` (datasets, runs, labels, references, baselines), the published reports in
-`research/`, or the journal (`research/internal/NOTES.md`: append only).
+**Working in this checkout** (an agent included): this repository's project is `harness/`, so run
+`evh` from there, or set `EVAL_HOME` to it. `evh` acts on `EVAL_HOME`, else on the nearest directory
+up from where you are that has a `data/` folder, else on where you are. Never edit or delete
+anything already committed under `harness/data/` (datasets, runs, labels, references, baselines),
+the published reports in `research/`, or the journal (`research/internal/NOTES.md`: append only).
 
 It needs:
 

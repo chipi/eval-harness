@@ -120,6 +120,10 @@ from the model records (`source: record`): no committed run names a record yet, 
 runs of round 2 will be. Two silver manifests keep their v4 `from_run.fingerprint_hash`: they sit inside the
 reference digest, and rewriting them would move every run scored against them.
 
+*Amended 2026-12-25: this release's format is 8 and ships one step, `m0008`: the fingerprints step and the tools named
+here are gone, and older data is brought to format 7 by eval-harness 0.8.3 first. Deployments are their own files since
+data format 2 ([RFC-032](RFC-032-one-model-two-surfaces.md)), not entries in a model record.*
+
 ## What changes
 
 - `_fingerprint.build_fingerprint` returns v5; `compare_runs`, `run-compare` and the inspector's conditions check

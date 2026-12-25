@@ -59,12 +59,12 @@ def call_system(text: str, params: dict) -> Result:
 ```
 
 [Tutorial 9](../../docs/tutorials/9-custom-adapter.md) writes one end to end, offline, and runs the loop through it
-(`make guide-check` runs it).
+(`make -C harness guide-check` runs it).
 
 A call that failed (the provider could not be reached, a transport error) is reported by raising:
 let the exception out of `call_system`, or wrap it keeping its text: `raise RuntimeError(f"provider call failed: {exc}")
 from exc`. `Result` has no error field, and a returned output, `Result(output="call failed")` included, is scored as the
-model's answer, so `stats-pair` and every mean would count a transport failure as a decision the model made. What the
+model's answer, so `evh stats pair` and every mean would count a transport failure as a decision the model made. What the
 run does with a raised exception depends on its type name and message: one the harness reads as transient (a 429 or
 5xx status, a timeout, a connection error) is retried (`EVAL_MAX_RETRIES`), and if it still fails the run stops there,
 so `--resume` calls the item again later; any other makes a failed item, listed in `failed_items` and scored as an
@@ -141,8 +141,8 @@ like any arm; seven things are different.
   the body.
 - **One run is enough.** Deterministic code gives the same output every time, so k=1: `--repeat` adds
   nothing. (A temperature-0 model is not deterministic enough to skip repeats, but its repeats are not
-  independent either: read the distinct items, not the item-runs; `run --repeat` and `stats-pair` say how many
-  items the repeats scored the same.)
+  independent either: read the distinct items, not the item-runs; `evh run create --repeat` and `evh stats pair` say
+  how many items the repeats scored the same.)
 - **Two goals, two questions.** *Is it right?* is a goal against gold (labels from outcomes, below).
   *Did it change?* is a regression guard: the same dataset scored against a silver reference made from the
   current code's own run (`evh label from-run`, `evh reference promote --tier silver`), and the changed items
@@ -196,8 +196,8 @@ with what your domain actually rewards.
 
 Beside `score()`, say what your metrics are: `PRIMARY_METRIC` (the one that decides; an adapter whose arms
 measure different things, as a judge validated in several modes, may define `primary_metric(params)` instead:
-given an arm's `params` it names that arm's primary, which `run` and `rescore` record, and `PRIMARY_METRIC` is
-the fallback; the SummEval adapter's is `tau`, `top1` or `pair_agreement` by `params["mode"]`),
+given an arm's `params` it names that arm's primary, which `evh run create` and `evh run rescore` record, and
+`PRIMARY_METRIC` is the fallback; the SummEval adapter's is `tau`, `top1` or `pair_agreement` by `params["mode"]`),
 `METRIC_DIRECTIONS` (a quality metric that improves going down, `{"wer": "lower"}`),
 `METRIC_KINDS` (what each metric is: `quality`, the default, ranked; `descriptive`, shown but
 not ranked as quality, as a parse rate or a length; `cost` and `speed`, the leaderboard's cost and
@@ -252,10 +252,10 @@ def score_run(items: list[dict]) -> dict[str, float]:
 They go into the run's `scores` beside the means, and the record names them in `run_metrics`. A name must be its
 own (not one `score()` returns), every value a finite number; a `score_run` that raises fails the run. `METRIC_KINDS`,
 `METRIC_DIRECTIONS` and `METRIC_DESCRIPTIONS` describe them like any metric. The leaderboard shows them, with
-their spread over an arm's runs; `evh run rescore` computes them again from the stored outputs; `comparison-show` and the
-comparison show each arm's recorded value but never test one, and `stats-pair` and `stats-family` refuse them by
-name: with one number per run there is no item to pair. To test an arm against another on one, run each arm
-several times and read the spread.
+their spread over an arm's runs; `evh run rescore` computes them again from the stored outputs; `evh comparison show`
+and the inspector's comparison show each arm's recorded value but never test one, and `evh stats pair` and
+`evh stats family` refuse them by name: with one number per run there is no item to pair. To test an arm against
+another on one, run each arm several times and read the spread.
 
 **Optional, for evaluating what production did** (RFC-023, [RUNBOOK §15b](RUNBOOK.md#15b-evaluating-what-production-did)),
 in the same file:
@@ -266,7 +266,7 @@ in the same file:
 | `title(item)` | a line that names an item (an alert's name, a ticket's subject) | the sheet shows it as the item's start, else the item's own first characters |
 | `judge_view(output)` | the output as its reader sees it (a summary's title and bullets, not the JSON stored) | `evh scorer judge` and a blind sheet (`evh sheet export --fill pick\|scores`) show it in the output's place; a view that fails is refused; metrics and labels read the stored output ([ADR-0034](../../docs/adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md)) |
 | `same(a, b)` | whether two outputs are one decision | agreement: `evh comparison show --disagree 1`, the sheet's disagree and split, `evh label sheet --items disagree` (default: the same decision, else the same text) |
-| `recorded_output(record)` | production's own decision, from a capture's record | `arm-from-capture` (else `--field`) |
+| `recorded_output(record)` | production's own decision, from a capture's record | `evh arm from-capture` (else `--field`) |
 | `production_ran(record)` | what production ran for a record, under the keys a run's items report (`_meta`) | `evh system deploy-sheet --capture` |
 
 ---
@@ -306,7 +306,8 @@ several tasks names one per system, `adapter: adapters/ner.py`), `model_record` 
 formats: [RUNBOOK §4c](RUNBOOK.md#4c-the-goal-file-field-by-field)), `hypothesis` (what the change
 should do against which system, committed before the run so a test of it counts as named in advance:
 [RUNBOOK §4](RUNBOOK.md#4-point-the-harness-at-your-system); checked by V20), `prompts` (prompt versions
-by name), `prompt_root`, `code`, `replay`, and `expect_identical_to` (the system whose output this run
+by name), `prompt_root`, `code`, `replay`, `calls` (`none`: the system calls no model), `parent` (the system it was
+made from, and the change), and `expect_identical_to` (the system whose output this run
 must match exactly); the schema is `schemas/system.schema.json`, and any other key is refused by `evh check` (V1). What a system is
 run for is the run's: `--dataset`, `--goal` (what the evaluation is for, `data/goals/<goal_id>.yaml`)
 and `--round` (an eval round of that goal, `rN`). To make `--goal` required, write `required_from: YYYY-MM-DD` in
@@ -415,7 +416,7 @@ which references exist, what one arm wrote for one item.
 
 - **On the harness's layout, there is nothing to write.** The built-in `HarnessAdapter`
   reads `data/runs/`, `data/references/`, `data/datasets/` and `data/goals/`, and its arm is
-  one system on one dataset with its repeats averaged per item, exactly as `stats-pair` reads
+  one system on one dataset with its repeats averaged per item, exactly as `evh stats pair` reads
   them, so the inspector gives the same p.
 - **With your own layout, write one adapter** and name it in your project's `config.yaml`:
 
@@ -514,16 +515,16 @@ project (the rules, the loop, what it may do: [CONCEPTS](CONCEPTS.md#an-agent-wo
 a team sharing one project.
 
 `evh mcp serve` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
-operation, named as the operation, the command and the API's resource are (`goal-list`, `dataset-show`,
+operation, named by the operation's id, `<domain>-<verb>` (`goal-list`, `dataset-show`,
 `comparison-show`, `dataset-leaderboard`, `stats-pair`, `stats-family`, `stats-rank-stability`, `run-compare`, `check`, `data-list`,
-`search`, ...; `evh mcp serve --help` and the tool list name them all): 73 on your machine, 61 on a public server. On
-your machine the agent sampler also has `study-ask` and `study-tell`, the only tools that write the study (`study-tell` runs a
-study's next trial and spends); a public server never has them. A call is answered in the server's own process, from
-the same operation the command and the API are made from, so the agent sees the same numbers you do; its answer is
-the operation's result, structured (the `result` of the command's `--json`), and the tool's inputs are the
-operation's own, typed. No other tool writes project data, spends or runs a model: running arms, promoting a baseline and
-closing a round stay commands. (What a call does write is computed answers in the project's ignored `.cache/`: the
-paired tests' p values and `stats-family`'s results.) The design is
+`search`, ...; the tool list names them all): 71 on your machine, 61 on a public server. On
+your machine the agent sampler also has `study-ask` and `study-tell` (73 tools in all), the only tools that write the
+study (`study-tell` runs a study's next trial and spends); a public server never has them. A call is answered in the
+server's own process, from the same operation the command and the API are made from, so the agent sees the same numbers
+you do; its answer is the operation's result, structured (the `result` of the command's `--json`), and the tool's
+inputs are the operation's own, typed. No other tool writes project data, spends or runs a model: running arms,
+promoting a baseline and closing a round stay commands. (What a call does write is computed answers in the project's
+ignored `.cache/`: the paired tests' p values and `evh stats family`'s results.) The design is
 [RFC-018](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-018-read-only-mcp-server.md).
 
 **On your machine, against your project** (stdio: the agent starts it):
@@ -554,7 +555,7 @@ the ChatGPT line follows third-party guides, as OpenAI renames that menu often. 
 it keeps no session, which is what these clients send.
 
 Ask it, for example: *"Which arm leads on the news_topic_ag goal, and is the lead significant?"* The
-agent calls `goal-leaderboard` (and `arm-list` for the detail) and answers from the same table and paired test
+agent calls the `goal-leaderboard` tool (and `arm-list` for the detail) and answers from the same table and paired test
 the catalog shows.
 
 **For a team**: serve a checkout of the project over HTTP behind the team's proxy:
@@ -570,9 +571,10 @@ annotated read-only, and a call to either is refused as an unknown tool. On a `-
 
 `--allowed-host` is required beyond the loopback (the server checks the Host against DNS
 rebinding); `--public` leaves out the tools that answer with an item's text, an output or a label, or read the project's files
-(`comparison-items`, `sheet-show`, `validate`, `data-list`, `data-show` and the like: the 11 of the 73 reads), and the inputs that
-would (`group` of `comparison-crosstab`, `item` of `dataset-items`) and the ones that set how long a test runs (`permutations`, `draws`); `--rate` (per
-caller), `--rate-total` (everyone together), `--concurrent` and `--timeout` bound the load, and a
+(the `comparison-items`, `sheet-show`, `check`, `data-list`, `data-show` tools and the like: 10 of the 71 reads), and the
+inputs that would (`group` and `group_match` of `comparison-crosstab`, `item` of `dataset-items`, `items` of
+`label-show`), `svg` of `view-chart`, and the ones that set how long a test runs (`permutations`, `draws`); `--rate`
+(per caller), `--rate-total` (everyone together), `--concurrent` and `--timeout` bound the load, and a
 caller has one call running at a time; `--client-header` names the header your proxy sets for the
 caller's address (trust it only if nothing else can reach the port); `--hooks FILE` adds your error reporting, tracing
 and metrics. It has no accounts: put it behind what the team already uses (a VPN, an

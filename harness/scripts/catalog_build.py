@@ -491,7 +491,7 @@ def onpage_nav(body: str) -> tuple[str, str]:
     used = set(re.findall(r'\bid="([^"]+)"', body))
 
     def one(m: re.Match) -> str:
-        label = re.sub(r"<[^>]+>", "", m.group(3)).strip()
+        label = html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()  # the heading is HTML already
         sid = re.search(r'\bid="([^"]+)"', m.group(2))
         if sid:
             anchor, attrs = sid.group(1), m.group(2)
@@ -503,7 +503,9 @@ def onpage_nav(body: str) -> tuple[str, str]:
             used.add(anchor)
             attrs = f'{m.group(2)} id="{anchor}"'
         if label:
-            items.append(f'<a href="#{e(anchor)}">{e(label[:1].upper() + label[1:40])}</a>')
+            # a heading that starts with an id (cnn_dailymail_200 · test) keeps the id's own spelling
+            first = label if "_" in label.split()[0] else label[:1].upper() + label[1:]
+            items.append(f'<a href="#{e(anchor)}">{e(first[:40])}</a>')
         return m.group(0).replace(m.group(2) + ">", attrs + ">", 1) if not sid else m.group(0)
 
     body = _BLOCK.sub(one, body)
@@ -1069,7 +1071,7 @@ def render_datasets(A: Adapter, by_ds: dict, out: Path, nav: list) -> None:
         "datasets",
         "Every run, by dataset",
         f"{n_arms} arms on {len(by_ds)} datasets, from {_n_systems(by_ds)} systems. An arm is one system on one "
-        f"dataset scored one way, its repeats averaged per {e(A.item_word)}, exactly as <code>pair-test</code> reads "
+        f"dataset scored one way, its repeats averaged per {e(A.item_word)}, exactly as <code>evh stats pair</code> reads "
         "it: a system rescored against silver or by a judge is an arm of its own. "
         "Open a dataset to compare its arms in the inspector.",
         cp.bar(w["first"], w["until"]),
@@ -2970,7 +2972,7 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
     return (
         '<p class="small muted">Rounds are optional: each one sets out to learn something, changes a few '
         "arms, drops what lost and says why, and ends in a conclusion. Decisions are made with "
-        "<code>evh round open</code>, <code>round-retire</code> and <code>round-close</code>; "
+        "<code>evh round open</code>, <code>evh round retire</code> and <code>evh round close</code>; "
         "<code>evh round list</code> lists the rounds a line each; "
         "<code>evh round evidence &lt;goal&gt; &lt;round&gt;</code> prints a round's evidence and suggestions. "
         "Open a round for what changed, what was "
@@ -4965,7 +4967,7 @@ def share_card(title: str, brand: str, body: str) -> str:
     """What a shared link shows (the page stays noindex: a card is for a person pasting a link, not
     for search): the page's title, its dek as the description, and, with --card URL, an image."""
     m = re.search(r"<p class=\"?dek\"?>(.*?)</p>", body, re.S)
-    desc = re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else ""
+    desc = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", " ", m.group(1)))).strip() if m else ""
     desc = " ".join(desc.split()) or f"{title}: from the project's committed runs, every number recomputed."
     desc = desc if len(desc) <= 200 else desc[:197].rsplit(" ", 1)[0] + "…"
     tags = [

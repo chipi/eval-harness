@@ -11,7 +11,7 @@ Nothing here is run by `make guide-check`: it calls a paid API.
 
 The adapter bundled with the harness (what an arm uses when the project has no `adapter.py`, and
 what tutorial 1's adapter reaches through `PROVIDERS`) knows these providers. The same providers
-are used by judges (in `scorer-judge` and the judge panel). Each provider reads the variables
+are used by judges (in `evh scorer judge` and the judge panel). Each provider reads the variables
 in its row, from the environment or from a `.env` file at the project root. Arms and judges read the
 same variables, so judging shares the arms' credentials unless a judge is given its own (below).
 
@@ -74,6 +74,7 @@ With only the `.env` above, its provider table reads:
 
 ```text
 .env: loaded 2 var(s)   (/path/to/your/project/.env)
+files read: /path/to/your/project/.env; no system names a key_file, so each key below is the shell's or this .env's
 
 hosted providers (a system's `provider:`): an arm reads <NAME>; a judge its own `key_file`, else the arms' <NAME>
   provider    variable             arms                                           judges
@@ -144,15 +145,17 @@ noise: a hosted model at temperature 0 is often not deterministic, and a differe
 its spread is not a difference. If outputs stop at `max_tokens`, `evh run create` warns and names
 the items: they are scored as if complete, so raise `max_tokens` in a new `system_id`.
 
-The leaderboard now shows each arm's quality, `total_cost_usd` and `latency_ms`, and its
-**frontier**: the arms no other arm beats on quality, cost and speed together. `evh run create`
-prints what the command spent over every repeat (`spent $0.001063 (the provider's bill)` or `(the system's price table: tokens x usd_per_mtok_in / usd_per_mtok_out, the provider sent no bill)`), and the repeat spread names cost and speed as what they
-are (`cost, not a quality metric`), not as determinism. When the bill is more than 1.2× off the declared prices, `evh run create` and `scorer-judge` print a NOTE saying so. Each item that was billed keeps the
-bill in its `_meta.usage.cost`, and `run-cost` sets each run's bill, summed from those, against
-the cost it recorded, listing apart the runs with no bill (priced from the table)
-([RUNBOOK §4](../../harness/docs/RUNBOOK.md#4-point-the-harness-at-your-system)). Then compare and choose as
-before (`stats-family`, `run-promote`), with the cost in the reason: "as good as X at a tenth of
-the price" is a decision; "scored higher" is not yet one.
+The leaderboard now shows each arm's quality, `total_cost_usd` and `latency_ms`, and its **frontier**: the arms no
+other arm beats on quality, cost and speed together. `evh run create` prints what the command spent over every repeat
+(`spent $0.001063 (the provider's bill)` or
+`(the system's price table: tokens x usd_per_mtok_in / usd_per_mtok_out, the provider sent no bill)`), and the repeat
+spread names cost and speed as what they are (`cost, not a quality metric`), not as determinism. When the bill is more
+than 1.2× off the declared prices, `evh run create` and `evh scorer judge` print a NOTE saying so. Each item that was
+billed keeps the bill in its `_meta.usage.cost`, and `evh run cost` sets each run's bill, summed from those, against
+the cost it recorded, listing apart the runs with no bill (priced from the table) 
+([RUNBOOK §4](../../harness/docs/RUNBOOK.md#4-point-the-harness-at-your-system)). Then compare and choose as before
+(`evh stats family`, `evh run promote`), with the cost in the reason: "as good as X at a tenth of the price" is a
+decision; "scored higher" is not yet one.
 
 ## When a run stops partway
 
@@ -166,8 +169,8 @@ exact command to continue it:
 evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --resume <run_id>
 ```
 
-A resumed pass calls the model only for the items that are missing. Or delete the run directory;
-until one or the other, `evh check` fails on it (V7). Retries wrap every call
+A resumed pass calls the model only for the items that are missing. Or delete the run directory.
+A stopped run that you commit (files store) fails `evh check` (V7) until one or the other. Retries wrap every call
 (`EVAL_MAX_RETRIES`, `EVAL_RETRY_MAX_DELAY`); every variable and exit code:
 [RUNBOOK](../../harness/docs/RUNBOOK.md#environment-variables).
 

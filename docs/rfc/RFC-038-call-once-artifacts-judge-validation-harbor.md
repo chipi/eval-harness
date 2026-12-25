@@ -236,7 +236,7 @@ I count no percentage: the functions are listed so a reviewer can check the mapp
 - A `provider: fake` judge: the run is allowed (it is how the plumbing is tested for $0), `--fill` is refused, since the gate refuses a fake judge whatever the block says (`judge_score.py:425-427`).
 - A grade scorer whose prompt does not name every dimension (`judge_score.py:185-192`): the command refuses before any call, as `scorer-judge` does.
 - No cost cap (`cost_cap_usd` and the environment): refused, with what the dry run estimated.
-- `--fill` on a scorer that has judged scores: refused, naming `scorer-new --supersedes` (the scorer's hash is recorded on every judged score).
+- `--fill` on a scorer that has judged scores: refused, naming `evh scorer create <id> --set supersedes=…` (the scorer's hash is recorded on every judged score).
 - `--fill` over an existing, different `validation` block without `--replace`.
 
 ### 3.6 Migrating what exists
@@ -383,7 +383,7 @@ Each was an open question with a recommendation; the owner took every recommenda
 3. **`artifacts/` served by default.** Yes (nothing to configure) or only through `served_dirs`. **Decided** (the recommendation, taken): yes; it is read-only, local, hardened in 2.3, and absent from every public and release copy.
 4. **The committed Goyal and Zhang reports.** Re-project at $0 if the records allow (not verified), re-run capped, or drop them from the repository. **Decided** first as the recommendation (re-project if possible, never keep the old files beside the new); then, on 2026-11-20, by the owner differently: the records re-project at $0 (section 3.6), and the old tools, records and reports **stay** as the research report's evidence, since its published figures are defined differently from what the command computes and the new runs cannot replace them. The runs are added beside them, not instead.
 5. **Reproducing a committed SummEval figure with the new adapter.** One paid run of `gemma_l` on `summeval_100` (the README puts all 100 articles at $0.03, `examples/summeval-judging/README.md:123-126`). **Decided** (the recommendation, taken): yes, once: it is the only proof that the core adapter and the example adapter measure the same thing.
-6. **`--fill` on a scorer that has judged.** Refuse and name `scorer-new --supersedes`, or make the new version itself. **Decided** (the recommendation, taken): refuse; a new version is a decision with a reason (`supersedes`, `why`).
+6. **`--fill` on a scorer that has judged.** Refuse and name `evh scorer create <id> --set supersedes=…`, or make the new version itself. **Decided** (the recommendation, taken): refuse; a new version is a decision with a reason (`supersedes`, `why`).
 7. **Python and TOML.** `examples/harbor/source.py` reads `task.toml`; `tomllib` is Python 3.11+, and the package's minimum version is not verified here (RFC-018 mentions 3.10). **Decided** (the recommendation, taken): if the minimum is 3.10, parse the five keys the source needs by hand in the example; add no dependency.
 8. **Fixtures from a real run.** The pass and fail fixtures come from `oracle` and `nop` runs on this machine ($0, Docker). The exception fixture is edited from the source. **Decided** (the recommendation, taken): record the first two; name the third as synthetic in the README; record a real one when one happens.
 9. **A model-backed Harbor system.** `harbor_agent_template.yaml.example` ships commented and never run in CI or by me. **Decided** (the recommendation, taken): ship the template only.

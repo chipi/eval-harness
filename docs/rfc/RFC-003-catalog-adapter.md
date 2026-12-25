@@ -130,6 +130,11 @@ this repository's data (194 arms, 9 datasets) the build takes under a second
   names (default: neither). `--warm DIR` computes every comparison the built catalog links to.
 - The server reads the runs once; a new run needs a restart.
 
+*Amended 2026-12-25: a new run needs no restart: a local or proxied server renders each page from the data as it is
+([RFC-040](RFC-040-catalog-rendered-on-request.md), 0.8.1). The runs directories below are one `data/runs/` since data
+format 4, and an arm id is `<label>/<dataset_id>/<system_id>` ([RFC-032](RFC-032-one-model-two-surfaces.md),
+[RFC-041](RFC-041-one-source-for-each-fact.md) F2).*
+
 ### This repository's deployment
 
 `evals.humancopilot.eu/catalog` serves this repository's catalog and a public-mode inspector on
@@ -142,7 +147,7 @@ ADR-0002's note (2026-10-21) proposed names and fields that changed while it was
 
 | the note said | the code does |
 | --- | --- |
-| `evh catalog build` and `evh catalog serve` | `evh catalog build` and `evh catalog serve` (`make catalog-build`, `make catalog-serve`) |
+| `evh catalog build` and `evh catalog serve` | the same, since 0.9.0 (`make catalog-build`, `make catalog-serve`) |
 | the adapter as `module:Class` in `config.yaml` | `catalog: {adapter: path/to/file.py:Class}` or `--adapter`, a file path or a module |
 | `evaluation_harness.catalog.Adapter` | `evaluation_harness.catalog_adapter.Adapter`, with `HarnessAdapter` in the same module |
 | goal fields `id`, `purpose`, `reader`, `output_contract`, `primary_measure`, `references`, `evidence`, `min_items` | `goal_id`, `title`, `statement`, `decision`, `success_criteria`, `datasets` required (see [PRD-005](../prd/PRD-005-goals-and-rounds.md)) |

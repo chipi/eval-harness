@@ -29,7 +29,7 @@ not the machine that answered.
 ## Consequences
 
 - The same deployment run from two runners is one measurement; a run on another machine or build is a different
-  deployment, and `run-compare` says so.
+  deployment, and `evh run compare` says so.
 - Onboarding a model on three machines is three onboardings; a record with one failed deployment is "to check".
 - Hosted arms no longer move when the runner upgrades a client library.
 - Nothing is learned about a deployment that was never onboarded: its runs are `source: adapter` or `params`, with

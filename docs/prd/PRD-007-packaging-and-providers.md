@@ -68,7 +68,7 @@ repository.
   optional extra for any user feature (the `test` extra serves the self-test's corpus checks).
 - **FR1.3**: The package holds the harness's code, schemas, the catalog's assets and the
   tutorial kit, not this repository's tests or data.
-- **FR1.4**: In a checkout of this repository, every command is also a `make` target running the
+- **FR1.4**: In a checkout of this repository, many commands are also `make` targets running the
   same script.
 
 ### FR2: The project
@@ -85,11 +85,11 @@ repository.
   suite, then the tutorial end to end in a scratch folder.
 - **FR2.5**: Several projects run side by side on one machine, each a folder with its own
   `data/`, each pinning its own harness version; nothing one writes is read by another.
-- **FR2.6**: `catalog-serve` and `mcp --http` give each project a stable port of its own, derived from its
+- **FR2.6**: `evh catalog serve` and `evh mcp serve --http` give each project a stable port of its own, derived from its
   path (18000–18999 and 19000–19999, at one offset), the next free one if that is taken; they print the URL;
   `--port` overrides; `--public` keeps 8765.
 - **FR2.7**: Every command notes on stderr when `EVAL_HOME` points away from the project of the folder it
-  runs in; `catalog-serve` and a local catalog name their project; locks are keyed by what they protect inside the
+  runs in; `evh catalog serve` and a local catalog name their project; locks are keyed by what they protect inside the
   project (a model record's path), never by a name two projects share.
 
 ### FR3: The system under test

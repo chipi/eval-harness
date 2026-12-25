@@ -73,7 +73,7 @@ next page you open. `evh catalog build` writes the same pages as files, for a ho
 | the catalog's datasets page: every dataset, its items, arms and references | `evh dataset list` |
 | a dataset page: its versions, references and every arm with its headline number | `evh dataset show tickets_v1` |
 | a dataset page's "what's inside": its items, their lengths and gold, each item's link | `evh dataset items tickets_v1` (after `evh dataset profile tickets_v1`) |
-| an arm page: its metrics, runs, system, conditions, rounds | `evh arm show PREFIX DATASET tickets_lead1_v1` |
+| an arm page: its metrics, runs, system, conditions, rounds | `evh arm show runs tickets_v1 tickets_lead1_v1` |
 | a reference set's page: its tier, the label set it was promoted from, by whom and why, every arm scored against it | `evh reference show silver tickets_v1` |
 | the labels page, and a dataset page's labels: every label set with its source (person, model, rule), its coverage, what it was promoted to, how often two agree | `evh dataset list`, `evh label list tickets_v1` |
 | the captures page: what was read from production, when, and the datasets and recorded arm made from it ([tutorial 6](6-datasets-from-production.md)) | `evh capture list` |
@@ -84,23 +84,22 @@ next page you open. `evh catalog build` writes the same pages as files, for a ho
 | a metric page: what it measures, its kind, the goals it decides, per-dataset strip chart | `evh metric show overlap_f1` |
 | the search box on every catalog page | `evh search lead2` |
 | the goals page, and one goal's page: its answer (the baseline and why), its arms per dataset, its rounds | `evh goal list`, `evh goal leaderboard tickets_summary`, `evh round list tickets_summary` and `evh round evidence tickets_summary <round>` |
-| the period chips on any of these pages: what is new and what changed in the last 30 days, this week, … | `--period 30d` (or `week`, `month`, `all`, …) on `evh view overview`, `view-activity`, `dataset-list`, `goal-list`, `reference-list`, `metric-list`, `arm-list` |
+| the period chips on any of these pages: what is new and what changed in the last 30 days, this week, … | `--period 30d` (or `week`, `month`, `all`, …) on `evh view overview`, `evh view activity`, `evh dataset list`, `evh goal list`, `evh reference list`, `evh metric list`, `evh arm list` |
 | a goal page's suggested next steps, each with a copy button | the commands `evh round evidence tickets_summary <round>` prints |
 | a goal page's inspect button on a round: its arms against its leader ([tutorial 4](4-rounds-and-versions.md)) | `evh comparison show --round r2` |
 | the inspector: arms tested against a baseline, and whether they ran under the same conditions | `evh comparison show --runs tickets_lead1_v1,tickets_lead2_v1` |
 | the inspector, filtered by a field, or broken down by one | `--where area:account`, `--by deadline` |
 | the inspector's analysis charts, as numbers: the spread per arm, the difference from the baseline, each arm's mean against a second metric | `--analysis`, `--analysis --x latency_ms` |
-| the inspector, one item: the item itself, its fields, each arm's output beside the reference | `--item t01_login` |
+| the inspector, one item: the item itself, its fields, each arm's output beside the reference | `evh comparison items --runs tickets_lead1_v1,tickets_lead2_v1 --item t01_login` |
 
-**The same, from an agent.** Each command in the right-hand column (but `dataset-profile`,
-which writes) is an MCP tool: `evh mcp serve`
-serves them, and the agent gets
-the same numbers you do: the command's own output, its JSON where it has one. In Claude Code, in
-this project, `claude mcp add evh -- evh mcp serve`; then ask it, say, *"which tickets summariser does
-the goal recommend, and is it significantly better than the baseline?"*, and it calls `goal-leaderboard` and `comparison-show`.
-Every tool only reads but two, which your own server offers (never a public one): `study-ask` and `study-tell` write a
-study, and `study-tell` runs its next trial; `evh mcp serve --no-agent-tools` leaves them out. A read keeps one file, a cache of the
-goals' tests, in the ignored `.cache/`. Other clients, and a shared server for a team:
+**The same, from an agent.** Each command in the right-hand column (but `evh dataset profile`, which writes) is an MCP
+tool: `evh mcp serve` serves them, and the agent gets the same numbers you do: the command's own output, its JSON
+where it has one. In Claude Code, in this project, `claude mcp add evh -- evh mcp serve`; then ask it, say, *"which
+tickets summariser does the goal recommend, and is it significantly better than the baseline?"*, and it calls the
+tools `goal-leaderboard` and `comparison-show` (operation ids). Every tool only reads but two, which your own server
+offers (never a public one): `study-ask` and `study-tell` write a study, and `study-tell` runs its next trial;
+`evh mcp serve --no-agent-tools` leaves them out. A read keeps one file, a cache of the goals' tests, in the ignored
+`.cache/`. Other clients, and a shared server for a team:
 [INTEGRATION](../../harness/docs/INTEGRATION.md#for-an-agent-evh-mcp-serve).
 
 A goal's page, in the terminal:
@@ -157,7 +156,7 @@ success_criteria:
     - {name: no PII, rule: a summary never quotes an email address}
 ```
 
-A limit is a guard: an arm out on one is not promoted, by `run-promote` or `evh round close --promote`,
+A limit is a guard: an arm out on one is not promoted, by `evh run promote` or `evh round close --promote`,
 unless you add `--override-guard` (the baseline then records what you overrode). `limit: baseline`
 reads the goal's promoted baseline here and the round's own baseline inside a round. By default an
 arm is out when the paired test finds it worse than the baseline; `compare: mean`, as above, drops the test and compares the plain means.
@@ -194,22 +193,21 @@ overlap_f1 (higher is better) · baseline tickets_lead1_v1 ×3: mean 0.641 · Ho
 Same conditions: all ... recorded fields match (machine, libraries, harness, scorer, items, reference bytes).
 ```
 
-A system id names the arm when only one arm has it. A system measured on two datasets (or read under two labels) is
+A system id names the arm when only one arm has it. A system measured on two datasets is
 ambiguous: `--runs` refuses it with `not-found` and lists the arm ids, and you name one, as the arms page's command does:
 `runs/<dataset>/<system>`.
 
-The same paired test as `stats-pair`, from the same code, so the same p. `stats-family` agrees with
-both up to 30 items, where every p is exact. Above 30 each is a seeded estimate (from 10,000 items, the permutation distribution's normal limit), and
-`stats-family` draws one random stream for its whole family where the inspector and `stats-pair`
-draw one per pair, so its p can differ from theirs in the third decimal (on 32 items: 0.0297
-against 0.0327); `stats-family` says which kind of p it printed. Every p is printed to four
-decimals, and `<0.0001` for what would print as 0.0000. `wins–losses` is each row's arm against
-the baseline; `stats-family`'s column is `A wins-losses (ties)`, the items its A wins and loses against each opponent. The
-last line compares
-the runs' fingerprints: the deployment (where the model ran), the runner (where `evh` ran) and its
-libraries, the harness, the scorer, the items and the reference's bytes. When they differ it names
-the fields, arm by arm, and warns when the scorer or the reference differs (different measurements),
-or when latency is compared across deployments or measured from different runners.
+The same paired test as `evh stats pair`, from the same code, so the same p. `evh stats family` agrees with both up to
+30 items, where every p is exact. Above 30 each is a seeded estimate (from 10,000 items, the permutation
+distribution's normal limit), and `evh stats family` draws one random stream for its whole family where the inspector
+and `evh stats pair` draw one per pair, so its p can differ from theirs in the third decimal (on 32 items: 0.0297
+against 0.0327); `evh stats family` says which kind of p it printed. Every p is printed to four decimals, and
+`<0.0001` for what would print as 0.0000. `wins–losses` is each row's arm against the baseline; `evh stats family`'s
+column is `A wins-losses (ties)`, the items its A wins and loses against each opponent. The last line compares the
+runs' fingerprints: the deployment (where the model ran), the runner (where `evh` ran) and its libraries, the harness,
+the scorer, the items and the reference's bytes. When they differ it names the fields, arm by arm, and warns when the
+scorer or the reference differs (different measurements), or when latency is compared across deployments or measured
+from different runners.
 
 **Fields in a comparison.** Filter it to the tickets whose field matches, or break it down by a
 choice or yes/no field: the paired test within each group, Holm-corrected over every group
@@ -322,7 +320,7 @@ page's "Open its sheet".
   tests each against a baseline, lists and charts the per-ticket scores, and for one ticket
   shows the ticket, its fields and each arm's output beside the reference. An arm run three
   times shows its latest repeat's output, and the page says so ("the latest of 3 repeats; the
-  score is the mean of all 3"); `--item` prints the same, under each arm's heading, as
+  score is the mean of all 3"); `evh comparison items --item` prints the same, under each arm's heading, as
   `(run <run_id> · shown the latest of 3 repeats; …)`, and `(run <run_id>)` for an arm run once.
 - **Its refusals** are the tests' refusals: no comparison across two datasets, and on a metric
   scored against a reference, no arm scored against another reference than the baseline's (a
@@ -335,9 +333,9 @@ and what it defaults to:
 
 - `runs=A,B,…` (`--runs`), `baseline=` (`--baseline`), `metric=` (`--metric`), `by=` (`--by`).
 - `where=FIELD:VALUE` (`--where`), once per filter: `?runs=…&where=area:account&where=deadline:true`.
-- `item=ITEM_ID` (`--item`): one item, each arm's output beside the reference.
+- `item=ITEM_ID` (`evh comparison items --item`): one item, each arm's output beside the reference.
 - `rescore=0` (`--rescore 0`): only what is on record, the page's re-score box unticked.
-- `disagree=1` (`--disagree`): only the items where the arms decided differently, the page's "only where they
+- `disagree=1` (`--disagree 1`): only the items where the arms decided differently, the page's "only where they
   disagree" box ticked.
 - `family=N` and `threshold=T` (`--family`, `--threshold`): set by a goal page's links, so the verdicts match the page the pair came from (the
   Holm family it was tested in, or that row's threshold); the page says so under its table. The command tests the arms you name as their own family if neither is set.

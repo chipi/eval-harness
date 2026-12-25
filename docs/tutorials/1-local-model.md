@@ -31,7 +31,7 @@ yourself if nothing can be fetched or licensed. The answers become a person's la
 promote them to gold, with why: a reference set is only ever labels promoted on purpose. No gold yet?
 [Tutorial 3](3-frontier-reference-and-judging.md) makes silver from a frontier model's run.
 
-The folder `label-import` reads holds one file per item, named like the item's source file, whose
+The folder `evh label import` reads holds one file per item, named like the item's source file, whose
 whole content is the answer:
 
 ```text
@@ -208,11 +208,11 @@ evh run promote <run_id> --reason "<what the tests showed, and what it costs>"
 # From a terminal your login is the actor; with no terminal (an agent, a script, CI) add --by person:NAME or set EVH_ACTOR
 ```
 
-`stats-pair` is for the one pair you named in advance; once you are choosing the best of several,
-`stats-family` corrects for every comparison you could have made. An arm run with `--repeat 3` has
+`evh stats pair` is for the one pair you named in advance; once you are choosing the best of several,
+`evh stats family` corrects for every comparison you could have made. An arm run with `--repeat 3` has
 three runs: promote any one of them (`_r1` will do). The baseline records that run's scores and,
 under `repeats`, all three and their mean, which is what the catalog, the inspector and the tests
-read; `run-promote` prints the two side by side. The leading sentence of a news
+read; `evh run promote` prints the two side by side. The leading sentence of a news
 brief is a strong baseline: test a model against it on your items before paying for the model.
 
 A system made from another can say so, so that a comparison with it needs no second name:
@@ -224,9 +224,10 @@ evh stats pair briefs_v1 --a briefs_flan_t5_small_v1
 evh system lineage --dataset briefs_v1
 ```
 
-`stats-pair` with no `--b` tests the system against its parent and says so; `system-show` and the arm page say what
-changed from it (the parts `run-compare` names between their latest runs, never typed), and `lineage` prints each
-step's paired difference from its parent, so a chain of changes shows what each bought.
+`evh stats pair` with no `--b` tests the system against its parent and says so; `evh system show` and the arm page say
+what changed from it (the parts `evh run compare` names between their latest runs, never typed), and
+`evh system lineage` prints each step's paired difference from its parent, so a chain of changes shows what each
+bought.
 
 Next: [tutorial 2](2-hosted-llm.md) adds a hosted LLM to the same comparison, and
 [tutorial 5](5-catalog-and-inspector.md) browses it.

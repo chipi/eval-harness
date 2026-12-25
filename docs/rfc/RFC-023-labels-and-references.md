@@ -9,7 +9,8 @@
 - **Related RFCs**: [RFC-019](RFC-019-datasets-from-production.md) (captures; its references from outcomes are
   replaced here), [RFC-002](RFC-002-run-records-and-derived-runs.md) (derived runs: a recorded arm is one),
   [RFC-022](RFC-022-scoring-that-evolves.md) (re-scoring)
-- **Related ADRs**: [ADR-0020](../adr/ADR-0020-second-references-are-silver.md) (superseded when this is accepted)
+- **Related ADRs**: [ADR-0020](../adr/ADR-0020-second-references-are-silver.md) (superseded by
+  [ADR-0022](../adr/ADR-0022-references-are-promoted-labels.md))
 - **Code**: `reference_create.py`, `reference_from_outcomes.py` (replaced); new label, pick, extend, recorded-arm and
   deploy-sheet commands; `rescore.py`, `run.py` (scoring against labels); `catalog_views.py` (the
   inspector's rows); `catalog_build.py`, `catalog_serve.py` (the views; the pages never write); `_common.py`,
@@ -59,6 +60,11 @@ The harness cannot do steps 6 and after:
   from some of them.
 
 ## Design
+
+*Amended 2026-12-25: since data format 4 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a score against a label
+set and an imported judgement are scores under their run (`data/runs/<run_id>/scores/`); `data/runs-labels-*/` and
+`data/runs-judged/` are gone. Since [ADR-0034](../adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md) (0.9.0) a
+blind sheet's columns hold the adapter's `judge_view` of each output, when it has one.*
 
 ### Labels
 
@@ -245,10 +251,10 @@ best and cannot score an arm added next week. Mixing them would let a judgement 
 
 ### Picks
 
-- **A pick** is a production item marked as a candidate for one or more governed datasets: `evh dataset pick --dataset-id
-  <production dataset> --item <id> … [--for D …] [--tag key=value …] [--note "…"]`, the command the sheet gives
-  for the rows you select. `--for` may
-  name several datasets, or none yet; tags group candidates (`case=oom`, `kind=missed-regression`).
+- **A pick** is a production item marked as a candidate for one or more governed datasets:
+  `evh dataset pick <production dataset> --item <id> … [--for D …] [--tag key=value …] [--note "…"]`, the command the
+  sheet gives for the rows you select. `--for` may name several datasets, or none yet; tags group candidates
+  (`case=oom`, `kind=missed-regression`).
 - **Where they wait**: the project's one list, `data/picks.jsonl`, in git like the rest of `data/` (owner,
   2026-11-01). Each line: the item, its sha256, where it came from (the production dataset, its capture), its
   targets, tags, note, who and when. The list is append-only: retargeting or retagging a pick (`evh dataset pick D

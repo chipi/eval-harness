@@ -87,7 +87,7 @@ Arm spread over 3 repeats (max - min on identical input):
 
 Noise can be wider than the deltas under discussion, and only an arm measured against itself shows it: run `--repeat 3` before trusting a delta.
 
-`run-compare` takes `--noise` and marks anything at or below it as noise. Omit it
+`evh run compare` takes `--noise` and marks anything at or below it as noise. Omit it
 and the tool nags, because a delta judged against nothing is not evidence.
 
 `--noise 0` is a real answer — it means the arm is deterministic — and is treated
@@ -183,20 +183,24 @@ wherever a descriptive metric is, and marked **added**. `--where metric.NAME:VAL
 
 ## A baseline is a decision
 
-`evh run promote` refuses four things:
+`evh run promote` refuses these:
 
 - a run from a **dirty tree** — its `build.ref` does not describe what ran
 - a run whose **build is unknown** — a different and worse problem, so it takes
   its own flag
 - a **reason under three words** — because *"why is this the baseline?"* must have an
   answer in six months
+- a run on a **selection-only dataset** — its runs choose, they never decide
+- a promotion with **no named actor** — a decision records who made it
+- on a **test set**, a look whose items could never reach its level — `--override-no-evidence` is the person's, and
+  the baseline then says inconclusive
 - an arm the goal's **limits rule out** — an axis limit is a guard, and the goal page already
   says the arm is out, so a promotion does not say otherwise. `--override-guard` promotes it
   anyway, and the baseline records what was overridden beside the reason
 
 A limit is a number (`speed: {limit: 500}`) or the baseline (`limit: baseline`: no worse than
 it, by the paired test, or with `compare: mean` by the plain means). Inside a round, the
-baseline a limit reads is the round's own, so `round-evidence` and `evh round close --promote`
+baseline a limit reads is the round's own, so `evh round evidence` and `evh round close --promote`
 judge an arm by the same rule as the goal page, against the baseline the round started from. An axis may read
 another dataset (`dataset: <id>`, a guard on the validation side's twin): the arm's own run there, under the label the arm
 is read under. An arm with none is "not measured on the guard": out, refused by a promotion unless `--override-guard`.
@@ -218,7 +222,7 @@ is a search: some pair will look different. So the harness corrects what it chos
 (`evh stats pair --round` tests the round's leader corrected for the arms in play), and leaves the
 uncorrected test to the comparison that was named in advance. The `hypothesis:` block in an arm's system records the naming. It sits beside the change it predicts (against
 which system, on which measure, in which direction, and why), and a run copies it into its record
-together with whether the commit that last changed it came before the run. `stats-pair` then says
+together with whether the commit that last changed it came before the run. `evh stats pair` then says
 "named in advance: yes (committed 1a2b3c4d before the run)", `no`, or `not determinable` (outside
 git, or on a dirty tree, where the system on disk may not be the committed one), and whether the
 result agrees with the stated direction. A hypothesis does not change what was measured, so it is
@@ -228,7 +232,7 @@ the run, not what its author had already read when they wrote it.
 A system made from another names it: `parent: {system, change}`, the change in one sentence. The prediction may
 then leave out `against`, the parent being what it is compared with, and `evh stats pair --a` needs no `--b`. What changed
 is never typed, because a typed "only the prompt" is the claim a result then rests on: it is the parts the two systems'
-latest runs on the dataset differ in, as `run-compare` names them (the deployment, the settings by key, the data, the
+latest runs on the dataset differ in, as `evh run compare` names them (the deployment, the settings by key, the data, the
 instrument), and a step that moved more than one is flagged "more than one change". `evh system lineage` tests each step
 against its parent, one pair at a time, and prints what each change bought. A re-deployment of the same model is a child
 whose change says so; a model has no parent of its own.
@@ -268,11 +272,12 @@ A goal's rounds are read together as a progression (`evh view chart progression 
 each arm's measure with its interval and one line per system, a carried arm repeating its point, a retired arm drawn
 in the round that retired it, the round's baseline as a dashed line. A round closed with nothing promoted is a
 point like any other (`evh view chart trend` draws promotions only). The mark on a point, significantly better or worse than the
-baseline the round started from, is `round-evidence`'s verdict for the round's leader and nothing the chart works out:
-no other arm is tested against the baseline, so no other arm is marked. A round on another dataset breaks the lines
-(a gap, the dataset's name), and one on a selection-only dataset is headed "selection only: not evidence". Each axis with
-a limit is a panel below (headed with the guard dataset's name when the axis reads another one), its limit a line, the arms `round-evidence` rules out crossed. The goal page and the
-Workbench's goal screen draw it in place of the trend when the goal has rounds.
+baseline the round started from, is `evh round evidence`'s verdict for the round's leader and nothing the chart works
+out: no other arm is tested against the baseline, so no other arm is marked. A round on another dataset breaks the
+lines (a gap, the dataset's name), and one on a selection-only dataset is headed "selection only: not evidence". Each
+axis with a limit is a panel below (headed with the guard dataset's name when the axis reads another one), its limit a
+line, the arms `evh round evidence` rules out crossed. The goal page and the Workbench's goal screen draw it in place
+of the trend when the goal has rounds.
 
 A round also records the scorer it is judged by. Scoring may change between rounds (a rule the
 evaluation got wrong, found by looking): the change is a step of its own, re-scoring the round's arms
@@ -286,8 +291,8 @@ at $0 or adopted by the next round, recorded with why
 A model that reasons by default, cuts its answers at a reply cap, or answers in a format the system
 does not read is measured as broken when it is only unset. So a model is set up once, before any
 eval uses it, in a record of its own (`data/models/<id>.yaml`): what it is, the settings that hold
-whatever the task, each with why, and its **deployments**, each place and build it runs. `evh
-model-onboard` probes each deployment and writes what it found; `evh arm smoke` runs an arm on a few
+whatever the task, each with why, and its **deployments**, each place and build it runs.
+`evh model onboard` probes each deployment and writes what it found; `evh arm smoke` runs an arm on a few
 items before its full run. A model is *vetted* when an arm that names it passed its smoke on the task's
 own items. What a deployment always raises, a hosted gateway's unpinned build for one, is accepted on that
 deployment with why, never hidden ([RUNBOOK §16](RUNBOOK.md#16-set-up-a-model-before-you-test-it),
@@ -352,7 +357,7 @@ operator asked for that task**, and only under a spending cap (`EVAL_MAX_COST_US
 promotion's reason says who asked and why, so the record shows whose decision it was. Closing a
 round fixes its evidence, and anything past the cap spends what was not agreed: those stay the
 operator's, and the agent hands over the exact command. `evh mcp serve`'s tools read; only `study-ask` and `study-tell`, a local server's agent sampler for a study, write (the study, and a trial it runs). (What a call does write is
-computed answers in the project's ignored `.cache/`: the paired tests' p values and `stats-family`'s results.)
+computed answers in the project's ignored `.cache/`: the paired tests' p values and `evh stats family`'s results.)
 Every record also says who acted (RFC-027): a person, or an agent and the person it acted for
 (`EVH_ACTOR=agent:NAME`, `EVH_FOR=person:NAME`, or `--by`). It is a recorded claim, not an
 identity, and the harness records rather than asks for consent: a decision (promoting, closing a

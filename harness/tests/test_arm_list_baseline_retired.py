@@ -127,6 +127,27 @@ try:
         "retired in r2; still the goal's baseline" in text and "baseline, retired" not in text,
         text[-700:],
     )
+    # The round's comparison with the retired arm named as the baseline: it is not among the round's arms, and the
+    # note must say that, not that it "has no scores" (it has them; the newcomer run of 2026-12-25).
+    r = evh("round", "carry", "tickets_summary", "r2", "--arm", "tickets_lead1_v1")
+    check("setup: r2 carries the other arm in", r.returncode == 0, out(r)[-300:])
+    text = out(
+        evh(
+            "comparison",
+            "show",
+            "--round",
+            "r2",
+            "--goal",
+            "tickets_summary",
+            "--baseline",
+            "tickets_lead2_v1",
+        )
+    )
+    check(
+        "comparison show --round: a baseline the round retired is said to be outside the arms compared",
+        "tickets_lead2_v1 is not among the arms compared" in text and "has no '" not in text,
+        text[:500],
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 

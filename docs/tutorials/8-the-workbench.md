@@ -11,7 +11,8 @@ screens in the order a goal goes through them.
 
 ## 1. Open it
 
-The server that serves the Workbench also serves the catalog's pages, so it starts once they are built:
+The server that serves the Workbench also serves the catalog's pages, rendering each when it is asked for, so
+building them first is optional. Building shows what they will hold:
 
 ```bash
 evh catalog build
@@ -45,20 +46,20 @@ every change and every job (`person:<name>`).
 
 ## 2. A goal's steps
 
-| screen | what you do there | the commands it calls |
+| screen | what you do there | the `evh` commands it calls |
 | --- | --- | --- |
-| **Home** | every goal with where it stands and its next step; what is running | `goal-list`, `goal-status`, `job-list` |
-| **Set the goal** / **The goal** | the decision, how you will judge, which way is better | `goal-create`, `goal-set` |
-| **Add a dataset** | one the project has, or one from a source: its query, a preview, its fields kept, its expected answers | `dataset-preview`, `fieldset-propose`, `dataset-create` |
-| **Prepare the dataset** | fetch the items, look inside, make the reference set; or label the items on a sheet and submit it | `dataset-materialize`, `dataset-profile`, `label-sheet`, `label-import`, `reference-promote` |
-| **Choose the systems** | a system from a model where it runs, its prompt and settings; a clone with one thing changed; each checked on three items under a cap. A model is listed there when it has a model record that says where it runs; with none (a project whose systems only name a model), **Clone it, change one thing** on a system the project has is the way to a new one, and **Bring in a model** writes the record | `system-create`, `prompt-create`, `arm-smoke` |
-| **Its rounds** | rounds: a question, its arms run as one sweep under a cap, the evidence, an arm retired with why, the round closed and its leader promoted | `round-open`, `sweep`, `round-carry`, `round-retire`, `round-close`, `baseline-rollback` |
-| **Review the outputs** | two arms side by side: which is better (blind), or what went wrong (tags from a failure-mode list) | `sheet-export`, `sheet-import`, `failure-modes-create` |
-| **Learn from production** | records captured and made a dataset, production's decisions scored as an arm, the rows where it was wrong picked for the next version, labels from what happened later, a replay of the code that ran | `capture`, `dataset-from-capture`, `arm-from-capture`, `sheet-show`, `pick`, `dataset-extend`, `label-from-capture`, `faithfulness` |
-| **Change the reference set** | what another label set moves before anything is promoted; promoted with why; a scoring change previewed | `rescore`, `reference-promote`, `goal-score-preview` |
-| **A judge for this goal** | its judges and their validation as stored, its cost first, then the arms judged under a cap | `scorer-create`, `scorer-set`, `scorer-judge`, `run-cost` |
-| **The held-out test** | a dataset split and its test side sealed (the screen seals by default; `evh dataset split` leaves the side open unless given `--seal`, and a goal's `role: test` dataset is a test set either way, shown as "not sealed"); its reads recorded and the leak check; counts for safety only; opened for one candidate (one look); the confirmation with the read items left out | `dataset-split`, `heldout-add`, `heldout-check`, `heldout-counts`, `heldout-unseal`, `stats-pair` |
-| **Studies** | a search over one thing at a time on the validation items (`study-run` opens a round of the goal on that dataset, recorded with the study, and closes it when the study ends; it does not count against the one-open-round rule), its trials and best, an agent's proposals asked and told, confirmed once on a test set | `study-run`, `study-ask`, `study-tell`, `study-stop`, `study-confirm`, `study-import` |
+| **Home** | every goal with where it stands and its next step; what is running | `evh goal list`, `evh goal status`, `evh job list` |
+| **Set the goal** / **The goal** | the decision, how you will judge, which way is better | `evh goal create`, `evh goal set` |
+| **Add a dataset** | one the project has, or one from a source: its query, a preview, its fields kept, its expected answers | `evh dataset preview`, `evh fieldset propose`, `evh dataset create` |
+| **Prepare the dataset** | fetch the items, look inside, make the reference set; or label the items on a sheet and submit it | `evh dataset materialize`, `evh dataset profile`, `evh label sheet`, `evh label import`, `evh reference promote` |
+| **Choose the systems** | a system from a model where it runs, its prompt and settings; a clone with one thing changed; each checked on three items under a cap. A model is listed there when it has a model record that says where it runs; with none (a project whose systems only name a model), **Clone it, change one thing** on a system the project has is the way to a new one, and **Bring in a model** writes the record | `evh system create`, `evh prompt create`, `evh arm smoke` |
+| **Its rounds** | rounds: a question, its arms run as one sweep under a cap, the evidence, an arm retired with why, the round closed and its leader promoted | `evh round open`, `evh run sweep`, `evh round carry`, `evh round retire`, `evh round close`, `evh baseline rollback` |
+| **Review the outputs** | two arms side by side: which is better (blind), or what went wrong (tags from a failure-mode list) | `evh sheet export`, `evh sheet import`, `evh failure-modes create` |
+| **Learn from production** | records captured and made a dataset, production's decisions scored as an arm, the rows where it was wrong picked for the next version, labels from what happened later, a replay of the code that ran | `evh capture create`, `evh dataset from-capture`, `evh arm from-capture`, `evh sheet show`, `evh dataset pick`, `evh dataset extend`, `evh label from-capture`, `evh faithfulness measure` |
+| **Change the reference set** | what another label set moves before anything is promoted; promoted with why; a scoring change previewed | `evh run rescore`, `evh reference promote`, `evh goal score-preview` |
+| **A judge for this goal** | its judges and their validation as stored, its cost first, then the arms judged under a cap | `evh scorer create`, `evh scorer set`, `evh scorer judge`, `evh run cost` |
+| **The held-out test** | a dataset split and its test side sealed (the screen seals by default; `evh dataset split` leaves the side open unless given `--seal`, and a goal's `role: test` dataset is a test set either way, shown as "not sealed"); its reads recorded and the leak check; counts for safety only; opened for one candidate (one look); the confirmation with the read items left out | `evh dataset split`, `evh heldout add`, `evh heldout check`, `evh heldout counts`, `evh heldout unseal`, `evh stats pair` |
+| **Studies** | a search over one thing at a time on the validation items (`evh study run` opens a round of the goal on that dataset, recorded with the study, and closes it when the study ends; it does not count against the one-open-round rule), its trials and best, an agent's proposals asked and told, confirmed once on a test set | `evh study run`, `evh study ask`, `evh study tell`, `evh study stop`, `evh study confirm`, `evh study import` |
 
 On a goal's screens a **rail** on the left lists the goal's five steps, each marked done, current, open or locked from
 what the project holds, and what a step not done lacks ("not fetched", "no reference set", "1 of 2 systems with runs");

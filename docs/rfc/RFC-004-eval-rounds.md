@@ -31,6 +31,11 @@ how things are going", comparing round against round, not only against the refer
 
 ## Design
 
+*Amended 2026-12-25: since data format 5 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a round stores its arms
+(`arms`: the system, its label and runs, how it entered, its retirement); `carried` and `retired` are gone, and what is
+compared is a system, not a config. The commands are now in `rounds.py` and `ops/rounds.py`; `round_open.py`,
+`round_retire.py` and `round_close.py` are gone.*
+
 ### The record
 
 `data/rounds/<goal_id>/<round_id>.yaml`, written only by the commands, keys in a stable order so a
@@ -67,8 +72,8 @@ open and be on the config's dataset.
 - `evh round close G rN --conclusion "…" [--promote RUN_ID]`: refuses a closed
   round and a conclusion under three words; `--promote` runs `run-promote` with the conclusion
   as the reason, and a refused promotion leaves the round open.
-- `evh round show G rN`: every round, then one (the open one, else the last) in
-  full with its evidence and suggestions.
+- `evh round list G` lists every round, `evh round show G rN` one as stored, and `evh round evidence G rN` its
+  evidence and suggestions.
 - `--round` (with `--goal` when several goals have that round) on `evh dataset leaderboard`,
   `evh stats family` (opponents in play), `evh stats pair` and `evh comparison show` scopes to the arms in
   play. `evh comparison show --round` reads the goal's measure against the round's leader (`--metric`,
@@ -133,7 +138,7 @@ way into the inspector for a round. Not in 0.4.0:
   button on each round, which opens the inspector on that round's arms; the terminal has
   `evh comparison show --round`;
 - a progress line per round in the rounds overview (the cost per item is printed only with the
-  open round's evidence, by `evh round list` and on the goal page).
+  open round's evidence, by `evh round evidence` and on the goal page).
 
 ## Alternatives Considered
 

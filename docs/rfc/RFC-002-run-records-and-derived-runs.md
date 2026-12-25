@@ -26,6 +26,11 @@ nothing.
 
 ## Design
 
+*Amended 2026-12-25: since data format 4 (0.8.0, [RFC-032](RFC-032-one-model-two-surfaces.md)) a run is
+`data/runs/<run_id>/` (`run.json`, `outputs.jsonl`), and every score of it, derived ones included, sits under
+`scores/<scorer>@<reference>/` (`metrics.json`, `predictions.jsonl`). `rescore --out`, `data/runs-judged/` and
+`EVAL_RUNS_DIR` are gone; an arm is `<label>/<dataset_id>/<system_id>`.*
+
 ### A run directory
 
 | file | written | holds |

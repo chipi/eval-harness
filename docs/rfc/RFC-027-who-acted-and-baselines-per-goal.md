@@ -91,7 +91,7 @@ version. `evh baseline list` lists them with how to reproduce each (the `system-
     keep only the goal's own baselines, the "no goal" branch dropped; :990, :1909 and :4018 take the goal's current
     version, not the dataset list's last), `catalog_adapter.baselines()` (:1030, versions sorted by number);
   - the comparison's fallback to a promoted arm (`catalog_serve.py:499-501`): the dataset's own current baseline;
-  - `system-deploy-sheet` (keyed by `--config`): it scans the current versions across goals for the arm's run and prints the
+  - `system-deploy-sheet` (keyed by the system): it scans the current versions across goals for the arm's run and prints the
     goal and version in its block and `--json`;
   - `run-list` (`ops/records.py`; its `--baselines` went: `evh baseline list` replaces it), the data page (`_data_page.py:50`),
     the fingerprints migration (a flat glob then), `validate_tree.py` (:208, :501, :1178,
@@ -99,6 +99,10 @@ version. `evh baseline list` lists them with how to reproduce each (the `system-
   - `data/baselines/README.md` and the docs that describe one baseline per dataset (UPGRADING, RUNBOOK, SCENARIO,
     README, GUIDE, UXS-003).
   - `stats-pair` reads no baseline (its B is `--b`, or a round's starting run): unchanged.
+
+*Amended 2026-12-25: since [ADR-0031](../adr/ADR-0031-a-baseline-per-reference.md) a line of versions holds one current
+version per reference, not only the highest `n`: a version records its `reference` and replaces the one before it
+against the same reference.*
 
 ### D3. The evidence, frozen at promotion
 
@@ -167,6 +171,9 @@ changes), with `--dry-run`. As built it is the records step of `evh migrate`, on
   move a hash; `actor` is outside the fingerprint by design, as `goal` and `round` are).
 
 No reader keeps the old path or the old key.
+
+*Amended 2026-12-25: this release's format is 8 and ships only `m0008`: the records step is gone, and older data is
+brought to format 7 by eval-harness 0.8.3 first.*
 
 ## Alternatives considered
 
